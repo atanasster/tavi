@@ -22,6 +22,7 @@ export const nav = {
   "nav.settings.plugins": "Плъгини",
   "nav.settings.permissions": "Разрешения",
   "nav.settings.ideas": "Идеи",
+  "nav.settings.devices": "Моите устройства",
   "nav.center.activity": "Дейност",
   "nav.center.approvals": "Одобрения",
   "nav.center.schedule": "График",

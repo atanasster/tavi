@@ -2,6 +2,7 @@ import type { DisplayCard, DisplayLanClientMessage, DisplayLanServerMessage } fr
 import { type FaceInputs, faceStep, initialFace } from "@tavi/contracts/face";
 
 import { drawFace } from "./face-canvas.js";
+import { TOKEN_KEY } from "./token.js";
 import {
   armed,
   DISPLAY_SOCKET_PATH,
@@ -26,7 +27,6 @@ import {
  * holds still and only changes state.
  */
 
-const TOKEN_KEY = "tavi.display.token";
 const RECONNECT_MS = [1_000, 2_000, 5_000, 10_000] as const;
 
 const WORDS = {

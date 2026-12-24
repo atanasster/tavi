@@ -1,4 +1,5 @@
-import type { TaviClient } from "@tavi/client/browser";
+import type { ClientState, TaviClient } from "@tavi/client/browser";
+import { TaviError } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { SESSION_SECRET_KEY, startPage, watchForNewLink, type PageHost, type PageStorage } from "../../../src/features/startup/start.js";
@@ -94,6 +95,217 @@ describe("startPage", () => {
     const reloaded = host({ hash: "", storage: refusing });
     await startPage(reloaded.page);
     expect(reloaded.steps).toEqual([expect.stringContaining("message Open this page from the link")]);
+  });
+});
+
+describe("startPage where people sign in", () => {
+  const ANA = { id: "p1", name: "Ana" };
+
+  interface Told {
+    readonly tab?: string;
+    /** Somebody has signed in on this browser before. */
+    readonly met?: boolean;
+    /** The tab was somebody else's until now. */
+    readonly anothers?: boolean;
+  }
+  type State = { mode: "solo" | "hub"; person?: { id: string; name: string } } | undefined;
+
+  /** A page over a bridge that answers each of `states` in turn, and the last from then on. */
+  function signingIn(state: State | readonly State[], overrides: Parameters<typeof host>[0] & Told = {}) {
+    const { tab, met = false, anothers = false, ...given } = overrides;
+    const listeners: ((state: ClientState) => void)[] = [];
+    const client = { failure: undefined as unknown, onState: (listener: (state: ClientState) => void) => void listeners.push(listener) };
+    let states: readonly State[] = Array.isArray(state) ? state : [state as State];
+    let pauses = 0;
+    const page = host({
+      hash: "",
+      connect: (secret) => {
+        page.steps.push(`connect ${secret}`);
+        return Promise.resolve(client as unknown as TaviClient);
+      },
+      render: (_client, hub) => void page.steps.push(`render ${hub ? "hub" : "solo"}`),
+      history: { replaceState: (_data, _unused, url) => void page.steps.push(`address ${url ?? "-"}`) },
+      accounts: {
+        state: () => {
+          const [now] = states;
+          if (states.length > 1) states = states.slice(1);
+          return Promise.resolve(now);
+        },
+        tab: () => Promise.resolve(tab === undefined ? undefined : { secret: tab, person: ANA }),
+        met: () => met,
+        speak: () => Promise.resolve(),
+        ask: (notice) => {
+          page.steps.push(`ask ${notice ?? "-"}`);
+          return Promise.resolve({ secret: "typed", person: ANA });
+        },
+        remember: ({ name }) => {
+          page.steps.push(`remember ${name}`);
+          return anothers;
+        },
+        opened: () => {
+          page.steps.push("opened");
+          return Promise.resolve(anothers);
+        },
+        reload: () => void page.steps.push("reload"),
+        // Past a few there is nothing more to see: a page that goes on asking waits for good.
+        pause: () => ((pauses += 1) > 5 ? new Promise(() => undefined) : Promise.resolve()),
+      },
+      ...given,
+    });
+    return {
+      ...page,
+      pauses: () => pauses,
+      close: async (failure: unknown, ...then: readonly State[]): Promise<void> => {
+        if (then.length > 0) states = then;
+        client.failure = failure;
+        for (const listener of listeners) listener("closed");
+        // Everything here answers at once: a few turns see it through.
+        for (let turn = 0; turn < 60; turn += 1) await Promise.resolve();
+      },
+    };
+  }
+
+  it("asks a browser nobody is signed in on, and renders for who signed in", async () => {
+    const { page, steps } = signingIn({ mode: "hub" });
+    await startPage(page);
+    expect(steps).toEqual(["ask -", "remember Ana", "message Connecting to the owner…", "connect typed", "render hub"]);
+  });
+
+  it("opens a new tab of a signed-in browser without asking", async () => {
+    const { page, steps } = signingIn({ mode: "hub", person: ANA }, { tab: "for this tab" });
+    await startPage(page);
+    expect(steps).toEqual(["remember Ana", "message Connecting to the owner…", "connect for this tab", "render hub"]);
+    // Ended between the two answers: it asks after all.
+    const ended = signingIn({ mode: "hub", person: ANA });
+    await startPage(ended.page);
+    expect(ended.steps[0]).toBe("ask -");
+  });
+
+  it("asks for a terminal link as before while the hub is off, or when no owner answers", async () => {
+    for (const state of [{ mode: "solo" } as const, undefined]) {
+      const { page, steps } = signingIn(state);
+      await startPage(page);
+      expect(steps).toEqual([expect.stringContaining("message Open this page from the link")]);
+    }
+  });
+
+  it("says why it asks when the link was used or the kept session is over", async () => {
+    const refused = signingIn(
+      { mode: "hub" },
+      { hash: "#tok", fetch: () => Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) }) },
+    );
+    await startPage(refused.page);
+    // The link is scrubbed from the address first.
+    expect(refused.steps.slice(0, 2)).toEqual(["address /", expect.stringMatching(/^ask This link was used/u)]);
+
+    const kept = new Map([[SESSION_SECRET_KEY, "old"]]);
+    const over = signingIn(
+      { mode: "hub" },
+      {
+        storage: {
+          getItem: (key) => kept.get(key) ?? null,
+          setItem: (key, value) => void kept.set(key, value),
+          removeItem: (key) => void kept.delete(key),
+        },
+        connect: (secret) =>
+          secret === "old" ? Promise.reject(new Error("refused")) : Promise.resolve({ onState: () => undefined } as unknown as TaviClient),
+      },
+    );
+    await startPage(over.page);
+    expect(over.steps[1]).toMatch(/^ask You were signed out/u);
+    expect(kept.get(SESSION_SECRET_KEY)).toBe("typed");
+  });
+
+  const REFUSED = new TaviError("NOT_AUTHORIZED", "the bridge refused this page's session");
+  const DROPPED = new TaviError("UNAVAILABLE", "the owner went away");
+
+  it("waits for an owner that is away where somebody has signed in, and goes on by itself", async () => {
+    const { page, steps, pauses } = signingIn([undefined, undefined, { mode: "hub", person: ANA }], { met: true, tab: "for this tab" });
+    await startPage(page);
+    expect(steps.slice(0, 3)).toEqual([
+      expect.stringContaining("message Tavi is not answering"),
+      expect.stringContaining("message Tavi is not answering"),
+      "remember Ana",
+    ]);
+    expect(steps.at(-1)).toBe("render hub");
+    expect(pauses()).toBe(2);
+  });
+
+  it("leaves the address of whoever had the tab before", async () => {
+    const typed = signingIn({ mode: "hub" }, { anothers: true });
+    await startPage(typed.page);
+    expect(typed.steps.slice(0, 3)).toEqual(["ask -", "remember Ana", "address /"]);
+    const exchanged = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ secret: "s3cret" }) });
+    const linked = signingIn({ mode: "hub" }, { hash: "#tok", anothers: true, fetch: exchanged });
+    await startPage(linked.page);
+    expect(linked.steps.slice(-3)).toEqual(["opened", "address /", "render hub"]);
+    // With nobody signing in, whose tab it was is no question.
+    const solo = signingIn({ mode: "solo" }, { hash: "#tok", anothers: true, fetch: exchanged });
+    await startPage(solo.page);
+    expect(solo.steps).not.toContain("opened");
+  });
+
+  it("starts over at once when the bridge refuses the session, with no owner to ask", async () => {
+    const ended = signingIn({ mode: "hub" });
+    await startPage(ended.page);
+    await ended.close(REFUSED, undefined);
+    expect(ended.steps.at(-1)).toBe("reload");
+    expect(ended.pauses()).toBe(0);
+  });
+
+  it("starts over when it closed while the page was still being drawn", async () => {
+    const kept = new Map([[SESSION_SECRET_KEY, "kept"]]);
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: () => undefined, removeItem: () => undefined };
+    let answer: (state: State) => void = () => undefined;
+    const page = signingIn({ mode: "hub" }, { storage });
+    const accounts = page.page.accounts;
+    if (accounts === undefined) throw new Error("no accounts");
+    const starting = startPage({ ...page.page, accounts: { ...accounts, state: () => new Promise((resolve) => (answer = resolve)) } });
+    await page.close(REFUSED);
+    answer({ mode: "hub", person: ANA });
+    await starting;
+    await page.close(REFUSED);
+    expect(page.steps.filter((step) => step === "reload")).toEqual(["reload"]);
+  });
+
+  it("starts over once an owner that was away is back, or the person is signed in no more", async () => {
+    const away = signingIn({ mode: "hub" });
+    await startPage(away.page);
+    await away.close(DROPPED, undefined, undefined, { mode: "hub", person: ANA });
+    expect(away.steps.filter((step) => step === "reload")).toEqual(["reload"]);
+    expect(away.pauses()).toBe(2);
+    const later = signingIn({ mode: "hub" });
+    await startPage(later.page);
+    await later.close(DROPPED, { mode: "hub", person: ANA }, { mode: "hub", person: { id: "p2", name: "Sam" } });
+    expect(later.steps.at(-1)).toBe("reload");
+  });
+
+  it("does not load the page again and again for a connection that fails with the person still signed in", async () => {
+    const failing = signingIn({ mode: "hub" });
+    await startPage(failing.page);
+    await failing.close(DROPPED, { mode: "hub", person: ANA });
+    expect(failing.steps).not.toContain("reload");
+    // A link's page has no sign-in that could have ended.
+    const linked = signingIn(
+      { mode: "hub" },
+      { hash: "#tok", fetch: () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ secret: "s3cret" }) }) },
+    );
+    await startPage(linked.page);
+    await linked.close(DROPPED);
+    expect(linked.steps).not.toContain("reload");
+  });
+
+  it("keeps the account of a page the owner could not say the mode of, where people sign in", async () => {
+    const kept = new Map([[SESSION_SECRET_KEY, "kept"]]);
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: () => undefined, removeItem: () => undefined };
+    for (const [met, drawn] of [
+      [true, "render hub"],
+      [false, "render solo"],
+    ] as const) {
+      const { page, steps } = signingIn(undefined, { storage, met });
+      await startPage(page);
+      expect(steps.at(-1)).toBe(drawn);
+    }
   });
 });
 

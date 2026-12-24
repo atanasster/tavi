@@ -14,12 +14,15 @@ import { withParts } from "../../ui/with-parts.js";
 export function SettingsNav({
   view,
   ideas = false,
+  devices = false,
   onView,
   onCollapse,
 }: {
   readonly view: SettingsView;
   /** The owner offers Ideas: Settings → Ideas is listed. */
   readonly ideas?: boolean;
+  /** People sign in to this Tavi: Settings → My devices is listed. */
+  readonly devices?: boolean;
   readonly onView: (view: SettingsView) => void;
   readonly onCollapse?: (() => void) | undefined;
 }) {
@@ -30,7 +33,7 @@ export function SettingsNav({
   return (
     <SidebarFrame panel="settings" className="center-nav settings-nav" onCollapse={onCollapse}>
       {SETTINGS_GROUPS.map((group) => {
-        const views = group.views.filter((value) => ideas || value !== "ideas");
+        const views = group.views.filter((value) => (ideas || value !== "ideas") && (devices || value !== "devices"));
         return views.length === 0 ? null : (
           <section key={group.label} className="settings-nav-group">
             <h3 className="settings-nav-heading">{group.label}</h3>

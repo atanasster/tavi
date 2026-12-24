@@ -13,7 +13,8 @@ import { changeHeartbeat, checkHeartbeatNow } from "./heartbeat-api.js";
 import type { useSharedHeartbeat } from "./heartbeat-source.js";
 import type { ScheduleActions } from "./PlainSchedules.js";
 import { removeSchedule, switchSchedule, type ListedSchedule } from "./schedules-api.js";
-import { RecurringRow, type RowMenuItem } from "./RecurringRow.js";
+import type { MenuItem } from "../../ui/Menu.js";
+import { RecurringRow } from "./RecurringRow.js";
 import { lastFireText, repeatText, transitionSaid, whenText } from "./reminder-model.js";
 import { AddedFrom, ReminderPerson } from "./ReminderRows.js";
 import { transitionReminder } from "./reminders-api.js";
@@ -105,7 +106,7 @@ export function routineEntry(context: EntryContext, routine: ListedRoutine): Ent
         if (started !== undefined) onOpenRoutine(routine.routineId, started);
       });
   };
-  const menu: RowMenuItem[] = [
+  const menu: MenuItem[] = [
     ...(routine.status === "archived" || revoked
       ? []
       : [{ label: t("center.recurringEntries.edit"), onSelect: () => withRoutine(routine, "edit", setEditingRoutine) }]),
@@ -286,7 +287,7 @@ export function scheduleEntry(context: EntryContext, row: ListedSchedule): Entry
   const state = scheduleState(row);
   const taskId = row.lastRunTaskId;
   const request = (action: "enable" | "disable") => () => switchSchedule(client, workspaceId, row.scheduleId, action);
-  const menu: RowMenuItem[] = [
+  const menu: MenuItem[] = [
     { label: t("center.recurringEntries.edit"), onSelect: () => scheduleActions.edit(row.scheduleId) },
     { label: t("center.recurringEntries.duplicate"), onSelect: () => scheduleActions.duplicate(row.scheduleId) },
     ...(taskId ? [{ label: t("center.recurringEntries.openLastTask"), onSelect: () => scheduleActions.openLast(taskId) }] : []),

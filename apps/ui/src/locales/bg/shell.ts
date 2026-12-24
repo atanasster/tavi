@@ -25,6 +25,10 @@ export const shell = {
   "shell.bar.keysTitle": "Клавишни комбинации (Cmd+/)",
   "shell.bar.newLink": "За нов линк натисни Enter там, където работи {command}.",
 
+  "shell.route.settingsGroup.you": "Ти",
+  "shell.account.menu": "Профил: {name}",
+  "shell.account.devices": "Моите устройства",
+  "shell.account.signOut": "Изход",
   "shell.route.settingsGroup.workspace": "Работно пространство",
   "shell.route.settingsGroup.connections": "Връзки",
   "shell.route.settingsGroup.control": "Контрол",

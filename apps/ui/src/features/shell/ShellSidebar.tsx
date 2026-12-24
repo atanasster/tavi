@@ -40,6 +40,7 @@ export function ShellSidebar({
   openHome,
   settingsView,
   ideas,
+  devices,
   onSettingsView,
 }: {
   readonly route: Route;
@@ -69,6 +70,8 @@ export function ShellSidebar({
   /** The Settings view on screen, and the owner offers Ideas. */
   readonly settingsView: SettingsView;
   readonly ideas: boolean;
+  /** People sign in to this Tavi: their devices are listed. */
+  readonly devices: boolean;
   readonly onSettingsView: (view: SettingsView) => void;
 }) {
   return (
@@ -81,7 +84,7 @@ export function ShellSidebar({
         )
       ) : route === "settings" ? (
         sidebar || phone ? (
-          <SettingsNav view={settingsView} ideas={ideas} onView={onSettingsView} onCollapse={() => setSidebar(false)} />
+          <SettingsNav view={settingsView} ideas={ideas} devices={devices} onView={onSettingsView} onCollapse={() => setSidebar(false)} />
         ) : (
           <SidebarRail panel="settings" onExpand={() => setSidebar(true)} />
         )

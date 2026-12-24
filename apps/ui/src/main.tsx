@@ -7,15 +7,21 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { connectThroughBridge } from "@tavi/client/browser";
+import type { PeopleMeResult } from "@tavi/contracts";
 
 import { App } from "./App.js";
 import { createCanvasStore } from "./features/chat/store/store.js";
 import type { RememberedTask, TaskMemory } from "./features/chat/store/types.js";
 import type { PageNavigation } from "./features/shell/route.js";
 import { ConnectingShell } from "./features/startup/ConnectingShell.js";
+import { accountsAt } from "./features/startup/accounts.js";
+import { forgetPerson, leaveNotice, namesSeen, openedFor, rememberPerson, takeNotice } from "./features/startup/person.js";
+import { SignIn } from "./features/startup/SignIn.js";
 import { startPage, watchForNewLink } from "./features/startup/start.js";
 import { isPhone } from "./hooks/page.js";
-import { setLocale, storedLocale } from "./lib/i18n.js";
+import { browserLocale, setLocale, storedLocale } from "./lib/i18n.js";
+import { delay } from "./lib/delay.js";
+import { ask } from "./lib/ipc.js";
 import { readStoredJson, writeStoredJson } from "./lib/storage.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
 import "./styles/index.css";
@@ -73,9 +79,10 @@ if (root !== null) {
     addEventListener: (type, listener) => window.addEventListener(type, listener),
     reload: () => window.location.reload(),
   });
+  const { state, tab, signIn, signOut } = accountsAt(window.location.origin, (url, init) => window.fetch(url, init));
   // The language the page last showed, its catalogue loaded before the first render so a
   // Bulgarian page does not open in English; the workspace's own arrives with the center summary.
-  void setLocale(storedLocale()).finally(() =>
+  void setLocale(storedLocale(), { keep: false }).finally(() =>
     startPage({
       ...(tabStorage === undefined ? {} : { storage: tabStorage }),
       location: window.location,
@@ -89,7 +96,26 @@ if (root !== null) {
           </main>,
         ),
       connecting: (text) => view.render(<ConnectingShell text={text} phone={isPhone()} />),
-      render: (client) =>
+      accounts: {
+        state,
+        tab,
+        remember: rememberPerson,
+        reload: () => window.location.reload(),
+        opened: async (client) => {
+          const me = await ask<PeopleMeResult>(client, "people", { action: "me" });
+          return me.ok && openedFor(me.value.person.principalId);
+        },
+        met: () => namesSeen().length > 0,
+        pause: (ms) => delay(ms),
+        speak: () => setLocale(storedLocale(browserLocale()), { keep: false }),
+        ask: (notice) => {
+          const said = takeNotice() ?? notice;
+          return new Promise((onSignedIn) =>
+            view.render(<SignIn names={namesSeen()} notice={said} signIn={signIn} onSignedIn={onSignedIn} />),
+          );
+        },
+      },
+      render: (client, hub) =>
         view.render(
           <StrictMode>
             <ViewBoundary resetKey="canvas" what="canvas">
@@ -104,6 +130,21 @@ if (root !== null) {
                 workspaceId={WORKSPACE}
                 principal={PRINCIPAL}
                 navigation={navigation}
+                account={
+                  hub
+                    ? {
+                        signOut: async () => {
+                          const outcome = await signOut();
+                          if (outcome.ok) {
+                            forgetPerson();
+                            if (outcome.value !== undefined) leaveNotice(outcome.value);
+                            window.location.replace("/");
+                          }
+                          return outcome;
+                        },
+                      }
+                    : undefined
+                }
               />
             </ViewBoundary>
           </StrictMode>,

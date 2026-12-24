@@ -27,6 +27,7 @@ export const nav = {
   "nav.settings.plugins": "Plugins",
   "nav.settings.permissions": "Permissions",
   "nav.settings.ideas": "Ideas",
+  "nav.settings.devices": "My devices",
   // The Command Center's sections, and the rail's.
   "nav.center.activity": "Activity",
   "nav.center.approvals": "Approvals",

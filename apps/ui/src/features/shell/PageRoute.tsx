@@ -13,6 +13,7 @@ import { lazyModule } from "../../ui/lazy-module.js";
 import { Notice, Pending } from "../../ui/Parts.js";
 import { useT } from "../../lib/i18n.js";
 
+import type { AccountActions } from "./account.js";
 import { useWorkspace } from "./Workspace.js";
 
 const centerPage = lazyModule(() => import("../center/Center.js").then((module) => module.CenterPage));
@@ -70,6 +71,7 @@ export function PageRoute({
   chatEditable,
   offersSkills,
   onboardingFrames,
+  account,
   onModelsChanged,
   client,
   store,
@@ -98,6 +100,7 @@ export function PageRoute({
   readonly chatEditable: boolean;
   /** Whether the owner offers the `skills` command. */
   readonly offersSkills: boolean;
+  readonly account: AccountActions | undefined;
   readonly onboardingFrames: ReturnType<typeof usePluginSlots>["onboardingFrames"];
   /** The models changed in Settings or setup: the chat's model is read again. */
   readonly onModelsChanged: () => void;
@@ -218,6 +221,7 @@ export function PageRoute({
           view={view}
           ruleId={ruleFocus}
           ideas={offersIdeas}
+          account={account}
           pluginRevision={feed.revisions.plugin ?? 0}
           apps={{ tab: page.appsTab ?? "connected", appId: page.appId, connect: page.appConnect, query: page.appsQuery }}
           onApps={(where) =>

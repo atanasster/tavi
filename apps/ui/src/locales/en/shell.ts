@@ -21,6 +21,10 @@ export const shell = {
   "shell.bar.keysTitle": "Keyboard shortcuts (Cmd+/)",
   "shell.bar.newLink": "Press Enter where {command} runs for a new link.",
 
+  "shell.route.settingsGroup.you": "You",
+  "shell.account.menu": "Account: {name}",
+  "shell.account.devices": "My devices",
+  "shell.account.signOut": "Sign out",
   "shell.route.settingsGroup.workspace": "Workspace",
   "shell.route.settingsGroup.connections": "Connections",
   "shell.route.settingsGroup.control": "Control",

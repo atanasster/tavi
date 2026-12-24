@@ -13,6 +13,9 @@ change behaviour or stored data.
   addresses on the home network, and people sign in there with a name and a
   password. It is off until you turn it on, and `off` closes every address and
   signs everybody out. The pages are plain HTTP: use it on a network you trust.
+- A sign-in page and an account button in the web UI while the hub is on, and
+  Settings → My devices: where you are signed in, with each device signed out
+  from there at once.
 - `tavi people password <name>`: a new password for someone who forgot theirs.
 - `tavi device add`, `list`, `rename` and `remove`: an ordinary Tavi serves up
   to 16 devices by name, each through a device endpoint of its own and in an

@@ -22,6 +22,8 @@ import { useHomeChat, useOpenHome } from "./features/chat/use-home-chat.js";
 import { useScrollToBrowserTool } from "./features/chat/use-scroll-to-browser-tool.js";
 import { NEED_TOAST_ID, useFaviconDot, useNeedNotifications } from "./features/needs/NeedNotify.js";
 import { usePluginSlots } from "./features/plugin-host/use-plugin-slots.js";
+import { useAccount, type AccountActions } from "./features/shell/account.js";
+import { AccountMenu } from "./features/shell/AccountMenu.js";
 import { AppProviders } from "./features/shell/AppProviders.js";
 import { ChatMain, type SentExtra } from "./features/shell/ChatMain.js";
 import { ChatPanelView } from "./features/shell/ChatPanelView.js";
@@ -76,12 +78,15 @@ export function App({
   workspaceId,
   principal,
   navigation,
+  account,
 }: {
   readonly store: CanvasStore;
   readonly client: SettingsClient & Partial<Pick<TaviClient, "features" | "liveWatch" | "subscribe" | "state" | "onState">>;
   readonly workspaceId: string /** Who the page acts as; a decision in the Center is recorded under it, as the store's are. */;
   readonly principal?: string;
   readonly navigation?: PageNavigation;
+  /** While people sign in to this Tavi: what the page does about who it is signed in as. */
+  readonly account?: AccountActions | undefined;
 }) {
   const t = useT();
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot);
@@ -104,6 +109,12 @@ export function App({
   const phone = usePhone();
   usePhoneFold(phone, sidebar, setSidebar);
   const [sheet, setSheet] = useState(false);
+  const me = useAccount(client, account !== undefined && state.connection === "ready");
+  const [signOutFailure, setSignOutFailure] = useState<string>();
+  const signOut = async (): Promise<void> => {
+    const outcome = await account?.signOut();
+    setSignOutFailure(outcome?.ok === false ? outcome.message : undefined);
+  };
   /** The browser tab shown large, over the page, instead of in the narrow panel. */
   const [browserExpanded, setBrowserExpanded] = useState(false);
   const [pane, setPane] = useState<ChatPane>("transcript");
@@ -448,6 +459,16 @@ export function App({
           ideas={offersIdeas}
           focused={setup}
           onKeys={() => setSheet((open) => !open)}
+          account={
+            me === undefined ? undefined : (
+              <AccountMenu
+                name={me.person.name}
+                onDevices={() => navigate((current) => ({ ...current, route: "settings", view: "devices" }))}
+                onSignOut={() => void signOut()}
+              />
+            )
+          }
+          accountFailure={signOutFailure}
         />
         <div className="body">
           <ShellSidebar
@@ -474,6 +495,7 @@ export function App({
             newOwnSession={newOwnSession}
             settingsView={view}
             ideas={offersIdeas}
+            devices={account !== undefined}
             onSettingsView={(next) =>
               navigate((current) => ({
                 ...current,
@@ -547,6 +569,7 @@ export function App({
                   chatEditable={chatEditable}
                   offersSkills={offersSkills}
                   onboardingFrames={onboardingFrames}
+                  account={account}
                   onModelsChanged={() => {
                     reloadTarget();
                     reloadChatModel();

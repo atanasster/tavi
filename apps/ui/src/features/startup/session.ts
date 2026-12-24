@@ -17,11 +17,21 @@ export interface PageHistory {
 /** The page's `fetch`, as the client's bridge dialer calls it: one shape for both. */
 export type SessionFetch = FetchFunction;
 
-/** A session, or why there is none, in words the page shows. */
+/**
+ * A session, or why there is none, in words the page shows. They are chosen as `message` is read: the page may change
+ * its language between the answer and showing it.
+ */
 export type SessionOutcome =
   | { readonly kind: "session"; readonly secret: string }
   | { readonly kind: "no-link" }
   | { readonly kind: "refused"; readonly message: string };
+
+const refused = (say: () => string): SessionOutcome => ({
+  kind: "refused",
+  get message() {
+    return say();
+  },
+});
 
 /**
  * Exchange the one-time token in the URL's fragment for a session: the
@@ -45,14 +55,15 @@ export async function openSession(location: PageLocation, history: PageHistory, 
       body: JSON.stringify({ token }),
     });
   } catch {
-    return { kind: "refused", message: translateNow("app.session.notAnswering") };
+    return refused(() => translateNow("app.session.notAnswering"));
   }
   if (response.status === 401) {
-    return { kind: "refused", message: translateNow("app.session.linkExpired") };
+    return refused(() => translateNow("app.session.linkExpired"));
   }
-  if (!response.ok) return { kind: "refused", message: translateNow("app.session.linkRefused", { status: String(response.status) }) };
+  const { status } = response;
+  if (!response.ok) return refused(() => translateNow("app.session.linkRefused", { status: String(status) }));
   // A body that is not JSON fails the schema below, said as such.
   const answer = UiSessionAnswerSchema.safeParse(await response.json().catch(() => undefined));
-  if (!answer.success) return { kind: "refused", message: translateNow("app.session.unreadable") };
+  if (!answer.success) return refused(() => translateNow("app.session.unreadable"));
   return { kind: "session", secret: answer.data.secret };
 }

@@ -1,6 +1,8 @@
 import type { TaviClient } from "@tavi/client/browser";
+import { TaviError, type UiAuthState, type UiSignedInAnswer } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
+import type { Accounts } from "./accounts.js";
 import { openSession, type PageHistory, type PageLocation, type SessionFetch } from "./session.js";
 import { translateNow } from "../../lib/i18n.js";
 import { readStored, removeStored, writeStored } from "../../lib/storage.js";
@@ -20,6 +22,27 @@ export interface PageStorage {
 /** Where the tab keeps its session's secret, so a reload keeps the session. */
 export const SESSION_SECRET_KEY = "tavi.session";
 
+/** A page's sign-ins: the bridge's requests, and what the page does about them. */
+interface PageAccounts extends Pick<Accounts, "state" | "tab"> {
+  /** Whether anybody has signed in on this browser before. */
+  readonly met: () => boolean;
+  /** Speak a new browser's own language: before anything is said on the way to the sign-in page. */
+  readonly speak: () => Promise<void>;
+  /** Show the sign-in page until somebody is in; `notice` is why a page that was open asks. */
+  readonly ask: (notice: string | undefined) => Promise<UiSignedInAnswer>;
+  /** Told who this tab is for, before anything of theirs is kept; answers whether it was somebody else's until now. */
+  readonly remember: (person: UiSignedInAnswer["person"]) => boolean;
+  /** The same for a page opened from a terminal link, whose person the owner says. */
+  readonly opened: (client: TaviClient) => Promise<boolean>;
+  /** Load the page again: the session it had is over. */
+  readonly reload: () => void;
+  readonly pause: (ms: number) => Promise<void>;
+}
+
+/** How often an owner that does not answer is asked again, and one that answered whether the sign-in still holds. */
+const AWAY_MS = 5_000;
+const HOLDS_MS = 30_000;
+
 /** What the page's start needs from its host: a test passes fakes. */
 export interface PageHost {
   /** The tab's storage, when it has one: a reload reuses the session kept there. */
@@ -32,8 +55,10 @@ export interface PageHost {
   readonly message: (text: string) => void;
   /** Say the page is connecting, inside the app's frame drawn at once (UI-30); without it, a line as `message`. */
   readonly connecting?: (text: string) => void;
-  /** Render the canvas over a connected client. */
-  readonly render: (client: TaviClient) => void;
+  /** Signing in with a name and a password; without it the page knows terminal links alone. */
+  readonly accounts?: PageAccounts;
+  /** Render the canvas over a connected client; `hub`, while people sign in to this Tavi. */
+  readonly render: (client: TaviClient, hub: boolean) => void;
 }
 
 /**
@@ -41,38 +66,132 @@ export interface PageHost {
  * (scrubbed from the address bar first), connect through the bridge with the
  * secret, then render. The secret is kept in the tab's own storage:
  * reloaded, the page reuses it — the bridge still asks for the cookie as well,
- * and the session's 12 h — rather than ask for a new link.
+ * and the session's 12 h — rather than ask for a new link. With no session of
+ * either kind, a browser somebody is signed in on gets one for this tab, and
+ * any other the sign-in page, while there is anything to sign in to.
  */
 export async function startPage(host: PageHost): Promise<void> {
-  const storage = host.storage;
+  const { storage } = host;
   const opened = await openSession(host.location, host.history, host.fetch);
+  if (opened.kind === "session") {
+    await enter(host, opened.secret, { link: true });
+    return;
+  }
   const kept = opened.kind === "no-link" && storage !== undefined ? readStored(SESSION_SECRET_KEY, storage) : undefined;
-  const session = kept !== undefined && kept !== "" ? { kind: "session" as const, secret: kept, reused: true } : opened;
-  if (session.kind === "no-link") {
-    host.message(translateNow("app.start.noLink"));
+  if (kept === undefined || kept === "") {
+    const refused = opened.kind === "refused" ? () => opened.message : undefined;
+    await signInOr(host, refused ?? (() => translateNow("app.start.noLink")), refused);
     return;
   }
-  if (session.kind === "refused") {
-    host.message(session.message);
-    return;
-  }
-  const reused = "reused" in session && session.reused;
-  if (!reused && storage !== undefined) writeStored(SESSION_SECRET_KEY, session.secret, storage);
   (host.connecting ?? host.message)(translateNow("app.start.connecting"));
   let client: TaviClient;
   try {
-    client = await host.connect(session.secret);
+    client = await host.connect(kept);
+  } catch {
+    // The kept session is over (expired, or `tavi ui` restarted): forgotten, and another asked for.
+    if (storage !== undefined) removeStored(SESSION_SECRET_KEY, storage);
+    await signInOr(
+      host,
+      () => translateNow("app.start.signInEnded"),
+      () => translateNow("signIn.ended"),
+    );
+    return;
+  }
+  await show(host, client, {});
+}
+
+/** How a session was come by: from a terminal link, or by this person signing in. Neither, for one a reload kept. */
+interface CameBy {
+  readonly link?: true;
+  readonly personId?: string;
+}
+
+/** Connect with a session just opened, kept for a reload, and render. */
+async function enter(host: PageHost, secret: string, by: CameBy): Promise<void> {
+  if (host.storage !== undefined) writeStored(SESSION_SECRET_KEY, secret, host.storage);
+  (host.connecting ?? host.message)(translateNow("app.start.connecting"));
+  let client: TaviClient;
+  try {
+    client = await host.connect(secret);
   } catch (error) {
-    if (reused) {
-      // The kept session is over (expired, or `tavi ui` restarted): forgotten, and a new link asked for.
-      if (storage !== undefined) removeStored(SESSION_SECRET_KEY, storage);
-      host.message(translateNow("app.start.signInEnded"));
-      return;
-    }
     host.message(translateNow("app.start.unreachable", { error: errorMessage(error) }));
     return;
   }
-  host.render(client);
+  await show(host, client, by);
+}
+
+/**
+ * This browser's sign-in, or the sign-in page; `message` where only a terminal link opens the page. Both are put into
+ * words when they are shown: the page may take up the browser's own language first.
+ */
+async function signInOr(host: PageHost, message: () => string, notice: (() => string) | undefined): Promise<void> {
+  const { accounts } = host;
+  const state = accounts === undefined ? undefined : await answered(host, accounts);
+  if (accounts === undefined || state?.mode !== "hub") {
+    host.message(message());
+    return;
+  }
+  await accounts.speak();
+  const { person, secret } = (state.person === undefined ? undefined : await accounts.tab()) ?? (await accounts.ask(notice?.()));
+  if (accounts.remember(person)) leaveAddress(host);
+  await enter(host, secret, { personId: person.id });
+}
+
+/** Whether people sign in here. On a browser where they have, an owner that does not answer is waited for. */
+async function answered(host: PageHost, accounts: PageAccounts): Promise<UiAuthState | undefined> {
+  for (;;) {
+    const state = await accounts.state();
+    if (state !== undefined || !accounts.met()) return state;
+    (host.connecting ?? host.message)(translateNow("app.start.away"));
+    await accounts.pause(AWAY_MS);
+  }
+}
+
+/** The address was somebody else's: their chat, or the page they had open. */
+const leaveAddress = (host: PageHost): void => host.history.replaceState(null, "", "/");
+
+async function show(host: PageHost, client: TaviClient, { link, personId }: CameBy): Promise<void> {
+  const { accounts } = host;
+  if (accounts === undefined) {
+    host.render(client, false);
+    return;
+  }
+  // Heard from here on: it may close while the rest is asked.
+  const closed = new Promise<void>((resolve) => {
+    client.onState((state) => {
+      if (state === "closed") resolve();
+    });
+    if (client.state === "closed") resolve();
+  });
+  const state = personId === undefined ? await accounts.state() : undefined;
+  const hub = personId !== undefined || (state === undefined ? accounts.met() : state.mode === "hub");
+  if (hub && link === true && (await accounts.opened(client))) leaveAddress(host);
+  host.render(client, hub);
+  if (hub) void closed.then(() => startOver(accounts, client, personId ?? state?.person?.id));
+}
+
+/**
+ * Loads the page again once its session is over, so whoever holds this device sees nothing more of it. The client is
+ * closed for good by now, and says itself when the bridge refused the session. Closed for another reason, with the
+ * person still signed in, the page stays as it is and says why: loaded again, it would only fail the same way.
+ */
+async function startOver(accounts: PageAccounts, client: TaviClient, personId: string | undefined): Promise<void> {
+  const { failure } = client;
+  if (failure instanceof TaviError && failure.code === "NOT_AUTHORIZED") {
+    accounts.reload();
+    return;
+  }
+  let away = false;
+  for (;;) {
+    const state = await accounts.state();
+    // An owner that was away is back, or the person is not signed in here any more.
+    if (state !== undefined && (away || (personId !== undefined && state.person?.id !== personId))) {
+      accounts.reload();
+      return;
+    }
+    away = state === undefined;
+    await accounts.pause(away ? AWAY_MS : HOLDS_MS);
+  }
 }
 
 /** A `tavi ui` link's fragment: its one-time token, 32 random bytes in base64url. */

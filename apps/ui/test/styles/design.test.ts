@@ -310,6 +310,9 @@ describe("an idea card's ⋯ menu", () => {
     expect(rule).toMatch(/justify-content:\s*flex-start/);
     const item = /\n\.row-menu-item\s*\{([^}]*)\}/.exec(canvasCss())?.[1] ?? "";
     expect(item).toMatch(/text-align:\s*left/);
+    expect(item).toMatch(/justify-content:\s*flex-start/);
+    // As wide as the menu: a button is otherwise as wide as its words, in the middle.
+    expect(item).toMatch(/align-self:\s*stretch/);
     expect(item).toMatch(/font-size:\s*var\(--text-control\)/);
   });
 });

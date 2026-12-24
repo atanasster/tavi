@@ -8,12 +8,16 @@ import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
 import { GeneralSettings } from "./GeneralSettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
+import { MyDevices } from "./MyDevices.js";
+import type { AccountActions } from "../shell/account.js";
 import { PermissionsSettings } from "./PermissionsSettings.js";
 import { PluginsSettings } from "./PluginsSettings.js";
 import { SystemPromptSettings } from "./SystemPromptSettings.js";
 import { WebSearchSettings } from "./WebSearchSettings.js";
 import { useT } from "../../lib/i18n.js";
 import { Notice } from "../../ui/Parts.js";
+import { Command } from "../../ui/Command.js";
+import { withParts } from "../../ui/with-parts.js";
 
 /** Settings' views, under the one route they belong to; the nav between them is in the left column (`SettingsNav`). */
 export function Settings({
@@ -28,6 +32,7 @@ export function Settings({
   onPluginOff,
   pluginRevision = 0,
   ideas = false,
+  account,
 }: {
   readonly view: SettingsView;
   /** A rule Permissions points out: the one an approval's "Always" row linked to. */
@@ -53,6 +58,8 @@ export function Settings({
   readonly pluginRevision?: number;
   /** The owner offers Ideas: Settings → Ideas is shown. */
   readonly ideas?: boolean;
+  /** People sign in to this Tavi: Settings → My devices is shown. */
+  readonly account?: AccountActions | undefined;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -65,6 +72,13 @@ export function Settings({
   return (
     <>
       {view === "ideas" ? ideas ? <IdeasSettings key={workspaceId} /> : <Notice>{t("settings.page.noIdeas")}</Notice> : null}
+      {view === "devices" ? (
+        account === undefined ? (
+          <Notice>{withParts(t("settings.devices.hubOff"), { command: <Command>tavi hub on</Command> })}</Notice>
+        ) : (
+          <MyDevices account={account} />
+        )
+      ) : null}
       {view === "general" ? <GeneralSettings key={workspaceId} onReset={onReset} onRunSetup={onRunSetup} /> : null}
       {view === "apps" ? (
         <ConnectedApps key={workspaceId} revision={pluginRevision} where={apps} onWhere={onApps} onOpenTask={onOpenTask} />

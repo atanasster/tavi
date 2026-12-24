@@ -32,6 +32,7 @@ const SETTINGS_VIEW_HEADING: Readonly<Record<SettingsView, string>> = {
   plugins: "Plugins",
   permissions: "Permissions",
   ideas: "Ideas",
+  devices: "My devices",
 };
 
 /** The ported views, as first rendered (before their data loads). */
@@ -100,10 +101,10 @@ describe("the settings views", () => {
   it("renders every `SettingsView`, and offers exactly one tab per view", () => {
     const views = Object.keys(SETTINGS_VIEW_HEADING) as SettingsView[];
     for (const view of views) {
-      // Ideas is offered only by an owner that advertises it; this owner does.
+      // Ideas is offered only by an owner that advertises it, My devices only where people sign in; here both are.
       const html = renderToStaticMarkup(
         <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-          <Settings view={view} ideas />
+          <Settings view={view} ideas account={{ signOut: () => Promise.resolve({ ok: true, value: undefined }) }} />
         </WorkspaceProvider>,
       );
       // Each page's own heading, not just the shared tab strip: a view wired
@@ -115,7 +116,7 @@ describe("the settings views", () => {
     // label the page does not bear is a dead end.
     const nav = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <SettingsNav view="models" onView={noop} ideas />
+        <SettingsNav view="models" onView={noop} ideas devices />
       </WorkspaceProvider>,
     );
     expect(nav.match(/center-nav-item"/g)).toHaveLength(views.length);
@@ -131,5 +132,17 @@ describe("the settings views", () => {
     );
     expect(shell).not.toContain(">Ideas<");
     expect(shell).toContain("This owner does not offer Ideas.");
+  });
+
+  it("offers Settings → My devices only where people sign in, and says how that begins", () => {
+    const shell = renderToStaticMarkup(
+      <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
+        <Settings view="devices" />
+        <SettingsNav view="general" onView={noop} />
+      </WorkspaceProvider>,
+    );
+    expect(shell).not.toContain("My devices");
+    expect(shell).not.toContain(">You<");
+    expect(shell).toContain("Nobody signs in to this Tavi");
   });
 });

@@ -220,7 +220,7 @@ describe("Connected apps' routes", () => {
     it("says the tables' words in the page's language when they are read", async () => {
       await setLocale("bg");
       expect(ROUTES.map((route) => route.label)).toEqual(["Чат", "Идеи", "Център", "Настройки"]);
-      expect(SETTINGS_GROUPS[0]?.label).toBe("Работно пространство");
+      expect(SETTINGS_GROUPS.map((group) => group.label)).toEqual(["Ти", "Работно пространство", "Връзки", "Контрол"]);
       expect(TASK_STATUS_LABELS.idle).toBe("готов");
     });
   });

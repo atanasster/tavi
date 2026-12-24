@@ -1,0 +1,172 @@
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+
+import { TaviError } from "@tavi/contracts";
+import { launchChromium } from "@tavi/plugin-browser/chromium";
+import { delay, temporaryDirectories } from "@tavi/test-support";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+
+import { builtCanvasDirectory } from "../../src/canvas-directory.js";
+import { startUiBridge, type UiBridge } from "../../src/server/ui-bridge.js";
+import { hubOwner, PASSWORD, type HubOwner } from "../support/hub-owner.js";
+
+/**
+ * Signing in, seeing one's devices and signing out in a real browser, against a real owner and the real bridge
+ * serving the built canvas. Without Chromium, or without a built canvas, every test skips. Waits are bounded.
+ */
+
+type Chromium = Awaited<ReturnType<typeof launchChromium>>;
+type Context = Awaited<ReturnType<Chromium["newContext"]>>;
+type Page = Awaited<ReturnType<Context["newPage"]>>;
+
+let chromium: Chromium | undefined;
+let canvas: string | undefined;
+let skip: string | undefined;
+
+beforeAll(async () => {
+  canvas = builtCanvasDirectory();
+  if (canvas === undefined || !existsSync(join(canvas, "index.html"))) {
+    skip = "the canvas is not built";
+    return;
+  }
+  try {
+    chromium = await launchChromium({ headless: true });
+  } catch (error) {
+    if (!(error instanceof TaviError) || error.code !== "CAPABILITY_MISSING") throw error;
+    skip = error.message;
+  }
+}, 120_000);
+
+afterAll(async () => {
+  await chromium?.close();
+});
+
+const directories = temporaryDirectories({ prefix: "tavi-ui-accounts-" });
+const running: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const stop of running.splice(0).reverse()) await stop();
+  directories.cleanup();
+});
+
+/** An owner and the bridge at its page, with the hub on unless told not to. */
+async function household(on = true): Promise<{ readonly owner: HubOwner; readonly bridge: UiBridge }> {
+  const directory = directories.create();
+  const owner = await hubOwner(directory, running);
+  if (on) await owner.setPassword(PASSWORD);
+  if (canvas === undefined) throw new Error("no canvas");
+  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: canvas });
+  running.push(() => bridge.close());
+  return { owner, bridge };
+}
+
+/** A browser of its own: its cookies and storage are no other's. */
+async function browser(locale = "en-US"): Promise<Context> {
+  if (chromium === undefined) throw new Error("not set up");
+  const context = await chromium.newContext({ locale });
+  context.setDefaultTimeout(15_000);
+  running.push(() => context.close());
+  return context;
+}
+
+const heading = async (page: Page, text: string): Promise<void> => {
+  await page.getByRole("heading", { level: 1, name: text }).waitFor();
+};
+
+async function signIn(page: Page): Promise<void> {
+  await page.locator('input[type="password"]').waitFor();
+  // Where the browser knows the name it is picked already, and the field only holds it for a password manager.
+  const name = page.locator('input[name="username"]:not([readonly])');
+  if ((await name.count()) > 0) await name.fill("Admin");
+  await page.locator('input[type="password"]').fill(PASSWORD);
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Account: Admin" }).waitFor();
+}
+
+describe("signing in to the web UI in a browser", () => {
+  it("asks for a name and a password, opens another tab without asking, and signs a device out from another", async ({
+    skip: skipTest,
+  }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { bridge } = await household();
+    const phone = await browser();
+    const page = await phone.newPage();
+    await page.goto(bridge.origin);
+    await heading(page, "Sign in");
+    await page.getByLabel("Name").fill("Admin");
+    await page.locator('input[type="password"]').fill("not the password");
+    await page.keyboard.press("Enter");
+    await page.getByRole("alert").waitFor();
+    // One wrong try holds the next back for a second.
+    await delay(1_100);
+    await signIn(page);
+
+    const tab = await phone.newPage();
+    await tab.goto(bridge.origin);
+    await tab.getByRole("button", { name: "Account: Admin" }).waitFor();
+
+    const laptop = await (await browser()).newPage();
+    await laptop.goto(bridge.origin);
+    await signIn(laptop);
+    await laptop.getByRole("button", { name: "Account: Admin" }).click();
+    await laptop.getByRole("menuitem", { name: "My devices" }).click();
+    await heading(laptop, "My devices");
+    const others = laptop.getByRole("listitem").filter({ hasText: "Last used" });
+    await others.getByRole("button", { name: /^Sign out / }).click();
+    // Both tabs of the device signed out leave for the sign-in page, which knows the name.
+    for (const left of [page, tab]) await heading(left, "Who's here?");
+    await others.waitFor({ state: "detached" });
+    await signIn(page);
+  }, 90_000);
+
+  it("signs out from the account menu, and keeps nothing of the person's but the name", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { bridge } = await household();
+    const page = await (await browser()).newPage();
+    await page.goto(bridge.origin);
+    await signIn(page);
+    await page.getByRole("button", { name: "Account: Admin" }).click();
+    await page.getByRole("menuitem", { name: "Sign out" }).click();
+    await heading(page, "Who's here?");
+    const kept = await page.evaluate(() => [...Object.keys(sessionStorage), ...Object.keys(localStorage)].sort());
+    expect(kept.filter((key) => key !== "tavi.locale")).toEqual(["tavi.people.last", "tavi.people.names"]);
+    await page.reload();
+    await heading(page, "Who's here?");
+    // On a phone, with a tile and the hidden name under it, nothing is wider than the screen.
+    await page.setViewportSize({ width: 375, height: 740 });
+    expect(await page.evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+  }, 90_000);
+
+  it("leaves for the sign-in page once the hub is off, and says a used link was used in the browser's language", async ({
+    skip: skipTest,
+  }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { owner, bridge } = await household();
+    const page = await (await browser("bg-BG")).newPage();
+    const link = bridge.mintLink();
+    await page.goto(link);
+    await page.locator(".canvas").waitFor();
+    const other = await (await browser("bg-BG")).newPage();
+    await other.goto(link);
+    await heading(other, "Вход");
+    await other.getByText("Този линк вече е използван").waitFor();
+    await other.getByLabel("Име").fill("Admin");
+    await other.locator('input[type="password"]').fill(PASSWORD);
+    await other.keyboard.press("Enter");
+    await other.locator(".account-button").waitFor();
+    expect((await owner.terminal.request("hub", { action: "off" }, "hub-off")).ok).toBe(true);
+    await other.locator(".account-button").waitFor({ state: "detached" });
+    // The page opened from the terminal's link is not a sign-in: it stays.
+    await page.locator(".canvas").waitFor();
+  }, 90_000);
+
+  it("shows no account on a Tavi nobody signs in to, and asks for a terminal link", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { bridge } = await household(false);
+    const page = await (await browser()).newPage();
+    await page.goto(bridge.origin);
+    await page.getByText("Open this page from the link").waitFor();
+    await page.goto(bridge.mintLink());
+    await page.locator(".canvas").waitFor();
+    expect(await page.getByRole("button", { name: /^Account/ }).count()).toBe(0);
+  }, 90_000);
+});

@@ -1,0 +1,167 @@
+/* The sign-in page: one column in the middle of the page, a tile for each
+   person this browser has seen, and the form under them. The avatar is the
+   account button's too. */
+.avatar {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: var(--size-avatar-sm);
+  height: var(--size-avatar-sm);
+  border-radius: var(--radius-round);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+}
+
+.avatar-lg {
+  width: var(--size-avatar-lg);
+  height: var(--size-avatar-lg);
+  font-size: var(--text-3xl);
+}
+
+.avatar-0 {
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+.avatar-1 {
+  background: hsl(var(--info));
+  color: hsl(var(--background));
+}
+
+.avatar-2 {
+  background: hsl(var(--foreground));
+  color: hsl(var(--background));
+}
+
+.avatar-3,
+.avatar-other {
+  background: hsl(var(--secondary));
+  color: hsl(var(--secondary-foreground));
+}
+
+.account-name {
+  max-width: var(--width-select-min);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sign-in-page {
+  overflow-y: auto;
+}
+
+.sign-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: var(--width-welcome);
+  margin: 0 auto;
+  padding: var(--space-12) var(--space-4);
+}
+
+.sign-in-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-4xl);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-tighter);
+  line-height: var(--leading-tight);
+}
+
+.sign-in-people {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-3);
+}
+
+.sign-in-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--space-2-5);
+  width: var(--width-select-min);
+  height: 100%;
+  padding: var(--space-4) var(--space-2);
+  border: var(--border-width) solid var(--line-soft);
+  border-radius: var(--radius-xl);
+  background: hsl(var(--card));
+}
+
+.sign-in-person:hover {
+  border-color: var(--line-strong);
+}
+
+.sign-in-person[aria-pressed="true"] {
+  border-color: hsl(var(--primary));
+  box-shadow: var(--focus-ring-thin);
+}
+
+.sign-in-name {
+  max-width: 100%;
+  font-weight: var(--weight-semibold);
+  overflow-wrap: anywhere;
+}
+
+.sign-in-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  max-width: var(--width-popover);
+}
+
+.sign-in-form input:not([type="checkbox"], .visually-hidden) {
+  width: 100%;
+  min-height: var(--size-touch);
+}
+
+.sign-in-keep {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+}
+
+.sign-in-submit {
+  align-self: stretch;
+  min-height: var(--size-touch);
+}
+
+.sign-in-foot {
+  max-width: var(--width-dialog);
+  margin: 0;
+  text-align: center;
+}
+
+@media (--phone) {
+  /* The tabs need the room: the mark says it is Tavi, and the initial whose page it is. */
+  .account-name,
+  .bar:has(.account-button) .wordmark {
+    display: none;
+  }
+
+  .bar:has(.account-button) {
+    flex-wrap: nowrap;
+  }
+
+  .bar:has(.account-button) .views {
+    min-width: 0;
+  }
+
+  .account-button {
+    padding: 0;
+  }
+
+  .sign-in {
+    padding-top: var(--space-6);
+  }
+
+  .sign-in-person {
+    width: auto;
+    min-width: var(--width-label);
+  }
+}

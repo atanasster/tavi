@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { ClientState } from "@tavi/client/browser";
 
 import { TaviMark, Wordmark } from "../../ui/TaviMark.js";
@@ -34,6 +36,8 @@ export function Bar({
   ideas = false,
   focused = false,
   onKeys,
+  account,
+  accountFailure,
 }: {
   readonly state: CanvasState;
   readonly route: Route;
@@ -48,6 +52,10 @@ export function Bar({
   readonly focused?: boolean;
   /** Opens the `Cmd+/` sheet: its chord is the browser's to overrule, so it is reachable without it. */
   readonly onKeys?: () => void;
+  /** The account button, while people sign in to this Tavi. */
+  readonly account?: ReactNode;
+  /** Why signing out did not work. */
+  readonly accountFailure?: string | undefined;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -106,7 +114,9 @@ export function Bar({
             <Icon name="keyboard" size="sm" />
           </Button>
         )}
+        {account}
       </header>
+      {accountFailure === undefined ? null : <Failure className="bar-failure">{accountFailure}</Failure>}
       {state.failure !== undefined ? (
         <Failure alert={false} className="bar-failure">
           {/* The owner's reason is a clause ("no tavi owner is serving: …"): a full stop ends it before the advice. */}

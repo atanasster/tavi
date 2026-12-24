@@ -17,7 +17,7 @@ tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
 hub's while that is on, unless `--port` names one) and bridges it to the running owner (exit `4` without
 one). It opens a one-time link in your browser (`--print-url` prints it
 instead); press **Enter** where `tavi ui` runs for another link (a new tab needs
-its own), and Ctrl-C to stop it. The owner and its runs are untouched. A tab
+its own, unless you are [signed in](#signing-in)), and Ctrl-C to stop it. The owner and its runs are untouched. A tab
 whose sign-in has ended (`tavi ui` restarted, or 12 hours passed) says so; open
 a new link in that same tab and it loads again and signs in with it.
 
@@ -43,6 +43,23 @@ asks for your name and a password, and a running `tavi ui` then answers at this
 computer's addresses on the home network too, where each person signs in.
 `tavi hub off` closes them. The pages are plain HTTP, so turn it on only on a
 network you trust. See [CLI.md](CLI.md#tavi-hub).
+
+### Signing in
+
+While the hub is on, a browser nobody is signed in on opens a sign-in page. It
+shows a tile for each name that signed in on that browser before (the last
+eight; kept in the browser, never a password), or asks for a name where it knows
+none. "Keep me signed in on this device" lasts thirty days from the last use;
+without it the sign-in ends with the browser, or after twelve hours. The page
+speaks the browser's language when Tavi has it, until somebody signs in.
+
+The top bar then has your account button. **My devices**, there and in Settings,
+lists where you are signed in: each device's browser, where it connected from
+and when it was last used. **Sign out** beside one ends it at once: its pages
+leave for the sign-in page. Signing out, or another person signing in, clears
+what the browser kept of your use of Tavi; the names on the sign-in page and the
+language stay. Whoever forgets a password gets a new one with `tavi people
+password <name>` on Tavi's computer. With the hub off none of this is shown.
 
 ### On a device
 
@@ -84,15 +101,19 @@ match.
 
 ### Security
 
-- The canvas binds `127.0.0.1` only, unless `tavi device ui --listen` names
-  one address of a device ([On a device](#on-a-device)). To use an owner on another computer,
+- With the hub off, the canvas binds `127.0.0.1` only, unless `tavi device ui --listen` names
+  one address of a device ([On a device](#on-a-device)). With the hub on it also answers at this
+  computer's addresses on the home network, over plain `http`, and there asks for a name and a
+  password ([Signing in](#signing-in)). To use an owner on another computer,
   run `tavi remote connect` and `tavi ui --data-dir ~/.tavi-remote/<host>` on
   this one ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)).
 - The link's token, in the URL's fragment, works once, within a minute, and is
   exchanged for a session cookie and a secret the tab keeps. Both are needed to
   reach the owner, and no other local server can obtain the secret.
-- A session lasts 12 hours; a new tab, or a session past that, needs a new
-  link.
+- A session opened from a link lasts 12 hours; a new tab, or a session past that, needs a new
+  link. A sign-in lasts 30 days from its last use, or 12 hours when "Keep me signed in" was left
+  off, and opens any tab of its browser. The browser keeps the names that signed in on it, and no
+  password.
 - The page cannot stop the owner, recover tasks or run diagnostics (`shutdown`,
   `recover` and `doctor` are not bridged). Through the page, a stored model key
   cannot be moved to a new address.
@@ -1509,6 +1530,6 @@ page follows it again.
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
 | **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript, Trajectory/Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
-| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
+| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture) for how the web canvas and terminal UI share `@tavi/client`.

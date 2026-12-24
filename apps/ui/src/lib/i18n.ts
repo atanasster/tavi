@@ -81,9 +81,9 @@ function publish(next: Locale): void {
 /**
  * Speak `next` from now on: its catalogue loaded first (English meanwhile),
  * then every view re-rendered, `<html lang>` set, and the choice kept for the
- * next page load. A catalogue that fails to load leaves the page as it was.
+ * next page load (unless `keep` is false: nobody chose it). A catalogue that fails to load leaves the page as it was.
  */
-export async function setLocale(next: Locale): Promise<void> {
+export async function setLocale(next: Locale, { keep = true }: { readonly keep?: boolean } = {}): Promise<void> {
   // The latest choice wins: a slow catalogue that lands after a newer choice is kept, not shown.
   requested += 1;
   const request = requested;
@@ -95,14 +95,19 @@ export async function setLocale(next: Locale): Promise<void> {
     }
   }
   if (request !== requested) return;
-  writeStored(LOCALE_STORAGE_KEY, next);
+  if (keep) writeStored(LOCALE_STORAGE_KEY, next);
   publish(next);
 }
 
-/** The language the page showed last, from this browser's storage; English when none or unknown. */
-export function storedLocale(): Locale {
+/** The language the page showed last, from this browser's storage; `otherwise` when none or unknown. */
+export function storedLocale(otherwise: Locale = DEFAULT_LOCALE): Locale {
   const stored = readStored(LOCALE_STORAGE_KEY);
-  return isLocale(stored) ? stored : DEFAULT_LOCALE;
+  return isLocale(stored) ? stored : otherwise;
+}
+
+/** The first of the browser's own languages that Tavi speaks; English when it speaks none. */
+export function browserLocale(languages: readonly string[] = navigator.languages): Locale {
+  return languages.map((language) => language.toLowerCase().split("-")[0]).find(isLocale) ?? DEFAULT_LOCALE;
 }
 
 function subscribe(listener: () => void): () => void {
