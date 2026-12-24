@@ -102,6 +102,11 @@ export interface WorkflowAdapterOptions {
    */
   readonly heardCorrection?: (taskId: string) => ReadonlyMap<string, string> | undefined;
   /**
+   * Whether the person lets this named device approve on its own screen. What its chat would end for good is then asked
+   * about there each time: a misheard word is seen before it is acted on. Absent: only what is asked about elsewhere is.
+   */
+  readonly asksOnDevice?: (deviceId: string) => boolean;
+  /**
    * Whether an open heartbeat turn's prompt may carry the host's memory block:
    * its provider was handed memory this tick (never when withheld, and
    * none when nothing was found). Fixed when the turn is opened, before its

@@ -621,6 +621,54 @@ describe("devices served by name", () => {
       expect(cards(kitchen)).toEqual([]);
     });
 
+    /** An owner with one reminder, whose model cancels it when it is next asked something. */
+    const cancelling = async (directory: string) => {
+      const cancel = { id: "c1", name: "reminders.cancel", input: { reminderId: "rem-ana" } };
+      const handle = await start(directory, createFixtureModel({ turns: [{ text: "", toolCalls: [cancel] }, { text: "Done." }] }));
+      const { reminders } = handle.runtime.store.asPort().repositories;
+      await reminders.create({
+        reminderId: "rem-ana",
+        workspaceId: "default",
+        principalId: "operator",
+        text: "Call Ana",
+        when: { kind: "once", at: new Date(Date.now() + 3_600_000).toISOString() },
+        timezone: "UTC",
+        deliverTo: { kind: "app" },
+        createdBy: "agent",
+        operationKey: "ana",
+        now: new Date().toISOString(),
+      });
+      return { handle, status: async () => (await reminders.get("rem-ana"))?.status };
+    };
+
+    it("asks before it ends a reminder for good, in a chat that read nothing from outside too", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      const { handle, status } = await cancelling(directory);
+      const mini = await named(directory, "mini-tavi");
+      await watch(mini);
+      const taskId = turnOf(await mini.say("Cancel my reminder to call Ana", "ask"));
+      await waitFor(async () => cards(mini).length === 1 || (await status()) === "cancelled");
+      expect(await status()).toBe("active");
+      const [card] = cards(mini);
+      expect(card).toMatchObject({ card: "careful", title: "Cancel the reminder: Call Ana" });
+      expect(await answer(mini, card?.cardId ?? "", "yes")).toEqual({ recorded: true });
+      await settled(handle, taskId);
+      expect(await status()).toBe("cancelled");
+    });
+
+    it("sends nobody to the app over a reminder it ends, where it may not approve", async () => {
+      const directory = directories.create();
+      addNamedDevice(directory, "mini-tavi");
+      const { handle, status } = await cancelling(directory);
+      const mini = await named(directory, "mini-tavi");
+      await watch(mini);
+      await settled(handle, turnOf(await mini.say("Cancel my reminder to call Ana", "ask")));
+      expect(await status()).toBe("cancelled");
+      expect(cards(mini)).toEqual([]);
+    });
+
     it("is declined by a spoken no", async () => {
       const directory = directories.create();
       addNamedDevice(directory, "mini-tavi");

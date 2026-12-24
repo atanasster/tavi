@@ -1162,7 +1162,9 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   by that device, within its minute; the approval is recorded as
   `device:<id>`. A press is whoever is in the room, not you. In that chat,
   whoever is in the room can use whatever a typed chat uses without asking:
-  your memory, files and connected apps, and your **always allow** rules. It is
+  your memory, files and connected apps, and your **always allow** rules; only
+  what would end a reminder or a to-do is asked about each time on a device that
+  may approve. It is
   never offered the camera, motion, device display or sensor tools.
   `tools.voiceCore` limits its tools, and turning memory off in its chat keeps
   your memory out ([DEVICE.md](DEVICE.md#devices-by-name)).

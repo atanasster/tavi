@@ -27,7 +27,7 @@ import { z } from "zod";
 
 import { instantOf } from "../reminders/tools.js";
 import { REAL_DEVICE_TIME, type DeviceTimer } from "./device-time.js";
-import { readNamedDevices } from "./named.js";
+import { deviceApproves } from "./named.js";
 import type { ApprovalRequired } from "./speech-stream.js";
 
 /**
@@ -182,8 +182,7 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
     rounds.delete(deviceId);
   };
 
-  const approves = (deviceId: string): boolean =>
-    readNamedDevices(deps.dataDirectory).some((device) => device.id === deviceId && device.approves === true);
+  const approves = (deviceId: string): boolean => deviceApproves(deps.dataDirectory, deviceId);
 
   /** The round's calls that still wait, as they are kept: what is shown is what will run. */
   const waitingIn = async (taskId: string, steps: number): Promise<readonly ApprovalRecord[]> =>

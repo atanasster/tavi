@@ -116,6 +116,11 @@ export function renameNamedDevice(dataDirectory: string, id: string, name: strin
   return device;
 }
 
+/** Whether the person lets device `id` approve on its own screen (`tavi device approvals`), as the list says now. */
+export function deviceApproves(dataDirectory: string, id: string): boolean {
+  return readNamedDevices(dataDirectory).some((device) => device.id === id && device.approves === true);
+}
+
 /** Lets device `id` approve on its own screen, or no longer. An owner that is running holds to it from the next answer. */
 export function setNamedDeviceApprovals(dataDirectory: string, id: string, on: boolean): NamedDevice {
   const devices = readNamedDevices(dataDirectory);

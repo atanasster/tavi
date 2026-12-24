@@ -1878,6 +1878,42 @@ describe("the taint step in the workflow", () => {
     });
   });
 
+  it("asks on a device that may approve before something is ended for good, whatever a rule or a grant allows", async () => {
+    const ends = async (operationKey: string, more: Partial<InvocationContext> = {}, destructive = true, inWorker = false) => {
+      const ran: string[] = [];
+      const { model } = stepModel([...(inWorker ? [undefined] : []), { name: "fixture.remember", value: "gone" }]);
+      const tools = taintRegistry(ran);
+      const workflow = adapter(model, allowAll, undefined, {
+        asksOnDevice: (id) => id === "mini",
+        tools: {
+          ...tools,
+          get: (id) => {
+            const tool = tools.get(id);
+            return tool === undefined ? undefined : { ...tool, builtIn: true, deviceApprovable: true, annotations: { destructive } };
+          },
+        },
+      });
+      const start = { kind: "start" as const, prompt: "End it" };
+      const from = inWorker ? await workflow.admit({ context, operationKey, ...start }) : undefined;
+      const { outcome } = await workflow.admit({
+        context: { ...context, ...more, ...(from === undefined ? {} : { chatTaskId: from.taskId }) },
+        operationKey: from === undefined ? operationKey : "worker",
+        ...start,
+      });
+      return { ran, asked: outcome.interrupt?.requests.map((request) => request.allowedScopes) ?? [] };
+    };
+    const done = { ran: ["fixture.remember:gone"], asked: [] };
+    const asked = { ran: [], asked: [["once"]] };
+    expect(await ends("device:mini:u")).toEqual(asked);
+    // Nor does a worker of that chat end it unasked.
+    expect(await ends("device:mini:u", {}, true, true)).toEqual(asked);
+    // Not a change that can be taken back, nor a device that may not approve, nor any other chat, nor what is typed in the web page.
+    expect(await ends("device:mini:u", {}, false)).toEqual(done);
+    expect(await ends("device:kitchen:u")).toEqual(done);
+    expect(await ends("op-ends")).toEqual(done);
+    expect(await ends("device:mini:u", { frontEnd: "web" })).toEqual(done);
+  });
+
   it("takes for just said only what began the turn, and what was steered into it", () => {
     const person = (id: string, text: string) => ({ id, role: "user" as const, text, createdAt: "2026-10-01T00:00:00.000Z" });
     const result = (toolName: string, isError: boolean) => ({

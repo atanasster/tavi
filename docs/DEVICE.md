@@ -257,7 +257,7 @@ tavi device approvals kitchen on    # off is the default
 A device whose sidecar says it has a screen for cards (device protocol 13) then asks there, and says the question aloud. Only changes to your own reminders and to-dos can be approved on it. Everything else (sending, buying, files, moving, making or changing a reminder that starts a task) shows a card that names the app, where you decide it.
 
 - The card shows all of what it approves, by its words and never by an id: new words beside the old, and each of several to be ended by its name. What does not fit on it, what `tools.redactResults` masks and what is someone else's goes to the app. So does a reminder that repeats other than at one time on chosen days, an event with notices, and several changes at once, unless they all cancel reminders or all remove to-dos.
-- What cannot be undone says so, and starts on "no".
+- What cannot be undone says so, and starts on "no". Cancelling a reminder or removing a to-do is asked about there each time you say it to the device, whatever your permissions allow; for a worker the chat started, the app asks. A turn you begin by typing in the web UI, and a device that may not approve, are asked about only as any other chat is.
 - The card stays for a minute. After that, or when you say "stop", it goes, and the request waits in the app until your next message to the device. Anything else you say to the model declines the request, a spoken "no" included. What Tavi answers without the model, such as the time, leaves the card up. A yes is refused once the reminder or to-do it is about has changed.
 - Whoever is in the room can press it. The setting is read at each press, so `off` takes effect at once.
 

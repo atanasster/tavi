@@ -32,6 +32,7 @@ import { messagingTurnsOf } from "../features/memory/idle-review.js";
 import { HEARTBEAT_TURN_MAX_OUTPUT_TOKENS, HEARTBEAT_TURN_MAX_STEPS } from "../features/heartbeat/turns.js";
 import { noticesLabelOf, withChatNotices } from "../features/tasks/notices.js";
 import { createWorkflowAdapter, type MemoryRecallSwitches } from "@tavi/agent-host/workflow";
+import { deviceApproves } from "../features/device/named.js";
 import { createLocalCredentialStore, serializeCredentialAction } from "../features/credentials/store.js";
 import { taskContextLabel } from "../features/tasks/history.js";
 import { BROWSER_WORKER_MAX_STEPS, browserWorkerUses, withBuiltinAgents } from "../features/agents/builtin.js";
@@ -145,6 +146,8 @@ export function composeWorkflow(composed: AskingContext) {
         // A spoken reply the person talked over: its context keeps only what they heard.
         heardCorrection: (taskId) => spokenReplies.takeCorrection(taskId),
         heartbeatMemoryShown: (taskId) => heartbeatReports.memoryShown(taskId),
+        // Read at each call, as the device's own card reads it at each press.
+        asksOnDevice: (deviceId) => deviceApproves(options.dataDirectory, deviceId),
         access,
         tasks: persistencePort.repositories.tasks,
         executions: persistencePort.repositories.executions,

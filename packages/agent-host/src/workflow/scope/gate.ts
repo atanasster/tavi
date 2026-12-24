@@ -12,6 +12,8 @@ import {
   evaluateGate,
   gateObservationOf,
   isAutomaticDecider,
+  deviceOfChat,
+  isDeviceApprovableCall,
   isDeviceChat,
   isUntrusted,
   type SourceKind,
@@ -370,6 +372,17 @@ export function createGateScope(scope: OfferScope) {
       assessment?.keepsOnly !== undefined &&
       current.invocation.frontEnd !== "web" &&
       ownWords?.kept !== true;
+    // Typed in the web page, the person has read what they ask to end.
+    const endsForGood =
+      options.asksOnDevice !== undefined &&
+      current.invocation.frontEnd !== "web" &&
+      toolAnnotationsOf(definition).destructive &&
+      isDeviceApprovableCall(definition, call.input);
+    // What the device's chat gave a worker to do is held to the same.
+    const asker = endsForGood ? await options.tasks.get(current.invocation.chatTaskId ?? current.runId) : undefined;
+    const device = asker === undefined ? undefined : deviceOfChat(asker);
+    if (assessment !== undefined && device !== undefined && options.asksOnDevice?.(device) === true)
+      assessment = { ...assessment, attendedOnly: true };
     const chat = saysOwn ? await options.tasks.get(current.runId) : undefined;
     const said =
       chat !== undefined && isDeviceChat(chat)

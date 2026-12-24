@@ -26,7 +26,8 @@ change behaviour or stored data.
 - `tavi device approvals <id> on`: a named device with a screen asks for your
   yes there, and its buttons answer (`device.card`, in device protocol 13). It
   may approve changes to your own reminders and to-dos only, each shown whole
-  on the card; the rest names the app. Off by default.
+  on the card; the rest names the app. Cancelling a reminder or removing a to-do
+  by voice is then asked about there every time. Off by default.
 - A plain reminder in the words just said to a named device is set without
   asking, also after a web search in that chat, and shown on the device for a
   few seconds with a way to take it back.
