@@ -9,6 +9,17 @@ Related pages:
 - The commands themselves: [CLI.md](CLI.md).
 - The `routines` family: [AUTOMATION.md](AUTOMATION.md#routine-tools-and-their-ipc-actions).
 
+## Who a request is from
+
+A `request` frame may carry `caller` (`{ personId, signInId }`, protocol 10): the person a page is signed in as, and which of their sign-ins. Only `tavi ui`'s bridge may send it, on a connection whose `hello` said `client: "bridge"`. The owner refuses such a request from any other connection with `NOT_AUTHORIZED` and does not run it, and the bridge closes a tab that sends one. A request with no `caller` is the terminal's, or a page's opened from a terminal link: the main admin's.
+
+Two commands go with it:
+
+- `people` is a signed-in person's own account and devices. A page may send it, except `set-password`: that sets another person's password, and only a terminal on the host may.
+- `sign-in` checks a name and a password, finds whose a cookie is, and tells the bridge when a sign-in ends. Only the bridge may send it. `sign-in` with `action: "watch"` opens a subscription of `sign-in-ended` frames, `{ type: "sign-in-ended", subscriptionId, signInId }`.
+
+While Tavi has no accounts, nobody is signed in: a request with a `caller` is answered `SESSION_ENDED`, `sign-in` with `action: "state"` answers `{ mode: "solo" }`, and `people` answers `NOT_FOUND`.
+
 ## Configuration from an attached client
 Under a live owner, an attached client reaches the configuration a UI needs, with the answers the offline commands give; the same code builds them. `memory export`, `skills` and `bindings` still refuse under an owner (exit `5`).
 
@@ -395,7 +406,7 @@ The agent's side is the `browser.request_handoff { sessionId, reason, instructio
   A turn's context is stored nowhere else: the owner keeps the newest ones the feed sent, so a turn that ran while nobody watched has none, and an owner restart forgets them.
 - Each watch holds at most 256 frames its connection has not read. Past that the oldest are dropped, and the next frame's `dropped` says how many.
 - An event is at most 8 KiB, and its free-text fields (a model's name, an operation, a reason, an outcome) at most 256 bytes. The owner checks each event against its strict schema and sends none that fails.
-- Frames never enter a task's event ring, and a client that never watches never sees one. The protocol version stays 9: a client learns the owner has the feed from `inspect` in `ready.features`.
+- Frames never enter a task's event ring, and a client that never watches never sees one. It needed no new protocol version: a client learns the owner has the feed from `inspect` in `ready.features`.
 
 The events' fields are in [schemas/inspect.schema.json](schemas/inspect.schema.json).
 

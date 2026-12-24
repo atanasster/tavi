@@ -1,4 +1,4 @@
-import { createServer } from "node:net";
+import { createConnection, createServer } from "node:net";
 import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -1213,6 +1213,85 @@ describe("IPC server authentication", () => {
       expect(requests).toEqual(["tasks"]);
       client.close();
     } finally {
+      await server.close();
+    }
+  });
+
+  it("hands on who a request is from when the web bridge says it, and refuses it from anyone else", async () => {
+    const endpoint = join(directories.create(), "ipc.sock");
+    const seen: unknown[] = [];
+    const server = createIpcServer({
+      endpoint,
+      sessionId: "session-1",
+      token: "token-a",
+      onRequest: async ({ command, caller }) => {
+        seen.push([command, caller]);
+        return { ok: true };
+      },
+    });
+    await server.listening;
+    const caller = { personId: "p1", signInId: "s1" };
+    try {
+      for (const client of ["bridge", undefined, "display"] as const) {
+        const socket = createConnection(endpoint);
+        const reader = new FrameReader();
+        const answers: IpcFrame[] = [];
+        socket.on("data", (chunk: Buffer) => answers.push(...reader.push(chunk).frames));
+        const hello = {
+          type: "hello",
+          protocolVersion: IPC_PROTOCOL_VERSION,
+          token: "token-a",
+          sessionId: "session-1",
+          ...definedOnly({ client }),
+        };
+        socket.write(`${JSON.stringify(hello)}\n`);
+        socket.write(`${JSON.stringify({ type: "request", requestId: "named", command: "tasks", payload: {}, caller })}\n`);
+        socket.write(`${JSON.stringify({ type: "request", requestId: "bare", command: "agents", payload: {} })}\n`);
+        await waitFor(() => answers.length === 3);
+        const named = answers.find((frame) => frame.type === "response" && frame.requestId === "named");
+        if (client === "bridge") expect(named).toMatchObject({ ok: true });
+        else expect(named).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+        socket.destroy();
+      }
+      // The refused request never ran, and a request with no caller is still answered on every connection.
+      expect(seen).toEqual([
+        ["tasks", caller],
+        ["agents", undefined],
+        ["agents", undefined],
+        ["agents", undefined],
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("tells a watch that a sign-in ended, after the answer that opened it", async () => {
+    const endpoint = join(directories.create(), "ipc.sock");
+    const server = createIpcServer({
+      endpoint,
+      sessionId: "session-1",
+      token: "token-a",
+      onRequest: async ({ requestId, connection }) => {
+        connection.createSubscription({ subscriptionId: "w1", requestId, onDropped: () => undefined });
+        expect(connection.sendSignInEnded("w1", "s1")).toBe(true);
+        expect(connection.sendSignInEnded("another", "s1")).toBe(false);
+        return { ok: true, result: { subscriptionId: "w1" } };
+      },
+    });
+    await server.listening;
+    const socket = createConnection(endpoint);
+    try {
+      const reader = new FrameReader();
+      const frames: IpcFrame[] = [];
+      socket.on("data", (chunk: Buffer) => frames.push(...reader.push(chunk).frames));
+      const hello = { type: "hello", protocolVersion: IPC_PROTOCOL_VERSION, token: "token-a", sessionId: "session-1", client: "bridge" };
+      socket.write(`${JSON.stringify(hello)}\n`);
+      socket.write(`${JSON.stringify({ type: "request", requestId: "r1", command: "sign-in", payload: { action: "watch" } })}\n`);
+      await waitFor(() => frames.length === 3);
+      expect(frames.map((frame) => frame.type)).toEqual(["ready", "response", "sign-in-ended"]);
+      expect(frames[2]).toEqual({ type: "sign-in-ended", subscriptionId: "w1", signInId: "s1" });
+    } finally {
+      socket.destroy();
       await server.close();
     }
   });

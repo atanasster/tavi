@@ -226,8 +226,8 @@ const idOfAnswer = (schema: z.ZodType): string => {
   return found[0];
 };
 
-/** A request on `device.sock`: only its commands. Its `device` payload is `DevicePayload` in `device.schema.json`. */
-const DeviceRequestSchema = IpcRequestSchema.extend({ command: z.enum(DEVICE_COMMANDS) });
+/** A request on `device.sock`: only its commands, and never a `caller`, which only the web bridge names. Its `device` payload is `DevicePayload` in `device.schema.json`. */
+const DeviceRequestSchema = IpcRequestSchema.omit({ caller: true }).extend({ command: z.enum(DEVICE_COMMANDS) });
 /** An event frame on `device.sock`: only the events an owner sends a device. */
 const DeviceEventFrameSchema = IpcEventSchema.extend({ event: DeviceClientEventSchema });
 

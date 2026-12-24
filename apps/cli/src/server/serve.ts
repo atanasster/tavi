@@ -26,6 +26,7 @@ import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
+import { callerRefusal, peopleCommand, signInCommand } from "../features/people/owner.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
 import { readAgentTree, workerActivity } from "../features/agents/tree.js";
@@ -796,8 +797,9 @@ export async function serve(
       features: DISPATCHED_IPC_COMMANDS,
       sessionId: runtime.ownerSession,
       token,
-      onRequest: async ({ command, payload, connection, requestId }) =>
-        dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state),
+      onRequest: async ({ command, payload, connection, requestId, caller }) =>
+        callerRefusal(caller) ??
+        (await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state)),
       // Security-relevant: refused clients, protocol mismatches and malformed
       // frames must reach an operator, so they are logged at `warn`.
       onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
@@ -1261,6 +1263,8 @@ const DISPATCHED_IPC_COMMANDS = [
   "device",
   "display",
   "inspect",
+  "people",
+  "sign-in",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -2296,6 +2300,7 @@ function standInScreenConnection(what: string): IpcConnection {
     sendEvent: () => false,
     sendLive: () => false,
     sendInspect: () => false,
+    sendSignInEnded: () => false,
     backlogBytes: () => 0,
     subscriptions: () => [],
     onClose: () => () => {},
@@ -3665,10 +3670,11 @@ async function dispatchCommand(
       if (isScreen) screen.release();
       const registry = state.busSubscriptions.get(connection);
       const bus = registry?.get(input.subscriptionId);
+      const held = connection.subscriptions().includes(input.subscriptionId);
       connection.dropSubscription(input.subscriptionId);
       bus?.unsubscribe();
       registry?.delete(input.subscriptionId);
-      return { ok: true, result: { unsubscribed: bus !== undefined || isScreen } };
+      return { ok: true, result: { unsubscribed: held || bus !== undefined || isScreen } };
     },
     run: async (value) => {
       // A device turn's speech as its workspace sets it (`voice.shortFirstChunk`, `voice.moodTag`).
@@ -4226,6 +4232,8 @@ async function dispatchCommand(
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
       return await browserCommand(browserDependencies(runtime, repositories), value);
     },
+    people: async (value) => await peopleCommand(value),
+    "sign-in": async (value) => await signInCommand(value, { connection, requestId, newId: () => runtime.clock.newId("sign-in-watch") }),
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
       if (connection.viaBridge()) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");

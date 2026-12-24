@@ -13,6 +13,9 @@ export const errors = {
   "error.task.homeNeverCancelled":
     "Home is never cancelled: stop its current turn instead, or erase its history with `tavi tasks history <id> forget --before <time>`",
   "error.access.notAllowedInWorkspace": "{principalId} is not allowed in workspace {workspaceId}",
+  "error.people.noAccounts": "This Tavi has no accounts",
+  "error.people.signInEnded": "This device is signed out: sign in again",
+  "error.people.bridgeOnly": "Only tavi ui signs a browser in",
   "error.inspect.notThroughBridge": "The inspector feed is only for the owner's own socket, not the web canvas",
   "error.inspect.snapshotInvalid": "The inspector's snapshot did not fit its schema, so it was not sent",
   "error.routine.ownerRevoked": `{owner} is no longer allowed in this workspace: their routine can be viewed or archived, not {action}. Allow them again in ${navPathIn(nav, "nav.route.settings", "nav.settings.people")} to use it.`,

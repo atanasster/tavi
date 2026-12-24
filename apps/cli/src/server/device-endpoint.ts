@@ -142,6 +142,10 @@ export async function openDeviceEndpoint(options: DeviceEndpointOptions): Promis
       admitting: () => admitting,
       onRequest: async (request) => {
         deviceSocketConnections.add(request.connection);
+        // Only the web bridge names a caller, on the owner's own endpoint. A device never does, even one whose hello said
+        // "bridge", which the transport lets through.
+        if (request.caller !== undefined)
+          return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the device endpoint does not take who a request is from" } };
         if (!allowed.has(request.command))
           return {
             ok: false,

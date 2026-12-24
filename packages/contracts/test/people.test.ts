@@ -45,6 +45,28 @@ describe("a person", () => {
   });
 });
 
+describe("the people and sign-in commands", () => {
+  it("name no person in a page's payload: who asks is the request's caller", () => {
+    expect(parseCommandPayload("people", { action: "me" })).toMatchObject({ ok: true });
+    expect(parseCommandPayload("people", { action: "me", principalId: "operator" })).toMatchObject({ ok: false });
+    expect(parseCommandPayload("people", { action: "password", current: "a", next: "b", name: "Sam" })).toMatchObject({ ok: false });
+  });
+
+  it("refuse a password without repeating it", () => {
+    const secret = "correct horse battery staple";
+    const refused = parseCommandPayload("sign-in", { action: "enter", name: "Sam", password: secret, keep: "yes", device: {} });
+    expect(refused.ok).toBe(false);
+    expect(JSON.stringify(refused)).not.toContain(secret);
+  });
+
+  it("take a token only in the shape one is made in", () => {
+    const token = "A".repeat(43);
+    expect(parseCommandPayload("sign-in", { action: "resolve", token })).toMatchObject({ ok: true });
+    for (const wrong of ["", token.slice(1), `${token}A`, `${token.slice(1)}=`])
+      expect(parseCommandPayload("sign-in", { action: "resolve", token: wrong }), wrong).toMatchObject({ ok: false });
+  });
+});
+
 describe("a pairing's code", () => {
   it("is eight letters of its alphabet, which has no vowel to spell a word with", () => {
     expect(SIGN_IN_CODE_ALPHABET).toMatch(/^[^AEIOUY]{20}$/);

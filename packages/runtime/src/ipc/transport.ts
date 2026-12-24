@@ -20,6 +20,7 @@ import {
   protocolMismatchError,
   type BrowserLiveMessage,
   type ClientEvent,
+  type IpcCaller,
   type IpcClientRole,
   type IpcFrame,
   type IpcInspect,
@@ -94,6 +95,8 @@ export interface IpcConnection {
   readonly sendLive: (subscriptionId: string, seq: number, message: BrowserLiveMessage) => boolean;
   /** Push one inspector frame on an inspect subscription; false as for `sendEvent`. */
   readonly sendInspect: (subscriptionId: string, frame: Omit<IpcInspect, "type" | "subscriptionId">) => boolean;
+  /** Tell a `sign-in watch` that a sign-in ended; false as for `sendEvent`. */
+  readonly sendSignInEnded: (subscriptionId: string, signInId: string) => boolean;
   /** The bytes this connection holds for its peer now: unflushed and held. */
   readonly backlogBytes: () => number;
   readonly subscriptions: () => readonly string[];
@@ -141,6 +144,8 @@ export interface IpcServerOptions {
     readonly requestId: string;
     /** The authenticated connection this request arrived on. */
     readonly connection: IpcConnection;
+    /** Who a page's request is from, as the bridge said: set on a bridge's connection only (any other's is refused). */
+    readonly caller?: IpcCaller;
   }) => Promise<{ readonly ok: boolean; readonly result?: unknown; readonly error?: IpcErrorBody }>;
   /** Per-subscription outbound budget. */
   readonly maxSubscriptionBacklogBytes?: number;
@@ -627,6 +632,13 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
         if (bytes === undefined) return false;
         return writeSubscriptionFrame(subscriptionId, subscription, bytes);
       },
+      sendSignInEnded: (subscriptionId, signInId) => {
+        const subscription = subscriptions.get(subscriptionId);
+        if (subscription === undefined || subscription.live || subscription.inspect || closed()) return false;
+        const bytes = encode({ type: "sign-in-ended", subscriptionId, signInId });
+        if (bytes === undefined) return false;
+        return writeSubscriptionFrame(subscriptionId, subscription, bytes);
+      },
       backlogBytes: () => (socket.destroyed ? 0 : socket.writableLength + heldBytes),
       subscriptions: () => [...subscriptions.keys()],
       onClose: (listener) => closeSignal.onClose(listener),
@@ -760,8 +772,21 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
           }
         };
 
+        // Only the bridge knows who a page is: from anyone else a caller is a claim, and answering the request
+        // without it would act as somebody the sender did not name.
+        if (frame.caller !== undefined && clientRole !== "bridge") {
+          diagnose("refusing a request that names a caller on a connection that is not the web bridge's");
+          respond({ ok: false, error: { code: "NOT_AUTHORIZED", message: "only tavi ui's bridge says who a request is from" } });
+          continue;
+        }
         void options
-          .onRequest({ command: frame.command, payload: frame.payload, requestId: frame.requestId, connection })
+          .onRequest({
+            command: frame.command,
+            payload: frame.payload,
+            requestId: frame.requestId,
+            connection,
+            ...(frame.caller === undefined ? {} : { caller: frame.caller }),
+          })
           .then(respond, (error: unknown) => {
             // A handler failure must not escape as an unhandled rejection: the
             // owner process would die. The message is clamped to the contract.

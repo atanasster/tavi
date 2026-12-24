@@ -61,7 +61,7 @@ describe("IPC v2 constants", () => {
     // v3: payload fields an older owner would strip unread (`expectTarget`); v5: `run`'s `model`;
     // v7: `run`'s `folder` and `clientCwd`; v8: a spoken device's `device` fields (`spoken`, `heard`, `partial`, `timing`);
     // v9: a device sensor's kinds, sources and data, and its `effect` answer.
-    expect(IPC_PROTOCOL_VERSION).toBe(9);
+    expect(IPC_PROTOCOL_VERSION).toBe(10);
     // v4: `wait.settled`; v5 `browser.controlled`; v6 `turn.steered`.
     // v9: a device sensor's `effect` answer and its `volume.set` and `chime` effects.
     expect(CLIENT_PROTOCOL_VERSION).toBe(9);
@@ -135,7 +135,9 @@ describe("IPC v2 constants", () => {
     expect(IPC_COMMANDS).toContain("display");
     // The inspector feed, on the owner's own socket only.
     expect(IPC_COMMANDS).toContain("inspect");
-    expect(IPC_COMMANDS).toHaveLength(48);
+    // A household's accounts, and the web bridge's own way to sign one in.
+    expect(IPC_COMMANDS).toEqual(expect.arrayContaining(["people", "sign-in"]));
+    expect(IPC_COMMANDS).toHaveLength(50);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {

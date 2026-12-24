@@ -607,6 +607,23 @@ describe("tavi ui: the bridge to the owner", () => {
     expect(ownerSession(directory)).toBe(await ownerSessionOf(bridge, auth));
   });
 
+  it("closes a tab that says who it is: only the bridge does", async () => {
+    const directory = directories.create();
+    await startOwner(directory);
+    const bridge = await bridgeFor(directory);
+    const auth = await session(bridge);
+    const opened = await readyTab(bridge, auth, ownerSession(directory));
+    opened.send({
+      type: "request",
+      requestId: "mine",
+      command: "tasks",
+      payload: {},
+      caller: { personId: "operator", signInId: "s1" },
+    });
+    expect((await opened.closed).code).toBe(1008);
+    expect(opened.frames.some((frame) => frame.type === "response")).toBe(false);
+  });
+
   it("carries a run to its end for a page on @tavi/client/browser, and never lets the IPC cookie reach it", async () => {
     const directory = directories.create();
     await startOwner(directory, answering({ text: "the brief" }));

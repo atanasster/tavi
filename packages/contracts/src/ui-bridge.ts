@@ -146,6 +146,9 @@ export const UI_BRIDGE_COMMANDS = [
   // The attach picker over the `--fs-root` folders: directories only, each
   // with an owner-issued token in place of a path the page could send.
   "browse",
+  // The signed-in person's own account and devices.
+  // `sign-in`, which checks a password and resolves a cookie, is the bridge's own and never a page's.
+  "people",
 ] as const satisfies readonly IpcCommand[];
 export type UiBridgeCommand = (typeof UI_BRIDGE_COMMANDS)[number];
 

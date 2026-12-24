@@ -871,6 +871,10 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       closeTab(tab, 1008, `a tab sends requests, not ${frame.type}`);
       return;
     }
+    if (frame.caller !== undefined) {
+      closeTab(tab, 1008, "a tab does not say who it is");
+      return;
+    }
     const answer = (response: ClientResponse): void =>
       send(tab, {
         type: "response",

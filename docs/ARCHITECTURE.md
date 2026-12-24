@@ -236,7 +236,7 @@ only once that process is gone. The owner publishes:
 - `runtime/ipc.sock` — the Unix domain socket clients connect to, unless
   `TAVI_SOCKET_DIR` puts it elsewhere (`ipc.json` says where).
 
-The IPC protocol is versioned (`IPC_PROTOCOL_VERSION`, now 9, in
+The IPC protocol is versioned (`IPC_PROTOCOL_VERSION`, now 10, in
 `packages/contracts/src/ipc.ts`); a client of another version is refused. An
 owner serves at most 16 connections, at most 4 of them still authenticating (so
 peers that never send the cookie cannot take an attached client's slot), each with at most 64 subscriptions, and
@@ -320,7 +320,7 @@ sequenceDiagram
 what the owner is doing as ids and numbers, beside the task streams rather
 than on them: a frame type of its own (`{ type: "inspect" }`), on a
 subscription only that command opens, so a client that never asks sees no
-new frame and the protocol stays 9. The owner's hub
+new frame and its arrival needed no new protocol version. The owner's hub
 (`packages/runtime/src/ipc/inspect-hub.ts`, `inspectHub` from `composeCore`)
 keeps each watch's queue of 256 frames, drops the oldest and counts them, and
 answers `active(kind)`, which every place that would emit an event asks
@@ -423,7 +423,7 @@ Step by step in the codebase:
 `packages/contracts/src/` is the zero-dependency foundation of the monorepo. It exports:
 
 - **17 port contracts** (`packages/contracts/src/ports/`): `agent-delegation.ts`, `approvals.ts`, `artifacts.ts`, `checkpoint-query.ts`, `effects.ts`, `execution.ts`, `host.ts`, `invocation.ts`, `memory-repository.ts`, `memory-service.ts`, `model.ts`, `persistence.ts`, `skills.ts`, `tasks.ts`, `tools.ts`, `workflow-interrupts.ts`, and `workflow.ts`.
-- **IPC & client event protocol**: `ipc.ts` (`IPC_PROTOCOL_VERSION = 9`), `ipc-limits.ts`, `events.ts`, `errors.ts`, `ids.ts`, and per-feature `*-ipc.ts` payload schemas (`browser-ipc.ts`, `channels-ipc.ts`, `folder-ipc.ts`, `heartbeat-ipc.ts`, `ideas-ipc.ts`, `mcp-ipc.ts`, `memory-ipc.ts`, `onboarding-ipc.ts`, `reminders-ipc.ts`), plus `connected-apps.ts`, `app-connect.ts`, and `app-basics.ts`.
+- **IPC & client event protocol**: `ipc.ts` (`IPC_PROTOCOL_VERSION = 10`), `ipc-limits.ts`, `events.ts`, `errors.ts`, `ids.ts`, and per-feature `*-ipc.ts` payload schemas (`browser-ipc.ts`, `channels-ipc.ts`, `folder-ipc.ts`, `heartbeat-ipc.ts`, `ideas-ipc.ts`, `mcp-ipc.ts`, `memory-ipc.ts`, `onboarding-ipc.ts`, `reminders-ipc.ts`), plus `connected-apps.ts`, `app-connect.ts`, and `app-basics.ts`.
 - **Security & governance schemas**: `execution-policy.ts`, `tool-policy.ts`, `content-label.ts`, `untrusted-envelope.ts`, `argument-provenance.ts`, `provenance-display.ts`, `protected-fields.ts`, `commit-guard.ts`, `approval-card.ts`, `approval-rounds.ts`, `approval-inbox.ts`, `redaction.ts`, `known-url.ts`, and `sandbox.ts`.
 - **Domain & plugin schemas**: `memory.ts`, `memory-settings.ts`, `memory-provider.ts`, `skills.ts`, `skill-rollout.ts`, `plugin.ts`, `plugin-sdk.ts`, `plugin-registry.ts`, `plugin-isolation.ts`, `plugin-ui.ts`, `mods.ts`, `mcp-manifest.ts`, `mcp-store.ts`, `channels.ts`, `messaging.ts`, `routines.ts`, `schedules.ts`, `reminders.ts`, `heartbeat.ts`, `ideas.ts`, `onboarding.ts`, `browser.ts`, `pdf.ts`, `video.ts`, `router.ts`, `models-config.ts`, `language-model.ts`, `web-search.ts`, `workspace-settings.ts`, and `system-prompts.ts`.
 

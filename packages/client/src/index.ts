@@ -32,6 +32,7 @@ export {
   type InspectFrame,
   type LiveFrame,
   type OrphanResponse,
+  type SignInEnded,
   type OwnerCredentials,
   type RequestOptions,
   type SubscriptionEvent,

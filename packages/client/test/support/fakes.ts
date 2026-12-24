@@ -1,4 +1,12 @@
-import { CLIENT_PROTOCOL_VERSION, IPC_COMMANDS, IPC_PROTOCOL_VERSION, encodeFrame, type ClientEvent, type IpcFrame } from "@tavi/contracts";
+import {
+  CLIENT_PROTOCOL_VERSION,
+  IPC_COMMANDS,
+  IPC_PROTOCOL_VERSION,
+  encodeFrame,
+  type ClientEvent,
+  type IpcCaller,
+  type IpcFrame,
+} from "@tavi/contracts";
 
 import type { OwnerAddress, Dialer } from "../../src/client.js";
 import type { ClientResponse } from "../../src/connection.js";
@@ -160,6 +168,7 @@ export interface ReceivedRequest {
   readonly requestId: string;
   readonly command: string;
   readonly payload: unknown;
+  readonly caller?: IpcCaller;
   readonly connection: OwnerConnection;
 }
 
@@ -268,7 +277,8 @@ export class FakeOwner {
         return;
       }
       if (frame.type === "request") {
-        const request = { requestId: frame.requestId, command: frame.command, payload: frame.payload, connection };
+        const { requestId, command, payload, caller } = frame;
+        const request = { requestId, command, payload, ...(caller === undefined ? {} : { caller }), connection };
         this.requests.push(request);
         this.onRequest(request);
       }

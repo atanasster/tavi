@@ -43,6 +43,7 @@ import { RemindersPayloadSchema } from "./reminders-ipc.js";
 import { HeartbeatPayloadSchema } from "./heartbeat-ipc.js";
 import { IdeasPayloadSchema } from "./ideas-ipc.js";
 import { OnboardingPayloadSchema } from "./onboarding-ipc.js";
+import { PeoplePayloadSchema, SignInPayloadSchema } from "./people-ipc.js";
 import {
   APPROVAL_HISTORY_KINDS,
   APPROVAL_HISTORY_MAX_LIMIT,
@@ -104,6 +105,10 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  * (`search`) are additive: an owner advertises what it implements in
  * `ready.features`, so they need no version.
  *
+ * v10 gives a request its `caller`, the person a page is signed in as, which only `tavi ui`'s bridge may send: an older
+ * owner would drop it unread and answer a member as the operator, so a bridge that sends it is refused at the handshake
+ * instead. With it come the `people` and `sign-in` commands and the `sign-in-ended` frame.
+ *
  * v9 gives a device's `sensor` kinds, sources and data, and its answers an `effect`: an older owner would refuse
  * a kind it cannot read, so a sidecar is refused at the handshake instead.
  *
@@ -143,7 +148,7 @@ import { NoticeListFiltersSchema, TranscriptPageFiltersSchema } from "./transcri
  */
 
 /** Bumped whenever a frame's meaning changes; a mismatch is refused, not guessed. */
-export const IPC_PROTOCOL_VERSION = 9;
+export const IPC_PROTOCOL_VERSION = 10;
 
 /** The documented remedy for a pre-connect version mismatch. */
 function protocolMismatchMessage(owner: number, client: number): string {
@@ -280,6 +285,13 @@ export const IpcReadySchema = z.object({
 });
 export type IpcReady = z.infer<typeof IpcReadySchema>;
 
+/**
+ * Who a page's request is from: the person, and which of their sign-ins. The bridge resolved the page's cookie to it;
+ * the owner checks it again. Never a credential, and never believed from anything but the bridge.
+ */
+export const IpcCallerSchema = z.strictObject({ personId: IdSchema, signInId: IdSchema });
+export type IpcCaller = z.infer<typeof IpcCallerSchema>;
+
 export const IpcRequestSchema = z.object({
   type: z.literal("request"),
   /** Client-generated, used to correlate the reply; never a credential. */
@@ -287,6 +299,11 @@ export const IpcRequestSchema = z.object({
   command: z.string().min(1).max(64),
   /** Validated by the command handler against `IpcCommandPayloadSchemas`. */
   payload: z.unknown(),
+  /**
+   * Taken from a connection whose hello said `client: "bridge"` only, and refused from any other. Absent, the request
+   * is the terminal's, or a page's opened from a terminal link: the main admin's.
+   */
+  caller: IpcCallerSchema.optional(),
 });
 export type IpcRequest = z.infer<typeof IpcRequestSchema>;
 
@@ -348,6 +365,17 @@ export const IpcLiveSchema = z.object({
 });
 export type IpcLive = z.infer<typeof IpcLiveSchema>;
 
+/**
+ * A sign-in ended (a sign-out, a new password, a removal): pushed on the bridge's `sign-in watch`, so a page that only
+ * listens is closed at once rather than at its next request.
+ */
+export const IpcSignInEndedSchema = z.object({
+  type: z.literal("sign-in-ended"),
+  subscriptionId: IdSchema,
+  signInId: IdSchema,
+});
+export type IpcSignInEnded = z.infer<typeof IpcSignInEndedSchema>;
+
 export const IpcFrameSchema = z.discriminatedUnion("type", [
   IpcHelloSchema,
   IpcReadySchema,
@@ -356,6 +384,7 @@ export const IpcFrameSchema = z.discriminatedUnion("type", [
   IpcEventSchema,
   IpcLiveSchema,
   IpcInspectSchema,
+  IpcSignInEndedSchema,
 ]);
 export type IpcFrame = z.infer<typeof IpcFrameSchema>;
 
@@ -417,6 +446,8 @@ export const IPC_COMMANDS = [
   "device",
   "display",
   "inspect",
+  "people",
+  "sign-in",
 ] as const;
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
 
@@ -1061,6 +1092,8 @@ export const IPC_NOT_PENDING = "NOT_PENDING";
  * same decision can be sent again.
  */
 export const IPC_EXECUTION_BUSY = "EXECUTION_BUSY";
+/** A page's request whose sign-in ended or expired: the page signs in again. */
+export const IPC_SESSION_ENDED = "SESSION_ENDED";
 
 /**
  * `review` — the artifact-review counterpart of `approve`.
@@ -1330,6 +1363,8 @@ export const IpcCommandPayloadSchemas = {
   browse: BrowsePayloadSchema,
   device: DevicePayloadSchema,
   display: DisplayPayloadSchema,
+  people: PeoplePayloadSchema,
+  "sign-in": SignInPayloadSchema,
 } as const satisfies Record<IpcCommand, z.ZodType>;
 
 /** A payload as a sender may hold it: arrays it only reads may be `readonly`. */

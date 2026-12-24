@@ -77,6 +77,8 @@ const PROBES: Record<IpcCommand, unknown> = {
   device: { action: "utterance", text: "what time is it", utteranceId: "probe" },
   display: { action: "list" },
   inspect: { action: "watch", kinds: ["heartbeat.tick"] },
+  people: { action: "me" },
+  "sign-in": { action: "state" },
 };
 
 const directories = temporaryDirectories({ prefix: "tavi-serve-" });

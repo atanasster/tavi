@@ -4,6 +4,7 @@ import {
   protocolMismatchError,
   type BrowserLiveMessage,
   type ClientEvent,
+  type IpcCaller,
   type IpcFrame,
   type IpcInspect,
   type TextRef,
@@ -50,6 +51,12 @@ export interface LiveFrame {
 /** An inspector frame on one of this connection's `inspect` watches. */
 export type InspectFrame = Omit<IpcInspect, "type">;
 
+/** A sign-in that ended, on this connection's `sign-in watch`. */
+export interface SignInEnded {
+  readonly subscriptionId: string;
+  readonly signInId: string;
+}
+
 /** An error `response` that matched no pending request: a subscription's BACKLOG drop. */
 export interface OrphanResponse {
   readonly requestId: string;
@@ -87,6 +94,8 @@ export interface RequestOptions {
    * here (its promise has already resolved with `CLIENT_TIMEOUT`).
    */
   readonly onResponse?: (response: ClientResponse) => void;
+  /** Who the request is from, on `tavi ui`'s bridge's connection only: the owner refuses it from any other. */
+  readonly caller?: IpcCaller;
 }
 
 /** One authenticated connection to an owner. */
@@ -112,6 +121,8 @@ export interface Connection {
   onLive(listener: (frame: LiveFrame) => void): () => void;
   /** Observe inspector frames, synchronously in frame order. Returns the unsubscribe. */
   onInspect(listener: (frame: InspectFrame) => void): () => void;
+  /** Observe sign-ins ending, synchronously in frame order. Returns the unsubscribe. */
+  onSignInEnded(listener: (ended: SignInEnded) => void): () => void;
   /** Observe error responses that matched no pending request. Returns the unsubscribe. */
   onOrphanResponse(listener: (response: OrphanResponse) => void): () => void;
   /**
@@ -235,6 +246,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
   const eventListeners = new Set<(event: SubscriptionEvent) => void>();
   const liveListeners = new Set<(frame: LiveFrame) => void>();
   const inspectListeners = new Set<(frame: InspectFrame) => void>();
+  const signInListeners = new Set<(ended: SignInEnded) => void>();
   const orphanListeners = new Set<(response: OrphanResponse) => void>();
   const disconnected: ClientResponse = {
     ok: false,
@@ -255,6 +267,11 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     if (frame.type === "inspect") {
       const { type: _type, ...inspected } = frame;
       for (const listener of [...inspectListeners]) contain(() => listener(inspected));
+      return;
+    }
+    if (frame.type === "sign-in-ended") {
+      const ended: SignInEnded = { subscriptionId: frame.subscriptionId, signInId: frame.signInId };
+      for (const listener of [...signInListeners]) contain(() => listener(ended));
       return;
     }
     if (frame.type !== "response") {
@@ -299,6 +316,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     eventListeners.clear();
     liveListeners.clear();
     inspectListeners.clear();
+    signInListeners.clear();
     orphanListeners.clear();
   });
 
@@ -331,7 +349,13 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
           ...(requestOptions?.onResponse === undefined ? {} : { onResponse: requestOptions.onResponse }),
         });
         try {
-          transport.send({ type: "request", requestId, command, payload });
+          transport.send({
+            type: "request",
+            requestId,
+            command,
+            payload,
+            ...(requestOptions?.caller === undefined ? {} : { caller: requestOptions.caller }),
+          });
         } catch (error) {
           pending.delete(requestId);
           cancel();
@@ -362,6 +386,13 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
       inspectListeners.add(listener);
       return () => {
         inspectListeners.delete(listener);
+      };
+    },
+    onSignInEnded(listener) {
+      if (transport.closed) return () => undefined;
+      signInListeners.add(listener);
+      return () => {
+        signInListeners.delete(listener);
       };
     },
     onOrphanResponse(listener) {

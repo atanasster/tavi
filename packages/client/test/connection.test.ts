@@ -160,6 +160,23 @@ describe("a connection's requests", () => {
     expect(orphans).toEqual(["r1"]);
   });
 
+  it("names who a request is from when told to, and hears of a sign-in that ended", async () => {
+    const { owner, connection } = await ready();
+    const caller = { personId: "p1", signInId: "s1" };
+    void connection.request("tasks", {}, "r1", { caller });
+    void connection.request("tasks", {}, "r2");
+    const ended: string[] = [];
+    const stop = connection.onSignInEnded((one) => ended.push(`${one.subscriptionId}:${one.signInId}`));
+    await settle();
+    expect(owner.requests.map((request) => request.caller)).toEqual([caller, undefined]);
+    owner.latest.burst([{ type: "sign-in-ended", subscriptionId: "w1", signInId: "s1" }]);
+    await settle();
+    stop();
+    owner.latest.burst([{ type: "sign-in-ended", subscriptionId: "w1", signInId: "s2" }]);
+    await settle();
+    expect(ended).toEqual(["w1:s1"]);
+  });
+
   it("refuses an id already pending, and reports an error response nothing waits for as an orphan", async () => {
     const { owner, connection } = await ready();
     void connection.request("subscribe", { taskId: "task-1" }, "r1");

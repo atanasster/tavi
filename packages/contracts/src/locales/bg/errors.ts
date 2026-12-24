@@ -15,6 +15,9 @@ export const errors = {
   "error.task.homeNeverCancelled":
     "„Начало“ не се отменя: спри текущия ход или изтрий историята му с `tavi tasks history <id> forget --before <time>`",
   "error.access.notAllowedInWorkspace": "{principalId} няма достъп до работното пространство {workspaceId}",
+  "error.people.noAccounts": "Този Tavi няма профили",
+  "error.people.signInEnded": "Това устройство вече не е влязло: влез отново",
+  "error.people.bridgeOnly": "Само tavi ui може да даде достъп на браузър",
   "error.inspect.notThroughBridge": "Потокът на инспектора е само за собствения сокет на собственика, не за уеб платното",
   "error.inspect.snapshotInvalid": "Моментната снимка на инспектора не отговаря на схемата си, затова не беше изпратена",
   "error.routine.ownerRevoked": `{owner} вече няма достъп до това работно пространство: рутината на този човек може да се разгледа или архивира, но не и „{action}“. За да я използваш, разреши отново на този човек от ${navPathIn(nav, "nav.route.settings", "nav.settings.people")}.`,
