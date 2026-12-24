@@ -74,7 +74,14 @@ describe("My devices", () => {
 describe("the account button", () => {
   it("says whose page it is, and leads to their devices and out", async () => {
     const done: string[] = [];
-    const view = await mount(<AccountMenu name="Ana" onDevices={() => done.push("devices")} onSignOut={() => done.push("out")} />);
+    const view = await mount(
+      <AccountMenu
+        name="Ana"
+        onDevices={() => done.push("devices")}
+        onAddDevice={() => done.push("add")}
+        onSignOut={() => done.push("out")}
+      />,
+    );
     const menu = view.querySelector('[aria-haspopup="menu"]');
     expect(menu?.getAttribute("aria-label")).toBe("Account: Ana");
     await click(menu);
@@ -92,7 +99,7 @@ describe("the account button", () => {
         </InWorkspace>,
       );
     expect((await bar({})).querySelector('[aria-haspopup="menu"]')).toBeNull();
-    const account = <AccountMenu name="Ana" onDevices={() => undefined} onSignOut={() => undefined} />;
+    const account = <AccountMenu name="Ana" onDevices={() => undefined} onAddDevice={() => undefined} onSignOut={() => undefined} />;
     const view = await bar({ account, accountFailure: "tavi ui is not answering" });
     expect(view.querySelector(".avatar")?.textContent).toBe("A");
     expect(view.querySelector('[role="alert"]')?.textContent).toBe("tavi ui is not answering");

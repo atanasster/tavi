@@ -6,7 +6,10 @@ import {
   type InviteForPerson,
   PersonNameSchema,
   PersonRoleSchema,
+  type Pairing,
   type Person,
+  SIGN_IN_CODE_LENGTH,
+  SignInCodeSchema,
   type SignIn,
   SignInLabelSchema,
   SignInViaSchema,
@@ -44,6 +47,13 @@ export const PeoplePayloadSchema = z.discriminatedUnion("action", [
     language: LocaleSchema.nullable().optional(),
     timezone: TimeZoneSchema.nullable().optional(),
   }),
+  /** "Sign in on another device": a code for it, good for a few minutes. One this device made before stops working. */
+  z.strictObject({ action: z.literal("pair") }),
+  /** How a pairing this device made is getting on. */
+  z.strictObject({ action: z.literal("pairing"), pairingId: IdSchema }),
+  /** Whether the device that gave the code is the caller's: it is signed in, or turned away. */
+  z.strictObject({ action: z.literal("confirm-pair"), pairingId: IdSchema, allow: z.boolean() }),
+  z.strictObject({ action: z.literal("cancel-pair"), pairingId: IdSchema }),
   /** Another person's password, from the host's terminal only: the way back in when it was forgotten. */
   z.strictObject({ action: z.literal("set-password"), name: PersonNameSchema, next: PasswordInputSchema }),
   /** Everyone, each one's devices, and the invites still good. */
@@ -72,6 +82,17 @@ export interface PeopleSignInsResult {
   readonly signIns: readonly SignIn[];
   /** The device that asked, among them. */
   readonly current?: string;
+}
+
+/** `people pair`; `pairing` and `confirm-pair` answer the `Pairing` alone. */
+export interface PeoplePairResult {
+  readonly pairing: Pairing;
+  /** Said this once: as `shownPairingCode` writes it, or in a link, one of `urls` and its `pairPath`. */
+  readonly code: string;
+  /** How long it is good, in milliseconds: the page's clock need not be the owner's. */
+  readonly forMs: number;
+  /** The web UI's addresses on the network, the ones that answer now first. */
+  readonly urls: readonly string[];
 }
 
 /** `people list`. */
@@ -116,6 +137,24 @@ export function linkIn(hash: string): { readonly kind: LinkKind; readonly token:
   return { kind, token: token.data };
 }
 
+const CODE_FRAGMENT = "#code=";
+
+/** What follows the web UI's address in the link a pairing's QR code is. */
+export const pairPath = (code: string): string => `/${CODE_FRAGMENT}${code}`;
+
+/** The code an address's fragment (`#code=…`) brings, read back from `pairPath`: empty when it is no whole one, nothing for any other fragment. */
+export const pairCodeIn = (hash: string): string | undefined =>
+  hash.startsWith(CODE_FRAGMENT) ? (readSignInCode(hash.slice(CODE_FRAGMENT.length)) ?? "") : undefined;
+
+/** A pairing's code as somebody typed it, in any case and with any spaces or dashes; nothing when it is none. */
+export const readSignInCode = (typed: string): string | undefined =>
+  SignInCodeSchema.safeParse(
+    typed
+      .slice(0, SIGN_IN_CODE_LENGTH * 4)
+      .replace(/[\s-]/gu, "")
+      .toUpperCase(),
+  ).data;
+
 /** The new device, as the bridge describes it to the owner. */
 export const SignInDeviceSchema = z.strictObject({ label: SignInLabelSchema, via: SignInViaSchema });
 export type SignInDevice = z.infer<typeof SignInDeviceSchema>;
@@ -152,6 +191,10 @@ export const SignInPayloadSchema = z.discriminatedUnion("action", [
     keep: z.boolean(),
     device: SignInDeviceSchema,
   }),
+  /** A pairing's code, from the new device: it waits for its person to allow it on the other one. */
+  z.strictObject({ action: z.literal("claim"), code: SignInCodeSchema, keep: z.boolean(), device: SignInDeviceSchema }),
+  /** Whether it was allowed: its sign-in, once. */
+  z.strictObject({ action: z.literal("claimed"), claim: LinkTokenSchema }),
   /** The sign-in a cookie's token belongs to; it counts as a use of it. */
   z.strictObject({ action: z.literal("resolve"), token: SignInTokenSchema }),
   /** Sign out. */
@@ -197,6 +240,13 @@ export const LinkLookSchema = z.strictObject({
   expiresAt: TimestampSchema,
 });
 export type LinkLook = z.infer<typeof LinkLookSchema>;
-/** `sign-in enter`, `join` and `reset`: the token is said this once, for the cookie. */
+/** `sign-in claim`: what the new device asks `claimed` with, and whom it will be signed in as. */
+export const SignInClaimResultSchema = z.strictObject({ claim: LinkTokenSchema, name: PersonNameSchema });
+export type SignInClaimResult = z.infer<typeof SignInClaimResultSchema>;
+/** `sign-in enter`, `join` and `reset`, and `claimed` once allowed: the token is said this once, for the cookie. */
 export const SignInEnterResultSchema = z.strictObject({ token: SignInTokenSchema, signIn: ResolvedSignInSchema });
 export type SignInEnterResult = z.infer<typeof SignInEnterResultSchema>;
+/** `sign-in claimed`, while nobody answered on the other device. */
+export const PairingWaitsSchema = z.strictObject({ waiting: z.literal(true) });
+export const SignInClaimedResultSchema = z.union([PairingWaitsSchema, SignInEnterResultSchema]);
+export type SignInClaimedResult = z.infer<typeof SignInClaimedResultSchema>;

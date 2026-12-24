@@ -3,8 +3,8 @@ import { z } from "zod";
 import { IdSchema } from "./ids.js";
 import { IPC_COMMANDS, type IpcCommand } from "./ipc.js";
 import { HUB_MODES, PasswordInputSchema } from "./hub-ipc.js";
-import { LinkTokenSchema } from "./people-ipc.js";
-import { PersonNameSchema } from "./people.js";
+import { PairingWaitsSchema, LinkTokenSchema } from "./people-ipc.js";
+import { SignInCodeSchema, PersonNameSchema } from "./people.js";
 import { TextRefSchema } from "./text-ref.js";
 
 /**
@@ -61,6 +61,10 @@ export const UI_LINK_PATH = "/auth/link";
 export const UI_JOIN_PATH = "/auth/join";
 /** A reset link and a new password for a sign-in's cookie and a secret. */
 export const UI_RESET_PATH = "/auth/reset";
+/** A code from a device its person is signed in on, for a claim to ask `UI_PAIRED_PATH` with. */
+export const UI_PAIR_PATH = "/auth/pair";
+/** Whether that device's person allowed this one: then a sign-in's cookie and a secret, once. */
+export const UI_PAIRED_PATH = "/auth/paired";
 /** The header a state-changing HTTP request carries the session secret in. */
 export const UI_SECRET_HEADER = "x-tavi-secret";
 /** The session cookie's name. */
@@ -216,12 +220,22 @@ export type UiJoinRequest = z.infer<typeof UiJoinRequestSchema>;
 export const UiResetRequestSchema = UiJoinRequestSchema.omit({ name: true });
 export type UiResetRequest = z.infer<typeof UiResetRequestSchema>;
 
+/** `POST UI_PAIR_PATH`'s body; its answer is a `SignInClaimResult`. */
+export const UiPairRequestSchema = z.strictObject({ code: SignInCodeSchema, keep: z.boolean() });
+export type UiPairRequest = z.infer<typeof UiPairRequestSchema>;
+/** `POST UI_PAIRED_PATH`'s body. */
+export const UiPairedRequestSchema = z.strictObject({ claim: LinkTokenSchema });
+
 /** Who a browser is signed in as. */
 const UiPersonSchema = z.object({ id: IdSchema, name: PersonNameSchema });
 
 /** The answer of `UI_SIGN_IN_PATH`, `UI_JOIN_PATH`, `UI_RESET_PATH` and `UI_TAB_PATH`: a session's secret, and whose it is. */
 export const UiSignedInAnswerSchema = UiSessionAnswerSchema.extend({ person: UiPersonSchema });
 export type UiSignedInAnswer = z.infer<typeof UiSignedInAnswerSchema>;
+
+/** `POST UI_PAIRED_PATH`'s answer. */
+export const UiPairedAnswerSchema = z.union([PairingWaitsSchema, UiSignedInAnswerSchema]);
+export type UiPairedAnswer = z.infer<typeof UiPairedAnswerSchema>;
 
 /**
  * `POST UI_AUTH_STATE_PATH`'s answer; `person` is absent when this browser is signed in as nobody. `home` is what the

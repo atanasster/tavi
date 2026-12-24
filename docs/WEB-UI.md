@@ -66,6 +66,14 @@ language stay. Whoever forgets a password gets a link for a new one from an
 admin (Settings → People); the main admin sets theirs with `tavi people password
 <name>` on Tavi's computer. With the hub off none of this is shown.
 
+**Sign in on another device**, in the account button's menu, spares you typing
+the password on a phone. It shows a QR code, and eight letters to type on a
+device that has no camera (its sign-in page has **Use a code from another
+device**). Once the other device gave the code, the first one says what it is
+and where it connected from, and asks: **Allow** signs it in as you, **Not mine**
+turns it away. The code works once, for five minutes, and stops working after
+five wrong ones, when you close the dialog, or when you make another.
+
 Settings → **My account** is each person's own: the name they sign in with and
 the others see, their language, their time zone and their password. A language or
 zone left at "As the household" is the one in Settings → General; one of your own

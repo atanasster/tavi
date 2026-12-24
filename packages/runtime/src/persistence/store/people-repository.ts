@@ -304,9 +304,7 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
     const db = this.#db();
     return db.transaction(() => {
       const by = { workspaceId: input.workspaceId, principalId: value.createdBy };
-      const own =
-        value.kind === "pair" && value.principalId === value.createdBy && this.get(by.workspaceId, by.principalId)?.removedAt === null;
-      if (!own && !this.#isAdmin(by)) return false;
+      if (!this.#isAdmin(by)) return false;
       db.prepare(
         `INSERT INTO tavi_invites (id, token_sha256, workspace_id, kind, principal_id, name, role, created_by, created_at, expires_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,

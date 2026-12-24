@@ -27,9 +27,13 @@ async function page(names: readonly string[], answer: Outcome<UiSignedInAnswer> 
     <SignIn
       names={names}
       notice={notice}
-      signIn={async (given) => {
-        asked.push(given);
-        return answer;
+      accounts={{
+        signIn: async (given) => {
+          asked.push(given);
+          return answer;
+        },
+        pair: () => Promise.reject(new Error("no code was given")),
+        paired: () => Promise.reject(new Error("no code was given")),
       }}
       onSignedIn={(signedIn) => entered.push(signedIn)}
     />,

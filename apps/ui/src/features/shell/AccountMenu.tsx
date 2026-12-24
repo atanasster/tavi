@@ -6,10 +6,12 @@ import { Menu } from "../../ui/Menu.js";
 export function AccountMenu({
   name,
   onDevices,
+  onAddDevice,
   onSignOut,
 }: {
   readonly name: string;
   readonly onDevices: () => void;
+  readonly onAddDevice: () => void;
   readonly onSignOut: () => void;
 }) {
   const t = useT();
@@ -19,6 +21,7 @@ export function AccountMenu({
       className="account-button"
       items={[
         { label: t("shell.account.devices"), onSelect: onDevices },
+        { label: t("shell.addDevice.title"), onSelect: onAddDevice },
         { label: t("shell.account.signOut"), onSelect: onSignOut },
       ]}
     >

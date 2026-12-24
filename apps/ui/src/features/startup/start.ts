@@ -1,5 +1,5 @@
 import type { TaviClient } from "@tavi/client/browser";
-import { TaviError, linkIn, type LinkKind, type UiAuthState, type UiSignedInAnswer } from "@tavi/contracts";
+import { TaviError, linkIn, pairCodeIn, type LinkKind, type UiAuthState, type UiSignedInAnswer } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
 import type { Accounts } from "./accounts.js";
@@ -35,8 +35,8 @@ interface PageAccounts extends Pick<Accounts, "state" | "tab"> {
   readonly met: () => boolean;
   /** Speak a new browser's own language: before anything is said on the way to the sign-in page. */
   readonly speak: () => Promise<void>;
-  /** Show the sign-in page of a `home`, as it is called, until somebody is in; `notice` is why a page that was open asks. */
-  readonly ask: (notice: string | undefined, home: string | undefined) => Promise<UiSignedInAnswer>;
+  /** Show the sign-in page of a `home`, as it is called, until somebody is in; `notice` is why a page that was open asks, `code` what a link from another device brought. */
+  readonly ask: (notice: string | undefined, home: string | undefined, code?: string) => Promise<UiSignedInAnswer>;
   /** Show the page a link of the household's opens, until somebody is in, or leaves it for the sign-in page. */
   readonly answerLink: (link: HouseholdLink, home: string | undefined) => Promise<UiSignedInAnswer | undefined>;
   /** Told who this tab is for, before anything of theirs is kept; answers whether it was somebody else's until now. */
@@ -84,10 +84,11 @@ export interface PageHost {
 export async function startPage(host: PageHost): Promise<void> {
   const { storage } = host;
   const link = linkIn(host.location.hash);
-  if (link !== undefined) {
+  const code = pairCodeIn(host.location.hash);
+  if (link !== undefined || code !== undefined) {
     // Out of the address bar and the history first, as a terminal link's token is.
     host.history.replaceState(null, "", host.location.pathname);
-    await signInOr(host, () => translateNow("app.start.linkNoHub"), undefined, link);
+    await signInOr(host, () => translateNow("app.start.linkNoHub"), undefined, { link, code });
     return;
   }
   const opened = await openSession(host.location, host.history, host.fetch);
@@ -142,16 +143,26 @@ async function enter(host: PageHost, secret: string, by: CameBy): Promise<void> 
  * This browser's sign-in, or the sign-in page; `message` where only a terminal link opens the page. Both are put into
  * words when they are shown: the page may take up the browser's own language first.
  */
-async function signInOr(host: PageHost, message: () => string, notice: (() => string) | undefined, link?: HouseholdLink): Promise<void> {
+async function signInOr(
+  host: PageHost,
+  message: () => string,
+  notice: (() => string) | undefined,
+  { link, code }: { readonly link?: HouseholdLink | undefined; readonly code?: string | undefined } = {},
+): Promise<void> {
   const { accounts } = host;
-  const state = accounts === undefined ? undefined : await answered(host, accounts, link !== undefined);
+  const state = accounts === undefined ? undefined : await answered(host, accounts, link !== undefined || code !== undefined);
   if (accounts === undefined || state?.mode !== "hub") {
     host.message(message());
     return;
   }
   await accounts.speak();
   // A link is for whoever opened it, whoever this browser is signed in as.
-  const answeredLink = link === undefined ? undefined : await accounts.answerLink(link, state.home);
+  const answeredLink =
+    code !== undefined
+      ? await accounts.ask(undefined, state.home, code)
+      : link !== undefined
+        ? await accounts.answerLink(link, state.home)
+        : undefined;
   const { person, secret } =
     answeredLink ?? (state.person === undefined ? undefined : await accounts.tab()) ?? (await accounts.ask(notice?.(), state.home));
   if (accounts.remember(person)) leaveAddress(host);
@@ -260,6 +271,6 @@ export interface LinkWatchHost {
 export function watchForNewLink(host: LinkWatchHost): void {
   host.addEventListener("hashchange", () => {
     const { pathname, hash } = host.location;
-    if (pathname === "/" && (TERMINAL_LINK.test(hash) || linkIn(hash) !== undefined)) host.reload();
+    if (pathname === "/" && (TERMINAL_LINK.test(hash) || linkIn(hash) !== undefined || pairCodeIn(hash) !== undefined)) host.reload();
   });
 }

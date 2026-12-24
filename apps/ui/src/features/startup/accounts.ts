@@ -1,18 +1,25 @@
 import {
   LinkLookSchema,
+  SignInClaimResultSchema,
   UI_AUTH_STATE_PATH,
   UI_JOIN_PATH,
   UI_LINK_PATH,
+  UI_PAIR_PATH,
+  UI_PAIRED_PATH,
   UI_RESET_PATH,
   UI_SIGN_IN_PATH,
   UI_SIGN_OUT_PATH,
   UI_TAB_PATH,
   UiAuthStateSchema,
+  UiPairedAnswerSchema,
   UiRefusalSchema,
   UiSignedInAnswerSchema,
   type LinkLook,
+  type SignInClaimResult,
   type UiAuthState,
   type UiJoinRequest,
+  type UiPairedAnswer,
+  type UiPairRequest,
   type UiResetRequest,
   type UiSignedInAnswer,
   type UiSignInRequest,
@@ -36,6 +43,10 @@ export interface Accounts {
   readonly join: (given: UiJoinRequest) => Promise<Outcome<UiSignedInAnswer>>;
   /** A reset link answered: the new password set, and this browser signed in with it. */
   readonly reset: (given: UiResetRequest) => Promise<Outcome<UiSignedInAnswer>>;
+  /** The code of a device its person is signed in on: they allow this one there. */
+  readonly pair: (given: UiPairRequest) => Promise<Outcome<SignInClaimResult>>;
+  /** Whether they did, for the claim `pair` answered: this browser is then signed in. */
+  readonly paired: (claim: string) => Promise<Outcome<UiPairedAnswer>>;
   /** This browser's sign-in ended and its cookie dropped, with what is left to say of it when the owner was not told. */
   readonly signOut: () => Promise<Outcome<string | undefined>>;
 }
@@ -87,6 +98,8 @@ export function accountsAt(origin: string, fetch: SessionFetch): Accounts {
     look: async (token) => await answered(UI_LINK_PATH, { token }, LinkLookSchema),
     join: async (given) => await answered(UI_JOIN_PATH, given, UiSignedInAnswerSchema),
     reset: async (given) => await answered(UI_RESET_PATH, given, UiSignedInAnswerSchema),
+    pair: async (given) => await answered(UI_PAIR_PATH, given, SignInClaimResultSchema),
+    paired: async (claim) => await answered(UI_PAIRED_PATH, { claim }, UiPairedAnswerSchema),
     signOut: async () => {
       const answer = await post(UI_SIGN_OUT_PATH);
       if (answer === undefined) return notAnswering();

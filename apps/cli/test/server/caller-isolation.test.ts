@@ -355,6 +355,11 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   // A wrong password is answered once, and the next must wait: whose it changes has its tests there too.
   "people password": () => [],
   "people profile": () => [],
+  "people pair": HOUSEHOLD,
+  // Seen and answered on the one device that made it: its tests are with the accounts.
+  "people pairing": () => [{ pairingId: "none" }],
+  "people confirm-pair": () => [{ pairingId: "none", allow: true }],
+  "people cancel-pair": () => [{ pairingId: "none" }],
   "folder show": ({ approving }) => [{ taskId: approving }],
   "folder files": ({ approving }) => [{ taskId: approving }],
   "folder read": ({ approving }) => [{ taskId: approving, path: "notes.txt", offset: 0 }],

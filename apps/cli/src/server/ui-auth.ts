@@ -4,6 +4,8 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import {
   IPC_SESSION_ENDED,
   LinkLookSchema,
+  SignInClaimedResultSchema,
+  SignInClaimResultSchema,
   SignInEnterResultSchema,
   SignInResolveResultSchema,
   SignInStateResultSchema,
@@ -13,12 +15,16 @@ import {
   UI_JOIN_PATH,
   UI_RESET_PATH,
   UI_LINK_PATH,
+  UI_PAIR_PATH,
+  UI_PAIRED_PATH,
   UI_SIGN_IN_PATH,
   UI_SIGN_OUT_PATH,
   UI_TAB_PATH,
   UiJoinRequestSchema,
   UiResetRequestSchema,
   UiLinkRequestSchema,
+  UiPairedRequestSchema,
+  UiPairRequestSchema,
   UiSignInRequestSchema,
   type IpcCaller,
   type ResolvedSignIn,
@@ -26,6 +32,7 @@ import {
   type SignInStateResult,
   type SignInPayload,
   type UiAuthState,
+  type UiPairedAnswer,
   type UiRefusal,
   type UiSignedInAnswer,
 } from "@tavi/contracts";
@@ -39,7 +46,8 @@ import { countedAs, deviceOf } from "./peer.js";
 
 /**
  * People signed in to the web UI: `/auth/sign-in`, `/auth/sign-out`, `/auth/state` and `/auth/tab`, and the links
- * an admin makes: `/auth/link` says what one is, `/auth/join` makes its account and `/auth/reset` sets its new password.
+ * an admin makes: `/auth/link` says what one is, `/auth/join` makes its account and `/auth/reset` sets its new password. `/auth/pair` takes
+ * the code of a device its person is signed in on, and `/auth/paired` says once they allowed this one.
  *
  * The owner holds every sign-in and decides each one. The bridge knows a cookie only as the owner last answered for it,
  * for half a minute, and forgets it the moment the owner says it ended. So a sign-in outlives this process: its cookie
@@ -331,6 +339,11 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     const answer = await ask(payload, schema);
     // Counted against the address only when the owner found it wrong.
     if (answer === UNREACHABLE || answer.ok || answer.error?.code !== wrongCode) attempt.takeBack();
+    return valueOf(response, answer);
+  }
+
+  /** What the owner answered, or nothing once its refusal is. */
+  function valueOf<T>(response: ServerResponse, answer: Asked<T> | typeof UNREACHABLE): T | undefined {
     if (answer === UNREACHABLE) {
       noOwner(response);
       return;
@@ -381,6 +394,24 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     const payload = { action: "reset", ...given, ...askedFrom(request) } as const;
     const entered = await tryOnce(request, response, payload, SignInEnterResultSchema, "NOT_FOUND");
     if (entered !== undefined) await begin(request, response, entered, "ui: a person chose a new password by a link and signed in");
+  }
+
+  async function pair(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const given = await options.readPagePost(request, response, UiPairRequestSchema, "{ code, keep }");
+    if (given === undefined) return;
+    const payload = { action: "claim", ...given, ...askedFrom(request) } as const;
+    const claimed = await tryOnce(request, response, payload, SignInClaimResultSchema, "NOT_FOUND");
+    if (claimed !== undefined) respond(response, 200, claimed);
+  }
+
+  async function paired(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const given = await options.readPagePost(request, response, UiPairedRequestSchema, "{ claim }");
+    if (given === undefined) return;
+    // Asked every other second, and no more to be guessed than a cookie: not counted.
+    const answer = valueOf(response, await ask({ action: "claimed", ...given }, SignInClaimedResultSchema));
+    if (answer === undefined) return;
+    if ("waiting" in answer) respond(response, 200, answer satisfies UiPairedAnswer);
+    else await begin(request, response, answer, "ui: a person signed in from another of their devices");
   }
 
   /** This browser is a person's from now on. */
@@ -446,6 +477,8 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     [UI_LINK_PATH]: link,
     [UI_JOIN_PATH]: join,
     [UI_RESET_PATH]: reset,
+    [UI_PAIR_PATH]: pair,
+    [UI_PAIRED_PATH]: paired,
     [UI_SIGN_OUT_PATH]: signOut,
     [UI_AUTH_STATE_PATH]: state,
     [UI_TAB_PATH]: tab,

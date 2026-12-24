@@ -81,7 +81,7 @@ if (root !== null) {
     reload: () => window.location.reload(),
   });
   const accounts = accountsAt(window.location.origin, (url, init) => window.fetch(url, init));
-  const { state, tab, signIn, signOut } = accounts;
+  const { state, tab, signOut } = accounts;
   // The language the page last showed, its catalogue loaded before the first render so a
   // Bulgarian page does not open in English; the workspace's own arrives with the center summary.
   void setLocale(storedLocale(), { keep: false }).finally(() =>
@@ -121,10 +121,10 @@ if (root !== null) {
               </ViewBoundary>,
             ),
           ),
-        ask: (notice, home) => {
+        ask: (notice, home, code) => {
           const said = takeNotice() ?? notice;
           return new Promise((onSignedIn) =>
-            view.render(<SignIn names={namesSeen()} notice={said} home={home} signIn={signIn} onSignedIn={onSignedIn} />),
+            view.render(<SignIn names={namesSeen()} notice={said} home={home} code={code} accounts={accounts} onSignedIn={onSignedIn} />),
           );
         },
       },

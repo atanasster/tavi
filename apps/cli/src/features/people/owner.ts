@@ -6,11 +6,14 @@ import {
   type IpcCaller,
   type PeopleLinkResult,
   type PeopleListResult,
+  type Pairing,
   type PeopleMeResult,
+  type PeoplePairResult,
   type PeoplePayload,
   type PeopleRepositoryPort,
   type PeopleSignInsResult,
   type Person,
+  type SignInClaimedResult,
   type SignInEnterResult,
   type SignInPayload,
   type SignInStateResult,
@@ -21,6 +24,7 @@ import type { IpcConnection } from "@tavi/runtime";
 import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isPage, personCaller, type Caller } from "./caller.js";
 import type { Invites } from "./invites.js";
+import type { PairingMaker, Pairings } from "./pairing.js";
 import { passwordRefusal } from "./passwords.js";
 import type { SignIns } from "./sign-ins.js";
 import type { Hub, HubServer } from "../hub/owner.js";
@@ -33,6 +37,7 @@ export interface PeopleOwnerOptions {
   readonly workspaceId: string;
   readonly signIns: SignIns;
   readonly invites: Invites;
+  readonly pairings: Pairings;
   readonly hub: Hub;
   /** Told, before the answer, once somebody may act in the home who could not, or no longer may. */
   readonly onPeople?: () => Promise<void>;
@@ -58,6 +63,7 @@ export function createPeopleOwner({
   workspaceId,
   signIns,
   invites,
+  pairings,
   hub,
   onPeople,
   onZone,
@@ -99,6 +105,9 @@ export function createPeopleOwner({
       return refuseKeyed("CONFLICT", `error.people.${action === "remove" ? "channelOnly" : "noAccountYet"}`, { name: person.name });
     return person;
   };
+  /** A pairing as the device that made it follows it; another's, or one that was dropped, is over. */
+  const paired = (pairing: Pairing | undefined): IpcAnswer<Pairing> =>
+    pairing === undefined ? refuseKeyed("NOT_FOUND", "error.people.pairingOver") : { ok: true, result: pairing };
   const linked = (
     name: string,
     made: { readonly invite: Pick<Invite, "id" | "expiresAt">; readonly token: string },
@@ -122,6 +131,7 @@ export function createPeopleOwner({
       const signInId = caller.via === "sign-in" ? caller.signInId : undefined;
       const person = await personOf(caller);
       if (person === undefined) return refuseKeyed("NOT_FOUND", "error.people.noAccounts");
+      const maker: PairingMaker = { person, signInId };
       switch (payload.action) {
         case "me": {
           const result: PeopleMeResult = { person, ...definedOnly({ signInId }) };
@@ -209,6 +219,19 @@ export function createPeopleOwner({
           const result: PeopleMeResult = { person: changed, ...definedOnly({ signInId }) };
           return { ok: true, result };
         }
+        case "pair": {
+          if (hub.mode() === "solo") return refuseKeyed("CONFLICT", "error.people.hubNeeded");
+          const result: PeoplePairResult = { ...pairings.make(maker), urls: hub.urls() };
+          return { ok: true, result };
+        }
+        case "pairing":
+          return paired(pairings.look(payload.pairingId, maker));
+        case "confirm-pair":
+          return paired(pairings.answer(payload.pairingId, payload.allow, maker));
+        case "cancel-pair":
+          // One that is over needs no cancelling.
+          pairings.cancel(payload.pairingId, maker);
+          return { ok: true, result: {} };
         case "set-password": {
           if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
           const named = await people.byName(workspaceId, payload.name);
@@ -272,6 +295,17 @@ export function createPeopleOwner({
           if (hub.mode() === "solo") return hubOff();
           const reset = await invites.reset(payload);
           return "ok" in reset ? reset : await begun(reset);
+        }
+        case "claim": {
+          if (hub.mode() === "solo") return hubOff();
+          const claimed = pairings.claim(payload);
+          return "ok" in claimed ? claimed : { ok: true, result: claimed };
+        }
+        case "claimed": {
+          if (hub.mode() === "solo") return hubOff();
+          const answered = await pairings.claimed(payload.claim);
+          if (answered === undefined) return { ok: true, result: { waiting: true } satisfies SignInClaimedResult };
+          return "ok" in answered ? answered : await begun(answered);
         }
         case "resolve": {
           const signIn = hub.mode() === "hub" ? await signIns.resolve(payload.token) : undefined;

@@ -403,6 +403,8 @@ export const settings = {
   "settings.household.reach.tailscale": "През Tailscale",
   "settings.household.reach.tailscaleWho":
     "Връзката се отваря отвсякъде, на устройство в твоята мрежа на Tailscale. Ако {name} няма Tailscale на телефона си, там не отваря нищо.",
+  "settings.household.reach.tailscaleYou":
+    "Връзката се отваря отвсякъде, на устройство в твоята мрежа на Tailscale. На устройство без Tailscale не отваря нищо.",
   "settings.household.reach.here": "На този компютър",
   "settings.household.reach.hereWho":
     "Връзката се отваря само на компютъра, на който работи Tavi: сега той не е достъпен в мрежата. `tavi hub status` казва защо.",

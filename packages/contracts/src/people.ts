@@ -98,8 +98,8 @@ export const SignInSchema = z.strictObject({
 });
 export type SignIn = z.infer<typeof SignInSchema>;
 
-/** What a single-use link does: makes an account, sets a new password, or signs in another device. */
-export const INVITE_KINDS = ["invite", "reset", "pair"] as const;
+/** What a single-use link does: makes an account, or sets a new password. */
+export const INVITE_KINDS = ["invite", "reset"] as const;
 export type InviteKind = (typeof INVITE_KINDS)[number];
 
 const InviteShape = {
@@ -123,7 +123,6 @@ export const InviteSchema = z.discriminatedUnion("kind", [
     role: PersonRoleSchema,
   }),
   z.strictObject({ ...forKnownPerson, kind: z.literal("reset") }),
-  z.strictObject({ ...forKnownPerson, kind: z.literal("pair") }),
 ]);
 export type Invite = z.infer<typeof InviteSchema>;
 /** A link that makes an account. */

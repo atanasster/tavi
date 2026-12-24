@@ -21,6 +21,9 @@ change behaviour or stored data.
   or a QR code, see who is signed in and where, change a role, send a link for a
   new password, and take someone out. The link opens a page where its person
   chooses a password and is in.
+- Sign in on another device, in the account button's menu: scan a QR code or type
+  eight letters on the other device, then allow it from the first. No password to
+  type; the code works once, for five minutes.
 - Settings → My account, while the hub is on: your own name, language, time zone
   and password. Tavi speaks to each person in their own language and goes by
   their own zone; the ones in Settings → General are for whoever chose none.

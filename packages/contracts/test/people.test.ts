@@ -12,6 +12,9 @@ import {
   LINK_KINDS,
   linkIn,
   linkPath,
+  pairCodeIn,
+  pairPath,
+  readSignInCode,
 } from "../src/index.js";
 
 const person = {
@@ -101,5 +104,19 @@ describe("a pairing's code", () => {
     expect(SignInCodeSchema.safeParse("BCDFGHJK").success).toBe(true);
     for (const code of ["BCDFGHJ", "BCDFGHJKL", "bcdfghjk", "BCDFGHJA", "BCDF-GHJ"])
       expect(SignInCodeSchema.safeParse(code).success, code).toBe(false);
+  });
+});
+
+describe("the code of a device somebody is signed in on", () => {
+  it("is read as people type it, and never as another one", () => {
+    for (const typed of ["BCDFGHJK", "bcdf-ghjk", " BCDF GHJK "]) expect(readSignInCode(typed), typed).toBe("BCDFGHJK");
+    for (const typed of ["", "BCDF", "BCDFGHJKL", "ABCDFGHJ", "BCDF1234", "x".repeat(10_000)])
+      expect(readSignInCode(typed), typed.slice(0, 12)).toBeUndefined();
+  });
+
+  it("travels in an address's fragment, and a cut one is still a code's", () => {
+    expect(pairCodeIn(pairPath("BCDFGHJK").slice(1))).toBe("BCDFGHJK");
+    expect(pairCodeIn("#code=BCD")).toBe("");
+    for (const hash of ["", "#tok", "#join=BCDFGHJK"]) expect(pairCodeIn(hash), hash).toBeUndefined();
   });
 });

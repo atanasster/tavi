@@ -5,6 +5,7 @@ import type { DatabaseClient } from "@tavi/runtime";
 import { openHub, type Hub } from "../hub/owner.js";
 import { createInvites, type Invites } from "./invites.js";
 import { createPeopleOwner, type PeopleOwner } from "./owner.js";
+import { createPairings } from "./pairing.js";
 import { openSignIns } from "./sign-ins.js";
 
 export interface AccountsOptions {
@@ -36,6 +37,7 @@ export async function openAccounts(
   const workspaceId = DEFAULT_WORKSPACE_ID;
   const signIns = await openSignIns({ people, workspaceId, now: () => Date.parse(now()), newId: () => newId("sign-in"), onError });
   const invites = createInvites({ people, workspaceId, signIns, now: () => Date.parse(now()), newId, ...definedOnly({ onPeople }) });
+  const pairings = createPairings({ people, workspaceId, signIns, now: () => Date.parse(now()), newId });
   const hub = await openHub({
     settings: {
       get: async (key) => await store.getMeta(key),
@@ -49,7 +51,17 @@ export async function openAccounts(
   });
   return {
     hub,
-    people: createPeopleOwner({ people, workspaceId, signIns, invites, hub, newId, onError, ...definedOnly({ onPeople, onZone }) }),
+    people: createPeopleOwner({
+      people,
+      workspaceId,
+      signIns,
+      invites,
+      pairings,
+      hub,
+      newId,
+      onError,
+      ...definedOnly({ onPeople, onZone }),
+    }),
     invites,
     close: () => {
       hub.close();

@@ -58,7 +58,7 @@ fresh install, with the model's waits sped up.
   use them.
 - **At home, on every device.** `tavi hub on` opens the web canvas to the
   computers, phones and tablets of your home network, where you sign in with a
-  name and a password ([CLI](docs/CLI.md#tavi-hub)), see your devices, and sign one
+  name and a password ([CLI](docs/CLI.md#tavi-hub)), add another device by scanning a QR code, see your devices, and sign one
   out from another. Settings → People invites each person of the home with a link or
   a QR code ([Web UI](docs/WEB-UI.md#people)), and they choose their own password,
   name, language and time zone. It is off until you turn it on, at setup or later. `tavi service unit --ui` keeps

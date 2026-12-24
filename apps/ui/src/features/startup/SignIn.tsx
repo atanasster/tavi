@@ -13,6 +13,7 @@ import { withParts } from "../../ui/with-parts.js";
 import type { Accounts } from "./accounts.js";
 import { KeptUsername } from "../../ui/KeptUsername.js";
 import { SignInFrame } from "./SignInFrame.js";
+import { UseCode } from "./UseCode.js";
 
 /**
  * The page of a browser nobody is signed in on: "Who's here?", a tile for each name that signed in on it before, and a
@@ -22,7 +23,8 @@ export function SignIn({
   names,
   notice,
   home,
-  signIn,
+  code,
+  accounts,
   onSignedIn,
 }: {
   /** The names that signed in on this browser before. */
@@ -31,10 +33,13 @@ export function SignIn({
   readonly notice?: string | undefined;
   /** What the household calls its home, once it was named. */
   readonly home?: string | undefined;
-  readonly signIn: Accounts["signIn"];
+  /** The code the page's address brought, from another of somebody's devices; the code is asked for then, and not a password. */
+  readonly code?: string | undefined;
+  readonly accounts: Pick<Accounts, "signIn" | "pair" | "paired">;
   readonly onSignedIn: (answer: UiSignedInAnswer) => void;
 }) {
   const t = useT();
+  const [byCode, setByCode] = useState(code !== undefined);
   /** The tile picked; none, and the name is typed. */
   const [picked, setPicked] = useState(names[0]);
   const [typed, setTyped] = useState("");
@@ -48,7 +53,7 @@ export function SignIn({
   const passwordField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     (picked === undefined ? nameField : passwordField).current?.focus();
-  }, [picked]);
+  }, [picked, byCode]);
   useEffect(() => {
     document.title = t("signIn.tabTitle");
   }, [t]);
@@ -69,7 +74,7 @@ export function SignIn({
     }
     setWorking(true);
     setFailure(undefined);
-    const outcome = await signIn({ name, password, keep });
+    const outcome = await accounts.signIn({ name, password, keep });
     if (outcome.ok) {
       onSignedIn(outcome.value);
       return;
@@ -84,6 +89,12 @@ export function SignIn({
     const ids = [first && notice !== undefined ? noticeId : undefined, wrong ? failureId : undefined].filter(Boolean).join(" ");
     return { "aria-describedby": ids === "" ? undefined : ids, "aria-invalid": wrong ? (true as const) : undefined };
   };
+  if (byCode)
+    return (
+      <SignInFrame home={home}>
+        <UseCode code={code} accounts={accounts} onSignedIn={onSignedIn} onLeave={() => setByCode(false)} />
+      </SignInFrame>
+    );
   return (
     <SignInFrame home={home}>
       <h1 className="sign-in-title">{t(names.length === 0 ? "signIn.title" : "signIn.who")}</h1>
@@ -159,6 +170,9 @@ export function SignIn({
           {t(working ? "signIn.working" : "signIn.submit")}
         </Button>
       </form>
+      <Button variant="link" disabled={working} onClick={() => setByCode(true)}>
+        {t("signIn.useCode")}
+      </Button>
       <p className="sign-in-foot muted">{withParts(t("signIn.forgot"), { command: <Command>tavi people password</Command> })}</p>
     </SignInFrame>
   );

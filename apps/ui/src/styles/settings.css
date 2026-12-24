@@ -334,6 +334,13 @@
   align-self: flex-start;
 }
 
+/* Read off one screen and typed on another. */
+.pairing-details > [data-pairing-code] {
+  align-self: flex-start;
+  font-size: var(--text-xl);
+  letter-spacing: var(--tracking-wider);
+}
+
 .pairing-command .settings-description {
   flex-basis: 100%;
   margin: 0;

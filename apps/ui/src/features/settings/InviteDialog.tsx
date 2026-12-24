@@ -4,22 +4,15 @@ import { linkPath, type PeopleLinkResult, type PersonRole } from "@tavi/contract
 
 import { useT } from "../../lib/i18n.js";
 import { localDay } from "../../lib/time.js";
-import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
 import { Modal } from "../../ui/Modal.js";
-import { Failure, Notice } from "../../ui/Parts.js";
+import { Failure } from "../../ui/Parts.js";
 import { CopyCommand, QrCode } from "../../ui/QrCode.js";
 import { Select } from "../../ui/Select.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import type { AskHousehold } from "./household-api.js";
-import { linkAddresses, type Reach } from "./link-addresses.js";
-
-const REACH_WORDS: Readonly<Record<Reach, { readonly name: UiKey; readonly who: UiKey }>> = {
-  home: { name: "settings.household.reach.home", who: "settings.household.reach.homeWho" },
-  tailscale: { name: "settings.household.reach.tailscale", who: "settings.household.reach.tailscaleWho" },
-  here: { name: "settings.household.reach.here", who: "settings.household.reach.hereWho" },
-};
+import { LinkAddressChoice, useLinkAddress } from "./LinkAddress.js";
 
 /** Invite someone: a name and a role, then a link to send them or to scan off this screen. */
 export function InviteDialog({
@@ -149,7 +142,7 @@ export function RoleSelect({
 /** A link just made, shown this once: to copy, or to scan, at the address of whoever is to open it. */
 export function LinkDialog({
   link,
-  origin = window.location.origin,
+  origin,
   busy = false,
   failure,
   onClose,
@@ -165,35 +158,14 @@ export function LinkDialog({
 }) {
   const t = useT();
   const timeZone = useTimeZone();
-  const addresses = linkAddresses(origin, link.urls);
-  const [reach, setReach] = useState(addresses[0]?.reach);
+  const address = useLinkAddress(link.urls, origin);
   const shown = useRef<HTMLElement>(null);
-  const address = addresses.find((one) => one.reach === reach) ?? addresses[0];
-  const url = `${address?.url ?? origin}${linkPath(link)}`;
+  const url = `${address.url}${linkPath(link)}`;
   const invite = link.kind === "invite";
   const { name } = link;
   return (
     <Modal title={t(invite ? "settings.household.inviteReady" : "settings.household.resetReady", { name })} busy={busy} onClose={onClose}>
-      {addresses.length > 1 ? (
-        <Field label={t("settings.household.reach")} hint={address === undefined ? undefined : t(REACH_WORDS[address.reach].who, { name })}>
-          {({ id, "aria-describedby": describedBy }) => (
-            <Select
-              id={id}
-              {...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
-              value={address?.reach ?? ""}
-              onChange={(event) => setReach(event.target.value as Reach)}
-            >
-              {addresses.map((one) => (
-                <option key={one.reach} value={one.reach}>
-                  {t(REACH_WORDS[one.reach].name)}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      ) : address === undefined ? null : (
-        <Notice>{t(REACH_WORDS[address.reach].who, { name })}</Notice>
-      )}
+      <LinkAddressChoice link={address} name={name} />
       <div className="pairing-layout">
         <QrCode value={url} label={t(invite ? "settings.household.inviteQr" : "settings.household.resetQr", { name })} />
         <div className="pairing-details">

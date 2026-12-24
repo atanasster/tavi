@@ -136,8 +136,8 @@ describe("startPage where people sign in", () => {
         tab: () => Promise.resolve(tab === undefined ? undefined : { secret: tab, person: ANA }),
         met: () => met,
         speak: () => Promise.resolve(),
-        ask: (notice) => {
-          page.steps.push(`ask ${notice ?? "-"}`);
+        ask: (notice, _home, code) => {
+          page.steps.push(`ask ${notice ?? "-"}${code === undefined ? "" : ` with ${code === "" ? "a code cut short" : code}`}`);
           return Promise.resolve({ secret: "typed", person: ANA });
         },
         answerLink: ({ kind, token }, home) => {
@@ -204,6 +204,18 @@ describe("startPage where people sign in", () => {
     const reset = signingIn({ mode: "hub" }, { hash: `#reset=${"r".repeat(43)}`, left: true });
     await startPage(reset.page);
     expect(reset.steps.slice(1, 4)).toEqual(["reset rrr of -", "ask -", "remember Ana"]);
+  });
+
+  it("asks with the code another device's link brought, out of the address first, whoever is signed in here", async () => {
+    const { page, steps } = signingIn({ mode: "hub", person: ANA }, { hash: "#code=BCDFGHJK", tab: "Ana's" });
+    await startPage(page);
+    expect(steps.slice(0, 3)).toEqual(["address /", "ask - with BCDFGHJK", "remember Ana"]);
+    const short = signingIn({ mode: "hub" }, { hash: "#code=BCD" });
+    await startPage(short.page);
+    expect(short.steps[1]).toBe("ask - with a code cut short");
+    const solo = signingIn({ mode: "solo" }, { hash: "#code=BCDFGHJK" });
+    await startPage(solo.page);
+    expect(solo.steps).toEqual(["address /", expect.stringContaining("This link opens nothing now")]);
   });
 
   it("takes a link that was cut short for the household's all the same, never for a terminal's", async () => {

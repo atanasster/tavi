@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { TaviClient } from "@tavi/client/browser";
 import { CHAT_INSTRUCTIONS_MAX, isPlumbingOrigin, type ArtifactListRow } from "@tavi/contracts";
@@ -62,8 +62,12 @@ import { usePoll } from "./hooks/use-poll.js";
 import { setLocale, useLocale, useT } from "./lib/i18n.js";
 import type { SettingsClient } from "./lib/ipc.js";
 import { Failure } from "./ui/Parts.js";
+import { lazyModule } from "./ui/lazy-module.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
 import { randomId } from "./lib/random-id.js";
+
+/** Its own chunk: opened now and then, from the account menu. */
+const addDevice = lazyModule(() => import("./features/shell/AddDevice.js").then((module) => module.AddDevice));
 
 /**
  * The shell's primary routes and the views inside Settings. The
@@ -124,6 +128,7 @@ export function App({
     const outcome = await account?.signOut();
     setSignOutFailure(outcome?.ok === false ? outcome.message : undefined);
   };
+  const [addingDevice, setAddingDevice] = useState(false);
   /** The browser tab shown large, over the page, instead of in the narrow panel. */
   const [browserExpanded, setBrowserExpanded] = useState(false);
   const [pane, setPane] = useState<ChatPane>("transcript");
@@ -484,6 +489,7 @@ export function App({
               <AccountMenu
                 name={me.person.name}
                 onDevices={() => navigate((current) => ({ ...current, route: "settings", view: "devices" }))}
+                onAddDevice={() => setAddingDevice(true)}
                 onSignOut={() => void signOut()}
               />
             )
@@ -671,6 +677,13 @@ export function App({
           store={store}
           rereadTimer={rereadTimer}
         />
+        {addingDevice && me !== undefined ? (
+          <ViewBoundary resetKey="add-device" what="panel" onRetry={addDevice.retry}>
+            <Suspense fallback={null}>
+              <addDevice.Route name={me.person.name} onClose={() => setAddingDevice(false)} />
+            </Suspense>
+          </ViewBoundary>
+        ) : null}
       </div>
     </AppProviders>
   );

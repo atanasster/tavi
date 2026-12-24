@@ -88,7 +88,7 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
   /** The link a token is, or why it is none now. */
   const find = async (token: string): Promise<LinkForPerson | IpcRefusal> => {
     const found = await people.inviteByToken(sha256Hex(token));
-    if (found === undefined || found.workspaceId !== workspaceId || found.kind === "pair") return unknown();
+    if (found === undefined || found.workspaceId !== workspaceId) return unknown();
     if (found.usedAt !== null) return refuseKeyed("CONFLICT", "error.people.linkUsed");
     if (Date.parse(found.expiresAt) <= now()) return refuseKeyed("CONFLICT", "error.people.linkExpired");
     // Whom it is for has an account by now, or was removed.

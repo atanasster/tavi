@@ -223,14 +223,13 @@ describe("invites", () => {
         tokenSha256: digest(letter),
         invite: { ...invite(`i-${letter}`, 9), createdBy, ...extra } as never,
       });
-    const pair = { kind: "pair", principalId: "p-sam", name: null, role: null };
-    expect([made("a", "p-kim"), made("b", "p-sam"), made("c", "p-nobody"), made("d", "p-sam", pair)]).toEqual([true, false, false, true]);
+    expect([made("a", "p-kim"), made("b", "p-sam"), made("c", "p-nobody")]).toEqual([true, false, false]);
     // Nor does anybody else change who is here.
     expect(repository.changeStanding(kim, { role: "member" }, at(2), "p-sam")).toBeUndefined();
     expect(repository.get("default", "p-kim")).toMatchObject({ role: "admin" });
     expect(repository.changeStanding(kim, { removed: true }, at(2), "operator")).toEqual([]);
     expect(made("e", "p-kim")).toBe(false);
-    expect(repository.openInvites("default", at(3)).map((one) => one.id)).toEqual(["i-d"]);
+    expect(repository.openInvites("default", at(3))).toEqual([]);
   });
 
   it("makes its account all or nothing", () => {

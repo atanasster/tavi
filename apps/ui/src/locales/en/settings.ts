@@ -395,6 +395,8 @@ export const settings = {
   "settings.household.reach.tailscale": "Over Tailscale",
   "settings.household.reach.tailscaleWho":
     "This link opens anywhere, on a device that is in your Tailscale network. On {name}'s phone without Tailscale it opens nothing.",
+  "settings.household.reach.tailscaleYou":
+    "This link opens anywhere, on a device that is in your Tailscale network. On a device without Tailscale it opens nothing.",
   "settings.household.reach.here": "On this computer",
   "settings.household.reach.hereWho":
     "This link opens only on the computer Tavi runs on: it is not on the network now. `tavi hub status` says why.",

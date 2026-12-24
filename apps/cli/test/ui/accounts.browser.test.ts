@@ -113,6 +113,31 @@ function refusals(page: Page): readonly string[] {
 }
 
 describe("signing in to the web UI in a browser", () => {
+  it("signs another device in with the code it shows, once that is allowed on the first", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { bridge } = await household();
+    const laptop = await (await browser()).newPage();
+    await laptop.goto(bridge.origin);
+    await signIn(laptop);
+    await laptop.getByRole("button", { name: "Account: Admin" }).click();
+    await laptop.getByRole("menuitem", { name: "Sign in on another device" }).click();
+    const code = (await laptop.locator("[data-pairing-code]").textContent()) ?? "";
+
+    const phone = await (await browser()).newPage();
+    await phone.setViewportSize({ width: 390, height: 800 });
+    // As the QR code is read: the code fills the form, and nothing is sent before a press.
+    await phone.goto(`${bridge.origin}/#code=${code.replace("-", "")}`);
+    await heading(phone, "Sign in with a code");
+    expect(phone.url()).toBe(`${bridge.origin}/`);
+    expect(await phone.locator('input[name="code"]').inputValue()).toBe(code);
+    await phone.getByRole("button", { name: "Go on" }).click();
+    await heading(phone, "Now allow it on the other device");
+    await laptop.getByRole("button", { name: "Not mine" }).waitFor();
+    await laptop.getByRole("button", { name: "Allow" }).click();
+    await phone.getByRole("button", { name: "Account: Admin" }).waitFor();
+    await laptop.getByText("is signed in.").waitFor();
+  }, 60_000);
+
   it("asks for a name and a password, opens another tab without asking, and signs a device out from another", async ({
     skip: skipTest,
   }) => {

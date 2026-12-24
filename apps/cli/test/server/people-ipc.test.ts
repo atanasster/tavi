@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DEVICE_TOKEN_FILE, type IpcCaller } from "@tavi/contracts";
+import { DEVICE_TOKEN_FILE, type IpcCaller, type PeoplePairResult } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -247,4 +247,33 @@ it("takes no caller on a device's endpoint, whatever its hello said", async () =
   expect(await ask("device", { action: "status" }, caller)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
   expect(ran).toEqual([]);
   expect(await ask("device", { action: "status" })).toMatchObject({ ok: true });
+});
+
+describe("signing in on another device", () => {
+  it("is anybody's for themself: their code, seen and answered on the device that made it alone", async () => {
+    const { bridge, signIn, join } = await hub(withSam);
+    const [admin, sam, laptop] = [await signIn("Safari on iPhone"), await join("Sam"), await signIn("Firefox on Linux", "Sam")];
+    const made = (await bridge.ask("people", { action: "pair" }, sam.caller)).result as PeoplePairResult;
+    expect(made).toMatchObject({ pairing: { state: "waiting", device: null }, code: expect.stringMatching(/^[B-Z]{8}$/u) });
+    const device = { label: "Safari on iPhone", via: "loopback" };
+    const claimed = await bridge.ask("sign-in", { action: "claim", code: made.code, keep: false, device });
+    expect(claimed).toMatchObject({ result: { name: "Sam", claim: expect.any(String) } });
+    const { claim } = claimed.result as { claim: string };
+    const allow = { action: "confirm-pair", pairingId: made.pairing.id, allow: true };
+    for (const other of [admin.caller, laptop.caller]) {
+      expect(await bridge.ask("people", allow, other)).toMatchObject(refusedWith("pairingOver", "NOT_FOUND"));
+      expect(await bridge.ask("people", { action: "pairing", pairingId: made.pairing.id }, other)).toMatchObject({ ok: false });
+      await bridge.ask("people", { action: "cancel-pair", pairingId: made.pairing.id }, other);
+    }
+    expect((await bridge.ask("sign-in", { action: "claimed", claim })).result).toEqual({ waiting: true });
+    expect(await bridge.ask("people", allow, sam.caller)).toMatchObject({ result: { state: "allowed" } });
+    expect(await bridge.ask("sign-in", { action: "claimed", claim })).toMatchObject({
+      result: { signIn: { personId: "p-sam", name: "Sam" } },
+    });
+  });
+
+  it("is nobody's while the hub is off", async () => {
+    const terminal = await connect(await owner());
+    expect(await terminal.ask("people", { action: "pair" })).toMatchObject(refusedWith("hubNeeded", "CONFLICT"));
+  });
 });
