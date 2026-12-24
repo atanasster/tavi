@@ -1,9 +1,10 @@
 import { type InvocationContext, TaviError } from "@tavi/contracts";
 import type { z } from "zod";
 
-/** Who opened a browser session in this process: its workspace, and the chat it was opened in (`chatOf`). */
+/** Who opened a browser session in this process: its workspace, its person, and the chat it was opened in (`chatOf`). */
 export interface SessionOpener {
   readonly workspaceId: string;
+  readonly principalId: string;
   readonly chatId: string;
 }
 
@@ -14,14 +15,16 @@ export function chatOf(context: Pick<InvocationContext, "runId" | "chatTaskId">)
 
 /**
  * Refuses a call on a session another workspace, or another chat, opened: a session is its chat's, and the chat's
- * sub-tasks', whichever of them opened it. A session this process did not open (`opener` undefined) is left to the port.
+ * sub-tasks', whichever of them opened it. Another person's is refused as one there is not. A session this process did not open (`opener` undefined) is left to the port.
  */
 export function requireSessionOf(
   sessionId: string,
-  context: Pick<InvocationContext, "workspaceId" | "runId" | "chatTaskId">,
+  context: Pick<InvocationContext, "workspaceId" | "principalId" | "runId" | "chatTaskId">,
   opener: SessionOpener | undefined,
 ): void {
   if (opener === undefined) return;
+  if (opener.workspaceId === context.workspaceId && opener.principalId !== context.principalId)
+    throw new TaviError("NOT_FOUND", `No browser session ${sessionId}`);
   const other = opener.workspaceId !== context.workspaceId ? "workspace" : opener.chatId !== chatOf(context) ? "chat" : undefined;
   if (other !== undefined)
     throw new TaviError("NOT_AUTHORIZED", `that browser session belongs to another ${other}`, { details: { sessionId } });
@@ -35,7 +38,7 @@ export function sessionToolInput<Input extends { readonly sessionId: string }>(
   toolId: string,
   schema: z.ZodType<Input>,
   input: unknown,
-  context: Pick<InvocationContext, "workspaceId" | "runId" | "chatTaskId">,
+  context: Pick<InvocationContext, "workspaceId" | "principalId" | "runId" | "chatTaskId">,
   openerOf: ((sessionId: string) => SessionOpener | undefined) | undefined,
 ): Input {
   const parsed = schema.safeParse(input);

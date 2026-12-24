@@ -156,7 +156,8 @@ describe("browser.extract", () => {
       target: async () => ({ connectionId: "fast-conn", model: "flash" }),
       newId: () => `id-${(ids += 1)}`,
       now: () => "2026-10-08T12:00:00.000Z",
-      sessionOpener: (sessionId) => (sessionId === session.sessionId ? { workspaceId: "w1", chatId: "task-1" } : undefined),
+      sessionOpener: (sessionId) =>
+        sessionId === session.sessionId ? { workspaceId: "w1", principalId: "operator", chatId: "task-1" } : undefined,
       ...(kept === undefined
         ? {}
         : {

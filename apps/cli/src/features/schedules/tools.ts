@@ -4,8 +4,8 @@
  * summary"), run now, and its recent runs read ("why didn't it run on Tuesday?"). They write through the same `writeSchedule` / `setScheduleEnabled`
  * the CLI and the canvas use, so every rule there holds.
  *
- * Guards a chat needs that a person at the CLI does not: only the chat's own
- * workspace is listed or touched; a routine's schedule (`routines.*` owns it)
+ * Guards a chat needs that a person at the CLI does not: only the schedules of
+ * the chat's own person are listed or touched; a routine's schedule (`routines.*` owns it)
  * and one with a fire in flight are refused; and the tools a schedule may run
  * without asking (`allow`) are, from a chat, read-only ones, unless the person
  * approves the others on a high-risk card shown once.
@@ -407,11 +407,16 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     const allowed = (await options.mayNameHostFile?.(workspaceId, principalId)) ?? true;
     return definedOnly({ precheckFile: allowed ? options.precheckFile : refusedHostFile, precheckSite: options.precheckSite });
   };
-  /** A schedule of this workspace that these tools may change, or why not. */
-  const changeable = async (workspaceId: string, reference: string): Promise<ScheduleRecord> => {
-    const schedule = await resolveSchedule(options.repositories.schedules, workspaceId, reference);
+  /** The schedule a call names, by id or name: the chat's own person's, as another's is not there. */
+  const named = async ({ workspaceId, principalId }: InvocationContext, reference: string): Promise<ScheduleRecord> => {
+    const schedule = await resolveSchedule(options.repositories.schedules, workspaceId, reference, principalId);
     if (schedule === undefined)
       throw new TaviError("NOT_FOUND", `no schedule ${JSON.stringify(reference)} here: schedules.list names them`);
+    return schedule;
+  };
+  /** One that these tools may change, or why not. */
+  const changeable = async (context: InvocationContext, reference: string): Promise<ScheduleRecord> => {
+    const schedule = await named(context, reference);
     if ((await options.routineOwner(schedule.scheduleId)) !== undefined)
       throw new TaviError("CONFLICT", `${schedule.name} is a routine's: change it with routines.update or routines.pause`);
     if (options.fireInFlight(schedule.scheduleId))
@@ -427,10 +432,15 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
   const remember = async (workspaceId: string): Promise<void> => {
     known.set(workspaceId, await options.repositories.schedules.list(workspaceId));
   };
-  const knownSchedule = (workspaceId: string | undefined, reference: string): ScheduleRecord | undefined =>
-    workspaceId === undefined
+  const knownSchedule = (context: InvocationContext | undefined, reference: string): ScheduleRecord | undefined =>
+    context === undefined
       ? undefined
-      : known.get(workspaceId)?.find((schedule) => schedule.scheduleId === reference || schedule.name === reference);
+      : known
+          .get(context.workspaceId)
+          ?.find(
+            (schedule) =>
+              schedule.principalId === context.principalId && (schedule.scheduleId === reference || schedule.name === reference),
+          );
   /** The tools a schedule's runs use without asking that write or send: a person approves them. */
   const armedWritingTools = (schedule: Pick<ScheduleRecord, "autoApproveTools">): readonly string[] =>
     writingPatterns(schedule.autoApproveTools, options.tools());
@@ -481,7 +491,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
       const t = cardWords(context);
       const parsed = RefSchema.safeParse(input);
       const reference = parsed.success ? parsed.data.schedule : "";
-      const existing = knownSchedule(context?.workspaceId, reference);
+      const existing = knownSchedule(context, reference);
       return {
         display: { title: t(title, { name: existing?.name ?? reference }).slice(0, 300), detail: scheduleDetail(existing, t) },
         subjects: [],
@@ -558,7 +568,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
       const t = cardWords(context);
       const fields = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
       const workspaceId = context?.workspaceId;
-      const existing = change && typeof fields["schedule"] === "string" ? knownSchedule(workspaceId, fields["schedule"]) : undefined;
+      const existing = change && typeof fields["schedule"] === "string" ? knownSchedule(context, fields["schedule"]) : undefined;
       const patterns = Array.isArray(fields["allow"]) ? fields["allow"].map(String) : [];
       const kept = existing === undefined ? [] : keepsWritingTools(existing, fields);
       const writing = [...writingPatterns(patterns, options.tools()), ...kept];
@@ -636,7 +646,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
       const timezone = parsed.timezone ?? (await options.workspaceTimezone(workspaceId));
       const deliverTo = chatDeliverTo(parsed.allow, parsed.deliverTo);
       // The same create sent again (its name already there, and every field it gives the same) makes nothing new.
-      const existing = await resolveSchedule(options.repositories.schedules, workspaceId, parsed.name);
+      const existing = await resolveSchedule(options.repositories.schedules, workspaceId, parsed.name, context.principalId);
       if (existing !== undefined) {
         const sameList = (left: readonly unknown[] | undefined, right: readonly unknown[] | undefined) =>
           JSON.stringify([...(left ?? [])].sort()) === JSON.stringify([...(right ?? [])].sort());
@@ -692,15 +702,13 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     sink: "none",
     version: "1.0.0",
     description:
-      "List this workspace's schedules: each one's name, when it runs (readBack), whether it is paused, the tools it may use, when it tells the person, its last run and how many runs in a row failed.",
+      "List the person's schedules: each one's name, when it runs (readBack), whether it is paused, the tools it may use, when it tells the person, its last run and how many runs in a row failed.",
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: ListSchema,
     handler: async ({ context }) => {
-      const schedules = (await options.repositories.schedules.list(context.workspaceId)).filter(
-        (schedule) => schedule.workspaceId === context.workspaceId,
-      );
-      known.set(context.workspaceId, schedules);
+      await remember(context.workspaceId);
+      const schedules = (known.get(context.workspaceId) ?? []).filter((schedule) => schedule.principalId === context.principalId);
       // One read each for every schedule's routine and last run, not two a schedule.
       const scheduleIds = schedules.map((schedule) => schedule.scheduleId);
       const [owners, lastFires, timezone] = await Promise.all([
@@ -733,9 +741,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     inputSchema: HistorySchema,
     handler: async ({ input, context }) => {
       const parsed = HistorySchema.parse(input);
-      const schedule = await resolveSchedule(options.repositories.schedules, context.workspaceId, parsed.schedule);
-      if (schedule === undefined)
-        throw new TaviError("NOT_FOUND", `no schedule ${JSON.stringify(parsed.schedule)} here: schedules.list names them`);
+      const schedule = await named(context, parsed.schedule);
       if ((await options.routineOwner(schedule.scheduleId)) !== undefined)
         throw new TaviError("CONFLICT", `${schedule.name} is a routine's: routines.history lists its runs`);
       const timezone = await options.workspaceTimezone(context.workspaceId);
@@ -765,7 +771,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     offered,
     handler: async ({ input, context, approvedContentHash }) => {
       const parsed = UpdateSchema.parse(input);
-      const schedule = await changeable(context.workspaceId, parsed.schedule);
+      const schedule = await changeable(context, parsed.schedule);
       // A watcher's pre-check is what starts its runs: only a person sets it, as only a person makes a watcher.
       if (schedule.watch === true && parsed.precheck !== undefined)
         throw new TaviError(
@@ -827,7 +833,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
         ? (input: unknown, context: InvocationContext | undefined): CallAssessment => {
             const parsed = RefSchema.safeParse(input);
             const reference = parsed.success ? parsed.data.schedule : "";
-            const existing = knownSchedule(context?.workspaceId, reference);
+            const existing = knownSchedule(context, reference);
             const t = cardWords(context);
             return armCard(
               t("approval.card.schedule.resume", { name: existing?.name ?? reference }),
@@ -840,7 +846,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
       offered,
       handler: async ({ input, context, approvedContentHash }) => {
         const parsed = RefSchema.parse(input);
-        const schedule = await changeable(context.workspaceId, parsed.schedule);
+        const schedule = await changeable(context, parsed.schedule);
         if (enabled) requireArmedApproval(schedule, approvedContentHash, "starts again");
         const changed = await setScheduleEnabled(options.repositories.schedules, schedule, enabled, options.now());
         await remember(context.workspaceId);
@@ -862,7 +868,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     assess: (input: unknown, context: InvocationContext | undefined): CallAssessment => {
       const parsed = RefSchema.safeParse(input);
       const reference = parsed.success ? parsed.data.schedule : "";
-      const existing = knownSchedule(context?.workspaceId, reference);
+      const existing = knownSchedule(context, reference);
       const t = cardWords(context);
       return armCard(
         t("approval.card.schedule.runNow", { name: existing?.name ?? reference }),
@@ -874,7 +880,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     offered,
     handler: async ({ input, context, approvedContentHash }) => {
       const parsed = RefSchema.parse(input);
-      const schedule = await changeable(context.workspaceId, parsed.schedule);
+      const schedule = await changeable(context, parsed.schedule);
       requireArmedApproval(schedule, approvedContentHash, "runs now");
       if (options.runNow === undefined)
         throw new TaviError("UNAVAILABLE", "Schedules cannot be run here: the owner's scheduler is not running");
@@ -909,7 +915,7 @@ export function registerScheduleTools(registry: ToolRegistry, options: ScheduleT
     offered,
     handler: async ({ input, context }) => {
       const parsed = RefSchema.parse(input);
-      const schedule = await changeable(context.workspaceId, parsed.schedule);
+      const schedule = await changeable(context, parsed.schedule);
       await options.repositories.schedules.remove(schedule.scheduleId);
       options.webhookIds?.delete(schedule.scheduleId);
       await remember(context.workspaceId);

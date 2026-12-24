@@ -144,12 +144,12 @@ async function composeWithTelegram(
  * tests exercise composition's `readArtifact` wiring rather than reaching
  * into the connector directly.
  */
-async function invokeSendTo(runtime: TaviRuntime, input: unknown, workspaceId = "default"): Promise<unknown> {
+async function invokeSendTo(runtime: TaviRuntime, input: unknown, workspaceId = "default", principalId = "operator"): Promise<unknown> {
   const tool = runtime.tools.get("messaging.send_to");
   if (tool === undefined) throw new Error("messaging.send_to is not registered");
   return tool.handler({
     input,
-    context: { workspaceId, principalId: "operator", runId: "run-m4", caller: "scheduler" },
+    context: { workspaceId, principalId, runId: "run-m4", caller: "scheduler" },
     signal: new AbortController().signal,
   });
 }
@@ -400,74 +400,64 @@ describe("composeTaviRuntime — real Telegram connector wiring", () => {
     expect(fetchImpl).not.toHaveBeenCalledWith(expect.stringContaining("/sendDocument"), expect.anything());
   });
 
-  it("refuses to deliver another workspace's artifact by id", async () => {
+  /** A connection whose send of a file would be noticed, and an approved PDF in no chat of `workspaceId`. */
+  async function withStoredPdf(workspaceId: string) {
     const directory = directories.create();
     const tokenFile = join(directory, "telegram-token");
     writeFileSync(tokenFile, "test-bot-token\n", { mode: 0o600 });
-
     const fetchImpl = vi.fn(
       fakeFetch(async (url, init) => {
         if (url.includes("/getMe")) return jsonResponse({ ok: true, result: { id: 1 } });
-        if (url.includes("/sendDocument")) throw new Error("sendDocument must not be called for another workspace's artifact");
+        if (url.includes("/sendDocument")) throw new Error("sendDocument must not be called for an artifact that is not this chat's");
         return hangUntilAborted(init?.signal);
       }),
     );
-
     const runtime = await composeWithTelegram(directory, tokenFile, fetchImpl);
+    const { artifactId } = await runtime.store.asPort().repositories.artifacts.putArtifact({
+      workspaceId,
+      contentType: "application/pdf",
+      body: new TextEncoder().encode("%PDF-1.7\nprivate\n"),
+      extension: "pdf",
+      reviewState: "approved",
+    });
+    return {
+      artifactId,
+      send: async (artifactId: string, from?: string, principalId?: string) =>
+        (await invokeSendTo(runtime, { kind: "file", connectionId: "telegram-default", chatId: 42, artifactId }, from, principalId)) as {
+          readonly status: string;
+          readonly parts: readonly { readonly error?: string }[];
+        },
+      nothingSent: () => expect(fetchImpl).not.toHaveBeenCalledWith(expect.stringContaining("/sendDocument"), expect.anything()),
+    };
+  }
+
+  it("refuses to deliver another workspace's artifact by id", async () => {
     // `reports.generate` always stores under the invoking workspace, so an
     // artifact in a different workspace cannot come from the legitimate path —
     // only from a model naming an id it happens to know.
-    const foreign = await runtime.store.asPort().repositories.artifacts.putArtifact({
-      workspaceId: "someone-else",
-      contentType: "application/pdf",
-      body: new TextEncoder().encode("%PDF-1.7\nforeign\n"),
-      extension: "pdf",
-      reviewState: "approved",
-    });
-
-    const outcome = (await invokeSendTo(runtime, {
-      kind: "file",
-      connectionId: "telegram-default",
-      chatId: 42,
-      artifactId: foreign.artifactId,
-    })) as { readonly status: string; readonly parts: readonly { readonly error?: string }[] };
-
+    const { artifactId, send, nothingSent } = await withStoredPdf("someone-else");
+    const outcome = await send(artifactId);
     expect(outcome.status).toBe("rejected");
     expect(outcome.parts[0]?.error).toMatch(/not available for delivery/);
-    expect(fetchImpl).not.toHaveBeenCalledWith(expect.stringContaining("/sendDocument"), expect.anything());
+    nothingSent();
+  });
+
+  it("refuses to deliver another person's artifact by id, as one there is not", async () => {
+    // In no chat: the main admin's.
+    const { artifactId, send, nothingSent } = await withStoredPdf("default");
+    for (const id of [artifactId, "art-none"]) await expect(send(id, "default", "p-sam")).rejects.toThrow(`No artifact ${id}`);
+    nothingSent();
   });
 
   it("refuses a send admitted in a different workspace than the connection's, before reading any artifact", async () => {
-    const directory = directories.create();
-    const tokenFile = join(directory, "telegram-token");
-    writeFileSync(tokenFile, "test-bot-token\n", { mode: 0o600 });
-
-    const fetchImpl = vi.fn(
-      fakeFetch(async (url, init) => {
-        if (url.includes("/getMe")) return jsonResponse({ ok: true, result: { id: 1 } });
-        if (url.includes("/sendDocument")) throw new Error("sendDocument must not be called from a foreign workspace");
-        return hangUntilAborted(init?.signal);
-      }),
-    );
-
-    const runtime = await composeWithTelegram(directory, tokenFile, fetchImpl);
     // An artifact the connection's OWN workspace legitimately owns. The
-    // previous test proves a foreign *artifact* is refused; this proves the
+    // first test proves a foreign *artifact* is refused; this proves the
     // caller's workspace is the thing being checked — the connection's
     // workspace is the target identity, so relying on it alone would let a
     // task in `w2` deliver `default`'s documents.
-    const own = await runtime.store.asPort().repositories.artifacts.putArtifact({
-      workspaceId: "default",
-      contentType: "application/pdf",
-      body: new TextEncoder().encode("%PDF-1.7\nown\n"),
-      extension: "pdf",
-      reviewState: "approved",
-    });
-
-    await expect(
-      invokeSendTo(runtime, { kind: "file", connectionId: "telegram-default", chatId: 42, artifactId: own.artifactId }, "someone-else"),
-    ).rejects.toThrow(/belongs to workspace default, not someone-else/);
-    expect(fetchImpl).not.toHaveBeenCalledWith(expect.stringContaining("/sendDocument"), expect.anything());
+    const { artifactId, send, nothingSent } = await withStoredPdf("default");
+    await expect(send(artifactId, "someone-else")).rejects.toThrow(/belongs to workspace default, not someone-else/);
+    nothingSent();
   });
 
   it("close() awaits the Telegram connector's own shutdown rather than firing and forgetting it", async () => {

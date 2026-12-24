@@ -79,9 +79,13 @@ export class RoutineDeliveryService {
     return this.options.now?.() ?? nowTimestamp();
   }
   get(scope: RoutineScope, jobId: string): RoutineDeliveryJob {
-    const row = this.store.handle.prepare("SELECT * FROM tavi_routine_delivery_jobs WHERE job_id=?").get(jobId) as Row | undefined;
+    // Another person's is refused in the words of one there is not.
+    const row = this.store.handle
+      .prepare(
+        "SELECT j.* FROM tavi_routine_delivery_jobs j JOIN tavi_routine_runs r ON r.run_id=j.run_id WHERE j.job_id=? AND r.workspace_id=? AND r.principal_id=?",
+      )
+      .get(jobId, scope.workspaceId, scope.principalId) as Row | undefined;
     if (row === undefined) throw new TaviError("NOT_FOUND", "Delivery attempt is unavailable");
-    this.runs.get(scope, row.run_id);
     return decode(row);
   }
   list(scope: RoutineScope, runId: string, beforeJobId?: string, limit = 50): readonly RoutineDeliveryJob[] {

@@ -1,8 +1,8 @@
 import {
+  artifactIsFor,
   artifactLabel,
   joinLabels,
   untrustedLabel,
-  crossPrincipalLabel,
   MAX_AGENT_ENVELOPE_INLINE_BYTES,
   TaviError,
   wireEnvelope,
@@ -62,8 +62,8 @@ export async function deliverAndWake(
   // pending request's own messageId back, as a "message" or a "result")
   // could settle another task's `agents.request`-originated wait outright,
   // bypassing both `reply()`'s `agentMessageGrant` check and its
-  // `expectedReplySchema` validation entirely — `send` requires only same-workspace task ownership,
-  // nothing peer-messaging-specific. Any other envelope is delivered as a message.
+  // `expectedReplySchema` validation entirely — `send` requires only a task of the
+  // caller's own person, nothing peer-messaging-specific. Any other envelope is delivered as a message.
   const activeWait =
     envelope.correlationId === undefined || !(await settlesCorrelationWait(ctx, envelope, recipientTaskId))
       ? undefined
@@ -118,13 +118,9 @@ export async function send(ctx: AgentCommunicationContext, input: AgentSendInput
   // Checked before any write: a rejected send must never have a delivery
   // side effect (a caller catching the throw should be able to assume
   // nothing happened).
-  const recipient = await assertOwnsTask(ctx, input.actor, input.recipientTaskId);
-  // The sender's label at send time; another principal's words also read as theirs.
-  const label = crossPrincipalLabel(
-    input.actor.label,
-    { taskId: input.actor.runId, principalId: input.actor.principalId },
-    recipient.principalId,
-  );
+  await assertOwnsTask(ctx, input.actor, input.recipientTaskId);
+  // The sender's label at send time.
+  const { label } = input.actor;
   const messageId = newId("msg");
   const payload = await offloadIfNeeded(ctx, {
     workspaceId: input.actor.workspaceId,
@@ -206,10 +202,7 @@ export async function status(ctx: AgentCommunicationContext, input: AgentStatusI
     ...(finalText === undefined ? {} : { finalText }),
     ...(summary === undefined ? {} : { summary }),
     // Its words are labelled as the task ended: a clean worker's are trusted, one that read a page's are not.
-    // Another principal's task's words also read as theirs.
-    ...(finalText === undefined && summary === undefined
-      ? {}
-      : { label: crossPrincipalLabel(await endedLabel(ctx, task), task, input.actor.principalId) }),
+    ...(finalText === undefined && summary === undefined ? {} : { label: await endedLabel(ctx, task) }),
   };
 }
 
@@ -284,7 +277,9 @@ export async function getArtifact(ctx: AgentCommunicationContext, input: AgentAr
     throw new TaviError("UNAVAILABLE", "No artifact store is configured");
   }
   const record = await options.artifacts.getArtifact(envelope.artifactId);
-  const body = await options.artifacts.readArtifactBody(envelope.artifactId);
+  // The id a message carries is its sender's word: it opens a file of the reader's own person, never somebody else's.
+  const readable = record !== undefined && record.workspaceId === envelope.workspaceId && artifactIsFor(record, input.actor.principalId);
+  const body = readable ? await options.artifacts.readArtifactBody(envelope.artifactId) : undefined;
   if (record === undefined || body === undefined) {
     throw new TaviError("NOT_FOUND", `Artifact ${envelope.artifactId} does not exist`);
   }

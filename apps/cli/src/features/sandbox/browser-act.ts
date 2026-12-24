@@ -4,6 +4,7 @@ import type { ToolRegistry } from "@tavi/runtime";
 
 import { assessBrowserAct } from "../approvals/call-assessors.js";
 import { cardWords } from "../approvals/card-words.js";
+import { requireOwnArtifact } from "../artifacts/own.js";
 import { awaitingReview } from "../folders/promotion.js";
 import {
   type BrowserToolContext,
@@ -196,7 +197,7 @@ export function registerBrowserAct(registry: ToolRegistry, ctx: BrowserToolConte
         });
         if (promoted.pending) return awaitingReview("browser.act", promoted);
         artifactId = promoted.record.artifactId;
-      }
+      } else if (artifactId !== undefined) await requireOwnArtifact(ctx.options.artifacts, artifactId, context);
       const outcome = await withCancelOnAbort(ctx, parsed.data.sessionId, signal, () =>
         dispatchBrowserAction(ctx.browser, {
           sessionId: parsed.data.sessionId,

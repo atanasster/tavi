@@ -526,6 +526,13 @@ it("recovers an uncertain send without blind retry and cancels pending delivery 
     f.now,
   );
   const job = f.delivery.list(scope, f.run.runId)[0]!;
+  expect(f.delivery.get(scope, job.jobId)).toEqual(job);
+  // Another person's is refused as one there is not.
+  for (const [who, jobId] of [
+    [{ ...scope, principalId: "somebody-else" }, job.jobId],
+    [scope, "delivery-none"],
+  ] as const)
+    expect(() => f.delivery.get(who, jobId)).toThrow("Delivery attempt is unavailable");
   const outbox = f.store.asPort().repositories.messagingOutbox;
   outbox.begin({
     effectId: job.effectId,

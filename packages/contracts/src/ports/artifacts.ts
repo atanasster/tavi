@@ -87,6 +87,21 @@ export interface ArtifactRecord {
    * row from before, which `artifactLabel` reads as untrusted.
    */
   readonly label?: ContentLabel;
+  /**
+   * Whose it is, as `getArtifact` reads it: the person of the chat or routine
+   * run its `runId` names, who sent a file that is in no chat yet, else the
+   * home's main admin. Absent from a list, and where the workspace has no
+   * main admin of its own.
+   */
+  readonly principalId?: string;
+}
+
+/**
+ * Whether `record` may be used in a chat of `principalId`'s, as far as people
+ * go: not one of another person's.
+ */
+export function artifactIsFor(record: Pick<ArtifactRecord, "principalId">, principalId: string): boolean {
+  return record.principalId === undefined || record.principalId === principalId;
 }
 
 /**
@@ -140,17 +155,24 @@ export function chatOwnsArtifact(
 
 /**
  * Whether a chat's tool may read the artifact a model named: model-visible,
- * of the chat's workspace, and — for an attachment — of this chat
- * (`chatOwnsArtifact`). A tool refuses anything else as not found, alike.
+ * of the chat's workspace and its person's (`artifactIsFor`), and — for an
+ * attachment — of this chat (`chatOwnsArtifact`). A tool refuses anything else
+ * as not found, alike.
  */
 export function chatMayReadArtifact(
   record: ArtifactRecord | undefined,
-  context: { readonly workspaceId: string; readonly runId: string; readonly chatTaskId?: string | undefined },
+  context: {
+    readonly workspaceId: string;
+    readonly principalId: string;
+    readonly runId: string;
+    readonly chatTaskId?: string | undefined;
+  },
 ): record is ArtifactRecord {
   return (
     record !== undefined &&
     isModelVisibleArtifact(record) &&
     record.workspaceId === context.workspaceId &&
+    artifactIsFor(record, context.principalId) &&
     chatOwnsArtifact(record, context)
   );
 }
@@ -212,10 +234,10 @@ interface ArtifactRepositoryPortDefinition {
   listPendingReview(workspaceId: string, limit: number): readonly ArtifactRecord[];
   /**
    * Whether a preview made from `source` (its `derivedFrom`) is still kept in
-   * `workspaceId`: a video tool tells a
+   * `workspaceId`, in a chat of `principalId`'s: a video tool tells a person's
    * video pruned past its retention, whose frames remain, from one never there.
    */
-  derivedPreviewExists(workspaceId: string, source: string): boolean;
+  derivedPreviewExists(workspaceId: string, source: string, principalId: string): boolean;
   /**
    * Transition a `pending` artifact to a terminal review state. Refuses
    * (typed `CONFLICT`) a call against an artifact that is not currently

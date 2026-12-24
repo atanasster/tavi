@@ -483,7 +483,10 @@ export function registerVideoTools(registry: ToolRegistryPort, options: VideoToo
     if ("artifactId" in source) {
       const artifact = await options.artifacts.getArtifact(source.artifactId);
       // A video pruned past its retention whose frames remain says so: its earlier frames are still in the chat.
-      if (artifact === undefined && (await options.artifacts.derivedPreviewExists(context.workspaceId, source.artifactId))) {
+      if (
+        artifact === undefined &&
+        (await options.artifacts.derivedPreviewExists(context.workspaceId, source.artifactId, context.principalId))
+      ) {
         throw keyedError("NOT_FOUND", "error.video.noLongerKept", { artifactId: source.artifactId }, { details: { pruned: true } });
       }
       // Refused alike when missing, another workspace's, internal or another chat's attachment: the id is model-authored.

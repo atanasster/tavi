@@ -66,7 +66,11 @@ export function registerBrowserCreateSession(registry: ToolRegistry, ctx: Browse
         ...(callId === undefined ? {} : { callId }),
         ...(parsed.data.profile === undefined ? {} : { profile: parsed.data.profile }),
       });
-      ctx.sessionOpener.set(session.sessionId, { workspaceId: context.workspaceId, chatId: chatOf(context) });
+      ctx.sessionOpener.set(session.sessionId, {
+        workspaceId: context.workspaceId,
+        principalId: context.principalId,
+        chatId: chatOf(context),
+      });
       if (target === undefined) return session;
       noteApprovedHost(ctx, session.sessionId, target, operatorApproved === true);
       try {

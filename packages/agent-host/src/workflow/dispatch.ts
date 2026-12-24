@@ -449,7 +449,7 @@ export async function dispatchTool(
     // separate artifacts for one tool call.
     const bounded = await archiveToolOutput(artifacts, context, masked.value, storedLabel(scope.contextLabel, label));
     // The message first: a result whose pending artifacts cannot be read is not kept, and its outcome stays uncertain.
-    const message = await keptResultMessage(artifacts, context.workspaceId, base, definition, { marked, masked, label, bounded });
+    const message = await keptResultMessage(artifacts, context, base, definition, { marked, masked, label, bounded });
     await effects.resolve({
       effectKey,
       state: "accepted",
@@ -473,7 +473,7 @@ export async function dispatchTool(
  */
 async function keptResultMessage(
   artifacts: ArtifactRepositoryPort | undefined,
-  workspaceId: string,
+  whose: Pick<InvocationContext, "workspaceId" | "principalId">,
   base: { readonly id: string; readonly role: "tool"; readonly toolCallId: string; readonly toolName: string },
   definition: { readonly sensitivity?: "sensitive" | undefined; readonly builtIn?: true | undefined },
   result: {
@@ -484,7 +484,7 @@ async function keptResultMessage(
   },
 ): Promise<WorkflowMessage> {
   const { marked, masked, label, bounded } = result;
-  const pendingReviewArtifactIds = await collectPendingReviewArtifactIds(artifacts, workspaceId, masked.value);
+  const pendingReviewArtifactIds = await collectPendingReviewArtifactIds(artifacts, whose, masked.value);
   return {
     ...base,
     text: "",
@@ -764,7 +764,7 @@ async function runHandler(
       masked,
     );
     const bounded = await archiveToolOutput(artifacts, context, masked.value, storedLabel(contextLabel, label));
-    return await keptResultMessage(artifacts, context.workspaceId, base, definition, { marked, masked, label, bounded });
+    return await keptResultMessage(artifacts, context, base, definition, { marked, masked, label, bounded });
   } catch (error) {
     // A question the call waits on: the task suspends on it, and the call runs again once it is answered.
     if (error instanceof WorkflowWaitSuspend) throw error;

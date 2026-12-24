@@ -3,6 +3,7 @@ import {
   type ArtifactRepositoryPort,
   type InvocationContext,
   MAX_TOOL_RESULT_BYTES,
+  artifactIsFor,
   boundToolOutput,
 } from "@tavi/contracts";
 
@@ -116,8 +117,8 @@ export async function archiveToolOutput(
  *
  * The result may be large and hold untrusted text, so the walk is bounded:
  * `MAX_SCAN_DEPTH` deep, and at most `MAX_SCANNED_IDS` ids looked up. An id
- * of another workspace's artifact is not this call's to review, and is left
- * out.
+ * of another workspace's artifact, or another person's, is not this call's to
+ * review, and is left out.
  */
 const MAX_SCAN_DEPTH = 6;
 /** The most artifact ids one result's scan looks up: a real producer names a few. */
@@ -125,7 +126,7 @@ const MAX_SCANNED_IDS = 32;
 
 export async function collectPendingReviewArtifactIds(
   artifacts: ArtifactRepositoryPort | undefined,
-  workspaceId: string,
+  { workspaceId, principalId }: { readonly workspaceId: string; readonly principalId: string },
   value: unknown,
 ): Promise<string[]> {
   if (artifacts === undefined) return [];
@@ -144,7 +145,7 @@ export async function collectPendingReviewArtifactIds(
   const found: string[] = [];
   for (const id of candidates) {
     const record = await artifacts.getArtifact(id);
-    if (record?.reviewState === "pending" && record.workspaceId === workspaceId) found.push(id);
+    if (record?.reviewState === "pending" && record.workspaceId === workspaceId && artifactIsFor(record, principalId)) found.push(id);
   }
   return found;
 }

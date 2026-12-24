@@ -146,8 +146,9 @@ flowchart TD
 
 From a chat, ask for one in your own words ("every weekday at 8, summarise my
 inbox"): the agent's `schedules.*` tools create, list, change, pause, resume,
-run now and cancel the workspace's schedules, each saying back when it runs next in
-the workspace's time zone. `schedules.list` also says each one's last run (when
+run now and cancel your schedules, each saying back when it runs next in
+the workspace's time zone. Another person's are not there to a chat's tools, by id or by name;
+a name one of them has already is refused. `schedules.list` also says each one's last run (when
 it was due and why it ended so), its failures in a row and when it tells you
 (`notify`). "Run my morning summary now" is `schedules.run_now`: it asks, as
 any change does, then fires the schedule once on the owner's own scheduler
@@ -673,8 +674,10 @@ heartbeat, a worker or any other unattended run still waits for its worker.
   chat as having read what it read, while one that read nothing untrusted leaves
   the chat as it was. The same holds for another agent's message, by what its
   sender had read when it sent it, and for `agents.status`'s copy of a task's
-  answer. A message or a task's answer from another person's chat always counts
-  as untrusted.
+  answer.
+- The `agents.*` tools reach only chats and workers of the same person: another
+  person's task is answered as one that does not exist, so nothing is sent to it,
+  asked of it or read from it.
 - A worker starts as its chat stands when it is spawned: from a chat that read a
   page it starts as having read it, from a clean one clean. A routine's run
   counts as having read whatever its research worker read.

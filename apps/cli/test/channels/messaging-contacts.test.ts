@@ -11,6 +11,7 @@ import type {
 import { ToolRegistry } from "@tavi/runtime";
 
 import { registerMessagingTools } from "../../src/features/channels/tools.js";
+import { EVERY_ARTIFACT } from "../support/own-artifacts.js";
 
 /**
  * `messaging.send_to` by `person`: resolved strictly among the workspace's bound
@@ -214,7 +215,7 @@ describe("a file sent back to the chat, and a send that can only fail", () => {
       }),
     } as unknown as MessagingServicePort;
     const registry = new ToolRegistry();
-    registerMessagingTools(registry, messaging, (prefix) => `${prefix}-1`, {});
+    registerMessagingTools(registry, messaging, (prefix) => `${prefix}-1`, { artifacts: EVERY_ARTIFACT });
     const tool = registry.get("messaging.send")!;
     const inChat = {
       ...context,

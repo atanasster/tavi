@@ -74,9 +74,9 @@ describe("pruneVideo", () => {
       expect(store.getArtifact(kept), kept).toBeDefined();
     expect(store.getArtifact("art-in-old")).toBeUndefined();
     // Its frame says what it was made from: the video tools tell a pruned video from one never there.
-    expect(store.derivedPreviewExists("w1", "art-in-old")).toBe(true);
-    expect(store.derivedPreviewExists("w2", "art-in-old")).toBe(false);
-    expect(store.derivedPreviewExists("w1", "art-never")).toBe(false);
+    expect(store.derivedPreviewExists("w1", "art-in-old", "p")).toBe(true);
+    expect(store.derivedPreviewExists("w2", "art-in-old", "p")).toBe(false);
+    expect(store.derivedPreviewExists("w1", "art-never", "p")).toBe(false);
     // Nothing newer than the cut goes.
     put("art-in-new", {});
     expect(store.pruneVideo({ workspaceId: "w1", olderThan: new Date(Date.now() - 60_000).toISOString() })).toEqual({

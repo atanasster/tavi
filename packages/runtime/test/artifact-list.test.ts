@@ -77,6 +77,27 @@ it("lists the files of one person's chats and what they sent, and no other file 
         .rows.map((row) => row.artifactId);
     expect(ids()).toEqual(["file-operator", "file-p-sam", "sent-operator", "sent-p-sam", "unreadable", "uploaded"]);
     expect(ids("p-sam")).toEqual(["file-p-sam", "sent-p-sam"]);
+    // Read by its id, a file says whose it is: with nobody of its own, the main admin's.
+    const whose = (artifactId: string) => store.getArtifact(artifactId)?.principalId;
+    store.handle
+      .prepare(
+        "INSERT INTO tavi_people(workspace_id,principal_id,name,name_key,role,is_primary,state,created_at) VALUES('default','p-sam','Sam','sam','member',0,'active','2026-01-01T00:00:00.000Z')",
+      )
+      .run();
+    store.asPort().repositories.messagingIdentityBindings.bind({
+      workspaceId: "default",
+      connectionId: "telegram-main",
+      externalSenderId: "42",
+      principalId: "p-sam",
+      approvedBy: "test",
+      createdAt: "2026-01-01T00:00:00.000Z",
+    });
+    for (const sender of ["42", "43"]) {
+      insert.run(`arrived-${sender}`, null);
+      labelled.run(JSON.stringify({ principals: [`member:telegram-main:${sender}`] }), `arrived-${sender}`);
+    }
+    expect(["file-p-sam", "sent-p-sam", "arrived-42"].map(whose)).toEqual(Array(3).fill("p-sam"));
+    expect(["file-operator", "sent-operator", "unreadable", "uploaded", "arrived-43"].map(whose)).toEqual(Array(5).fill("operator"));
     expect(ids("p-sam", ["file-operator", "file-p-sam", "sent-operator", "sent-p-sam", "uploaded"])).toEqual(["file-p-sam", "sent-p-sam"]);
   } finally {
     store.close();

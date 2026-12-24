@@ -397,8 +397,8 @@ export class SqliteStore {
     return pruneArtifacts(this, input);
   }
 
-  derivedPreviewExists(workspaceId: string, source: string): boolean {
-    return derivedPreviewExists(this, workspaceId, source);
+  derivedPreviewExists(workspaceId: string, source: string, principalId: string): boolean {
+    return derivedPreviewExists(this, workspaceId, source, principalId);
   }
 
   pruneVideo(input: { readonly workspaceId: string; readonly olderThan: string }): { readonly artifacts: number; readonly bytes: number } {

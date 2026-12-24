@@ -51,8 +51,8 @@ export async function waitFor(ctx: AgentCommunicationContext, input: AgentWaitFo
   await assertOwnsTask(ctx, input.actor, input.taskId);
   // `capDeadlineToRootBudget` below caps using `taskId`'s OWN delegation
   // row — safe only because a task always waits on its own behalf, never
-  // another same-workspace task's. `assertOwnsTask` alone only checks
-  // workspace membership, not that `taskId` is the caller's own task
+  // another task's. `assertOwnsTask` alone only checks that a task is the
+  // caller's own person's, in its workspace, not that `taskId` is the caller's own task
   // (`send`/`request`/`getArtifact` all separately validate `actor.runId`
   // for this same class of concern). `taskId` is never model-facing (only trusted internal
   // dispatch code supplies it), so this is defense-in-depth for a future
@@ -94,6 +94,9 @@ export async function waitFor(ctx: AgentCommunicationContext, input: AgentWaitFo
   if (existing?.state === "settled" && existing.settledOutcome !== undefined) {
     return { waitId, outcome: existing.settledOutcome };
   }
+
+  // Before the wait is registered: one refused leaves nothing waiting.
+  if (input.waitingOnWorkerTaskId !== undefined) await assertOwnsTask(ctx, input.actor, input.waitingOnWorkerTaskId);
 
   // Shared by both the immediate-settle and deferred paths below, so the
   // registration sequence (and any future field it gains) is written
@@ -163,8 +166,9 @@ export async function waitFor(ctx: AgentCommunicationContext, input: AgentWaitFo
     }
   }
   if (input.waitingOnWorkerTaskId !== undefined) {
-    const worker = await options.tasks.get(input.waitingOnWorkerTaskId);
-    if (worker !== undefined && TERMINAL_TASK_STATUSES.has(worker.status)) {
+    // Read again now the wait is registered: the worker may have ended since.
+    const worker = await assertOwnsTask(ctx, input.actor, input.waitingOnWorkerTaskId);
+    if (TERMINAL_TASK_STATUSES.has(worker.status)) {
       // With its answer, when it already came back.
       // Only the worker's own, to this task: another task's envelope under its correlation is no answer of it.
       const result = (await options.mailbox.listByCorrelation(workerResultCorrelationId(input.waitingOnWorkerTaskId)))
@@ -243,13 +247,9 @@ export async function request(ctx: AgentCommunicationContext, input: AgentReques
   // Checked before any write, same discipline as `send`/`assertOwnsTask`:
   // a rejected request must never have a delivery side effect.
   await assertPeerGrant(ctx, input.actor, input.actor.runId, input.recipientAgentId);
-  const recipient = await assertOwnsTask(ctx, input.actor, input.recipientTaskId);
-  // The sender's label at send time; another principal's words also read as theirs.
-  const label = crossPrincipalLabel(
-    input.actor.label,
-    { taskId: input.actor.runId, principalId: input.actor.principalId },
-    recipient.principalId,
-  );
+  await assertOwnsTask(ctx, input.actor, input.recipientTaskId);
+  // The sender's label at send time.
+  const { label } = input.actor;
   pruneExpiredReplySchemas(ctx, now());
   // Capped by the remaining root-task deadline, same as `waitFor` above.
   const deadlineAt = await capDeadlineToRootBudget(ctx, input.actor.runId, input.deadlineAt);
@@ -321,13 +321,9 @@ export async function reply(ctx: AgentCommunicationContext, input: AgentReplyInp
   // original requester's agent, so it needs the same explicit grant
   // requesting them did.
   await assertPeerGrant(ctx, input.actor, input.actor.runId, original.senderAgentId);
-  const recipient = await assertOwnsTask(ctx, input.actor, original.senderTaskId);
-  // The sender's label at send time; another principal's words also read as theirs.
-  const label = crossPrincipalLabel(
-    input.actor.label,
-    { taskId: input.actor.runId, principalId: input.actor.principalId },
-    recipient.principalId,
-  );
+  await assertOwnsTask(ctx, input.actor, original.senderTaskId);
+  // The sender's label at send time.
+  const { label } = input.actor;
 
   const expectedSchema = expectedReplySchemas.get(input.requestMessageId);
   if (expectedSchema !== undefined) {

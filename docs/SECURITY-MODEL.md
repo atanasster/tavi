@@ -515,8 +515,14 @@ carries, is given that chat when its message starts or joins it. From then on
 `audio.transcribe`, the `video.*` and `pdf.*` tools, `artifacts.view_image`
 and `artifacts.read` read it only in that chat (and its workers); another chat in the same workspace is told there
 is no such artifact, and nothing about what it is. An attachment kept before
-this rule, or one whose message started no turn, is still read anywhere in its
-workspace until it is deleted (30 days for audio and video).
+this rule, or one whose message started no turn, is still read in any chat of the
+person who sent it until it is deleted (30 days for audio and video).
+
+Any other artifact (a capture, a download, a report) is its person's: the one
+whose chat or routine run made it, and the main admin for what the owner made for
+itself. In somebody else's chat every tool that takes an artifact's id, and those
+that send or upload one (`messaging.send`, `messaging.send_to`, `browser.act`),
+answer that there is none.
 
 ### Questions
 

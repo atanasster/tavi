@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { registerMessagingTools, type MessagingToolOptions } from "../../src/features/channels/tools.js";
 import { allowedTargetsOf, assertDestinationEntries, parseDestinationEntry } from "../../src/features/channels/destination.js";
+import { EVERY_ARTIFACT } from "../support/own-artifacts.js";
 
 /**
  * `messaging.send` — the governed model tool for
@@ -81,6 +82,7 @@ function fixture(
     // unambiguous; a test that wants the two-connection reading passes an
     // explicit pair.
     connectionIds: options.connectionIds ?? ["telegram-main"],
+    artifacts: EVERY_ARTIFACT,
     ...(options.targetOf === undefined ? {} : { targetOf: options.targetOf }),
     ...(options.providerOf === undefined ? {} : { providerOf: options.providerOf }),
     ...(options.reachable === undefined ? {} : { reachable: options.reachable }),

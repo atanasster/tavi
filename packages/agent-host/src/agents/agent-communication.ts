@@ -75,11 +75,11 @@ export { TERMINAL_TASK_STATUSES };
  *    then answers once the worker's task exists, and the worker's result
  *    comes back through `announceWorkerResult` when it ends.
  *  - Every operation that takes a `taskId`/`recipientTaskId` asserts the
- *    target task belongs to the caller's own workspace via
- *    `assertOwnsTask` in `agent-communication/context.ts`: delivery is
- *    scoped to the workspace, and cross-workspace delivery is refused.
+ *    target task belongs to the caller's own person, in its workspace, via
+ *    `assertOwnsTask` in `agent-communication/context.ts`: another
+ *    person's task is refused as one there is not.
  *    `send` (orchestrator→worker)
- *    relies on this same-workspace-only check alone, since ownership
+ *    relies on this check alone, since ownership
  *    already implies authority there; `request`/`reply` additionally
  *    require the scoped `agentMessageGrant` permission (`assertPeerGrant`,
  *    also in `agent-communication/context.ts`), since sender and

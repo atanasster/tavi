@@ -30,27 +30,30 @@ describe("previewOf", () => {
 
 /** The artifacts a tool's result names that wait for review: what suspends the turn on them. */
 describe("collectPendingReviewArtifactIds", () => {
+  const ANA = { workspaceId: "w1", principalId: "ana" };
   const artifacts = {
     getArtifact: async (artifactId: string) =>
       artifactId === "art-download"
         ? { artifactId, workspaceId: "w1", reviewState: "pending" }
         : artifactId === "art-other"
           ? { artifactId, workspaceId: "w2", reviewState: "pending" }
-          : undefined,
+          : artifactId === "art-bens"
+            ? { artifactId, workspaceId: "w1", principalId: "ben", reviewState: "pending" }
+            : undefined,
   } as unknown as ArtifactRepositoryPort;
 
   it("finds a browser download a click started, named by the action's outcome", async () => {
     // `browser.act` `download`'s outcome, as the Playwright adapter returns it.
     const outcome = { status: "accepted", detail: "saved as artifact art-download", artifactId: "art-download" };
-    expect(await collectPendingReviewArtifactIds(artifacts, "w1", outcome)).toEqual(["art-download"]);
+    expect(await collectPendingReviewArtifactIds(artifacts, ANA, outcome)).toEqual(["art-download"]);
     // In a batch step too.
-    expect(await collectPendingReviewArtifactIds(artifacts, "w1", { steps: [outcome] })).toEqual(["art-download"]);
+    expect(await collectPendingReviewArtifactIds(artifacts, ANA, { steps: [outcome] })).toEqual(["art-download"]);
   });
 
-  it("does not take an id from prose, nor another workspace's artifact", async () => {
-    expect(
-      await collectPendingReviewArtifactIds(artifacts, "w1", { status: "accepted", detail: "saved as artifact art-download" }),
-    ).toEqual([]);
-    expect(await collectPendingReviewArtifactIds(artifacts, "w1", { artifactId: "art-other" })).toEqual([]);
+  it("does not take an id from prose, nor another workspace's or person's artifact", async () => {
+    expect(await collectPendingReviewArtifactIds(artifacts, ANA, { status: "accepted", detail: "saved as artifact art-download" })).toEqual(
+      [],
+    );
+    expect(await collectPendingReviewArtifactIds(artifacts, ANA, { artifactIds: ["art-other", "art-bens"] })).toEqual([]);
   });
 });

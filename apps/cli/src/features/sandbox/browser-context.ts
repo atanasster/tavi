@@ -13,6 +13,7 @@ import { type ResolveHost, systemResolve } from "../browser/address-guard.js";
 import type { SitePolicy } from "../browser/site-policy.js";
 import { type SessionOpener, requireSessionOf } from "../browser/session-input.js";
 import type { RecipeRecorder } from "../browser/site-recipes.js";
+import type { OwnArtifacts } from "../artifacts/own.js";
 import type { FolderPromotion } from "../folders/promotion.js";
 
 /**
@@ -39,6 +40,8 @@ export interface BrowserToolOptions {
    * `artifactId` only.
    */
   readonly promotion?: FolderPromotion;
+  /** The artifacts an upload names by id: only one of the chat's own person is handed to a page. */
+  readonly artifacts?: OwnArtifacts;
   /** The site profiles the operator turned on, and their rules. Absent: no host is profiled. */
   readonly sites?: SitePolicy;
   /** Test seam: the addresses a host name resolves to. Production asks the system resolver. */
@@ -237,11 +240,11 @@ export function forget(ctx: BrowserToolContext, sessionId: string): void {
   ctx.approvedSessionHosts.delete(sessionId);
 }
 
-/** Refuses a call on a session another workspace or another chat opened: a session is its chat's and its sub-tasks'. */
+/** Refuses a call on a session another workspace, person or chat opened: a session is its chat's and its sub-tasks'. */
 export function requireChatSession(
   ctx: BrowserToolContext,
   sessionId: string,
-  context: Pick<InvocationContext, "workspaceId" | "runId" | "chatTaskId">,
+  context: Pick<InvocationContext, "workspaceId" | "principalId" | "runId" | "chatTaskId">,
 ): void {
   requireSessionOf(sessionId, context, ctx.sessionOpener.get(sessionId));
 }

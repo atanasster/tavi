@@ -72,6 +72,11 @@ change behaviour or stored data.
 
 ### Changed
 
+- The agent works with the things of the person whose chat it is in, also for the
+  people who write to it through a channel: `schedules.*` lists and changes only
+  their schedules, `agents.*` reaches only their chats and workers, and a file is
+  read, sent or uploaded by its id only when it is from one of their chats or they
+  sent it.
 - The web UI's message box has a one-line placeholder: **Continue this chat…**,
   without the line about Enter and Shift+Enter under it. The keys are the same.
 - Connecting an app on a page opened at a plain `http://` address of your network

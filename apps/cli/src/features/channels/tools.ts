@@ -21,6 +21,7 @@ import type { ToolRegistry } from "@tavi/runtime";
 import { allowedTargetsOf, destinationAllowed, destinationRefusal, type DestinationChannels } from "./destination.js";
 import { assessMessagingSend, assessMessagingSendTo } from "../approvals/call-assessors.js";
 import { cardWords } from "../approvals/card-words.js";
+import { requireOwnArtifact, type OwnArtifacts } from "../artifacts/own.js";
 import { awaitingReview, type FolderPromotion } from "../folders/promotion.js";
 
 /**
@@ -97,6 +98,8 @@ export interface MessagingToolOptions {
    * sent by `artifactId` only.
    */
   readonly promotion?: FolderPromotion;
+  /** The artifacts a send names by id: only one of the chat's own person goes out. */
+  readonly artifacts?: OwnArtifacts;
   /**
    * The workspace's bound people (`channels allow`, a pairing), for
    * `messaging.channels`' `people` and `messaging.send_to`'s `person`. Only a
@@ -376,6 +379,7 @@ export function registerMessagingTools(
           "INVALID_INPUT",
           `messaging.send's text is a file's caption, at most ${CAPTION_MAX} characters: send the rest first`,
         );
+      if (artifactId !== undefined) await requireOwnArtifact(options.artifacts, artifactId, context);
       // In a tainted turn, a URL the conversation does not know goes out defanged.
       const words = disarmUrls === undefined ? content : disarmUrls(content);
       const message: OutboundMessage = {
@@ -575,6 +579,7 @@ export function registerMessagingTools(
       // approval — only after the destination checks above, so a refused send
       // stores nothing.
       let artifactId = parsed.data.kind === "file" ? parsed.data.artifactId : undefined;
+      if (artifactId !== undefined) await requireOwnArtifact(options.artifacts, artifactId, context);
       let promotedName: string | undefined;
       if (parsed.data.kind === "file" && parsed.data.path !== undefined) {
         if (options.promotion === undefined)

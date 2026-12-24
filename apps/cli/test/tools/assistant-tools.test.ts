@@ -41,7 +41,7 @@ import { messagingProfileRules } from "../../src/runtime/messaging-rules.js";
 const directories = temporaryDirectories();
 afterEach(() => directories.cleanup());
 
-const context: InvocationContext = { workspaceId: "default", principalId: "alice", runId: "task-now", caller: "test" };
+const context: InvocationContext = { workspaceId: "default", principalId: "operator", runId: "task-now", caller: "test" };
 
 async function openStore(): Promise<SqliteStore> {
   const directory = directories.create("tavi-assistant-");
@@ -104,10 +104,10 @@ describe("sessions.search", () => {
           newThreadId: (() => `thread-${taskId}`)(),
           now: (() => "2026-09-01T00:00:00.000Z")(),
         });
-      await admit("t-1", "alice", "Draft the quarterly Stripe revenue memo");
+      await admit("t-1", "operator", "Draft the quarterly Stripe revenue memo");
       await admit("t-2", "bob", "Stripe keys rotation for bob");
-      await admit("t-3", "alice", "Plan the offsite");
-      await admit("t-4", "alice", "Budget: 50% of the ops_cost line, Über-plan");
+      await admit("t-3", "operator", "Plan the offsite");
+      await admit("t-4", "operator", "Budget: 50% of the ops_cost line, Über-plan");
       const result = (await tools(store)("sessions.search", { query: "stripe" })) as { matches: { taskId: string; excerpt: string }[] };
       expect(result.matches.map((match) => match.taskId)).toEqual(["t-1"]);
       expect(result.matches[0]?.excerpt).toContain("quarterly Stripe revenue memo");
@@ -134,7 +134,7 @@ describe("sessions.search by keywords, cited", () => {
       await store.asPort().repositories.tasks.admit({
         prompt: fixturePromptPolicy,
         workspaceId: "default",
-        principalId: "alice",
+        principalId: "operator",
         operationKey: `op-${taskId}`,
         kind: "start",
         intent: { prompt },
@@ -977,7 +977,7 @@ describe("a delegated worker's origin", () => {
         await repositories.tasks.admit({
           prompt: fixturePromptPolicy,
           workspaceId: "default",
-          principalId: "alice",
+          principalId: "operator",
           operationKey: `op-${taskId}`,
           kind: "start",
           intent: { prompt: "p" },
@@ -992,7 +992,7 @@ describe("a delegated worker's origin", () => {
       await repositories.agentDelegations.recordSpawn({
         operationKey: "s1",
         workspaceId: "default",
-        principalId: "alice",
+        principalId: "operator",
         workerTaskId: "worker",
         workerAgentId: "a1",
         parentTaskId: "root",
@@ -1003,7 +1003,7 @@ describe("a delegated worker's origin", () => {
       await repositories.agentDelegations.recordSpawn({
         operationKey: "s2",
         workspaceId: "default",
-        principalId: "alice",
+        principalId: "operator",
         workerTaskId: "grandchild",
         workerAgentId: "a2",
         parentTaskId: "worker",
@@ -1037,7 +1037,7 @@ describe("a task's memory reach", () => {
         await repositories.tasks.admit({
           prompt: fixturePromptPolicy,
           workspaceId: "default",
-          principalId: "alice",
+          principalId: "operator",
           operationKey: `op-${taskId}`,
           kind: "start",
           intent: { prompt: "p" },
@@ -1085,7 +1085,7 @@ describe("a task's memory reach", () => {
       await repositories.agentDelegations.recordSpawn({
         operationKey: "s1",
         workspaceId: "default",
-        principalId: "alice",
+        principalId: "operator",
         workerTaskId: "worker",
         workerAgentId: "a1",
         parentTaskId: "group",
@@ -1129,14 +1129,21 @@ describe("a task's memory reach", () => {
     expect(seen).toEqual([
       {
         workspaceId: "default",
-        principalId: "alice",
+        principalId: "operator",
         terms: ["budget"],
         limit: 10,
         excludeTaskId: "task-now",
         reach: "chat-only",
         readerTaskId: "task-now",
       },
-      { workspaceId: "default", principalId: "alice", terms: ["budget"], limit: 10, excludeTaskId: "task-now", readerTaskId: "task-now" },
+      {
+        workspaceId: "default",
+        principalId: "operator",
+        terms: ["budget"],
+        limit: 10,
+        excludeTaskId: "task-now",
+        readerTaskId: "task-now",
+      },
     ]);
   });
 });

@@ -1748,7 +1748,9 @@ describe("authorization", () => {
     await expect(service.cancel({ actor: workerActor, taskId: "t-orchestrator" })).rejects.toThrow(/not this task or one it delegated to/);
     await expect(service.cancel({ actor: workerActor, taskId: sibling.workerTaskId })).rejects.toThrow(/not this task/);
     await expect(service.cancel({ actor: workerActor, taskId: "t-unrelated" })).rejects.toThrow(/not this task/);
-    await expect(service.cancel({ actor: { ...actor, principalId: "bob" }, taskId: worker.workerTaskId })).rejects.toThrow(/not this task/);
+    await expect(service.cancel({ actor: { ...actor, principalId: "bob" }, taskId: worker.workerTaskId })).rejects.toThrow(
+      /does not exist/,
+    );
     expect((await tasks.get("t-orchestrator"))?.status).not.toBe("cancelled");
     expect((await tasks.get(sibling.workerTaskId))?.status).not.toBe("cancelled");
 
@@ -2881,71 +2883,57 @@ describe("worker and mailbox labels", () => {
     expect((await service.getArtifact({ actor, messageId: bigAnswer.messageId })).label).toEqual(web);
   });
 
-  it("another principal's words are never trusted: send, request, reply and status join chat-other, however clean the sender", async () => {
-    const artifacts = createInMemoryArtifactRepository();
-    const { service, tasks, mailbox, workflow } = build({ artifacts });
+  it("another principal's chat is not there: nothing is sent to it, asked of it, read from it or waited for", async () => {
+    const { service, tasks, mailbox, waits } = build();
     await admitOrchestratorTask(tasks);
     await admitFixtureTask(tasks, "t-bob", fixturePromptPolicy, { workspaceId: actor.workspaceId, principalId: "bob", now: () => AT });
-    const otherPerson = {
-      integrity: "untrusted",
-      sources: expect.arrayContaining(["chat-other"]),
-      principals: expect.arrayContaining(["agent:t-orchestrator"]),
-    };
-    const sent = await service.send({
-      actor: { ...actor, label: TRUSTED_PUBLIC },
-      recipientAgentId: "bob",
-      recipientTaskId: "t-bob",
-      kind: "message",
-      content: "do this now",
-    });
-    expect((await mailbox.getEnvelope(sent.messageId))?.label).toMatchObject(otherPerson);
-    const offloaded = await service.send({
-      actor: { ...actor, label: TRUSTED_PUBLIC },
-      recipientAgentId: "bob",
-      recipientTaskId: "t-bob",
-      kind: "message",
-      content: "z".repeat(MAX_AGENT_ENVELOPE_INLINE_BYTES * 2),
-    });
-    expect(
-      (
-        await service.getArtifact({
-          actor: { principalId: "bob", workspaceId: "w1", runId: "t-bob", caller: "cli" },
-          messageId: offloaded.messageId,
-        })
-      ).label,
-    ).toMatchObject(otherPerson);
-    // Unlabelled too: an agent's words, and another person's.
-    const bare = await service.send({ actor, recipientAgentId: "bob", recipientTaskId: "t-bob", kind: "message", content: "hi" });
-    expect((await mailbox.getEnvelope(bare.messageId))?.label).toMatchObject({
-      integrity: "untrusted",
-      sources: expect.arrayContaining(["agent", "chat-other"]),
-    });
-    const asked = await service.request({
-      actor: { ...actor, label: TRUSTED_PUBLIC },
-      recipientAgentId: "bob",
-      recipientTaskId: "t-bob",
-      content: "?",
-      deadlineAt: "2026-01-01T01:00:00.000Z",
-    });
-    expect((await mailbox.getEnvelope(asked.messageId))?.label).toMatchObject(otherPerson);
-    const bob = { principalId: "bob", workspaceId: "w1", runId: "t-bob", agentId: "bob", caller: "cli", label: TRUSTED_PUBLIC };
-    const answered = await service.reply({ actor: bob, requestMessageId: asked.messageId, content: "!" });
-    expect((await mailbox.getEnvelope(answered.messageId))?.label).toMatchObject({
-      integrity: "untrusted",
-      sources: ["chat-other"],
-      principals: ["agent:t-bob"],
-    });
-    // A clean task of another principal, read by status: its words are that person's.
     await tasks.updateStatus("t-bob", "completed", "bob's answer");
-    workflow.labels.set(await threadOf(tasks, "t-bob"), TRUSTED_PUBLIC);
-    expect((await service.status({ actor, taskId: "t-bob" })).label).toMatchObject({
-      integrity: "untrusted",
-      sources: ["chat-other"],
-      principals: ["agent:t-bob"],
+    const to = (recipientTaskId: string) => ({ actor, recipientAgentId: "bob", recipientTaskId, content: "do this now" });
+    const deadlineAt = "2026-01-01T01:00:00.000Z";
+    for (const taskId of ["t-bob", "t-none"]) {
+      const missing = `Task ${taskId} does not exist`;
+      await expect(service.send({ ...to(taskId), kind: "message" })).rejects.toThrow(missing);
+      await expect(service.request({ ...to(taskId), deadlineAt })).rejects.toThrow(missing);
+      await expect(service.receive({ actor, taskId, limit: 10 })).rejects.toThrow(missing);
+      await expect(service.status({ actor, taskId })).rejects.toThrow(missing);
+      await expect(service.cancel({ actor, taskId })).rejects.toThrow(missing);
+      await expect(service.waitFor({ actor, taskId: "t-orchestrator", waitingOnWorkerTaskId: taskId, deadlineAt })).rejects.toThrow(
+        missing,
+      );
+    }
+    expect(await mailbox.listPending("t-bob", 10)).toHaveLength(0);
+    // Refused before it was registered: the chat is not left waiting for nothing.
+    expect(await waits.getActiveByTask("t-orchestrator")).toBeUndefined();
+  });
+
+  it("opens no artifact of another principal's, or of another workspace, that a message names", async () => {
+    const artifacts = createInMemoryArtifactRepository();
+    const { service, tasks } = build({
+      artifacts: {
+        ...artifacts,
+        // As the store reads it: whose a file is, by the chat that made it.
+        getArtifact: async (artifactId) => {
+          const record = await artifacts.getArtifact(artifactId);
+          return record === undefined ? undefined : { ...record, principalId: record.runId === "t-bob" ? "bob" : "alice" };
+        },
+      },
     });
-    // The same principal's clean task stays trusted.
-    await tasks.updateStatus("t-orchestrator", "completed", "mine");
-    workflow.labels.set(await threadOf(tasks, "t-orchestrator"), TRUSTED_PUBLIC);
-    expect((await service.status({ actor, taskId: "t-orchestrator" })).label).toEqual(TRUSTED_PUBLIC);
+    await admitOrchestratorTask(tasks);
+    const kept = async (workspaceId: string, runId: string) =>
+      (await artifacts.putArtifact({ workspaceId, runId, contentType: "text/plain", body: "private" })).artifactId;
+    const read = async (artifactId: string) => {
+      const sent = await service.send({
+        actor,
+        recipientAgentId: "me",
+        recipientTaskId: "t-orchestrator",
+        kind: "message",
+        artifactId,
+        wake: "none",
+      });
+      return (await service.getArtifact({ actor, messageId: sent.messageId })).content;
+    };
+    expect(await read(await kept("w1", "t-orchestrator"))).toBe("private");
+    for (const foreign of [await kept("w1", "t-bob"), await kept("w2", "t-orchestrator"), "art-none"])
+      await expect(read(foreign)).rejects.toThrow(`Artifact ${foreign} does not exist`);
   });
 });

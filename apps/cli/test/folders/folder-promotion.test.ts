@@ -81,6 +81,11 @@ function setup(space?: { checkFloor(): void }) {
       puts.push(record.artifactId);
       return record;
     },
+    // As the store reads it: whose a file is, by the chat that made it.
+    getArtifact: async (artifactId) => {
+      const record = await store.getArtifact(artifactId);
+      return record === undefined ? undefined : { ...record, principalId: record.runId === "chat-sam" ? "p-sam" : "operator" };
+    },
   };
   const promotion = createFolderPromotion({
     read: folderFileReader({ dataDirectory: data }),
@@ -98,13 +103,14 @@ function setup(space?: { checkFloor(): void }) {
         return { status: "accepted" as const };
       },
     },
-    { promotion },
+    { promotion, artifacts },
   );
   const sent: OutboundMessage[] = [];
   registerMessagingTools(registry, messagingService(sent), (prefix) => `${prefix}-${sent.length + 1}`, {
     allowedDestinations: ["chat-9"],
     connectionIds: ["telegram-main"],
     promotion,
+    artifacts,
   });
   const call = (
     id: string,
@@ -249,6 +255,27 @@ describe("an outbound file by path: the call", () => {
     expect(puts).toHaveLength(1);
     expect(sent).toHaveLength(1);
   });
+
+  it.each(["browser.act", "messaging.send_to", "messaging.send"])(
+    "%s takes by its id only a file of the chat's own person",
+    async (tool) => {
+      const { call, store, acted, sent, context } = setup();
+      Object.assign(context, {
+        messagingReplyTo: { connectionId: "telegram-main", externalConversationId: "chat-9", externalMessageId: "m-1" },
+      });
+      const kept = async (runId: string) =>
+        (await store.putArtifact({ workspaceId: "default", runId, contentType: "text/plain", body: "private" })).artifactId;
+      const naming = (artifactId: string) =>
+        tool === "messaging.send"
+          ? { content: "Here", artifactId }
+          : { ...(tool === "browser.act" ? upload : sendFile), path: undefined, artifactId };
+      for (const foreign of [await kept("chat-sam"), "art-none"])
+        await expect(call(tool, naming(foreign), { approvedBy: "operator" })).rejects.toThrow(`No artifact ${foreign}`);
+      expect([...acted, ...sent]).toEqual([]);
+      await call(tool, naming(await kept("chat-1")), { approvedBy: "operator" });
+      expect([...acted, ...sent]).toHaveLength(1);
+    },
+  );
 
   it("refuses both forms, and neither, at dispatch too", async () => {
     const { call } = setup();

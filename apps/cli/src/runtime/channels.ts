@@ -581,6 +581,7 @@ export async function composeChannels(composed: OauthContext) {
     providerOf: destinationChannels.providerOf,
     reachable: reachableChannels,
     promotion: folderPromotion,
+    artifacts: persistencePort.repositories.artifacts,
     // The workspace's bound people, by name: only those the allowlist already reaches.
     bindings: persistencePort.repositories.messagingIdentityBindings,
   });

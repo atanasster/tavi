@@ -206,7 +206,7 @@ describe("browser.find", () => {
       target: async () => ({ connectionId: "fast", model: "flash" }),
       newId: () => "1",
       now: () => "t",
-      sessionOpener: () => ({ workspaceId: "w1", chatId: "task-1" }),
+      sessionOpener: () => ({ workspaceId: "w1", principalId: "operator", chatId: "task-1" }),
     });
     const find = (invocation: InvocationContext) =>
       registry

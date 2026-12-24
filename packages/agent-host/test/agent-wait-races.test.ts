@@ -298,13 +298,6 @@ describe("agents.wait races and lifecycle", () => {
       waitingModel({ waitingOnWorkerTaskId: "worker-1", deadlineAt: "2026-01-01T00:05:00.000Z" }, "worker was done"),
     );
 
-    const first = await adapter.admit({ context, operationKey: "op-slot", kind: "start", prompt: "hello" });
-    expect(first.outcome.status).toBe("waiting");
-    // The orchestrator's own execution slot is free while suspended (an
-    // orchestrator suspended in waitFor releases its slot so the worker
-    // can run), verified directly rather than merely inferred from the interrupt.
-    expect((await executions.current(first.taskId))?.state).not.toBe("active");
-
     // The worker's own task, admitted independently — never nested inside
     // the orchestrator's call stack the way `spawn`'s synchronous blocking
     // (this module's own disclosed gap) would
@@ -322,6 +315,14 @@ describe("agents.wait races and lifecycle", () => {
       newThreadId: (() => "thread-worker")(),
       now: (() => "2026-01-01T00:00:00.000Z")(),
     });
+
+    const first = await adapter.admit({ context, operationKey: "op-slot", kind: "start", prompt: "hello" });
+    expect(first.outcome.status).toBe("waiting");
+    // The orchestrator's own execution slot is free while suspended (an
+    // orchestrator suspended in waitFor releases its slot so the worker
+    // can run), verified directly rather than merely inferred from the interrupt.
+    expect((await executions.current(first.taskId))?.state).not.toBe("active");
+
     const lease = await executions.acquire({
       taskId: "worker-1",
       ownerSession: "test-session",

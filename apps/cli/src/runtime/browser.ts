@@ -296,6 +296,7 @@ export async function composeBrowser(composed: SandboxContext) {
     recipes,
     siteSkills,
     promotion: folderPromotion,
+    artifacts: persistencePort.repositories.artifacts,
     sites: sitePolicy,
     ...(options.browserAllowedHosts === undefined ? {} : { allowedHosts: options.browserAllowedHosts }),
     ...(overrides.liveViewServed === true ? { handoff: true } : {}),

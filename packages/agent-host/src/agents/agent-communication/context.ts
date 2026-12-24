@@ -142,18 +142,18 @@ export async function endedLabel(ctx: AgentCommunicationContext, task: Pick<Task
 }
 
 /**
- * Resolves `taskId` and asserts it belongs to `actor`'s own workspace,
- * throwing `NOT_FOUND` otherwise — the same "don't reveal whether an
+ * Resolves `taskId` and asserts it is a chat or worker of `actor`'s own
+ * person, in its workspace, throwing `NOT_FOUND` otherwise — the same "don't reveal whether an
  * unauthorized object exists" shape `TaviError`'s own doc comment
  * requires, rather than a distinguishable `NOT_AUTHORIZED`. Every
  * operation (in `mail.ts` and `waits.ts`) that takes a
  * `taskId`/`recipientTaskId` calls this *before* any mutating side
- * effect, so nothing is ever delivered across workspaces.
+ * effect, so nothing is ever delivered to, or read from, somebody else's.
  */
 export async function assertOwnsTask(ctx: AgentCommunicationContext, actor: AgentActor, taskId: string): Promise<TaskRecord> {
   const { options } = ctx;
   const task = await options.tasks.get(taskId);
-  if (task === undefined || task.workspaceId !== actor.workspaceId) {
+  if (task === undefined || task.workspaceId !== actor.workspaceId || task.principalId !== actor.principalId) {
     throw new TaviError("NOT_FOUND", `Task ${taskId} does not exist`);
   }
   return task;

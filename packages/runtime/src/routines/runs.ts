@@ -276,12 +276,14 @@ export class RoutineExecutionService implements RoutineExecutionPort {
   }
   private row(runId: string): RoutineRun {
     const row = this.db.prepare(`SELECT ${runColumns("r")} FROM tavi_routine_runs r WHERE r.run_id=?`).get(runId) as Row | undefined;
-    if (row === undefined) throw new TaviError("NOT_FOUND", "Routine run is unavailable");
+    if (row === undefined) throw new TaviError("NOT_FOUND", "Routine run is unavailable in this scope");
     return decode(row);
   }
   get(scope: RoutineScope, runId: string): RoutineRun {
     const run = this.row(runId);
-    this.routines.get(scope, run.routineId);
+    // Another person's run is refused in the words of one there is not.
+    if (run.workspaceId !== scope.workspaceId || run.principalId !== scope.principalId)
+      throw new TaviError("NOT_FOUND", "Routine run is unavailable in this scope");
     return run;
   }
   /**

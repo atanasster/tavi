@@ -38,7 +38,26 @@ interface ArtifactRow {
   preview: string | null;
   derived_from: string | null;
   label_json: string | null;
+  /** Read by `getArtifact` only (`ARTIFACT_PERSON_SQL`). */
+  person?: string | null;
 }
+
+/**
+ * Whose an artifact is, in the order that settles it: the person of the chat
+ * or routine run its `run_id` names, who sent a file that is in no chat yet
+ * (its label names them, or their account on the channel it came by), else the
+ * home's main admin, as with all the host makes for itself. Null in a
+ * workspace with no main admin of its own.
+ */
+const ARTIFACT_PERSON_SQL = `COALESCE(
+  (SELECT principal_id FROM tavi_tasks WHERE task_id = a.run_id),
+  (SELECT principal_id FROM tavi_routine_runs WHERE run_id = a.run_id),
+  (SELECT p.principal_id FROM json_each(CASE WHEN json_valid(a.label_json) THEN a.label_json ELSE '{}' END, '$.principals') sent
+     JOIN (SELECT workspace_id, principal_id, principal_id AS named FROM tavi_people
+           UNION ALL SELECT workspace_id, principal_id, 'member:' || connection_id || ':' || external_sender_id
+             FROM tavi_messaging_identity_bindings) p ON p.named = sent.value AND p.workspace_id = a.workspace_id
+    WHERE a.run_id IS NULL LIMIT 1),
+  (SELECT principal_id FROM tavi_people WHERE workspace_id = a.workspace_id AND is_primary = 1))`;
 
 function toArtifactRecord(row: ArtifactRow): ArtifactRecord {
   return {
@@ -69,6 +88,7 @@ function toArtifactRecord(row: ArtifactRow): ArtifactRecord {
     ...(row.derived_from === null ? {} : { derivedFrom: row.derived_from }),
     // A stored label that does not parse reads as untrusted from an unknown source: it only narrows.
     ...(row.label_json === null ? {} : { label: storedLabelOf(row.label_json) }),
+    ...(row.person === undefined || row.person === null ? {} : { principalId: row.person }),
   };
 }
 
@@ -304,7 +324,9 @@ function putArtifactContent(
 }
 
 export function getArtifact(store: StoreContext, artifactId: string): ArtifactRecord | undefined {
-  const row = store.handle.prepare("SELECT * FROM tavi_artifacts WHERE artifact_id = ?").get(artifactId) as ArtifactRow | undefined;
+  const row = store.handle
+    .prepare(`SELECT a.*, ${ARTIFACT_PERSON_SQL} AS person FROM tavi_artifacts a WHERE a.artifact_id = ?`)
+    .get(artifactId) as ArtifactRow | undefined;
   if (row === undefined) return undefined;
   return toArtifactRecord(row);
 }
@@ -410,11 +432,14 @@ function deleteArtifactRows(
 }
 
 /** See `ArtifactRepositoryPort.derivedPreviewExists`. */
-export function derivedPreviewExists(store: StoreContext, workspaceId: string, source: string): boolean {
+export function derivedPreviewExists(store: StoreContext, workspaceId: string, source: string, principalId: string): boolean {
   return (
     store.handle
-      .prepare("SELECT 1 FROM tavi_artifacts WHERE derived_from = ? AND workspace_id = ? AND preview IS NOT NULL LIMIT 1")
-      .get(source, workspaceId) !== undefined
+      .prepare(
+        `SELECT 1 FROM tavi_artifacts a WHERE a.derived_from = ? AND a.workspace_id = ? AND a.preview IS NOT NULL
+          AND COALESCE(${ARTIFACT_PERSON_SQL}, ?) = ? LIMIT 1`,
+      )
+      .get(source, workspaceId, principalId, principalId) !== undefined
   );
 }
 

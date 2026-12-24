@@ -528,7 +528,7 @@ an `agents:message:<agent-id>` grant for the agent they reach.
 | `schedules.cancel` | mutating | persist | trusted | search | Delete a schedule for good. |
 | `schedules.create` | mutating | persist | trusted | search | Run a prompt at set times without being asked (a daily inbox summary, a weekly check, every 2 hours in work hours, monthly, once on a date): a schedule. |
 | `schedules.history` | read-only | none | trusted | search | A schedule's recent runs, newest first: when each was due and why it ended so (ok, undelivered, quiet, unchanged, failed, timeout, waiting, asked, missed, ov… |
-| `schedules.list` | read-only | none | trusted | search | List this workspace's schedules: each one's name, when it runs (readBack), whether it is paused, the tools it may use, when it tells the person, its last run… |
+| `schedules.list` | read-only | none | trusted | search | List the person's schedules: each one's name, when it runs (readBack), whether it is paused, the tools it may use, when it tells the person, its last run and… |
 | `schedules.pause` | mutating | persist | trusted | search | Stop a schedule from running until resumed ("stop my morning summary"). |
 | `schedules.resume` | mutating | persist | trusted | search | Start a paused schedule again, from its next time. |
 | `schedules.run_now` | mutating | message | trusted | search | Run a schedule once now, as it would run at its time, without changing when it next runs. |

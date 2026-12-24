@@ -591,7 +591,7 @@ describe("browser.vision_act", () => {
     const registry = new ToolRegistry();
     registerBrowserVisionTool(registry, {
       ...options,
-      sessionOpener: () => ({ workspaceId: "w1", chatId: "task-1" }),
+      sessionOpener: () => ({ workspaceId: "w1", principalId: "operator", chatId: "task-1" }),
       browser: partialFake<BrowserPort>({ ...options.browser, pointer }),
     });
     const tool = registry.get("browser.vision_act");
