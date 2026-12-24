@@ -34,6 +34,7 @@ import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, Inspec
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
+import { InviteSchema, PairingSchema, PersonSchema, SignInSchema } from "./people.js";
 import { HintMishearing, HintPhrase, RECOGNITION_HINTS_BYTES_MESSAGE, RECOGNITION_HINTS_MAX_BYTES } from "./recognition-hints.js";
 import { RANGE_DISTANCE_MESSAGE, SENSOR_KINDS, SensorDataSchema, VISUAL_OBJECTS_MAX } from "./sensor-kinds.js";
 import { TEXT_REF_DEPTH_MAX, TEXT_REF_PARAMS_MAX, TextRefSchema } from "./text-ref.js";
@@ -164,6 +165,21 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     rule: "tool-pattern.web",
     text: 'A tool pattern is not a dotted "web." one: web_search, web_fetch or web_* name those tools.',
     message: STALE_WEB_PATTERN_MESSAGE,
+  },
+  {
+    rule: "plain-text.line",
+    text: "One line of plain text, not blank once the white space at its ends is trimmed: no line break, control character or bidirectional formatting character.",
+    message: "one line, with no control or bidirectional characters",
+  },
+  {
+    rule: "people.name.visible",
+    text: "A person's name has at least one character that shows.",
+    message: "a name needs a character that shows",
+  },
+  {
+    rule: "time-zone",
+    text: "A time zone: a name or alias in the IANA database, or a UTC offset such as +02:00.",
+    message: "expected an IANA time zone such as Europe/Berlin",
   },
   {
     rule: "packs.ids",
@@ -301,6 +317,13 @@ export const SCHEMA_FILES: readonly SchemaFile[] = [
       InspectEvent: InspectEventSchema,
       InspectSnapshot: InspectSnapshotSchema,
     },
+  },
+  {
+    file: "people.schema.json",
+    title: "Tavi people and sign-ins",
+    description:
+      "A household hub's people (Person), the devices signed in (SignIn), its single-use links (Invite) and a device waiting to be let in (Pairing). None carries a password, a token or a digest of one.",
+    defs: { Person: PersonSchema, SignIn: SignInSchema, Invite: InviteSchema, Pairing: PairingSchema },
   },
   {
     file: "packs.schema.json",

@@ -1,0 +1,56 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  PersonNameSchema,
+  PersonSchema,
+  SIGN_IN_CODE_ALPHABET,
+  SignInCodeSchema,
+  parseCommandPayload,
+  personNameKey,
+} from "../src/index.js";
+
+const person = {
+  principalId: "operator",
+  name: "Мира",
+  role: "admin",
+  primary: true,
+  state: "active",
+  language: "bg",
+  timezone: null,
+  createdAt: "2026-12-23T08:00:00.000Z",
+  removedAt: null,
+};
+
+describe("a person", () => {
+  it("is read back as written, in any script, and with nothing beside its own fields", () => {
+    expect(PersonSchema.parse(person)).toEqual(person);
+    expect(PersonSchema.safeParse({ ...person, password: "$argon2id$v=19$…" }).success).toBe(false);
+  });
+
+  it("has a name of one line, trimmed, that holds nothing a screen would act on", () => {
+    expect(PersonNameSchema.parse("  Sam O'Neill ")).toBe("Sam O'Neill");
+    for (const name of ["", "   ", "two\nlines", "red\u001b[31m", "turned\u202eround", "x".repeat(81), "\u200b", "\u3164"])
+      expect(PersonNameSchema.safeParse(name).success, JSON.stringify(name)).toBe(false);
+  });
+
+  it("is one person however the name is typed", () => {
+    expect(personNameKey(" SAM  Lee")).toBe(personNameKey("sam lee"));
+    expect(personNameKey("МИРА")).toBe(personNameKey("Мира"));
+    // One precomposed letter, or a letter and its accent.
+    expect(personNameKey("Zo\u00eb")).toBe(personNameKey("Zoe\u0308"));
+    // A character nobody sees makes no second Sam, and an emoji's joiner stays in the name itself.
+    expect(personNameKey("S\u200bam")).toBe(personNameKey("Sam"));
+    expect(PersonNameSchema.parse("Sam 👩‍💻")).toBe("Sam 👩‍💻");
+    expect(personNameKey("Sam")).not.toBe(personNameKey("Sami"));
+  });
+});
+
+describe("a pairing's code", () => {
+  it("is eight letters of its alphabet, which has no vowel to spell a word with", () => {
+    expect(SIGN_IN_CODE_ALPHABET).toMatch(/^[^AEIOUY]{20}$/);
+    expect(new Set(SIGN_IN_CODE_ALPHABET).size).toBe(20);
+    expect(SignInCodeSchema.safeParse("BCDFGHJK").success).toBe(true);
+    for (const code of ["BCDFGHJ", "BCDFGHJKL", "bcdfghjk", "BCDFGHJA", "BCDF-GHJ"])
+      expect(SignInCodeSchema.safeParse(code).success, code).toBe(false);
+  });
+});

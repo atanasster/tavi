@@ -37,6 +37,40 @@ const askedApproval = {
   steps: 2,
   approvalId: "apr_1",
 };
+const at = "2026-12-06T08:00:00.000Z";
+const person = {
+  principalId: "operator",
+  name: "Mira",
+  role: "admin",
+  primary: true,
+  state: "active",
+  language: null,
+  timezone: "Europe/Sofia",
+  createdAt: at,
+  removedAt: null,
+};
+const signIn = {
+  id: "s1",
+  principalId: "operator",
+  label: "Safari on iPhone",
+  via: "lan",
+  keep: true,
+  createdAt: at,
+  lastSeenAt: at,
+  expiresAt: at,
+  endedAt: null,
+};
+const invite = {
+  id: "i1",
+  kind: "invite",
+  principalId: null,
+  name: "Sam",
+  role: "member",
+  createdBy: "operator",
+  createdAt: at,
+  expiresAt: at,
+  usedAt: null,
+};
 const pack = (id, needs = []) => ({
   id,
   title: id,
@@ -590,6 +624,37 @@ export const SCHEMA_VECTORS = {
       rule: "max-keys",
       bounded: true,
     },
+  ],
+  people: [
+    { name: "a person", schema: "Person", value: person, valid: true },
+    { name: "a person with no role Tavi has", schema: "Person", value: { ...person, role: "owner" }, valid: false },
+    { name: "a person with their password's hash", schema: "Person", value: { ...person, password: "$argon2id$" }, valid: false },
+    {
+      name: "a name that turns the text round",
+      schema: "Person",
+      value: { ...person, name: "Mira\u202e" },
+      valid: false,
+      rule: "plain-text.line",
+    },
+    {
+      name: "a name nobody can see",
+      schema: "Person",
+      value: { ...person, name: "\u200b" },
+      valid: false,
+      rule: "people.name.visible",
+    },
+    { name: "a zone no one keeps", schema: "Person", value: { ...person, timezone: "Mars/Olympus" }, valid: false, rule: "time-zone" },
+    { name: "a device signed in", schema: "SignIn", value: signIn, valid: true },
+    { name: "a device signed in by a way Tavi has no word for", schema: "SignIn", value: { ...signIn, via: "carrier-pigeon" }, valid: false },
+    { name: "an invite", schema: "Invite", value: invite, valid: true },
+    { name: "a password reset, which changes no name or role", schema: "Invite", value: { ...invite, kind: "reset", principalId: "p1", name: null, role: null }, valid: true },
+    { name: "a reset for nobody", schema: "Invite", value: { ...invite, kind: "reset", name: null, role: null }, valid: false },
+    { name: "a reset that gives a role", schema: "Invite", value: { ...invite, kind: "reset", principalId: "p1", name: null, role: "admin" }, valid: false },
+    { name: "an invite with no name", schema: "Invite", value: { ...invite, name: null }, valid: false },
+    { name: "a claimed pairing with no device to show", schema: "Pairing", value: { id: "i2", state: "claimed", expiresAt: at, device: null }, valid: false },
+    { name: "an invite with its token", schema: "Invite", value: { ...invite, token: "abc" }, valid: false },
+    { name: "a pairing nobody claimed yet", schema: "Pairing", value: { id: "i2", state: "waiting", expiresAt: at, device: null }, valid: true },
+    { name: "a pairing a device claimed", schema: "Pairing", value: { id: "i2", state: "claimed", expiresAt: at, device: { label: "Chrome on Windows", via: "lan" } }, valid: true },
   ],
   packs: [
     { name: "a release's packs", schema: "PackManifest", value: manifest, valid: true },

@@ -1,6 +1,6 @@
 # The device contracts as JSON Schema
 
-These files describe what crosses the lines between the owner and the things a device is made of: its sidecar, its motion controller and its screen; and the owner's inspector feed, which a studio or a test watches. They are for a sidecar, firmware or renderer written in another language, which cannot use Tavi's Zod schemas. They are generated; do not edit them by hand.
+These files describe what crosses the lines between the owner and the things a device is made of: its sidecar, its motion controller and its screen; and the owner's inspector feed, which a studio or a test watches; and a household hub's people and sign-ins, as its readers are shown them. They are for a sidecar, firmware or renderer written in another language, which cannot use Tavi's Zod schemas. They are generated; do not edit them by hand.
 
 | File | What it describes |
 | --- | --- |
@@ -11,6 +11,7 @@ These files describe what crosses the lines between the owner and the things a d
 | `embodiment.schema.json` | A cue, where to attend, and the speech track a mouth and a head move with. |
 | `sensors.schema.json` | An observation's `data` on the wire, and each sensor kind's own data (`x-tavi-kinds`). |
 | `inspect.schema.json` | The `inspect` command on the owner's own socket, a watch's answer, and the `inspect` frames it carries, each with one event: ids and numbers, never text a person or a model wrote. |
+| `people.schema.json` | A household hub's people, the devices signed in, its single-use links, and a device waiting to be let in. None carries a password, a token or a digest of one. |
 | `packs.schema.json` | `packs.json` in a release folder. |
 
 Each file is JSON Schema draft 2020-12; each contract is under `$defs`. A schema describes what may be sent (the input side), so a field with a default may be left out.
@@ -51,7 +52,7 @@ The cookie is new each time the owner starts, so a sidecar that loses the connec
 
 ## Answers are open, payloads are closed
 
-What a device sends is strict (`additionalProperties: false`): the owner refuses a field it does not know. What the owner answers is open: a later owner may add a field, and a sidecar should ignore one it does not know.
+What a device sends is strict (`additionalProperties: false`): the owner refuses a field it does not know. What the owner answers is open: a later owner may add a field, and a sidecar should ignore one it does not know. The records in `people.schema.json` are closed too, so that none can carry a password or a token.
 
 ## Making them again
 
