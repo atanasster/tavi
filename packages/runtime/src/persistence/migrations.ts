@@ -848,6 +848,21 @@ END`);
       db.exec("ALTER TABLE tavi_admissions ADD COLUMN asked_by TEXT");
     },
   },
+  {
+    // A page's list of chats follows who they are shared with.
+    id: "0039_chat_members_center_versions",
+    up: (db) => {
+      for (const [event, row] of [
+        ["INSERT", "NEW"],
+        ["DELETE", "OLD"],
+      ] as const)
+        db.exec(`CREATE TRIGGER tavi_chat_members_center_${event.toLowerCase()} AFTER ${event} ON tavi_chat_members BEGIN
+  INSERT INTO tavi_center_versions (scope, kind, version)
+  SELECT workspace_id, 'task', 1 FROM tavi_tasks WHERE task_id = ${row}.task_id
+  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;
+END`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

@@ -121,7 +121,11 @@ memory and files into a folder you can hand them
 ([what it leaves out](CLI.md#tavi-people)). After 30 days the owner erases it: their
 chats and their folders, memory, files, reminders, schedules, routines, rules,
 browser profile and account. What they added to the household's shared memory
-stays, and so does a skill made from a file of theirs. A backup you took before
+stays, and so does a skill made from a file of theirs. A chat they shared stays
+with the people in it: it passes at once to whoever was added to it first, or,
+shared with everyone at home and nobody by name, to the main admin, with what its
+person wrote in it. What they wrote in somebody else's chat stays there too, and
+`tavi people export` copies neither. A backup you took before
 still holds them; restoring it brings them back until you remove them again.
 
 ## What stays on your machine

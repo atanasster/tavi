@@ -1,3 +1,4 @@
+import { SharedWithSchema } from "./chat-members.js";
 import { DevicePayloadSchema } from "./device-ipc.js";
 import { DisplayPayloadSchema } from "./display-lan.js";
 import { ChannelsPayloadSchema } from "./channels-ipc.js";
@@ -498,6 +499,13 @@ export const TasksPayloadSchema = z.union([
   // the browser handoffs it waits on are withdrawn and it resumes.
   // Answers `{ taskId, withdrawn }`.
   z.strictObject({ action: z.literal("stop-handoff"), taskId: IdSchema, workspaceId: IdSchema.optional() }),
+  // Who else is in a chat: people by principal, or `EVERYONE_AT_HOME`. Only its own person shares it or takes it back,
+  // from everybody without `from`; whoever was added leaves by themselves. Each answers `ChatPeopleAnswer`, as does
+  // `members`, which without a chat says only who is at home.
+  z.strictObject({ action: z.literal("share"), taskId: IdSchema, workspaceId: IdSchema.optional(), with: SharedWithSchema }),
+  z.strictObject({ action: z.literal("unshare"), taskId: IdSchema, workspaceId: IdSchema.optional(), from: SharedWithSchema.optional() }),
+  z.strictObject({ action: z.literal("leave"), taskId: IdSchema, workspaceId: IdSchema.optional() }),
+  z.strictObject({ action: z.literal("members"), taskId: IdSchema.optional(), workspaceId: IdSchema.optional() }),
 ]);
 export type TasksPayload = z.infer<typeof TasksPayloadSchema>;
 

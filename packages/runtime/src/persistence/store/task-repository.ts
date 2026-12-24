@@ -23,6 +23,8 @@ import {
   keepsShippedTemplate,
   ChatMemberSchema,
   type ChatMember,
+  type ShareChatInput,
+  type ShareChatResult,
   isChatMember,
   isOwnTask,
 } from "@tavi/contracts";
@@ -38,6 +40,7 @@ import {
   listAdmissions,
 } from "./admissions.js";
 import type { StoreContext } from "./context.js";
+import { shareChat } from "./shared-chats.js";
 import { assertWritable } from "./stored-values.js";
 import {
   REPINNED_PROMPT_SOURCES,
@@ -566,6 +569,10 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
       if (task === undefined) throw new TaviError("NOT_FOUND", `Task ${input.taskId} does not exist`);
       return task;
     });
+  }
+
+  share(input: ShareChatInput): ShareChatResult {
+    return this.#store.transactionImmediate(() => shareChat(this.#store.handle, input));
   }
 
   addMember(member: ChatMember): boolean {

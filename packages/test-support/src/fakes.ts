@@ -14,6 +14,7 @@ import {
   assertChatPairing,
   isChatMember,
   type ChatMember,
+  type ShareChatResult,
   latestSettledAdmission,
   canonicalizeAdmission,
   type AdmissionOutcome,
@@ -682,6 +683,16 @@ export function createInMemoryTaskRepository(
         tasks.set(task.taskId, { ...rest, memoryOnAt: input.now });
       }
       return tasks.get(task.taskId) as TaskRecord;
+    },
+
+    async share({ taskId, by, with: people, now }): Promise<ShareChatResult> {
+      const task = tasks.get(taskId);
+      if (task === undefined || task.principalId !== by || task.status === "cancelled") return "not-theirs";
+      if (task.members === undefined && (task.status === "admitted" || task.status === "waiting")) return "busy";
+      const before = chatMembers.get(taskId) ?? [];
+      const added = people.filter((id) => !before.some((one) => one.principalId === id));
+      setMembers(task, [...before, ...added.map((principalId) => ({ taskId, principalId, addedBy: by, addedAt: now }))]);
+      return "shared";
     },
 
     async addMember(member): Promise<boolean> {

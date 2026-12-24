@@ -27,7 +27,7 @@ const asksForItsPrompt: ModelPort = {
 
 /** The requests whose chat is all they name. */
 const namesNoWorkspace = (command: string, payload: Record<string, unknown>): boolean =>
-  ["abort", "cancel", "subscribe", "unsubscribe", "people"].includes(command) ||
+  ["abort", "cancel", "subscribe", "unsubscribe", "people", "hub"].includes(command) ||
   (command === "browser-live" && payload["action"] !== "watch") ||
   (command === "tasks" && payload["action"] === undefined);
 
@@ -61,7 +61,13 @@ export async function twoPeople(
   const { repositories } = runtime.store.asPort();
   const said = async (principalId: string, prompt: string) => {
     const context = { workspaceId: "default", principalId, runId: "pending-admission", caller: "test" };
-    const started = await runtime.workflow?.admit({ context, operationKey: `${principalId}-${prompt}`, kind: "start", prompt });
+    const started = await runtime.workflow?.admit({
+      context,
+      operationKey: `${principalId}-${prompt}`,
+      kind: "start",
+      prompt,
+      origin: "web",
+    });
     return { taskId: started?.taskId ?? "", outcome: started?.outcome };
   };
   const chat = async (principalId: string, prompt: string): Promise<string> => {

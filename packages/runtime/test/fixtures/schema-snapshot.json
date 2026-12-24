@@ -2876,6 +2876,18 @@
     },
     {
       "type": "trigger",
+      "name": "tavi_chat_members_center_delete",
+      "tbl_name": "tavi_chat_members",
+      "sql": "CREATE TRIGGER tavi_chat_members_center_delete AFTER DELETE ON tavi_chat_members BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT workspace_id, 'task', 1 FROM tavi_tasks WHERE task_id = OLD.task_id\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_chat_members_center_insert",
+      "tbl_name": "tavi_chat_members",
+      "sql": "CREATE TRIGGER tavi_chat_members_center_insert AFTER INSERT ON tavi_chat_members BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT workspace_id, 'task', 1 FROM tavi_tasks WHERE task_id = NEW.task_id\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
+    },
+    {
+      "type": "trigger",
       "name": "tavi_memory_records_center_delete",
       "tbl_name": "tavi_memory_records",
       "sql": "CREATE TRIGGER tavi_memory_records_center_delete AFTER DELETE ON tavi_memory_records BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT s, 'memory', 1 FROM (SELECT CASE WHEN OLD.scope_kind = 'run_local' THEN NULL WHEN OLD.scope_kind = 'shared_workspace' THEN OLD.workspace_id ELSE 'p:' || OLD.principal_id END AS s) WHERE s IS NOT NULL\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
@@ -3319,6 +3331,10 @@
       },
       {
         "migration_id": "0038_chat_members",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0039_chat_members_center_versions",
         "applied_at": "<timestamp>"
       }
     ]

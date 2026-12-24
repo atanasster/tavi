@@ -314,6 +314,8 @@ import {
 } from "./config-commands.js";
 import { workspaceSettingsCommand } from "./workspace-settings-commands.js";
 import { recordCancellation, terminateExecution } from "../features/tasks/mutations.js";
+import { ChatFollowers } from "../features/tasks/followers.js";
+import { sharingCommand } from "../features/tasks/sharing.js";
 import { chatAccess, listedFor, refusedChatReference, type ChatViewer } from "../features/tasks/access.js";
 import { taskContextLabel } from "../features/tasks/history.js";
 import {
@@ -734,6 +736,7 @@ export async function serve(
       ...(runtime.memoryProfile.deviceProfile ? { intervalMs: DEVICE_HEALTH_SAMPLE_INTERVAL_MS } : {}),
     }),
     busSubscriptions: new WeakMap(),
+    followers: new ChatFollowers(async (taskId) => await runtime.store.asPort().repositories.tasks.get(taskId)),
     folderPicks: new WeakMap(),
     uploads: new WeakMap(),
     spokenEnded: new WeakMap(),
@@ -1353,6 +1356,8 @@ interface DispatchState {
    * transport drop, on a failed delivery and when the connection closes.
    */
   readonly busSubscriptions: WeakMap<IpcConnection, Map<string, RunEventSubscription>>;
+  /** Whose each of those is, while somebody may be taken out of the chat it follows. */
+  readonly followers: ChatFollowers;
   /**
    * Per connection, the picker tokens `browse` issued on it: a
    * token is redeemed only on the connection it was issued on, and goes with
@@ -1575,7 +1580,10 @@ function subscriptionsOf(state: DispatchState, connection: IpcConnection): Map<s
     const created = new Map<string, RunEventSubscription>();
     state.busSubscriptions.set(connection, created);
     connection.onClose(() => {
-      for (const subscription of created.values()) subscription.unsubscribe();
+      for (const [subscriptionId, subscription] of created) {
+        subscription.unsubscribe();
+        state.followers.end(subscriptionId);
+      }
       created.clear();
     });
     registry = created;
@@ -1661,6 +1669,7 @@ function openSubscription(
     released = true;
     bus?.unsubscribe();
     registry.delete(subscriptionId);
+    state.followers.end(subscriptionId);
   };
   // A transport drop (backlog, or a failed creating response) releases the bus
   // side too. Throws for a connection that holds no more subscriptions.
@@ -3715,7 +3724,22 @@ async function dispatchCommand(
           return { ok: false, error: { code: IPC_NOT_RUNNING, message: `Task ${task.taskId} is not waiting on a browser handoff` } };
         return { ok: true, result: { taskId: task.taskId, withdrawn } };
       }
-      const input = taskInput as { taskId?: string };
+      if ("action" in taskInput) {
+        const workspaceId = taskInput.workspaceId ?? DEFAULT_WORKSPACE_ID;
+        return await sharingCommand(
+          {
+            viewer,
+            tasks: repositories.tasks,
+            people: repositories.people,
+            hubOn: () => state.accounts?.hub.mode() === "hub",
+            now: () => runtime.clock.now(),
+            onTakenOut: () => state.followers.recheck(),
+          },
+          taskInput,
+          workspaceId,
+        );
+      }
+      const input = taskInput;
       // This owner holds the lock, so reading its record would answer none: it names itself, as the record does.
       const self = { session_id: runtime.ownerSession, pid: process.pid };
       if (input?.taskId === undefined) {
@@ -3743,10 +3767,13 @@ async function dispatchCommand(
       // Read in the same turn as the attach, so no event lands between them.
       const cursor = input.from === undefined ? runtime.runEventBus.head(input.taskId) : undefined;
       const attached = subscription.attach(input.taskId, input.from);
+      const { subscriptionId } = subscription;
+      if (!(await state.followers.add(subscriptionId, { taskId: input.taskId, viewer, drop: () => subscription.release() })))
+        return refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: input.taskId });
       const firing = runtime.scheduleFires.scheduleOf(input.taskId);
       const schedule = firing === undefined ? undefined : await repositories.schedules.get(firing);
       const result: SubscribeResult = {
-        subscriptionId: subscription.subscriptionId,
+        subscriptionId,
         ...attached,
         ...(cursor === undefined ? {} : { cursor }),
         // A round the owner answers itself is not the subscriber's to ask.
@@ -3777,6 +3804,7 @@ async function dispatchCommand(
       holder.dropSubscription(input.subscriptionId);
       bus?.unsubscribe();
       registry?.delete(input.subscriptionId);
+      state.followers.end(input.subscriptionId);
       return { ok: true, result: { unsubscribed: held || bus !== undefined || isScreen } };
     },
     run: async (value) => {

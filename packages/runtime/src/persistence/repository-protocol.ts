@@ -25,6 +25,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "setCheckpointNamespace",
     "list",
     "setMemoryMode",
+    "share",
     "addMember",
     "removeMember",
     "listMembers",

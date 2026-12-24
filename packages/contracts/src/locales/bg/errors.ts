@@ -15,6 +15,12 @@ export const errors = {
   "error.notice.notFound": "Съобщението {noticeId} не съществува",
   "error.ideas.mainAdminOnly": "Идеите са за човека, който е настроил Tavi: те идват от неговите чатове",
   "error.task.onlyItsPerson": "Това може да направи само човекът, чийто е чатът",
+  "error.share.home": "„Начало“ е само твое. Отвори нов чат, за да го споделиш",
+  "error.share.notAChat": "Това не може да се сподели: споделя се само чат, отворен тук",
+  "error.share.nobody": "Няма с кого да споделиш това",
+  "error.share.busy": "Tavi още работи в този чат. Сподели го, след като приключи",
+  "error.share.ownChat": "Този чат е твой. Вместо това спри споделянето му",
+  "error.share.withEveryone": "Този чат е споделен с всички вкъщи. Това може да промени само човекът, чийто е чатът",
   "error.task.notInWorkspace": "В това работно пространство няма чат {taskId}",
   "error.task.notInWorkspaceUnnamed": "В това работно пространство не е посочен чат",
   "error.task.homeNeverCancelled":

@@ -135,6 +135,10 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "tasks notices": ({ approving }) => [{ taskId: approving }],
   "tasks label": ({ approving }) => [{ taskId: approving }],
   "tasks stop-handoff": ({ approving }) => [{ taskId: approving }],
+  "tasks share": ({ approving }) => [{ taskId: approving, with: [SAM] }],
+  "tasks unshare": ({ approving }) => [{ taskId: approving }, { taskId: approving, from: [SAM] }],
+  "tasks leave": ({ approving }) => [{ taskId: approving }],
+  "tasks members": ({ approving }) => [{}, { taskId: approving }],
   approve: ({ approving }) => [
     { taskId: approving, expectedSteps: 1, verdict: "approve" },
     { taskId: approving, expectedSteps: 1, verdict: "reject" },
@@ -677,7 +681,7 @@ describe("one person's page, aimed at another person's things", () => {
 
 describe("a chat somebody was added to", () => {
   /** What takes a turn or stops one: asked once everything else was. */
-  const MOVES = new Set(["reply", "abort"]);
+  const MOVES = new Set(["reply", "abort", "tasks leave"]);
 
   it.each([
     ["by name", SAM],

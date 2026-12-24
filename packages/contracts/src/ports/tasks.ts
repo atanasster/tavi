@@ -1,4 +1,4 @@
-import type { ChatMember } from "../chat-members.js";
+import type { ChatMember, ShareChatInput, ShareChatResult } from "../chat-members.js";
 import { z } from "zod";
 import type { PromptSelectionPolicy, SerializableAdmitRequest } from "../async-persistence.js";
 import type { TaskExecutionPolicy } from "../execution-policy.js";
@@ -420,7 +420,9 @@ interface TaskRepositoryPortDefinition {
    * `NOT_FOUND`. Answers the task as it is after the call.
    */
   setMemoryMode(input: { readonly taskId: string; readonly mode: "on" | "off"; readonly now: string }): TaskRecord;
-  /** Add somebody to a chat; false when they were in it already, or are its own person. */
+  /** Share a chat with others at home, all of them or none, as its person asks (`ShareChatResult`). */
+  share(input: ShareChatInput): ShareChatResult;
+  /** Add somebody to a chat, with none of `share`'s checks; false when they were in it already, or are its own person. */
   addMember(member: ChatMember): boolean;
   /** Take somebody out of a chat; false when they were not in it. */
   removeMember(taskId: string, principalId: string): boolean;

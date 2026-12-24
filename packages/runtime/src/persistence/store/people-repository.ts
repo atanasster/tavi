@@ -19,6 +19,7 @@ import {
 import type { PeopleRepositoryPort } from "../internal-contracts.js";
 import type { Database } from "../sqlite-loader.js";
 import { forgetUnknownPeople, nameBindings } from "./bound-people.js";
+import { passSharedChats } from "./shared-chats.js";
 
 interface PersonRow {
   readonly principal_id: string;
@@ -243,6 +244,7 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
           ref.workspaceId,
           ref.principalId,
         );
+        passSharedChats(db, ref);
       }
       return this.endSignInsOf(ref, now);
     })();

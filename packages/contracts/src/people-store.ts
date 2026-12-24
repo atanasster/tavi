@@ -52,7 +52,8 @@ interface PeopleRepositoryPortDefinition {
   ): readonly string[] | undefined;
   /**
    * Give a person another role, or take them out, all or nothing: every sign-in of theirs is over, every link for them or
-   * made by them is void, and one taken out is bound to no channel. Answers which sign-ins ended; nothing, and nothing
+   * made by them is void, and one taken out is bound to no channel, is in nobody else's chat, and leaves the chats they
+   * shared to the people in them. Answers which sign-ins ended; nothing, and nothing
    * changed, when `by`, the principal who asks, is no admin here any more. Refused as `update` is.
    */
   changeStanding(
