@@ -2,6 +2,7 @@ import { createServer, createConnection, type Server, type Socket } from "node:n
 
 import {
   IPC_AUTH_DEADLINE_MS,
+  IPC_MAX_BRIDGE_SUBSCRIPTIONS,
   IPC_MAX_CONNECTIONS,
   IPC_MAX_UNAUTHENTICATED_CONNECTIONS,
   IPC_COMMANDS,
@@ -62,7 +63,8 @@ export interface IpcConnection {
    * subscription that fell behind its budget.
    *
    * Throws for an invalid or duplicate id, on a closed connection, and once the
-   * connection holds `IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION` subscriptions.
+   * connection holds `IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION` subscriptions
+   * (`IPC_MAX_BRIDGE_SUBSCRIPTIONS`, for the web bridge's).
    */
   readonly createSubscription: (input: {
     readonly subscriptionId: string;
@@ -281,7 +283,6 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
     throw new Error(`refusing protocol versions ${String(versions.min)} to ${String(versions.max)}: not a range of versions`);
   const backlogLimit = options.maxSubscriptionBacklogBytes ?? IPC_MAX_SUBSCRIPTION_BACKLOG_BYTES;
   const connectionCeiling = options.maxConnectionBacklogBytes ?? IPC_MAX_CONNECTION_BACKLOG_BYTES;
-  const subscriptionLimit = options.maxSubscriptionsPerConnection ?? IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION;
   // The ceiling must leave room for one subscription to reach its own budget
   // (plus the frame that crosses it), or the connection is closed before any
   // single subscription could be dropped — reversing per-subscription
@@ -609,6 +610,9 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
         if (subscriptions.has(subscriptionId)) {
           throw new TaviError("CONFLICT", `subscription ${subscriptionId} already exists on this connection`);
         }
+        const subscriptionLimit =
+          options.maxSubscriptionsPerConnection ??
+          (clientRole === "bridge" ? IPC_MAX_BRIDGE_SUBSCRIPTIONS : IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION);
         if (subscriptions.size >= subscriptionLimit) {
           throw new TaviError("BUDGET_EXCEEDED", `this connection already holds ${subscriptionLimit} subscriptions; unsubscribe one first`);
         }

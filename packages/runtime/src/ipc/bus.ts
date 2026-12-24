@@ -47,8 +47,8 @@ export const RUN_EVENT_TOTAL_BYTES = 64 * 1024 * 1024;
  * (a late attach to that task sees a truncated transcript and is told so). A
  * ring somebody watches is never evicted for count, so the bound holds whenever
  * fewer tasks than this are watched at once — which the IPC limits guarantee
- * (`IPC_MAX_CONNECTIONS` × `IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION` is far below
- * it). Every evicted ring that published leaves a watermark, so its task keeps
+ * (`IPC_MAX_CONNECTIONS` × `IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION`, and the web
+ * bridge's `IPC_MAX_BRIDGE_SUBSCRIPTIONS`, are far below it). Every evicted ring that published leaves a watermark, so its task keeps
  * its numbering.
  */
 const RUN_EVENT_MAX_RINGS = 4096;

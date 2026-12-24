@@ -112,7 +112,7 @@ const UI_MAX_TABS = 64;
 const UI_MAX_PENDING_TABS = 8;
 /**
  * Subscriptions one tab may hold, opening ones included: a quarter of what the
- * owner allows the bridge's one connection, so no tab can take them all.
+ * owner allows one person, so no tab can take them all.
  */
 export const UI_MAX_TAB_SUBSCRIPTIONS = IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION / 4;
 /** Bytes a tab may leave unread before it is closed: one subscription's backlog. */

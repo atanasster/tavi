@@ -1,4 +1,4 @@
-import { keyedError, type PersistencePort, type TaskRecord } from "@tavi/contracts";
+import { keyedError, type ArtifactRecord, type PersistencePort, type TaskRecord } from "@tavi/contracts";
 
 import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
 
@@ -57,6 +57,12 @@ export async function refusedChatReference(
   const missing = (id: string): IpcRefusal => refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: id });
   const reaches = async (taskId: string): Promise<boolean> => chatAccess(viewer, await repositories.tasks.get(taskId)) !== undefined;
 
+  /** A file in no chat yet is whose it was sent by, as its label says. */
+  const sent = ({ workspaceId, label }: ArtifactRecord): boolean => {
+    const principalId = viewer.principalOf(workspaceId);
+    return principalId !== undefined && label?.principals.includes(principalId) === true;
+  };
+
   const chats = [
     ...CHAT_FIELDS.flatMap((field) => texts(named[field])),
     ...texts(recordOf(named["usedInTurn"])["taskId"]),
@@ -88,7 +94,7 @@ export async function refusedChatReference(
   ];
   for (const artifactId of new Set(artifacts)) {
     const artifact = await repositories.artifacts.getArtifact(artifactId);
-    if (artifact === undefined || (typeof artifact.runId === "string" && !(await reaches(artifact.runId))))
+    if (artifact === undefined || !(typeof artifact.runId === "string" ? await reaches(artifact.runId) : sent(artifact)))
       return refuseKeyed("NOT_FOUND", "error.artifact.notFound", { artifactId });
   }
   return undefined;

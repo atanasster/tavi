@@ -11,7 +11,7 @@ import {
 import { sha256Hex } from "@tavi/node-kit";
 
 const Cursor = z.object({ scope: z.string(), at: z.string().max(64), id: IdSchema }).strict();
-/** Metadata only. Every page and every ID lookup is scoped before its SQL bound; with `principalId`, to that person's chats. */
+/** Metadata only. Every page and every ID lookup is scoped before its SQL bound; with `principalId`, to that person's chats and uploads. */
 export function queryArtifacts(db: Database.Database, input: ArtifactsPayload, principalId?: string): ArtifactsResult {
   const filters = ArtifactsPayloadSchema.parse(input);
   const scope = sha256Hex(
@@ -28,8 +28,13 @@ export function queryArtifacts(db: Database.Database, input: ArtifactsPayload, p
   const where = ["workspace_id = ?", "purpose IS NULL"];
   const parameters: (string | number)[] = [filters.workspaceId];
   if (principalId !== undefined) {
-    where.push("run_id IN (SELECT task_id FROM tavi_tasks WHERE principal_id = ?)");
-    parameters.push(principalId);
+    // A file in no chat yet is whose it was sent by, as its label says.
+    where.push(
+      `(run_id IN (SELECT task_id FROM tavi_tasks WHERE principal_id = ?)
+        OR (run_id IS NULL AND EXISTS (
+          SELECT 1 FROM json_each(CASE WHEN json_valid(label_json) THEN label_json ELSE '{}' END, '$.principals') WHERE value = ?)))`,
+    );
+    parameters.push(principalId, principalId);
   }
   if (filters.taskId) {
     where.push("run_id = ?");

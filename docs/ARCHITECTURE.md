@@ -239,7 +239,8 @@ only once that process is gone. The owner publishes:
 The IPC protocol is versioned (`IPC_PROTOCOL_VERSION`, now 10, in
 `packages/contracts/src/ipc.ts`); a client of another version is refused. An
 owner serves at most 16 connections, at most 4 of them still authenticating (so
-peers that never send the cookie cannot take an attached client's slot), each with at most 64 subscriptions, and
+peers that never send the cookie cannot take an attached client's slot), each with at most 64 subscriptions
+(the web bridge's 256, at most 64 for each person signed in), and
 bounds every frame and backlog (`packages/contracts/src/ipc-limits.ts`). The
 server side is `packages/runtime/src/ipc/`; the command handlers are in
 `apps/cli/src/server/serve.ts`, `config-commands.ts`, `workspace-settings-commands.ts`, `center.ts`, and `reply.ts`.

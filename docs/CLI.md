@@ -332,7 +332,7 @@ Under one owner, several front ends — terminals, chat, schedules, attached cli
 - **A question can offer options**. `operator.ask_user` takes `options` (2–4 `{label, description?}`), `header`, `multiSelect` and `allowOther`; the wait records them, `task.waiting` carries them as `choices`, and an answer is read against them — a number or label picks, several for a multi-select, anything else is `other` where allowed and refused (with how to answer) where not. The model reads `answers` and `other` alongside `replyText`. Telegram shows buttons (`q:<token>:<n>`, toggles and Done for a multi-select); a question from a terminal or IPC run waits 30 minutes by default, any other (a chat, a schedule, a delegated worker) 24 hours.
 - **A schedule's fire answers its own rounds** while it runs; an operator's decision for them is refused `NOT_AUTHORIZED` (exit `4`) until the fire ends. A schedule is not removed while a fire of it is in flight.
 - **A run is its operation key.** `tavi run` under an owner mints one when `--operation-key` is not given, and a retry under the same key resolves the same task instead of starting another; when the owner's answer is lost, the CLI prints the key to retry with.
-- **Many clients may follow one task.** An owner serves at most 16 connections at once — every attached `tavi` command holds one, and a further one is refused (exit `4`) — and each connection holds at most 64 subscriptions. A subscription with more than 4 MiB of events not yet flushed to its client is dropped, and a connection more than 16 MiB behind is closed: either way an attached `tavi run` says so and exits `4`, naming `--attach` to follow again.
+- **Many clients may follow one task.** An owner serves at most 16 connections at once — every attached `tavi` command holds one, and a further one is refused (exit `4`) — and each connection holds at most 64 subscriptions (`tavi ui`'s, which every tab shares, 256). A subscription with more than 4 MiB of events not yet flushed to its client is dropped, and a connection more than 16 MiB behind is closed: either way an attached `tavi run` says so and exits `4`, naming `--attach` to follow again.
 - **Configuration applies to the next call**, the model target included: the owner resolves its default — the flags it was started with, else role `main`, else the workspace default — at the start of each turn, and reads a connection's endpoint and credential at each call, so a `tavi models` write never needs a restart. A turn keeps the default it began with; a chat with a model of its own (`models set-chat`, `run`'s `model`) runs that one whatever the default.
 - **The first model and search provider need no restart**. `tavi serve` started with no model composes no provider for its `default`/`default` placeholders (none at `api.openai.com`), but keeps its model transport, workflow, task summaries, schedules and agent waits composed. Until a default resolves, `run` answers `NOT_CONFIGURED`, a reminder with a prompt is said with "(task not started: no model is configured)", and a channel message is not admitted: its sender is told once a day per conversation that no model is set up. After each `models`, `credentials` or `search` write the owner reads its providers again — a built-in search provider added or enabled is activated, `web_search` is offered once one exists, and routines' model and tool bindings, default model and setup check follow the live connections — so the next turn, routine, reminder fire and channel reply run on what was just configured. `models` and `search` writes answer `restartRequired: false`. The browser tools' extraction and vision models fall back to the default workspace's roles and default, as `run`'s target does, before the startup placeholder.
 
@@ -1074,7 +1074,7 @@ process and a client of the owner: one IPC connection carries every tab.
 - **Streams.** A tab that stops reading is closed once 4 MiB is waiting for
   it, and only its subscriptions are dropped; its client resubscribes from its
   cursors when it reconnects. A tab holds at most 16 subscriptions (a quarter
-  of what the owner allows the bridge). When the owner stops or restarts,
+  of what the owner allows one person signed in). When the owner stops or restarts,
   every tab is closed, and reconnects to the owner serving then.
 - **Close codes** a page acts on (`UI_CLOSE` in `@tavi/contracts`):
 
@@ -1152,7 +1152,7 @@ The chats sidebar shows workspace **default**. Search accepts `status:` and
 tasks are not hidden behind history pages. The header count names its workspace.
 Other workspaces are excluded. Pins, archives and unread markers live with the
 owner (`ui-preferences`, one file per workspace under the data directory's
-`ui/`), cached in the browser's local storage for when the owner is
+`ui/`, and one for each other person with an account), cached in the browser's local storage for when the owner is
 unreachable, so they survive reloads and are shared by every tab. Archived tasks needing action remain
 visible. Reopening uses the owner's retained stream, or recorded prompts and
 outcome with an explicit history boundary. Partial replay does not pair answers

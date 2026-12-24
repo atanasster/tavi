@@ -33,7 +33,7 @@ import { unviewableImage } from "../tools/assistant.js";
  * takes the file whole: an upload is never held in the owner's memory.
  */
 
-/** Uploads one connection may have under way at once; a further one drops the oldest. */
+/** Uploads one connection (a person's share of the bridge's) may have under way at once; a further one drops the oldest. */
 const UPLOADS_PER_CONNECTION = 4;
 
 interface Staged {
@@ -240,7 +240,8 @@ export async function artifactsUploadCommand(
         extension,
         untrusted: true,
         fileName: name,
-        // The person chose it, but its bytes are from outside: `attachment`, as a channel's.
+        // The person chose it, but its bytes are from outside: `attachment`, as a channel's. Until it is in a chat, the
+        // person named here is the only one it is there for.
         label: untrustedLabel("attachment", { principal, ref: { ref: artifactId, at: deps.now() } }),
       });
       return {

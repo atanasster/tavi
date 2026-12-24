@@ -46,11 +46,19 @@ export const IPC_MAX_CONNECTION_BACKLOG_BYTES = 16 * 1024 * 1024;
 /**
  * Subscriptions one connection may hold at once.
  *
- * The web bridge multiplexes every browser tab over one connection, so this is
- * sized for many tabs; it exists so that "per subscription" budgets still add up
+ * One person's tabs share the web bridge's connection, so this is sized for
+ * many tabs; it exists so that "per subscription" budgets still add up
  * to something bounded per connection.
  */
 export const IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION = 64;
+
+/**
+ * Subscriptions the web bridge's connection may hold at once: everybody in a
+ * household is on it. A person signed in holds at most
+ * `IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION` of them; pages opened from a
+ * terminal's link have no smaller limit of their own.
+ */
+export const IPC_MAX_BRIDGE_SUBSCRIPTIONS = 4 * IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION;
 
 /**
  * The bound every `message`/`summary` field shares with `clampMessage`.

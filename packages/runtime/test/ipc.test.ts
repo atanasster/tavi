@@ -5,7 +5,9 @@ import { join } from "node:path";
 import {
   CLIENT_PROTOCOL_VERSION,
   IPC_COMMANDS,
+  IPC_MAX_BRIDGE_SUBSCRIPTIONS,
   IPC_MAX_FRAME_BYTES,
+  IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION,
   IPC_PROTOCOL_VERSION,
   type ClientEvent,
   type IpcFrame,
@@ -295,7 +297,7 @@ describe("subscriptions, back-pressure and drain", () => {
  * while `resume()`d. A stalled subscriber is a peer that stops reading, and the
  * kernel's own buffer means only a raw socket can show what the owner holds.
  */
-async function rawClient(endpoint: string) {
+async function rawClient(endpoint: string, client?: "bridge") {
   const net = await import("node:net");
   const socket = net.createConnection(endpoint);
   await new Promise<void>((resolve) => socket.once("connect", () => resolve()));
@@ -314,7 +316,8 @@ async function rawClient(endpoint: string) {
       socket.pause();
     }
   });
-  socket.write(encodeFrame({ type: "hello", protocolVersion: IPC_PROTOCOL_VERSION, token: "token-a", sessionId: "session-1" }));
+  const hello = { type: "hello", protocolVersion: IPC_PROTOCOL_VERSION, token: "token-a", sessionId: "session-1" } as const;
+  socket.write(encodeFrame({ ...hello, ...definedOnly({ client }) }));
   await waitFor(() => frames.some((frame) => frame.type === "ready"));
   return {
     socket,
@@ -587,6 +590,28 @@ describe("backlog accounting, ceilings, ordering and close", () => {
       expect(third?.type === "response" && third.error?.message).toMatch(/already holds 2 subscriptions/);
     } finally {
       client.socket.destroy();
+      await server.close();
+    }
+  });
+
+  it("lets the web bridge hold more subscriptions than another client, since a household's tabs share its connection", async () => {
+    const { server, endpoint } = await startServer();
+    try {
+      for (const [role, limit] of [
+        [undefined, IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION],
+        ["bridge", IPC_MAX_BRIDGE_SUBSCRIPTIONS],
+      ] as const) {
+        const client = await rawClient(endpoint, role);
+        try {
+          for (let count = 0; count <= limit; count += 1) client.send("subscribe", { subscriptionId: `s${count}` }, `r${count}`);
+          await waitFor(() => client.frames.filter((frame) => frame.type === "response").length === limit + 1);
+          const refused = client.frames.flatMap((frame) => (frame.type === "response" && !frame.ok ? [frame.requestId] : []));
+          expect(refused).toEqual([`r${limit}`]);
+        } finally {
+          client.socket.destroy();
+        }
+      }
+    } finally {
       await server.close();
     }
   });

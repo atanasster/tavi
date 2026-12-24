@@ -55,7 +55,7 @@ client.
 | `web-providers.json` | Web search provider selection. |
 | `plugins/` | Installed and approved plugins, with each worker's home. |
 | `browser-profiles/` | Each workspace's agent browser profile (cookies, sign-ins). |
-| `ui/` | Each workspace's session pins, archive and seen marks, as the web UI's sessions panel shows them. |
+| `ui/` | Each workspace's session pins, archive and seen marks, as the web UI's sessions panel shows them: the main admin's in a file per workspace, and those of everyone else with an account in a folder beside it, a file per person. |
 | `video/` | `analyzers.json`, your analyser models (`video/models`) and per-run scratch. |
 | `sandbox/`, `sandbox-ca/` | The shell sandbox's state, and the certificate authority its proxy terminates credential hosts' TLS with (no command reads it). |
 | `desktop/` | The desktop-control helper, built once on this Mac (only with `tavi.desktop` enabled; see [DESKTOP.md](DESKTOP.md)). |

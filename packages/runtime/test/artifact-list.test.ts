@@ -38,7 +38,7 @@ it("pages artifact metadata, scopes before limiting, and looks up decided IDs wi
   }
 });
 
-it("lists the files of one person's chats alone, and no file of nobody's chat", () => {
+it("lists the files of one person's chats and what they sent, and no other file that is in no chat", () => {
   const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
   try {
     const { tasks } = store.asPort().repositories;
@@ -62,13 +62,22 @@ it("lists the files of one person's chats alone, and no file of nobody's chat", 
       insert.run(`file-${principalId}`, `task-${principalId}`);
     }
     insert.run("uploaded", null);
+    const labelled = store.handle.prepare("UPDATE tavi_artifacts SET label_json = ? WHERE artifact_id = ?");
+    for (const [artifactId, label] of [
+      ["sent-operator", JSON.stringify({ principals: ["operator"] })],
+      ["sent-p-sam", JSON.stringify({ principals: ["p-sam"] })],
+      ["unreadable", "p-sam"],
+    ] as const) {
+      insert.run(artifactId, null);
+      labelled.run(label, artifactId);
+    }
     const ids = (principalId?: string, artifactIds?: string[]) =>
       store
         .listArtifacts({ workspaceId: "default", limit: 10, ...(artifactIds === undefined ? {} : { artifactIds }) }, principalId)
         .rows.map((row) => row.artifactId);
-    expect(ids()).toEqual(["file-operator", "file-p-sam", "uploaded"]);
-    expect(ids("p-sam")).toEqual(["file-p-sam"]);
-    expect(ids("p-sam", ["file-operator", "file-p-sam", "uploaded"])).toEqual(["file-p-sam"]);
+    expect(ids()).toEqual(["file-operator", "file-p-sam", "sent-operator", "sent-p-sam", "unreadable", "uploaded"]);
+    expect(ids("p-sam")).toEqual(["file-p-sam", "sent-p-sam"]);
+    expect(ids("p-sam", ["file-operator", "file-p-sam", "sent-operator", "sent-p-sam", "uploaded"])).toEqual(["file-p-sam", "sent-p-sam"]);
   } finally {
     store.close();
   }

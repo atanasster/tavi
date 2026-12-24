@@ -6,8 +6,10 @@ import type { IpcConnection, LiveHub } from "@tavi/runtime";
  * sessions live, give credit back for a frame, stop watching. Authorised as
  * `browser` is: the workspace must be one this owner serves, and the task
  * must belong to it (the hub's task tree refuses one that does not). A watch
- * belongs to the connection that opened it; `ack` and `unwatch` name only
- * that connection's own.
+ * belongs to the connection that opened it — for a page somebody is signed in
+ * on, to that person's share of the bridge's; `ack` and `unwatch` name only
+ * that connection's own (the bridge's `ack` for a slow tab arrives here on the
+ * share that holds the watch).
  *
  * Takeover: `take`, `input`, `select`, `dialog`, `release`, `decline`,
  * `upload` and `upload-cancel` name a session of one of this connection's

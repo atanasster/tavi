@@ -28,6 +28,7 @@ import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
 import { openAccounts, type Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
+import { connectionOf, holderOf } from "../features/people/connection.js";
 import { refusedLevel } from "../features/people/levels.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
@@ -810,7 +811,9 @@ export async function serve(
       onRequest: async ({ command, payload, connection, requestId, caller: named }) => {
         const caller = named === undefined ? hostCaller(connection.viaBridge()) : await accounts.people.callerOf(named);
         if ("error" in caller) return caller;
-        return await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state, {
+        // What a command keeps by connection is one person's, though everybody's tabs share the bridge's.
+        const from = caller.via === "sign-in" ? connectionOf(connection, caller.principalId) : connection;
+        return await dispatchCommand(runtime, command, payload, from, requestId, (reason) => requestShutdown(reason), state, {
           caller,
         });
       },
@@ -3720,9 +3723,10 @@ async function dispatchCommand(
       return { ok: true, result };
     },
     unsubscribe: async (input) => {
+      const holder = holderOf(connection, input.subscriptionId);
       // A live browser-view watch is the hub's: released there, screencasts and all.
-      if (runtime.liveHub.owns(connection, input.subscriptionId)) {
-        runtime.liveHub.unwatch(connection, input.subscriptionId);
+      if (runtime.liveHub.owns(holder, input.subscriptionId)) {
+        runtime.liveHub.unwatch(holder, input.subscriptionId);
         return { ok: true, result: { unsubscribed: true } };
       }
       // So is an inspector watch: the inspect hub's.
@@ -3734,10 +3738,10 @@ async function dispatchCommand(
       const screen = displayHeldOf.get(connection);
       const isScreen = screen?.subscriptionId === input.subscriptionId;
       if (isScreen) screen.release();
-      const registry = state.busSubscriptions.get(connection);
+      const registry = state.busSubscriptions.get(holder);
       const bus = registry?.get(input.subscriptionId);
-      const held = connection.subscriptions().includes(input.subscriptionId);
-      connection.dropSubscription(input.subscriptionId);
+      const held = holder.subscriptions().includes(input.subscriptionId);
+      holder.dropSubscription(input.subscriptionId);
       bus?.unsubscribe();
       registry?.delete(input.subscriptionId);
       return { ok: true, result: { unsubscribed: held || bus !== undefined || isScreen } };
@@ -3995,7 +3999,10 @@ async function dispatchCommand(
       }
     },
     "ui-preferences": async (value) => {
-      return uiPreferencesCommand(runtime.dataDirectory, value);
+      if (caller.primary) return uiPreferencesCommand(runtime.dataDirectory, value);
+      const principalId = principalOf(value.workspaceId);
+      if (principalId === undefined) return refuseKeyed("NOT_FOUND", "error.workspace.notConfigured", { workspaceId: value.workspaceId });
+      return uiPreferencesCommand(runtime.dataDirectory, value, principalId);
     },
     credentials: async (input) => {
       const answer = await credentialsCommand(configDependencies(runtime, state, state.target, caller), input);
@@ -4339,7 +4346,8 @@ async function dispatchCommand(
           unavailable: () => (builtinInstalled(BROWSER_ENGINE_PLUGIN_ID) ? undefined : browserNotInstalled()),
         },
         value,
-        connection,
+        // The bridge gives back the credit of a frame it skipped for a slow tab, in nobody's name.
+        value.action === "ack" ? holderOf(connection, value.subscriptionId) : connection,
         requestId,
       );
     },
