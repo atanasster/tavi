@@ -408,6 +408,12 @@ export interface TaskRoutingPort {
    */
   accepts?(scope: RouterScope, target: ModelTarget): Promise<boolean>;
   /**
+   * The model a person chose for a chat, for another chat to begin with;
+   * `undefined` where the chat follows the default. Refused `NOT_CONFIGURED`
+   * for a chat whose saved model `choose` would no longer take.
+   */
+  chosen?(scope: RouterScope, taskId: string): Promise<ModelTarget | undefined>;
+  /**
    * The chain a turn with no saved route runs, as configured now — the
    * default's target, then its fallback — so a changed default reaches the
    * next turn. `undefined`: the target the workflow was composed with.

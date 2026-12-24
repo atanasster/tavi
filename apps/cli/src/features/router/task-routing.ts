@@ -128,6 +128,11 @@ export async function createTaskRouting(options: TaskRoutingOptions): Promise<Ta
     const catalog = await options.models.listCatalog(target.connectionId);
     return catalog.length === 0 || catalog.some((entry) => entry.modelId === target.model);
   };
+  const notOffered = (target: ModelTarget): TaviError =>
+    new TaviError(
+      "NOT_CONFIGURED",
+      `No configured connection offers ${target.connectionId}/${target.model}; add or test the connection in ${englishOf(navPath("nav.route.settings", "nav.settings.models"))}, then choose it again`,
+    );
   const currentBaseline = async (scope: RouterScope): Promise<readonly ModelTarget[]> =>
     (await options.liveBaseline?.(scope)) ?? [options.baseline, ...options.fallback];
   return {
@@ -141,12 +146,17 @@ export async function createTaskRouting(options: TaskRoutingOptions): Promise<Ta
     },
     accepts: (scope, target) => offered(target, scope),
     async choose(scope, taskId, target) {
-      if (!(await offered(target, scope)))
-        throw new TaviError(
-          "NOT_CONFIGURED",
-          `No configured connection offers ${target.connectionId}/${target.model}; add or test the connection in ${englishOf(navPath("nav.route.settings", "nav.settings.models"))}, then choose it again`,
-        );
+      if (!(await offered(target, scope))) throw notOffered(target);
       return options.repository.chooseRoute(scope, taskId, target, options.now());
+    },
+    async chosen(scope, taskId) {
+      const route = await options.repository.route(scope, taskId);
+      if (route === undefined) return undefined;
+      // A chat on the default is read too: one kept on a local model that is gone is not to begin again elsewhere.
+      const { target } = await saved.chain(route, scope);
+      if (route.origin !== "explicit") return undefined;
+      if (!(await offered(target, scope))) throw notOffered(target);
+      return target;
     },
     async prepare(input) {
       const prior = await saved.replay({

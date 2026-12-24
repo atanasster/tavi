@@ -501,7 +501,7 @@ an `agents:message:<agent-id>` grant for the agent they reach.
 | `reminders.create` | mutating | persist | trusted | listed | Create a reminder that tells this person something at a time. |
 | `reminders.list` | read-only | none | trusted | listed | List this person's reminders, with each one's readBack. |
 | `reminders.snooze` | mutating | none | trusted | search | Snooze the latest delivered fire of one of this person's reminders, by any span up to a week. |
-| `reminders.spoken` | mutating | persist | trusted | listed | Set a reminder: text and `at` or `daily`. |
+| `reminders.spoken` | mutating | persist | trusted | listed | Set a reminder: text and one of `inMinutes`, `at` or `daily`. |
 | `reminders.update` | mutating | persist | trusted | search | Change one of this person's reminders: its text, its time, or the task it starts. |
 | `reports.generate` | mutating | none | trusted | search | Collect every configured project's data and render the daily brief as a PDF, stored as a report artifact. |
 | `reports.history` | read-only | none | untrusted | search | The reporting history: each generated brief's period, artifact and per-project metric values, newest first. |

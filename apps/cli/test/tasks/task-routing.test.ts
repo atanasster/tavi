@@ -238,6 +238,25 @@ describe("task-local model policy", () => {
       fallback: [],
     });
   });
+  it("tells the model a person chose for a chat, and no other", async () => {
+    const f = await fixture();
+    const input = await f.input();
+    const taskId = input.fence.taskId;
+    expect(await f.routing.chosen?.(scope, taskId)).toBeUndefined();
+    // The router's own choice is not the person's.
+    expect(await f.routing.prepare(input)).toMatchObject({ origin: "router", target: { model: "fast" } });
+    expect(await f.routing.chosen?.(scope, taskId)).toBeUndefined();
+    const backup = { connectionId: "backup", model: "backup" };
+    await f.routing.choose?.(scope, taskId, backup);
+    expect(await f.routing.chosen?.(scope, taskId)).toEqual(backup);
+    // One `choose` would refuse is refused here, before a chat is begun on it.
+    const [entry] = await f.models.listCatalog("backup");
+    if (entry === undefined) throw new Error("missing catalog fixture");
+    await f.models.replaceCatalog("backup", [{ ...entry, modelId: "another" }]);
+    await expect(f.routing.chosen?.(scope, taskId)).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+    await f.models.deleteConnection("backup");
+    await expect(f.routing.chosen?.(scope, taskId)).rejects.toMatchObject({ code: "NOT_CONFIGURED" });
+  });
   it("rejects stale provider results after permission revocation", async () => {
     const f = await fixture();
     let authorized = true;

@@ -4322,12 +4322,10 @@ async function dispatchCommand(
           if (chat === undefined) return {};
           const scope = { workspaceId: chat.workspaceId, principalId: chat.principalId };
           try {
-            const { signal } = new AbortController();
-            const route = await runtime.taskRouting.replay?.({ scope, taskId, signal, isCurrent: () => true });
             return definedOnly({
               memory: chat.memoryMode,
               // Only one the person chose: a chat on the default follows the default.
-              model: route?.origin === "explicit" ? route.target : undefined,
+              model: await runtime.taskRouting.chosen?.(scope, taskId),
               chatInstructions: (await repositories.chatInstructions.current(taskId))?.text,
             });
           } catch (error) {

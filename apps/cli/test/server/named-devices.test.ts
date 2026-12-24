@@ -17,7 +17,7 @@ import {
 } from "@tavi/contracts";
 import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -246,7 +246,7 @@ describe("devices served by name", () => {
 
   describe("once its chat was quiet for long enough", () => {
     const QUIET_MS = 1_000;
-    const quiet = async () => await new Promise((resolve) => setTimeout(resolve, QUIET_MS + 100));
+    const quiet = async () => await delay(QUIET_MS + 100);
     const quietAfter = async (handle: ServeHandle, voiceSessionIdleMs = QUIET_MS) => {
       const { workspaceSettings } = handle.runtime.store.asPort().repositories;
       const { revision } = await workspaceSettings.get("default");
@@ -302,11 +302,22 @@ describe("devices served by name", () => {
     it("keeps what the person set in the chat it left, memory turned off above all", async () => {
       const directory = directories.create();
       addNamedDevice(directory, "mini-tavi");
-      const handle = await start(directory);
+      const { model, requests } = recording();
+      const chosen = { connectionId: "other", model: "chosen-model" };
+      const handle = await start(directory, model, false, {
+        providers: ["fixture", "other"].map((connectionId) => ({
+          connectionId,
+          kind: "openai-compatible" as const,
+          baseUrl: `https://${connectionId}.invalid/v1`,
+          credentialRef: "any.key",
+        })),
+        credentials: { "any.key": { value: "fixture" } },
+      });
       const device = await named(directory, "mini-tavi");
       const { tasks, chatInstructions } = handle.runtime.store.asPort().repositories;
       const first = turnOf(await device.say("Tell me something", "u1"));
       await settled(handle, first);
+      await handle.runtime.taskRouting.choose?.({ workspaceId: "default", principalId: "operator" }, first, chosen);
       await tasks.setMemoryMode({ taskId: first, mode: "off", now: new Date().toISOString() });
       await chatInstructions.record({
         taskId: first,
@@ -321,6 +332,8 @@ describe("devices served by name", () => {
       expect(second).not.toBe(first);
       expect((await tasks.get(second))?.memoryMode).toBe("off");
       expect((await chatInstructions.current(second))?.text).toBe("Answer in one sentence.");
+      await settled(handle, second);
+      expect(requests.at(-1)).toMatchObject({ runId: second, ...chosen });
     });
 
     it("is not left while a turn is being stopped, nor kept by the time of day", async () => {
