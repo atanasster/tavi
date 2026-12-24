@@ -9,6 +9,7 @@ import { CredentialsSettings } from "./CredentialsSettings.js";
 import { GeneralSettings } from "./GeneralSettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
 import { MyDevices } from "./MyDevices.js";
+import { People } from "./People.js";
 import type { AccountActions } from "../shell/account.js";
 import { PermissionsSettings } from "./PermissionsSettings.js";
 import { PluginsSettings } from "./PluginsSettings.js";
@@ -58,7 +59,7 @@ export function Settings({
   readonly pluginRevision?: number;
   /** The owner offers Ideas: Settings → Ideas is shown. */
   readonly ideas?: boolean;
-  /** People sign in to this Tavi: Settings → My devices is shown. */
+  /** People sign in to this Tavi: Settings → People and My devices are shown. */
   readonly account?: AccountActions | undefined;
 }) {
   const t = useT();
@@ -73,9 +74,11 @@ export function Settings({
   return (
     <>
       {view === "ideas" ? ideas ? <IdeasSettings key={workspaceId} /> : <Notice>{t("settings.page.noIdeas")}</Notice> : null}
-      {view === "devices" ? (
+      {view === "household" || view === "devices" ? (
         account === undefined ? (
           <Notice>{withParts(t("settings.devices.hubOff"), { command: <Command>tavi hub on</Command> })}</Notice>
+        ) : view === "household" ? (
+          <People account={account} />
         ) : (
           <MyDevices account={account} />
         )

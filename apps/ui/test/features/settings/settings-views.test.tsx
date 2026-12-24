@@ -32,6 +32,7 @@ const SETTINGS_VIEW_HEADING: Readonly<Record<SettingsView, string>> = {
   plugins: "Plugins",
   permissions: "Permissions",
   ideas: "Ideas",
+  household: "People",
   devices: "My devices",
 };
 
@@ -101,7 +102,7 @@ describe("the settings views", () => {
   it("renders every `SettingsView`, and offers exactly one tab per view", () => {
     const views = Object.keys(SETTINGS_VIEW_HEADING) as SettingsView[];
     for (const view of views) {
-      // Ideas is offered only by an owner that advertises it, My devices only where people sign in; here both are.
+      // Ideas is offered only by an owner that advertises it, People and My devices only where people sign in; here all are.
       const html = renderToStaticMarkup(
         <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
           <Settings view={view} ideas account={{ signOut: () => Promise.resolve({ ok: true, value: undefined }) }} />
@@ -116,7 +117,7 @@ describe("the settings views", () => {
     // label the page does not bear is a dead end.
     const nav = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <SettingsNav view="models" onView={noop} ideas devices />
+        <SettingsNav view="models" onView={noop} ideas accounts />
       </WorkspaceProvider>,
     );
     expect(nav.match(/center-nav-item"/g)).toHaveLength(views.length);
@@ -127,7 +128,7 @@ describe("the settings views", () => {
     const account = { signOut: () => Promise.resolve({ ok: true, value: undefined } as const) };
     const shell = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined} admin={false}>
-        <SettingsNav view="credentials" onView={noop} devices />
+        <SettingsNav view="credentials" onView={noop} accounts />
         <Settings view="credentials" account={account} />
       </WorkspaceProvider>,
     );
@@ -148,15 +149,14 @@ describe("the settings views", () => {
     expect(shell).toContain("This owner does not offer Ideas.");
   });
 
-  it("offers Settings → My devices only where people sign in, and says how that begins", () => {
+  it("offers Settings → People and My devices only where people sign in, and says how that begins", () => {
     const shell = renderToStaticMarkup(
       <WorkspaceProvider client={client} workspaceId="default" timeZone={undefined}>
-        <Settings view="devices" />
+        <Settings view="household" />
         <SettingsNav view="general" onView={noop} />
       </WorkspaceProvider>,
     );
-    expect(shell).not.toContain("My devices");
-    expect(shell).not.toContain(">You<");
+    for (const absent of ["My devices", ">People<", ">You<"]) expect(shell).not.toContain(absent);
     expect(shell).toContain("Nobody signs in to this Tavi");
   });
 });

@@ -1,5 +1,5 @@
 import type { TaviClient } from "@tavi/client/browser";
-import { TaviError, type UiAuthState, type UiSignedInAnswer } from "@tavi/contracts";
+import { TaviError, linkIn, type LinkKind, type UiAuthState, type UiSignedInAnswer } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
 import type { Accounts } from "./accounts.js";
@@ -22,6 +22,13 @@ export interface PageStorage {
 /** Where the tab keeps its session's secret, so a reload keeps the session. */
 export const SESSION_SECRET_KEY = "tavi.session";
 
+/** A link an admin made: an invite's, or one to choose a new password with. */
+interface HouseholdLink {
+  readonly kind: LinkKind;
+  /** Absent for a link that lost part of itself on its way here. */
+  readonly token: string | undefined;
+}
+
 /** A page's sign-ins: the bridge's requests, and what the page does about them. */
 interface PageAccounts extends Pick<Accounts, "state" | "tab"> {
   /** Whether anybody has signed in on this browser before. */
@@ -30,6 +37,8 @@ interface PageAccounts extends Pick<Accounts, "state" | "tab"> {
   readonly speak: () => Promise<void>;
   /** Show the sign-in page of a `home`, as it is called, until somebody is in; `notice` is why a page that was open asks. */
   readonly ask: (notice: string | undefined, home: string | undefined) => Promise<UiSignedInAnswer>;
+  /** Show the page a link of the household's opens, until somebody is in, or leaves it for the sign-in page. */
+  readonly answerLink: (link: HouseholdLink, home: string | undefined) => Promise<UiSignedInAnswer | undefined>;
   /** Told who this tab is for, before anything of theirs is kept; answers whether it was somebody else's until now. */
   readonly remember: (person: UiSignedInAnswer["person"]) => boolean;
   /** The same for a page opened from a terminal link. */
@@ -74,6 +83,13 @@ export interface PageHost {
  */
 export async function startPage(host: PageHost): Promise<void> {
   const { storage } = host;
+  const link = linkIn(host.location.hash);
+  if (link !== undefined) {
+    // Out of the address bar and the history first, as a terminal link's token is.
+    host.history.replaceState(null, "", host.location.pathname);
+    await signInOr(host, () => translateNow("app.start.linkNoHub"), undefined, link);
+    return;
+  }
   const opened = await openSession(host.location, host.history, host.fetch);
   if (opened.kind === "session") {
     await enter(host, opened.secret, { link: true });
@@ -126,25 +142,27 @@ async function enter(host: PageHost, secret: string, by: CameBy): Promise<void> 
  * This browser's sign-in, or the sign-in page; `message` where only a terminal link opens the page. Both are put into
  * words when they are shown: the page may take up the browser's own language first.
  */
-async function signInOr(host: PageHost, message: () => string, notice: (() => string) | undefined): Promise<void> {
+async function signInOr(host: PageHost, message: () => string, notice: (() => string) | undefined, link?: HouseholdLink): Promise<void> {
   const { accounts } = host;
-  const state = accounts === undefined ? undefined : await answered(host, accounts);
+  const state = accounts === undefined ? undefined : await answered(host, accounts, link !== undefined);
   if (accounts === undefined || state?.mode !== "hub") {
     host.message(message());
     return;
   }
   await accounts.speak();
+  // A link is for whoever opened it, whoever this browser is signed in as.
+  const answeredLink = link === undefined ? undefined : await accounts.answerLink(link, state.home);
   const { person, secret } =
-    (state.person === undefined ? undefined : await accounts.tab()) ?? (await accounts.ask(notice?.(), state.home));
+    answeredLink ?? (state.person === undefined ? undefined : await accounts.tab()) ?? (await accounts.ask(notice?.(), state.home));
   if (accounts.remember(person)) leaveAddress(host);
   await enter(host, secret, { personId: person.id });
 }
 
-/** Whether people sign in here. On a browser where they have, an owner that does not answer is waited for. */
-async function answered(host: PageHost, accounts: PageAccounts): Promise<UiAuthState | undefined> {
+/** Whether people sign in here. On a browser where they have, or that opened a link, an owner that does not answer is waited for. */
+async function answered(host: PageHost, accounts: PageAccounts, linked: boolean): Promise<UiAuthState | undefined> {
   for (;;) {
     const state = await accounts.state();
-    if (state !== undefined || !accounts.met()) return state;
+    if (state !== undefined || !(linked || accounts.met())) return state;
     (host.connecting ?? host.message)(translateNow("app.start.away"));
     await accounts.pause(AWAY_MS);
   }
@@ -222,7 +240,7 @@ async function startOver(accounts: PageAccounts, client: TaviClient, personId: s
 }
 
 /** A `tavi ui` link's fragment: its one-time token, 32 random bytes in base64url. */
-const LINK_FRAGMENT = /^#[A-Za-z0-9_-]{43}$/;
+const TERMINAL_LINK = /^#[A-Za-z0-9_-]{43}$/;
 
 /** What watching for a new link needs from the page: a test passes fakes. */
 export interface LinkWatchHost {
@@ -241,6 +259,7 @@ export interface LinkWatchHost {
  */
 export function watchForNewLink(host: LinkWatchHost): void {
   host.addEventListener("hashchange", () => {
-    if (host.location.pathname === "/" && LINK_FRAGMENT.test(host.location.hash)) host.reload();
+    const { pathname, hash } = host.location;
+    if (pathname === "/" && (TERMINAL_LINK.test(hash) || linkIn(hash) !== undefined)) host.reload();
   });
 }

@@ -251,6 +251,45 @@ describe("signing in to the web UI in a browser", () => {
     expect(refused).toEqual([]);
   }, 120_000);
 
+  it("lets an admin invite somebody, who joins from the link and is chatting at once", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const bridge = await homeOfTwo("admin");
+    const admin = await (await browser()).newPage();
+    const refused = refusals(admin);
+    await admin.goto(bridge.origin);
+    await signIn(admin, "Sam");
+    await admin.goto(`${bridge.origin}/settings/household`);
+    await heading(admin, "People");
+    await admin.getByRole("button", { name: "Invite someone" }).click();
+    await admin.getByLabel("Their name").fill("Nana");
+    await admin.keyboard.press("Enter");
+    const link = (await admin.locator(".link-shown").textContent()) ?? "";
+    expect(link).toContain("/#join=");
+    await admin.setViewportSize({ width: 375, height: 740 });
+    expect(await admin.evaluate("document.querySelector('dialog').scrollWidth <= document.querySelector('dialog').clientWidth")).toBe(true);
+
+    const phone = await (await browser()).newPage();
+    await phone.setViewportSize({ width: 375, height: 740 });
+    await phone.goto(`${bridge.origin}/${link.slice(link.indexOf("#"))}`);
+    await phone.getByText("Sam invited you").waitFor();
+    // The token is in no address a history keeps.
+    expect(phone.url()).toBe(`${bridge.origin}/`);
+    expect(await phone.evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+    await phone.locator('input[name="new-password"]').fill(PASSWORD);
+    await phone.keyboard.press("Enter");
+    const prompt = phone.locator("textarea").first();
+    await prompt.fill("hello");
+    await prompt.press("Enter");
+    await phone.getByText("hello from the model").first().waitFor();
+
+    const second = await (await browser()).newPage();
+    await second.goto(`${bridge.origin}/${link.slice(link.indexOf("#"))}`);
+    await second.getByRole("alert").filter({ hasText: "already used" }).waitFor();
+    await second.getByRole("button", { name: "I have an account: sign in" }).click();
+    await heading(second, "Sign in");
+    expect(refused).toEqual([]);
+  }, 120_000);
+
   it("gives another admin the household's settings", async ({ skip: skipTest }) => {
     if (skip !== undefined) skipTest(skip);
     const bridge = await homeOfTwo("admin");

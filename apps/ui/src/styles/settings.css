@@ -272,6 +272,34 @@
   background: hsl(var(--qr-paper));
 }
 
+/* A person: their name beside their disc, what may be done at the far end, and, unfolded, their devices under both. */
+.household-person > .credential-name {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+@media (--phone) {
+  /* The name keeps its line: what may be done goes under it. */
+  .household-person > .actions {
+    flex-basis: 100%;
+  }
+}
+
+.household-detail {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.household-detail > .actions {
+  flex-wrap: wrap;
+  margin-top: var(--space-3);
+}
+
+/* An invite's link: one long word that must not widen the dialog. */
+.link-shown {
+  overflow-wrap: anywhere;
+}
+
 .qr-code-ink {
   fill: hsl(var(--qr-ink));
 }

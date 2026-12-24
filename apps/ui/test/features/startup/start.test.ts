@@ -107,12 +107,14 @@ describe("startPage where people sign in", () => {
     readonly met?: boolean;
     /** The tab was somebody else's until now. */
     readonly anothers?: boolean;
+    /** Whoever opened a link went to the sign-in page instead of answering it. */
+    readonly left?: boolean;
   }
-  type State = { mode: "solo" | "hub"; person?: { id: string; name: string } } | undefined;
+  type State = { mode: "solo" | "hub"; person?: { id: string; name: string }; home?: string } | undefined;
 
   /** A page over a bridge that answers each of `states` in turn, and the last from then on. */
   function signingIn(state: State | readonly State[], overrides: Parameters<typeof host>[0] & Told = {}) {
-    const { tab, met = false, anothers = false, ...given } = overrides;
+    const { tab, met = false, anothers = false, left = false, ...given } = overrides;
     const listeners: ((state: ClientState) => void)[] = [];
     const client = { failure: undefined as unknown, onState: (listener: (state: ClientState) => void) => void listeners.push(listener) };
     let states: readonly State[] = Array.isArray(state) ? state : [state as State];
@@ -137,6 +139,10 @@ describe("startPage where people sign in", () => {
         ask: (notice) => {
           page.steps.push(`ask ${notice ?? "-"}`);
           return Promise.resolve({ secret: "typed", person: ANA });
+        },
+        answerLink: ({ kind, token }, home) => {
+          page.steps.push(`${kind} ${token?.slice(0, 3) ?? "cut short"} of ${home ?? "-"}`);
+          return Promise.resolve(left ? undefined : { secret: "joined", person: { id: "p2", name: "Sam" } });
         },
         remember: ({ name }) => {
           page.steps.push(`remember ${name}`);
@@ -180,6 +186,39 @@ describe("startPage where people sign in", () => {
     const ended = signingIn({ mode: "hub", person: ANA });
     await startPage(ended.page);
     expect(ended.steps[0]).toBe("ask -");
+  });
+
+  const INVITE = `#join=${"t".repeat(43)}`;
+
+  it("answers a household's link before anything else, out of the address first, whoever is signed in here", async () => {
+    const { page, steps } = signingIn({ mode: "hub", person: ANA, home: "The Hill" }, { hash: INVITE, tab: "Ana's" });
+    await startPage(page);
+    expect(steps).toEqual([
+      "address /",
+      "invite ttt of The Hill",
+      "remember Sam",
+      "message Connecting to the owner…",
+      "connect joined",
+      "render hub as p2",
+    ]);
+    const reset = signingIn({ mode: "hub" }, { hash: `#reset=${"r".repeat(43)}`, left: true });
+    await startPage(reset.page);
+    expect(reset.steps.slice(1, 4)).toEqual(["reset rrr of -", "ask -", "remember Ana"]);
+  });
+
+  it("takes a link that was cut short for the household's all the same, never for a terminal's", async () => {
+    const { page, steps } = signingIn({ mode: "hub" }, { hash: "#join=short" });
+    await startPage(page);
+    expect(steps.slice(0, 2)).toEqual(["address /", "invite cut short of -"]);
+  });
+
+  it("waits for an owner that is away before a link, and says when nobody can sign in", async () => {
+    const away = signingIn([undefined, { mode: "hub" }], { hash: INVITE });
+    await startPage(away.page);
+    expect(away.steps.slice(1, 3)).toEqual([expect.stringContaining("Tavi is not answering"), "invite ttt of -"]);
+    const solo = signingIn({ mode: "solo" }, { hash: INVITE });
+    await startPage(solo.page);
+    expect(solo.steps).toEqual(["address /", expect.stringContaining("This link opens nothing now")]);
   });
 
   it("asks for a terminal link as before while the hub is off, or when no owner answers", async () => {

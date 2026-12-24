@@ -87,6 +87,15 @@ export function settledBy(until: () => Promise<void>): {
   };
 }
 
+/** `text` typed in place of what `field`, which must be there, holds. */
+export async function fill(field: Element | null | undefined, text: string): Promise<void> {
+  if (!(field instanceof HTMLInputElement)) throw new Error("nothing to type in");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
 /** The button in `container` whose text is exactly `text`. */
 export const button = (container: ParentNode, text: string): HTMLButtonElement | undefined =>
   [...container.querySelectorAll("button")].find((candidate) => candidate.textContent === text);

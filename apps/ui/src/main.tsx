@@ -3,7 +3,7 @@ import "./lib/jitless.js";
 
 import { adoptStyleNonce } from "./lib/csp-nonce.js";
 
-import { StrictMode } from "react";
+import { StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 
 import { connectThroughBridge } from "@tavi/client/browser";
@@ -24,9 +24,13 @@ import { browserLocale, setLocale, storedLocale } from "./lib/i18n.js";
 import { delay } from "./lib/delay.js";
 import { ask } from "./lib/ipc.js";
 import { readStoredJson, writeStoredJson } from "./lib/storage.js";
+import { lazyModule } from "./ui/lazy-module.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
 import "./styles/index.css";
 import { randomId } from "./lib/random-id.js";
+
+/** The page a link of the household's opens: once in a person's life here, so not part of the first load. */
+const joinPage = lazyModule(() => import("./features/startup/Join.js").then((module) => module.Join));
 
 /** The canvas acts in workspace `default`, as `tavi chat` does by default; `tavi ui` has no flag for it yet. */
 const WORKSPACE = "default";
@@ -76,7 +80,8 @@ if (root !== null) {
     addEventListener: (type, listener) => window.addEventListener(type, listener),
     reload: () => window.location.reload(),
   });
-  const { state, tab, signIn, signOut } = accountsAt(window.location.origin, (url, init) => window.fetch(url, init));
+  const accounts = accountsAt(window.location.origin, (url, init) => window.fetch(url, init));
+  const { state, tab, signIn, signOut } = accounts;
   // The language the page last showed, its catalogue loaded before the first render so a
   // Bulgarian page does not open in English; the workspace's own arrives with the center summary.
   void setLocale(storedLocale(), { keep: false }).finally(() =>
@@ -106,6 +111,16 @@ if (root !== null) {
         met: () => namesSeen().length > 0,
         pause: (ms) => delay(ms),
         speak: () => setLocale(storedLocale(browserLocale()), { keep: false }),
+        answerLink: (link, home) =>
+          new Promise((onAnswered) =>
+            view.render(
+              <ViewBoundary resetKey="join" what="page" onRetry={joinPage.retry}>
+                <Suspense fallback={<ConnectingShell phone={isPhone()} />}>
+                  <joinPage.Route {...link} home={home} accounts={accounts} onSignedIn={onAnswered} onLeave={() => onAnswered(undefined)} />
+                </Suspense>
+              </ViewBoundary>,
+            ),
+          ),
         ask: (notice, home) => {
           const said = takeNotice() ?? notice;
           return new Promise((onSignedIn) =>

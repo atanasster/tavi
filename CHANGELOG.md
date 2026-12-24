@@ -17,6 +17,10 @@ change behaviour or stored data.
   who uses this Tavi. An invite is a link that makes an account, once, within
   7 days, and its person chooses their own password. `reset-link` makes a link to
   choose a new password with, once, within an hour.
+- Settings → People, for an admin while the hub is on: invite someone with a link
+  or a QR code, see who is signed in and where, change a role, send a link for a
+  new password, and take someone out. The link opens a page where its person
+  chooses a password and is in.
 - Setup asks who will use Tavi: "Just me", or "My household", which makes your
   account and shows the addresses to open on your other devices. In
   `tavi onboard`, `tavi setup` and the web UI's Welcome. `tavi hub on --home`

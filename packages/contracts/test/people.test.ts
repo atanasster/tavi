@@ -9,6 +9,9 @@ import {
   personNameKey,
   personActor,
   actorWords,
+  LINK_KINDS,
+  linkIn,
+  linkPath,
 } from "../src/index.js";
 
 const person = {
@@ -73,6 +76,21 @@ describe("the people and sign-in commands", () => {
     expect(parseCommandPayload("sign-in", { action: "resolve", token })).toMatchObject({ ok: true });
     for (const wrong of ["", token.slice(1), `${token}A`, `${token.slice(1)}=`])
       expect(parseCommandPayload("sign-in", { action: "resolve", token: wrong }), wrong).toMatchObject({ ok: false });
+  });
+});
+
+describe("a household's link", () => {
+  const token = `${"aB3_-".repeat(8)}xyz`;
+
+  it("is read back from the address it makes, and from no other", () => {
+    for (const kind of LINK_KINDS) expect(linkIn(linkPath({ kind, token }).slice(1))).toEqual({ kind, token });
+    for (const hash of ["", "#", `#t=${token}`, `#JOIN=${token}`, `#x&join=${token}`, `#${token}`])
+      expect(linkIn(hash), hash).toBeUndefined();
+  });
+
+  it("is still one when part of it is missing, or something is stuck to it", () => {
+    for (const hash of ["#join=", `#join=${token}.`, `#join=${token.slice(1)}`])
+      expect(linkIn(hash), hash).toEqual({ kind: "invite", token: undefined });
   });
 });
 

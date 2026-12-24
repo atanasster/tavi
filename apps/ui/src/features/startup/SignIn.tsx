@@ -9,9 +9,9 @@ import { Command } from "../../ui/Command.js";
 import { Field } from "../../ui/Field.js";
 import { Icon } from "../../ui/Icon.js";
 import { Failure, Notice } from "../../ui/Parts.js";
-import { TaviMark, Wordmark } from "../../ui/TaviMark.js";
 import { withParts } from "../../ui/with-parts.js";
 import type { Accounts } from "./accounts.js";
+import { SignInFrame } from "./SignInFrame.js";
 
 /**
  * The page of a browser nobody is signed in on: "Who's here?", a tile for each name that signed in on it before, and a
@@ -84,104 +84,89 @@ export function SignIn({
     return { "aria-describedby": ids === "" ? undefined : ids, "aria-invalid": wrong ? (true as const) : undefined };
   };
   return (
-    <div className="canvas sign-in-page">
-      <header className="bar">
-        <span className="brand">
-          <TaviMark />
-          <Wordmark />
-        </span>
-        {home === undefined ? null : <span className="sign-in-home muted">{home}</span>}
-      </header>
-      <main className="sign-in" id="main">
-        <h1 className="sign-in-title">{t(names.length === 0 ? "signIn.title" : "signIn.who")}</h1>
-        {notice === undefined ? null : <Notice id={noticeId}>{notice}</Notice>}
-        {names.length === 0 ? null : (
-          <ul className="sign-in-people list-reset" aria-label={t("signIn.people")}>
-            {names.map((one) => (
-              <li key={one}>
-                <Button
-                  variant="bare"
-                  className="sign-in-person"
-                  aria-pressed={one === picked}
-                  disabled={working}
-                  onClick={() => pick(one)}
-                >
-                  <Avatar name={one} large />
-                  <span className="sign-in-name">{one}</span>
-                </Button>
-              </li>
-            ))}
-            <li>
-              <Button
-                variant="bare"
-                className="sign-in-person"
-                aria-pressed={picked === undefined}
-                disabled={working}
-                onClick={() => pick(undefined)}
-              >
-                <span className="avatar avatar-lg avatar-other" aria-hidden="true">
-                  <Icon name="plus" />
-                </span>
-                <span className="sign-in-name">{t("signIn.someoneElse")}</span>
+    <SignInFrame home={home}>
+      <h1 className="sign-in-title">{t(names.length === 0 ? "signIn.title" : "signIn.who")}</h1>
+      {notice === undefined ? null : <Notice id={noticeId}>{notice}</Notice>}
+      {names.length === 0 ? null : (
+        <ul className="sign-in-people list-reset" aria-label={t("signIn.people")}>
+          {names.map((one) => (
+            <li key={one}>
+              <Button variant="bare" className="sign-in-person" aria-pressed={one === picked} disabled={working} onClick={() => pick(one)}>
+                <Avatar name={one} large />
+                <span className="sign-in-name">{one}</span>
               </Button>
             </li>
-          </ul>
-        )}
-        <form
-          className="sign-in-form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submit();
-          }}
-        >
-          {picked === undefined ? (
-            <Field label={t("signIn.name")}>
-              <input
-                ref={nameField}
-                name="username"
-                value={typed}
-                autoComplete="username"
-                {...said("name", true)}
-                autoCapitalize="words"
-                spellCheck={false}
-                onChange={(event) => setTyped(event.target.value)}
-              />
-            </Field>
-          ) : (
-            // Not shown: a password manager saves and fills by the name beside the password.
+          ))}
+          <li>
+            <Button
+              variant="bare"
+              className="sign-in-person"
+              aria-pressed={picked === undefined}
+              disabled={working}
+              onClick={() => pick(undefined)}
+            >
+              <span className="avatar avatar-lg avatar-other" aria-hidden="true">
+                <Icon name="plus" />
+              </span>
+              <span className="sign-in-name">{t("signIn.someoneElse")}</span>
+            </Button>
+          </li>
+        </ul>
+      )}
+      <form
+        className="sign-in-form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          void submit();
+        }}
+      >
+        {picked === undefined ? (
+          <Field label={t("signIn.name")}>
             <input
-              className="visually-hidden"
+              ref={nameField}
               name="username"
-              value={picked}
+              value={typed}
               autoComplete="username"
-              readOnly
-              tabIndex={-1}
-              aria-hidden="true"
-            />
-          )}
-          <Field label={picked === undefined ? t("signIn.password") : t("signIn.passwordOf", { name: picked })}>
-            <input
-              ref={passwordField}
-              name="password"
-              type="password"
-              value={password}
-              autoComplete="current-password"
-              {...said("password", picked !== undefined)}
-              onChange={(event) => setPassword(event.target.value)}
+              {...said("name", true)}
+              autoCapitalize="words"
+              spellCheck={false}
+              onChange={(event) => setTyped(event.target.value)}
             />
           </Field>
-          <label className="sign-in-keep">
-            <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
-            <span>{t("signIn.keep")}</span>
-          </label>
-          {failure === undefined ? null : <Failure id={failureId}>{failure.message}</Failure>}
-          <Button variant="primary" type="submit" className="sign-in-submit" disabled={working}>
-            {t(working ? "signIn.working" : "signIn.submit")}
-          </Button>
-        </form>
-        <p className="sign-in-foot muted">{withParts(t("signIn.forgot"), { command: <Command>tavi people password</Command> })}</p>
-      </main>
-    </div>
+        ) : (
+          // Not shown: a password manager saves and fills by the name beside the password.
+          <input
+            className="visually-hidden"
+            name="username"
+            value={picked}
+            autoComplete="username"
+            readOnly
+            tabIndex={-1}
+            aria-hidden="true"
+          />
+        )}
+        <Field label={picked === undefined ? t("signIn.password") : t("signIn.passwordOf", { name: picked })}>
+          <input
+            ref={passwordField}
+            name="password"
+            type="password"
+            value={password}
+            autoComplete="current-password"
+            {...said("password", picked !== undefined)}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </Field>
+        <label className="sign-in-keep">
+          <input type="checkbox" checked={keep} onChange={(event) => setKeep(event.target.checked)} />
+          <span>{t("signIn.keep")}</span>
+        </label>
+        {failure === undefined ? null : <Failure id={failureId}>{failure.message}</Failure>}
+        <Button variant="primary" type="submit" className="sign-in-submit" disabled={working}>
+          {t(working ? "signIn.working" : "signIn.submit")}
+        </Button>
+      </form>
+      <p className="sign-in-foot muted">{withParts(t("signIn.forgot"), { command: <Command>tavi people password</Command> })}</p>
+    </SignInFrame>
   );
 }

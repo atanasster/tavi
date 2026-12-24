@@ -515,7 +515,7 @@ export function App({
             newOwnSession={newOwnSession}
             settingsView={view}
             ideas={offersIdeas}
-            devices={account !== undefined}
+            accounts={account !== undefined}
             onSettingsView={(next) =>
               navigate((current) => ({
                 ...current,

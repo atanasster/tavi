@@ -144,6 +144,35 @@
   text-align: center;
 }
 
+.join-by {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2-5);
+  margin: 0;
+}
+
+.join-lead {
+  max-width: var(--width-dialog);
+  margin: 0;
+  text-align: center;
+}
+
+.sign-in:has(.join-lead) .sign-in-title {
+  text-align: center;
+}
+
+.join-note {
+  display: flex;
+  gap: var(--space-3);
+  width: 100%;
+  max-width: var(--width-popover);
+}
+
+.join-note > svg {
+  flex: none;
+  color: hsl(var(--primary));
+}
+
 @media (--phone) {
   /* The tabs need the room: the mark says it is Tavi, and the initial whose page it is. */
   .account-name,

@@ -1,6 +1,6 @@
 import { useT } from "../../lib/i18n.js";
 import { Button } from "../../ui/Button.js";
-import { SETTINGS_GROUPS, SETTINGS_VIEWS, settingsViewFor, type SettingsView } from "../shell/route.js";
+import { ACCOUNT_SETTINGS_VIEWS, SETTINGS_GROUPS, SETTINGS_VIEWS, settingsViewFor, type SettingsView } from "../shell/route.js";
 import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { useCurrentNavInView } from "../../ui/useCurrentNavInView.js";
@@ -14,15 +14,15 @@ import { withParts } from "../../ui/with-parts.js";
 export function SettingsNav({
   view: named,
   ideas = false,
-  devices = false,
+  accounts = false,
   onView,
   onCollapse,
 }: {
   readonly view: SettingsView;
   /** The owner offers Ideas: Settings → Ideas is listed. */
   readonly ideas?: boolean;
-  /** People sign in to this Tavi: Settings → My devices is listed. */
-  readonly devices?: boolean;
+  /** People sign in to this Tavi: Settings → People and My devices are listed. */
+  readonly accounts?: boolean;
   readonly onView: (view: SettingsView) => void;
   readonly onCollapse?: (() => void) | undefined;
 }) {
@@ -36,7 +36,10 @@ export function SettingsNav({
     <SidebarFrame panel="settings" className="center-nav settings-nav" onCollapse={onCollapse}>
       {SETTINGS_GROUPS.map((group) => {
         const views = group.views.filter(
-          (value) => settingsViewFor(value, admin) === value && (ideas || value !== "ideas") && (devices || value !== "devices"),
+          (value) =>
+            settingsViewFor(value, admin) === value &&
+            (ideas || value !== "ideas") &&
+            (accounts || !ACCOUNT_SETTINGS_VIEWS.includes(value)),
         );
         return views.length === 0 ? null : (
           <section key={group.label} className="settings-nav-group">

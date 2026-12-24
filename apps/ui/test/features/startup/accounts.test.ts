@@ -42,6 +42,25 @@ describe("the page's sign-in requests", () => {
     expect(await nobodyAnswers.signIn(given)).toEqual({ ok: false, message: "tavi ui is not answering: is it still running?" });
   });
 
+  it("ask what a link does, telling one that is over from one that could not be looked up", async () => {
+    const look = { kind: "invite", name: "Sam", invitedBy: "Ana", expiresAt: "2026-12-30T10:00:00.000Z" };
+    const good = answering(200, look);
+    expect(await good.accounts.look("t")).toEqual({ ok: true, value: look });
+    expect(good.asked).toEqual([{ url: `${ORIGIN}/auth/link`, body: { token: "t" } }]);
+    for (const [status, code] of [
+      [404, "NOT_FOUND"],
+      [409, "CONFLICT"],
+      [429, undefined],
+      [503, undefined],
+    ] as const)
+      expect(await answering(status, { error: "no" }).accounts.look("t"), String(status)).toEqual({
+        ok: false,
+        message: "no",
+        ...(code === undefined ? {} : { code }),
+      });
+    expect((await nobodyAnswers.look("t")).ok).toBe(false);
+  });
+
   it("get a tab of a signed-in browser its secret, and none for another", async () => {
     expect(await answering(200, SIGNED_IN).accounts.tab()).toEqual(SIGNED_IN);
     expect(await answering(401, { error: "signed out" }).accounts.tab()).toBeUndefined();

@@ -97,6 +97,17 @@ export const linkPath = ({ kind, token }: Pick<PeopleLinkResult, "kind" | "token
 /** A link's token, as its address holds it after the `#`: 32 random bytes in base64url. */
 export const LinkTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 
+/**
+ * The link an address's fragment (`#join=…`) is, read back from `linkPath`; nothing for any other. One that was cut
+ * short on its way, or has something stuck to it, is still of its kind, with no token.
+ */
+export function linkIn(hash: string): { readonly kind: LinkKind; readonly token: string | undefined } | undefined {
+  const kind = LINK_KINDS.find((one) => hash.startsWith(`#${LINK_FRAGMENT[one]}=`));
+  if (kind === undefined) return undefined;
+  const token = LinkTokenSchema.safeParse(hash.slice(LINK_FRAGMENT[kind].length + 2));
+  return { kind, token: token.data };
+}
+
 /** The new device, as the bridge describes it to the owner. */
 export const SignInDeviceSchema = z.strictObject({ label: SignInLabelSchema, via: SignInViaSchema });
 export type SignInDevice = z.infer<typeof SignInDeviceSchema>;

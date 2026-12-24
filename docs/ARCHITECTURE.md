@@ -571,7 +571,7 @@ Each feature directory co-locates its CLI flag parser (`parse.ts`), client comma
 | Feature Directory | Responsibility |
 | :--- | :--- |
 | `apps/ui/src/features/shell/` | Three-zone application frame (chats rail, center conversation/page, right-hand chat panel), header navigation, and keyboard shortcut sheet (`Cmd+/`). |
-| `apps/ui/src/features/startup/` | Initial session handshake, fragment token exchange, and owner connection status. |
+| `apps/ui/src/features/startup/` | Initial session handshake, fragment token exchange, sign-in, the page an invite's or a reset link opens, and owner connection status. |
 | `apps/ui/src/features/welcome/` | First-run `/welcome` wizard (`ConnectSteps.tsx`), Telegram QR-code / deep-link pairing, and Home setup checklist card. |
 | `apps/ui/src/features/sessions/` | Left-hand chats list grouped by **Needs you**, **Working**, **Completed**, and **Activity**, plus pin/archive controls and `Cmd+K` search. |
 | `apps/ui/src/features/chat/` | Main conversation view, prompt composer, model picker, file/PDF/video attachments, queued/steered messages, each answer's footer (its time, model and tool calls, `reply-facts.ts`) and memory chip (`MemoryUsed.tsx`), Trajectory view (`Trajectory.tsx`), and Changes (artifacts) view (`Changes.tsx`). |

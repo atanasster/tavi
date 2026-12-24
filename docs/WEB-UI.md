@@ -63,8 +63,35 @@ and when it was last used. **Sign out** beside one ends it at once: its pages
 leave for the sign-in page. Signing out, or another person signing in, clears
 what the browser kept of your use of Tavi; the names on the sign-in page and the
 language stay. Whoever forgets a password gets a link for a new one from an
-admin (`tavi people reset-link <name>`); the main admin sets theirs with `tavi
-people password <name>` on Tavi's computer. With the hub off none of this is shown.
+admin (Settings → People); the main admin sets theirs with `tavi people password
+<name>` on Tavi's computer. With the hub off none of this is shown.
+
+### People
+
+Settings → **People** is an admin's, and there while the hub is on: everyone who
+signs in, on how many devices, and the invites nobody answered yet.
+
+- **Invite someone** asks for a name and a role, and makes a link. Copy it, or
+  let the person scan its QR code off your screen; it works once, for seven
+  days. When this Tavi has an address at home and one over Tailscale, choose
+  which the link carries: a Tailscale one opens only on a device that is in your
+  Tailscale network. The link is shown once. **New link** on the list cancels a
+  lost one and makes another.
+- Whoever opens the link says what they are called, chooses a password and is in
+  their own Tavi. The link's token leaves the address bar before anything is
+  asked for. A link already used, cancelled or past its time says so.
+- **Manage** beside a person lists their devices, each signed out from there, and
+  gives them another role, a link for a new password (good once, for an hour) or
+  takes them out. A new role and a removal sign them out everywhere. The main
+  admin, who set Tavi up, keeps their role and cannot be removed.
+- When you signed in more than fifteen minutes ago, a change of role, a removal, a
+  password link and an invite of another admin ask for your password again.
+- With one admin only, the page suggests naming a second, who can help when the
+  first is away or has lost their phone.
+
+`tavi people` does the same in a terminal ([CLI.md](CLI.md#tavi-people)).
+**Allowed people**, further down in Settings, is about something else: who may
+write to Tavi on a messaging channel.
 
 ### On a device
 
@@ -1535,6 +1562,6 @@ page follows it again.
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
 | **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript, Trajectory/Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
-| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
+| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture) for how the web canvas and terminal UI share `@tavi/client`.
