@@ -1010,6 +1010,22 @@ process and a client of the owner: one IPC connection carries every tab.
   does not carry — and the next prompt continues it. A new tab, or a
   tab whose session has ended, needs a new link: press Enter where `tavi ui`
   runs. A session lasts twelve hours.
+- **Signing in.** A person with a password needs no link. The page sends their
+  name and password to `POST /auth/sign-in`, which sets an `HttpOnly`,
+  `SameSite=Strict` cookie of its own and answers a secret for the tab.
+  `POST /auth/tab` answers a secret for one more tab on that cookie, `POST
+  /auth/state` says whether there is anything to sign in to and who this browser
+  is signed in as, and `POST /auth/sign-out` ends the browser's sign-in and any
+  link's session it holds; it answers 503 when the owner could not be told, and
+  the device may still be listed. All four take the page's exact `Origin` only.
+  With "Keep me signed in" a sign-in lasts thirty days from its last use, and its
+  cookie is renewed each time a tab asks for a secret; without it the cookie goes
+  when the browser is closed, and the sign-in ends after twelve hours. The owner keeps the sign-in,
+  so it outlasts a restart of `tavi ui`; the bridge goes by the owner's answer
+  about a cookie for thirty seconds, and closes a sign-in's tabs as soon as the
+  owner says it ended. Ten wrong passwords from one address, whatever the names,
+  make it wait ten minutes, on top of each name's own wait
+  ([IPC.md](IPC.md#who-a-request-is-from)).
 - **The page's paths.** Each route has its own path, so a refresh, a bookmark
   or Back lands where it was rather than always on the chat: `/` is the chat on
   the session the page holds, `/tasks/<taskId>` the chat reading that session
@@ -1058,7 +1074,7 @@ process and a client of the owner: one IPC connection carries every tab.
   | `1012` | The owner stopped or restarted |
   | `1013` | The tab fell behind |
   | `4401` | No `hello` in time (2 s), or a wrong secret |
-  | `4403` | The session ended (12 h, or 32 newer ones) |
+  | `4403` | The session ended (signed out; for a link's, 12 h or 32 newer ones) |
   | `4429` | The bridge holds 64 tabs |
 
   The page's client does not read the code: on any close it reconnects as it
@@ -1068,7 +1084,7 @@ process and a client of the owner: one IPC connection carries every tab.
   which is final, and the page asks for a new link.
 
   A refused upgrade answers 401 for no session and 503 when the bridge is
-  full; `POST /api/owner` says which.
+  full, or cannot ask the owner whose a cookie is; `POST /api/owner` says which.
 - **Residual exposure.** The link is in the browser's history (and its sync),
   and, off macOS, on the opener's command line while it runs; a browser extension with
   access to `127.0.0.1` reads what a page reads — which includes the tool

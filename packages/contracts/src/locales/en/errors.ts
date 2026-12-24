@@ -24,6 +24,8 @@ export const errors = {
   "error.people.wrongCurrentPassword": "That is not your present password",
   "error.people.wrongSignIn": "That name and password do not go together",
   "error.people.noAccounts": "This Tavi has no accounts",
+  "error.people.signOutUntold":
+    "you are signed out in this browser, but Tavi could not be told: the device may still be listed under your devices",
   "error.people.signInEnded": "This device is signed out: sign in again",
   "error.people.bridgeOnly": "Only tavi ui signs a browser in",
   "error.inspect.notThroughBridge": "The inspector feed is only for the owner's own socket, not the web canvas",

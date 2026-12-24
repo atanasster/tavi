@@ -26,6 +26,7 @@ export const errors = {
   "error.people.wrongCurrentPassword": "Това не е сегашната ти парола",
   "error.people.wrongSignIn": "Името и паролата не си съответстват",
   "error.people.noAccounts": "Този Tavi няма профили",
+  "error.people.signOutUntold": "Излезе от този браузър, но не успях да го отбележа: устройството може още да е в списъка ти",
   "error.people.signInEnded": "Това устройство вече не е влязло: влез отново",
   "error.people.bridgeOnly": "Само tavi ui може да даде достъп на браузър",
   "error.inspect.notThroughBridge": "Потокът на инспектора е само за собствения сокет на собственика, не за уеб платното",

@@ -1,6 +1,10 @@
 import { z } from "zod";
 
+import { IdSchema } from "./ids.js";
 import { IPC_COMMANDS, type IpcCommand } from "./ipc.js";
+import { HUB_MODES, PasswordInputSchema } from "./people-ipc.js";
+import { PersonNameSchema } from "./people.js";
+import { TextRefSchema } from "./text-ref.js";
 
 /**
  * `tavi ui`'s bridge, as a page and the bridge both see it.
@@ -24,6 +28,11 @@ import { IPC_COMMANDS, type IpcCommand } from "./ipc.js";
  *    `{ hello, secret, since }` first message, carried by frames that already
  *    exist: the IPC `hello`, and each subscription's `subscribe` from its
  *    cursor.)
+ *
+ * A person with an account needs no link: `POST UI_SIGN_IN_PATH` takes a name
+ * and a password for a cookie that outlives the bridge, and answers the same
+ * kind of secret. A new tab on that cookie asks for one at `UI_TAB_PATH`; steps
+ * 2 and 3 are then the same.
  */
 
 /** The token exchange: a one-time token for a session. */
@@ -37,10 +46,20 @@ export const UI_SESSION_PATH = "/session";
 export const UI_OWNER_PATH = "/api/owner";
 /** The WebSocket carrying IPC frames. */
 export const UI_IPC_PATH = "/ipc";
+/** A name and a password for a sign-in's cookie and a secret. */
+export const UI_SIGN_IN_PATH = "/auth/sign-in";
+/** Sign this browser out. */
+export const UI_SIGN_OUT_PATH = "/auth/sign-out";
+/** Whether there is anything to sign in to, and who this browser is signed in as. */
+export const UI_AUTH_STATE_PATH = "/auth/state";
+/** A secret for one more tab of a browser that is signed in. */
+export const UI_TAB_PATH = "/auth/tab";
 /** The header a state-changing HTTP request carries the session secret in. */
 export const UI_SECRET_HEADER = "x-tavi-secret";
 /** The session cookie's name. */
 export const UI_SESSION_COOKIE = "tavi_ui";
+/** The cookie's name that keeps a person signed in. */
+export const UI_SIGN_IN_COOKIE = "tavi_sign_in";
 
 /**
  * Why the bridge closed a tab's WebSocket, beyond the standard codes: for the
@@ -58,7 +77,7 @@ export const UI_CLOSE = {
   fallingBehind: 1013,
   /** No `hello` in time, or one without this session's secret. */
   unauthenticated: 4401,
-  /** The session ended: expired, or forgotten for newer ones. */
+  /** The session ended: expired, signed out, or forgotten for newer ones. */
   sessionExpired: 4403,
   /** The bridge holds as many tabs as it serves. */
   busy: 4429,
@@ -174,3 +193,27 @@ export const UiOwnerAnswerSchema = z.object({
   protocolVersion: z.number().int().positive(),
 });
 export type UiOwnerAnswer = z.infer<typeof UiOwnerAnswerSchema>;
+
+/** `POST UI_SIGN_IN_PATH`'s body. */
+export const UiSignInRequestSchema = z.strictObject({ name: PersonNameSchema, password: PasswordInputSchema, keep: z.boolean() });
+export type UiSignInRequest = z.infer<typeof UiSignInRequestSchema>;
+
+/** Who a browser is signed in as. */
+const UiPersonSchema = z.object({ id: IdSchema, name: PersonNameSchema });
+
+/** The answer of `UI_SIGN_IN_PATH` and `UI_TAB_PATH`: a session's secret, and whose it is. */
+export const UiSignedInAnswerSchema = UiSessionAnswerSchema.extend({ person: UiPersonSchema });
+export type UiSignedInAnswer = z.infer<typeof UiSignedInAnswerSchema>;
+
+/** `POST UI_AUTH_STATE_PATH`'s answer; `person` is absent when this browser is signed in as nobody. */
+export const UiAuthStateSchema = z.object({ mode: z.enum(HUB_MODES), person: UiPersonSchema.optional() });
+export type UiAuthState = z.infer<typeof UiAuthStateSchema>;
+
+/** Why one of the `/auth/` requests was refused, in words a page can say in its own language. */
+export const UiRefusalSchema = z.object({
+  error: z.string(),
+  i18n: TextRefSchema.optional().catch(undefined),
+  /** With status 429: how long until a try is taken. */
+  retryAfterMs: z.number().int().nonnegative().optional(),
+});
+export type UiRefusal = z.infer<typeof UiRefusalSchema>;

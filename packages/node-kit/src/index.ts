@@ -20,7 +20,7 @@ export { sha256Hex } from "./hash.js";
 export { securityHeaders, type SecurityHeaderOptions } from "./headers.js";
 export { prefixedId } from "./id.js";
 export { launchCommand, LaunchRefusedError, type Launch, type LaunchOptions } from "./launch.js";
-export { isLoopbackHostname } from "./loopback.js";
+export { isLoopbackHostname, plainAddress } from "./loopback.js";
 export {
   NO_FOLLOW_FLAGS,
   NoFollowReadError,

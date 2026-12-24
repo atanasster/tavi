@@ -13,7 +13,7 @@ import { PersonNameSchema, type Person, type SignIn, SignInLabelSchema, SignInVi
 
 /** The longest secret a payload carries: past every password the policy takes, so a long one is refused in its words. */
 const SECRET_MAX = 1024;
-const PasswordInputSchema = z.string().min(1).max(SECRET_MAX);
+export const PasswordInputSchema = z.string().min(1).max(SECRET_MAX);
 /** A sign-in's token, as its cookie holds it: 32 random bytes in base64url. */
 export const SignInTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
 

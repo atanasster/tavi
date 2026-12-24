@@ -20,7 +20,7 @@ interface Tries {
   readonly until: number;
 }
 
-export type Try =
+type Try =
   | { readonly waitMs: number }
   | {
       /** The password was right: nothing is held against the next. */

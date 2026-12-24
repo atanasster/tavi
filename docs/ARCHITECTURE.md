@@ -292,7 +292,8 @@ a loopback HTTP and WebSocket server on `127.0.0.1` that serves the canvas
 bundle from `@tavi/canvas`'s `dist/` (`apps/ui/dist` in a checkout) and carries IPC frames between browser tabs and
 the owner over **one** IPC connection. It is a client, not an owner: with no
 owner it refuses. It checks `Host`, exact `Origin`, a session cookie and its
-secret, exchanges a one-time token (printed or opened as a link) for a session,
+secret, exchanges a one-time token (printed or opened as a link) for a session
+or a person's name and password for a sign-in the owner keeps (`ui-auth.ts`),
 and enforces its own command allowlist whatever the page sends. Tabs share the
 connection; each subscription is routed to the tab that opened it. See
 [WEB-UI.md#architecture](WEB-UI.md#architecture).

@@ -33,3 +33,10 @@ export function isLoopbackHostname(hostname: string): boolean {
   }
   return bare === "localhost";
 }
+
+/** An address as the socket reports it, compared plainly: an IPv4-mapped IPv6 address as IPv4, with no zone. */
+export function plainAddress(address: string): string {
+  const unzoned = address.split("%")[0] ?? "";
+  const v4 = unzoned.toLowerCase().startsWith("::ffff:") ? unzoned.slice("::ffff:".length) : unzoned;
+  return isIP(v4) === 4 ? v4 : unzoned;
+}

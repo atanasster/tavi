@@ -19,6 +19,8 @@ import {
   UI_OWNER_PATH,
   UI_SECRET_HEADER,
   UI_SESSION_COOKIE,
+  UI_SIGN_IN_COOKIE,
+  IPC_SESSION_ENDED,
   UI_SESSION_PATH,
   UiSessionRequestSchema,
   PluginUiAnswerSchema,
@@ -44,8 +46,10 @@ import {
 } from "@tavi/client/node";
 import { assertPipeOwnedHere, privacyProblem, securityHeaders, sha256Hex } from "@tavi/node-kit";
 import { WebSocketServer, type WebSocket } from "ws";
+import type { z } from "zod";
 
 import { relayDisplayScreen } from "./display-relay.js";
+import { cookiesNamed, createUiAuth, UNREACHABLE, type PageSession } from "./ui-auth.js";
 
 import { createPluginUiRoute } from "./plugin-ui-route.js";
 import { oauthCallbackPage } from "../features/oauth/flow.js";
@@ -69,7 +73,8 @@ export { UI_CLOSE } from "@tavi/contracts";
  * - three request classes, each with its own check — *bootstrap* (the page,
  *   its assets and its routes: `Host`, and `Sec-Fetch-Site` when present;
  *   a route is what a deep link or a refresh on one asks for),
- *   *exchange* (the one-time token for a session: `Host`, exact `Origin`) and
+ *   *exchange* (the one-time token for a session, and the sign-in requests of
+ *   `ui-auth.ts`: `Host`, exact `Origin`) and
  *   *API and upgrade* (`Host`, exact `Origin`, the session cookie **and** its
  *   secret);
  * - one upgrade router, which destroys every upgrade it does not route;
@@ -186,18 +191,20 @@ export interface UiBridge {
   close(): Promise<void>;
 }
 
-interface Session {
+/** A terminal link's session. */
+interface Session extends PageSession<Tab> {
   readonly id: string;
-  readonly secret: Buffer;
   readonly expiresAt: number;
-  readonly tabs: Set<Tab>;
 }
 
 interface Tab {
   readonly id: number;
   readonly prefix: string;
   readonly socket: WebSocket;
-  readonly session: Session;
+  /** The sessions its cookies are, and from its `hello` on the one whose secret it said alone. */
+  sessions: readonly PageSession<Tab>[];
+  /** The session its `hello` named: whose its requests are. */
+  session?: PageSession<Tab>;
   readonly subscriptions: Set<string>;
   /** The tab's request ids in flight. */
   readonly pending: Set<string>;
@@ -269,6 +276,8 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   const tabs = new Set<Tab>();
   /** Subscriptions to the tab that opened them. */
   const routes = new Map<string, Tab>();
+  /** Upgrades waiting for the owner to say whose their cookie is: they hold a pending tab's place. */
+  const waitingUpgrades = new Set<Duplex>();
   let tabCounter = 0;
   let requestCounter = 0;
   let owner: Connection | undefined;
@@ -304,6 +313,26 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   const host = `${isIPv6(expected) ? `[${expected}]` : expected}:${port}`;
   const origin = `http://${host}`;
   const cookieName = `${UI_SESSION_COOKIE}_${port}`;
+  const auth = createUiAuth<Tab>({
+    connection: ownerConnection,
+    nextRequestId: () => {
+      requestCounter += 1;
+      return `ui.auth.${requestCounter}`;
+    },
+    now,
+    log,
+    cookieName: `${UI_SIGN_IN_COOKIE}_${port}`,
+    readPagePost,
+    fromPage,
+    respond,
+    endLinkSession: (cookies) => {
+      const session = sessionFromCookie(cookies);
+      if (session === undefined) return undefined;
+      endSession(session);
+      return `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
+    },
+    onEnded: closeTabsOf,
+  });
   // UI plugins' documents and files.
   const pluginUi = createPluginUiRoute({
     origin,
@@ -358,8 +387,37 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       socket.destroy();
       return;
     }
-    const session = authorizedSession(request, false);
-    if (session === undefined) {
+    if (!isFromPage(request) || !auth.mayBeSignedIn(request.headers.cookie)) {
+      upgradeTab(request, socket, head, []);
+      return;
+    }
+    if (pendingTabs() >= maxPendingTabs) {
+      refuseUpgrade(socket, "503 Service Unavailable");
+      return;
+    }
+    // The owner is asked whose the cookie is; a browser that leaves meanwhile must not throw.
+    socket.on("error", () => undefined);
+    waitingUpgrades.add(socket);
+    auth.sessionsOf(request.headers.cookie).then(
+      (signedIn) => {
+        waitingUpgrades.delete(socket);
+        if (socket.destroyed) return;
+        if (closing) socket.destroy();
+        else if (signedIn === UNREACHABLE && linkSession(request) === undefined) refuseUpgrade(socket, "503 Service Unavailable");
+        else upgradeTab(request, socket, head, signedIn === UNREACHABLE ? [] : signedIn);
+      },
+      () => {
+        waitingUpgrades.delete(socket);
+        socket.destroy();
+      },
+    );
+  });
+
+  function upgradeTab(request: IncomingMessage, socket: Duplex, head: Buffer, signedIn: readonly PageSession<Tab>[]): void {
+    // Looked for now, after any wait for the owner: a link's session may have ended meanwhile.
+    const link = linkSession(request);
+    const held = link === undefined ? signedIn : [link, ...signedIn];
+    if (held.length === 0) {
       refuseUpgrade(socket, "401 Unauthorized");
       return;
     }
@@ -368,8 +426,8 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       refuseUpgrade(socket, "503 Service Unavailable");
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (ws) => openTab(ws, session));
-  });
+    sockets.handleUpgrade(request, socket, head, (ws) => openTab(ws, held));
+  }
 
   const heartbeat = setInterval(() => {
     for (const tab of tabs) {
@@ -427,16 +485,18 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   }
 
   function pendingTabs(): number {
-    let count = 0;
-    for (const tab of tabs) if (!tab.authenticated) count += 1;
-    return count;
+    return waitingUpgrades.size + tabs.size - authenticatedTabs();
   }
 
   function authenticatedTabs(): number {
-    return tabs.size - pendingTabs();
+    let count = 0;
+    for (const tab of tabs) if (tab.authenticated) count += 1;
+    return count;
   }
 
   function refuseUpgrade(socket: Duplex, status: string): void {
+    // A client that left before it was answered is no error of the bridge's.
+    socket.on("error", () => socket.destroy());
     // Ended after the answer is flushed, so the client reads the status rather than a reset.
     socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => socket.destroy());
   }
@@ -463,6 +523,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       return;
     }
     if (await pluginUi.handle(request, response, path)) return;
+    if (await auth.handle(request, response, path)) return;
     if (request.method === "GET" && isShell(request, path)) {
       bootstrap(request, response, path);
       return;
@@ -472,11 +533,12 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       return;
     }
     if (request.method === "POST" && path === UI_OWNER_PATH) {
-      if (authorizedSession(request, true) === undefined) {
+      const authorized = await isAuthorized(request);
+      if (authorized === false) {
         respond(response, 401, { error: "no session: open a new link from `tavi ui`" });
         return;
       }
-      const connection = await ownerConnection();
+      const connection = authorized === UNREACHABLE ? undefined : await ownerConnection();
       if (connection === undefined) {
         respond(response, 503, { error: "no tavi owner this bridge can reach is serving this data directory" });
         return;
@@ -554,25 +616,39 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     response.end(body);
   }
 
-  /** Class 2: a one-time token for a session — a new cookie and a new secret. */
-  async function exchange(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    if (request.headers.origin !== origin) {
-      respond(response, 403, { error: "the exchange is made from the page only" });
-      return;
-    }
+  /** Class 2's check: the page's own exact `Origin`. */
+  function fromPage(request: IncomingMessage, response: ServerResponse): boolean {
+    if (request.headers.origin === origin) return true;
+    respond(response, 403, { error: "the exchange is made from the page only" });
+    return false;
+  }
+
+  /** The body of a page's own POST, or why not, answered: then `undefined`. */
+  async function readPagePost<T>(
+    request: IncomingMessage,
+    response: ServerResponse,
+    schema: z.ZodType<T>,
+    expected: string,
+  ): Promise<T | undefined> {
     const body = await readBody(request);
     if (body === undefined) {
       respond(response, 413, { error: "too large" });
-      return;
+      return undefined;
     }
-    const parsed = UiSessionRequestSchema.safeParse(parseJson(body));
-    if (!parsed.success) {
-      respond(response, 400, { error: "expected { token }" });
-      return;
-    }
+    const parsed = schema.safeParse(parseJson(body));
+    if (parsed.success) return parsed.data;
+    respond(response, 400, { error: `expected ${expected}` });
+    return undefined;
+  }
+
+  /** Class 2: a one-time token for a session — a new cookie and a new secret. */
+  async function exchange(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (!fromPage(request, response)) return;
+    const given = await readPagePost(request, response, UiSessionRequestSchema, "{ token }");
+    if (given === undefined) return;
     // Compare-and-swap in one synchronous step: of two exchanges racing for a
     // token, the first to reach this line deletes it and the other finds nothing.
-    const digest = sha256Hex(parsed.data.token);
+    const digest = sha256Hex(given.token);
     const expiresAt = tokens.get(digest);
     tokens.delete(digest);
     if (expiresAt === undefined || expiresAt <= now()) {
@@ -604,27 +680,32 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   /**
    * Class 3: exact `Host` and `Origin` (absent is refused: it closes
-   * cross-site WebSocket hijacking), and a live session by its cookie. With
-   * `withSecret`, the secret must be in its header too; an upgrade presents it
-   * in its `hello` instead.
+   * cross-site WebSocket hijacking), and a live session by its cookie — a
+   * terminal link's or a person's sign-in, or one of each — with its secret in
+   * the header. An upgrade presents the secret in its `hello` instead.
    */
-  function authorizedSession(request: IncomingMessage, withSecret: boolean): Session | undefined {
-    if (request.headers.host !== host || request.headers.origin !== origin) return undefined;
-    const session = sessionFromCookie(request.headers.cookie);
-    if (session === undefined) return undefined;
-    if (!withSecret) return session;
+  async function isAuthorized(request: IncomingMessage): Promise<boolean | typeof UNREACHABLE> {
     const presented = request.headers[UI_SECRET_HEADER];
-    return typeof presented === "string" && secretMatches(session, presented) ? session : undefined;
+    if (!isFromPage(request) || typeof presented !== "string") return false;
+    const link = linkSession(request);
+    if (link !== undefined && secretMatches(link, presented)) return true;
+    const signedIn = await auth.sessionsOf(request.headers.cookie);
+    return signedIn === UNREACHABLE ? UNREACHABLE : signedIn.some((session) => secretMatches(session, presented));
+  }
+
+  function isFromPage(request: IncomingMessage): boolean {
+    return request.headers.host === host && request.headers.origin === origin;
+  }
+
+  /** The terminal link's session a page's request holds the cookie of. */
+  function linkSession(request: IncomingMessage): Session | undefined {
+    return isFromPage(request) ? sessionFromCookie(request.headers.cookie) : undefined;
   }
 
   function sessionFromCookie(header: string | undefined): Session | undefined {
-    if (header === undefined) return undefined;
-    // Cookies are not isolated by port: another loopback server may set one of
-    // this name too, so every value is tried.
-    for (const part of header.split(";")) {
-      const [name, ...rest] = part.trim().split("=");
-      if (name !== cookieName) continue;
-      const session = sessions.get(rest.join("="));
+    // Another loopback server may set one of this name too, so every value is tried.
+    for (const id of cookiesNamed(header, cookieName)) {
+      const session = sessions.get(id);
       if (session === undefined) continue;
       if (session.expiresAt <= now()) {
         endSession(session);
@@ -761,6 +842,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     });
     connection.onClose(() => {
       if (owner === connection) owner = undefined;
+      auth.ownerGone();
       routes.clear();
       log("ui: the owner's connection closed; tabs reconnect to whichever owner is serving");
       for (const tab of [...tabs]) closeTab(tab, UI_CLOSE.ownerGone, "the owner went away");
@@ -780,13 +862,13 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   // ---- Tabs -------------------------------------------------------------
 
-  function openTab(socket: WebSocket, session: Session): void {
+  function openTab(socket: WebSocket, held: readonly PageSession<Tab>[]): void {
     tabCounter += 1;
     const tab: Tab = {
       id: tabCounter,
       prefix: `ui${tabCounter}.`,
       socket,
-      session,
+      sessions: held,
       subscriptions: new Set(),
       pending: new Set(),
       opening: new Set(),
@@ -796,7 +878,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       closed: false,
     };
     tabs.add(tab);
-    session.tabs.add(tab);
+    for (const session of held) session.tabs.add(tab);
     log(`ui: tab ${tab.id} connected`);
     const reader = new FrameReader();
     const deadline = setTimeout(() => {
@@ -833,8 +915,17 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   async function receive(tab: Tab, frame: IpcFrame): Promise<void> {
     if (!tab.authenticated) {
-      if (frame.type !== "hello" || !secretMatches(tab.session, frame.token)) {
+      const session = frame.type === "hello" ? tab.sessions.find((one) => secretMatches(one, frame.token)) : undefined;
+      if (frame.type !== "hello" || session === undefined) {
         closeTab(tab, UI_CLOSE.unauthenticated, "not authenticated");
+        return;
+      }
+      for (const other of tab.sessions) if (other !== session) other.tabs.delete(tab);
+      tab.sessions = [session];
+      tab.session = session;
+      // One that ended between the upgrade's check and now: nothing would close its tab later.
+      if (isLinkSession(session) ? sessions.get(session.id) !== session : !auth.holds(session)) {
+        closeTab(tab, UI_CLOSE.sessionExpired, "the session ended");
         return;
       }
       // A page of another build: refused as the owner refuses one.
@@ -842,7 +933,8 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
         closeTab(tab, 1002, `this bridge speaks IPC protocol ${IPC_PROTOCOL_VERSION}`);
         return;
       }
-      if (tab.session.expiresAt <= now()) {
+      // A sign-in's end is the owner's to say, and it does; a link's session is this bridge's own.
+      if (isLinkSession(session) && session.expiresAt <= now()) {
         closeTab(tab, UI_CLOSE.sessionExpired, "the session expired");
         return;
       }
@@ -875,6 +967,13 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       closeTab(tab, 1008, "a tab does not say who it is");
       return;
     }
+    const { session } = tab;
+    // No caller is the main admin's terminal link, so a tab with no session at all must never get this far.
+    if (session === undefined) {
+      closeTab(tab, UI_CLOSE.unauthenticated, "not authenticated");
+      return;
+    }
+    const { caller } = session;
     const answer = (response: ClientResponse): void =>
       send(tab, {
         type: "response",
@@ -941,9 +1040,15 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
         forgetSubscription(tab, (frame.payload as { subscriptionId: string }).subscriptionId);
       }
       if (!tab.closed) answer(response);
+      // The push that it ended was missed, or is on its way.
+      if (caller !== undefined && response.error?.code === IPC_SESSION_ENDED) auth.ended(caller.signInId);
     };
     const settled = await connection
-      .request(frame.command, frame.payload, forwardedId, { timeoutMs: UI_REQUEST_TIMEOUT_MS, onResponse })
+      .request(frame.command, frame.payload, forwardedId, {
+        timeoutMs: UI_REQUEST_TIMEOUT_MS,
+        onResponse,
+        ...(caller === undefined ? {} : { caller }),
+      })
       .catch(
         (error: unknown): ClientResponse => ({
           ok: false,
@@ -1010,7 +1115,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     if (tab.closed) return;
     tab.closed = true;
     tabs.delete(tab);
-    tab.session.tabs.delete(tab);
+    for (const session of tab.sessions) session.tabs.delete(tab);
     const connection = owner;
     for (const subscriptionId of tab.subscriptions) {
       routes.delete(subscriptionId);
@@ -1038,6 +1143,10 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   function endSession(session: Session): void {
     sessions.delete(session.id);
+    closeTabsOf(session);
+  }
+
+  function closeTabsOf(session: PageSession<Tab>): void {
     for (const tab of [...session.tabs]) closeTab(tab, UI_CLOSE.sessionExpired, "the session ended");
   }
 
@@ -1055,6 +1164,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       clearInterval(heartbeat);
       for (const tab of [...tabs]) closeTab(tab, 1001, "tavi ui is stopping");
       for (const client of sockets.clients) client.terminate();
+      for (const socket of waitingUpgrades) socket.destroy();
       owner?.close();
       sockets.close();
       server.closeAllConnections();
@@ -1070,7 +1180,9 @@ function openedSubscription(response: ClientResponse): string | undefined {
   return typeof id === "string" ? id : undefined;
 }
 
-function secretMatches(session: Session, presented: string): boolean {
+const isLinkSession = (session: PageSession<Tab>): session is Session => session.caller === undefined;
+
+function secretMatches(session: PageSession<Tab>, presented: string): boolean {
   const given = Buffer.from(presented, "base64url");
   return given.byteLength === session.secret.byteLength && timingSafeEqual(given, session.secret);
 }

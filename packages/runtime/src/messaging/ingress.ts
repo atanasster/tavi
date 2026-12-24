@@ -3,6 +3,7 @@ import { BlockList, isIP, type Socket } from "node:net";
 
 import { TaviError, type ChannelDescriptor, type ChannelRoute, type IngressRequest, type MessagingServicePort } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
+import { plainAddress } from "@tavi/node-kit";
 
 /**
  * The host's webhook ingress: one
@@ -231,13 +232,6 @@ function createByteBudget(maxBytes: number, maxPerAddress: number): IngressByteB
       inFlight: () => byAddress.get(key) ?? 0,
     }),
   };
-}
-
-/** An address as the socket reports it, compared plainly: an IPv4-mapped IPv6 address as IPv4, with no zone. */
-function plainAddress(address: string): string {
-  const unzoned = address.split("%")[0] ?? "";
-  const v4 = unzoned.toLowerCase().startsWith("::ffff:") ? unzoned.slice("::ffff:".length) : unzoned;
-  return isIP(v4) === 4 ? v4 : unzoned;
 }
 
 function isLoopback(address: string): boolean {
