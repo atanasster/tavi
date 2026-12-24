@@ -59,7 +59,7 @@ fresh install, with the model's waits sped up.
 - **At home, on every device.** `tavi hub on` opens the web canvas to the
   computers, phones and tablets of your home network, where you sign in with a
   name and a password ([CLI](docs/CLI.md#tavi-hub)), see your devices, and sign one
-  out from another. It is off until you turn it on. `tavi service unit --ui` keeps
+  out from another. It is off until you turn it on, at setup or later. `tavi service unit --ui` keeps
   the page up after a restart of the computer ([OPERATIONS](docs/OPERATIONS.md#running-the-owner)).
 - **Work without you.** Reminders, schedules, multi-agent research routines
   that publish cited reports, and a heartbeat that checks on things and tells
@@ -233,8 +233,9 @@ tavi chat        # in another terminal, or: tavi ui
 ```
 
 `tavi onboard` first asks which language Tavi speaks to you in (English or
-Bulgarian; Enter keeps English, see [LANGUAGES](docs/LANGUAGES.md)); the web
-canvas has the same choice in Welcome and Settings → General. It finds a
+Bulgarian; Enter keeps English, see [LANGUAGES](docs/LANGUAGES.md)), then
+whether you or your household will use it. The web canvas asks both in Welcome,
+and has the language in Settings → General too. It finds a
 key in your environment or a local Ollama, and can sign you in to OpenRouter. Its optional steps include voice messages: with
 `tavi serve` running, it installs whisper.cpp and FFmpeg with Homebrew and
 downloads a speech model, so a voice message is transcribed on this computer.

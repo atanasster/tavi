@@ -50,6 +50,13 @@
   overflow-y: auto;
 }
 
+.sign-in-home {
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .sign-in {
   display: flex;
   flex-direction: column;

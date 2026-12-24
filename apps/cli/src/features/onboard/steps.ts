@@ -16,6 +16,7 @@ import {
   type ChannelsPeopleAnswer,
   type ChannelsSaveAnswer,
   type HeartbeatGetAnswer,
+  type HubStatus,
   type IdeasChipsAnswer,
   type IdeasSettingsAnswer,
   type MessagingSetup,
@@ -30,6 +31,7 @@ import {
   voiceMissingWords,
 } from "@tavi/contracts";
 import { DEFAULT_LOCALE, LOCALE_NAMES, SUPPORTED_LOCALES, isLocale } from "@tavi/contracts/i18n";
+import { askAccount, statusText } from "../hub/words.js";
 import { wslKeepRunningHint } from "../sandbox/wsl-keep-running.js";
 import { sleep, WSL1_UNSUPPORTED, WSL_KEEP_RUNNING, wslVersion, type WslVersion } from "@tavi/node-kit";
 
@@ -212,6 +214,43 @@ export async function languageStep(context: Pick<StepContext, "transport" | "pro
     // Ctrl-C or the input ending stops the run, as at every other question.
     if (error instanceof OnboardCancelled) throw error;
     context.prompter.say(`${GLYPHS.failed} ${errorTextIn(error, wordsOf(context))}`);
+  }
+}
+
+// ------------------------------------------------------------------ who uses it
+
+/**
+ * "Who will use Tavi here?": one person, or the household, whose first account is made here. A first run asks it once;
+ * `tavi setup` asks again with the answer it has. Nothing of anybody's is touched either way.
+ */
+export async function householdStep(context: Pick<StepContext, "transport" | "prompter" | "mode">): Promise<void> {
+  const { transport, prompter } = context;
+  const t = wordsOf(context);
+  try {
+    const now = await transport.request<HubStatus>("hub", { action: "status" });
+    if (now.chosen && context.mode === "onboard") return;
+    const chosen = await prompter.choose({
+      label: t("cli.household.ask"),
+      options: [
+        { value: "solo", label: t("cli.household.solo"), hint: t("cli.household.soloHint") },
+        { value: "hub", label: t("cli.household.hub"), hint: t("cli.household.hubHint") },
+      ],
+      default: now.mode,
+    });
+    if (now.chosen && chosen === now.mode) return;
+    if (chosen === "solo") {
+      if (now.mode === "hub" && !(await prompter.confirm({ label: t("cli.household.turnOff"), default: false }))) return;
+      await transport.request("hub", { action: "off" });
+      prompter.say(`${GLYPHS.done} ${t("cli.household.solo")}. ${t("cli.household.later")}`);
+      return;
+    }
+    const account = now.admin.hasPassword ? {} : await askAccount(prompter, t, now.admin.name);
+    const on = await transport.request<HubStatus>("hub", { action: "on", ...account });
+    prompter.say(`${GLYPHS.done} ${statusText(on, t, { justTurned: true, atOwner: transport.attached })}`);
+    prompter.say(t("cli.household.later"));
+  } catch (error) {
+    if (error instanceof OnboardCancelled) throw error;
+    prompter.say(`${GLYPHS.failed} ${errorTextIn(error, t)}`);
   }
 }
 

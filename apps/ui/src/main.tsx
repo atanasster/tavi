@@ -108,10 +108,10 @@ if (root !== null) {
         met: () => namesSeen().length > 0,
         pause: (ms) => delay(ms),
         speak: () => setLocale(storedLocale(browserLocale()), { keep: false }),
-        ask: (notice) => {
+        ask: (notice, home) => {
           const said = takeNotice() ?? notice;
           return new Promise((onSignedIn) =>
-            view.render(<SignIn names={namesSeen()} notice={said} signIn={signIn} onSignedIn={onSignedIn} />),
+            view.render(<SignIn names={namesSeen()} notice={said} home={home} signIn={signIn} onSignedIn={onSignedIn} />),
           );
         },
       },

@@ -1,4 +1,4 @@
-import { DEFAULT_HUB_PORT, HubListenSchema, PersonNameSchema, type HubListen } from "@tavi/contracts";
+import { DEFAULT_HUB_PORT, HubListenSchema, OPERATOR_NAME_MAX, PersonNameSchema, type HubListen } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
@@ -27,6 +27,7 @@ Actions:
 
 Options:
   --name <name>         on: the name you sign in with
+  --home <name>         on: what you call your home; the sign-in page shows it
   --password-stdin      on: read your password from standard input, one line
   --listen <list>       on: "auto" for every address this computer has on a
                         home network (default), or the ones named, separated
@@ -40,6 +41,7 @@ Options:
 export interface HubCommandOptions {
   readonly action: HubAction;
   readonly name?: string;
+  readonly home?: string;
   readonly passwordStdin: boolean;
   readonly listen?: HubListen;
   readonly port?: number;
@@ -59,16 +61,15 @@ export function parseHub(argv: readonly string[]): ParsedCommand {
   const turnsOn = action === "on";
   const args = parseFlags(rest, {
     usage: HUB_USAGE,
-    valued: [...(turnsOn ? ["--name", "--listen", "--port"] : []), "--format", "--data-dir"],
+    valued: [...(turnsOn ? ["--name", "--home", "--listen", "--port"] : []), "--format", "--data-dir"],
     switches: turnsOn ? ["--password-stdin"] : [],
     unknown: (name) => `hub ${action} does not accept ${name}`,
     positional: (token) => `hub ${action} takes no arguments; got ${token}`,
   });
   if (args === "help") return { command: "help", usage: HUB_USAGE };
   const { flags } = args;
-  const name = flags.get("--name");
-  if (name !== undefined && !PersonNameSchema.safeParse(name).success)
-    throw new UsageError("--name must be a name of up to 64 characters, on one line", HUB_USAGE);
+  const name = nameOf("--name", flags);
+  const home = nameOf("--home", flags);
   const port = flags.get("--port");
   return {
     command: "hub",
@@ -78,12 +79,20 @@ export function parseHub(argv: readonly string[]): ParsedCommand {
       format: flags.get("--format") === "json" ? "json" : "text",
       ...definedOnly({
         name,
+        home,
         listen: listenOf(flags.get("--listen")),
         port: port === undefined ? undefined : integerFlag(port, { min: 1, max: 65_535 }, "--port must be a port number", HUB_USAGE),
       }),
       ...dataDirectoryFlag(flags),
     },
   };
+}
+
+function nameOf(flag: string, flags: ReadonlyMap<string, string>): string | undefined {
+  const name = flags.get(flag);
+  if (name !== undefined && !PersonNameSchema.safeParse(name).success)
+    throw new UsageError(`${flag} must be a name of up to ${String(OPERATOR_NAME_MAX)} characters, on one line`, HUB_USAGE);
+  return name;
 }
 
 function listenOf(given: string | undefined): HubListen | undefined {

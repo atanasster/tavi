@@ -49,7 +49,8 @@ network you trust. See [CLI.md](CLI.md#tavi-hub).
 
 ### Signing in
 
-While the hub is on, a browser nobody is signed in on opens a sign-in page. It
+While the hub is on, a browser nobody is signed in on opens a sign-in page, with
+the name of your home if you gave it one. It
 shows a tile for each name that signed in on that browser before (the last
 eight; kept in the browser, never a password), or asks for a name where it knows
 none. "Keep me signed in on this device" lasts thirty days from the last use;

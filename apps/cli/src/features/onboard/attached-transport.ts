@@ -5,6 +5,7 @@ import {
   type ChannelsPayload,
   type CredentialsPayload,
   type HeartbeatPayload,
+  type HubPayload,
   type IdeasPayload,
   type MemoryPayload,
   type ModelsPayload,
@@ -32,6 +33,7 @@ export type OnboardCommand =
   | "heartbeat"
   | "ideas"
   | "search"
+  | "hub"
   | "channels";
 
 export interface OnboardTransport {
@@ -46,6 +48,7 @@ export interface OnboardTransport {
   request<T>(command: "heartbeat", payload: HeartbeatPayload, timeoutMs?: number): Promise<T>;
   request<T>(command: "ideas", payload: IdeasPayload, timeoutMs?: number): Promise<T>;
   request<T>(command: "search", payload: SearchPayload, timeoutMs?: number): Promise<T>;
+  request<T>(command: "hub", payload: HubPayload, timeoutMs?: number): Promise<T>;
   /** A running owner's alone: a connection's ingress, its pairing codes and its probe live there. */
   request<T>(command: "channels", payload: ChannelsPayload, timeoutMs?: number): Promise<T>;
 }

@@ -193,6 +193,8 @@ const FlowRefSchema = z
 
 /** The id Welcome's closing screen is at (`/welcome/done`): no step may take it. */
 export const ONBOARDING_DONE_STEP_ID = "done";
+/** The id of Welcome's question before the steps, who will use Tavi (`/welcome/who`): no step may take it either. */
+export const ONBOARDING_WHO_STEP_ID = "who";
 
 export const OnboardingFlowStepSchema = z
   .strictObject({
@@ -251,6 +253,12 @@ export const OnboardingFlowStepSchema = z
         code: "custom",
         path: ["id"],
         message: `"${ONBOARDING_DONE_STEP_ID}" is reserved for the closing screen; name the step something else`,
+      });
+    if (step.id === ONBOARDING_WHO_STEP_ID)
+      context.addIssue({
+        code: "custom",
+        path: ["id"],
+        message: `"${ONBOARDING_WHO_STEP_ID}" is reserved for the question of who uses Tavi; name the step something else`,
       });
     if (step.recommended !== undefined && !(step.featured ?? []).includes(step.recommended)) {
       context.addIssue({ code: "custom", path: ["recommended"], message: "recommended must be one of featured" });

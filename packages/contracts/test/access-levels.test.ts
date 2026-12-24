@@ -63,7 +63,7 @@ describe("the level each page request needs", () => {
       ["workspace-settings", "set"],
     ] as const)
       expect(ask(command, action), `${command} ${action ?? ""}`).toBe("admin");
-    for (const [command, action] of [["reset-instance"], ["permissions", "add"], ["people", "set-password"]] as const)
+    for (const [command, action] of [["reset-instance"], ["permissions", "add"], ["people", "set-password"], ["hub", "on"]] as const)
       expect(ask(command, action), command).toBe("terminal");
     // What a member's chat page reads as it opens.
     for (const [command, action] of [

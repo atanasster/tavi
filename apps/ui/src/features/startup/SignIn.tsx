@@ -20,6 +20,7 @@ import type { Accounts } from "./accounts.js";
 export function SignIn({
   names,
   notice,
+  home,
   signIn,
   onSignedIn,
 }: {
@@ -27,6 +28,8 @@ export function SignIn({
   readonly names: readonly string[];
   /** Why the page asks, when it was open a moment ago. */
   readonly notice?: string | undefined;
+  /** What the household calls its home, once it was named. */
+  readonly home?: string | undefined;
   readonly signIn: Accounts["signIn"];
   readonly onSignedIn: (answer: UiSignedInAnswer) => void;
 }) {
@@ -87,6 +90,7 @@ export function SignIn({
           <TaviMark />
           <Wordmark />
         </span>
+        {home === undefined ? null : <span className="sign-in-home muted">{home}</span>}
       </header>
       <main className="sign-in" id="main">
         <h1 className="sign-in-title">{t(names.length === 0 ? "signIn.title" : "signIn.who")}</h1>

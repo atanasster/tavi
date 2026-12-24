@@ -499,7 +499,7 @@ A **refused** admission (exit `4`, see [Exit Codes](#exit-codes)) ends the strea
 
 ### `tavi onboard`
 
-Walks the setup steps that are still open, in the onboarding flow's terminal order: the model (the only step Tavi needs), then about you, where you keep tasks, channels, voice messages (the running owner installs whisper.cpp and FFmpeg with Homebrew and downloads a speech model, on your yes; on Linux, or with no owner running, it prints this platform's commands — apt, a whisper.cpp build as your user, and the model with its checksum check), keeping Tavi running and a first idea. A step that is done is never asked about; `tavi setup` is the command that changes one. A first run asks the language first ("Language / Език", listing every language Tavi speaks, English on Enter), so the questions after it can follow it as they are translated; a choice other than English is saved as `workspace.locale`, and English stores nothing. A full `tavi setup` asks it again with the stored language pre-selected; `tavi setup <step>` does not. Unrelated to `tavi sandbox setup`.
+Walks the setup steps that are still open, in the onboarding flow's terminal order: the model (the only step Tavi needs), then about you, where you keep tasks, channels, voice messages (the running owner installs whisper.cpp and FFmpeg with Homebrew and downloads a speech model, on your yes; on Linux, or with no owner running, it prints this platform's commands — apt, a whisper.cpp build as your user, and the model with its checksum check), keeping Tavi running and a first idea. A step that is done is never asked about; `tavi setup` is the command that changes one. A first run asks the language first ("Language / Език", listing every language Tavi speaks, English on Enter), so the questions after it can follow it as they are translated; a choice other than English is saved as `workspace.locale`, and English stores nothing. Then it asks who will use Tavi here: you (Enter), or your household, which asks for your name and a password and turns [the hub](#tavi-hub) on. That is asked until it is answered once, here or in Welcome. A full `tavi setup` asks both again with the present answer pre-selected; `tavi setup <step>` and `--non-interactive` ask neither. Unrelated to `tavi sandbox setup`.
 
 ```bash
 tavi onboard [--workspace <id>] [--data-dir <path>] [--plain] [--paste]
@@ -547,7 +547,7 @@ tavi onboard import [--from openclaw|hermes] [--dry-run] [--with-secrets] [--jso
 
 ### `tavi setup`
 
-Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `service`, `ideas`; `vision` is [its own](#tavi-setup-vision)), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). The only command that changes a step that is done.
+Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `service`, `ideas`; `vision` is [its own](#tavi-setup-vision)), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). Without a step it asks the language and [who uses Tavi](ONBOARDING.md#who-will-use-tavi-here) first; going back to just you wants a yes, for it signs everybody out. The only command that changes a step that is done.
 
 ```bash
 tavi setup [<step>] [--workspace <id>] [--data-dir <path>] [--plain] [--paste]
@@ -3429,7 +3429,7 @@ Off is how Tavi starts: it opens on this computer only, and asks for no
 password.
 
 ```bash
-tavi hub on [--name <name>] [--listen auto|<address>[,<address>…]] [--port <n>] [--password-stdin]
+tavi hub on [--name <name>] [--home <name>] [--listen auto|<address>[,<address>…]] [--port <n>] [--password-stdin]
 tavi hub off|status|url [--format text|json]
 ```
 
@@ -3440,7 +3440,8 @@ tavi hub off|status|url [--format text|json]
 - `url`: Prints one address to open on another device, and nothing else on stdout. With the hub off, or this computer on no home network, it prints none and exits `4`.
 
 #### Options
-- `--name <name>` (`on`): The name you sign in with; the main admin's, up to 64 characters.
+- `--name <name>` (`on`): The name you sign in with; the main admin's, up to 80 characters.
+- `--home <name>` (`on`): What you call your home, up to 80 characters. The sign-in page shows it, so anyone on your network can read it.
 - `--password-stdin` (`on`): Read your password from the first line of standard input, for a script. Without a terminal and without this, `on` is refused (exit `2`) when you have no password yet.
 - `--listen <list>` (`on`): `auto`, the default, is every IPv4 address a router gave this computer (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`), looked at again every 30 seconds, so it follows a change of network; addresses of the containers, virtual machines and VPNs it knows by name are left out (`tavi hub status` shows what is served). Or name up to 16 addresses, separated by commas: of a home network, or of Tailscale. One the internet reaches is refused, and so are `0.0.0.0` and `::`.
 - `--port <n>` (`on`): The port on the network (default `8790`). `tavi ui` started without a `--port` of its own then takes the same one on this computer.
@@ -3449,8 +3450,10 @@ tavi hub off|status|url [--format text|json]
 
 The pages are plain HTTP: anyone who can watch your network's traffic can read
 them, passwords and cookies included. Turn the hub on only on a network you
-trust. Only a terminal turns it on or off, on this computer or attached with
-`tavi remote connect`: a page is refused `NOT_AUTHORIZED`. A web UI opened with `tavi remote connect` or `tavi device ui
+trust. A terminal turns it on or off, on this computer or attached with
+`tavi remote connect`, and so does [Welcome](ONBOARDING.md#who-will-use-tavi-here)
+on a page opened from a `tavi ui` link. A page somebody signed in on is refused
+`NOT_AUTHORIZED`, and no page changes a password this way. A web UI opened with `tavi remote connect` or `tavi device ui
 --listen` does not serve the hub's addresses. The settings are kept in the
 database, so the hub is on again after a restart.
 

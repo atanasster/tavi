@@ -168,6 +168,8 @@ export const UI_BRIDGE_COMMANDS = [
   // The signed-in person's own account and devices.
   // `sign-in`, which checks a password and resolves a cookie, is the bridge's own and never a page's.
   "people",
+  // Setup's "Who will use Tavi here?": the owner answers a page opened from a terminal link, never a signed-in one.
+  "hub",
 ] as const satisfies readonly IpcCommand[];
 export type UiBridgeCommand = (typeof UI_BRIDGE_COMMANDS)[number];
 
@@ -205,8 +207,15 @@ const UiPersonSchema = z.object({ id: IdSchema, name: PersonNameSchema });
 export const UiSignedInAnswerSchema = UiSessionAnswerSchema.extend({ person: UiPersonSchema });
 export type UiSignedInAnswer = z.infer<typeof UiSignedInAnswerSchema>;
 
-/** `POST UI_AUTH_STATE_PATH`'s answer; `person` is absent when this browser is signed in as nobody. */
-export const UiAuthStateSchema = z.object({ mode: z.enum(HUB_MODES), person: UiPersonSchema.optional() });
+/**
+ * `POST UI_AUTH_STATE_PATH`'s answer; `person` is absent when this browser is signed in as nobody. `home` is what the
+ * household calls it, which anybody who opens the sign-in page reads.
+ */
+export const UiAuthStateSchema = z.object({
+  mode: z.enum(HUB_MODES),
+  person: UiPersonSchema.optional(),
+  home: PersonNameSchema.optional(),
+});
 export type UiAuthState = z.infer<typeof UiAuthStateSchema>;
 
 /** Why one of the `/auth/` requests was refused, in words a page can say in its own language. */

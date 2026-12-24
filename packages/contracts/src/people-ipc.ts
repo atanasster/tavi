@@ -75,11 +75,12 @@ export type SignInPayload = z.infer<typeof SignInPayloadSchema>;
 export type SignInAction = SignInPayload["action"];
 
 export const SignInWatchResultSchema = z.strictObject({ subscriptionId: IdSchema });
-/** `reach`: where the web UI is to be served on the network, with the hub on. `revision` moves with every change of either. */
+/** `reach`: where the web UI is to be served on the network, and `home`, what the household calls it, with the hub on. `revision` moves with every change. */
 export const SignInStateResultSchema = z.strictObject({
   mode: z.enum(HUB_MODES),
   revision: z.number().int().nonnegative(),
   reach: HubReachSchema.optional(),
+  home: PersonNameSchema.optional(),
 });
 export type SignInStateResult = z.infer<typeof SignInStateResultSchema>;
 

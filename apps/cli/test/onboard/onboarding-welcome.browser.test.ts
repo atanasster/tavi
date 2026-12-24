@@ -163,6 +163,8 @@ describe("Welcome in the browser", () => {
     const page = await opened(bridge);
     await page.goto(`${bridge.origin}/`);
     await page.waitForURL(/\/welcome/u, { timeout: 20_000 });
+    await page.getByRole("heading", { level: 1, name: "Who will use Tavi here?" }).waitFor({ timeout: 20_000 });
+    await page.getByRole("button", { name: "Continue" }).click();
     await page.getByRole("heading", { level: 1, name: "Choose the model Tavi thinks with" }).waitFor({ timeout: 20_000 });
 
     await page.getByRole("button", { name: "Show all providers" }).click();

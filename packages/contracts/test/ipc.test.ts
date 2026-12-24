@@ -136,8 +136,8 @@ describe("IPC v2 constants", () => {
     // The inspector feed, on the owner's own socket only.
     expect(IPC_COMMANDS).toContain("inspect");
     // A household's accounts, and the web bridge's own way to sign one in.
-    expect(IPC_COMMANDS).toEqual(expect.arrayContaining(["people", "sign-in"]));
-    expect(IPC_COMMANDS).toHaveLength(50);
+    expect(IPC_COMMANDS).toEqual(expect.arrayContaining(["people", "sign-in", "hub"]));
+    expect(IPC_COMMANDS).toHaveLength(51);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {

@@ -159,6 +159,39 @@ describe("signing in to the web UI in a browser", () => {
     await page.locator(".canvas").waitFor();
   }, 90_000);
 
+  it("makes the household's first account on a page from a terminal link, and asks nobody signed in", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { bridge } = await household(false);
+    const page = await (await browser()).newPage();
+    await page.goto(bridge.mintLink());
+    await page.locator(".canvas").waitFor();
+    await page.goto(`${bridge.origin}/welcome/who`);
+    await heading(page, "Who will use Tavi here?");
+    await page.getByRole("button", { name: /^My household/ }).click();
+    await page.getByRole("button", { name: "Continue" }).click();
+    await heading(page, "Create your account");
+    await page.getByLabel("Your name").fill("Ana");
+    await page.getByLabel("Name this home").fill("The Hill");
+    await page.locator('input[name="new-password"]').fill(PASSWORD);
+    await page.setViewportSize({ width: 375, height: 740 });
+    expect(await page.evaluate("document.documentElement.scrollWidth <= innerWidth")).toBe(true);
+    await page.keyboard.press("Enter");
+    await heading(page, "Your household can reach Tavi");
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await page.getByRole("button", { name: "Continue" }).click();
+    // Loaded again, the page is the main admin's, with an account.
+    await page.getByRole("button", { name: "Account: Ana" }).waitFor();
+    // Another browser signs in with it, and is not asked who uses Tavi.
+    const other = await (await browser()).newPage();
+    await other.goto(`${bridge.origin}/welcome/who`);
+    await other.getByText("The Hill").waitFor();
+    await other.getByLabel("Name").fill("Ana");
+    await other.locator('input[type="password"]').fill(PASSWORD);
+    await other.keyboard.press("Enter");
+    await other.getByRole("button", { name: "Account: Ana" }).waitFor();
+    await other.waitForURL(/\/welcome\/(?!who)/u);
+  }, 90_000);
+
   it("shows no account on a Tavi nobody signs in to, and asks for a terminal link", async ({ skip: skipTest }) => {
     if (skip !== undefined) skipTest(skip);
     const { bridge } = await household(false);

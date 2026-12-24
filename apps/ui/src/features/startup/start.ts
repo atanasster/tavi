@@ -28,8 +28,8 @@ interface PageAccounts extends Pick<Accounts, "state" | "tab"> {
   readonly met: () => boolean;
   /** Speak a new browser's own language: before anything is said on the way to the sign-in page. */
   readonly speak: () => Promise<void>;
-  /** Show the sign-in page until somebody is in; `notice` is why a page that was open asks. */
-  readonly ask: (notice: string | undefined) => Promise<UiSignedInAnswer>;
+  /** Show the sign-in page of a `home`, as it is called, until somebody is in; `notice` is why a page that was open asks. */
+  readonly ask: (notice: string | undefined, home: string | undefined) => Promise<UiSignedInAnswer>;
   /** Told who this tab is for, before anything of theirs is kept; answers whether it was somebody else's until now. */
   readonly remember: (person: UiSignedInAnswer["person"]) => boolean;
   /** The same for a page opened from a terminal link, whose person the owner says. */
@@ -132,7 +132,8 @@ async function signInOr(host: PageHost, message: () => string, notice: (() => st
     return;
   }
   await accounts.speak();
-  const { person, secret } = (state.person === undefined ? undefined : await accounts.tab()) ?? (await accounts.ask(notice?.()));
+  const { person, secret } =
+    (state.person === undefined ? undefined : await accounts.tab()) ?? (await accounts.ask(notice?.(), state.home));
   if (accounts.remember(person)) leaveAddress(host);
   await enter(host, secret, { personId: person.id });
 }

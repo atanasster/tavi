@@ -21,7 +21,7 @@ import {
   type UiRefusal,
   type UiSignedInAnswer,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { ClientResponse, Connection } from "@tavi/client/node";
 import { sha256Hex } from "@tavi/node-kit";
 import { z } from "zod";
@@ -368,6 +368,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     const who = signedIn[0]?.session.signIn;
     respond(response, 200, {
       mode: mode.value.mode,
+      ...definedOnly({ home: mode.value.home }),
       ...(who === undefined ? {} : { person: { id: who.personId, name: who.name } }),
     } satisfies UiAuthState);
   }

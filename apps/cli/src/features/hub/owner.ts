@@ -2,6 +2,7 @@ import {
   DEFAULT_HUB_PORT,
   HubListenSchema,
   HubPortSchema,
+  PersonNameSchema,
   type HubListen,
   type HubMode,
   type HubPayload,
@@ -11,6 +12,7 @@ import {
   type PeopleRepositoryPort,
   type SignInStateResult,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { serialLock } from "@tavi/node-kit";
 
 import { refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
@@ -30,6 +32,7 @@ const MODE_SETTING = "hub.mode";
 /** A JSON array of addresses; absent or `auto`, whatever this computer has on a home network. */
 const LISTEN_SETTING = "hub.listen";
 const PORT_SETTING = "hub.port";
+const HOME_SETTING = "hub.home";
 
 /** How often this computer's own addresses are looked at again: a laptop changes networks, a router its leases. */
 const LOOK_EVERY_MS = 30_000;
@@ -72,6 +75,9 @@ interface Settings {
   readonly mode: HubMode;
   readonly listen: HubListen;
   readonly port: number;
+  readonly home: string | undefined;
+  /** Somebody said which mode it is to be. */
+  readonly chosen: boolean;
 }
 
 interface Bridge {
@@ -156,6 +162,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     // The mode last: until it is written the rest changes nothing.
     await options.settings.set(LISTEN_SETTING, JSON.stringify(next.listen));
     await options.settings.set(PORT_SETTING, String(next.port));
+    if (next.home !== undefined) await options.settings.set(HOME_SETTING, next.home);
     await options.settings.set(MODE_SETTING, next.mode);
     settings = next;
     reach = await reachOf(next);
@@ -176,25 +183,31 @@ export async function openHub(options: HubOptions): Promise<Hub> {
       ok: true,
       result: {
         mode: settings.mode,
+        chosen: settings.chosen,
         port: settings.port,
         listen: settings.listen,
         urls,
         open: urls.filter((url) => answering.has(url)),
         followed: [...bridges].some((bridge) => bridge.revision !== undefined),
+        ...definedOnly({ home: settings.home }),
         admin: { name: admin.name, hasPassword },
       },
     };
   };
 
-  const turnOn = async (payload: Extract<HubPayload, { action: "on" }>): Promise<IpcAnswer<HubStatus>> => {
+  const turnOn = async (payload: Extract<HubPayload, { action: "on" }>, fromPage: boolean): Promise<IpcAnswer<HubStatus>> => {
     const admin = await mainAdmin();
     if (admin === undefined) return refuseKeyed("NOT_FOUND", "error.people.noAccounts");
     const listen = payload.listen ?? settings.listen;
     const open = listen === "auto" ? undefined : listen.find((address) => !isPrivateAddress(address));
     if (open !== undefined) return refuseKeyed("INVALID_INPUT", "error.hub.notPrivate", { address: open });
     const ref = { workspaceId, principalId: admin.principalId };
-    if (payload.password === undefined && (await people.passwordOf(ref)) === undefined)
+    const hasPassword = (await people.passwordOf(ref)) !== undefined;
+    if (payload.password === undefined && !hasPassword)
       return refuseKeyed("NOT_CONFIGURED", "error.hub.passwordNeeded", { name: admin.name });
+    // A page left open on this computer sets the first password, never another in its place.
+    if (fromPage && payload.password !== undefined && hasPassword)
+      return refuseKeyed("NOT_AUTHORIZED", "error.hub.hasPassword", { name: admin.name });
     const name = payload.name ?? admin.name;
     if (payload.password !== undefined) {
       const refused = passwordRefusal(payload.password, name);
@@ -204,17 +217,16 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     if (payload.password !== undefined) await signIns.setPassword(person, payload.password);
     // One left from the last time it was on is nobody's now.
     if (settings.mode === "solo") await signEverybodyOut();
-    await save({ mode: "hub", listen, port: payload.port ?? settings.port });
+    await save({ mode: "hub", listen, port: payload.port ?? settings.port, home: payload.home ?? settings.home, chosen: true });
     changed();
     await settled();
     return await status();
   };
 
   const turnOff = async (): Promise<IpcAnswer<HubStatus>> => {
-    if (settings.mode === "hub") {
-      await save({ ...settings, mode: "solo" });
-      changed();
-    }
+    const was = settings;
+    if (was.mode === "hub" || !was.chosen) await save({ ...was, mode: "solo", chosen: true });
+    if (was.mode === "hub") changed();
     // Off already or not: one that failed half way is made good by asking again.
     await signEverybodyOut();
     await settled();
@@ -223,7 +235,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
 
   return {
     mode: () => settings.mode,
-    state: () => ({ mode: settings.mode, revision, ...(settings.mode === "hub" ? { reach } : {}) }),
+    state: () => ({ mode: settings.mode, revision, ...(settings.mode === "hub" ? definedOnly({ reach, home: settings.home }) : {}) }),
     attach: (onChanged) => {
       const bridge: Bridge = { onChanged, revision: undefined, origins: [] };
       bridges.add(bridge);
@@ -240,12 +252,13 @@ export async function openHub(options: HubOptions): Promise<Hub> {
       };
     },
     command: async (payload, { caller, fromBridge }) => {
-      if (caller !== undefined || fromBridge) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
+      // Nobody signed in asks: the terminal does, or a page opened from its link.
+      if (caller !== undefined) return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
       switch (payload.action) {
         case "status":
           return await status();
         case "on":
-          return await alone(async () => await turnOn(payload));
+          return await alone(async () => await turnOn(payload, fromBridge));
         case "off":
           return await alone(turnOff);
       }
@@ -259,13 +272,15 @@ export async function openHub(options: HubOptions): Promise<Hub> {
 
 /** The settings as stored; one that cannot be read is its default, and a mode that cannot is the closed one. */
 async function readSettings(get: HubOptions["settings"]["get"]): Promise<Settings> {
-  const [mode, listen, port] = await Promise.all([get(MODE_SETTING), get(LISTEN_SETTING), get(PORT_SETTING)]);
+  const [mode, listen, port, home] = await Promise.all([get(MODE_SETTING), get(LISTEN_SETTING), get(PORT_SETTING), get(HOME_SETTING)]);
   const parsedListen = HubListenSchema.safeParse(jsonOf(listen));
   const parsedPort = HubPortSchema.safeParse(Number(port));
   return {
     mode: mode === "hub" ? "hub" : "solo",
     listen: parsedListen.success ? parsedListen.data : "auto",
     port: parsedPort.success ? parsedPort.data : DEFAULT_HUB_PORT,
+    home: PersonNameSchema.safeParse(home).data,
+    chosen: mode !== undefined,
   };
 }
 

@@ -104,6 +104,134 @@
   overflow-wrap: anywhere;
 }
 
+/* ---------- Who uses Tavi, before the steps ---------- */
+
+.welcome.welcome-who {
+  gap: var(--space-4);
+  max-width: var(--width-welcome);
+}
+.welcome-who p {
+  margin: 0;
+}
+.welcome-who .hint {
+  color: hsl(var(--muted-foreground));
+  font-size: var(--text-sm);
+}
+.welcome-who .actions {
+  justify-content: flex-end;
+}
+.welcome-who-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min-tile-xl)), 1fr));
+  gap: var(--space-4);
+}
+.welcome-who-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: var(--space-2);
+  height: 100%;
+  padding: var(--space-5);
+  border: var(--border-width) solid var(--line-soft);
+  border-radius: var(--radius-xl);
+  text-align: start;
+  white-space: normal;
+}
+.welcome-who-card:hover {
+  border-color: var(--line-strong);
+}
+.welcome-who-card[aria-pressed="true"] {
+  border-color: hsl(var(--primary));
+  box-shadow: var(--focus-ring-thin);
+}
+.welcome-who-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  color: hsl(var(--primary));
+}
+.welcome-who-dot {
+  width: var(--space-4);
+  height: var(--space-4);
+  border: var(--border-width) solid hsl(var(--primary));
+  border-radius: var(--radius-round);
+}
+.welcome-who-card[aria-pressed="true"] .welcome-who-dot {
+  background: hsl(var(--primary));
+  background-clip: content-box;
+  padding: var(--space-0-5);
+}
+.welcome-who-title {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-semibold);
+}
+.welcome-who-points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1-5);
+}
+/* The check stands beside its point, however many lines that takes. */
+.welcome-who-points > span {
+  display: flex;
+  gap: var(--space-2);
+}
+.welcome-who-points .icon {
+  flex: none;
+  margin-top: var(--space-1);
+  color: hsl(var(--primary));
+}
+.welcome-account,
+.welcome-account-notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.welcome-account input {
+  min-height: var(--size-touch);
+}
+.welcome-account-notes :is(h2, p) {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.welcome-reach {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.welcome-who-link {
+  align-self: flex-start;
+}
+
+.new-password {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.new-password-row {
+  display: flex;
+  gap: var(--space-2);
+}
+.new-password-row input {
+  flex: 1;
+  min-width: 0;
+}
+.password-length {
+  display: inline-block;
+  width: var(--space-6);
+  height: var(--space-1);
+  margin-inline-end: var(--space-2);
+  border-radius: var(--radius-full);
+  background: hsl(var(--muted-foreground));
+  vertical-align: middle;
+}
+.password-length.long {
+  background: hsl(var(--positive));
+}
+
 /* ---------- The step ---------- */
 
 .welcome-main {
@@ -373,6 +501,9 @@
   .welcome.welcome-solo {
     flex-direction: column;
     align-items: stretch;
+  }
+  .welcome.welcome-who {
+    gap: var(--space-4);
   }
   .welcome-rail {
     flex: 0 0 var(--width-welcome-rail);

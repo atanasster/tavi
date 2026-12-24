@@ -1,6 +1,6 @@
 import { argon2, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { TaviError } from "@tavi/contracts";
+import { PASSWORD_MIN, TaviError } from "@tavi/contracts";
 
 import { isCommonPassword } from "./blocklist.js";
 
@@ -12,7 +12,6 @@ import { isCommonPassword } from "./blocklist.js";
  * a time: a burst of sign-ins waits its turn instead of taking all the memory there is.
  */
 
-const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 
 interface Cost {

@@ -25,6 +25,7 @@ export const errors = {
   "error.people.wrongSignIn": "That name and password do not go together",
   "error.people.hubOff": "Signing in is off on this Tavi: only the computer it runs on opens it",
   "error.hub.passwordNeeded": "{name} needs a password first: other devices sign in with it",
+  "error.hub.hasPassword": "{name} has a password already: change it with `tavi people password`",
   "error.hub.notPrivate": "{address} is not an address of a home network or of Tailscale: Tavi is not served on the open internet",
   "error.people.noAccounts": "This Tavi has no accounts",
   "error.people.signOutUntold":

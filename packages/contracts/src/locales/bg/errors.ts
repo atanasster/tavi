@@ -27,6 +27,7 @@ export const errors = {
   "error.people.wrongSignIn": "Името и паролата не си съответстват",
   "error.people.hubOff": "Входът в този Tavi е изключен: отваря се само от компютъра, на който работи",
   "error.hub.passwordNeeded": "{name} първо трябва да има парола: с нея се влиза от други устройства",
+  "error.hub.hasPassword": "{name} вече има парола: сменя се с `tavi people password`",
   "error.hub.notPrivate": "{address} не е адрес от домашна мрежа или от Tailscale: Tavi не се отваря към интернет",
   "error.people.noAccounts": "Този Tavi няма профили",
   "error.people.signOutUntold": "Излезе от този браузър, но не успях да го отбележа: устройството може още да е в списъка ти",

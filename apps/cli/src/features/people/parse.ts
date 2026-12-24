@@ -1,4 +1,4 @@
-import { PersonNameSchema } from "@tavi/contracts";
+import { OPERATOR_NAME_MAX, PersonNameSchema } from "@tavi/contracts";
 
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
@@ -44,7 +44,8 @@ export function parsePeople(argv: readonly string[]): ParsedCommand {
   if (args === "help") return { command: "help", usage: PEOPLE_USAGE };
   const [name, ...more] = args.positionals;
   if (name === undefined || more.length > 0) throw new UsageError("people password needs one name; quote a name with spaces", PEOPLE_USAGE);
-  if (!PersonNameSchema.safeParse(name).success) throw new UsageError("a name has up to 64 characters, on one line", PEOPLE_USAGE);
+  if (!PersonNameSchema.safeParse(name).success)
+    throw new UsageError(`a name has up to ${String(OPERATOR_NAME_MAX)} characters, on one line`, PEOPLE_USAGE);
   return {
     command: "people",
     people: {

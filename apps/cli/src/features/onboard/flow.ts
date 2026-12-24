@@ -43,6 +43,7 @@ import {
   channelSecretFields,
   searchNeedsKey,
   channelsStep,
+  householdStep,
   ideasStep,
   languageStep,
   parseActiveHours,
@@ -937,8 +938,10 @@ export async function runOnboard(deps: OnboardDependencies, run: OnboardRun): Pr
             : flow.flow.title,
       );
     // The language comes first, so every later question can be asked in it: on a first run, and in a full `tavi setup`.
-    if (run.headless === undefined && run.step === undefined && (run.mode === "setup" || firstAsk(current)))
+    if (run.headless === undefined && run.step === undefined && (run.mode === "setup" || firstAsk(current))) {
       await languageStep({ transport: deps.transport, prompter: deps.prompter, workspaceId: run.workspaceId });
+      await householdStep({ transport: deps.transport, prompter: deps.prompter, mode: run.mode });
+    }
     for (const kind of steps) {
       const step = current.steps.find((candidate) => candidate.kind === kind);
       const flowStep = flow.flow.steps.find((candidate) => candidate.kind === kind);

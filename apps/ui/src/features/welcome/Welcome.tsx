@@ -2,8 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   ONBOARDING_DONE_STEP_ID,
+  ONBOARDING_WHO_STEP_ID,
   onboardingStepDetail,
   serviceSetupCommand,
+  type HubStatus,
   type OnboardingFlowAnswer,
   type OnboardingFlowStep,
   type OnboardingStatus,
@@ -21,6 +23,8 @@ import { ModelStep } from "./WelcomeModelStep.js";
 import { SearchStep } from "./WelcomeSearchStep.js";
 import { TasksStep } from "./WelcomeTasksStep.js";
 import { VoiceStep } from "./WelcomeVoiceStep.js";
+import { WhoStep } from "./WelcomeWho.js";
+import { askHub } from "./hub-api.js";
 import type { WelcomeProps, StepProps } from "./WelcomeStepParts.js";
 import { withParts } from "../../ui/with-parts.js";
 import { Failure, Notice, Pending } from "../../ui/Parts.js";
@@ -50,6 +54,8 @@ export function Welcome(props: WelcomeProps) {
   const t = useT();
   const [flow, setFlow] = useState<OnboardingFlowAnswer>();
   const [status, setStatus] = useState<OnboardingStatus>();
+  /** Who uses Tavi here, where this page may say: one opened from a terminal link. */
+  const [hub, setHub] = useState<HubStatus>();
   const [failure, setFailure] = useState<string>();
   /**
    * The apps connected when this page first read the status: the ideas step's
@@ -68,8 +74,13 @@ export function Welcome(props: WelcomeProps) {
   useEffect(() => {
     let live = true;
     void (async () => {
-      const [flowRead, statusRead] = await Promise.all([loadFlow(client, workspaceId), loadStatus(client, workspaceId)]);
+      const [flowRead, statusRead, hubRead] = await Promise.all([
+        loadFlow(client, workspaceId),
+        loadStatus(client, workspaceId),
+        askHub(client, { action: "status" }),
+      ]);
       if (!live) return;
+      if (hubRead.ok) setHub(hubRead.value);
       if (!flowRead.ok) setFailure(flowRead.message);
       else setFlow(flowRead.value);
       if (statusRead.ok) take(statusRead.value);
@@ -101,11 +112,15 @@ export function Welcome(props: WelcomeProps) {
   // still to do (`?all=1`: the first of all), or the closing words when every one is done.
   const named = steps.findIndex((step) => step.id === props.stepId);
   const index = props.stepId === ONBOARDING_DONE_STEP_ID ? -1 : named >= 0 ? named : props.all === true ? 0 : openAfter(-1);
-  const step = index < 0 ? undefined : steps[index];
+  const asksWho =
+    hub !== undefined &&
+    (props.stepId === ONBOARDING_WHO_STEP_ID ||
+      (props.stepId === undefined && (props.all === true || (!hub.chosen && status?.firstRun === true))));
+  const step = index < 0 || asksWho ? undefined : steps[index];
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     heading.current?.focus();
-  }, [step?.id]);
+  }, [step?.id, asksWho]);
   // The funnel's "reached", once a step is on screen; the owner counts a visit once.
   const shownKind = step?.kind;
   useEffect(() => {
@@ -114,8 +129,9 @@ export function Welcome(props: WelcomeProps) {
   // Opened on no step (the first-run redirect): the address names the one shown, so it stays shown once done.
   const onStep = props.onStep;
   useEffect(() => {
-    if (props.stepId === undefined && step !== undefined) onStep(step.id, { replace: true });
-  }, [props.stepId, step, onStep]);
+    if (props.stepId === undefined && asksWho) onStep(ONBOARDING_WHO_STEP_ID, { replace: true });
+    if ((props.stepId === undefined || props.stepId === ONBOARDING_WHO_STEP_ID) && step !== undefined) onStep(step.id, { replace: true });
+  }, [props.stepId, asksWho, step, onStep]);
 
   /**
    * The optional steps not set up, but `current` and the ideas and info steps (nothing to set up): what the last
@@ -147,6 +163,23 @@ export function Welcome(props: WelcomeProps) {
             </Button>
           </div>
         </section>
+      </div>
+    );
+  }
+  if (asksWho) {
+    const first = steps[props.all === true ? 0 : openAfter(-1)]?.id ?? ONBOARDING_DONE_STEP_ID;
+    return (
+      <div className="welcome-page">
+        <WhoStep
+          client={client}
+          hub={hub}
+          onRead={setHub}
+          onChosen={(chosen, switched) => {
+            setHub(chosen);
+            if (switched) (props.reload ?? loadPage)(`/welcome/${first}${props.all === true ? "?all=1" : ""}`);
+            else props.onStep(first);
+          }}
+        />
       </div>
     );
   }
@@ -219,6 +252,11 @@ export function Welcome(props: WelcomeProps) {
               </li>
             ))}
           </ol>
+          {hub === undefined ? null : (
+            <Button variant="link" className="welcome-who-link" onClick={() => props.onStep(ONBOARDING_WHO_STEP_ID)}>
+              {t("welcome.rail.who")}
+            </Button>
+          )}
           <LanguageChoice client={client} workspaceId={workspaceId} compact suggest />
         </header>
         <div className="welcome-main">
@@ -310,6 +348,9 @@ export function Welcome(props: WelcomeProps) {
     </div>
   );
 }
+
+/** The page loaded again at `path`: what it shows around Welcome depends on whether people sign in. */
+const loadPage = (path: string): void => window.location.assign(path);
 
 /** The steps not set up, by their titles, and where to finish them: Home's checklist, or `tavi setup` in a terminal. */
 function NotDoneSummary({ steps }: { readonly steps: readonly OnboardingFlowStep[] }) {

@@ -1,9 +1,5 @@
 import { readFileSync } from "node:fs";
 
-import { nowTimestamp } from "@tavi/contracts/util";
-import { prefixedId } from "@tavi/node-kit";
-import type { DatabaseClient } from "@tavi/runtime";
-
 import { EXIT, refusalExit, reportCommandFailure } from "../../cli/exit.js";
 import type { CliIo } from "../../cli/io.js";
 import { emit } from "../../cli/output.js";
@@ -11,23 +7,9 @@ import { runAskingFamily } from "../../cli/owner.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
 import type { CoreT } from "@tavi/contracts/locales/core";
-import { openAccounts, type Accounts } from "./accounts.js";
 import { askingAt, passwordFromStdin, passwordNeedsTerminal, typedPassword, type TypedAt } from "./ask-password.js";
+import { withAccounts } from "./offline.js";
 import type { PeopleCommandOptions } from "./parse.js";
-
-/** The accounts of a data directory no owner is serving, for one command. */
-export async function withAccounts<T>(store: DatabaseClient, body: (accounts: Accounts) => Promise<T>): Promise<T> {
-  const accounts = await openAccounts(store, {
-    now: nowTimestamp,
-    newId: prefixedId,
-    onError: () => undefined,
-  });
-  try {
-    return await body(accounts);
-  } finally {
-    accounts.close();
-  }
-}
 
 /** `tavi people password <name>`: at the owner, or on its database when none is running. */
 export async function peopleCliCommand(

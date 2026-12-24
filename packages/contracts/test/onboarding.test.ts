@@ -184,17 +184,18 @@ describe("an info step's frame", () => {
   });
 });
 
-describe("the closing screen's id", () => {
-  it("is reserved: a step named done is refused with a clear message, as is a flow holding one", () => {
-    const done = { id: "done", kind: "about", title: "Title", body: "Body.", optional: true };
+describe("the ids of the screens around the steps", () => {
+  it.each([
+    ["done", "reserved for the closing screen"],
+    ["who", "reserved for the question of who uses Tavi"],
+  ])("are reserved: a step named %s is refused with a clear message, as is a flow holding one", (id, why) => {
+    const done = { id, kind: "about", title: "Title", body: "Body.", optional: true };
     const parsed = OnboardingFlowStepSchema.safeParse(done);
     expect(parsed.success).toBe(false);
-    expect(parsed.error?.issues).toEqual([
-      expect.objectContaining({ path: ["id"], message: expect.stringContaining("reserved for the closing screen") }),
-    ]);
+    expect(parsed.error?.issues).toEqual([expect.objectContaining({ path: ["id"], message: expect.stringContaining(why) })]);
     expect(OnboardingFlowSchema.safeParse({ ...flow, steps: [...flow.steps, done] }).success).toBe(false);
     // Only the exact id: one that merely starts with it is a step like any other.
-    expect(OnboardingFlowStepSchema.safeParse({ ...done, id: "done-today" }).success).toBe(true);
+    expect(OnboardingFlowStepSchema.safeParse({ ...done, id: `${id}-today` }).success).toBe(true);
   });
 });
 

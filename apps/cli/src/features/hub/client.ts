@@ -1,4 +1,4 @@
-import { PersonNameSchema, TaviError, type HubPayload, type HubStatus, type IpcPayload } from "@tavi/contracts";
+import { TaviError, type HubPayload, type HubStatus, type IpcPayload } from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -11,9 +11,11 @@ import { runAskingFamily, runFamily } from "../../cli/owner.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { terminalText } from "../../shared/terminal-text.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
-import { askingAt, passwordFromStdin, passwordNeedsTerminal, typedPassword, type TypedAt } from "../people/ask-password.js";
-import { readStdin, withAccounts } from "../people/client.js";
+import { askingAt, passwordFromStdin, passwordNeedsTerminal, type TypedAt } from "../people/ask-password.js";
+import { readStdin } from "../people/client.js";
+import { withAccounts } from "../people/offline.js";
 import type { HubCommandOptions } from "./parse.js";
+import { askAccount, statusText, unanswered } from "./words.js";
 
 /** `tavi hub`: at the owner, or on its database when none is running. */
 export async function hubCliCommand(options: ResolvedDataDirectory<HubCommandOptions>, io: CliIo, typed: TypedAt = {}): Promise<number> {
@@ -75,27 +77,13 @@ async function turnOnPayload(
   typed: TypedAt,
   t: CoreT,
 ): Promise<Extract<HubPayload, { action: "on" }> | number> {
-  const given = definedOnly({ name: options.name, listen: options.listen, port: options.port });
+  const given = definedOnly({ name: options.name, home: options.home, listen: options.listen, port: options.port });
   if (options.passwordStdin) return { action: "on", ...given, password: passwordFromStdin((typed.readStdin ?? readStdin)()) };
   if (admin.hasPassword) return { action: "on", ...given };
   if (!io.isTty) throw passwordNeedsTerminal("tavi hub on");
-  const asked = await askingAt(io, typed, async (prompter) => {
-    prompter.say(t("cli.hub.asks"));
-    const name =
-      options.name ??
-      (await prompter.text({
-        label: t("cli.hub.yourName"),
-        default: admin.name,
-        check: (value) => (PersonNameSchema.safeParse(value).success ? undefined : t("cli.hub.badName")),
-      }));
-    return { name, password: await typedPassword(prompter, t, name) };
-  });
+  const asked = await askingAt(io, typed, async (prompter) => await askAccount(prompter, t, admin.name, options.name));
   return typeof asked === "number" ? asked : { action: "on", ...given, ...asked };
 }
-
-/** Why none of the addresses answers, at an owner. */
-const unanswered = ({ followed, port }: HubStatus, t: CoreT): string =>
-  followed ? t("cli.hub.notOpened", { port: String(port) }) : t("cli.hub.notServed");
 
 function printUrl(status: HubStatus, format: "text" | "json", io: CliIo, t: CoreT): number {
   const { urls, open } = status;
@@ -107,20 +95,4 @@ function printUrl(status: HubStatus, format: "text" | "json", io: CliIo, t: Core
   emit(io, format, { url, open: open.length > 0 }, () => url);
   if (open.length === 0) io.stderr(`${unanswered(status, t)}\n`);
   return EXIT.ok;
-}
-
-function statusText(status: HubStatus, t: CoreT, { justTurned, atOwner }: { justTurned: boolean; atOwner: boolean }): string {
-  if (status.mode === "solo") {
-    if (!justTurned) return t("cli.hub.off");
-    // No owner told a `tavi ui` that is still running: it closes them once it has missed the owner for a while.
-    return atOwner ? t("cli.hub.turnedOff") : `${t("cli.hub.turnedOff")}\n${t("cli.hub.closesSoon")}`;
-  }
-  if (status.urls.length === 0) return `${t("cli.hub.on", { name: status.admin.name })}\n${t("cli.hub.noAddress")}`;
-  const lines = [
-    t("cli.hub.on", { name: status.admin.name }),
-    ...status.urls.map((url) => (status.open.includes(url) || status.open.length === 0 ? `  ${url}` : `  ${t("cli.hub.closed", { url })}`)),
-  ];
-  if (status.open.length === 0) lines.push(atOwner ? unanswered(status, t) : t("cli.hub.notRunning"));
-  if (justTurned) lines.push(t("cli.hub.plainHttp"));
-  return lines.join("\n");
 }

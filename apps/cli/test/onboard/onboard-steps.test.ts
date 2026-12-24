@@ -110,6 +110,9 @@ const context = (transport: OnboardTransport, prompterLines: readonly string[], 
   };
 };
 
+/** Who uses Tavi was said before, so it is not asked. */
+const WHO_ANSWERED = { "hub:status": { mode: "solo", chosen: true } };
+
 describe("the model step by Sign in with ChatGPT", () => {
   const flow = {
     providerId: "tavi.onboarding",
@@ -135,6 +138,7 @@ describe("the model step by Sign in with ChatGPT", () => {
   it("signs in, hands the token record to the owner, and makes the chosen model the default once it verifies", async () => {
     let verified = false;
     const owner = scripted({
+      ...WHO_ANSWERED,
       "onboarding:flow": flow,
       "onboarding:status": () =>
         verified
@@ -182,7 +186,7 @@ describe("the model step by Sign in with ChatGPT", () => {
 
   it("is not offered when the owner does not offer it (its preview is off)", async () => {
     const { chatGptSignIn: _offered, ...notOffered } = open;
-    const owner = scripted({ "onboarding:flow": flow, "onboarding:status": notOffered, "models:list": [] });
+    const owner = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": notOffered, "models:list": [] });
     // The first option picked, then the walk stops at the key prompt with no input left.
     const { prompter: lines, written } = prompter(["1"]);
     await runOnboard(
@@ -205,7 +209,7 @@ describe("the model step by Sign in with ChatGPT", () => {
   });
 
   it("says why when the sign-in fails, and leaves the model step open", async () => {
-    const owner = scripted({ "onboarding:flow": flow, "onboarding:status": open, "models:list": [] });
+    const owner = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": open, "models:list": [] });
     const { prompter: lines, written } = prompter(["6"]);
     await runOnboard(
       {
@@ -271,7 +275,7 @@ describe("the walk's edges", () => {
   });
 
   it("names the command for a canvas-only step, in tavi setup apps and at the end of tavi onboard", async () => {
-    const owner = scripted({ "onboarding:flow": flow, "onboarding:status": done });
+    const owner = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": done });
     const setup = prompter([]);
     await runOnboard(deps(owner.transport, setup.prompter), { mode: "setup", workspaceId: "default", step: "apps" });
     expect(setup.written()).toContain("○ Connect an app — this one is done in tavi ui, or now with: tavi apps connect <app>");
@@ -283,7 +287,7 @@ describe("the walk's edges", () => {
   });
 
   it("titles a run by what it walks: one step, what is left of onboarding, or all of setup", async () => {
-    const owner = scripted({ "onboarding:flow": flow, "onboarding:status": done });
+    const owner = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": done });
     const one = prompter([]);
     await runOnboard(deps(owner.transport, one.prompter), { mode: "setup", workspaceId: "default", step: "apps" });
     expect(one.written().split("\n")[0]).toBe("Setup");
@@ -314,13 +318,13 @@ describe("the walk's edges", () => {
       ],
     };
     const run = prompter(["n", "n"]);
-    await runOnboard(deps(scripted({ "onboarding:flow": flow, "onboarding:status": failed }).transport, run.prompter), {
+    await runOnboard(deps(scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": failed }).transport, run.prompter), {
       mode: "onboard",
       workspaceId: "default",
     });
     expect(run.written()).toContain("○ Fix the fast model — The model is not available\n  tavi models set-role fast <connection> <model>");
     const healthy = prompter(["n", "n"]);
-    await runOnboard(deps(scripted({ "onboarding:flow": flow, "onboarding:status": done }).transport, healthy.prompter), {
+    await runOnboard(deps(scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": done }).transport, healthy.prompter), {
       mode: "onboard",
       workspaceId: "default",
     });
@@ -328,7 +332,7 @@ describe("the walk's edges", () => {
   });
 
   it("exits 4 when tavi setup channels needs an owner and none runs", async () => {
-    const owner = scripted({ "onboarding:flow": flow, "onboarding:status": done }, false);
+    const owner = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": done }, false);
     const run = prompter([]);
     const outcome = await runOnboard(deps(owner.transport, run.prompter), { mode: "setup", workspaceId: "default", step: "channels" });
     expect(outcome.exit).toBe(4);
@@ -430,14 +434,14 @@ describe("the walk's edges", () => {
       complete: false,
       open: ["model", "about", "channels"],
     };
-    const fresh = scripted({ "onboarding:flow": flow, "onboarding:status": open });
+    const fresh = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": open });
     const bare = await runOnboard(deps(fresh.transport, prompter([]).prompter), {
       mode: "setup",
       workspaceId: "default",
       headless: { preset: "openrouter" },
     });
     expect(bare).toMatchObject({ exit: 3, missing: "--preset" });
-    const owner = scripted({ "onboarding:flow": flow, "onboarding:status": done });
+    const owner = scripted({ ...WHO_ANSWERED, "onboarding:flow": flow, "onboarding:status": done });
     const about = await runOnboard(deps(owner.transport, prompter([]).prompter), {
       mode: "setup",
       workspaceId: "default",

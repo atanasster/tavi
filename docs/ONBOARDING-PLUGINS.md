@@ -90,7 +90,7 @@ Nothing else: no memory, chats, settings values or keys.
 ## What you answer
 
 A flow (`OnboardingFlowSchema`): `abi`, a `version` you bump when you add steps, a `title`, the `steps` in order, and the `done` screen's `title` and `body`. Each step has:
-- `id` (the address `/welcome/<id>` uses), `kind` (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `voice`, `service`, `ideas`, `info`), `title`, `body`, `optional`; each kind at most once, so at most 10 steps;
+- `id` (the address `/welcome/<id>` uses; `done` and `who` are taken), `kind` (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `voice`, `service`, `ideas`, `info`), `title`, `body`, `optional`; each kind at most once, so at most 10 steps;
 - `featured`: up to 4 ids to offer first (presets for the model, channel kinds, app ids), and `recommended`, one of them;
 - `surfaces`: `["cli"]`, `["web"]` or both (the default);
 - `about.fields` for an about step; `prompts` (up to 3, each a `label` and a `prompt`) for an ideas step.

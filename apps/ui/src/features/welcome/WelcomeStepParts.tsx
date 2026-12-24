@@ -21,6 +21,8 @@ export interface WelcomeProps {
   readonly onSettings: (view: SettingsView) => void;
   /** The model changed: the shell reads its target again. */
   readonly onModelsChanged?: () => void;
+  /** Loads the page again at a path (a test records it). */
+  readonly reload?: (path: string) => void;
   /** The browser's own time zone, for the about step (a test passes one). */
   readonly browserTimeZone?: string;
   /** Where Sign in with OpenRouter comes back to (this page's origin; a test passes one). */

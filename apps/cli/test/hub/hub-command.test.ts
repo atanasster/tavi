@@ -45,6 +45,16 @@ async function typing(
 }
 
 describe("tavi hub", () => {
+  it("names the home, for the sign-in page", async () => {
+    const parsed = parseArgs(["hub", "on", "--home", "The Hill"]);
+    expect(parsed).toMatchObject({ command: "hub", hub: { home: "The Hill" } });
+    expect(() => parseArgs(["hub", "on", "--home", "two\nlines"])).toThrow("--home must be a name");
+    expect(() => parseArgs(["hub", "off", "--home", "The Hill"])).toThrow("hub off does not accept --home");
+    const directory = directories.create();
+    await hub(directory, { action: "on", home: "The Hill", listen: LISTEN, passwordStdin: true }, PASSWORD);
+    expect(JSON.parse((await hub(directory, { action: "status", format: "json" })).out)).toMatchObject({ mode: "hub", home: "The Hill" });
+  });
+
   it.each(["with no owner running", "at a running owner"])("turns on, says where, and turns off, %s", async (where) => {
     const directory = directories.create();
     if (where === "at a running owner") await hubOwner(directory, running);

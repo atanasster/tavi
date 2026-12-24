@@ -225,6 +225,7 @@
   --card-min-tile: 12rem;
   --card-min-tile-md: 15rem;
   --card-min-tile-lg: 16rem;
+  --card-min-tile-xl: 20rem;
   --card-min-pane: 380px;
   /* Heights: a chart strip, text areas, and the cap on a scrolling block. */
   --height-strip: 72px;

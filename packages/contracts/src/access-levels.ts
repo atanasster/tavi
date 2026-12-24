@@ -389,6 +389,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
   onboarding: "admin",
   // Everybody's data at once: from the host, never from a page someone signed in on.
   "reset-instance": "terminal",
+  hub: "terminal",
 };
 
 /**

@@ -13,6 +13,10 @@ change behaviour or stored data.
   addresses on the home network, and people sign in there with a name and a
   password. It is off until you turn it on, and `off` closes every address and
   signs everybody out. The pages are plain HTTP: use it on a network you trust.
+- Setup asks who will use Tavi: "Just me", or "My household", which makes your
+  account and shows the addresses to open on your other devices. In
+  `tavi onboard`, `tavi setup` and the web UI's Welcome. `tavi hub on --home`
+  names your home on the sign-in page.
 - A sign-in page and an account button in the web UI while the hub is on, and
   Settings → My devices: where you are signed in, with each device signed out
   from there at once.

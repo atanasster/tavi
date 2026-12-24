@@ -82,6 +82,7 @@ describe("the hub's settings", () => {
     expect(hub.state()).toEqual({ mode: "solo", revision: 0 });
     expect(await statusOf({ action: "status" })).toEqual({
       mode: "solo",
+      chosen: false,
       port: 8790,
       listen: "auto",
       urls: [],
@@ -91,6 +92,7 @@ describe("the hub's settings", () => {
     });
     expect(await statusOf({ action: "on", name: "Ana", password: PASSWORD, port: 8800 })).toEqual({
       mode: "hub",
+      chosen: true,
       port: 8800,
       listen: "auto",
       urls: ["http://192.168.1.20:8800", "http://study.local:8800"],
@@ -170,13 +172,35 @@ describe("the hub's settings", () => {
     expect(errors).toEqual(["could not list this computer's network addresses"]);
   });
 
-  it("is the terminal's to change: no page may ask", async () => {
+  it("remembers that one person said it is theirs alone, and what a home is called", async () => {
+    const { hub, open, statusOf } = await household();
+    expect(await statusOf({ action: "off" })).toMatchObject({ mode: "solo", chosen: true });
+    // Nothing a bridge goes by changed.
+    expect(hub.state()).toEqual({ mode: "solo", revision: 0 });
+    expect(await statusOf({ action: "on", password: PASSWORD, home: "The Hill" })).toMatchObject({ home: "The Hill" });
+    expect(hub.state()).toMatchObject({ home: "The Hill" });
+    expect((await open()).state()).toMatchObject({ mode: "hub", home: "The Hill" });
+    await statusOf({ action: "off" });
+    expect(hub.state()).toEqual({ mode: "solo", revision: 2 });
+    expect(await statusOf({ action: "on" })).toMatchObject({ home: "The Hill" });
+  });
+
+  it("is the terminal's to change, or a page's opened from its link: nobody signed in may ask", async () => {
     const { ask } = await household();
     const refused = { ok: false, error: { code: "NOT_AUTHORIZED", i18n: { key: "error.people.terminalOnly" } } };
     for (const action of ["status", "on", "off"] as const) {
-      expect(await ask({ action }, { caller: undefined, fromBridge: true })).toMatchObject(refused);
       expect(await ask({ action }, { caller: { personId: "operator", signInId: "s1" }, fromBridge: true })).toMatchObject(refused);
     }
+    const page = { caller: undefined, fromBridge: true };
+    expect(await ask({ action: "status" }, page)).toMatchObject({ ok: true });
+    expect(await ask({ action: "on", name: "Ana", password: PASSWORD }, page)).toMatchObject({ ok: true, result: { mode: "hub" } });
+    // The first password only: another in its place is the terminal's.
+    expect(await ask({ action: "on", password: "four large red trains" }, page)).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED", i18n: { key: "error.hub.hasPassword" } },
+    });
+    expect(await ask({ action: "off" }, page)).toMatchObject({ ok: true });
+    expect(await ask({ action: "on" }, page)).toMatchObject({ ok: true, result: { mode: "hub", admin: { name: "Ana" } } });
   });
 });
 
