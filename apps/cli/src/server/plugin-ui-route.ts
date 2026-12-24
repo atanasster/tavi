@@ -10,6 +10,7 @@ import {
   type PluginUiEntry,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { isLoopbackHostname } from "@tavi/node-kit";
 import { readPluginSnapshot } from "@tavi/runtime";
 
 /**
@@ -37,8 +38,14 @@ import { readPluginSnapshot } from "@tavi/runtime";
  *   (`Sec-Fetch-Dest: iframe`, `Sec-Fetch-Site: same-origin`); a subresource
  *   a script, style, image or font, from the canvas (`same-origin`: an icon)
  *   or from the sandboxed document (`cross-site`, no `Origin` or `null`). A
- *   request without these headers is refused. No cookie is needed: the bytes
- *   are approved, non-secret code, and the bridge listens on loopback only.
+ *   request without these headers is refused. No cookie is needed on the
+ *   address only this computer reaches: the bytes are approved, non-secret code.
+ * - **On the network** (`PluginUiPage.signedIn`). A document, and an icon the
+ *   canvas shows, need a person signed in. What the sandboxed document loads
+ *   carries no cookie, so it goes by its path, which names the content's hash.
+ *   A browser sends no `Sec-Fetch-*` to a plain http address of the network:
+ *   there a request without them is taken for what its path is, a document by
+ *   the sign-in and the policy it is served with, which frames it nowhere else.
  * - **Headers.** `Cross-Origin-Resource-Policy: cross-origin` (the canvas's
  *   `same-origin` would block the document's own scripts), no
  *   `X-Frame-Options` (`frame-ancestors` governs framing), CORS `null` on
@@ -87,11 +94,19 @@ interface PluginUiLookup {
   readonly icons?: PluginAppIconsEntry | undefined;
 }
 
+/** The page a request is for, when more than this computer can reach its address. */
+export interface PluginUiPage {
+  readonly origin: string;
+  /** Whether the request is a signed-in person's: asked only for what needs one. */
+  readonly signedIn: () => Promise<boolean>;
+}
+
+/** What the CSP of a canvas at `origin` adds so it may frame plugins' documents. */
+export const pluginFrameSource = (origin: string): string => `${origin}${PLUGIN_UI_PATH_PREFIX}`;
+
 export interface PluginUiRoute {
   /** Answers a `/plugin-ui/` request; `false` for any other path. */
-  handle(request: IncomingMessage, response: ServerResponse, path: string): Promise<boolean>;
-  /** What the canvas's own CSP adds so it may frame these documents. */
-  readonly frameSource: string;
+  handle(request: IncomingMessage, response: ServerResponse, path: string, page?: PluginUiPage): Promise<boolean>;
 }
 
 /** A parsed `/plugin-ui/` path, or `undefined` for one that is not well formed. */
@@ -181,9 +196,7 @@ export function createPluginUiRoute(options: PluginUiRouteOptions): PluginUiRout
   }
 
   return {
-    frameSource: `${options.origin}${PLUGIN_UI_PATH_PREFIX}`,
-
-    async handle(request, response, path) {
+    async handle(request, response, path, page) {
       if (!path.startsWith(PLUGIN_UI_PATH_PREFIX)) return false;
       if (request.method !== "GET") {
         refuse(response, 405);
@@ -198,13 +211,22 @@ export function createPluginUiRoute(options: PluginUiRouteOptions): PluginUiRout
       const site = request.headers["sec-fetch-site"];
       const requestOrigin = request.headers.origin;
       const document = extname(parsed.file).toLowerCase() === ".html";
-      const allowed = document
-        ? dest === "iframe" && site === "same-origin"
-        : typeof dest === "string" &&
-          SUBRESOURCE_DESTINATIONS.has(dest) &&
-          (site === "same-origin" || (site === "cross-site" && (requestOrigin === undefined || requestOrigin === "null")));
+      const fromSandbox = requestOrigin === undefined || requestOrigin === "null";
+      // Neither header, on an address a browser sends them to never: nothing to go by but the path.
+      const untold = page !== undefined && dest === undefined && site === undefined && isPlainNetwork(page.origin);
+      const allowed = untold
+        ? document || fromSandbox
+        : document
+          ? dest === "iframe" && site === "same-origin"
+          : typeof dest === "string" &&
+            SUBRESOURCE_DESTINATIONS.has(dest) &&
+            (site === "same-origin" || (site === "cross-site" && fromSandbox));
       if (!allowed) {
         refuse(response, 403);
+        return true;
+      }
+      if (page !== undefined && (document || site === "same-origin") && !(await page.signedIn())) {
+        refuse(response, 401);
         return true;
       }
       const key = `${parsed.pluginId}/${parsed.contentHash}`;
@@ -231,8 +253,9 @@ export function createPluginUiRoute(options: PluginUiRouteOptions): PluginUiRout
         }
       }
       let body = files?.get(parsed.file);
-      if (body === undefined && !document && dest === "image") {
-        // An app's icon from a plugin with no UI: asked for every load, so a disabled or rejected one stops at once.
+      // An app's icon from a plugin with no UI: only the canvas shows one. Asked for every load, so a disabled or
+      // rejected one stops at once.
+      if (body === undefined && !document && (dest === "image" || (untold && (await page.signedIn())))) {
         const { icons } = asked ?? (await ask());
         if (icons === undefined) iconCache.delete(key);
         else if (icons.paths.includes(parsed.file)) body = iconsOf(icons)?.get(parsed.file);
@@ -241,7 +264,8 @@ export function createPluginUiRoute(options: PluginUiRouteOptions): PluginUiRout
         refuse(response, 404);
         return true;
       }
-      const prefix = `${options.origin}${PLUGIN_UI_PATH_PREFIX}${parsed.pluginId}/${parsed.contentHash}/`;
+      const pageOrigin = page?.origin ?? options.origin;
+      const prefix = `${pluginFrameSource(pageOrigin)}${parsed.pluginId}/${parsed.contentHash}/`;
       const type = PLUGIN_UI_TYPES[extname(parsed.file).toLowerCase()] ?? "application/octet-stream";
       response.writeHead(200, {
         ...commonHeaders(),
@@ -259,7 +283,7 @@ export function createPluginUiRoute(options: PluginUiRouteOptions): PluginUiRout
                 "connect-src 'none'",
                 "form-action 'none'",
                 "base-uri 'none'",
-                `frame-ancestors ${options.origin}`,
+                `frame-ancestors ${pageOrigin}`,
                 "sandbox allow-scripts",
               ].join("; "),
             }
@@ -269,6 +293,12 @@ export function createPluginUiRoute(options: PluginUiRouteOptions): PluginUiRout
       return true;
     },
   };
+}
+
+/** Whether a page at `origin` came over plain http from elsewhere: a browser treats such an address as one it cannot trust. */
+export function isPlainNetwork(origin: string): boolean {
+  const { protocol, hostname } = new URL(origin);
+  return protocol === "http:" && !isLoopbackHostname(hostname);
 }
 
 function commonHeaders(): Record<string, string> {

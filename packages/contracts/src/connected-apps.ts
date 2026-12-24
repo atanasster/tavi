@@ -5,7 +5,7 @@ import { APP_ACCESS, APP_CATEGORIES, AppScopeSchema } from "./app-basics.js";
 import { ConfidentialitySchema } from "./content-label.js";
 import { IdSchema } from "./ids.js";
 import { canvasCoreEnglish, type CanvasCoreT } from "./locales/core-canvas.js";
-import { LOOPBACK_ORIGIN_PATTERN } from "./mcp-ipc.js";
+import { PageOriginSchema } from "./mcp-ipc.js";
 import { MCP_PRESET_IDS } from "./mcp-manifest.js";
 import type { PluginConfigField } from "./plugin-registry.js";
 import { snapshotPath } from "./plugin-ui.js";
@@ -165,6 +165,9 @@ export const AppAuthSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("none") }),
 ]);
 export type AppAuth = z.infer<typeof AppAuthSchema>;
+/** Whether its sign-in comes back to the computer Tavi runs on and nowhere else: a client made for a desktop app does. */
+export const signInAtHostOnly = (auth: AppAuth): boolean =>
+  auth.kind === "oauth" && (auth.client === "shared-provider" || auth.redirect === "loopback-any-port");
 
 /** Whether an app's accounts sign in: through the browser (`oauth`) or with a code (`device`). */
 export function signsIn(auth: AppAuth): auth is Extract<AppAuth, { readonly kind: "oauth" | "device" }> {
@@ -549,7 +552,8 @@ export const AppsPayloadSchema = z.discriminatedUnion("action", [
     accountId: accountId.optional(),
     addAccount: z.boolean().default(false),
     via: z.enum(["here", "public", "paste"]),
-    origin: z.string().regex(LOOPBACK_ORIGIN_PATTERN).optional(),
+    /** The page's own address, which the web bridge fills in itself. */
+    origin: PageOriginSchema.optional(),
     workspaceId: IdSchema.default("default"),
   }),
   /** `workspaceId`: a channel's sign-in is its workspace's; an MCP one needs none. */

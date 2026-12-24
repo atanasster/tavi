@@ -1092,6 +1092,10 @@ describe("the channels command", () => {
     ).rejects.toThrow(/turn on credential encryption/);
     await encryptCredentialDirectory(directory);
     expect((await run<ChannelsListAnswer>({ action: "list", workspaceId: "default" })).credentialsEncrypted).toBe(true);
+    // From a page on the network it would not come back: refused with where to sign in instead.
+    await expect(
+      run({ action: "oauth-start", workspaceId: "default", connectionId: saved.connectionId, origin: "http://192.168.1.20:4100" }),
+    ).rejects.toThrow(/sign in from a browser there/);
     const started = await run<{ flowId: string; authorizeUrl: string }>({
       action: "oauth-start",
       workspaceId: "default",

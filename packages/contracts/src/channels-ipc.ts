@@ -12,6 +12,7 @@ import type {
   MessagingProbeResult,
   MessagingSetup,
 } from "./messaging.js";
+import { PageOriginSchema } from "./mcp-ipc.js";
 import { MESSAGING_DISPLAY_NAME_MAX } from "./messaging.js";
 
 /**
@@ -195,19 +196,15 @@ export const ChannelsPayloadSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("oauth-client-clear"), providerId: z.string().min(1).max(48) }).strict(),
   /**
    * Starts signing a saved connection in: the URL to open, and
-   * a flow id to ask after. `origin` is the page's own, which a loopback
-   * redirect comes back to.
+   * a flow id to ask after. `origin` is the page's own, which the web
+   * bridge fills in itself and a loopback redirect comes back to.
    */
   z
     .object({
       action: z.literal("oauth-start"),
       workspaceId: WorkspaceId,
       connectionId: ConnectionId,
-      origin: z
-        .string()
-        .max(64)
-        .regex(/^http:\/\/127\.0\.0\.1:\d{1,5}$/, "The page's origin is a loopback address")
-        .optional(),
+      origin: PageOriginSchema.optional(),
       /** Come back to the owner's https address, whatever the channel's own redirect. */
       public: z.boolean().optional(),
       /** Sign in with a code instead (RFC 8628), for a channel that declares it. */

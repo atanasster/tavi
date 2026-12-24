@@ -371,6 +371,9 @@ export const errors = {
   "error.mcp.shadowing.schema": "{tool}'s schema names other tools ({names}): it may steer the model toward or away from them (shadowing)",
   "error.mcp.shadowing.both":
     "{tool}'s description and schema name other tools ({names}): it may steer the model toward or away from them (shadowing)",
+  "error.oauth.finishAtHost": "{app} sends you back only to the computer Tavi runs on: sign in from a browser there",
+  "error.oauth.finishElsewhere":
+    "{app} cannot send you back to this address: sign in from Tavi's https address, or from a browser on the computer Tavi runs on",
   "error.oauth.notOAuth": "{channel} does not connect with OAuth",
   "error.oauth.tooManyFlows": "Too many sign-ins are waiting; finish or close one first",
   "error.oauth.noCode": "{channel} does not sign in with a code",

@@ -11,6 +11,7 @@ import {
   type ChannelsSaveAnswer,
   type ConnectableApp,
   type McpPresetId,
+  signInAtHostOnly,
 } from "@tavi/contracts";
 
 import { createLocalCredentialStore, plainCredentialValue, serializeCredentialAction } from "../credentials/store.js";
@@ -40,6 +41,7 @@ import {
   parseSites,
   withSharing,
 } from "./sharing.js";
+import { returnAddress } from "../oauth/return-address.js";
 
 /**
  * `apps`: Connected apps' one
@@ -399,7 +401,7 @@ async function run(context: AppsContext, input: AppsPayload): Promise<unknown> {
       if (app.source.kind === "channel") return { connect: await connectChannel(context, app, input) };
       if (app.source.kind !== "mcp") throw keyedError("UNSUPPORTED", "error.apps.signsInWithSettings", { app: app.name });
       if (app.auth.kind !== "oauth") throw keyedError("INVALID_INPUT", "error.apps.signsInWithKey", { app: app.name });
-      if (input.via !== "public" && input.origin === undefined) throw keyedError("INVALID_INPUT", "error.apps.needsPageAddress");
+      const origin = input.via === "public" ? undefined : pageReturn(app, input.origin);
       let accountId: string;
       let added: string | undefined;
       if (input.addAccount) {
@@ -413,9 +415,9 @@ async function run(context: AppsContext, input: AppsPayload): Promise<unknown> {
         accountId = added;
       } else accountId = accountOf(app, input.accountId).accountId;
       const started = await context.mcp(
-        input.via === "public"
+        origin === undefined
           ? { action: "login", pluginId: accountId, via: "public" }
-          : { action: "login", pluginId: accountId, origin: input.origin as string, via: "loopback" },
+          : { action: "login", pluginId: accountId, origin, via: "loopback" },
       );
       // A new account that could not start signing in is not left behind, empty.
       if (!started.ok && added !== undefined) await context.plugins({ action: "remove", pluginId: added });
@@ -613,6 +615,14 @@ async function signOutMissingChannels(context: AppsContext, provider: string, ne
   return left.length === 0 ? undefined : left.join("; ");
 }
 
+/** The address a sign-in from a page comes back to, or why it cannot: said before anything is added. */
+function pageReturn(app: ConnectableApp, origin: string | undefined): string {
+  if (origin === undefined) throw keyedError("INVALID_INPUT", "error.apps.needsPageAddress");
+  // A channel that comes back through the public address does so whichever page it was started from.
+  if (app.auth.kind === "oauth" && app.auth.redirect === "public") return origin;
+  return returnAddress(origin, { app: app.name, atHostOnly: signInAtHostOnly(app.auth) });
+}
+
 /**
  * A channel connection signs in through the channels command's own flow:
  * back to the page, to the owner's https address, or by paste. A
@@ -628,7 +638,7 @@ async function connectChannel(
   if (!signsIn(app.auth)) throw keyedError("UNSUPPORTED", "error.apps.keysInChannels", { app: app.name });
   // A code is entered on any device, so it needs no address to come back to.
   const device = app.auth.kind === "device";
-  if (!device && input.via !== "public" && input.origin === undefined) throw keyedError("INVALID_INPUT", "error.apps.needsPageAddress");
+  const origin = device || input.via === "public" ? undefined : pageReturn(app, input.origin);
   let connectionId: string;
   let workspaceId: string;
   let added = false;
@@ -653,7 +663,7 @@ async function connectChannel(
         action: "oauth-start",
         workspaceId,
         connectionId,
-        ...(device ? { device: true } : input.via === "public" ? { public: true } : { origin: input.origin as string }),
+        ...(device ? { device: true } : origin === undefined ? { public: true } : { origin }),
       }),
     );
   } catch (error) {

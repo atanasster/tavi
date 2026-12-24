@@ -1047,6 +1047,51 @@ describe("the connect sheet", () => {
     await axeClean(view);
   });
 
+  it("says where to finish on a page the provider cannot send anybody back to, in place of a sign-in that would fail there", async () => {
+    const dom = (globalThis as unknown as { readonly jsdom: { reconfigure(to: { readonly url: string }): void } }).jsdom;
+    const before = window.location.href;
+    dom.reconfigure({ url: "http://192.168.1.20:8130/" });
+    try {
+      const registers = app({ auth: { kind: "oauth", client: "registration", scopes: [], stepUp: [] }, clientSetup: undefined });
+      const { view, sent } = await page([registers], { tab: "connected", appId: "calendar-app", connect: true });
+      const dialog = view.querySelector("dialog") as HTMLElement;
+      await click(button(dialog, "Next"));
+      expect(dialog.textContent).toContain("Calendar cannot send you back to this address. Open Tavi at its https address");
+      const signIn = button(dialog, "Sign in to Calendar");
+      expect(signIn?.disabled).toBe(true);
+      await click(signIn);
+      expect(sent.some((entry) => entry.payload["action"] === "connect")).toBe(false);
+      // What does work from here is open below it; pasting an address back does not.
+      expect(dialog.querySelector("details")?.open).toBe(true);
+      expect(button(dialog, "Start")?.closest("[hidden]")).not.toBeNull();
+      await axeClean(view);
+    } finally {
+      dom.reconfigure({ url: before });
+    }
+  });
+
+  it.each([
+    ["shared-provider", "shared-provider", undefined, "sends you back only to the computer Tavi runs on", false],
+    ["its own client", "own", "loopback-any-port", "or through the server's https address below", true],
+  ] as const)(
+    "says at an https address what an app with a desktop client offers instead: %s",
+    async (_name, client, redirect, says, offered) => {
+      const dom = (globalThis as unknown as { readonly jsdom: { reconfigure(to: { readonly url: string }): void } }).jsdom;
+      const before = window.location.href;
+      dom.reconfigure({ url: "https://study.example.ts.net/" });
+      try {
+        const auth = { kind: "oauth" as const, client, scopes: [], stepUp: [], ...(redirect === undefined ? {} : { redirect }) };
+        const { view } = await page([app({ auth, clientSetup: undefined })], { tab: "connected", appId: "calendar-app", connect: true });
+        const dialog = view.querySelector("dialog") as HTMLElement;
+        await click(button(dialog, "Next"));
+        expect(dialog.textContent).toContain(says);
+        expect(button(dialog, "Use it") !== undefined).toBe(offered);
+      } finally {
+        dom.reconfigure({ url: before });
+      }
+    },
+  );
+
   it("shows a code to enter on any device, with a copy button, and opens nothing", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
     const written: string[] = [];

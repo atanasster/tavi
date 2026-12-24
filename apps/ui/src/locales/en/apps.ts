@@ -329,6 +329,11 @@ export const apps = {
   "apps.signIn.unfinished": "The sign-in did not finish. Start it again.",
   "apps.signIn.tickEvery":
     "The provider may list each access with its own box, none ticked: tick every one (or Select all), or what you leave out stays off.",
+  "apps.signIn.finishAtHost": "{app} sends you back only to the computer Tavi runs on. Open Tavi in a browser there to sign in.",
+  "apps.signIn.finishElsewhere":
+    "{app} cannot send you back to this address. Open Tavi at its https address, or in a browser on the computer it runs on, to sign in.",
+  "apps.signIn.finishAtHostOrPublic":
+    "{app} cannot send you back to this address. Sign in from a browser on the computer Tavi runs on, or through the server's https address below.",
   "apps.signIn.getCode": "Get a code to sign in to {app}",
   "apps.signIn.signInTo": "Sign in to {app}",
   "apps.signIn.openAndEnter": "On any phone or computer, open {address} and enter this code:",

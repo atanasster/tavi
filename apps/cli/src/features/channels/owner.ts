@@ -82,6 +82,7 @@ import { channelSecretRef } from "./settings.js";
 import { readSharedOAuthClient, saveSharedOAuthClient } from "../apps/oauth-clients.js";
 import { clearOAuthClient, oauthClientOf, oauthClientStatus, oauthSpecOf, saveOAuthClient, sharedProviderOf } from "./oauth.js";
 import type { OAuthFlows } from "../oauth/flow.js";
+import { returnAddress } from "../oauth/return-address.js";
 import { createLocalCredentialStore, credentialsEncrypted, listCredentialRefs, serializeCredentialAction } from "../credentials/store.js";
 
 /** Field labels joined as "a and b and c", by key, so each language joins them its own way; past the reference depth, as English text. */
@@ -919,7 +920,7 @@ async function redirectUriFor(
     return `${publicUrl.replace(/\/+$/, "")}/oauth/callback`;
   }
   if (origin === undefined) throw keyedError("INVALID_INPUT", "error.channels.connectFromPage", { channel: label });
-  return `${origin}/oauth/callback`;
+  return `${returnAddress(origin, { app: label, atHostOnly: true })}/oauth/callback`;
 }
 
 /**

@@ -379,6 +379,9 @@ export const errors = {
     "Схемата на {tool} споменава други инструменти ({names}): може да насочи модела към тях или да го отклони от тях",
   "error.mcp.shadowing.both":
     "Описанието и схемата на {tool} споменават други инструменти ({names}): може да насочат модела към тях или да го отклонят от тях",
+  "error.oauth.finishAtHost": "{app} те връща само на компютъра, на който работи Tavi: влез от браузър там",
+  "error.oauth.finishElsewhere":
+    "{app} не може да те върне на този адрес: влез от https адреса на Tavi или от браузър на компютъра, на който работи Tavi",
   "error.oauth.notOAuth": "{channel} не се свързва с OAuth",
   "error.oauth.tooManyFlows": "Твърде много влизания чакат: довърши или затвори някое",
   "error.oauth.noCode": "{channel} не влиза с код",

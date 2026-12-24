@@ -99,6 +99,14 @@ async function signIn(fake: OAuthFake, login: ReturnType<typeof loginsFor>) {
 }
 
 describe("a login", () => {
+  it("registers as a web client when it comes back to the https address its page was opened at", async () => {
+    const fake = await fakeWith();
+    await loginsFor(fake).logins.start({ pluginId: "mcp.cal", origin: "https://study.example.ts.net" });
+    expect(fake.registrations).toEqual([
+      expect.objectContaining({ application_type: "web", redirect_uris: ["https://study.example.ts.net/oauth/callback"] }),
+    ]);
+  });
+
   it("registers by DCR as Tavi (native, a loopback redirect), with PKCE and the resource, and stores the grant by issuer", async () => {
     const fake = await fakeWith();
     const login = loginsFor(fake);

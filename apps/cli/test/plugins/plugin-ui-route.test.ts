@@ -7,7 +7,7 @@ import { hashPluginDirectory } from "@tavi/runtime";
 import { listenLocally, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { createPluginUiRoute, parsePluginUiPath } from "../../src/server/plugin-ui-route.js";
+import { createPluginUiRoute, parsePluginUiPath, pluginFrameSource, type PluginUiPage } from "../../src/server/plugin-ui-route.js";
 
 /**
  * The bridge's `/plugin-ui/` route:
@@ -62,9 +62,13 @@ async function fixture() {
       },
     });
   let handler: ReturnType<typeof route> | undefined;
+  /** The page's origin on the network, when it is not the bridge's own; signed in by a `cookie` header. */
+  const on: { origin?: string } = {};
   const server = createServer((request, response) => {
     const path = (request.url ?? "/").split("?")[0] ?? "/";
-    void handler?.handle(request, response, path).then((handled) => {
+    const page: PluginUiPage | undefined =
+      on.origin === undefined ? undefined : { origin: on.origin, signedIn: async () => request.headers.cookie !== undefined };
+    void handler?.handle(request, response, path, page).then((handled) => {
       if (!handled) {
         response.writeHead(418);
         response.end();
@@ -87,7 +91,7 @@ async function fixture() {
       outgoing.end();
     });
   const base = `/plugin-ui/acme.view/${contentHash}`;
-  return { get, base, origin, snapshot, state, frameSource: handler.frameSource, builtinHash, contentHash };
+  return { get, base, origin, snapshot, state, on, builtinHash, contentHash };
 }
 
 const asDocument = { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin", "sec-fetch-mode": "navigate" };
@@ -95,8 +99,8 @@ const asScript = { "sec-fetch-dest": "script", "sec-fetch-site": "cross-site", o
 
 describe("the /plugin-ui/ route", () => {
   it("serves an approved document framed by the canvas, with its own CSP and no X-Frame-Options, then its script to the sandboxed page", async () => {
-    const { get, base, origin, frameSource } = await fixture();
-    expect(frameSource).toBe(`${origin}/plugin-ui/`);
+    const { get, base, origin } = await fixture();
+    expect(pluginFrameSource(origin)).toBe(`${origin}/plugin-ui/`);
     const page = await get(`${base}/ui/live.html`, asDocument);
     expect(page.status).toBe(200);
     expect(page.body).toContain("<script");
@@ -208,5 +212,53 @@ describe("the /plugin-ui/ route", () => {
     expect((await get(`${newer}/ui/live.html`, asDocument)).status).toBe(200);
     expect((await get(`${base}/ui/live.js`, asScript)).status).toBe(404);
     expect((await get(`${newer}/ui/live.js`, asScript)).body).toBe("// 2.0");
+  });
+});
+
+describe("the /plugin-ui/ route on the network", () => {
+  const LAN = "http://192.168.1.20:8130";
+  const HTTPS = "https://study.example.ts.net";
+  const signedIn = { cookie: "tavi_sign_in_8130=x" };
+
+  it("serves a document to somebody signed in only, under the policy of the address it was asked at", async () => {
+    const { get, base, on } = await fixture();
+    for (const [origin, headers] of [
+      [HTTPS, asDocument],
+      [LAN, {}],
+    ] as const) {
+      on.origin = origin;
+      expect((await get(`${base}/ui/live.html`, headers)).status, origin).toBe(401);
+      const page = await get(`${base}/ui/live.html`, { ...headers, ...signedIn });
+      expect(page.status, origin).toBe(200);
+      const csp = String(page.headers["content-security-policy"]);
+      expect(csp).toContain(`script-src ${origin}${base}/`);
+      expect(csp).toContain(`frame-ancestors ${origin}`);
+      expect(csp).toContain("sandbox allow-scripts");
+    }
+  });
+
+  it("serves what the sandboxed document loads, which carries no cookie, by its path", async () => {
+    const { get, base, on } = await fixture();
+    on.origin = HTTPS;
+    expect((await get(`${base}/ui/live.js`, asScript)).status).toBe(200);
+    // Plain http: a browser says nothing of a request but, for a module or a font, its opaque origin.
+    on.origin = LAN;
+    expect((await get(`${base}/ui/live.js`, {})).status).toBe(200);
+    expect((await get(`${base}/ui/face.woff2`, { origin: "null" })).status).toBe(200);
+    expect((await get(`${base}/ui/live.js`, { origin: "http://evil.example" })).status).toBe(403);
+  });
+
+  it("gives an icon to the canvas of somebody signed in, and keeps the whole matrix where a browser sends the headers", async () => {
+    const { get, base, on } = await fixture();
+    const icon = { "sec-fetch-dest": "image", "sec-fetch-site": "same-origin" };
+    on.origin = HTTPS;
+    expect((await get(`${base}/ui/icon.svg`, icon)).status).toBe(401);
+    expect((await get(`${base}/ui/icon.svg`, { ...icon, ...signedIn })).status).toBe(200);
+    // An https address always sends them: a request without is no browser's.
+    expect((await get(`${base}/ui/live.html`, signedIn)).status).toBe(403);
+    on.origin = LAN;
+    expect((await get(`${base}/ui/live.html`, { "sec-fetch-dest": "iframe", "sec-fetch-site": "cross-site", ...signedIn })).status).toBe(
+      403,
+    );
   });
 });

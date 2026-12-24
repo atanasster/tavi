@@ -55,9 +55,13 @@ change behaviour or stored data.
 
 - The web UI's message box has a one-line placeholder: **Continue this chat…**,
   without the line about Enter and Shift+Enter under it. The keys are the same.
+- Connecting an app on a page opened at a plain `http://` address of your network
+  says where to sign in instead, before the provider refuses that address.
 
 ### Fixed
 
+- UI plugins' pages and app icons load in the web UI opened with
+  `tavi device ui --listen`; they were refused there.
 - Under `tavi serve --profile device`, Home is folded in the background once it
   has been quiet for `voice.sessionIdleMs` (10 minutes; `0` never), so the next
   thing said starts short. The setting was there, and the fold never ran. It

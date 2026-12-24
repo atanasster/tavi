@@ -29,8 +29,13 @@ export const mcpSearchLineSetting = (pluginId: string): string => `mcp.searchLin
 /** The longest line the operator may write. */
 export const MCP_SEARCH_LINE_MAX = 300;
 
-/** A loopback origin, the only place a login started here may come back to. */
-export const LOOPBACK_ORIGIN_PATTERN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
+/** An origin a login may come back to: this computer's own, or an https one. */
+const RETURN_ORIGIN_PATTERN = /^(?:http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}|https:\/\/[a-z0-9.-]{1,253}(?::\d{1,5})?)$/;
+/** The origin a page was loaded from, on whichever address. Whether a sign-in can come back to it is the owner's to say. */
+export const PageOriginSchema = z
+  .string()
+  .max(300)
+  .regex(/^https?:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::\d{1,5})?$/, "a page's origin is its scheme, host and port");
 
 const pluginId = z.string().regex(/^mcp\.[a-z][a-z0-9]{0,18}$/, "an MCP server's id is mcp.<name>");
 const version = z.string().min(1).max(64);
@@ -98,13 +103,13 @@ export const McpPayloadSchema = z.discriminatedUnion("action", [
   /** `tavi mcp registry [<url>|--default]`: the registry searched; a page reads it, only the CLI changes it. */
   z.strictObject({ action: z.literal("registry"), url: z.string().min(1).max(2048).optional(), reset: z.boolean().default(false) }),
   /**
-   * OAuth: a login started by the operator only (`origin` is the loopback listener the CLI opened, for a
-   * redirect back to this computer), its progress, and a logout that revokes and deletes the grant.
+   * OAuth: a login started by the operator only (`origin` is the loopback listener the CLI opened, or the address of
+   * the page it was started from), its progress, and a logout that revokes and deletes the grant.
    */
   z.strictObject({
     action: z.literal("login"),
     pluginId,
-    origin: z.string().regex(LOOPBACK_ORIGIN_PATTERN).optional(),
+    origin: z.string().regex(RETURN_ORIGIN_PATTERN).optional(),
     /** Where it comes back to: `loopback` needs `origin`; `public`, the owner's https address. Absent, today's choice. */
     via: z.enum(["loopback", "public"]).optional(),
   }),

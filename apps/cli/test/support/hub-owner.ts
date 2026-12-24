@@ -1,0 +1,39 @@
+import { nodeScheduler, openConnection, openSocket, type Connection } from "@tavi/client/node";
+import { readDiscovery, readToken } from "@tavi/runtime";
+import { capture } from "@tavi/test-support";
+
+import { serve } from "../../src/server/serve.js";
+import { fixtureRuntimeOptions } from "./serve-fixture.js";
+
+/** A password the owner takes, for a person of a test. */
+export const PASSWORD = "three small green boats";
+
+export interface HubOwner {
+  readonly sessionId: string;
+  /** The connection of a terminal on the owner's computer: the main admin's. */
+  readonly terminal: Connection;
+  /** Set the main admin's password from the terminal. */
+  readonly setPassword: (next: string) => Promise<void>;
+  readonly stop: () => Promise<unknown>;
+}
+
+/** An owner of `directory` and a terminal's connection to it; `running` stops both, in the reverse order. */
+export async function hubOwner(directory: string, running: (() => unknown)[]): Promise<HubOwner> {
+  const handle = await serve(fixtureRuntimeOptions(directory), { dataDirectory: directory, drainDeadlineMs: 2_000 }, capture().io);
+  const stop = async (): Promise<unknown> => await handle.shutdown("test");
+  running.push(stop);
+  const found = readDiscovery(directory);
+  const token = readToken(directory);
+  if (found === undefined || token === undefined) throw new Error("serve did not publish discovery");
+  const terminal = await openConnection(
+    await openSocket(found.endpoint),
+    { sessionId: found.sessionId, token },
+    { scheduler: nodeScheduler },
+  );
+  running.push(() => terminal.close());
+  const setPassword = async (next: string): Promise<void> => {
+    const answer = await terminal.request("people", { action: "set-password", name: "Admin", next }, `set-${next}`);
+    if (!answer.ok) throw new Error(answer.error?.message ?? "the password was not set");
+  };
+  return { sessionId: found.sessionId, terminal, setPassword, stop };
+}

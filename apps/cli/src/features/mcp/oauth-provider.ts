@@ -574,7 +574,7 @@ export class McpLogins implements OAuthCallbackHandler {
     this.#now = options.now ?? Date.now;
   }
 
-  /** Starts a login: Tavi's checks on the server's metadata, then the authorization URL to open. `origin` is a loopback listener's. */
+  /** Starts a login: Tavi's checks on the server's metadata, then the authorization URL to open. `origin` is a loopback listener's, or the page's own https address. */
   async start(input: {
     readonly pluginId: string;
     readonly origin?: string;
@@ -623,7 +623,8 @@ export class McpLogins implements OAuthCallbackHandler {
       const problem = endpointProblem(metadata.registration_endpoint, "registration endpoint");
       if (problem !== undefined) throw new TaviError("UNSUPPORTED", `${input.pluginId} cannot be signed in to: ${problem}`);
     }
-    // A loopback listener (the CLI's or the canvas's) comes back to this computer; `via: "public"`, or no origin, to the
+    // A loopback listener (the CLI's or the canvas's) comes back to this computer, a page to the https address it was
+    // opened at; `via: "public"`, or no origin, to the
     // owner's https address, when one is set (it needs only to open in the person's browser).
     if (input.via === "loopback" && input.origin === undefined)
       throw new TaviError("INVALID_INPUT", "a sign-in here needs the loopback address it comes back to");
@@ -666,7 +667,7 @@ export class McpLogins implements OAuthCallbackHandler {
     const provider = new LoginProvider({
       redirect,
       state,
-      applicationType: isPublic ? "web" : "native",
+      applicationType: redirect.startsWith("https://") ? "web" : "native",
       ...definedOnly({ client, clientMetadataUrl: cimd, authorizeParams: server.authorizeParams }),
     });
     // The SDK uses the discovery Tavi checked, never one of its own after it.

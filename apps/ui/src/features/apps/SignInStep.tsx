@@ -1,6 +1,6 @@
 import { useId, useRef, useState } from "react";
 
-import { signsIn, type AppDeviceCode, type ConnectableApp } from "@tavi/contracts";
+import { signInAtHostOnly, signsIn, type AppDeviceCode, type ConnectableApp } from "@tavi/contracts";
 
 import { translateNow, useT } from "../../lib/i18n.js";
 import { localTime } from "../../lib/time.js";
@@ -10,7 +10,7 @@ import { Notice } from "../../ui/Parts.js";
 import { appActions } from "./apps-api.js";
 import type { SettingsClient } from "../../lib/ipc.js";
 import { useTimeZone } from "../shell/Workspace.js";
-import { tunnelCommand } from "./model.js";
+import { comesBackTo, tunnelCommand } from "./model.js";
 import { Button } from "../../ui/Button.js";
 import { Command } from "../../ui/Command.js";
 import { withParts } from "../../ui/with-parts.js";
@@ -36,6 +36,14 @@ function pastedAddress(redirectUri: string, address: string, typed: { readonly c
   } catch {
     return undefined;
   }
+}
+
+const usesSharedClient = (app: ConnectableApp): boolean => app.auth.kind === "oauth" && app.auth.client === "shared-provider";
+
+/** Where to sign in instead, on a page the provider sends nobody back to. */
+function finishWhere(app: ConnectableApp) {
+  if (!signInAtHostOnly(app.auth)) return "apps.signIn.finishElsewhere" as const;
+  return usesSharedClient(app) ? ("apps.signIn.finishAtHost" as const) : ("apps.signIn.finishAtHostOrPublic" as const);
 }
 
 /** Said before *Finish*: which account signs in, and the access it grants. */
@@ -89,15 +97,16 @@ export function SignInStep({
   // A sign-in by code (RFC 8628): entered on any device, so nothing opens here and nothing comes back.
   const byCode = app.auth.kind === "device";
   // A provider's shared client is a Desktop app client: it comes back to this computer only, never to an https address.
-  const sharedClient = app.auth.kind === "oauth" && app.auth.client === "shared-provider";
+  const sharedClient = usesSharedClient(app);
   const [waiting, setWaiting] = useState(false);
-  const [elsewhere, setElsewhere] = useState(phone);
   const [address, setAddress] = useState("");
   // On a phone the address bar is hard to copy whole: its code and state may be typed instead.
   const [typed, setTyped] = useState({ code: "", state: "" });
   const [pasteError, setPasteError] = useState<string | undefined>();
   const { copied, copy } = useCopied();
   const { origin, port } = pageOrigin();
+  const comesBack = comesBackTo(app, origin);
+  const [elsewhere, setElsewhere] = useState(phone || !comesBack);
   // A new account is added once, by the first sign-in started: a second try reconnects that one.
   const added = useRef<string | undefined>(undefined);
   const [starting, setStarting] = useState(false);
@@ -168,8 +177,9 @@ export function SignInStep({
       {app.auth.kind === "oauth" && app.auth.scopes.some((scope) => scope.optional) ? (
         <p className="muted">{t("apps.signIn.tickEvery")}</p>
       ) : null}
+      {comesBack ? null : <Notice>{t(finishWhere(app), { app: app.name })}</Notice>}
       <div className="actions">
-        <Button variant="primary" disabled={starting} onClick={() => void start("here")}>
+        <Button variant="primary" disabled={starting || !comesBack} onClick={() => void start("here")}>
           {t(byCode ? "apps.signIn.getCode" : "apps.signIn.signInTo", { app: app.name })}
         </Button>
         {flow === undefined ? null : (
@@ -248,7 +258,7 @@ export function SignInStep({
               </Button>
             </p>
           )}
-          <div>
+          <div hidden={!comesBack}>
             <p>
               {withParts(t("apps.signIn.paste"), { title: <strong>{t("apps.signIn.pasteTitle")}</strong> })}{" "}
               <Button size="sm" disabled={starting} onClick={() => void start("paste")}>

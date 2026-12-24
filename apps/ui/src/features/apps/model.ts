@@ -1,5 +1,6 @@
 import {
   localizedText,
+  signInAtHostOnly,
   signsIn,
   type AppAccess,
   type AppCategory,
@@ -179,6 +180,14 @@ export function isolationWords(app: ConnectableApp): string {
     case "in-process":
       return translateNow("apps.isolation.inProcess");
   }
+}
+
+/** Whether a sign-in to `app` can come back to a page at `origin`: a provider sends nobody to a plain http address of the network. */
+export function comesBackTo(app: Pick<ConnectableApp, "auth">, origin: string): boolean {
+  if (app.auth.kind !== "oauth" || app.auth.redirect === "public") return true;
+  const { protocol, hostname } = new URL(origin);
+  if (protocol === "https:") return !signInAtHostOnly(app.auth);
+  return hostname === "localhost" || hostname === "[::1]" || hostname.startsWith("127.");
 }
 
 /** The tunnel a person on another computer runs, to sign in through this page. */

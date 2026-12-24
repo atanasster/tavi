@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { ConnectableApp } from "@tavi/contracts";
 
-import { andList, keptByWords, lendingAccess } from "../../../src/features/apps/model.js";
+import { andList, comesBackTo, keptByWords, lendingAccess } from "../../../src/features/apps/model.js";
 import { setLocale } from "../../../src/lib/i18n.js";
 
 const FIXTURE = JSON.parse(readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), "fixtures", "generic-apps.json"), "utf8")) as {
@@ -21,6 +21,29 @@ function withTools(...access: ConnectableApp["tools"][number]["access"][]): Pick
 
 afterEach(async () => {
   await setLocale("en");
+});
+
+describe("where a sign-in can come back to", () => {
+  const PAGES = [
+    "http://127.0.0.1:8130",
+    "http://localhost:8130",
+    "http://[::1]:8130",
+    "https://study.example.ts.net",
+    "http://192.168.1.20:8130",
+  ];
+  const oauth = (extra: Partial<Extract<ConnectableApp["auth"], { kind: "oauth" }>>): Pick<ConnectableApp, "auth"> => ({
+    auth: { kind: "oauth", client: "registration", scopes: [], stepUp: [], ...extra },
+  });
+
+  it("is this computer or an https address, and only this computer for a desktop app's client", () => {
+    const from = (app: Pick<ConnectableApp, "auth">): boolean[] => PAGES.map((origin) => comesBackTo(app, origin));
+    expect(from(oauth({}))).toEqual([true, true, true, true, false]);
+    expect(from(oauth({ client: "shared-provider" }))).toEqual([true, true, true, false, false]);
+    expect(from(oauth({ redirect: "loopback-any-port" }))).toEqual([true, true, true, false, false]);
+    // Through the public address, or with no address at all: from any page.
+    expect(from(oauth({ redirect: "public" }))).toEqual([true, true, true, true, true]);
+    expect(from({ auth: { kind: "api-key", fields: [] } })).toEqual([true, true, true, true, true]);
+  });
 });
 
 describe("names joined as one list", () => {

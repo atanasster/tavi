@@ -14,6 +14,7 @@ import {
   PluginAppsBlockSchema,
   PluginManifestSchema,
   worseHealth,
+  McpPayloadSchema,
 } from "../src/index.js";
 
 /** Connected apps' contract. */
@@ -160,13 +161,16 @@ describe("the apps command", () => {
     ).toBe(false);
   });
 
-  it("takes only a loopback origin for a sign-in here", () => {
-    expect(
-      AppsPayloadSchema.safeParse({ action: "connect", appId: "google-calendar", via: "here", origin: "http://127.0.0.1:8765" }).success,
-    ).toBe(true);
-    expect(
-      AppsPayloadSchema.safeParse({ action: "connect", appId: "google-calendar", via: "here", origin: "https://evil.example" }).success,
-    ).toBe(false);
+  it("takes a page's origin for a sign-in, on any address, and nothing else; a login itself only one it can come back to", () => {
+    const connects = (origin: string) =>
+      AppsPayloadSchema.safeParse({ action: "connect", appId: "google-calendar", via: "here", origin }).success;
+    for (const origin of ["http://127.0.0.1:8765", "http://192.168.1.20:8765", "http://[fd00::20]:8765", "https://tavi.example.ts.net"])
+      expect(connects(origin), origin).toBe(true);
+    for (const origin of ["https://a.example/path", "https://user@a.example", "javascript:alert(1)", "null", "https://a.example?x"])
+      expect(connects(origin), origin).toBe(false);
+    const logsIn = (origin: string) => McpPayloadSchema.safeParse({ action: "login", pluginId: "mcp.cal", origin }).success;
+    expect(["http://127.0.0.1:8765", "https://tavi.example.ts.net"].map(logsIn)).toEqual([true, true]);
+    expect(["http://192.168.1.20:8765", "http://tavi.example", "https://a.example/path"].map(logsIn)).toEqual([false, false, false]);
   });
 
   it("bounds a pasted address", () => {

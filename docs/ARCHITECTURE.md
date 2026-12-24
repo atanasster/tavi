@@ -298,6 +298,16 @@ and enforces its own command allowlist whatever the page sends. Tabs share the
 connection; each subscription is routed to the tab that opened it. See
 [WEB-UI.md#architecture](WEB-UI.md#architecture).
 
+The bridge can serve the network as well (`serveOn`): a listener for each
+address it is given, all on its one port, and a list of the hosts it answers
+there (`features/hub/hosts.ts`); any other `Host` is refused. A page's origin is
+the host it was asked at, and `Origin`, the page's policy, its cookie and the
+address an app's sign-in comes back to all follow from it, never from what the
+page says. A terminal link and its session are good at the bridge's own address
+only. A UI plugin's documents, and the icons the page shows, need a person
+signed in there; what a sandboxed document loads goes by its path, which names
+the content's hash, since it carries no cookie.
+
 ```mermaid
 sequenceDiagram
   participant U as tavi ui

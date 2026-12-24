@@ -1,0 +1,337 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { request as httpRequest, type IncomingHttpHeaders } from "node:http";
+import { join } from "node:path";
+
+import { DISPLAY_LAN_PATH, UI_AUTH_STATE_PATH, UI_IPC_PATH, UI_SESSION_PATH, UI_SIGN_IN_PATH, UI_TAB_PATH } from "@tavi/contracts";
+import type { ClientResponse, Connection } from "@tavi/client/node";
+import { hashPluginDirectory } from "@tavi/runtime";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { afterEach, describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
+
+import { discoveryDialer, startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
+import { hubOwner, PASSWORD } from "../support/hub-owner.js";
+import { openUiTab } from "../support/ui-tab.js";
+
+/** The web UI at more addresses than this computer's own: which hosts it answers, and what each may do there. */
+
+const directories = temporaryDirectories({ prefix: "tavi-ui-network-" });
+const running: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const stop of running.splice(0).reverse()) await stop();
+  directories.cleanup();
+});
+
+const NETWORK = { addresses: [], names: ["study.local", "study.example.ts.net"], urls: ["https://study.example.ts.net"] };
+
+async function bridgeOf(directory: string, options: Partial<UiBridgeOptions> = {}): Promise<UiBridge> {
+  const bridge = await startUiBridge({ dataDirectory: directory, network: NETWORK, ...options });
+  running.push(() => bridge.close());
+  return bridge;
+}
+
+/** An owner whose main admin has a password, and a bridge that serves the network. */
+async function hub(options: Partial<UiBridgeOptions> = {}) {
+  const directory = directories.create();
+  const owner = await hubOwner(directory, running);
+  await owner.setPassword(PASSWORD);
+  return { bridge: await bridgeOf(directory, options), directory, sessionId: owner.sessionId };
+}
+
+/** A dialer whose requests pass `each` first: what it answers is the owner's answer, and nothing lets the owner answer. */
+function dialThrough(
+  directory: string,
+  each: (command: string, payload: unknown) => Promise<ClientResponse | undefined>,
+): () => Promise<Connection | undefined> {
+  return async () => {
+    const connection = await discoveryDialer(directory)();
+    if (connection === undefined) return undefined;
+    return {
+      ...connection,
+      get closed() {
+        return connection.closed;
+      },
+      request: async (command, payload, id, options) =>
+        (await each(command, payload)) ?? (await connection.request(command, payload, id, options)),
+    };
+  };
+}
+
+interface Answer {
+  readonly status: number;
+  readonly headers: IncomingHttpHeaders;
+  readonly body: string;
+}
+
+/** One request as a browser that reached the bridge by another name sends it. */
+const ask = async (
+  bridge: UiBridge,
+  method: string,
+  path: string,
+  headers: Record<string, string>,
+  { body, address = "127.0.0.1" }: { readonly body?: unknown; readonly address?: string } = {},
+): Promise<Answer> =>
+  await new Promise((resolve, reject) => {
+    const outgoing = httpRequest({ host: address, port: bridge.port, method, path, headers, agent: false }, (response) => {
+      let text = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => (text += chunk));
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body: text }));
+    });
+    outgoing.on("error", reject);
+    outgoing.end(body === undefined ? undefined : JSON.stringify(body));
+  });
+
+/** The headers of a page's own requests, loaded from `origin`. */
+const pageAt = (origin: string): { readonly host: string; readonly origin: string } => ({ host: new URL(origin).host, origin });
+const signInAt = async (bridge: UiBridge, origin: string, address?: string) => {
+  const answer = await ask(bridge, "POST", UI_SIGN_IN_PATH, pageAt(origin), {
+    body: { name: "Admin", password: PASSWORD, keep: true },
+    ...(address === undefined ? {} : { address }),
+  });
+  expect(answer.status, `${origin}: ${answer.body}`).toBe(200);
+  const set = String(answer.headers["set-cookie"]);
+  return { set, cookie: set.split(";")[0] ?? "", secret: (JSON.parse(answer.body) as { secret: string }).secret };
+};
+
+/** A tab opened by a page at `origin`. */
+async function tabAt(bridge: UiBridge, origin: string, auth: { cookie: string; secret: string }, sessionId: string, address = "127.0.0.1") {
+  const { cookie, secret } = auth;
+  const at = `${address.includes(":") ? `[${address}]` : address}:${String(bridge.port)}`;
+  const tab = await openUiTab(`ws://${at}${UI_IPC_PATH}`, { headers: { ...pageAt(origin), cookie }, secret, sessionId }, running);
+  expect(tab.ready).toBe(true);
+  return tab;
+}
+
+describe("the web UI on the network", () => {
+  it("loads at each of its hosts under that host's own policy, and at no other", async () => {
+    const { bridge } = await hub();
+    const lan = `http://study.local:${String(bridge.port)}`;
+    for (const origin of [bridge.origin, lan, `http://study.example.ts.net:${String(bridge.port)}`, "https://study.example.ts.net"]) {
+      const page = await ask(bridge, "GET", "/", { host: new URL(origin).host, accept: "text/html" });
+      expect(page.status, origin).toBe(200);
+      const csp = String(page.headers["content-security-policy"]);
+      expect(csp).toContain(`connect-src 'self' ${origin.replace(/^http/u, "ws")};`);
+      expect(csp).toContain(`frame-src ${origin}/plugin-ui/;`);
+    }
+    // A browser sends no `Sec-Fetch-*` to a plain http address of the network: a route is one by what it asks for.
+    expect((await ask(bridge, "GET", "/center/tasks", { host: new URL(lan).host, accept: "text/html" })).status).toBe(200);
+    for (const host of ["evil.example", `evil.example:${String(bridge.port)}`, "study.local", "192.168.1.20"])
+      expect((await ask(bridge, "GET", "/", { host })).status, host).toBe(403);
+  });
+
+  it("takes a request only from a page of the very host it is asked at", async () => {
+    const { bridge } = await hub();
+    const lan = `http://study.local:${String(bridge.port)}`;
+    const { cookie } = await signInAt(bridge, lan);
+    expect((await ask(bridge, "POST", UI_TAB_PATH, { ...pageAt(lan), cookie }, { body: {} })).status).toBe(200);
+    for (const origin of [bridge.origin, "https://study.example.ts.net", "https://study.local", "http://evil.example", "null"])
+      expect((await ask(bridge, "POST", UI_TAB_PATH, { ...pageAt(lan), origin, cookie }, { body: {} })).status, origin).toBe(403);
+    expect((await ask(bridge, "POST", UI_TAB_PATH, { host: pageAt(lan).host, cookie }, { body: {} })).status).toBe(403);
+    // A screen pairs by its own code: at a host served, from its page or from no page at all.
+    const screen = async (headers: Record<string, string>): Promise<number | "open"> =>
+      await new Promise((resolve) => {
+        const socket = new WebSocket(`ws://127.0.0.1:${String(bridge.port)}${DISPLAY_LAN_PATH}`, { headers });
+        running.push(() => socket.terminate());
+        socket.on("open", () => resolve("open"));
+        socket.on("unexpected-response", (_request, response) => resolve(response.statusCode ?? 0));
+        socket.on("error", () => undefined);
+      });
+    expect(await screen({ host: pageAt(lan).host })).toBe("open");
+    expect(await screen(pageAt(lan))).toBe("open");
+    expect(await screen({ ...pageAt(lan), origin: "http://evil.example" })).toBe(403);
+    expect(await screen({ host: "evil.example" })).toBe(403);
+  });
+
+  it("holds an https address's cookie to https, apart from the same host's plain one", async () => {
+    const { bridge } = await hub();
+    const [https, plain] = ["https://study.example.ts.net", `http://study.example.ts.net:${String(bridge.port)}`];
+    const [secure, open] = [await signInAt(bridge, https), await signInAt(bridge, plain)];
+    expect(secure.set).toMatch(
+      new RegExp(`^__Host-tavi_sign_in_${String(bridge.port)}=[\\w-]{43}; Secure; HttpOnly; SameSite=Strict; Path=/;`),
+    );
+    expect(open.set).not.toContain("Secure");
+    const tab = async (origin: string, cookie: string): Promise<number> =>
+      (await ask(bridge, "POST", UI_TAB_PATH, { ...pageAt(origin), cookie }, { body: {} })).status;
+    expect(await tab(https, secure.cookie)).toBe(200);
+    // One a plain page of the host set is no sign-in over https, nor the other way about.
+    expect([await tab(https, open.cookie), await tab(plain, secure.cookie)]).toEqual([401, 401]);
+  });
+
+  it("takes a terminal link at the bridge's own address only", async () => {
+    const { bridge } = await hub();
+    const lan = `http://study.local:${String(bridge.port)}`;
+    const link = bridge.mintLink();
+    expect(link.startsWith(`${bridge.origin}/#`)).toBe(true);
+    const token = link.slice(link.indexOf("#") + 1);
+    expect((await ask(bridge, "POST", UI_SESSION_PATH, pageAt(lan), { body: { token } })).status).toBe(403);
+    const session = await ask(bridge, "POST", UI_SESSION_PATH, pageAt(bridge.origin), { body: { token } });
+    expect(session.status).toBe(200);
+    const cookie = String(session.headers["set-cookie"]).split(";")[0] ?? "";
+    // Nor is the session it gave one anywhere else, were its cookie carried there.
+    const socket = new WebSocket(`ws://127.0.0.1:${String(bridge.port)}${UI_IPC_PATH}`, { headers: { ...pageAt(lan), cookie } });
+    running.push(() => socket.terminate());
+    expect(
+      await new Promise((resolve) => {
+        socket.on("unexpected-response", (_request, response) => resolve(response.statusCode));
+        socket.on("error", () => undefined);
+      }),
+    ).toBe(401);
+  });
+
+  it("says itself which address an app's sign-in comes back to", async () => {
+    const { directory, sessionId } = await hub();
+    const sent: { command: string; payload: unknown }[] = [];
+    const dial = dialThrough(directory, async (command, payload) => {
+      sent.push({ command, payload });
+      return undefined;
+    });
+    const bridge = await bridgeOf(directory, { dial });
+    const lan = `http://study.local:${String(bridge.port)}`;
+    const tab = await tabAt(bridge, lan, await signInAt(bridge, lan), sessionId);
+    const payloads = [
+      ["apps", { action: "connect", appId: "x", via: "here", origin: "http://127.0.0.1:1" }],
+      ["channels", { action: "oauth-start", workspaceId: "default", connectionId: "c", origin: "https://evil.example" }],
+      ["onboarding", { action: "sign-in", preset: "openrouter", callbackOrigin: "http://127.0.0.1:1" }],
+      ["apps", { action: "connect", appId: "x", via: "public" }],
+      ["apps", { action: "list" }],
+    ] as const;
+    for (const [command, payload] of payloads) await tab.ask(command, payload);
+    const passed = sent.filter(({ command }) => command !== "sign-in").map(({ payload }) => payload);
+    expect(passed).toEqual([
+      { ...payloads[0][1], origin: lan },
+      { ...payloads[1][1], origin: lan },
+      { ...payloads[2][1], callbackOrigin: lan },
+      payloads[3][1],
+      payloads[4][1],
+    ]);
+  });
+});
+
+describe("what a signed-in person alone is given", () => {
+  it("serves a plugin's page to a person signed in, except at the address only this computer reaches", async () => {
+    const { directory } = await hub();
+    const staticDirectory = join(directory, "canvas");
+    const plugin = join(staticDirectory, "plugins", "tavi.view");
+    mkdirSync(plugin, { recursive: true });
+    writeFileSync(join(plugin, "live.html"), "<!doctype html><p>built in</p>");
+    writeFileSync(join(staticDirectory, "index.html"), "<!doctype html>");
+    const contentHash = hashPluginDirectory(plugin).hash;
+    const contribution = { id: "live", title: "View", document: "live.html", channels: [], placements: [{ slot: "chat.panel.tab" }] };
+    const entry = { pluginId: "tavi.view", kind: "builtin", contentHash, ui: { abi: "tavi.ui/1", contributions: [contribution] } };
+    const dial = dialThrough(directory, async (command) =>
+      command === "plugins" ? { ok: true, result: { entries: [entry], icons: [] } } : undefined,
+    );
+    const bridge = await bridgeOf(directory, { dial, staticDirectory });
+    const document = async (origin: string, cookie?: string): Promise<number> => {
+      const told = { "sec-fetch-dest": "iframe", "sec-fetch-site": "same-origin", "sec-fetch-mode": "navigate" };
+      const headers = {
+        host: new URL(origin).host,
+        ...(origin.startsWith("http://study") ? {} : told),
+        ...(cookie === undefined ? {} : { cookie }),
+      };
+      return (await ask(bridge, "GET", `/plugin-ui/tavi.view/${contentHash}/live.html`, headers)).status;
+    };
+    const link = bridge.mintLink();
+    const session = await ask(bridge, "POST", UI_SESSION_PATH, pageAt(bridge.origin), {
+      body: { token: link.slice(link.indexOf("#") + 1) },
+    });
+    const linkCookie = String(session.headers["set-cookie"]).split(";")[0] ?? "";
+    for (const origin of ["https://study.example.ts.net", `http://study.local:${String(bridge.port)}`]) {
+      expect([await document(origin), await document(origin, linkCookie)], origin).toEqual([401, 401]);
+      expect(await document(origin, (await signInAt(bridge, origin)).cookie), origin).toBe(200);
+    }
+    expect(await document(bridge.origin)).toBe(200);
+  });
+
+  it("holds a cookie to https though its address was given up while the password was checked", async () => {
+    const { directory } = await hub();
+    let arrived = (): void => {};
+    let go = (): void => {};
+    const entering = new Promise<void>((resolve) => (arrived = resolve));
+    const held = new Promise<void>((resolve) => (go = resolve));
+    const dial = dialThrough(directory, async (command, payload) => {
+      if (command === "sign-in" && (payload as { action: string }).action === "enter") {
+        arrived();
+        await held;
+      }
+      return undefined;
+    });
+    const bridge = await bridgeOf(directory, { dial });
+    const signedIn = signInAt(bridge, "https://study.example.ts.net");
+    await entering;
+    await bridge.serveOn({ addresses: [], names: [], urls: [] });
+    go();
+    expect((await signedIn).set).toMatch(/^__Host-.*; Secure;/u);
+  });
+});
+
+describe("listening on the network", () => {
+  /** `::1` stands in for an address of the network: every computer that has IPv6 at all has it. */
+  const ADDRESS = "::1";
+
+  it("opens an address and closes it with its tabs, leaving the bridge's own as it was", async (ctx) => {
+    const { bridge, sessionId } = await hub();
+    if ((await bridge.serveOn({ ...NETWORK, addresses: [ADDRESS] })).length > 0) return ctx.skip();
+    const away = `http://[${ADDRESS}]:${String(bridge.port)}`;
+    const lan = `http://study.local:${String(bridge.port)}`;
+    const load = async (host: string): Promise<number> => (await ask(bridge, "GET", "/", { host }, { address: ADDRESS })).status;
+    expect(await load(new URL(away).host)).toBe(200);
+    expect(await load(new URL(lan).host)).toBe(200);
+    // This computer's own address is nobody's on the network, whatever a request calls itself.
+    expect([await load(new URL(bridge.origin).host), await load(`localhost:${String(bridge.port)}`)]).toEqual([403, 403]);
+
+    const auth = await signInAt(bridge, away, ADDRESS);
+    const [far, near] = [
+      await tabAt(bridge, away, auth, sessionId, ADDRESS),
+      await tabAt(bridge, bridge.origin, await signInAt(bridge, bridge.origin), sessionId),
+    ];
+    // Asked for again, nothing changes.
+    expect(await bridge.serveOn({ ...NETWORK, addresses: [ADDRESS] })).toEqual([]);
+    expect(far.closedWith()).toBeUndefined();
+
+    expect(await bridge.serveOn({ addresses: [], names: [], urls: [] })).toEqual([]);
+    await waitFor(() => far.closedWith() !== undefined);
+    await expect(load(new URL(away).host)).rejects.toThrow(/ECONNREFUSED/);
+    expect((await ask(bridge, "GET", "/", { host: new URL(lan).host })).status).toBe(403);
+    expect((await ask(bridge, "POST", UI_AUTH_STATE_PATH, pageAt(bridge.origin), { body: {} })).status).toBe(200);
+    expect(near.closedWith()).toBeUndefined();
+  });
+
+  it("closes a screen that came by a host it gives up", async () => {
+    const { bridge } = await hub();
+    const screen = async (host: string): Promise<{ closedWith: () => number | undefined }> => {
+      const socket = new WebSocket(`ws://127.0.0.1:${String(bridge.port)}${DISPLAY_LAN_PATH}`, { headers: { host } });
+      running.push(() => socket.terminate());
+      let code: number | undefined;
+      socket.on("close", (given) => (code = given));
+      await new Promise((resolve, reject) => socket.on("open", resolve).on("error", reject));
+      return { closedWith: () => code };
+    };
+    const [far, near] = [await screen("study.example.ts.net"), await screen(new URL(bridge.origin).host)];
+    await bridge.serveOn({ addresses: [], names: [], urls: [] });
+    await waitFor(() => far.closedWith() !== undefined);
+    expect([far.closedWith(), near.closedWith()]).toEqual([1001, undefined]);
+  });
+
+  it("leaves no address open when it is closed while one is being opened", async () => {
+    const bridge = await bridgeOf(directories.create());
+    await Promise.all([bridge.serveOn({ ...NETWORK, addresses: [ADDRESS] }), bridge.close()]);
+    const load = async (): Promise<Answer> => await ask(bridge, "GET", "/", { host: "study.local" }, { address: ADDRESS });
+    await expect(load()).rejects.toThrow(/ECONNREFUSED|EADDRNOTAVAIL/);
+    expect(await bridge.serveOn({ ...NETWORK, addresses: [ADDRESS] })).toEqual([]);
+    await expect(load()).rejects.toThrow(/ECONNREFUSED|EADDRNOTAVAIL/);
+  });
+
+  it("answers the addresses it could not listen on, says each once, and never takes every address for one", async () => {
+    const log: string[] = [];
+    const bridge = await bridgeOf(directories.create(), { log: (line) => log.push(line) });
+    // 192.0.2.0/24 is nobody's: an address this computer does not have, as one that is not up yet.
+    const missing = ["192.0.2.7", "0.0.0.0", "::", "0:0::0", "::ffff:0.0.0.0", "localhost"];
+    expect(await bridge.serveOn({ addresses: missing, names: [], urls: [] })).toEqual(missing);
+    expect(await bridge.serveOn({ addresses: missing, names: [], urls: [] })).toEqual(missing);
+    expect(log.filter((line) => line.includes("cannot listen on 192.0.2.7"))).toHaveLength(1);
+    expect(log.filter((line) => line.includes("that is every address"))).toHaveLength(4);
+    expect(log.filter((line) => line.includes("that is not an address"))).toHaveLength(1);
+  });
+});

@@ -1,7 +1,7 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { isIPv6 } from "node:net";
+import { isIP, isIPv6 } from "node:net";
 import type { Duplex } from "node:stream";
 import { extname, join, relative, sep } from "node:path";
 
@@ -44,14 +44,15 @@ import {
   type OrphanResponse,
   type SubscriptionEvent,
 } from "@tavi/client/node";
-import { assertPipeOwnedHere, privacyProblem, securityHeaders, sha256Hex } from "@tavi/node-kit";
+import { assertPipeOwnedHere, privacyProblem, securityHeaders, serialLock, sha256Hex } from "@tavi/node-kit";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { z } from "zod";
 
 import { relayDisplayScreen } from "./display-relay.js";
 import { cookiesNamed, createUiAuth, UNREACHABLE, type PageSession } from "./ui-auth.js";
 
-import { createPluginUiRoute } from "./plugin-ui-route.js";
+import { createPluginUiRoute, isPlainNetwork, pluginFrameSource } from "./plugin-ui-route.js";
+import { servedHosts, type HubNetwork } from "../features/hub/hosts.js";
 import { oauthCallbackPage } from "../features/oauth/flow.js";
 
 /** Where a provider sends the browser back after an OAuth sign-in. */
@@ -70,6 +71,10 @@ export { UI_CLOSE } from "@tavi/contracts";
  *   `http://127.0.0.1:<port>`, a navigation to `localhost` redirected to it
  *   (`tavi device ui --listen <address>`: that one address of this machine instead,
  *   its origin the only one, for a phone on the same network);
+ * - on the network as well when it is told to (`serveOn`), at the addresses it is
+ *   given and for the hosts it is given, any other `Host` refused: a page's origin
+ *   is the host it was asked at. A terminal link opens the bridge's own origin
+ *   only; anywhere else a person signs in;
  * - three request classes, each with its own check — *bootstrap* (the page,
  *   its assets and its routes: `Host`, and `Sec-Fetch-Site` when present;
  *   a route is what a deep link or a refresh on one asks for),
@@ -125,6 +130,8 @@ export const UI_MAX_MESSAGE_BYTES = IPC_MAX_FRAME_BYTES;
  * `UI_TAB_BUFFER_BYTES`: live traffic never closes a tab for falling behind.
  */
 const UI_LIVE_FRAME_DROP_BYTES = 1024 * 1024;
+/** Connections one of the network's addresses holds at once: a household's browsers many times over. */
+const UI_NETWORK_CONNECTIONS = 512;
 /** How long a tab has to send its `hello`. */
 const UI_HELLO_DEADLINE_MS = 2_000;
 /** Screens on the LAN connected at once, paired or pairing: twice the screens an owner holds. */
@@ -143,6 +150,11 @@ export const UI_MAX_BODY_BYTES = 4 * 1024;
 const MAX_TAB_REQUEST_ID = 96;
 
 /** The owner a bridge reaches, as it dials one; a test substitutes its own. */
+/** What listens on every address of the computer, as `URL` writes them: an IPv4 one inside IPv6 included. */
+const EVERY_ADDRESS: ReadonlySet<string> = new Set(["0.0.0.0", "[::]", "[::ffff:0:0]"]);
+/** Why a page or a screen is closed when its host is no longer served. */
+const GIVEN_UP = "this address is no longer served";
+
 export type OwnerDialer = () => Promise<Connection | undefined>;
 
 export interface UiBridgeOptions {
@@ -176,16 +188,23 @@ export interface UiBridgeOptions {
    * `127.0.0.1`, and its origin the one origin. Every check stays: the one-time link, the session cookie and its secret.
    */
   readonly lanAddress?: string;
+  /** Where on the network it is served from the start; `serveOn` changes it. */
+  readonly network?: HubNetwork;
   /** A test's shorter timings for the screens on `/display/socket`. */
   readonly display?: { readonly helloMs?: number; readonly checkMs?: number };
 }
 
 export interface UiBridge {
-  /** `http://127.0.0.1:<port>`, or the `lanAddress`'s: the one origin. */
+  /** `http://127.0.0.1:<port>`, or the `lanAddress`'s: its own origin, whatever else it is served at. */
   readonly origin: string;
   readonly port: number;
   /** A fresh one-time token, as the link a browser opens: `<origin>/#<token>`. */
   mintLink(): string;
+  /**
+   * Serve the network at these addresses and hosts, and nowhere else on it: what is no longer among them is closed,
+   * its tabs with it. Answers the addresses that could not be listened on, to be tried again (one not up yet).
+   */
+  serveOn(network: HubNetwork): Promise<readonly string[]>;
   /** Tabs connected now, authenticated or not. */
   tabs(): number;
   close(): Promise<void>;
@@ -199,6 +218,8 @@ interface Session extends PageSession<Tab> {
 
 interface Tab {
   readonly id: number;
+  /** The origin its page was loaded from. */
+  readonly origin: string;
   readonly prefix: string;
   readonly socket: WebSocket;
   /** The sessions its cookies are, and from its `hello` on the one whose secret it said alone. */
@@ -283,15 +304,16 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   let owner: Connection | undefined;
   let dialing: Promise<Connection | undefined> | undefined;
   let closing = false;
-  /** Screens on the LAN connected now (`/display/socket`), attached or not, and whether each answered the last ping. */
-  const screens = new Set<{ readonly socket: WebSocket; alive: boolean }>();
+  /** Screens on the LAN connected now (`/display/socket`), attached or not: the origin each came by, and whether it answered the last ping. */
+  const screens = new Set<{ readonly socket: WebSocket; readonly origin: string; alive: boolean }>();
 
-  const server: Server = createServer((request, response) => {
+  const answer = (request: IncomingMessage, response: ServerResponse): void => {
     handle(request, response).catch(() => {
       if (!response.headersSent) respond(response, 500, { error: "internal" });
       else response.destroy();
     });
-  });
+  };
+  const server: Server = createServer(answer);
   const sockets = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: UI_MAX_MESSAGE_BYTES });
 
   await new Promise<void>((resolve, reject) => {
@@ -311,8 +333,12 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   }
   const port = address.port;
   const host = `${isIPv6(expected) ? `[${expected}]` : expected}:${port}`;
-  const origin = `http://${host}`;
+  // As a browser says it: with no port on 80.
+  const origin = new URL(`http://${host}`).origin;
   const cookieName = `${UI_SESSION_COOKIE}_${port}`;
+  let hosts = servedHosts(origin, port);
+  /** The network's listeners by their address, each with the connections that came in on it. */
+  const listeners = new Map<string, { readonly server: Server; readonly sockets: Set<Duplex> }>();
   const auth = createUiAuth<Tab>({
     connection: ownerConnection,
     nextRequestId: () => {
@@ -322,17 +348,29 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     now,
     log,
     cookieName: `${UI_SIGN_IN_COOKIE}_${port}`,
+    isSecure: (request) => originOf(request)?.startsWith("https://") === true,
     readPagePost,
     fromPage,
     respond,
-    endLinkSession: (cookies) => {
-      const session = sessionFromCookie(cookies);
+    endLinkSession: (request) => {
+      const session = linkSession(request);
       if (session === undefined) return undefined;
       endSession(session);
       return `${cookieName}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
     },
     onEnded: closeTabsOf,
   });
+  const onNetwork = (request: IncomingMessage): boolean => [...listeners.values()].some((listener) => listener.sockets.has(request.socket));
+  const settled = new WeakMap<IncomingMessage, { readonly origin: string | undefined }>();
+  /**
+   * The origin of the page a request is for, by the host it was asked at; nothing for a host that is not served. Settled
+   * as the request arrives: an https one whose address is given up while the owner is asked is no less an https one.
+   */
+  const originOf = (request: IncomingMessage): string | undefined => {
+    const known = settled.get(request) ?? { origin: hosts.originOf(request.headers.host, onNetwork(request)) };
+    settled.set(request, known);
+    return known.origin;
+  };
   // UI plugins' documents and files.
   const pluginUi = createPluginUiRoute({
     origin,
@@ -356,23 +394,23 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
    * the `<style>`s a Radix select's scroll lock injects name it, and no
    * other inline style is allowed — never `unsafe-inline`.
    */
-  const cspWith = (styleNonce?: string): string =>
+  const cspWith = (pageOrigin: string, styleNonce?: string): string =>
     [
       "default-src 'none'",
       "script-src 'self'",
       styleNonce === undefined ? "style-src 'self'" : `style-src 'self' 'nonce-${styleNonce}'`,
       "img-src 'self' data:",
       "font-src 'self'",
-      `connect-src 'self' ws://${host}`,
+      `connect-src 'self' ${pageOrigin.replace(/^http/u, "ws")}`,
       // Only UI plugins' sandboxed documents may be framed, and only by the canvas.
-      `frame-src ${pluginUi.frameSource}`,
+      `frame-src ${pluginFrameSource(pageOrigin)}`,
       "base-uri 'none'",
       "form-action 'none'",
       "frame-ancestors 'none'",
     ].join("; ");
-  const csp = cspWith();
+  const csp = cspWith(origin);
 
-  server.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {
+  const upgrade = (request: IncomingMessage, socket: Duplex, head: Buffer): void => {
     // Registering an upgrade listener makes Node accept every upgrade: anything
     // not routed here is destroyed, never left open.
     if (closing) {
@@ -387,7 +425,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       socket.destroy();
       return;
     }
-    if (!isFromPage(request) || !auth.mayBeSignedIn(request.headers.cookie)) {
+    if (!isFromPage(request) || !auth.mayBeSignedIn(request)) {
       upgradeTab(request, socket, head, []);
       return;
     }
@@ -398,7 +436,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     // The owner is asked whose the cookie is; a browser that leaves meanwhile must not throw.
     socket.on("error", () => undefined);
     waitingUpgrades.add(socket);
-    auth.sessionsOf(request.headers.cookie).then(
+    auth.sessionsOf(request).then(
       (signedIn) => {
         waitingUpgrades.delete(socket);
         if (socket.destroyed) return;
@@ -411,13 +449,15 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
         socket.destroy();
       },
     );
-  });
+  };
+  server.on("upgrade", upgrade);
 
   function upgradeTab(request: IncomingMessage, socket: Duplex, head: Buffer, signedIn: readonly PageSession<Tab>[]): void {
     // Looked for now, after any wait for the owner: a link's session may have ended meanwhile.
     const link = linkSession(request);
     const held = link === undefined ? signedIn : [link, ...signedIn];
-    if (held.length === 0) {
+    const pageOrigin = originOf(request);
+    if (held.length === 0 || pageOrigin === undefined || !hosts.origins.has(pageOrigin)) {
       refuseUpgrade(socket, "401 Unauthorized");
       return;
     }
@@ -426,7 +466,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       refuseUpgrade(socket, "503 Service Unavailable");
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (ws) => openTab(ws, held));
+    sockets.handleUpgrade(request, socket, head, (ws) => openTab(ws, held, pageOrigin));
   }
 
   const heartbeat = setInterval(() => {
@@ -459,12 +499,13 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   log(`ui: listening on ${origin}`);
 
   /**
-   * A screen on the LAN: no session of the bridge's, since the owner knows it by its code and token; but this host
-   * only, and from this origin or from none (a board sends no `Origin`), so another site's page cannot pair one.
+   * A screen on the LAN: no session of the bridge's, since the owner knows it by its code and token; but a host served
+   * only, and from its origin or from none (a board sends no `Origin`), so another site's page cannot pair one.
    */
   function upgradeScreen(request: IncomingMessage, socket: Duplex, head: Buffer): void {
     const requestOrigin = request.headers.origin;
-    if (request.headers.host !== host || (requestOrigin !== undefined && requestOrigin !== origin)) {
+    const pageOrigin = originOf(request);
+    if (pageOrigin === undefined || (requestOrigin !== undefined && requestOrigin !== pageOrigin)) {
       refuseUpgrade(socket, "403 Forbidden");
       return;
     }
@@ -474,7 +515,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     }
     // Counted once it opened: a handshake that fails never calls back.
     sockets.handleUpgrade(request, socket, head, (ws) => {
-      const screen = { socket: ws, alive: true };
+      const screen = { socket: ws, origin: pageOrigin, alive: true };
       screens.add(screen);
       ws.on("pong", () => {
         screen.alive = true;
@@ -505,10 +546,11 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const path = pathOf(request);
-    const requestHost = request.headers.host;
-    if (requestHost !== host) {
-      // One canonical origin: a navigation to `localhost` is sent to it, fragment kept by the browser.
-      if (options.lanAddress === undefined && requestHost === `localhost:${port}` && request.method === "GET" && isShell(request, path)) {
+    const pageOrigin = originOf(request);
+    if (pageOrigin === undefined) {
+      // One canonical origin here: a navigation to `localhost` is sent to it, fragment kept by the browser.
+      const here = options.lanAddress === undefined && request.headers.host === `localhost:${port}` && !onNetwork(request);
+      if (here && request.method === "GET" && isShell(request, path)) {
         response.writeHead(308, { location: `${origin}${request.url ?? "/"}`, "cache-control": "no-store" });
         response.end();
         return;
@@ -522,7 +564,18 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       await oauthCallback(request, response);
       return;
     }
-    if (await pluginUi.handle(request, response, path)) return;
+    const page =
+      pageOrigin === origin && !isPlainNetwork(origin)
+        ? undefined
+        : {
+            origin: pageOrigin,
+            signedIn: async (): Promise<boolean> => {
+              if (pageOrigin === origin && sessionFromCookie(request.headers.cookie) !== undefined) return true;
+              const signedIn = await auth.sessionsOf(request);
+              return signedIn !== UNREACHABLE && signedIn.length > 0;
+            },
+          };
+    if (await pluginUi.handle(request, response, path, page)) return;
     if (await auth.handle(request, response, path)) return;
     if (request.method === "GET" && isShell(request, path)) {
       bootstrap(request, response, path);
@@ -578,10 +631,12 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   /**
    * A browser's top-level document load (`Sec-Fetch-*`), not a subresource. A browser sends no `Sec-Fetch-*` to a
-   * page served over plain HTTP on the network (`lanAddress`): there a load that asks for HTML is one.
+   * page served over plain HTTP on the network: there a load that asks for HTML is one.
    */
   function isDocument(request: IncomingMessage): boolean {
-    if (options.lanAddress !== undefined && request.headers["sec-fetch-mode"] === undefined)
+    const pageOrigin = originOf(request) ?? origin;
+    const plain = (options.lanAddress !== undefined && pageOrigin === origin) || isPlainNetwork(pageOrigin);
+    if (plain && request.headers["sec-fetch-mode"] === undefined)
       return request.method === "GET" && (request.headers.accept ?? "").includes("text/html");
     return request.headers["sec-fetch-mode"] === "navigate" && request.headers["sec-fetch-dest"] === "document";
   }
@@ -609,7 +664,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     const nonce = file.type.startsWith("text/html") ? randomBytes(16).toString("base64") : undefined;
     const body = nonce === undefined ? file.body : withStyleNonce(file.body, nonce);
     response.writeHead(200, {
-      ...securityHeaders(nonce === undefined ? csp : cspWith(nonce), { sameOrigin: true }),
+      ...securityHeaders(cspWith(originOf(request) ?? origin, nonce), { sameOrigin: true }),
       "content-type": file.type,
       "content-length": String(body.byteLength),
     });
@@ -618,7 +673,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   /** Class 2's check: the page's own exact `Origin`. */
   function fromPage(request: IncomingMessage, response: ServerResponse): boolean {
-    if (request.headers.origin === origin) return true;
+    if (isFromPage(request)) return true;
     respond(response, 403, { error: "the exchange is made from the page only" });
     return false;
   }
@@ -644,6 +699,11 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   /** Class 2: a one-time token for a session — a new cookie and a new secret. */
   async function exchange(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (!fromPage(request, response)) return;
+    // A terminal link is for this computer: on the network its session would be the main admin's in the clear.
+    if (originOf(request) !== origin) {
+      respond(response, 403, { error: `open the link at ${origin}` });
+      return;
+    }
     const given = await readPagePost(request, response, UiSessionRequestSchema, "{ token }");
     if (given === undefined) return;
     // Compare-and-swap in one synchronous step: of two exchanges racing for a
@@ -689,17 +749,18 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     if (!isFromPage(request) || typeof presented !== "string") return false;
     const link = linkSession(request);
     if (link !== undefined && secretMatches(link, presented)) return true;
-    const signedIn = await auth.sessionsOf(request.headers.cookie);
+    const signedIn = await auth.sessionsOf(request);
     return signedIn === UNREACHABLE ? UNREACHABLE : signedIn.some((session) => secretMatches(session, presented));
   }
 
   function isFromPage(request: IncomingMessage): boolean {
-    return request.headers.host === host && request.headers.origin === origin;
+    const pageOrigin = originOf(request);
+    return pageOrigin !== undefined && request.headers.origin === pageOrigin;
   }
 
   /** The terminal link's session a page's request holds the cookie of. */
   function linkSession(request: IncomingMessage): Session | undefined {
-    return isFromPage(request) ? sessionFromCookie(request.headers.cookie) : undefined;
+    return isFromPage(request) && originOf(request) === origin ? sessionFromCookie(request.headers.cookie) : undefined;
   }
 
   function sessionFromCookie(header: string | undefined): Session | undefined {
@@ -862,10 +923,11 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   // ---- Tabs -------------------------------------------------------------
 
-  function openTab(socket: WebSocket, held: readonly PageSession<Tab>[]): void {
+  function openTab(socket: WebSocket, held: readonly PageSession<Tab>[], pageOrigin: string): void {
     tabCounter += 1;
     const tab: Tab = {
       id: tabCounter,
+      origin: pageOrigin,
       prefix: `ui${tabCounter}.`,
       socket,
       sessions: held,
@@ -1044,7 +1106,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       if (caller !== undefined && response.error?.code === IPC_SESSION_ENDED) auth.ended(caller.signInId);
     };
     const settled = await connection
-      .request(frame.command, frame.payload, forwardedId, {
+      .request(frame.command, withPageOrigin(frame.command, frame.payload, tab.origin), forwardedId, {
         timeoutMs: UI_REQUEST_TIMEOUT_MS,
         onResponse,
         ...(caller === undefined ? {} : { caller }),
@@ -1150,9 +1212,74 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     for (const tab of [...session.tabs]) closeTab(tab, UI_CLOSE.sessionExpired, "the session ended");
   }
 
+  // ---- The network ------------------------------------------------------
+
+  const reaching = serialLock();
+  /** Addresses the last `serveOn` could not listen on: each is said once, however often it is tried. */
+  let missed: ReadonlySet<string> = new Set();
+
+  async function listenOn(address: string): Promise<void> {
+    if (isIP(address) === 0) throw new Error("that is not an address");
+    const canonical = new URL(`http://${isIPv6(address) ? `[${address}]` : address}`).hostname;
+    if (EVERY_ADDRESS.has(canonical)) throw new Error("that is every address, not one of them");
+    const opened = createServer(answer);
+    opened.maxConnections = UI_NETWORK_CONNECTIONS;
+    const held = new Set<Duplex>();
+    opened.on("upgrade", upgrade);
+    opened.on("connection", (socket) => {
+      held.add(socket);
+      socket.once("close", () => held.delete(socket));
+    });
+    await new Promise<void>((resolve, reject) => {
+      opened.once("error", reject);
+      opened.listen(port, address, () => {
+        opened.off("error", reject);
+        resolve();
+      });
+    });
+    opened.on("error", (error) => log(`ui: ${address}: ${errorMessage(error)}`));
+    listeners.set(address, { server: opened, sockets: held });
+    log(`ui: listening on ${address} too`);
+  }
+
+  async function leave(address: string): Promise<void> {
+    const listener = listeners.get(address);
+    if (listener === undefined) return;
+    const closed = new Promise<void>((resolve) => listener.server.close(() => resolve()));
+    for (const socket of listener.sockets) socket.destroy();
+    await closed;
+    listeners.delete(address);
+    log(`ui: no longer listening on ${address}`);
+  }
+
+  const serveOn = async (network: HubNetwork): Promise<readonly string[]> =>
+    await reaching(async () => {
+      if (closing) return [];
+      const wanted = new Set(network.addresses.filter((address) => address !== expected));
+      // The hosts first: a request on its way in finds only what is served from now on.
+      const said = hosts.replaced;
+      hosts = servedHosts(origin, port, network);
+      for (const replaced of hosts.replaced) if (!said.includes(replaced)) log(`ui: ${replaced} is served over https only`);
+      for (const tab of [...tabs]) if (!hosts.origins.has(tab.origin)) closeTab(tab, 1001, GIVEN_UP);
+      for (const screen of screens) if (!hosts.origins.has(screen.origin)) screen.socket.close(1001, GIVEN_UP);
+      for (const address of [...listeners.keys()]) if (!wanted.has(address)) await leave(address);
+      const failed = new Set<string>();
+      for (const address of wanted) {
+        if (listeners.has(address)) continue;
+        await listenOn(address).catch((error: unknown) => {
+          failed.add(address);
+          if (!missed.has(address)) log(`ui: cannot listen on ${address}: ${errorMessage(error)}`);
+        });
+      }
+      missed = failed;
+      return [...failed];
+    });
+  if (options.network !== undefined) await serveOn(options.network);
+
   return {
     origin,
     port,
+    serveOn,
     mintLink() {
       const token = randomBytes(32).toString("base64url");
       tokens.set(sha256Hex(token), now() + tokenTtlMs);
@@ -1167,10 +1294,30 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       for (const socket of waitingUpgrades) socket.destroy();
       owner?.close();
       sockets.close();
+      await reaching(async () => {
+        for (const address of [...listeners.keys()]) await leave(address);
+      });
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },
   };
+}
+
+/** The requests that start a sign-in with a provider, and the field that says which address it comes back to. */
+const PROVIDER_SIGN_INS: Readonly<Record<string, readonly [action: string, field: string]>> = {
+  apps: ["connect", "origin"],
+  channels: ["oauth-start", "origin"],
+  mcp: ["login", "origin"],
+  onboarding: ["sign-in", "callbackOrigin"],
+};
+
+/** A request as it is passed on: a provider sends the browser back to the address the page was loaded from, whatever the page says it is. */
+function withPageOrigin(command: string, payload: unknown, pageOrigin: string): unknown {
+  const start = Object.hasOwn(PROVIDER_SIGN_INS, command) ? PROVIDER_SIGN_INS[command] : undefined;
+  if (start === undefined || typeof payload !== "object" || payload === null) return payload;
+  const [action, field] = start;
+  const said = payload as Readonly<Record<string, unknown>>;
+  return said["action"] === action && said[field] !== undefined ? { ...said, [field]: pageOrigin } : payload;
 }
 
 /** The subscription a `run` or `subscribe` answer opened, if any. */

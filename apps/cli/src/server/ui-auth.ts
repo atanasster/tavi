@@ -77,6 +77,8 @@ export interface UiAuthOptions<Tab> {
   readonly now: () => number;
   readonly log: (line: string) => void;
   readonly cookieName: string;
+  /** Whether a request's page was loaded over https, where a cookie is held to it. */
+  readonly isSecure: (request: IncomingMessage) => boolean;
   /** Read a page's own POST, or answer why not; `undefined` once answered. */
   readonly readPagePost: <T>(
     request: IncomingMessage,
@@ -88,7 +90,7 @@ export interface UiAuthOptions<Tab> {
   readonly fromPage: (request: IncomingMessage, response: ServerResponse) => boolean;
   readonly respond: (response: ServerResponse, status: number, body: unknown) => void;
   /** End a terminal link's session, when this browser holds one, and answer the cookie that clears it. */
-  readonly endLinkSession: (cookies: string | undefined) => string | undefined;
+  readonly endLinkSession: (request: IncomingMessage) => string | undefined;
   /** A sign-in ended: its tabs are to be closed. */
   readonly onEnded: (session: PageSession<Tab>) => void;
 }
@@ -97,9 +99,9 @@ export interface UiAuth<Tab> {
   /** Answers one of the four requests; false when it is none of them. */
   readonly handle: (request: IncomingMessage, response: ServerResponse, path: string) => Promise<boolean>;
   /** Whether a request carries a cookie of a sign-in's shape: only then is there anything to ask the owner. */
-  readonly mayBeSignedIn: (cookies: string | undefined) => boolean;
+  readonly mayBeSignedIn: (request: IncomingMessage) => boolean;
   /** The live sign-ins a request's cookies are. */
-  readonly sessionsOf: (cookies: string | undefined) => Promise<readonly PageSession<Tab>[] | typeof UNREACHABLE>;
+  readonly sessionsOf: (request: IncomingMessage) => Promise<readonly PageSession<Tab>[] | typeof UNREACHABLE>;
   /** Whether a session `sessionsOf` answered is still one: it may have ended since. */
   readonly holds: (session: PageSession<Tab>) => boolean;
   /** A sign-in ended, as the owner said or an answer showed. */
@@ -232,23 +234,30 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
 
   // ---- Cookies ----------------------------------------------------------
 
-  const tokensOf = (cookies: string | undefined): readonly string[] =>
-    cookiesNamed(cookies, options.cookieName)
+  /**
+   * Over https the cookie has a name only an https page of this very host can set (`__Host-`): the same host may be
+   * served over plain http on another port, and cookies tell neither the port nor the scheme.
+   */
+  const cookieNameFor = (request: IncomingMessage): string =>
+    options.isSecure(request) ? `__Host-${options.cookieName}` : options.cookieName;
+
+  const tokensOf = (request: IncomingMessage): readonly string[] =>
+    cookiesNamed(request.headers.cookie, cookieNameFor(request))
       .filter((value) => SignInTokenSchema.safeParse(value).success)
       .slice(0, COOKIES_MAX);
 
-  const cookie = (value: string, maxAgeSeconds?: number): string =>
-    // Not `Secure`: it is served over plain HTTP, where a browser would not send one back.
-    `${options.cookieName}=${value}; HttpOnly; SameSite=Strict; Path=/${maxAgeSeconds === undefined ? "" : `; Max-Age=${String(maxAgeSeconds)}`}`;
+  const cookie = (request: IncomingMessage, value: string, maxAgeSeconds?: number): string =>
+    // `Secure` over https only: over plain http a browser would not send one back.
+    `${cookieNameFor(request)}=${value}; ${options.isSecure(request) ? "Secure; " : ""}HttpOnly; SameSite=Strict; Path=/${maxAgeSeconds === undefined ? "" : `; Max-Age=${String(maxAgeSeconds)}`}`;
 
   /** The cookie of a sign-in: kept as long as the sign-in lasts, or until the browser is closed. */
-  const cookieOf = (token: string, signIn: ResolvedSignIn): string =>
-    cookie(token, signIn.keep ? Math.max(0, Math.floor((signIn.expiresAt - now()) / 1000)) : undefined);
+  const cookieOf = (request: IncomingMessage, token: string, signIn: ResolvedSignIn): string =>
+    cookie(request, token, signIn.keep ? Math.max(0, Math.floor((signIn.expiresAt - now()) / 1000)) : undefined);
 
   const signedInWith = async (
-    cookies: string | undefined,
+    request: IncomingMessage,
   ): Promise<readonly { readonly token: string; readonly session: SignedIn<Tab> }[] | typeof UNREACHABLE> => {
-    const answers = await Promise.all(tokensOf(cookies).map(async (token) => ({ token, session: await resolve(token) })));
+    const answers = await Promise.all(tokensOf(request).map(async (token) => ({ token, session: await resolve(token) })));
     // One may have ended while another was asked about.
     const found = answers.flatMap(({ token, session }) => (typeof session === "object" && isHeld(session) ? [{ token, session }] : []));
     return found.length === 0 && answers.some(({ session }) => session === UNREACHABLE) ? UNREACHABLE : found;
@@ -259,9 +268,9 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
   const noOwner = (response: ServerResponse): void =>
     respond(response, 503, { error: "no tavi owner this bridge can reach is serving this data directory" } satisfies UiRefusal);
 
-  const answerSignedIn = (response: ServerResponse, token: string, session: SignedIn<Tab>): void => {
+  const answerSignedIn = (request: IncomingMessage, response: ServerResponse, token: string, session: SignedIn<Tab>): void => {
     const { signIn, secret } = session;
-    response.setHeader("set-cookie", cookieOf(token, signIn));
+    response.setHeader("set-cookie", cookieOf(request, token, signIn));
     respond(response, 200, {
       secret: secret.toString("base64url"),
       person: { id: signIn.personId, name: signIn.name },
@@ -269,8 +278,8 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
   };
 
   /** Sign out whoever this browser was signed in as; false when the owner could not be told, and still lists one. */
-  const endSignIns = async (cookies: string | undefined): Promise<boolean> => {
-    const before = await signedInWith(cookies);
+  const endSignIns = async (request: IncomingMessage): Promise<boolean> => {
+    const before = await signedInWith(request);
     let told = before !== UNREACHABLE;
     for (const { session } of before === UNREACHABLE ? [] : before) {
       const { signInId } = session.signIn;
@@ -322,9 +331,9 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
       return;
     }
     // One browser is one person's at a time: its cookie is replaced, so what it held would never be used again.
-    await endSignIns(request.headers.cookie);
+    await endSignIns(request);
     options.log("ui: a person signed in");
-    answerSignedIn(response, answer.value.token, session);
+    answerSignedIn(request, response, answer.value.token, session);
   }
 
   function refuse(response: ServerResponse, status: number, error: ClientResponse["error"], retryAfterMs?: number): void {
@@ -337,16 +346,15 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
   }
 
   async function signOut(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const cookies = request.headers.cookie;
-    const told = await endSignIns(cookies);
-    const link = options.endLinkSession(cookies);
-    response.setHeader("set-cookie", [cookie("", 0), ...(link === undefined ? [] : [link])]);
+    const told = await endSignIns(request);
+    const link = options.endLinkSession(request);
+    response.setHeader("set-cookie", [cookie(request, "", 0), ...(link === undefined ? [] : [link])]);
     if (told) respond(response, 200, {});
     else refuse(response, 503, refuseKeyed("UNAVAILABLE", "error.people.signOutUntold").error);
   }
 
   async function state(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const [mode, signedIn] = await Promise.all([ask({ action: "state" }, SignInStateResultSchema), signedInWith(request.headers.cookie)]);
+    const [mode, signedIn] = await Promise.all([ask({ action: "state" }, SignInStateResultSchema), signedInWith(request)]);
     if (mode === UNREACHABLE || !mode.ok || signedIn === UNREACHABLE) {
       noOwner(response);
       return;
@@ -359,7 +367,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
   }
 
   async function tab(request: IncomingMessage, response: ServerResponse): Promise<void> {
-    const signedIn = await signedInWith(request.headers.cookie);
+    const signedIn = await signedInWith(request);
     if (signedIn === UNREACHABLE) {
       noOwner(response);
       return;
@@ -369,7 +377,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
       refuse(response, 401, refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded").error);
       return;
     }
-    answerSignedIn(response, first.token, first.session);
+    answerSignedIn(request, response, first.token, first.session);
   }
 
   const routes: Readonly<Record<string, (request: IncomingMessage, response: ServerResponse) => Promise<void>>> = {
@@ -391,9 +399,9 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
       }
       return true;
     },
-    mayBeSignedIn: (cookies) => tokensOf(cookies).length > 0,
-    sessionsOf: async (cookies) => {
-      const found = await signedInWith(cookies);
+    mayBeSignedIn: (request) => tokensOf(request).length > 0,
+    sessionsOf: async (request) => {
+      const found = await signedInWith(request);
       return found === UNREACHABLE ? UNREACHABLE : found.map((one) => one.session);
     },
     holds: (session) => [...remembered.values()].some((one) => one === session),

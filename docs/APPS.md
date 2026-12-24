@@ -253,6 +253,14 @@ copy button, and the address to enter it at on any phone or computer, and
 waits until it is entered. Nothing opens here, and no address has to come
 back. It is never offered for Google ([CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)).
 
+**Where a sign-in comes back to.** A provider sends the browser back to the
+address the page was opened at, and takes only this computer's own or an https
+one. So on a plain `http://` address of your network
+(`tavi device ui --listen`) the sheet offers no sign-in button: it says to open
+Tavi at its https address, or in a browser on the computer it runs on. An app
+with a Desktop client, Google's among them, comes back to that computer only.
+Signing in with a code works from any address.
+
 **Signing in from another computer** (the owner runs headless):
 - **A tunnel.** Run `ssh -L <port>:127.0.0.1:<port> <server>`, open the
   address `tavi ui --print-url` prints there, and sign in from it.

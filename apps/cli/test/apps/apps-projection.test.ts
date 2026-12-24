@@ -1531,6 +1531,23 @@ describe("another account, and disconnecting one", () => {
     }
   });
 
+  it("comes back to an https address or this computer, and says where to finish from any other page before adding anything", async () => {
+    const { context, mcpCalls } = fake({
+      views: [mcpView("mcp.todoist")],
+      rows: [row("mcp.todoist")],
+      refs: ["plugins.mcp.todoist.oauth"],
+    });
+    const connect = async (origin: string) =>
+      await appsCommand(context, { action: "connect", appId: "todoist", addAccount: true, via: "here", origin, workspaceId: "default" });
+    expect(await connect("http://192.168.1.20:8765")).toMatchObject({
+      ok: false,
+      error: { code: "UNSUPPORTED", i18n: { key: "error.oauth.finishElsewhere" } },
+    });
+    expect(mcpCalls.some((call) => call.action === "add" || call.action === "login")).toBe(false);
+    await connect("https://tavi.example.ts.net");
+    expect(mcpCalls).toContainEqual(expect.objectContaining({ action: "login", origin: "https://tavi.example.ts.net" }));
+  });
+
   it("adds no second account to a server not added from a preset: another is added from Discover", async () => {
     const fakes = fake({ views: [mcpView("mcp.notes")], rows: [row("mcp.notes")] });
     const { mcpCalls } = fakes;
@@ -1892,6 +1909,12 @@ describe("a channel's account on its page", () => {
       },
     });
     expect(sent[0]).toEqual({ action: "oauth-start", workspaceId: "default", connectionId: "conn-1", origin: "http://127.0.0.1:8765" });
+    // A client made for a desktop app comes back to this computer only: not even to an https address.
+    for (const origin of ["http://192.168.1.20:8765", "https://tavi.example.ts.net"])
+      expect(
+        await appsCommand(context, { action: "connect", appId: "gmail", via: "here", origin, addAccount: false, workspaceId: "default" }),
+      ).toMatchObject({ ok: false, error: { i18n: { key: "error.oauth.finishAtHost" } } });
+    expect(sent).toHaveLength(1);
     await appsCommand(context, { action: "connect", appId: "gmail", via: "public", addAccount: false, workspaceId: "default" });
     expect(sent.at(-1)).toEqual({ action: "oauth-start", workspaceId: "default", connectionId: "conn-1", public: true });
     expect(await appsCommand(context, { action: "connect-status", flowId: FLOW, workspaceId: "default" })).toEqual({

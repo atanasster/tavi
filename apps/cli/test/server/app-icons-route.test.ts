@@ -33,10 +33,13 @@ async function fixture() {
   writeFileSync(join(snapshot, "assets", "data.json"), '{"secret":true}');
   const contentHash = hashPluginDirectory(snapshot).hash;
   const state = { approved: true, asked: 0 };
+  /** A plain http address of the network, when the page was loaded from one. */
+  const on: { origin?: string } = {};
   let origin = "";
   let handler: ReturnType<typeof createPluginUiRoute> | undefined;
   const server = createServer((request, response) => {
-    void handler?.handle(request, response, (request.url ?? "/").split("?")[0] ?? "/");
+    const page = on.origin === undefined ? undefined : { origin: on.origin, signedIn: async () => request.headers.cookie !== undefined };
+    void handler?.handle(request, response, (request.url ?? "/").split("?")[0] ?? "/", page);
   });
   servers.push(server);
   const port = await listenLocally(server);
@@ -52,24 +55,33 @@ async function fixture() {
         : {};
     },
   });
-  const get = (path: string, dest = "image") =>
+  const get = (
+    path: string,
+    dest = "image",
+    headers: Record<string, string> = { "sec-fetch-dest": dest, "sec-fetch-site": "same-origin" },
+  ) =>
     new Promise<{ status: number; type: string | undefined; body: string }>((resolve, reject) => {
-      const outgoing = httpRequest(
-        { host: "127.0.0.1", port, path, headers: { "sec-fetch-dest": dest, "sec-fetch-site": "same-origin" } },
-        (response) => {
-          let body = "";
-          response.setEncoding("utf8");
-          response.on("data", (chunk: string) => (body += chunk));
-          response.on("end", () => resolve({ status: response.statusCode ?? 0, type: response.headers["content-type"], body }));
-        },
-      );
+      const outgoing = httpRequest({ host: "127.0.0.1", port, path, headers }, (response) => {
+        let body = "";
+        response.setEncoding("utf8");
+        response.on("data", (chunk: string) => (body += chunk));
+        response.on("end", () => resolve({ status: response.statusCode ?? 0, type: response.headers["content-type"], body }));
+      });
       outgoing.on("error", reject);
       outgoing.end();
     });
-  return { get, base: `/plugin-ui/acme.notes/${contentHash}`, state };
+  return { get, base: `/plugin-ui/acme.notes/${contentHash}`, state, on };
 }
 
 describe("an app's icon through the bridge", () => {
+  it("shows on a plain http address of the network to somebody signed in only", async () => {
+    const { get, base, on } = await fixture();
+    on.origin = "http://192.168.1.20:8130";
+    const icon = `${base}/assets/notes.svg`;
+    expect((await get(icon, "image", {})).status).toBe(404);
+    expect((await get(icon, "image", { cookie: "tavi_sign_in_8130=x" })).status).toBe(200);
+  });
+
   it("serves the icon the approved apps block names, as an image, asking the owner once", async () => {
     const { get, base, state } = await fixture();
     const icon = await get(`${base}/assets/notes.svg`);

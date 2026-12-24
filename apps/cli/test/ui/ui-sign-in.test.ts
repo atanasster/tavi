@@ -2,7 +2,6 @@ import { connect } from "node:net";
 import { join } from "node:path";
 
 import {
-  IPC_PROTOCOL_VERSION,
   UI_AUTH_STATE_PATH,
   UI_CLOSE,
   UI_IPC_PATH,
@@ -12,21 +11,19 @@ import {
   UI_SIGN_IN_PATH,
   UI_SIGN_OUT_PATH,
   UI_TAB_PATH,
-  type IpcFrame,
   type UiRefusal,
   type UiSignedInAnswer,
 } from "@tavi/contracts";
-import { nodeScheduler, openConnection, openSocket, type ClientResponse, type Connection, type RequestOptions } from "@tavi/client/node";
-import { readDiscovery, readToken } from "@tavi/runtime";
-import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
+import type { ClientResponse, Connection, RequestOptions } from "@tavi/client/node";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
 import { countedAs, deviceLabel, viaOf } from "../../src/server/peer.js";
-import { serve } from "../../src/server/serve.js";
 import { discoveryDialer, startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { SqliteStore } from "../support/database-fixture.js";
-import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
+import { hubOwner, PASSWORD } from "../support/hub-owner.js";
+import { openUiTab } from "../support/ui-tab.js";
 
 /** Signing in to the web UI with a name and a password, against a real owner. */
 
@@ -37,34 +34,15 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-const PASSWORD = "three small green boats";
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 
-/** An owner whose main admin has a password, and its terminal's connection. */
+/** An owner whose main admin has a password. */
 async function hub() {
   const directory = directories.create();
-  const owner = await ownerOf(directory);
+  const owner = await hubOwner(directory, running);
   await owner.setPassword(PASSWORD);
   return { directory, ...owner };
-}
-
-async function ownerOf(directory: string) {
-  const handle = await serve(fixtureRuntimeOptions(directory), { dataDirectory: directory, drainDeadlineMs: 2_000 }, capture().io);
-  running.push(() => handle.shutdown("test"));
-  const found = readDiscovery(directory);
-  const token = readToken(directory);
-  if (found === undefined || token === undefined) throw new Error("serve did not publish discovery");
-  const terminal = await openConnection(
-    await openSocket(found.endpoint),
-    { sessionId: found.sessionId, token },
-    { scheduler: nodeScheduler },
-  );
-  running.push(() => terminal.close());
-  const setPassword = async (next: string): Promise<void> => {
-    expect(await terminal.request("people", { action: "set-password", name: "Admin", next }, `set-${next}`)).toMatchObject({ ok: true });
-  };
-  return { sessionId: found.sessionId, setPassword, terminal, stop: () => handle.shutdown("test") };
 }
 
 async function bridgeOf(directory: string, options: Partial<UiBridgeOptions> = {}): Promise<UiBridge> {
@@ -107,35 +85,13 @@ function upgradeOf(bridge: UiBridge, cookie: string) {
   return { status: () => status };
 }
 
-/** A page's WebSocket, past its `hello`; `ask` sends one request. */
-async function openTab(bridge: UiBridge, auth: Auth, sessionId: string) {
-  const socket = new WebSocket(`${bridge.origin.replace("http", "ws")}${UI_IPC_PATH}`, {
-    headers: { origin: bridge.origin, cookie: auth.cookie },
-  });
-  running.push(() => socket.terminate());
-  const frames: IpcFrame[] = [];
-  let code: number | undefined;
-  socket.on("message", (data: Buffer) => frames.push(JSON.parse(data.toString("utf8")) as IpcFrame));
-  socket.on("close", (given) => (code = given));
-  await new Promise<void>((resolve, reject) => {
-    socket.on("open", () => resolve());
-    socket.on("error", reject);
-  });
-  socket.send(`${JSON.stringify({ type: "hello", protocolVersion: IPC_PROTOCOL_VERSION, token: auth.secret, sessionId })}\n`);
-  await waitFor(() => frames.length > 0 || code !== undefined);
-  let asked = 0;
-  return {
-    ready: frames[0]?.type === "ready",
-    closedWith: () => code,
-    ask: async (command: string, payload: unknown) => {
-      const requestId = `t${String((asked += 1))}`;
-      socket.send(`${JSON.stringify({ type: "request", requestId, command, payload })}\n`);
-      const answer = (): IpcFrame | undefined => frames.find((frame) => frame.type === "response" && frame.requestId === requestId);
-      await waitFor(() => answer() !== undefined);
-      return answer();
-    },
-  };
-}
+/** A tab of a page of the bridge's own. */
+const openTab = async (bridge: UiBridge, { cookie, secret }: Auth, sessionId: string) =>
+  await openUiTab(
+    `${bridge.origin.replace("http", "ws")}${UI_IPC_PATH}`,
+    { headers: { origin: bridge.origin, cookie }, secret, sessionId },
+    running,
+  );
 
 interface Dialled {
   /** It is told of no end. */
@@ -359,7 +315,7 @@ describe("a sign-in that ends", () => {
     await store.repositories.people.endSignIn(live[0]?.id ?? "", now);
     await store.close();
 
-    const again = await ownerOf(directory);
+    const again = await hubOwner(directory, running);
     const [onPhone, onLaptop] = [await ownerAnswers(bridge, phone), await ownerAnswers(bridge, laptop)];
     expect([onPhone, onLaptop].sort()).toEqual([200, 401]);
     // The new owner is listened to as the old one was.
