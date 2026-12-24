@@ -1,5 +1,5 @@
-import { EVERYONE_AT_HOME, openInSharedChat, PAGE_ACCESS_LEVELS } from "@tavi/contracts";
-import { temporaryDirectories } from "@tavi/test-support";
+import { answersATurn, EVERYONE_AT_HOME, openInSharedChat, PAGE_ACCESS_LEVELS } from "@tavi/contracts";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { dailyRoutine } from "../support/daily-routine.js";
@@ -728,6 +728,32 @@ describe("a chat somebody was added to", () => {
 
     const stopped = await household.sam.ask("abort", { taskId: approving });
     expect(stopped.error?.code).not.toBe("NOT_FOUND");
+  });
+
+  it("keeps a turn of theirs to them: the chat's own person can answer nothing it waits for", async () => {
+    const { household, admins } = await home();
+    const { approving } = admins;
+    const { tasks } = household.repositories;
+    await household.admin.ask("approve", { taskId: approving, expectedSteps: 1, verdict: "reject" });
+    await tasks.addMember({ taskId: approving, principalId: SAM, addedBy: "operator", addedAt: new Date().toISOString() });
+    await household.sam.ask("reply", { taskId: approving, text: "browse for me", clientMessageId: "m-1" });
+    await waitFor(async () => (await tasks.get(approving))?.turnPrincipalId === SAM && (await tasks.get(approving))?.status === "waiting");
+    const answered: string[] = [];
+    for (const [key, aim] of Object.entries(AIMED)) {
+      const [command = "", action] = key.split(" ");
+      for (const payload of aim(admins)) {
+        const request = { ...(action === undefined ? {} : { action }), ...payload };
+        if (!answersATurn(command, request) || (payload["taskId"] !== approving && payload["approvalId"] === undefined)) continue;
+        answered.push(key);
+        expect(await household.admin.ask(command, request), key).toMatchObject({
+          ok: false,
+          error: { i18n: { key: "error.task.onlyWhoAsked" } },
+        });
+      }
+    }
+    expect(new Set(answered)).toEqual(new Set(["approve", "approvals approve", "approvals reject", "tasks stop-handoff"]));
+    // The terminal of the computer Tavi runs on is still everybody's.
+    expect(await household.host.ask("approve", { taskId: approving, expectedSteps: 3, verdict: "reject" })).toMatchObject({ ok: true });
   });
 
   it("opens nothing beside it to somebody who names something in it", async () => {

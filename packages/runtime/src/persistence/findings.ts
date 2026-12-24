@@ -100,15 +100,22 @@ export class SqliteTaskFindingRepository implements TaskFindingRepositoryPort {
     readonly workspaceId: string;
     readonly kind?: string | undefined;
     readonly afterSeq?: number | undefined;
+    readonly since?: string | undefined;
     readonly limit: number;
   }): readonly TaskFinding[] {
     assertPositiveLimit(input.limit, "findings.list");
     const rows = this.#db()
       .prepare(`SELECT task_id, seq, kind, record_json, source_url, created_at FROM tavi_task_findings
-        WHERE task_id = ? AND workspace_id = ? AND seq > ? ${input.kind === undefined ? "" : "AND kind = ?"} ORDER BY seq LIMIT ?`)
-      .all(
-        ...[input.taskId, input.workspaceId, input.afterSeq ?? 0, ...(input.kind === undefined ? [] : [input.kind]), input.limit],
-      ) as FindingRow[];
+        WHERE task_id = @taskId AND workspace_id = @workspaceId AND seq > @afterSeq
+          AND (@kind IS NULL OR kind = @kind) AND (@since IS NULL OR created_at >= @since) ORDER BY seq LIMIT @limit`)
+      .all({
+        taskId: input.taskId,
+        workspaceId: input.workspaceId,
+        afterSeq: input.afterSeq ?? 0,
+        kind: input.kind ?? null,
+        since: input.since ?? null,
+        limit: input.limit,
+      }) as FindingRow[];
     return rows.map(toFinding);
   }
 }

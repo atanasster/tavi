@@ -71,6 +71,7 @@ export const agentActorFrom = (context: InvocationContext): AgentActor => ({
   ...(context.frontEnd === undefined ? {} : { frontEnd: context.frontEnd }),
   // A group conversation's turn can hand a worker only its chat's notes.
   ...(context.memoryReach === undefined ? {} : { memoryReach: context.memoryReach }),
+  ...(context.sharedChat === undefined ? {} : { sharedChat: context.sharedChat }),
   // A chat with memory off, or a private one, spawns workers that are off from their first turn.
   ...(context.chatMemoryMode === undefined ? {} : { chatMemoryMode: context.chatMemoryMode }),
 });

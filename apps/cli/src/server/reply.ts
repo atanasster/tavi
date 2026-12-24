@@ -1,10 +1,15 @@
 import { randomUUID } from "node:crypto";
 
 import {
+  isChatMember,
   isPlumbingOrigin,
+  mayTakeTurn,
+  turnPersonOf,
   HOME_CONVERSATION_PREFIX,
+  STEER_ID_PREFIX,
   TaviError,
   replyIntentOf,
+  type ChatSteer,
   type InboundEvent,
   type PersistencePort,
   type ReplyPayload,
@@ -16,7 +21,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { attachmentText, namedAttachments, type NamedAttachment } from "../features/run/attachment-intake.js";
 import { chatAccess } from "../features/tasks/access.js";
 import type { LocalMessaging } from "../runtime/types.js";
-import { pendingRoundRefusal, refuse, type IpcAnswer } from "../shared/ipc-decisions.js";
+import { pendingRoundRefusal, refuse, refuseKeyed, type IpcAnswer } from "../shared/ipc-decisions.js";
 
 /**
  * IPC `reply`: a message into one of the
@@ -29,9 +34,10 @@ import { pendingRoundRefusal, refuse, type IpcAnswer } from "../shared/ipc-decis
  * The answer is given once the message is durably recorded (`onRecorded`);
  * the turn it admits goes on after it, on the task's stream.
  *
- * The sender is the conversation's task's own principal, never one the
- * request names, also when somebody the chat is shared with wrote it: the
- * local connection binds its sender to that principal.
+ * The sender is the conversation's task's own principal or, on a page
+ * somebody the chat is shared with is signed in on, that person: decided from
+ * the connection, never from what the request names. The local connection
+ * binds its sender to that principal, whose turn it is.
  */
 
 export interface ReplyDependencies {
@@ -49,8 +55,6 @@ export interface ReplyDependencies {
   readonly localMessaging: LocalMessaging;
   readonly now: () => string;
   readonly log: (level: "warn", message: string, fields: Record<string, unknown>) => void;
-  /** A steer's id; the owner's id source. */
-  readonly newId?: () => string;
   /** The workspace's person, whose Home `home:<principal>` names; absent, any principal's. */
   readonly principalOf?: (workspaceId: string) => string | undefined;
   /** Whether the conversation must be one of `principalOf`'s own: another person's is not found. */
@@ -72,6 +76,15 @@ const reaches = (
   { principalOf = () => undefined, ownOnly = false }: Pick<ReplyDependencies, "principalOf" | "ownOnly">,
   task: Pick<TaskRecord, "workspaceId" | "principalId" | "members">,
 ): boolean => chatAccess({ principalOf, ownOnly }, task) !== undefined;
+
+/** Who wrote a reply: the person asking, when the chat is shared with them; else the chat's own, whom the terminal writes as. */
+const senderOf = ({ principalOf, ownOnly }: Pick<ReplyDependencies, "principalOf" | "ownOnly">, task: TaskRecord): string => {
+  const asking = ownOnly === true ? principalOf?.(task.workspaceId) : undefined;
+  return asking !== undefined && asking !== task.principalId && isChatMember(task, asking) ? asking : task.principalId;
+};
+
+/** Whether the turn that runs, or ran last, in a chat several people are in is somebody else's than `sender`'s. */
+const isAnothersTurn = (task: TaskRecord, sender: string): boolean => task.members !== undefined && turnPersonOf(task) !== sender;
 
 const noConversation = (conversationId: string, workspaceId: string): IpcAnswer<ReplyResult> =>
   refuse("NOT_FOUND", `no conversation ${conversationId} in workspace ${workspaceId}: a run's conversation is named by its operation key`);
@@ -121,11 +134,14 @@ export async function replyToConversation(deps: ReplyDependencies, request: Repl
     return noConversation(conversationId, request.workspaceId);
   const refusal = await workerRefusal(deps, task);
   if (refusal !== undefined) return refusal;
-  // A task suspended on a round is decided, not replied to.
-  const waiting = await pendingRoundRefusal(deps.repositories.tasks, task.taskId, `task ${task.taskId}`);
+  const sender = senderOf(deps, task);
+  // A task suspended on a round is decided, not replied to: by whoever's turn it is, whom nobody else's message holds up.
+  const waiting = isAnothersTurn(task, sender)
+    ? undefined
+    : await pendingRoundRefusal(deps.repositories.tasks, task.taskId, `task ${task.taskId}`);
   if (waiting !== undefined) return waiting;
   try {
-    await bindSender(deps, connectionId, task.principalId, request.workspaceId);
+    await bindSender(deps, connectionId, sender, request.workspaceId);
   } catch (error) {
     const failure = TaviError.from(error);
     return refuse(failure.code, `the local connection's sender could not be bound: ${failure.message}`);
@@ -135,7 +151,7 @@ export async function replyToConversation(deps: ReplyDependencies, request: Repl
   // delivered as any reply. A message already recorded as a steer — the same
   // id sent again, or as a plain reply once its turn ended — is answered by
   // where that steer stands, so it is merged or sent exactly once.
-  const steered = await steer(deps, request, task.taskId, conversationId);
+  const steered = await steer(deps, request, task, sender, conversationId);
   if (steered !== undefined) return steered;
   const at = deps.now();
   // The files' lines follow the text, quoted as a channel attachment's are: their names are not the person's words.
@@ -144,7 +160,7 @@ export async function replyToConversation(deps: ReplyDependencies, request: Repl
   const event: Omit<InboundEvent, "connectionId"> = {
     providerEventId: request.clientMessageId,
     kind: "message",
-    externalSenderId: task.principalId,
+    externalSenderId: sender,
     externalConversationId: conversationId,
     externalMessageId: request.clientMessageId,
     occurredAt: at,
@@ -208,14 +224,19 @@ export async function replyToConversation(deps: ReplyDependencies, request: Repl
  * A steer, when the reply is or was one: answered `steered` while a
  * turn holds it or is to take it; undefined when the message is to be
  * delivered as any reply — no turn runs (a steer recorded is handed on,
- * `queued`, first), or it is a plain reply.
+ * `queued`, first), or it is a plain reply. Nobody steers another person's
+ * turn, nor answers what it waits for: whatever they write meanwhile is kept
+ * the same way, and is a turn of their own once that one is over. One with
+ * files is refused until then: a steer carries none.
  */
 async function steer(
   deps: ReplyDependencies,
   request: ReplyPayload,
-  taskId: string,
+  task: TaskRecord,
+  sender: string,
   conversationId: string,
 ): Promise<IpcAnswer<ReplyResult> | undefined> {
+  const { taskId } = task;
   const transcripts = deps.repositories.transcripts;
   const merged = (duplicate: boolean): IpcAnswer<ReplyResult> => ({
     ok: true,
@@ -223,16 +244,25 @@ async function steer(
   });
   let recorded = await transcripts.steerOf(taskId, request.clientMessageId);
   if (recorded === undefined) {
-    if (replyIntentOf(request) !== "steer" || !(await turnRunning(deps.repositories.tasks, taskId))) return undefined;
+    // Read again: the turn that runs now may have begun since the chat was read.
+    const behind = task.members !== undefined && isAnothersTurn((await deps.repositories.tasks.get(taskId)) ?? task, sender);
+    if (!behind && replyIntentOf(request) !== "steer") return undefined;
+    if (!(await turnRunning(deps.repositories.tasks, taskId)) && !(behind && (await waitingNow(deps, taskId)))) return undefined;
+    if (request.attachments !== undefined) return refuseKeyed("CONFLICT", "error.task.anothersTurn");
     recorded = await transcripts.recordSteer({
-      steerId: deps.newId?.() ?? `steer_${randomUUID().replaceAll("-", "")}`,
+      steerId: `${STEER_ID_PREFIX}${randomUUID().replaceAll("-", "")}`,
       taskId,
       messageId: request.clientMessageId,
       conversationId,
       text: request.text,
+      ...(sender === task.principalId ? {} : { askedBy: sender }),
       createdAt: deps.now(),
     });
-    if (recorded.state === "pending" && (await turnRunning(deps.repositories.tasks, taskId))) return merged(false);
+    if (
+      recorded.state === "pending" &&
+      ((await turnRunning(deps.repositories.tasks, taskId)) || (behind && (await waitingNow(deps, taskId))))
+    )
+      return merged(false);
   }
   if (recorded.state === "consumed") return merged(true);
   const running = await turnRunning(deps.repositories.tasks, taskId);
@@ -266,7 +296,9 @@ async function waitingNow(deps: Pick<ReplyDependencies, "repositories">, taskId:
  * sent to, under its own message id, so a front end resending it is the same
  * message. Not while a turn runs (it takes them) or a round waits (it is
  * decided first: the turn it resumes takes them). Each is delivered once it
- * is `queued`, in order, the next once the one before is recorded.
+ * is `queued`, in order, the next once the one before is recorded; what
+ * somebody else sent after them waits for the turn they begin. One whose
+ * sender may no longer write here is dropped.
  */
 export async function handOnSteers(deps: ReplyDependencies, taskId: string): Promise<number> {
   const transcripts = deps.repositories.transcripts;
@@ -283,9 +315,16 @@ export async function handOnSteers(deps: ReplyDependencies, taskId: string): Pro
   const task = await deps.repositories.tasks.get(taskId);
   const connectionId = task === undefined ? undefined : deps.localMessaging.connectionFor(task.workspaceId);
   if (task === undefined || connectionId === undefined) return 0;
-  await bindSender(deps, connectionId, task.principalId, task.workspaceId);
+  const senderOfSteer = ({ askedBy }: ChatSteer): string => askedBy ?? task.principalId;
+  const theirs = pending.filter((open) => mayTakeTurn(task, senderOfSteer(open)));
+  for (const open of pending) if (!theirs.includes(open)) await transcripts.queueSteer(taskId, open.steerId);
+  const [first] = theirs;
+  if (first === undefined) return 0;
+  const sender = senderOfSteer(first);
+  await bindSender(deps, connectionId, sender, task.workspaceId);
   let handed = 0;
-  for (const open of pending) {
+  for (const open of theirs) {
+    if (senderOfSteer(open) !== sender) break;
     if (!(await transcripts.queueSteer(taskId, open.steerId))) continue;
     handed += 1;
     const at = deps.now();
@@ -296,7 +335,7 @@ export async function handOnSteers(deps: ReplyDependencies, taskId: string): Pro
           {
             providerEventId: open.messageId,
             kind: "message",
-            externalSenderId: task.principalId,
+            externalSenderId: sender,
             externalConversationId: open.conversationId,
             externalMessageId: open.messageId,
             occurredAt: at,

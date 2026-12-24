@@ -134,6 +134,8 @@ export const AgentActorSchema = z
      * the records it hands a worker are checked under that reach.
      */
     memoryReach: z.literal("chat-only").optional(),
+    /** The acting turn is a shared chat's (`InvocationContext.sharedChat`): a worker it spawns is one from its first turn. */
+    sharedChat: z.literal(true).optional(),
     /**
      * The acting turn's chat has memory off, or is private
      * (`InvocationContext.chatMemoryMode`): a worker it spawns

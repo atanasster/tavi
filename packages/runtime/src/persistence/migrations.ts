@@ -863,6 +863,13 @@ END`);
 END`);
     },
   },
+  {
+    // Who sent a message into a running turn, NULL for the chat's own person.
+    id: "0040_steer_person",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_chat_steers ADD COLUMN asked_by TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

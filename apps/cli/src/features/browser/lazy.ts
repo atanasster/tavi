@@ -211,6 +211,7 @@ export function lazyLiveSource(): {
     activated: (sessionId) => producer?.activated(sessionId),
     closed: (sessionId, reason) => producer?.closed(sessionId, reason),
     agentCall: (sessionId) => producer?.agentCall(sessionId) ?? (() => undefined),
+    personOf: (sessionId) => producer?.personOf?.(sessionId),
     controlState: (sessionId) => producer?.controlState(sessionId),
     personTakes: (sessionId) => producer?.personTakes?.(sessionId) ?? 0,
     requestHandoff: (sessionId, deadlineAt) => producer?.requestHandoff(sessionId, deadlineAt),

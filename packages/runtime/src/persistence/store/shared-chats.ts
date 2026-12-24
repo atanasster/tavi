@@ -10,6 +10,7 @@ import {
 import { nowTimestamp } from "@tavi/contracts/util";
 
 import type { Database } from "../sqlite-loader.js";
+import { lastAskerSql, outsiderSql } from "./turn-person.js";
 
 /**
  * What becomes of the chats of somebody who is taken out, in the transaction that takes them out: a chat they shared
@@ -45,41 +46,87 @@ export function passSharedChats(db: Database, ref: PersonRef): void {
 }
 
 /**
- * What a turn of somebody who is out waits for, in the chats that go on without them: over, as if it was stopped. It
- * goes on as whoever asked it, who may do nothing here any more, so nobody else could finish it either.
+ * What somebody who is taken out waits for, in the chats that go on without them, and what of theirs is still to begin
+ * in any, is over.
  */
-function stopTurnsOf(db: Database, { workspaceId, principalId }: PersonRef): void {
-  const waiting = db
+function stopTurnsOf(db: Database, ref: PersonRef): void {
+  const theirs = db
     .prepare(
-      `SELECT a.task_id AS taskId, a.admission_id AS admissionId FROM tavi_tasks t
-         JOIN tavi_admissions a ON a.rowid = (SELECT rowid FROM tavi_admissions WHERE task_id = t.task_id AND result IS NOT NULL
-              AND state <> 'refused' ORDER BY created_at DESC, rowid DESC LIMIT 1)
-        WHERE t.workspace_id = ? AND t.status = 'waiting' AND t.principal_id <> ? AND a.asked_by = ?`,
+      `SELECT t.task_id FROM tavi_tasks t
+        WHERE t.workspace_id = @workspaceId AND ((t.status = 'waiting' AND t.principal_id <> @principalId AND ${lastAskerSql("t")} = @principalId)
+          OR EXISTS (SELECT 1 FROM tavi_admissions a WHERE a.task_id = t.task_id AND a.state = 'pending' AND a.result IS NULL
+            AND COALESCE(a.asked_by, t.principal_id) = @principalId)
+          OR EXISTS (SELECT 1 FROM tavi_chat_steers s WHERE s.task_id = t.task_id AND s.state IN ('pending', 'claimed')
+            AND COALESCE(s.asked_by, t.principal_id) = @principalId))`,
     )
-    .all(workspaceId, principalId, principalId) as { readonly taskId: string; readonly admissionId: string }[];
+    .pluck()
+    .all({ workspaceId: ref.workspaceId, principalId: ref.principalId }) as string[];
+  for (const taskId of theirs) endForOutsiders(db, taskId);
+}
+
+/**
+ * Take somebody out of a chat; false when they were not in it. What they, or everyone at home, asked in it and is still
+ * to begin, or waits for them, is over, in its workers too: it could go on only as somebody who is not there. One that
+ * runs is the owner's to stop (`outsidersTurns`).
+ */
+export function leaveChat(db: Database, taskId: string, principalId: string): boolean {
+  if (db.prepare("DELETE FROM tavi_chat_members WHERE task_id = ? AND principal_id = ?").run(taskId, principalId).changes === 0)
+    return false;
+  for (const id of [taskId, ...workersOf(db, taskId)]) endForOutsiders(db, id);
+  return true;
+}
+
+/** The tasks of a workspace where a turn runs that whoever sent it may take no more. */
+export const outsidersTurns = (db: Database, workspaceId: string): readonly string[] =>
+  db
+    .prepare(
+      `SELECT DISTINCT a.task_id FROM tavi_admissions a JOIN tavi_tasks t ON t.task_id = a.task_id
+        WHERE a.state = 'claimed' AND a.result IS NULL AND t.workspace_id = ? AND ${outsiderSql("t", "COALESCE(a.asked_by, t.principal_id)")}`,
+    )
+    .pluck()
+    .all(workspaceId) as string[];
+
+const STOPPED: AdmissionOutcome = {
+  status: "stopped",
+  finalText: TURN_STOPPED_MESSAGE,
+  error: { code: "STOPPED", message: TURN_STOPPED_MESSAGE },
+};
+
+/** Ends what a task holds of whoever may take no turn in it any more: what they wrote and no turn has read, and a turn that waits. */
+function endForOutsiders(db: Database, taskId: string): void {
+  db.prepare(
+    `DELETE FROM tavi_chat_steers WHERE steer_id IN (SELECT s.steer_id FROM tavi_chat_steers s JOIN tavi_tasks t ON t.task_id = s.task_id
+      WHERE s.task_id = ? AND s.state IN ('pending', 'claimed') AND ${outsiderSql("t", "COALESCE(s.asked_by, t.principal_id)")})`,
+  ).run(taskId);
+  // Refused, as a turn that never began: whose turn ran last stays as it was.
+  db.prepare(
+    `UPDATE tavi_admissions SET state = 'refused', result = ?, updated_at = ? WHERE admission_id IN
+      (SELECT a.admission_id FROM tavi_admissions a JOIN tavi_tasks t ON t.task_id = a.task_id
+        WHERE a.task_id = ? AND a.state = 'pending' AND a.result IS NULL AND ${outsiderSql("t", "COALESCE(a.asked_by, t.principal_id)")})`,
+  ).run(JSON.stringify(STOPPED), nowTimestamp(), taskId);
+  const waits = db.prepare(
+    `SELECT 1 FROM tavi_tasks t WHERE t.task_id = ? AND t.status = 'waiting' AND ${outsiderSql("t", lastAskerSql("t"))}`,
+  );
+  if (waits.get(taskId) !== undefined) stopWaiting(db, taskId);
+}
+
+/** Ends the turn a task waits in, as if it was stopped: nobody else can finish it, since it goes on as whoever asked. */
+function stopWaiting(db: Database, taskId: string): void {
   const now = nowTimestamp();
-  const stopped: AdmissionOutcome = {
-    status: "stopped",
-    finalText: TURN_STOPPED_MESSAGE,
-    error: { code: "STOPPED", message: TURN_STOPPED_MESSAGE },
-  };
   const unanswered: AgentWaitOutcome = { kind: "cancelled" };
-  for (const { taskId, admissionId } of waiting) {
-    db.prepare("UPDATE tavi_approvals SET state = 'cancelled', decided_at = ?, updated_at = ? WHERE task_id = ? AND state = 'pending'").run(
-      now,
-      now,
-      taskId,
-    );
-    db.prepare(
-      "UPDATE tavi_agent_wait_intents SET state = 'settled', settled_outcome_json = ?, settled_at = ? WHERE task_id = ? AND state <> 'settled'",
-    ).run(JSON.stringify(unanswered), now, taskId);
-    db.prepare("UPDATE tavi_admissions SET result = ?, updated_at = ? WHERE admission_id = ?").run(
-      JSON.stringify(stopped),
-      now,
-      admissionId,
-    );
-    db.prepare("UPDATE tavi_tasks SET status = 'stopped', updated_at = ? WHERE task_id = ?").run(now, taskId);
-  }
+  db.prepare("UPDATE tavi_approvals SET state = 'cancelled', decided_at = ?, updated_at = ? WHERE task_id = ? AND state = 'pending'").run(
+    now,
+    now,
+    taskId,
+  );
+  db.prepare(
+    "UPDATE tavi_agent_wait_intents SET state = 'settled', settled_outcome_json = ?, settled_at = ? WHERE task_id = ? AND state <> 'settled'",
+  ).run(JSON.stringify(unanswered), now, taskId);
+  db.prepare(
+    `UPDATE tavi_admissions SET result = ?, updated_at = ? WHERE rowid = (SELECT rowid FROM tavi_admissions
+      WHERE task_id = ? AND result IS NOT NULL AND state <> 'refused' ORDER BY created_at DESC, rowid DESC LIMIT 1)`,
+  ).run(JSON.stringify(STOPPED), now, taskId);
+  db.prepare("UPDATE tavi_tasks SET status = 'stopped', updated_at = ? WHERE task_id = ?").run(now, taskId);
 }
 
 /** Who a shared chat passes to: the first named person in it who has an account, else the main admin when everyone is. */
@@ -176,11 +223,15 @@ export function shareChat(db: Database, { taskId, by, with: people, now }: Share
   return "shared";
 }
 
-/** Whether a turn of a task is queued, runs, or waits for somebody. A task's status alone says so only of its first. */
+/**
+ * Whether a turn of a task is queued, runs, or waits for somebody, or is about to begin on what one of its workers
+ * found. A task's status alone says so only of its first turn.
+ */
 const atWork = (db: Database, taskId: string): boolean =>
   db
     .prepare(
       `SELECT 1 FROM tavi_tasks t WHERE t.task_id = ? AND (t.status IN ('admitted', 'waiting') OR EXISTS
-         (SELECT 1 FROM tavi_admissions a WHERE a.task_id = t.task_id AND a.state IN ('pending', 'claimed') AND a.result IS NULL))`,
+         (SELECT 1 FROM tavi_admissions a WHERE a.task_id = t.task_id AND a.state IN ('pending', 'claimed') AND a.result IS NULL)
+         OR EXISTS (SELECT 1 FROM tavi_agent_mailbox m WHERE m.recipient_task_id = t.task_id AND m.delivery_state = 'pending'))`,
     )
     .get(taskId) !== undefined;

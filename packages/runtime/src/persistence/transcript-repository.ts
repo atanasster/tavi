@@ -140,6 +140,7 @@ interface SteerRow {
   readonly text: string;
   readonly state: string;
   readonly admission_id: string | null;
+  readonly asked_by: string | null;
   readonly created_at: string;
 }
 
@@ -154,6 +155,7 @@ const toSteer = (row: SteerRow): ChatSteer => {
     text: row.text,
     state,
     ...(row.admission_id === null ? {} : { admissionId: row.admission_id }),
+    ...(row.asked_by === null ? {} : { askedBy: row.asked_by }),
     createdAt: row.created_at,
   };
 };
@@ -169,7 +171,9 @@ const readByOf = (kind: string, displayOnly?: true): string | null =>
 /** `DISPLAY_ONLY_NOTICE_KINDS` as a SQL list, for the statements that hand claims back. */
 const DISPLAY_ONLY_SQL = DISPLAY_ONLY_NOTICE_KINDS.map((kind) => `'${kind}'`).join(", ");
 
-const NOTICE_SELECT = `SELECT n.*, CASE WHEN s.summary_state = 'done' THEN s.summary END AS source_summary
+// What another chat came to is not shown in one others are in now: they may not be in that chat.
+const NOTICE_SELECT = `SELECT n.*, CASE WHEN s.summary_state = 'done' AND (n.source_task_id = n.task_id
+    OR NOT EXISTS (SELECT 1 FROM tavi_chat_members m WHERE m.task_id = n.task_id)) THEN s.summary END AS source_summary
   FROM tavi_chat_notices n LEFT JOIN tavi_tasks s ON s.task_id = n.source_task_id`;
 /**
  * A command's listing is a `memory` notice only so its numbers have
@@ -1123,7 +1127,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
   memoryReviewChats(input: { readonly workspaceId: string; readonly savedBefore: string }): readonly MemoryReviewChat[] {
     // Attended chats only: a Home, a side chat or an ordinary one begun at a terminal or in the
     // canvas, with memory on. Never a worker, a `run`, a messaging conversation (a group's included), a
-    // routine, a reminder or a heartbeat tick. The review mark is the newest by the turn it reads
+    // routine, a reminder or a heartbeat tick, nor a chat others at home are in. The review mark is the newest by the turn it reads
     // through (`r<seq>` sorts by seq); failures count only those on the span after it.
     // `seed_seq` is read only for a chat with no review mark yet (once per chat), newest first so it stops early.
     // A side chat follows its parents live, as `chatMemoryOf` reads them: one any parent of
@@ -1148,6 +1152,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
         FROM tavi_tasks t LEFT JOIN lineage l ON l.task_id = t.task_id
         WHERE t.workspace_id = @workspaceId AND t.origin IN ('cli', 'ipc', 'web') AND (t.chat_kind IS NULL OR t.chat_kind IN ('home', 'side')) AND t.memory_mode IS NULL
           AND COALESCE(l.off, 0) = 0 AND COALESCE(l.hops, 0) <= 32
+          AND NOT EXISTS (SELECT 1 FROM tavi_chat_members cm WHERE cm.task_id = t.task_id)
       ), chats AS (
         SELECT k.*,
           CASE WHEN k.review_mark IS NULL THEN
@@ -1293,6 +1298,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
     readonly messageId: string;
     readonly conversationId: string;
     readonly text: string;
+    readonly askedBy?: string;
     readonly createdAt: string;
   }): ChatSteer {
     const db = this.#db();
@@ -1300,8 +1306,8 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
       .transaction((): ChatSteer => {
         stmt(
           db,
-          "INSERT INTO tavi_chat_steers (steer_id, task_id, message_id, conversation_id, text, state, admission_id, created_at) VALUES (?, ?, ?, ?, ?, 'pending', NULL, ?) ON CONFLICT (task_id, message_id) DO NOTHING",
-        ).run(input.steerId, input.taskId, input.messageId, input.conversationId, input.text, input.createdAt);
+          "INSERT INTO tavi_chat_steers (steer_id, task_id, message_id, conversation_id, text, state, admission_id, asked_by, created_at) VALUES (?, ?, ?, ?, ?, 'pending', NULL, ?, ?) ON CONFLICT (task_id, message_id) DO NOTHING",
+        ).run(input.steerId, input.taskId, input.messageId, input.conversationId, input.text, input.askedBy ?? null, input.createdAt);
         const row = stmt(db, "SELECT * FROM tavi_chat_steers WHERE task_id = ? AND message_id = ?").get(input.taskId, input.messageId) as
           | SteerRow
           | undefined;
@@ -1318,12 +1324,23 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
     return row === undefined ? undefined : toSteer(row);
   }
 
-  openSteers(taskId: string): readonly ChatSteer[] {
+  openSteers(taskId: string, principalId?: string): readonly ChatSteer[] {
     const rows = stmt(
       this.#db(),
-      "SELECT * FROM tavi_chat_steers WHERE task_id = ? AND state IN ('pending', 'claimed') ORDER BY created_at, rowid",
-    ).all(taskId) as SteerRow[];
+      `SELECT s.* FROM tavi_chat_steers s JOIN tavi_tasks t ON t.task_id = s.task_id
+        WHERE s.task_id = @taskId AND s.state IN ('pending', 'claimed')
+          AND (@principalId IS NULL OR COALESCE(s.asked_by, t.principal_id) = @principalId) ORDER BY s.created_at, s.rowid`,
+    ).all({ taskId, principalId: principalId ?? null }) as SteerRow[];
     return rows.map(toSteer);
+  }
+
+  steeredTasks(workspaceId: string): readonly string[] {
+    return stmt(
+      this.#db(),
+      "SELECT DISTINCT s.task_id FROM tavi_chat_steers s JOIN tavi_tasks t ON t.task_id = s.task_id WHERE s.state = 'pending' AND t.workspace_id = ?",
+    )
+      .pluck()
+      .all(workspaceId) as string[];
   }
 
   claimSteers(taskId: string, admissionId: string, steerIds: readonly string[]): readonly string[] {

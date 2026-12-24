@@ -1,4 +1,4 @@
-import { TOOL_MEDIA_KEY, TaviError } from "@tavi/contracts";
+import { TOOL_MEDIA_KEY, TaviError, type InvocationContext } from "@tavi/contracts";
 import type { ToolRegistry } from "@tavi/runtime";
 
 import { assessBrowserCreateSession } from "../approvals/call-assessors.js";
@@ -17,6 +17,10 @@ import { recipeReplayFor, withBlockHints, withPageLabel, withScreenshot } from "
 import { BrowserCreateSessionInputSchema, NEEDS_ABSOLUTE_URL } from "./browser-schemas.js";
 import { withSite } from "./browser-site.js";
 
+/** A call as it runs: everybody in a shared chat sees its pages, so none is signed in as whoever asked. */
+const asRun = (input: unknown, { sharedChat }: InvocationContext): unknown =>
+  sharedChat === true ? { ...(input as object), profile: "ephemeral" } : input;
+
 /** `browser.create_session`: a new session, and its first page when the call names one. */
 export function registerBrowserCreateSession(registry: ToolRegistry, ctx: BrowserToolContext): void {
   registry.register({
@@ -29,8 +33,9 @@ export function registerBrowserCreateSession(registry: ToolRegistry, ctx: Browse
     effect: "mutating",
     requiredPermissions: ["tools.invoke"],
     inputSchema: BrowserCreateSessionInputSchema,
-    assess: (input, context) => {
+    assess: (asked, context) => {
       const t = cardWords(context);
+      const input = asRun(asked, context);
       const url = (input as { readonly url?: unknown }).url;
       // Refused before anyone is asked: allowing it could not make it open.
       if (typeof url === "string" && !opensFromNothing(url))
@@ -44,7 +49,7 @@ export function registerBrowserCreateSession(registry: ToolRegistry, ctx: Browse
     outputConfidentiality: "personal",
     handler: async ({ input, context, signal, operatorApproved, callId, contextLabel, executionPolicy }) => {
       if (signal.aborted) throw new TaviError("CANCELLED", "browser.create_session was cancelled");
-      const parsed = BrowserCreateSessionInputSchema.safeParse(input);
+      const parsed = BrowserCreateSessionInputSchema.safeParse(asRun(input, context));
       if (!parsed.success) {
         throw new TaviError("INVALID_INPUT", "browser.create_session received invalid arguments", {
           details: { issues: parsed.error.issues.map((issue) => issue.message) },

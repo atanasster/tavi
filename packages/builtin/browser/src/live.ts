@@ -165,6 +165,8 @@ interface Held {
 interface LiveSession {
   readonly info: { -readonly [K in keyof BrowserLiveSessionInfo]: BrowserLiveSessionInfo[K] };
   readonly workspaceId: string;
+  /** Whose turn opened it (`LiveSessionOpening`). */
+  readonly principalId: string | undefined;
   target: LiveTarget;
   /** The navigation count the browser last reported for its page: a person's own navigation is told under it. */
   epoch: number;
@@ -1052,6 +1054,10 @@ export function createBrowserLiveSource(options: BrowserLiveSourceOptions = {}):
       };
     },
 
+    personOf(sessionId) {
+      return sessions.get(sessionId)?.principalId;
+    },
+
     controlState(sessionId) {
       return sessions.get(sessionId)?.control.state;
     },
@@ -1083,6 +1089,7 @@ export function createBrowserLiveSource(options: BrowserLiveSourceOptions = {}):
           ...(opening.openedByCallId === undefined ? {} : { openedByCallId: opening.openedByCallId }),
         },
         workspaceId: opening.workspaceId,
+        principalId: opening.principalId,
         target: opening.target,
         epoch: 0,
         blockedHosts: opening.blockedHosts,

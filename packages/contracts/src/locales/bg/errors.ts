@@ -15,6 +15,8 @@ export const errors = {
   "error.notice.notFound": "Съобщението {noticeId} не съществува",
   "error.ideas.mainAdminOnly": "Идеите са за човека, който е настроил Tavi: те идват от неговите чатове",
   "error.task.onlyItsPerson": "Това може да направи само човекът, чийто е чатът",
+  "error.task.onlyWhoAsked": "Това може да реши само човекът, който го е поискал",
+  "error.task.anothersTurn": "Tavi работи по нещо, което друг е поискал в този чат. Изпрати това, след като приключи",
   "error.share.home": "„Начало“ е само твое. Отвори нов чат, за да го споделиш",
   "error.share.notAChat": "Това не може да се сподели: споделя се само чат, отворен тук",
   "error.share.nobody": "Няма с кого да споделиш това",

@@ -2020,7 +2020,7 @@
       "type": "table",
       "name": "tavi_chat_steers",
       "tbl_name": "tavi_chat_steers",
-      "sql": "CREATE TABLE tavi_chat_steers (\n  steer_id        TEXT PRIMARY KEY,\n  task_id         TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  message_id      TEXT NOT NULL,\n  conversation_id TEXT NOT NULL,\n  text            TEXT NOT NULL,\n  state           TEXT NOT NULL CHECK (state IN ('pending', 'claimed', 'consumed', 'queued')),\n  admission_id    TEXT,\n  created_at      TEXT NOT NULL\n)"
+      "sql": "CREATE TABLE tavi_chat_steers (\n  steer_id        TEXT PRIMARY KEY,\n  task_id         TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  message_id      TEXT NOT NULL,\n  conversation_id TEXT NOT NULL,\n  text            TEXT NOT NULL,\n  state           TEXT NOT NULL CHECK (state IN ('pending', 'claimed', 'consumed', 'queued')),\n  admission_id    TEXT,\n  created_at      TEXT NOT NULL\n, asked_by TEXT)"
     },
     {
       "type": "table",
@@ -3335,6 +3335,10 @@
       },
       {
         "migration_id": "0039_chat_members_center_versions",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0040_steer_person",
         "applied_at": "<timestamp>"
       }
     ]

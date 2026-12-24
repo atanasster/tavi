@@ -214,6 +214,21 @@ export interface InvocationContext {
    */
   readonly memoryReach?: MemoryReach | undefined;
   /**
+   * Set in a chat other people at home are in, and in its workers: such a turn
+   * is whose sent it (`principalId`), and reaches nobody's memory
+   * (`memoryReach`), Personal accounts or signed-in browser. Set by the
+   * workflow at every admission from the chat's record, never lifted by a
+   * caller (a caller's is kept: a worker's first turn has no record of its chat
+   * yet). Mirrored in `InvocationContextSchema`.
+   */
+  readonly sharedChat?: true | undefined;
+  /**
+   * In a turn of such a chat's own, who sent it and everyone who reads it, by
+   * name. Set by the workflow with `sharedChat`, never by a caller.
+   * Mirrored in `InvocationContextSchema`.
+   */
+  readonly chatPeople?: ChatPeople | undefined;
+  /**
    * The memory mode of the chat this turn belongs to, when
    * it is off or private: such a turn has no manifest, no `memory.*` or
    * `sessions.search` tool and no flush. Set by the workflow at every
@@ -291,6 +306,12 @@ export interface InvocationContext {
         readonly audience?: "one-to-one" | undefined;
       }
     | undefined;
+}
+
+/** Who is in a chat several people at home share, by name: whoever sent the turn, and everyone who reads it, them included. */
+export interface ChatPeople {
+  readonly asker: string;
+  readonly everyone: readonly string[];
 }
 
 /**

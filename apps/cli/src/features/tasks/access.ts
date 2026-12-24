@@ -1,4 +1,5 @@
 import {
+  answersATurn,
   isChatMember,
   isOwnTask,
   keyedError,
@@ -6,6 +7,7 @@ import {
   type ArtifactRecord,
   type PersistencePort,
   type TaskRecord,
+  turnPersonOf,
 } from "@tavi/contracts";
 
 import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
@@ -60,8 +62,8 @@ export type ChatReferenceRepositories = Pick<PersistencePort["repositories"], "t
 /**
  * Why a request is not answered, when it names a chat, or something of one, that is not `viewer`'s to ask this of. One
  * that is not there for them is refused, and whether it exists for somebody else is never said: both are the same
- * answer. One they were added to is refused what only its own person may do (`openInSharedChat`), in words that say so,
- * for they can see it.
+ * answer. One they were added to is refused what only its own person may do (`openInSharedChat`), and one that is shared
+ * what only whoever's turn it is may decide (`answersATurn`), in words that say so, for they can see it.
  */
 export async function refusedChatReference(
   viewer: ChatViewer,
@@ -70,24 +72,34 @@ export async function refusedChatReference(
   payload: unknown,
 ): Promise<IpcRefusal | undefined> {
   if (!viewer.ownOnly) return undefined;
-  let shared = false;
-  const refusal = await refusedReference(viewer, repositories, payload, () => (shared = true));
+  const reached: { readonly task: TaskRecord; readonly access: ChatAccess }[] = [];
+  const refusal = await refusedReference(viewer, repositories, payload, (task, access) => void reached.push({ task, access }));
   if (refusal !== undefined) return refusal;
-  return shared && !openInSharedChat(command, payload) ? refuseKeyed("NOT_AUTHORIZED", "error.task.onlyItsPerson") : undefined;
+  if (answersATurn(command, payload)) {
+    const theirs = ({ task }: (typeof reached)[number]): boolean => turnPersonOf(task) === viewer.principalOf(task.workspaceId);
+    return reached.every((one) => one.task.members === undefined || theirs(one))
+      ? undefined
+      : refuseKeyed("NOT_AUTHORIZED", "error.task.onlyWhoAsked");
+  }
+  return reached.some(({ access }) => access === "member") && !openInSharedChat(command, payload)
+    ? refuseKeyed("NOT_AUTHORIZED", "error.task.onlyItsPerson")
+    : undefined;
 }
 
 async function refusedReference(
   viewer: ChatViewer,
   repositories: ChatReferenceRepositories,
   payload: unknown,
-  sharedOne: () => void,
+  reached: (task: TaskRecord, access: ChatAccess) => void,
 ): Promise<IpcRefusal | undefined> {
   const named = recordOf(payload);
   const missing = (id: string): IpcRefusal => refuseKeyed("NOT_FOUND", "error.task.notFound", { taskId: id });
   const reaches = async (taskId: string): Promise<boolean> => {
-    const access = chatAccess(viewer, await repositories.tasks.get(taskId));
-    if (access === "member") sharedOne();
-    return access !== undefined;
+    const task = await repositories.tasks.get(taskId);
+    const access = chatAccess(viewer, task);
+    if (task === undefined || access === undefined) return false;
+    reached(task, access);
+    return true;
   };
 
   /** A file in no chat yet is whose it was sent by, as its label says. */

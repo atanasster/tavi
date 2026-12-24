@@ -457,9 +457,14 @@ export function noticeWordsOf(words: {
  * `pending`: waiting for a model call. `claimed`: a model call took it
  * (`admissionId`), not yet known to be checkpointed. `consumed`: the turn holds
  * it. `queued`: handed on as an ordinary reply (the turn had ended).
+ *
+ * In a shared chat, what somebody writes while a turn somebody else sent goes on, or waits for them, is one as well:
+ * that turn never takes it, and it is handed on once the turn is over.
  */
 export const CHAT_STEER_STATES = ["pending", "claimed", "consumed", "queued"] as const;
 export type ChatSteerState = (typeof CHAT_STEER_STATES)[number];
+/** What every steer's id begins with: the message it joins a conversation as carries it. */
+export const STEER_ID_PREFIX = "steer_";
 export interface ChatSteer {
   readonly steerId: string;
   readonly taskId: string;
@@ -470,6 +475,8 @@ export interface ChatSteer {
   readonly text: string;
   readonly state: ChatSteerState;
   readonly admissionId?: string;
+  /** Who sent it, when that is not the chat's own person: only a turn of theirs takes it, and it is handed on as theirs. */
+  readonly askedBy?: string;
   readonly createdAt: string;
 }
 
@@ -765,12 +772,16 @@ interface TranscriptRepositoryPortDefinition {
     readonly messageId: string;
     readonly conversationId: string;
     readonly text: string;
+    /** Who sent it; absent, the chat's own person. */
+    readonly askedBy?: string;
     readonly createdAt: string;
   }): ChatSteer;
   /** The steer a chat's message is, if it is one. */
   steerOf(taskId: string, messageId: string): ChatSteer | undefined;
-  /** The chat's steers no turn holds yet — `pending`, or `claimed` by a call whose checkpoint never landed — oldest first. */
-  openSteers(taskId: string): readonly ChatSteer[];
+  /** The chat's steers no turn holds yet — `pending`, or `claimed` by a call whose checkpoint never landed — oldest first; given `principalId`, those they sent. */
+  openSteers(taskId: string, principalId?: string): readonly ChatSteer[];
+  /** The chats of a workspace with a steer no turn has taken. */
+  steeredTasks(workspaceId: string): readonly string[];
   /** Mark `steerIds` (still open) claimed by `admissionId`; answers those claimed. */
   claimSteers(taskId: string, admissionId: string, steerIds: readonly string[]): readonly string[];
   /**

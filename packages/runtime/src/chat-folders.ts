@@ -28,6 +28,7 @@ import {
   type TaskOrigin,
   type TurnChannel,
   type WriteChatFolderInput,
+  mayTakeTurn,
 } from "@tavi/contracts";
 import type { CoreKey } from "@tavi/contracts/locales/core";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
@@ -1148,7 +1149,9 @@ export class ChatFolders {
       const named =
         hop === 0 && delegation === undefined && delegatedFrom !== undefined ? await this.#options.tasks.get(delegatedFrom) : undefined;
       const next =
-        delegation?.rootTaskId ?? delegation?.parentTaskId ?? (named?.principalId === task.principalId ? named.taskId : undefined);
+        delegation?.rootTaskId ??
+        delegation?.parentTaskId ??
+        (named !== undefined && mayTakeTurn(named, task.principalId) ? named.taskId : undefined);
       if (next === undefined || next === current.taskId) return current;
       const record = await this.#options.tasks.get(next);
       if (record === undefined || record.workspaceId !== task.workspaceId) return current;

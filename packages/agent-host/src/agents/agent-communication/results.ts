@@ -1,4 +1,5 @@
 import {
+  mayTakeTurn,
   MAX_AGENT_ENVELOPE_INLINE_BYTES,
   wireEnvelope,
   type AgentActor,
@@ -233,11 +234,17 @@ export async function wakeIfOwed(ctx: AgentCommunicationContext, taskId: string)
   // Running: its admission's end asks again. Waiting: the turn that resumes it asks again once it ends.
   if (task.status === "running" || task.status === "admitted" || (await suspended(ctx, taskId))) return keep();
   // Only mail not yet read is owed a turn: a turn that ran since took it.
-  if ((await options.mailbox.listPending(taskId, 1)).length === 0) return false;
+  const [mail] = await options.mailbox.listPending(taskId, 1);
+  if (mail === undefined) return false;
+  // Whoever set the worker to work takes the turn that reads it, while they are in the chat: what it does next is theirs to decide.
+  const starter = (await options.tasks.get(mail.senderTaskId))?.principalId;
+  // One who is not there any more is woken for nothing: the chat's next turn reads it.
+  if (starter !== undefined && !mayTakeTurn(task, starter)) return false;
+  const reader = starter ?? task.principalId;
   await wake(ctx, {
     actor: {
       workspaceId: task.workspaceId,
-      principalId: task.principalId,
+      principalId: reader,
       runId: taskId,
       caller: "agent",
       ...definedOnly({ heldChannel: hold.heldChannel, heldConnectionId: hold.heldConnectionId, frontEnd: hold.frontEnd }),

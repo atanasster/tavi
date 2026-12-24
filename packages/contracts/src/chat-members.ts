@@ -22,6 +22,12 @@ export const isChatMember = (task: { readonly members?: readonly string[] }, pri
 export const isOwnTask = (task: { readonly principalId: string; readonly chatPrincipalId?: string }, principalId: string): boolean =>
   task.principalId === principalId || task.chatPrincipalId === principalId;
 
+/** Whether `principalId` may take a turn in a task: it is their own, or they were added to its chat. */
+export const mayTakeTurn = (
+  task: { readonly principalId: string; readonly chatPrincipalId?: string; readonly members?: readonly string[] },
+  principalId: string,
+): boolean => isOwnTask(task, principalId) || isChatMember(task, principalId);
+
 /** Whom `by`, whose chat it is, shares it with now. */
 export interface ShareChatInput {
   readonly taskId: string;

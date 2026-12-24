@@ -306,6 +306,10 @@ export const InvocationContextSchema = z.object({
   frontEnd: FrontEndSchema.optional(),
   /** Mirrors `InvocationContext.memoryReach` — see `memoryScopeRestricted` above for why it is here too. */
   memoryReach: z.literal("chat-only").optional(),
+  /** Mirrors `InvocationContext.sharedChat` — see `memoryScopeRestricted` above for why it is here too. */
+  sharedChat: z.literal(true).optional(),
+  /** Mirrors `InvocationContext.chatPeople` — see `memoryScopeRestricted` above for why it is here too. */
+  chatPeople: z.object({ asker: z.string().min(1).max(256), everyone: z.array(z.string().min(1).max(256)).max(101) }).optional(),
   /** Mirrors `InvocationContext.chatMemoryMode` — see `memoryScopeRestricted` above for why it is here too. */
   chatMemoryMode: ChatMemoryModeSchema.optional(),
   /** Mirrors `InvocationContext.folder` — see `memoryScopeRestricted` above for why it is here too. */

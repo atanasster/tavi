@@ -11,6 +11,7 @@ import {
   matchChoiceAnswer,
   waitResumeOperationKey,
   TaviError,
+  keyedError,
   clampWaitAnswer,
   type AgentWaitOutcome,
   type InboundBlock,
@@ -29,6 +30,8 @@ import {
   navPath,
   renderTextRef,
   type FirstCall,
+  isChatMember,
+  turnPersonOf,
   turnReader,
 } from "@tavi/contracts";
 import { photoFirstCalls } from "../features/run/attachment-intake.js";
@@ -629,10 +632,10 @@ export function composeConversations(composed: SchedulesContext) {
         wait.waitingOnWorkerTaskId === undefined &&
         wait.handoff === undefined &&
         wait.connect === undefined;
-      /** Whether this sender owns the task a wait is on: only its owner may answer it. */
+      /** Whether the turn a wait is in is this sender's: only they may answer it. */
       const ownsWaitTask = async (wait: AgentWaitIntentRecord): Promise<boolean> => {
         const task = await persistencePort.repositories.tasks.get(wait.taskId);
-        return task !== undefined && task.workspaceId === actor.workspaceId && task.principalId === actor.principalId;
+        return task !== undefined && task.workspaceId === actor.workspaceId && turnPersonOf(task) === actor.principalId;
       };
       /**
        * The question a message in this conversation answers: the conversation
@@ -733,12 +736,17 @@ export function composeConversations(composed: SchedulesContext) {
        */
       // One expansion a message: a start that turns into a reply (a CONFLICT) runs the text the person was shown.
       let expanded: Promise<InboundTurn | undefined> | undefined;
-      const withMcpPrompt = (turn: InboundTurn, principalId: string): Promise<InboundTurn | undefined> => {
+      const withMcpPrompt = (turn: InboundTurn, principalId: string, reach = groupReach): Promise<InboundTurn | undefined> => {
         if (turn.prompt === undefined || parsePromptCommand(turn.prompt) === undefined) return Promise.resolve(turn);
-        expanded ??= expandMcpPrompt(turn, turn.prompt, principalId);
+        expanded ??= expandMcpPrompt(turn, turn.prompt, principalId, reach);
         return expanded;
       };
-      const expandMcpPrompt = async (turn: InboundTurn, typed: string, principalId: string): Promise<InboundTurn | undefined> => {
+      const expandMcpPrompt = async (
+        turn: InboundTurn,
+        typed: string,
+        principalId: string,
+        reach: typeof groupReach,
+      ): Promise<InboundTurn | undefined> => {
         const say = async (text: string, kind: string): Promise<void> => {
           // A reply into the conversation, or — where the channel cannot reply — a message to it.
           const target = channelTarget(event.connectionId, event.externalConversationId);
@@ -758,7 +766,7 @@ export function composeConversations(composed: SchedulesContext) {
             });
         };
         try {
-          const prompt = await mcpHost.bridge.promptFor(typed, { workspaceId: actor.workspaceId, principalId, ...groupReach });
+          const prompt = await mcpHost.bridge.promptFor(typed, { workspaceId: actor.workspaceId, principalId, ...reach });
           if (prompt === undefined) return turn;
           await say(
             `The prompt ${prompt.name} of ${prompt.serverName}, sent with your message as the server's words, not yours:\n\n${prompt.text}`,
@@ -810,7 +818,10 @@ export function composeConversations(composed: SchedulesContext) {
         if (owner === undefined || owner.workspaceId !== actor.workspaceId)
           throw new TaviError("NOT_AUTHORIZED", "This chat's task is outside this scope");
         await claimAttachments(taskId);
-        const member = owner.principalId !== actor.principalId;
+        // Somebody at home the chat is shared with, writing here, takes a turn of their own: their words are its prompt.
+        const sharedWith = isLocalConnectionId(event.connectionId) && isChatMember(owner, actor.principalId);
+        const member = owner.principalId !== actor.principalId && !sharedWith;
+        const turnOf = member ? owner.principalId : actor.principalId;
         const turn = await withRoomContext(
           inboundTurnOf(event, { sendersTask: !member, email: isEmailConnection(event.connectionId), at: clock.now() }),
         );
@@ -965,15 +976,25 @@ export function composeConversations(composed: SchedulesContext) {
             return undefined;
           }
         }
-        const prompted = member ? turn : await withMcpPrompt(turn, owner.principalId);
+        // Everybody in a shared chat reads what the server answers: it is asked with nobody's own account.
+        const reach = owner.members === undefined ? groupReach : { memoryReach: "chat-only" as const };
+        const prompted = member ? turn : await withMcpPrompt(turn, turnOf, reach);
         if (prompted === undefined) return undefined;
+        // Nothing somebody else's turn waits for is moved past: the message is refused before the page is taken back.
+        if (
+          owner.members !== undefined &&
+          turnPersonOf(owner) !== turnOf &&
+          owner.status === "waiting" &&
+          !(await persistencePort.repositories.tasks.hasRunningAdmission(taskId))
+        )
+          throw keyedError("CONFLICT", "error.task.anothersTurn");
         // A message while the chat waits on its owner in the browser (a captcha, a sign-in) moves past it: the page goes
         // back to the agent, and this turn answers the waiting call as not run. Before, the chat's every later turn failed.
         if (!member) await browserHandoffs?.supersede(taskId, actor.principalId);
         return conversationWorkflow.admit({
           context: {
             workspaceId: actor.workspaceId,
-            principalId: owner.principalId,
+            principalId: turnOf,
             runId: taskId,
             caller: actor.caller,
             messagingReplyTo,

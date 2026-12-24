@@ -217,7 +217,8 @@ export function createMemoryIdleReview(deps: MemoryIdleReviewDependencies): Memo
     while (before !== undefined && entries.length < REVIEW_ENTRIES_MAX) {
       const page = await repositories.transcripts.page(chat.taskId, { before, limit: PAGE });
       const newer = page.entries.filter((entry) => entry.seq > after);
-      entries.unshift(...newer);
+      // A turn somebody else took while the chat was shared is about them, and is never this person's memory.
+      entries.unshift(...newer.filter((entry) => entry.askedBy === undefined));
       before = newer.length < page.entries.length ? undefined : page.nextBefore;
     }
     if (chat.memoryOnAt === undefined) return entries;

@@ -462,7 +462,7 @@ export function createOfferScope(scope: HookScope) {
     (await options.isModelUnavailable?.(target)) === true || (coolingUntil.get(targetKey(target)) ?? 0) > nowMs();
 
   /**
-   * The chat's open steers this model call takes: at most what is left
+   * The open steers of the turn's own person this model call takes: at most what is left
    * of the admission's `STEERS_PER_TURN`, none the turn already holds, each
    * claimed for the admission. A failure to read or claim them takes none —
    * they wait, and are the chat's next turn at worst; it never fails the call.
@@ -476,7 +476,9 @@ export function createOfferScope(scope: HookScope) {
     if (options.steers === undefined || lease === undefined || room <= 0) return [];
     try {
       const held = new Set([...current.turnSteers, ...current.conversation.map((message) => message.id)]);
-      const open = (await options.steers.open(current.runId)).filter((steer) => !held.has(steer.steerId)).slice(0, room);
+      const open = (await options.steers.open(current.runId, current.invocation.principalId))
+        .filter((steer) => !held.has(steer.steerId))
+        .slice(0, room);
       if (open.length === 0) return [];
       const claimed = new Set(
         await options.steers.claim(

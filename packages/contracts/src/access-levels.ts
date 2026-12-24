@@ -436,14 +436,31 @@ const SHARED_CHAT_ACTIONS: {
   folder: ["show", "files", "read"],
   agents: ["", "list", "tree"],
   models: ["chat"],
+  "browser-live": ["watch"],
+};
+
+/**
+ * What only whoever's turn it is answers in a chat that is shared: they asked, so they decide. Nobody else there does,
+ * its own person included, who can still stop the turn.
+ */
+const TURN_ACTIONS: typeof SHARED_CHAT_ACTIONS = {
+  approve: [""],
+  approvals: ["approve", "reject", "answer"],
+  review: [""],
+  tasks: ["stop-handoff"],
+};
+
+const names = (table: typeof SHARED_CHAT_ACTIONS, command: string, payload: unknown): boolean => {
+  if (!Object.hasOwn(table, command)) return false;
+  const action = typeof payload === "object" && payload !== null ? ((payload as { readonly action?: unknown }).action ?? "") : "";
+  return (table[command as UiBridgeCommand] as readonly unknown[]).includes(action);
 };
 
 /** Whether somebody a chat is shared with may ask this of it; the payload need not be parsed yet. */
-export function openInSharedChat(command: string, payload: unknown): boolean {
-  if (!Object.hasOwn(SHARED_CHAT_ACTIONS, command)) return false;
-  const action = typeof payload === "object" && payload !== null ? ((payload as { readonly action?: unknown }).action ?? "") : "";
-  return (SHARED_CHAT_ACTIONS[command as UiBridgeCommand] as readonly unknown[]).includes(action);
-}
+export const openInSharedChat = (command: string, payload: unknown): boolean => names(SHARED_CHAT_ACTIONS, command, payload);
+
+/** Whether this answers what a turn waits for: in a chat that is shared, for whoever's turn it is alone. */
+export const answersATurn = (command: string, payload: unknown): boolean => names(TURN_ACTIONS, command, payload);
 
 /** Whether a person of `role` may do what needs `level`. A page never may what only the terminal does. */
 export function mayAsk(role: PersonRole, level: AccessLevel | undefined): boolean {

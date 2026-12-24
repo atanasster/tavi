@@ -34,6 +34,7 @@ import { invokeGraph, type CompiledWorkflowGraph, type WorkflowThreadState } fro
 import { extractInterrupts, pendingInterruptOf, resumeStillApplies } from "./interrupts.js";
 import type { PreparedFold } from "./idle-fold.js";
 import { PROMPT_MESSAGE_PREFIX } from "./scope/labels.js";
+import { asPeopleSeeIt, leavesPrivate } from "./shared-chat.js";
 import type { WorkflowScope } from "./scope.js";
 
 /** The model's messages `heard` names, each with the text the person heard of it; any other is left out. */
@@ -172,7 +173,11 @@ export function createRunInvocation(
         ? undefined
         : await (input.priorState?.() ?? compiled.getState(config)).then(
             (state) => state,
-            () => undefined,
+            (error: unknown) => {
+              // What it holds could be one person's: the people in a shared chat are not shown it unread.
+              if (input.context.sharedChat === true) throw error;
+              return undefined;
+            },
           );
     const carriedContext = ((): InvocationContext => {
       if (input.resume !== undefined || input.context.agentDefinitionId !== undefined) return input.context;
@@ -228,6 +233,24 @@ export function createRunInvocation(
      * not suspended: a pending interrupt refers to calls the fold could take,
      * so a rollover waits for the model node, once the thread is resumed.
      */
+    // A chat that stops being one person's goes on with what the people in it see, and nothing one of them alone may.
+    const admissionOpened =
+      recoverCommittedInput || previousState === undefined
+        ? undefined
+        : await (async (): Promise<ConversationFold | undefined> => {
+            const values = previousState.values as
+              | { readonly invocation?: InvocationContext; readonly conversation?: readonly WorkflowMessage[] }
+              | undefined;
+            if (!leavesPrivate(values?.invocation, input.context)) return undefined;
+            const conversation = values?.conversation ?? [];
+            const marker = await rewindMarker(input.context.runId);
+            const at = marker === undefined ? -1 : rewoundFrom(conversation, marker);
+            return asPeopleSeeIt(
+              conversation,
+              admittedMessages,
+              at < 0 ? undefined : new Set(conversation.slice(at).map((message) => message.id)),
+            );
+          })();
     /**
      * A rewind as the admission joins: the chat's conversation goes
      * back to before the rewound turn's messages, with a note in their place,
@@ -235,7 +258,10 @@ export function createRunInvocation(
      * no rollover is planned alongside it.
      */
     const admissionRewind =
-      recoverCommittedInput || previousState === undefined || pendingInterruptOf(previousState) !== undefined
+      admissionOpened !== undefined ||
+      recoverCommittedInput ||
+      previousState === undefined ||
+      pendingInterruptOf(previousState) !== undefined
         ? undefined
         : await (async (): Promise<ConversationFold | undefined> => {
             const marker = await rewindMarker(input.context.runId);
@@ -252,7 +278,7 @@ export function createRunInvocation(
             };
           })();
     const admissionRollover =
-      admissionRewind !== undefined || recoverCommittedInput || previousState === undefined
+      admissionOpened !== undefined || admissionRewind !== undefined || recoverCommittedInput || previousState === undefined
         ? undefined
         : await (async (): Promise<ConversationFold | undefined> => {
             const conversation =
@@ -346,7 +372,7 @@ export function createRunInvocation(
         ? undefined
         : options.heardCorrection?.(input.context.runId);
     const heardMessages =
-      heardOver === undefined || admissionRewind !== undefined || admissionRollover !== undefined
+      heardOver === undefined || admissionOpened !== undefined || admissionRewind !== undefined || admissionRollover !== undefined
         ? []
         : heardCopies(
             (previousState?.values as { readonly conversation?: readonly WorkflowMessage[] } | undefined)?.conversation ?? [],
@@ -370,8 +396,10 @@ export function createRunInvocation(
             // Its own first calls, or none: a turn never inherits an earlier admission's that did not run.
             firstCalls: (input.firstCalls ?? []).slice(0, MAX_FIRST_CALLS),
             // A rollover here begins a new epoch, and a rewind takes turns back: the discovered and routed tools go with them.
-            ...(admissionRollover === undefined && admissionRewind === undefined ? {} : { discoveredToolIds: [], routedToolIds: [] }),
-            conversation: admissionRewind ?? admissionRollover ?? [...heardMessages, ...superseded, ...admittedMessages],
+            ...(admissionOpened === undefined && admissionRollover === undefined && admissionRewind === undefined
+              ? {}
+              : { discoveredToolIds: [], routedToolIds: [] }),
+            conversation: admissionOpened ?? admissionRewind ?? admissionRollover ?? [...heardMessages, ...superseded, ...admittedMessages],
             ...(superseded.length === 0 ? {} : { pendingToolCalls: [], denials: {} }),
             // A rollover here folds what it was read from before any node sees it, and a side
             // chat's background is untrusted from its first step: either is kept in the flag.
@@ -391,7 +419,10 @@ export function createRunInvocation(
               const label = joinLabels(
                 joinLabels(
                   inheritedLabelOf(input.context),
-                  admissionRollover === undefined ? TRUSTED_PUBLIC : contextLabelOf(previousLabelState(previousState?.values, previous)),
+                  // An answer that is kept was written from what no longer is: it stays as untrusted as that was.
+                  admissionRollover === undefined && admissionOpened === undefined
+                    ? TRUSTED_PUBLIC
+                    : contextLabelOf(previousLabelState(previousState?.values, previous)),
                 ),
                 labelOf(admittedMessages),
               );

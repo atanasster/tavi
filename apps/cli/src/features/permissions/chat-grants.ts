@@ -6,8 +6,11 @@ import { isAutomaticDecider, LASTING_CHAT_GRANT_MS, type PersistencePort, type S
  * epoch, whichever ends first; anywhere else it lasts the chat's life.
  */
 export interface ChatGrants {
-  /** The task's grants still in force; one past its time is dropped as it is found. */
-  sessionGrants(taskId: string): Promise<readonly SessionGrant[]>;
+  /**
+   * The task's grants still in force; one past its time is dropped as it is found. In a chat others at home are in,
+   * those `asker`, whose turn it is, gave: one person's approval never answers for another's turn.
+   */
+  sessionGrants(taskId: string, asker?: string): Promise<readonly SessionGrant[]>;
   /**
    * A workspace's grants still in force (of one task, when named), each with
    * the end it lapses at — a grant made before ends existed in a chat that
@@ -98,8 +101,13 @@ export function createChatGrants(deps: {
   /** Instants compared as instants, so a differently written one still lapses. */
   const lapsedAt = (end: string | undefined, at: string): boolean => end !== undefined && Date.parse(end) <= Date.parse(at);
   return {
-    async sessionGrants(taskId) {
+    async sessionGrants(taskId, asker) {
       const at = deps.now();
+      // Whether the chat is shared is read only when somebody else gave one: most turns have none to leave out.
+      const theirs = async (grants: readonly SessionGrant[]): Promise<readonly SessionGrant[]> => {
+        const own = asker === undefined ? grants : grants.filter((grant) => grant.createdBy === asker);
+        return own.length === grants.length || (await tasks.get(taskId))?.members === undefined ? grants : own;
+      };
       const inForceOf = async (owner: string): Promise<readonly SessionGrant[]> => {
         const grants = await toolPolicy.listSessionGrants(owner);
         const lastingHere = grants.length > 0 && (await lasting(owner));
@@ -111,7 +119,7 @@ export function createChatGrants(deps: {
       // A worker inherits the approvals of the tasks that delegated to it: what a
       // person allowed for the chat is not asked again of each browser worker it spawned. Rules still come first.
       const parentOf = agentDelegations?.getByWorkerTaskId;
-      if (parentOf === undefined) return own;
+      if (parentOf === undefined) return await theirs(own);
       const inherited: SessionGrant[] = [];
       const seen = new Set<string>([taskId]);
       let current = taskId;
@@ -122,7 +130,7 @@ export function createChatGrants(deps: {
         inherited.push(...(await inForceOf(parent)));
         current = parent;
       }
-      return [...own, ...inherited];
+      return await theirs([...own, ...inherited]);
     },
     async listInForce(workspaceId, taskId, principalId) {
       const at = deps.now();

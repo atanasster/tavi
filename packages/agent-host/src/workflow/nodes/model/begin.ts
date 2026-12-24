@@ -3,6 +3,7 @@ import { isPersonMessage, type PromptLayout, type RunPhaseSchema, parseAgentStat
 import { errorMessage } from "@tavi/contracts/util";
 import { threadIdOf, assertLeaseCurrent } from "../../run-config.js";
 import type { WorkflowScope } from "../../scope.js";
+import { saidBy } from "../../shared-chat.js";
 import type { PromptMessage } from "../../tool-hooks.js";
 import type { ModelStep } from "./context.js";
 import type { RunnableConfig } from "@langchain/core/runnables";
@@ -52,7 +53,12 @@ export async function beginModelStep(
   const steered = await takeSteers(parsed, config);
   const steerMessages: PromptMessage[] = [];
   for (const steer of steered) {
-    steerMessages.push({ id: steer.steerId, role: "user" as const, text: steer.text, createdAt: steer.createdAt });
+    steerMessages.push({
+      id: steer.steerId,
+      role: "user" as const,
+      text: saidBy(parsed.invocation.chatPeople, steer.text),
+      createdAt: steer.createdAt,
+    });
     // A steer is a prompt too: plugins' prompt hooks may add to it, never drop it.
     steerMessages.push(
       ...(

@@ -238,6 +238,15 @@ Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
 has its own working folder with no folder of the computer attached. Somebody who
 stops being an admin loses both at once.
 
+In a chat that is shared, a turn is whoever sent it: it runs with that person's
+permissions, and what it asks for (an approval, a review, an answer, a page to
+take over) is theirs alone to decide. The others see it and can stop the turn,
+but the chat's own person cannot decide it either, except at the terminal of
+Tavi's computer. "Allow in this chat" holds for the turns of whoever chose it.
+Everybody in the chat writes into what the model reads, so share one only with
+people you trust to ask Tavi for things there. If somebody leaves, or is taken
+out, what they asked and is not finished is stopped.
+
 ### The messaging profile
 
 A task started from a chat (Telegram, Mailgun, Discord) gets no `sandbox.run`,

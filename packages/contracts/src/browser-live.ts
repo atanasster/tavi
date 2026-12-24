@@ -388,6 +388,8 @@ export interface BrowserLivePort {
   watch(sessionId: string, options: { readonly maxWidth: number; readonly quality: number }, sink: BrowserLiveSink): BrowserLiveWatch;
   /** Called with a session's info whenever one opens, changes state or closes, in any task. */
   onSession(listener: (workspaceId: string, info: BrowserLiveSessionInfo) => void): () => void;
+  /** Whose turn opened a session: only they take it over in a chat others are in. `undefined` for one it does not know. */
+  personOf?(sessionId: string): string | undefined;
   /** Called whenever who acts in a session changes; a handoff wait settles on its `agent` change. */
   onControl?(listener: (change: BrowserLiveControlChange) => void): () => void;
 }
@@ -589,6 +591,8 @@ export interface LiveSessionOpening {
   readonly sessionId: string;
   readonly workspaceId: string;
   readonly taskId: string;
+  /** Whose turn opened it: it is signed in as them. */
+  readonly principalId?: string;
   readonly openedByCallId?: string;
   readonly target: LiveTarget;
   /** The workspace's no-thumbnail hosts, read at each check. */

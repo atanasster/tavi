@@ -15,6 +15,7 @@ import {
 import { nowTimestamp } from "@tavi/contracts/util";
 import type { StoreContext } from "./context.js";
 import { parseOptionalEnum, parseRequiredEnum } from "./stored-values.js";
+import { turnPersonSql } from "./turn-person.js";
 import { stmt } from "../statement-cache.js";
 
 export interface TaskRow {
@@ -134,7 +135,7 @@ export function getTask(store: StoreContext, taskId: string): TaskRecord | undef
 }
 
 /** Who else is in a task's chat, and whose that chat is when the task is somebody else's worker in it. */
-function chatOf(store: StoreContext, row: TaskRow): Pick<TaskRecord, "members" | "chatPrincipalId"> {
+function chatOf(store: StoreContext, row: TaskRow): Pick<TaskRecord, "members" | "chatPrincipalId" | "turnPrincipalId"> {
   const { root } = stmt(
     store.handle,
     "SELECT (SELECT coalesce(root_task_id, parent_task_id) FROM tavi_agent_delegation_admissions WHERE worker_task_id = ?) AS root",
@@ -143,12 +144,21 @@ function chatOf(store: StoreContext, row: TaskRow): Pick<TaskRecord, "members" |
     root ?? row.task_id,
   ) as { readonly principal_id: string }[];
   const members = added.length === 0 ? {} : { members: added.map((member) => member.principal_id) };
-  if (root === null) return members;
+  /** Only where somebody else may have sent it: every other chat's turns are its own person's. */
+  const sentBy = (): Pick<TaskRecord, "turnPrincipalId"> => {
+    const { person } = stmt(store.handle, `SELECT ${turnPersonSql("t")} AS person FROM tavi_tasks t WHERE t.task_id = ?`).get(
+      row.task_id,
+    ) as { readonly person: string };
+    return person === row.principal_id ? {} : { turnPrincipalId: person };
+  };
+  if (root === null) return added.length === 0 ? members : { ...members, ...sentBy() };
   const own = stmt(store.handle, "SELECT principal_id FROM tavi_tasks WHERE task_id = ? AND workspace_id = ?").get(
     root,
     row.workspace_id,
   ) as { readonly principal_id: string } | undefined;
-  return own === undefined || own.principal_id === row.principal_id ? members : { ...members, chatPrincipalId: own.principal_id };
+  return own === undefined || own.principal_id === row.principal_id
+    ? members
+    : { ...members, chatPrincipalId: own.principal_id, ...sentBy() };
 }
 
 export function updateTaskStatus(store: StoreContext, taskId: string, status: TaskStatus, finalText: string | null): void {

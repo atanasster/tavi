@@ -35,6 +35,8 @@ export const BROWSER_CLOSE_REASON_RESTART = "owner restarted";
 export const BROWSER_CLOSE_REASON_CLOSED = "closed";
 /** The reason recorded for a session reaped after its chat left it unused for `browser.sessionIdleMinutes`. */
 export const BROWSER_CLOSE_REASON_IDLE = "idle";
+/** The reason recorded for a session closed because its chat was shared with others at home. */
+export const BROWSER_CLOSE_REASON_SHARED = "chat shared";
 /** The reason an operator's **Close browser** (or `tavi browser close`) records. */
 export const BROWSER_CLOSE_REASON_OPERATOR = "closed by operator";
 /** The reason recorded for a session closed because the operator cleared its workspace's browser profile. */

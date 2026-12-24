@@ -137,7 +137,16 @@ export interface TaskRecord {
   readonly members?: readonly string[];
   /** On a worker somebody a chat is shared with set to work: that chat's own person. Set by `get`. */
   readonly chatPrincipalId?: string;
+  /**
+   * Whose turn runs, or ran last, when that is not the task's own person: somebody its chat is shared with, or the
+   * chat's own person, once whoever sent it is no longer here. What the task waits for is theirs (`turnPersonOf`). Set
+   * by `get`.
+   */
+  readonly turnPrincipalId?: string;
 }
+
+/** Whose decision, answer or review a task waits for. */
+export const turnPersonOf = (task: Pick<TaskRecord, "principalId" | "turnPrincipalId">): string => task.turnPrincipalId ?? task.principalId;
 
 /**
  * What an admission requests. Only the workflow service admits work, so this
@@ -424,8 +433,13 @@ interface TaskRepositoryPortDefinition {
   share(input: ShareChatInput): ShareChatResult;
   /** Add somebody to a chat, with none of `share`'s checks; false when they were in it already, or are its own person. */
   addMember(member: ChatMember): boolean;
-  /** Take somebody out of a chat; false when they were not in it. */
+  /**
+   * Take somebody out of a chat, and end what they asked in it and is still to begin or waits for them; false when they
+   * were not in it. A turn of theirs that runs is named by `outsidersTurns`.
+   */
   removeMember(taskId: string, principalId: string): boolean;
+  /** The tasks where a turn runs whose sender may take none there now: they left its chat, or were taken out of the home. */
+  outsidersTurns(workspaceId: string): readonly string[];
   /** Who a chat is shared with, first added first. */
   listMembers(taskId: string): readonly ChatMember[];
 }

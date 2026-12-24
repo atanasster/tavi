@@ -1,18 +1,37 @@
-import type { IpcCaller, ModelOutcome, ModelPort } from "@tavi/contracts";
+import { ATTENDED_TASK_POLICY, type IpcCaller, type ModelOutcome, type ModelPort } from "@tavi/contracts";
 import { createFixtureSandbox } from "@tavi/test-support/sandbox";
 import { expect } from "vitest";
 
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
 import { householdOf, SAM, withSam } from "./household.js";
 
-/** Asks for the tool its chat's prompt names, once, and says what came of it. */
-const asksForItsPrompt: ModelPort = {
+/** The tools a turn's own words ask for before what its chat was begun with. */
+const ASKED_NOW = [
+  ["question", "operator.ask_user", { question: "Rome or Paris?" }],
+  ["delegate", "agents.spawn", { agentDefinitionId: "worker", input: "browse for it", operationKey: "worker-1", background: true }],
+] as const;
+
+/** Asks for the tool its chat's prompt names, once, and says what came of it. Each call waits while `gate` is closed. */
+const asksForItsPrompt = (told: string[], gate: { open: Promise<unknown> }): ModelPort => ({
   stream: async (request): Promise<ModelOutcome> => {
+    told.push(JSON.stringify(request));
+    await gate.open;
     const said = JSON.stringify(request.messages);
     const { attemptId } = request;
-    const result = request.messages.findLast((message) => message.role === "tool");
+    const asked = request.messages.findLastIndex((message) => message.role === "user" && message.id.startsWith("input-"));
+    const result = request.messages.slice(asked + 1).findLast((message) => message.role === "tool");
     if (result !== undefined)
       return { status: "completed", attemptId, text: JSON.stringify(result), toolCalls: [], finishReason: "stop", usage: {} };
+    const now = ASKED_NOW.find(([word]) => request.messages[asked]?.text.includes(word));
+    if (now !== undefined)
+      return {
+        status: "completed",
+        attemptId,
+        text: "",
+        toolCalls: [{ id: "call-a", name: now[1], input: now[2] }],
+        finishReason: "tool-calls",
+        usage: {},
+      };
     const tool = said.includes("capture") ? "fixture.capture" : said.includes("countertop") ? "display.show" : "browser.create_session";
     return {
       status: "completed",
@@ -23,7 +42,7 @@ const asksForItsPrompt: ModelPort = {
       usage: {},
     };
   },
-};
+});
 
 /** The requests whose chat is all they name. */
 const namesNoWorkspace = (command: string, payload: Record<string, unknown>): boolean =>
@@ -40,6 +59,8 @@ export async function twoPeople(
   running: (() => unknown)[],
   runtimeOptions: { readonly fsRoots?: readonly string[] } = {},
 ) {
+  const told: string[] = [];
+  const gate: { open: Promise<unknown> } = { open: Promise.resolve() };
   const household = await householdOf(directory, running, {
     prepare: withSam,
     runtime: {
@@ -50,7 +71,7 @@ export async function twoPeople(
       ...runtimeOptions,
     },
     overrides: {
-      modelOverride: asksForItsPrompt,
+      modelOverride: asksForItsPrompt(told, gate),
       sandboxOverride: createFixtureSandbox({ mode: "echo" }),
       browserOverride: createFixtureBrowser(),
     },
@@ -67,6 +88,7 @@ export async function twoPeople(
       kind: "start",
       prompt,
       origin: "web",
+      executionPolicy: ATTENDED_TASK_POLICY,
     });
     return { taskId: started?.taskId ?? "", outcome: started?.outcome };
   };
@@ -152,6 +174,16 @@ export async function twoPeople(
   return {
     runtime,
     repositories,
+    /** Every request a model was sent, as text, oldest first. */
+    told,
+    /** Holds every call to a model from now on, until what it answers is called. */
+    holdModel: (): (() => void) => {
+      let release = (): void => undefined;
+      gate.open = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      return release;
+    },
     /** Says something in a new chat of a person's, and how its turn ended. */
     said,
     theirs,

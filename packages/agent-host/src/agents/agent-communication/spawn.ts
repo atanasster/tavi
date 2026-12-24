@@ -325,6 +325,8 @@ export async function spawn(ctx: AgentCommunicationContext, input: AgentSpawnInp
       // The spawning turn's memory reach: a group's worker reads only its chat's notes
       // from its first turn, before its delegation row exists for the workflow to judge it by.
       ...(input.actor.memoryReach === undefined ? {} : { memoryReach: input.actor.memoryReach }),
+      // Likewise whether that chat is shared.
+      ...(input.actor.sharedChat === undefined ? {} : { sharedChat: input.actor.sharedChat }),
       // The spawning chat's memory mode: a worker of an off or private chat is off
       // from its first turn, before its delegation row exists for the composition to read it by.
       ...(input.actor.chatMemoryMode === undefined ? {} : { chatMemoryMode: input.actor.chatMemoryMode }),

@@ -26,7 +26,7 @@ import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
-import { openAccounts, type Accounts } from "../features/people/accounts.js";
+import type { Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
 import { connectionOf, holderOf } from "../features/people/connection.js";
 import { refusedLevel } from "../features/people/levels.js";
@@ -163,9 +163,11 @@ import {
   IPC_PROTOCOL_VERSION,
   CHECKPOINTS_KEPT,
   TRANSCRIPT_PAGE_DEFAULT,
+  HUB_MODE_KEY,
   NOTICES_LIST_DEFAULT,
   TaviError,
   keyedError,
+  BROWSER_CLOSE_REASON_SHARED,
   type ChannelMailboxKit,
   parseCommandPayload,
   DEFAULT_WORKSPACE_ID,
@@ -292,7 +294,7 @@ import {
   type ReservedSubscription,
 } from "../features/run/owner.js";
 import { SIDE_CHAT_SEED_TURNS, buildSideChatSeed, sideChatSeedLabel } from "./side-chat-seed.js";
-import { bindSender, replyToConversation } from "./reply.js";
+import { bindSender, handOnSteers, replyToConversation } from "./reply.js";
 import {
   agentsCommand,
   liveTarget,
@@ -793,28 +795,45 @@ export async function serve(
     // too: the path there is this data directory's alone.
     if (!pipe && socketDirectory(process.env) !== undefined) socketFolder(dirname(endpoint));
     if (!pipe) await discardStaleSocket(endpoint);
-    const accounts = await openAccounts(runtime.store, {
-      now: () => runtime.clock.now(),
-      newId: (prefix) => runtime.clock.newId(prefix),
-      onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
-      onMode: async () => await peopleReadAgain(runtime, "the hub was turned on or off"),
-      onPeople: async () => await peopleReadAgain(runtime, "a change to the people with an account"),
-      // A heartbeat's hours are its person's: in another time zone the next check is at another moment, and the device's
-      // quiet hours, the main admin's, begin at another.
-      onZone: async ({ principalId }) => {
-        const { heartbeats, workspaceSettings } = runtime.store.asPort().repositories;
-        const timezone = await workspaceZoneOf(workspaceSettings)(DEFAULT_WORKSPACE_ID, principalId);
-        await rescheduleHeartbeat(heartbeats, {
-          workspaceId: DEFAULT_WORKSPACE_ID,
-          principalId,
-          timezone,
-          now: new Date(runtime.clock.now()),
-        });
-        await recheckQuietHours(runtime);
-      },
-    });
-    state.shutdown.signal.addEventListener("abort", accounts.close, { once: true });
-    state.accounts = accounts;
+    const openAccounts = async (): Promise<Accounts> => {
+      const accounts = await (await import("../features/people/accounts.js")).openAccounts(runtime.store, {
+        now: () => runtime.clock.now(),
+        newId: (prefix) => runtime.clock.newId(prefix),
+        onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
+        onMode: async () => await peopleReadAgain(runtime, "the hub was turned on or off"),
+        onPeople: async () => {
+          await peopleReadAgain(runtime, "a change to the people with an account");
+          await stopOutsiders(runtime, DEFAULT_WORKSPACE_ID);
+        },
+        // A heartbeat's hours are its person's: in another time zone the next check is at another moment, and the device's
+        // quiet hours, the main admin's, begin at another.
+        onZone: async ({ principalId }) => {
+          const { heartbeats, workspaceSettings } = runtime.store.asPort().repositories;
+          const timezone = await workspaceZoneOf(workspaceSettings)(DEFAULT_WORKSPACE_ID, principalId);
+          await rescheduleHeartbeat(heartbeats, {
+            workspaceId: DEFAULT_WORKSPACE_ID,
+            principalId,
+            timezone,
+            now: new Date(runtime.clock.now()),
+          });
+          await recheckQuietHours(runtime);
+        },
+      });
+      if (state.shutdown.signal.aborted) accounts.close();
+      else state.shutdown.signal.addEventListener("abort", accounts.close, { once: true });
+      state.accounts = accounts;
+      return accounts;
+    };
+    let opening: Promise<Accounts> | undefined;
+    state.openAccounts = async () => {
+      opening ??= openAccounts().catch((error: unknown) => {
+        opening = undefined;
+        throw error;
+      });
+      return await opening;
+    };
+    // While the hub is off nobody signs in, and a small computer keeps the memory all this would take.
+    if ((await runtime.store.getMeta(HUB_MODE_KEY)) === "hub") await state.openAccounts();
     // No connection is taken until the endpoint's access is confirmed below.
     let admitting = false;
     const server = createIpcServer({
@@ -827,7 +846,7 @@ export async function serve(
       sessionId: runtime.ownerSession,
       token,
       onRequest: async ({ command, payload, connection, requestId, caller: named }) => {
-        const caller = named === undefined ? hostCaller(connection.viaBridge()) : await accounts.people.callerOf(named);
+        const caller = named === undefined ? hostCaller(connection.viaBridge()) : await (await accountsOf(state)).people.callerOf(named);
         if ("error" in caller) return caller;
         // What a command keeps by connection is one person's, though everybody's tabs share the bridge's.
         const from = caller.via === "sign-in" ? connectionOf(connection, caller.principalId) : connection;
@@ -1319,8 +1338,10 @@ interface DispatchState {
   deviceLearned?: (localHour: number) => Promise<SensorWeights>;
   /** Keeps a device owner's mute switch and sensor pause in its state folder (`DEVICE_MUTE_FILE`), set once it opens. */
   saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
-  /** Who is signed in, whether the household reaches Tavi, and the commands about both: set before the endpoint takes a request. */
+  /** Who is signed in, whether the household reaches Tavi, and the commands about both: open from the start while the hub is on. */
   accounts?: Accounts;
+  /** Opens them once, for the first command about them: set before the endpoint takes a request. */
+  openAccounts?: () => Promise<Accounts>;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;
   /** Aborted as shutdown begins, so a waiting `center watch` answers rather than holding the drain up. */
@@ -3337,15 +3358,38 @@ const peopleReadAgain = (runtime: TaviRuntime, change: string): Promise<void> =>
     );
 
 /**
+ * After somebody left a chat or the home: a turn of theirs still running there is stopped, and what the others wrote
+ * while it was theirs is sent on.
+ */
+const stopOutsiders = async (runtime: TaviRuntime, workspaceId: string): Promise<void> => {
+  const { repositories } = runtime.store.asPort();
+  try {
+    for (const taskId of await repositories.tasks.outsidersTurns(workspaceId)) runtime.abortRegistry.abort(taskId);
+    for (const taskId of await repositories.transcripts.steeredTasks(workspaceId))
+      await handOnSteers(
+        {
+          repositories,
+          localMessaging: runtime.localMessaging,
+          now: () => runtime.clock.now(),
+          log: (level, message, fields) => runtime.logger[level](message, fields),
+        },
+        taskId,
+      );
+  } catch (error) {
+    runtime.logger.error("the turns of somebody who left could not be stopped", { error: errorMessage(error) });
+  }
+};
+
+/**
  * Whether a request reaches only what is its person's. The terminal, and the page of a home with one person, see
  * everybody's in the workspace, the people allowed from a channel among them.
  */
 const reachesOwnOnly = (state: DispatchState, caller: Caller): boolean =>
   caller.via === "sign-in" || (caller.via === "link" && state.accounts?.hub.mode() === "hub");
 
-function accountsOf(state: DispatchState): Accounts {
-  if (state.accounts === undefined) throw new TaviError("UNAVAILABLE", "the owner is still starting");
-  return state.accounts;
+async function accountsOf(state: DispatchState): Promise<Accounts> {
+  if (state.openAccounts === undefined) throw new TaviError("UNAVAILABLE", "the owner is still starting");
+  return state.accounts ?? (await state.openAccounts());
 }
 
 /** What a request comes with beside its payload, from the owner itself: nothing here is ever a client's word. */
@@ -3733,7 +3777,22 @@ async function dispatchCommand(
             people: repositories.people,
             hubOn: () => state.accounts?.hub.mode() === "hub",
             now: () => runtime.clock.now(),
-            onTakenOut: () => state.followers.recheck(),
+            // Its open pages are signed in as its person: nobody else is shown them.
+            onShared: async (taskId) => {
+              const { taskTree, closeSession } = browserDependencies(runtime, repositories, viewer);
+              const taskIds = (await taskTree?.(workspaceId, taskId)) ?? [taskId];
+              for (const { sessionId } of await repositories.browserHistory.sessions({ workspaceId, taskIds, open: true, limit: 100 }))
+                if ((await closeSession?.(sessionId, BROWSER_CLOSE_REASON_SHARED)) !== true)
+                  await repositories.browserHistory.close({
+                    sessionId,
+                    closedAt: runtime.clock.now(),
+                    reason: BROWSER_CLOSE_REASON_SHARED,
+                  });
+            },
+            onTakenOut: async () => {
+              await state.followers.recheck();
+              await stopOutsiders(runtime, workspaceId);
+            },
           },
           taskInput,
           workspaceId,
@@ -3951,7 +4010,6 @@ async function dispatchCommand(
           repositories,
           localMessaging: runtime.localMessaging,
           now: () => runtime.clock.now(),
-          newId: () => runtime.clock.newId("steer"),
           log: (level, message, fields) => runtime.logger[level](message, fields),
           principalOf,
           ownOnly,
@@ -4031,7 +4089,7 @@ async function dispatchCommand(
       const spokenFor = await newlySpokenFor(repositories.messagingIdentityBindings, value);
       if (spokenFor !== undefined) {
         const password = "password" in value ? value.password : undefined;
-        const refused = await accountsOf(state).people.refusedToSpeakFor(spokenFor, caller, password);
+        const refused = await (await accountsOf(state)).people.refusedToSpeakFor(spokenFor, caller, password);
         if (refused !== undefined) return refused;
       }
       try {
@@ -4380,9 +4438,9 @@ async function dispatchCommand(
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
       return await browserCommand(browserDependencies(runtime, repositories, { principalOf, ownOnly }), value);
     },
-    people: async (value) => await accountsOf(state).people.people(value, caller),
-    "sign-in": async (value) => await accountsOf(state).people.signIn(value, { connection, requestId }),
-    hub: async (value) => await accountsOf(state).hub.command(value, caller),
+    people: async (value) => await (await accountsOf(state)).people.people(value, caller),
+    "sign-in": async (value) => await (await accountsOf(state)).people.signIn(value, { connection, requestId }),
+    hub: async (value) => await (await accountsOf(state)).hub.command(value, caller),
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
       if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");
@@ -4402,6 +4460,7 @@ async function dispatchCommand(
           hub: runtime.liveHub,
           knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
           actor: actorOf(caller),
+          ...(viewer.ownOnly ? { asking: viewer.principalOf } : {}),
           unavailable: () => (builtinInstalled(BROWSER_ENGINE_PLUGIN_ID) ? undefined : browserNotInstalled()),
         },
         value,

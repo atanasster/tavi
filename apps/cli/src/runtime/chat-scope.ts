@@ -7,7 +7,9 @@ import {
   type ChannelDescriptor,
   type MessagingIdentityBinding,
   type InvocationContext,
+  isChatMember,
   isLocalConnectionId,
+  type ChatPeople,
 } from "@tavi/contracts";
 import { channelDescriptorOf } from "../features/channels/catalog.js";
 import { createChatGrants, type ChatGrants } from "../features/permissions/chat-grants.js";
@@ -46,7 +48,8 @@ async function delegationRoot(
  * How far a task's memory reaches: `"chat-only"` when the chat
  * it belongs to — itself, or the root of the delegation chain it is a worker
  * in — is a group conversation's Home (any epoch) or one of its forum topics'
- * side chats, on a channel's connection. A group's words are its members', and
+ * side chats, on a channel's connection, or a chat shared with others at home.
+ * A group's words are its members', and
  * they read its answers, so it reads and proposes only its chat's notes. A chat
  * channel's conversation that is not one-to-one counts as a group (a group
  * whose first message came in a topic is recorded as a `thread`); an email
@@ -63,11 +66,39 @@ export async function memoryReachOf(
 ): Promise<"chat-only" | undefined> {
   const root = await delegationRoot(repositories, taskId, known);
   if (root.tooDeep === true) return "chat-only";
+  // Shared with others at home: they read its answers, so it reads nobody's memory, its own person's included.
+  if (root.task?.members !== undefined) return "chat-only";
   if (root.origin !== "messaging" || root.task === undefined) return undefined;
   const mapping = await repositories.messagingConversations.getByTask(root.task.taskId);
   if (mapping === undefined || isLocalConnectionId(mapping.connectionId)) return undefined;
   if (isTopicConversationKey(mapping.externalConversationId) || mapping.conversationKind === "group") return "chat-only";
   return mapping.conversationKind === "thread" && channelDescriptorOf(mapping.providerId)?.kind === "chat" ? "chat-only" : undefined;
+}
+
+/**
+ * The names of the people in a shared chat, its own person first: `asker`,
+ * who sent the turn, and everyone who reads it. Everyone at home is everybody
+ * with an account here now.
+ */
+export async function chatPeopleOf(
+  people: Pick<PersistencePort["repositories"]["people"], "list">,
+  task: Pick<TaskRecord, "workspaceId" | "principalId" | "members">,
+  asker: string,
+): Promise<ChatPeople> {
+  const here = (await people.list(task.workspaceId)).filter((person) => person.primary || person.state === "active");
+  const nameOf = (principalId: string): string => here.find((person) => person.principalId === principalId)?.name ?? principalId;
+  const readers = here.map((person) => person.principalId).filter((id) => id !== task.principalId && isChatMember(task, id));
+  return { asker: nameOf(asker), everyone: [task.principalId, ...readers].map(nameOf) };
+}
+
+/** Since when somebody else is in the chat of a task, a worker's its root's; undefined while it is one person's. */
+export async function sharedSinceOf(
+  repositories: Pick<PersistencePort["repositories"], "tasks" | "agentDelegations">,
+  taskId: string,
+): Promise<string | undefined> {
+  if ((await repositories.tasks.get(taskId))?.members === undefined) return undefined;
+  const chat = (await repositories.agentDelegations.getByWorkerTaskId(taskId))?.rootTaskId ?? taskId;
+  return (await repositories.tasks.listMembers(chat))[0]?.addedAt;
 }
 
 /**

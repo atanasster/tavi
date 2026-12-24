@@ -2300,6 +2300,48 @@ describe("the pre-compaction flush", () => {
     ).toBe(true);
   });
 
+  it("reads nothing of a chat others are in, and once it is one person's again, only the turns they sent themselves", async () => {
+    const shared = { sharedChat: true, memoryReach: "chat-only", chatPeople: { asker: "Sam", everyone: ["Maya", "Sam"] } } as const;
+    const run = async (sharedTurns: number) => {
+      const model = flushingModel(() => FLUSH_ANSWER);
+      const memory = proposingMemory();
+      const tasks = createInMemoryTaskRepository();
+      const adapter = adapterFor(model, {
+        memory,
+        tasks,
+        epochMemoryFlush: FLUSH,
+        epochRolloverMessages: 13,
+        compactionKeepRecentMessages: 2,
+      });
+      const first = await adapter.admit({ context, operationKey: "s-0", kind: "start", prompt: "I live in Lisbon" }, {});
+      const { taskId } = first;
+      const member = { taskId, principalId: "sam", addedBy: context.principalId, addedAt: "2026-10-04T00:00:00.000Z" };
+      await tasks.addMember(member);
+      for (let turn = 1; turn <= 7; turn += 1) {
+        if (turn === sharedTurns + 1) await tasks.removeMember(taskId, "sam");
+        const theirs = turn <= sharedTurns;
+        await adapter.admit(
+          {
+            context: theirs ? { ...context, principalId: "sam", ...shared } : context,
+            taskId,
+            operationKey: `s-${turn}`,
+            kind: "reply",
+            prompt: theirs ? `my secret ${turn}` : `after ${turn}`,
+          },
+          {},
+        );
+      }
+      return { model, memory };
+    };
+    const kept = await run(7);
+    expect(kept.model.calls.some((request) => request.messages.some((message) => carriesEpochSummary(message)))).toBe(true);
+    expect([kept.model.flushes.length, kept.memory.proposed]).toEqual([0, []]);
+    const after = await run(3);
+    const read = after.model.flushes.map((flush) => flush.messages.at(-1)?.text ?? "").join("\n");
+    expect(read).toContain("after 4");
+    expect(read).not.toContain("my secret");
+  });
+
   it("reads no messaging conversation: a turn held to the channel, or a chat begun there, proposes nothing", async () => {
     for (const setup of [
       { context: { ...context, heldChannel: "messaging" as const } },

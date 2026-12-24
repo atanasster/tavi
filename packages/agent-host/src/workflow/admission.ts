@@ -7,10 +7,12 @@ import {
   type InvocationContext,
   type FrontEnd,
   type TaskRecord,
+  type ChatPeople,
   type TurnChannel,
   type MemoryReach,
   type ChatMemoryMode,
   TaviError,
+  keyedError,
   ROUND_REFUSED,
   pendingRoundFromAdmission,
   resumeIntentIdentity,
@@ -42,6 +44,7 @@ import { latestCheckpointOf, type CompiledWorkflowGraph, type WorkflowThreadStat
 import type { createRunInvocation } from "./invocation.js";
 import { stricterChatMemoryMode } from "./options.js";
 import type { WorkflowScope } from "./scope.js";
+import { saidBy } from "./shared-chat.js";
 import { TURN_COMPLETE_HOOKS_WAIT_MS } from "./tool-hooks.js";
 import type { TurnSupport } from "./turns.js";
 
@@ -126,6 +129,11 @@ export function createAdmit(scope: AdmissionScope) {
     deviceChats.set(task.taskId, isDeviceChat(task));
     const oldest = deviceChats.size > MAX_REMEMBERED_CHATS ? deviceChats.keys().next().value : undefined;
     if (oldest !== undefined) deviceChats.delete(oldest);
+  };
+  /** The people in a chat that is shared; one whose names cannot be read is as shared, under the ids it holds. */
+  const chatPeopleOf = async (task: TaskRecord, asker: string): Promise<ChatPeople> => {
+    const people = await (async () => await options.chatPeople?.(task, asker))().catch(() => undefined);
+    return people ?? { asker, everyone: [task.principalId, ...(task.members ?? [])] };
   };
   /** Whether `input` begins a named device's chat, or goes on in one, whichever front end sent it. */
   const admitsDeviceChat = async (input: AdmitInput): Promise<boolean> => {
@@ -363,6 +371,22 @@ export function createAdmit(scope: AdmissionScope) {
         throw new TaviError("CONFLICT", refusal, { details: { reason: ROUND_REFUSED } });
       }
 
+      // What the chat waits for is for whoever sent that turn to settle, in a chat several people are in: a message of
+      // anybody else's, admitted while it still ran, does not go over it.
+      if (input.kind === "reply" && input.resume === undefined && admitted.task.members !== undefined) {
+        const last = await options.tasks.latestSettledAdmission(admitted.task.taskId);
+        if (last?.result?.status === "waiting" && (last.askedBy ?? admitted.task.principalId) !== input.context.principalId) {
+          const anothers = keyedError("CONFLICT", "error.task.anothersTurn", undefined, { details: { reason: ROUND_REFUSED } });
+          await options.tasks.commitAdmission({
+            admissionId: admitted.admission.admissionId,
+            taskId: admitted.task.taskId,
+            state: "refused",
+            result: { status: "failed", finalText: anothers.message, error: { code: "CONFLICT", message: anothers.message } },
+          });
+          throw anothers;
+        }
+      }
+
       // The invocation slot is taken before any node runs and released after,
       // so two admissions for one task cannot overlap.
       const lease = await options.executions.acquire({
@@ -558,6 +582,14 @@ export function createAdmit(scope: AdmissionScope) {
                   return { folderUnavailable: message.slice(0, 1_000) };
                 }
               })();
+        // A chat others at home are in, or a worker of one: its turns reach nobody's memory, whatever was read above,
+        // and the chat it was opened beside is one person's.
+        const shared = admitted.task.members !== undefined || input.context.sharedChat === true;
+        // Their names, for the chat's own turns: a worker is written to by the model, never by them.
+        const chatPeople =
+          admitted.task.members === undefined || admitted.task.chatKind === "worker" || admitted.task.origin === "agent"
+            ? undefined
+            : await chatPeopleOf(admitted.task, input.context.principalId);
         // The agent-mailbox envelopes this turn reads:
         // claimed under the admission, quoted as one data message, and read
         // once the turn ran — handed back when it never did.
@@ -573,7 +605,7 @@ export function createAdmit(scope: AdmissionScope) {
         const turnContext: InvocationContext = {
           ...withoutWorkflowFields(callerContext),
           runId: admitted.task.taskId,
-          ...(admitted.task.parentChatId === undefined ? {} : { parentChatId: admitted.task.parentChatId }),
+          ...(admitted.task.parentChatId === undefined || shared ? {} : { parentChatId: admitted.task.parentChatId }),
           // When this turn began: the admission's own time, so a
           // re-run of the same admission after a restart keeps it. A resume
           // never replaces the checkpointed context, so it keeps its turn's.
@@ -586,7 +618,9 @@ export function createAdmit(scope: AdmissionScope) {
           // The front end it was typed in, read above.
           ...(frontEnd === undefined ? {} : { frontEnd }),
           // How far its memory reaches, read above.
-          ...(memoryReach === undefined ? {} : { memoryReach }),
+          ...(memoryReach === undefined && !shared ? {} : { memoryReach: "chat-only" as const }),
+          ...(shared ? { sharedChat: true as const } : {}),
+          ...(chatPeople === undefined ? {} : { chatPeople }),
           // Its chat's memory mode, read above.
           ...(chatMemoryMode === undefined ? {} : { chatMemoryMode }),
           // The chat's folder, read above.
@@ -743,7 +777,7 @@ export function createAdmit(scope: AdmissionScope) {
                                 {
                                   id: `input-${admitted.admission.admissionId}`,
                                   role: "user" as const,
-                                  text: input.prompt,
+                                  text: saidBy(chatPeople, input.prompt),
                                   createdAt: now(),
                                 },
                               ]),

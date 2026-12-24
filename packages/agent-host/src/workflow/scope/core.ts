@@ -273,6 +273,31 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     }
     return kept;
   };
+  /**
+   * The folded messages of the turns `principalId` sent, in a chat others were in before: what somebody else said, and
+   * what was answered them, is never this person's memory. A turn is known by the messages that came with it, whose ids
+   * name its admission. Turns that cannot be read are nobody's.
+   */
+  const sentBy = async (taskId: string, principalId: string, folded: readonly WorkflowMessage[]): Promise<readonly WorkflowMessage[]> => {
+    const theirs: string[] = [];
+    const own: string[] = [];
+    try {
+      for (const { admissionId, askedBy } of await options.tasks.listAdmissions(taskId))
+        (askedBy === undefined || askedBy === principalId ? own : theirs).push(admissionId);
+    } catch {
+      return [];
+    }
+    if (theirs.length === 0) return folded;
+    let current = false;
+    return folded.filter((message) => {
+      if (message.role === "user") {
+        const names = (admissionId: string): boolean => message.id.includes(admissionId);
+        if (theirs.some(names)) current = false;
+        else if (own.some(names)) current = true;
+      }
+      return current;
+    });
+  };
   /** The target a turn's `role` call runs on: the role's where `roleTarget` allows it, else the turn's own. */
   const backgroundTarget = async (
     role: "compaction" | "extraction",
@@ -319,6 +344,8 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     // Nor does a chat with memory off, or a private one.
     const chatMemory = await chatMemoryOf(invocation.runId, invocation.chatMemoryMode);
     if (chatMemory.mode !== undefined) return;
+    // What is said in a chat others are in is theirs as well: it is nobody's memory.
+    if (invocation.sharedChat === true) return;
     // A worker is no chat: its folds propose nothing.
     if (invocation.chatTaskId !== undefined && invocation.chatTaskId !== invocation.runId) return;
     // A messaging conversation's words may be anyone's — a group's members, a
@@ -339,8 +366,9 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
       return;
     }
     const removed = new Set(removeIds);
-    const epochFolded = conversation.filter((message) => removed.has(message.id));
-    const epoch = epochBegunBy(epochFolded);
+    const wholeFold = conversation.filter((message) => removed.has(message.id));
+    const epoch = epochBegunBy(wholeFold);
+    const epochFolded = await sentBy(invocation.runId, invocation.principalId, wholeFold);
     // Every turn from the first tainted one is left out, as the idle review leaves out a tainted saved turn.
     // So is a turn held to a messaging channel, as the idle review leaves out a saved turn that came that way (invariant 6).
     const attended = await withoutMessagingTurns(invocation.runId, withoutUntrustedTurns(epochFolded, conversation, tainted));

@@ -25,8 +25,7 @@ import {
   type ChatMember,
   type ShareChatInput,
   type ShareChatResult,
-  isChatMember,
-  isOwnTask,
+  mayTakeTurn,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { deleteIdeasCiting } from "../ideas-repository.js";
@@ -40,7 +39,7 @@ import {
   listAdmissions,
 } from "./admissions.js";
 import type { StoreContext } from "./context.js";
-import { shareChat } from "./shared-chats.js";
+import { leaveChat, outsidersTurns, shareChat } from "./shared-chats.js";
 import { assertWritable } from "./stored-values.js";
 import {
   REPINNED_PROMPT_SOURCES,
@@ -53,9 +52,6 @@ import {
 } from "./task-prompt-snapshots.js";
 import { getTask, listTasks, toTaskRecord, updateTaskStatus, type TaskRow } from "./tasks.js";
 import { stmt } from "../statement-cache.js";
-
-/** Whether `principalId` may take a turn in a task: it is their own, or they were added to its chat. */
-const takesTurnsOf = (task: TaskRecord, principalId: string): boolean => isOwnTask(task, principalId) || isChatMember(task, principalId);
 
 /**
  * Durable task and admission records.
@@ -157,7 +153,7 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
         // of a chat they were added to, and no other principal's.
         // The two cases are indistinguishable to the caller so an
         // unauthorized id does not confirm the task exists.
-        if (target === undefined || target.workspaceId !== request.workspaceId || !takesTurnsOf(target, request.principalId)) {
+        if (target === undefined || target.workspaceId !== request.workspaceId || !mayTakeTurn(target, request.principalId)) {
           throw new TaviError("NOT_FOUND", `Task ${request.taskId} does not exist`);
         }
         const existing = this.getAdmission(target.taskId, request.operationKey);
@@ -591,9 +587,11 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
   }
 
   removeMember(taskId: string, principalId: string): boolean {
-    return (
-      stmt(this.#store.handle, "DELETE FROM tavi_chat_members WHERE task_id = ? AND principal_id = ?").run(taskId, principalId).changes > 0
-    );
+    return this.#store.transactionImmediate(() => leaveChat(this.#store.handle, taskId, principalId));
+  }
+
+  outsidersTurns(workspaceId: string): readonly string[] {
+    return outsidersTurns(this.#store.handle, workspaceId);
   }
 
   listMembers(taskId: string): readonly ChatMember[] {

@@ -1,3 +1,4 @@
+import { turnPersonSql } from "./store/turn-person.js";
 import type { ApprovalInboxRepositoryPort } from "./internal-contracts.js";
 import { z } from "zod";
 import {
@@ -210,7 +211,7 @@ type HistoryFilters = z.output<typeof ApprovalHistoryInputSchema>;
  * own index where one `UNION ALL` sorted as a whole would not.
  */
 /** A needs row's task, from `tavi_tasks t` and the schedule that fired it (`tavi_schedules s`). */
-const NEED_TASK_COLUMNS = `t.task_id AS need_task_id, t.workspace_id, t.principal_id, COALESCE(NULLIF(trim(t.title_override), ''), t.title) AS generated_title, ${TASK_PROMPT_SQL("t")} AS prompt, t.origin, s.name AS schedule_name,
+const NEED_TASK_COLUMNS = `t.task_id AS need_task_id, t.workspace_id, ${turnPersonSql("t")} AS principal_id, COALESCE(NULLIF(trim(t.title_override), ''), t.title) AS generated_title, ${TASK_PROMPT_SQL("t")} AS prompt, t.origin, s.name AS schedule_name,
   (SELECT COALESCE(NULLIF(trim(ad.name), ''), d.worker_agent_id) FROM tavi_agent_delegation_admissions d
      LEFT JOIN tavi_agent_definitions ad ON ad.workspace_id = d.workspace_id AND ad.agent_id = d.agent_definition_id
      WHERE d.worker_task_id = t.task_id LIMIT 1) AS worker_label`;
@@ -284,7 +285,7 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
     const where = ["a.state = 'pending'", "t.workspace_id = ?", NOT_SUPERSEDED_SQL];
     const params: (string | number)[] = [workspaceId];
     if (principalId !== undefined) {
-      where.push("t.principal_id = ?");
+      where.push(`${turnPersonSql("t")} = ?`);
       params.push(principalId);
     }
     if (taskId !== undefined) {
@@ -306,7 +307,7 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
           WHERE ${where.join(" AND ")} ORDER BY a.created_at, a.approval_id LIMIT ?
         )
         SELECT a.approval_id, a.task_id, a.tool_id, a.call_id, a.steps, a.created_at,
-          t.workspace_id, t.principal_id, t.status, t.origin, COALESCE(NULLIF(trim(t.title_override), ''), t.title) AS generated_title, COALESCE(${ASKING_PROMPT_SQL}, ${TASK_PROMPT_SQL("t")}) AS prompt,
+          t.workspace_id, ${turnPersonSql("t")} AS principal_id, t.status, t.origin, COALESCE(NULLIF(trim(t.title_override), ''), t.title) AS generated_title, COALESCE(${ASKING_PROMPT_SQL}, ${TASK_PROMPT_SQL("t")}) AS prompt,
           r.risk, r.call_scopes_json, r.expires_at, r.connection_id, r.conversation_id,
           EXISTS (SELECT 1 FROM tavi_approval_events e WHERE e.task_id = r.task_id AND e.steps = r.steps AND e.kind = 'announced') AS announced,
           (SELECT COALESCE(d.root_task_id, d.parent_task_id) FROM tavi_agent_delegation_admissions d WHERE d.worker_task_id = a.task_id) AS root_task_id,
@@ -379,7 +380,7 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
       "The needs list request is not valid",
     );
     const db = this.#db();
-    const whose = principalId === undefined ? "" : " AND t.principal_id = ?";
+    const whose = principalId === undefined ? "" : ` AND ${turnPersonSql("t")} = ?`;
     const taskWhere = `${whose}${
       taskId !== undefined ? " AND t.task_id = ?" : rootTaskId !== undefined ? ` AND ${UNDER_ROOT_SQL} AND t.task_id <> ?` : ""
     }`;

@@ -118,6 +118,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     ...definedOnly({ worldDigest: await options.worldDigest?.(current.invocation.workspaceId, current.runId) }),
     // The language a device heard the person in: the reply follows it, whatever the workspace's language.
     ...definedOnly({ spokenIn: current.invocation.replyLanguage }),
+    ...definedOnly({ chatPeople: current.invocation.chatPeople?.everyone }),
     // The workspace's agents, where the call may start one: the model is told their ids, not only the built-in worker's.
     ...definedOnly({
       spawnableAgents: turnToolIds.has("agents.spawn") ? await options.spawnableAgents?.(current.invocation.workspaceId) : undefined,

@@ -23,6 +23,7 @@ import {
   type TaskRoute,
   type ToolDisclosure,
   PLUMBING_ORIGINS_SQL,
+  mayTakeTurn,
 } from "@tavi/contracts";
 import type { SqliteStore } from "../persistence/store.js";
 
@@ -44,7 +45,7 @@ export class RouterRepository implements RouterRepositoryPort {
   private assertTask(scope: RouterScope, taskId: string): void {
     this.assertScope(scope);
     const task = this.store.getTask(taskId);
-    if (task === undefined || task.workspaceId !== scope.workspaceId || task.principalId !== scope.principalId)
+    if (task === undefined || task.workspaceId !== scope.workspaceId || !mayTakeTurn(task, scope.principalId))
       throw new TaviError("NOT_AUTHORIZED", "Router task is outside this scope");
   }
 

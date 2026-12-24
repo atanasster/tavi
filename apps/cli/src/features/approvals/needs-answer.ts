@@ -7,6 +7,7 @@ import {
   type PersistencePort,
   type TextRef,
   type TextRefParams,
+  turnPersonOf,
 } from "@tavi/contracts";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core";
 
@@ -48,7 +49,8 @@ export async function answerNeed(
   const task = await deps.repositories.tasks.get(input.taskId);
   // Another workspace's task, or another person's, is not found: it is not this caller's to know of.
   const answers =
-    task !== undefined && (task.principalId === input.actor.principalId || deps.operatorOf?.(task.workspaceId) === input.actor.principalId);
+    task !== undefined &&
+    (turnPersonOf(task) === input.actor.principalId || deps.operatorOf?.(task.workspaceId) === input.actor.principalId);
   if (task === undefined || task.workspaceId !== input.actor.workspaceId || !answers) {
     return refused("NOT_FOUND", "error.approvals.noTaskOfYours", { taskId: input.taskId });
   }

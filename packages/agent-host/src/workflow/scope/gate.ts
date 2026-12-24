@@ -396,7 +396,7 @@ export function createGateScope(scope: OfferScope) {
       effect: definition.effect,
       ...(assessment === undefined ? {} : { assessment }),
       rules: await rulesFor(current.invocation.workspaceId, current.invocation),
-      sessionGrants: (await options.toolPolicy?.sessionGrants(current.runId)) ?? [],
+      sessionGrants: (await options.toolPolicy?.sessionGrants(current.runId, current.invocation.principalId)) ?? [],
       gatedEffects: approvalFor as ReadonlySet<ToolEffect>,
       tainted,
       // The context label the call is emitted under: the verdict carries its summary.
@@ -585,7 +585,7 @@ export function createGateScope(scope: OfferScope) {
     if (verdict?.decision !== "allow" || verdict.ruleId === undefined) return false;
     const ruleId = verdict.ruleId;
     if (
-      ((await options.toolPolicy?.sessionGrants(current.runId)) ?? []).some(
+      ((await options.toolPolicy?.sessionGrants(current.runId, current.invocation.principalId)) ?? []).some(
         (grant) => grant.grantId === ruleId && !isAutomaticDecider(grant.createdBy),
       )
     )

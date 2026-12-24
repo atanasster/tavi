@@ -624,6 +624,8 @@ export interface RuntimeFactsInput {
    * in English (SER8 DEV-18).
    */
   readonly spokenIn?: Locale;
+  /** Everyone in a chat people at home share, by name (`InvocationContext.chatPeople`). */
+  readonly chatPeople?: readonly string[];
   /** A spoken turn under `voice.moodTag`: its reply begins with a mood tag (`MOOD_TAG_INSTRUCTION`). */
   readonly moodTag?: boolean;
 }
@@ -770,6 +772,11 @@ export function formatLocalTime(now: string, timezone: string, locale: Locale = 
   return `${weekday} ${day} ${MONTHS[month - 1]} ${year}, ${two(hour)}:${two(minute)} (${zone}, ${offset})`;
 }
 
+/** Who reads a chat several people at home share: the same bytes whoever sent the turn. */
+const chatPeopleFact = (names: readonly string[]): string =>
+  `- This chat is shared: ${names.map((name) => JSON.stringify(name)).join(", ")} each read all of it and write in it. A message begins with the name of whoever wrote it; one without a name is from before it was shared. ` +
+  "Answer whoever wrote the latest message, and bring in nothing private about anyone that was not said here.";
+
 /**
  * Render the facts block.
  *
@@ -802,6 +809,7 @@ export function renderRuntimeFacts(input: RuntimeFactsInput): string {
   ];
   const replyLanguage = replyLanguageFact(input.locale);
   if (replyLanguage !== undefined) lines.push(replyLanguage);
+  if (input.chatPeople !== undefined) lines.push(chatPeopleFact(input.chatPeople));
   if (input.readAloud === true) lines.push(READ_ALOUD_FACT);
   if (input.moodTag === true) lines.push(`- ${MOOD_TAG_INSTRUCTION}`);
   if (input.toolsOffered) {

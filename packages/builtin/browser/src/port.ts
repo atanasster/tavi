@@ -142,6 +142,7 @@ export function portOf(ctx: BrowserRuntime): BrowserPort {
           sessionId: historyId,
           workspaceId,
           taskId: input.taskId,
+          ...(input.principalId === undefined ? {} : { principalId: input.principalId }),
           ...(input.callId === undefined ? {} : { openedByCallId: input.callId }),
           target: (ctx.options.liveTarget ?? playwrightLiveTarget)(page),
           blockedHosts: () => blockedHostsOf(ctx, workspaceId),

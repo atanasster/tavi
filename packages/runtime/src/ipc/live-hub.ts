@@ -6,6 +6,7 @@ import {
   BROWSER_LIVE_MAX_WATCHES,
   BROWSER_LIVE_QUALITY,
   TaviError,
+  keyedError,
   clampLiveWidth,
   type BrowserLiveFrame,
   type BrowserLiveMessage,
@@ -98,8 +99,17 @@ export interface LiveHub {
   count(connection: LiveHubConnection): number;
   /** Whether `subscriptionId` is a live watch of `connection`'s. */
   owns(connection: LiveHubConnection, subscriptionId: string): boolean;
-  /** A takeover action on a session of one of `connection`'s watches; `actor` is who a release or decline is recorded as. */
-  control(connection: LiveHubConnection, payload: BrowserLiveControlPayload, actor?: string): Promise<void>;
+  /**
+   * A takeover action on a session of one of `connection`'s watches; `actor` is who a release or decline is recorded
+   * as. `asking` is who is signed in on the page, by workspace: a session another person's turn opened is signed in as
+   * them, and is theirs alone to act in. Without it, as at the terminal, every session is.
+   */
+  control(
+    connection: LiveHubConnection,
+    payload: BrowserLiveControlPayload,
+    actor?: string,
+    asking?: (workspaceId: string) => string | undefined,
+  ): Promise<void>;
   close(): void;
 }
 
@@ -357,8 +367,12 @@ export function createLiveHub(options: LiveHubOptions): LiveHub {
 
     owns: (connection, subscriptionId) => byConnection.get(connection)?.has(subscriptionId) === true,
 
-    async control(connection, payload, actor) {
+    async control(connection, payload, actor, asking) {
       const subscription = ownSubscription(connection, payload.subscriptionId);
+      const person = options.source.personOf?.(payload.sessionId);
+      if (asking !== undefined && person !== undefined && asking(subscription.workspaceId) !== person) {
+        throw keyedError("NOT_AUTHORIZED", "error.task.onlyWhoAsked");
+      }
       const shown = subscription.sessions.has(payload.sessionId);
       const control = subscription.sessions.get(payload.sessionId)?.watch?.control;
       if (control === undefined) {

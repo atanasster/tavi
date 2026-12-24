@@ -713,6 +713,7 @@ export function createInMemoryTaskRepository(
       return true;
     },
 
+    outsidersTurns: async () => [],
     listMembers: async (taskId) => chatMembers.get(taskId) ?? [],
   };
 }

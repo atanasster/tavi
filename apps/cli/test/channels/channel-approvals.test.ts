@@ -1154,6 +1154,65 @@ describe("buttons", () => {
     await runtime.close();
   });
 
+  it("leaves a turn somebody else sent in a shared chat to them, its question too, the chat's own person refused", async () => {
+    const question = {
+      id: "q1",
+      name: "operator.ask_user",
+      input: { question: "Where?", options: [{ label: "Rome" }, { label: "Paris" }] },
+    };
+    const { runtime, answered, messages } = await harness(
+      [{ text: "hello" }, { ...propose }, { text: "done" }, { toolCall: question }, { text: "thanks" }],
+      60_000,
+      true,
+    );
+    const { repositories } = runtime.store.asPort();
+    const bob = { workspaceId: "default", principalId: "bob" };
+    const now = "2026-01-01T00:00:00.000Z";
+    await repositories.messagingIdentityBindings.bind({
+      ...bob,
+      connectionId: "conn-a",
+      externalSenderId: "user-2",
+      approvedBy: "operator",
+      createdAt: now,
+    });
+    await repositories.people.update(bob, { state: "active" });
+    // With accounts, a person decides their own turns.
+    await runtime.store.setMeta("hub.mode", "hub", now);
+    await runtime.messaging.ingest(inbound("hello"));
+    const conversation = await repositories.messagingConversations.get("conn-a", "chat-1");
+    const taskId = conversation?.taskId ?? "";
+    await repositories.tasks.addMember({ taskId, principalId: "bob", addedBy: "alice", addedAt: now });
+    /** Bob writes in the chat from the app; what the turn asks goes to the conversation as well. */
+    const say = async (prompt: string) =>
+      await runtime.workflow?.admit({
+        context: { ...bob, runId: taskId, caller: "test" },
+        operationKey: prompt,
+        kind: "reply",
+        taskId,
+        prompt,
+      });
+    await say("remember");
+    expect((await repositories.tasks.get(taskId))?.turnPrincipalId).toBe("bob");
+    const steps = (await repositories.approvals.listForTask(taskId)).at(-1)?.steps ?? 0;
+    const round = (await repositories.approvalRounds.get(taskId, steps))?.token ?? "";
+    await runtime.messaging.ingest(press(`r:${round}:o`));
+    expect(answered.at(-1)?.text).toBe("Only the person who asked for this can decide it");
+    expect((await repositories.approvals.listForTask(taskId)).at(-1)?.state).toBe("pending");
+    await runtime.messaging.ingest(press(`r:${round}:o`, "user-2"));
+    await waitFor(async () => (await repositories.tasks.get(taskId))?.status === "completed");
+
+    await say("ask me");
+    const wait = (await repositories.agentWaits.getActiveByTask(taskId))?.waitId ?? "";
+    const asked = messages().findLast((message) => message.buttons?.[0]?.[0]?.data.startsWith("q:") === true);
+    const option = asked?.buttons?.[0]?.[0]?.data ?? "";
+    await runtime.messaging.ingest(press(option));
+    expect(answered.at(-1)?.text).toBe("Only the person who asked for this can decide it");
+    expect((await repositories.agentWaits.get(wait))?.state).toBe("active");
+    await runtime.messaging.ingest(press(option, "user-2"));
+    await waitFor(async () => (await repositories.agentWaits.get(wait))?.settledOutcome?.kind === "answered");
+    await runtime.close();
+  });
+
   it("takes the message after ❌ as the reason, or rejects without one when none comes", async () => {
     const first = await harness([propose, { text: "done" }], 60_000, true);
     let repositories = first.runtime.store.asPort().repositories;
@@ -1220,7 +1279,8 @@ describe("buttons", () => {
   });
 
   it("lets a message through as a message when the round a ❌ asked about was decided elsewhere", async () => {
-    const { runtime } = await harness([propose, { text: "done" }, { text: "a new turn" }], 60_000, true);
+    // Longer than the test takes: the window's end would reject the round first.
+    const { runtime } = await harness([propose, { text: "done" }, { text: "a new turn" }], 60_000, true, 0, [], undefined, 60_000);
     const repositories = runtime.store.asPort().repositories;
     await runtime.messaging.ingest(inbound("remember"));
     const taskId = (await repositories.messagingConversations.get("conn-a", "chat-1"))?.taskId ?? "";

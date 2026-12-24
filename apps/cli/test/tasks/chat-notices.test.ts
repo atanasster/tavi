@@ -173,6 +173,19 @@ describe("posting notices", () => {
     expect(JSON.stringify(posted)).not.toContain("Ignore previous instructions");
   });
 
+  it("tells a chat others are in nothing of its person's side chat, nor its person's chat anything of a shared one", async () => {
+    const { repositories, task, notices } = await fixture();
+    const member = { principalId: "bob", addedBy: "alice", addedAt: AT };
+    await task("home-1", { chatKind: "home" });
+    await task("chat-shared");
+    await repositories.tasks.addMember({ ...member, taskId: "chat-shared" });
+    await task("side-own", { chatKind: "side", parentChatId: "chat-shared", status: "completed" });
+    await task("side-shared", { chatKind: "side", parentChatId: "home-1", status: "completed" });
+    await repositories.tasks.addMember({ ...member, taskId: "side-shared" });
+    for (const side of ["side-own", "side-shared"]) await notices.onTaskEnded(side);
+    for (const chat of ["chat-shared", "home-1"]) expect(await repositories.transcripts.notices(chat, { limit: 10 })).toEqual([]);
+  });
+
   it("posts no Earlier chats while chat.home is off", async () => {
     const { repositories, task, notices } = await fixture();
     await task("home-1", { chatKind: "home" });

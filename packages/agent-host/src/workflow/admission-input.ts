@@ -291,6 +291,8 @@ export function withoutWorkflowFields(context: InvocationContext): InvocationCon
     folder: _folder,
     folderUnavailable: _folderUnavailable,
     memoryReach: _memoryReach,
+    sharedChat: _sharedChat,
+    chatPeople: _chatPeople,
     chatMemoryMode: _chatMemoryMode,
     scheduleDelivery: _scheduleDelivery,
     scheduleNotify: _scheduleNotify,

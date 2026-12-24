@@ -64,12 +64,13 @@ interface TaskFindingRepositoryPortDefinition {
     readonly sourceUrl?: string | undefined;
     readonly createdAt: string;
   }): readonly TaskFinding[];
-  /** The task's findings in order, of one `kind` or all, at most `limit`, after `afterSeq`. */
+  /** The task's findings in order, of one `kind` or all, at most `limit`, after `afterSeq`, none kept before `since`. */
   list(input: {
     readonly taskId: string;
     readonly workspaceId: string;
     readonly kind?: string | undefined;
     readonly afterSeq?: number | undefined;
+    readonly since?: string | undefined;
     readonly limit: number;
   }): readonly TaskFinding[];
 }

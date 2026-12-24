@@ -166,6 +166,9 @@ describe("stored text keys", () => {
         params: { summary: { key: "notice.status.completed" }, detail: "Three meetings" },
       });
       expect(localizedText(read?.summary ?? "", read?.summaryRef, coreIn("bg"))).toBe("Завършено — Three meetings");
+      // Whoever else is in the chat now may not be in the run's.
+      store.asPort().repositories.tasks.addMember({ taskId: "home-1", principalId: "bob", addedBy: "alice", addedAt: AT });
+      expect(transcripts.notices("home-1", { limit: 10 })[0]?.summary).toBe("Completed");
     } finally {
       store.close();
     }

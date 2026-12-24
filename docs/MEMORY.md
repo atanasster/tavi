@@ -399,6 +399,7 @@ An external heartbeat provider gets this memory only with `tavi heartbeat egress
 | Operator's Telegram DM linked to Home | Yes (it is Home) | Home's | Tool only: its turns are saved with `channel: "messaging"`, and neither the idle review of Home nor the flush reads them (invariant 6) |
 | A messaging DM's conversation Home | Yes, the bound person's | Its own | Tool only |
 | A **group** conversation Home, its topics and their workers | **No** (`reach: "chat-only"`) | Its own; a topic also reads the group's | Tool, `scope: "chat"` only |
+| A chat **shared** with others at home, and its workers | **No** (`reach: "chat-only"`), its own person's included | Its own | Tool, `scope: "chat"` only; no flush or idle review |
 | Email conversation | Yes, the bound person's | Its own | Tool only |
 | Delegated worker | No personal scopes; only the record ids its spawner passed (`sharedMemoryRecordIds`, ≤ 32) | The root chat's notes, read-only | Tool, `everywhere` only (no chat notes); no flush or idle review; no *Used here* or `memoryUsed` of its own |
 | Heartbeat check | Only the host's block of the operator's accepted records (A.5); no ordinary manifest | No | No |
@@ -411,6 +412,11 @@ A messaging sender is bound to their own principal (Settings → Allowed people,
 - `memory.propose` takes only `scope: "chat"`; anything else is refused with "Memory isn't used in group chats";
 - past-chat search finds only that group's own earlier chats (its earlier epochs and its topics), never the person's Home or other chats;
 - a worker a group spawns can be handed only records the group can read.
+
+**Shared chats**. Everybody a chat is shared with (Settings → People) reads all of it, so its turns are held to the same limits, whoever sends them, and more is left behind when it stops being one person's:
+- at its first shared turn, and when it passes to somebody else, the model goes on from what was typed and answered there, as everybody sees it. What tools returned, the memory shown beside a message, summaries, reasoning and what a side chat quoted of its parent are left out (`packages/agent-host/src/workflow/shared-chat.ts`);
+- it reads neither its parent chat nor its notices, which are news of its person's other chats;
+- the flush and the idle review pass it by, and `findings.list` shows a turn only what was collected since it was shared. Once it is shared with nobody, its person's memory works in it again, and what the others wrote in it is never kept as theirs.
 
 A conversation counts as a group when its channel says so, when it is a forum topic, or when a chat channel's conversation is a thread (a group whose first message came in a topic). A DM, a DM linked to Home and an email thread are unchanged. A group's first turn is narrowed too, before its conversation is recorded.
 

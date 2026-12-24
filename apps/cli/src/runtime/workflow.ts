@@ -43,7 +43,15 @@ import { BROWSER_WORKER_MAX_STEPS, browserWorkerUses, withBuiltinAgents } from "
 import { keptFindingsDigest } from "../features/tools/findings.js";
 import { createRoleTarget } from "../features/models/role-target.js";
 import { withRoutineCheckpoints } from "../features/routines/workflow.js";
-import { chatMemoryOf, heldChannelOf, heldConnectionOf, memoryReachOf, toolPolicyOrigin } from "./chat-scope.js";
+import {
+  chatMemoryOf,
+  heldChannelOf,
+  heldConnectionOf,
+  memoryReachOf,
+  chatPeopleOf,
+  sharedSinceOf,
+  toolPolicyOrigin,
+} from "./chat-scope.js";
 import { workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { workspaceZoneOf } from "../features/memory/owner.js";
 import type { AskingContext } from "./asking.js";
@@ -234,7 +242,7 @@ export function composeWorkflow(composed: AskingContext) {
         },
         // Steering: what a person sent into a running turn, taken before its next model call.
         steers: {
-          open: async (taskId) => await persistencePort.repositories.transcripts.openSteers(taskId),
+          open: async (taskId, principalId) => await persistencePort.repositories.transcripts.openSteers(taskId, principalId),
           claim: async (taskId, admissionId, steerIds) =>
             await persistencePort.repositories.transcripts.claimSteers(taskId, admissionId, steerIds),
           settle: async (taskId, heldIds) => {
@@ -318,7 +326,15 @@ export function composeWorkflow(composed: AskingContext) {
         toolSearchLines: (context) => mcpHost.bridge.searchLines(context),
         // The final step answers from what the task and its workers kept.
         keptFindings: (workspaceId, taskId) =>
-          keptFindingsDigest({ findings: persistencePort.repositories.findings, taskTree }, workspaceId, taskId),
+          keptFindingsDigest(
+            {
+              findings: persistencePort.repositories.findings,
+              taskTree,
+              sharedSince: (id) => sharedSinceOf(persistencePort.repositories, id),
+            },
+            workspaceId,
+            taskId,
+          ),
         // Each chat's own instructions, joined after the persona at the revision
         // the turn was admitted under.
         chatInstructions: persistencePort.repositories.chatInstructions,
@@ -392,7 +408,7 @@ export function composeWorkflow(composed: AskingContext) {
             ),
           ],
           // In a chat that never ends a grant lasts a day, or its epoch.
-          sessionGrants: (taskId) => chatGrants.sessionGrants(taskId),
+          sessionGrants: (taskId, asker) => chatGrants.sessionGrants(taskId, asker),
           grantSession: (grant) => chatGrants.grantSession(grant),
           // Idempotent by id: a resumed node re-applying its decision finds its rule.
           addRule: async (rule) => {
@@ -415,6 +431,8 @@ export function composeWorkflow(composed: AskingContext) {
         // A worker is held to its spawning turn's front end, whoever admits its turns.
         // A group conversation, its topics and their workers read only their chat's notes.
         memoryReach: (taskId, known) => memoryReachOf(persistencePort.repositories, taskId, known),
+        // Who is in a chat that is shared, as its people know them.
+        chatPeople: (task, asker) => chatPeopleOf(persistencePort.repositories.people, task, asker),
         // The workspace's memory section, per model call: paused, capture off, and the limits.
         memorySettings,
         // The chat's own memory mode, per model call: off or private reads and captures nothing.
@@ -462,6 +480,7 @@ export function composeWorkflow(composed: AskingContext) {
       : withRunEvents(
           withChatNotices(rawWorkflow, {
             transcripts: persistencePort.repositories.transcripts,
+            isShared: async (taskId) => (await persistencePort.repositories.tasks.get(taskId))?.members !== undefined,
             // A notice in Home carries the label of the run or side chat it is about.
             noticesLabel: async (notices) =>
               await noticesLabelOf(notices, {

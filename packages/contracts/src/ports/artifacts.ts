@@ -1,4 +1,5 @@
 import type { ArtifactFolderCopy } from "../chat-folders.js";
+import { isChatMember } from "../chat-members.js";
 import { type ContentLabel, UNTRUSTED_UNKNOWN_SOURCE, untrustedLabel } from "../content-label.js";
 import type { AsyncRepository } from "../persistence-types.js";
 
@@ -94,14 +95,16 @@ export interface ArtifactRecord {
    * main admin of its own.
    */
   readonly principalId?: string;
+  /** Whom the chat its `runId` names, or works for, is shared with, as `getArtifact` reads it: absent for any other. */
+  readonly members?: readonly string[];
 }
 
 /**
- * Whether `record` may be used in a chat of `principalId`'s, as far as people
- * go: not one of another person's.
+ * Whether `record` may be used in a turn of `principalId`'s, as far as people
+ * go: theirs, or of a chat they are in, and not another person's.
  */
-export function artifactIsFor(record: Pick<ArtifactRecord, "principalId">, principalId: string): boolean {
-  return record.principalId === undefined || record.principalId === principalId;
+export function artifactIsFor(record: Pick<ArtifactRecord, "principalId" | "members">, principalId: string): boolean {
+  return record.principalId === undefined || record.principalId === principalId || isChatMember(record, principalId);
 }
 
 /**

@@ -38,6 +38,7 @@ import type {
   TurnChannel,
   ChatSteer,
   MemoryReach,
+  ChatPeople,
   MemoryServicePort,
   EffectiveMemorySettings,
   ChatMemoryMode,
@@ -133,6 +134,12 @@ export interface WorkflowAdapterOptions {
    * own), which the reading may start from instead of reading it again.
    */
   readonly memoryReach?: (taskId: string, known?: TaskRecord) => MemoryReach | undefined | Promise<MemoryReach | undefined>;
+  /**
+   * The names of the people in a chat somebody at home shared, for a turn
+   * `asker` sent: said to the model, which is told whose each message is.
+   * Absent, or failing: their ids.
+   */
+  readonly chatPeople?: (task: TaskRecord, asker: string) => Promise<ChatPeople | undefined>;
   /**
    * The workspace's memory settings in effect,
    * read per model call so a change applies from the next one. Paused
@@ -275,7 +282,8 @@ export interface WorkflowAdapterOptions {
    * Omitted, no turn is steered.
    */
   readonly steers?: {
-    readonly open: (taskId: string) => Promise<readonly ChatSteer[]>;
+    /** Those `principalId` sent: a turn takes its own person's alone. */
+    readonly open: (taskId: string, principalId: string) => Promise<readonly ChatSteer[]>;
     readonly claim: (taskId: string, admissionId: string, steerIds: readonly string[]) => Promise<readonly string[]>;
     readonly settle: (taskId: string, heldIds: readonly string[]) => Promise<void>;
   };
@@ -781,7 +789,7 @@ export interface WorkflowAdapterOptions {
      * rule in some conversations only (`serve --messaging-allow-tool`).
      */
     readonly rules: (workspaceId: string, invocation?: InvocationContext) => Promise<readonly ToolRule[]>;
-    readonly sessionGrants: (taskId: string) => Promise<readonly SessionGrant[]>;
+    readonly sessionGrants: (taskId: string, asker: string) => Promise<readonly SessionGrant[]>;
     /** Record a `session` decision's grant. Idempotent by grant id. Absent: `session` decisions grant once. */
     readonly grantSession?: (grant: SessionGrant) => Promise<void>;
     /** Record an `always` decision's workspace rule. Idempotent by rule id. Absent: `always` decisions grant once. */

@@ -41,7 +41,8 @@ import { knownTitles, meteredMemoryHost, withinSignal } from "./provider-host.js
  * Whether a rollover flushes at all is the workflow's (`flushBeforeRollover`
  * in `workflow/scope/core.ts`): not while memory is paused or capture is off, not in a
  * chat whose memory is off or that is private, a worker's, a messaging
- * conversation's or a background run's; it leaves out a turn that carried
+ * conversation's or a background run's, nor in a shared one; it leaves out a
+ * turn somebody else sent while the chat was shared, a turn that carried
  * untrusted data, a turn that came in from a messaging channel, and what was
  * said while the chat's memory was off; and it
  * claims the epoch's durable `flush` mark first, so an epoch is flushed at

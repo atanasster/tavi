@@ -22,7 +22,9 @@ export interface SharingDependencies {
   /** Whether anybody but the main admin can sign in. */
   readonly hubOn: () => boolean;
   readonly now: () => string;
-  /** Somebody may be out of a chat they follow live: whoever is not there any more is shown no more of it. */
+  /** Others at home are in a chat nobody else was in before. */
+  readonly onShared: (taskId: string) => Promise<void>;
+  /** Somebody may be out of a chat they follow live, or have a turn in: they are shown no more of it, and it stops. */
   readonly onTakenOut: () => Promise<void>;
 }
 
@@ -102,6 +104,7 @@ export async function sharingCommand(
         case "not-theirs":
           return refuseKeyed("CONFLICT", "error.share.notAChat");
         case "shared":
+          if (task.members === undefined) await deps.onShared(taskId);
           return await answer(taskId);
       }
     }

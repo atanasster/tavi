@@ -13,6 +13,8 @@ export const errors = {
   "error.notice.notFound": "Notice {noticeId} does not exist",
   "error.ideas.mainAdminOnly": "Ideas are for the person who set Tavi up: they come from that person's own chats",
   "error.task.onlyItsPerson": "Only the person whose chat this is can do that",
+  "error.task.onlyWhoAsked": "Only the person who asked for this can decide it",
+  "error.task.anothersTurn": "Tavi is at work on what somebody else asked in this chat. Send this once that is done",
   "error.share.home": "Home is yours alone. Open a new chat to share it",
   "error.share.notAChat": "This cannot be shared: only a chat opened here can",
   "error.share.nobody": "There is nobody here to share this with",

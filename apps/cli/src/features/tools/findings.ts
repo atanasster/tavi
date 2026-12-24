@@ -223,7 +223,7 @@ export function digestFindings(findings: readonly TaskFinding[], more = false): 
 
 /** The digest of what a task and its workers kept, for its final step (`WorkflowAdapterOptions.keptFindings`). */
 export async function keptFindingsDigest(
-  options: Pick<FindingsToolOptions, "findings" | "taskTree">,
+  options: Pick<FindingsToolOptions, "findings" | "taskTree" | "sharedSince">,
   workspaceId: string,
   taskId: string,
 ): Promise<string | undefined> {
@@ -236,13 +236,15 @@ export interface FindingsToolOptions {
   readonly now: () => string;
   /** The task and the workers under it: a planner reads what its browser workers kept. Without it, the task alone. */
   readonly taskTree?: (workspaceId: string, taskId: string) => Promise<readonly string[]>;
+  /** Since when others are in the task's chat; undefined for one person's. What was kept before is that person's. */
+  readonly sharedSince?: (taskId: string) => Promise<string | undefined>;
   /** Whether `browser.extract` is offered (the `browser` pack, enabled): only then do the descriptions name it. */
   readonly browserExtract?: boolean;
 }
 
 /** Each task of the tree's findings of `kind`, the task's own first, at most `limit` in all. */
 async function treeFindings(
-  options: Pick<FindingsToolOptions, "findings" | "taskTree">,
+  options: Pick<FindingsToolOptions, "findings" | "taskTree" | "sharedSince">,
   workspaceId: string,
   taskId: string,
   kind: string | undefined,
@@ -254,6 +256,7 @@ async function treeFindings(
   // A page goes on from the task it ended in (the task's own, or a worker's), in the tree's order.
   const from = after === undefined ? 0 : tree.indexOf(after.taskId);
   if (from === -1) return [];
+  const since = await options.sharedSince?.(taskId);
   const found: TaskFinding[] = [];
   for (const id of tree.slice(from)) {
     if (found.length >= limit) break;
@@ -262,6 +265,7 @@ async function treeFindings(
         taskId: id,
         workspaceId,
         kind,
+        since,
         ...(after !== undefined && id === after.taskId ? { afterSeq: after.seq } : {}),
         limit: limit - found.length,
       })),

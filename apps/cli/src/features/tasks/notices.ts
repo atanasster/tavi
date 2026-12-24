@@ -359,6 +359,8 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
       if (task.chatKind === "side" && task.parentChatId !== undefined) {
         const parent = await deps.repositories.tasks.get(task.parentChatId);
         if (parent === undefined || parent.workspaceId !== task.workspaceId || parent.principalId !== task.principalId) return;
+        // What is said in a chat others are in is theirs as well, and stays there; nor are they told of one they are not in.
+        if (task.members !== undefined || parent.members !== undefined) return;
         // A messaging chat is read by its group: only a side chat of its own
         // (a topic's) settles into it — the summary joined to the notice is a
         // reading of the side chat, never carried there from the canvas.
@@ -602,13 +604,17 @@ export async function noticesLabelOf(
  * marks the unread notices as read under its operation key — a retry reads the
  * same ones — and carries them as `AdmitInput.notices`, with the label of the run output
  * they quote (`noticesLabel`) as `AdmitInput.noticesLabel`. A turn that never ran
- * (refused, queued and dropped, a replay) hands back what it marked. Nothing
+ * (refused, queued and dropped, a replay) hands back what it marked. A chat
+ * others at home are in is told none: they are news of its person's other
+ * chats and runs, and wait until it is theirs alone again. Nothing
  * here admits: a notice reaches the model only inside a turn the person began.
  */
 export function withChatNotices(
   workflow: WorkflowPort,
   deps: {
     readonly transcripts: Pick<PersistencePort["repositories"]["transcripts"], "claimNotices" | "releaseNotices">;
+    /** Whether others at home are in the chat. */
+    readonly isShared?: (taskId: string) => Promise<boolean>;
     /** The label of what `notices` quote (`noticesLabelOf`); undefined when it cannot be traced. */
     readonly noticesLabel?: (notices: readonly ChatNotice[]) => Promise<ContentLabel | undefined>;
     readonly log: (message: string, fields: Record<string, unknown>) => void;
@@ -627,6 +633,7 @@ export function withChatNotices(
         return workflow.admit(input, invokeOptions);
       let claim: Awaited<ReturnType<typeof deps.transcripts.claimNotices>>;
       try {
+        if ((await deps.isShared?.(taskId)) === true) return workflow.admit(input, invokeOptions);
         claim = await deps.transcripts.claimNotices(taskId, input.operationKey, NOTICE_NOTE_MAX_NOTICES);
       } catch (error) {
         deps.log("a chat's notices could not be read for its turn; it runs without them", { taskId, reason: errorMessage(error) });

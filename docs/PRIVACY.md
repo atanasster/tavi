@@ -128,6 +128,11 @@ person wrote in it. What they wrote in somebody else's chat stays there too, and
 `tavi people export` copies neither. A backup you took before
 still holds them; restoring it brings them back until you remove them again.
 
+A chat you share with others at home is read whole by everyone in it, what it
+held before included. Its answers draw on nobody's memory, Personal accounts or
+signed-in browser, yours included: the chat's open browser pages are closed as
+you share it, and pages opened in it later start signed out.
+
 ## What stays on your machine
 
 The database, chat archives and files, credentials (encrypted at rest from

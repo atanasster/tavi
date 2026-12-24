@@ -350,6 +350,22 @@ describe("the live hub", () => {
     expect(hub.count(tab.connection)).toBe(0);
   });
 
+  it("lets nobody signed in act in a page that is signed in as somebody else, and the terminal in any", async () => {
+    const page = fakeSource();
+    page.open("w", open("s1", "root"));
+    const hub = hubWith({ ...page.source, personOf: () => "sam" });
+    const tab = fakeConnection();
+    const watch = { connection: tab.connection, requestId: "r", workspaceId: "w", taskId: "root", maxWidth: 640 };
+    const { subscriptionId } = await hub.watch(watch);
+    const take = async (asking?: () => string) =>
+      await hub.control(tab.connection, { action: "take", subscriptionId, sessionId: "s1" }, undefined, asking);
+    await expect(take(() => "maya")).rejects.toMatchObject({ code: "NOT_AUTHORIZED", i18n: { key: "error.task.onlyWhoAsked" } });
+    expect(page.controlled).toEqual([]);
+    await take(() => "sam");
+    await take();
+    expect(page.controlled).toHaveLength(2);
+  });
+
   it("routes takeover to a session of the connection's own watch, in order and at most 30 batches a second", async () => {
     const page = fakeSource();
     page.open("w", open("s1", "root"));

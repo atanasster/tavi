@@ -57,6 +57,7 @@ import { FLIGHTS_PLUGIN_ID } from "../features/flights/ids.js";
 import { utilityTarget, visionTarget } from "../features/browser/models.js";
 import { registerDesktopTools } from "../features/desktop/tools.js";
 import type { ChannelsContext } from "./channels.js";
+import { sharedSinceOf } from "./chat-scope.js";
 
 /** The model's tools for pages, findings, flights, files, PDFs and video. */
 export async function composeTools(composed: ChannelsContext) {
@@ -173,7 +174,13 @@ export async function composeTools(composed: ChannelsContext) {
   // A planner reads what its browser workers kept: the task and every task under it.
   const taskTree = async (workspaceId: string, taskId: string): Promise<readonly string[]> =>
     (await readAgentTree(persistencePort.repositories, workspaceId, taskId)).nodes.map((node) => node.taskId);
-  registerFindingsTools(tools, { findings: keptFindings, now: () => clock.now(), taskTree, browserExtract: browserOn });
+  registerFindingsTools(tools, {
+    findings: keptFindings,
+    now: () => clock.now(),
+    taskTree,
+    sharedSince: (taskId) => sharedSinceOf(persistencePort.repositories, taskId),
+    browserExtract: browserOn,
+  });
   // What a heartbeat turn reports, collected by its task for the host.
   const heartbeatReports = new HeartbeatReports();
   registerHeartbeatReportTool(tools, heartbeatReports);

@@ -31,6 +31,8 @@ import {
   renderTextRef,
   textRef,
   TextRefSchema,
+  type TaskRecord,
+  turnPersonOf,
   turnReader,
   type MemoryReach,
 } from "@tavi/contracts";
@@ -291,6 +293,13 @@ export interface ChannelApprovals {
 /** A messaging task's reply target, as its conversation recorded it. */
 type ReplyTargetRecord = NonNullable<InvocationContext["messagingReplyTo"]>;
 
+/** A task, as far as who decides its rounds goes. */
+type RoundTask = Pick<TaskRecord, "workspaceId" | "principalId" | "turnPrincipalId">;
+
+/** Why a press is refused: in a chat others are in, whoever asked decides, not whom the chat belongs to. */
+const notYoursKey = <Key extends string>(task: Pick<TaskRecord, "members"> | undefined, own: Key): Key | "error.task.onlyWhoAsked" =>
+  task?.members === undefined ? own : "error.task.onlyWhoAsked";
+
 /** Who reads a card or a receipt; with no person named, the workspace's language and zone are theirs. */
 interface Reader {
   readonly workspaceId: string;
@@ -343,25 +352,18 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
   const { repositories } = deps;
   const ttlMs = deps.roundTtlMs ?? DEFAULT_CHANNEL_ROUND_TTL_MS;
 
-  /** Who decides a task's rounds: its own person where they have an account, or no operator is named; else the workspace's operator. */
-  const deciderOf = async ({
-    workspaceId,
-    principalId,
-  }: {
-    readonly workspaceId: string;
-    readonly principalId: string;
-  }): Promise<string> => {
+  /** Who decides a task's rounds: whoever's turn it is (`turnPersonOf`), its own person as a rule, where they have an account, or no operator is named; else the workspace's operator. */
+  const deciderOf = async (task: RoundTask): Promise<string> => {
+    const { workspaceId } = task;
+    const principalId = turnPersonOf(task);
     const operator = deps.operatorOf?.(workspaceId);
     if (operator === undefined || operator === principalId) return principalId;
     return (await deps.hasAccount?.(workspaceId, principalId)) === true ? principalId : operator;
   };
   /** Whether a task's rounds are its workspace operator's to decide, not its own person's (someone from Allowed people without an account). */
-  const operatorDecides = async (task: { readonly workspaceId: string; readonly principalId: string }): Promise<boolean> =>
-    (await deciderOf(task)) !== task.principalId;
-  const mayDecide = async (
-    task: { readonly workspaceId: string; readonly principalId: string },
-    actor: { readonly workspaceId: string; readonly principalId: string },
-  ): Promise<boolean> => task.workspaceId === actor.workspaceId && actor.principalId === (await deciderOf(task));
+  const operatorDecides = async (task: RoundTask): Promise<boolean> => (await deciderOf(task)) !== turnPersonOf(task);
+  const mayDecide = async (task: RoundTask, actor: { readonly workspaceId: string; readonly principalId: string }): Promise<boolean> =>
+    task.workspaceId === actor.workspaceId && actor.principalId === (await deciderOf(task));
   const OPERATOR_DECIDES = "channel.approval.operatorOnly" as const;
 
   /**
@@ -1287,7 +1289,7 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
     // Workspace *and* principal: any other sender bound in the same workspace
     // must not decide this task's rounds. A person's own task goes on below, so
     // a word that answers its question still reaches it; its rounds are the operator's.
-    const ownTask = task !== undefined && task.workspaceId === actor.workspaceId && task.principalId === actor.principalId;
+    const ownTask = task !== undefined && task.workspaceId === actor.workspaceId && turnPersonOf(task) === actor.principalId;
     if (task === undefined || (!ownTask && !(await mayDecide(task, actor)))) {
       // Someone else's round, named by its token: worth a line in its audit trail.
       if (byToken !== undefined)
@@ -1615,9 +1617,9 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       const task = await repositories.tasks.get(round.taskId);
       await acknowledge(
         t(
-          task !== undefined && task.principalId === actor.principalId && (await operatorDecides(task))
+          task !== undefined && turnPersonOf(task) === actor.principalId && (await operatorDecides(task))
             ? OPERATOR_DECIDES
-            : "channel.approval.notYours",
+            : notYoursKey(task, "channel.approval.notYours"),
         ),
       );
       return;
@@ -1882,8 +1884,8 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
       await acknowledge(closedQuestionText(sentWait ?? (await settledWaitOfToken(token)), t));
       return;
     }
-    if (task.workspaceId !== actor.workspaceId || task.principalId !== actor.principalId) {
-      await acknowledge(t("channel.question.notYours"));
+    if (task.workspaceId !== actor.workspaceId || turnPersonOf(task) !== actor.principalId) {
+      await acknowledge(t(notYoursKey(task, "channel.question.notYours")));
       return;
     }
     const messageId = event.interaction?.messageId;
@@ -2130,8 +2132,8 @@ export function createChannelApprovals(deps: ChannelApprovalDependencies): Chann
   ): Promise<{ readonly ok: boolean; readonly message: string }> => {
     const task = await repositories.tasks.get(link.taskId);
     if (task === undefined) return { ok: false, message: t("page.link.taskGone") };
-    // The link's bearer is the person the email went to: the task's owner.
-    const actor: MemoryActor = { workspaceId: task.workspaceId, principalId: task.principalId, caller: "link", authority: "operator" };
+    // The link's bearer is the person the email went to: whoever's turn it is.
+    const actor: MemoryActor = { workspaceId: task.workspaceId, principalId: turnPersonOf(task), caller: "link", authority: "operator" };
     if (link.kind === "round") {
       const steps = link.steps;
       const round = steps === undefined ? undefined : await repositories.approvalRounds.get(link.taskId, steps);

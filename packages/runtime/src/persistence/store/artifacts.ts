@@ -328,7 +328,15 @@ export function getArtifact(store: StoreContext, artifactId: string): ArtifactRe
     .prepare(`SELECT a.*, ${ARTIFACT_PERSON_SQL} AS person FROM tavi_artifacts a WHERE a.artifact_id = ?`)
     .get(artifactId) as ArtifactRow | undefined;
   if (row === undefined) return undefined;
-  return toArtifactRecord(row);
+  const members = store.handle
+    .prepare(
+      `SELECT principal_id FROM tavi_chat_members WHERE task_id = coalesce(
+         (SELECT coalesce(root_task_id, parent_task_id) FROM tavi_agent_delegation_admissions WHERE worker_task_id = @runId), @runId)
+       ORDER BY added_at, rowid`,
+    )
+    .pluck()
+    .all({ runId: row.run_id }) as string[];
+  return { ...toArtifactRecord(row), ...(members.length === 0 ? {} : { members }) };
 }
 
 /**

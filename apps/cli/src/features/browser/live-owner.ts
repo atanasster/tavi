@@ -28,6 +28,8 @@ export interface BrowserLiveDependencies {
   readonly knownWorkspace: (workspaceId: string) => boolean;
   /** Who a hand-back is recorded as: the front end that asked, or the person signed in on it (`actorOf`). */
   readonly actor?: string;
+  /** Who is signed in on the asking page, by workspace; absent where every session may be taken over. */
+  readonly asking?: (workspaceId: string) => string | undefined;
   /** Why there is no browser to watch: its pack not installed (`browserNotInstalled`); absent while it is. */
   readonly unavailable?: () => Error | undefined;
 }
@@ -71,7 +73,7 @@ export async function browserLiveCommand(
     case "decline":
     case "upload":
     case "upload-cancel":
-      await deps.hub.control(connection, payload, deps.actor);
+      await deps.hub.control(connection, payload, deps.actor, deps.asking);
       return { ok: true, result: { ok: true } };
   }
 }
