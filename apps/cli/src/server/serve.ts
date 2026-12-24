@@ -26,7 +26,8 @@ import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
-import { callerRefusal, peopleCommand, signInCommand } from "../features/people/owner.js";
+import { createPeopleOwner, type PeopleOwner } from "../features/people/owner.js";
+import { openSignIns } from "../features/people/sign-ins.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
 import { readAgentTree, workerActivity } from "../features/agents/tree.js";
@@ -219,6 +220,7 @@ import {
   DEFAULT_MOTION_REFLEXES,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
+  type IpcCaller,
   type IpcCommand,
   type IpcPayload,
   type RunResult,
@@ -786,6 +788,22 @@ export async function serve(
     // too: the path there is this data directory's alone.
     if (!pipe && socketDirectory(process.env) !== undefined) socketFolder(dirname(endpoint));
     if (!pipe) await discardStaleSocket(endpoint);
+    const peopleRepository = runtime.store.asPort().repositories.people;
+    const signIns = await openSignIns({
+      people: peopleRepository,
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      now: () => Date.parse(runtime.clock.now()),
+      newId: () => runtime.clock.newId("sign-in"),
+      onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
+    });
+    state.shutdown.signal.addEventListener("abort", signIns.close, { once: true });
+    const people = createPeopleOwner({
+      people: peopleRepository,
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      signIns,
+      newId: (prefix) => runtime.clock.newId(prefix),
+    });
+    state.people = people;
     // No connection is taken until the endpoint's access is confirmed below.
     let admitting = false;
     const server = createIpcServer({
@@ -798,8 +816,8 @@ export async function serve(
       sessionId: runtime.ownerSession,
       token,
       onRequest: async ({ command, payload, connection, requestId, caller }) =>
-        callerRefusal(caller) ??
-        (await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state)),
+        people.callerRefusal(caller) ??
+        (await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state, { caller })),
       // Security-relevant: refused clients, protocol mismatches and malformed
       // frames must reach an operator, so they are logged at `warn`.
       onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
@@ -1283,6 +1301,8 @@ interface DispatchState {
   deviceLearned?: (localHour: number) => Promise<SensorWeights>;
   /** Keeps a device owner's mute switch and sensor pause in its state folder (`DEVICE_MUTE_FILE`), set once it opens. */
   saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
+  /** Who is signed in, and the commands about people: set before the endpoint takes a request. */
+  people?: PeopleOwner;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
   resetRequested: boolean;
   /** Aborted as shutdown begins, so a waiting `center watch` answers rather than holding the drain up. */
@@ -3273,6 +3293,21 @@ function decisionDependencies(runtime: TaviRuntime, target: OwnerModelTarget): D
 /** An owner's answer to one command. */
 type CommandAnswer = { ok: boolean; result?: unknown; error?: IpcRefusal["error"] };
 
+function peopleOf(state: DispatchState): PeopleOwner {
+  if (state.people === undefined) throw new TaviError("UNAVAILABLE", "the owner is still starting");
+  return state.people;
+}
+
+/** What a request comes with beside its payload, from the owner itself: nothing here is ever a client's word. */
+interface RequestOrigin {
+  /** A device's turn (`device utterance`): its `run` subscription carries what to say, in this language. */
+  readonly speech?: Locale;
+  /** What the owner itself asks of a `run` it starts (`OwnerRunRequest`). */
+  readonly ownerRun?: OwnerRunRequest | undefined;
+  /** The signed-in person a page's request is from, checked before it is run; absent for the terminal. */
+  readonly caller?: IpcCaller | undefined;
+}
+
 /**
  * Commands an authenticated client may invoke.
  *
@@ -3289,10 +3324,7 @@ async function dispatchCommand(
   requestId: string,
   requestShutdown: (reason: string) => void,
   state: DispatchState,
-  /** A device's turn (`device utterance`): its `run` subscription carries what to say, in this language. */
-  speech?: Locale,
-  /** What the owner itself asks of a `run` it starts (`OwnerRunRequest`): never a client's. */
-  ownerRun?: OwnerRunRequest,
+  { speech, ownerRun, caller }: RequestOrigin = {},
 ): Promise<CommandAnswer> {
   // Once shutdown begins nothing new starts. A client may still release what it
   // holds, and may still `abort` — it only stops work, and during a drain it is
@@ -4232,8 +4264,8 @@ async function dispatchCommand(
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
       return await browserCommand(browserDependencies(runtime, repositories), value);
     },
-    people: async (value) => await peopleCommand(value),
-    "sign-in": async (value) => await signInCommand(value, { connection, requestId, newId: () => runtime.clock.newId("sign-in-watch") }),
+    people: async (value) => await peopleOf(state).people(value, { caller, fromBridge: connection.viaBridge() }),
+    "sign-in": async (value) => await peopleOf(state).signIn(value, { connection, requestId }),
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
       if (connection.viaBridge()) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");
@@ -4466,14 +4498,16 @@ async function dispatchCommand(
               requestId,
               requestShutdown,
               state,
-              turn.locale,
-              // A new utterance moves past a round left waiting (a turn the person walked away from): never refused for it.
               {
-                supersedeRound: true,
-                // A Bulgarian question in an English workspace is answered in Bulgarian (SER8 DEV-18).
-                ...definedOnly({ replyLanguage: turn.heardIn }),
-                ...(turn.firstCalls === undefined ? {} : { firstCalls: turn.firstCalls }),
-                ...(intoChat === undefined ? {} : { intoChat }),
+                speech: turn.locale,
+                ownerRun: {
+                  // A new utterance moves past a round left waiting (a turn the person walked away from): never refused for it.
+                  supersedeRound: true,
+                  // A Bulgarian question in an English workspace is answered in Bulgarian (SER8 DEV-18).
+                  ...definedOnly({ replyLanguage: turn.heardIn }),
+                  ...(turn.firstCalls === undefined ? {} : { firstCalls: turn.firstCalls }),
+                  ...(intoChat === undefined ? {} : { intoChat }),
+                },
               },
             );
             return answer.ok

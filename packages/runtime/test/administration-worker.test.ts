@@ -86,7 +86,7 @@ describe("the people of a household", () => {
     const store = new SqliteStore({ databasePath: join(directory, "tavi.sqlite") });
     const people = new SqlitePeopleRepository(() => store.handle);
     const ref = { workspaceId: "default", principalId: "operator" };
-    people.setPassword(ref, secrets[0]);
+    people.changePassword(ref, { hash: secrets[0], now: AT });
     const signIn = { id: "s1", principalId: "operator", label: "Phone", via: "lan", keep: true } as const;
     people.addSignIn({
       workspaceId: "default",

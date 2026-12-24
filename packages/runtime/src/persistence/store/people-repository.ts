@@ -190,11 +190,27 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
     return row?.password ?? undefined;
   }
 
-  setPassword(ref: PersonRef, hash: string): void {
-    const written = this.#db()
-      .prepare("UPDATE tavi_people SET password = ? WHERE workspace_id = ? AND principal_id = ? AND removed_at IS NULL")
-      .run(hash, ref.workspaceId, ref.principalId);
-    if (written.changes === 0) throw notHere(ref);
+  rehashPassword(ref: PersonRef, from: string, to: string): boolean {
+    return (
+      this.#db()
+        .prepare("UPDATE tavi_people SET password = ? WHERE workspace_id = ? AND principal_id = ? AND password = ? AND removed_at IS NULL")
+        .run(to, ref.workspaceId, ref.principalId, from).changes > 0
+    );
+  }
+
+  changePassword(
+    ref: PersonRef,
+    change: { readonly hash: string; readonly now: string; readonly instead?: string; readonly except?: string },
+  ): readonly string[] | undefined {
+    const db = this.#db();
+    return db.transaction(() => {
+      if (change.instead !== undefined && this.passwordOf(ref) !== change.instead) return undefined;
+      const written = db
+        .prepare("UPDATE tavi_people SET password = ?, state = 'active' WHERE workspace_id = ? AND principal_id = ? AND removed_at IS NULL")
+        .run(change.hash, ref.workspaceId, ref.principalId);
+      if (written.changes === 0) throw notHere(ref);
+      return this.endSignInsOf(ref, change.now, change.except);
+    })();
   }
 
   addSignIn(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly signIn: Omit<SignIn, "endedAt"> }): void {

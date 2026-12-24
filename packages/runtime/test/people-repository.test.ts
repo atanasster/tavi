@@ -95,14 +95,43 @@ describe("people", () => {
   it("answers a password's hash only for someone still here", () => {
     const repository = people();
     expect(repository.passwordOf(OPERATOR)).toBeUndefined();
-    repository.setPassword(OPERATOR, "a-hash");
+    repository.changePassword(OPERATOR, { hash: "a-hash", now: at(1) });
     expect(repository.passwordOf(OPERATOR)).toBe("a-hash");
     expect(JSON.stringify(repository.list("default"))).not.toContain("a-hash");
     repository.add({ ...SAM, name: "Sam", role: "member", state: "active", now: at(1) });
-    repository.setPassword(SAM, "another");
+    repository.changePassword(SAM, { hash: "another", now: at(1) });
     repository.update(SAM, { state: "removed", removedAt: at(2) });
     expect(repository.passwordOf(SAM)).toBeUndefined();
-    expect(() => repository.setPassword(SAM, "x")).toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
+    expect(() => repository.changePassword(SAM, { hash: "x", now: at(3) })).toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
+    expect(repository.rehashPassword(SAM, "another", "x")).toBe(false);
+  });
+
+  it("changes a password and ends the person's other sign-ins together, or neither", () => {
+    const repository = people();
+    repository.add({ ...SAM, name: "Sam", role: "member", state: "active", now: at(1) });
+    for (const [id, principalId, letter] of [
+      ["s1", "operator", "a"],
+      ["s2", "operator", "b"],
+      ["s3", "p-sam", "c"],
+    ] as const)
+      repository.addSignIn({ workspaceId: "default", tokenSha256: digest(letter), signIn: signIn(id, principalId, 1, 9) });
+    expect(repository.changePassword(OPERATOR, { hash: "first", now: at(2), except: "s2" })).toEqual(["s1"]);
+    expect(repository.get("default", "operator")?.state).toBe("active");
+    // Somebody else's change came first: this one was made against a password that is gone.
+    expect(repository.changePassword(OPERATOR, { hash: "second", now: at(3), instead: "old" })).toBeUndefined();
+    expect([
+      repository.passwordOf(OPERATOR),
+      repository
+        .liveSignIns(at(3))
+        .map((one) => one.id)
+        .sort(),
+    ]).toEqual(["first", ["s2", "s3"]]);
+    expect(repository.changePassword(OPERATOR, { hash: "second", now: at(3), instead: "first" })).toEqual(["s2"]);
+    expect([repository.rehashPassword(OPERATOR, "first", "x"), repository.rehashPassword(OPERATOR, "second", "third")]).toEqual([
+      false,
+      true,
+    ]);
+    expect(repository.passwordOf(OPERATOR)).toBe("third");
   });
 });
 

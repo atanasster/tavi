@@ -18,7 +18,11 @@ Two commands go with it:
 - `people` is a signed-in person's own account and devices. A page may send it, except `set-password`: that sets another person's password, and only a terminal on the host may.
 - `sign-in` checks a name and a password, finds whose a cookie is, and tells the bridge when a sign-in ends. Only the bridge may send it. `sign-in` with `action: "watch"` opens a subscription of `sign-in-ended` frames, `{ type: "sign-in-ended", subscriptionId, signInId }`.
 
-While Tavi has no accounts, nobody is signed in: a request with a `caller` is answered `SESSION_ENDED`, `sign-in` with `action: "state"` answers `{ mode: "solo" }`, and `people` answers `NOT_FOUND`.
+The owner checks the `caller` of every request before running it: that sign-in must be live and that person's, else the answer is `SESSION_ENDED`. A sign-in made with `keep` lasts 30 days from its last use, which is written down at most hourly; one made without it lasts 12 hours, used or not. It ends sooner when somebody signs it out (`end-sign-in`, `sign-in` `end`), and a new password ends the person's other ones. Only a token's SHA-256 is stored.
+
+A wrong name or password is one answer, `NOT_AUTHORIZED`, that does not say which was wrong. Each wrong one doubles the wait before the next try at that name, from 1 second to 5 minutes; a try made sooner is refused `RATE_LIMITED`, with `retryAfterMs` in its details. The wait is forgotten after a right password, or an hour's quiet. `people` with `action: "password"` waits the same way for each person, apart from the sign-in page: a stranger guessing at a name does not keep its person from changing their password.
+
+Until somebody has a password there is nothing to sign in to, and `sign-in` with `action: "state"` answers `{ mode: "solo" }`; after that, `{ mode: "hub" }`.
 
 ## Configuration from an attached client
 Under a live owner, an attached client reaches the configuration a UI needs, with the answers the offline commands give; the same code builds them. `memory export`, `skills` and `bindings` still refuse under an owner (exit `5`).

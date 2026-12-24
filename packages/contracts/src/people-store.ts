@@ -39,8 +39,17 @@ interface PeopleRepositoryPortDefinition {
   update(ref: PersonRef, change: PersonChange): Person;
   /** The stored password hash; nothing for a person with none, or not here. */
   passwordOf(ref: PersonRef): string | undefined;
-  /** Store a password's hash; `NOT_FOUND` for a person that is not here. */
-  setPassword(ref: PersonRef, hash: string): void;
+  /** Store the same password's hash at another cost, in the place of the one it was checked against; false when that has changed. */
+  rehashPassword(ref: PersonRef, from: string, to: string): boolean;
+  /**
+   * Give a person a new password, all or nothing: they can sign in, and every sign-in of theirs but `except` is over.
+   * Answers which ended; nothing, and nothing changed, when their hash is no longer `instead`. `NOT_FOUND` for a person
+   * that is not here.
+   */
+  changePassword(
+    ref: PersonRef,
+    change: { readonly hash: string; readonly now: string; readonly instead?: string; readonly except?: string },
+  ): readonly string[] | undefined;
 
   /** Keep a new sign-in under its token's SHA-256. */
   addSignIn(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly signIn: Omit<SignIn, "endedAt"> }): void;
