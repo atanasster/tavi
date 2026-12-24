@@ -55,9 +55,9 @@ client.
 | `web-providers.json` | Web search provider selection. |
 | `plugins/` | Installed and approved plugins, with each worker's home. |
 | `browser-profiles/` | Each workspace's agent browser profile (cookies, sign-ins). |
+| `ui/` | Each workspace's session pins, archive and seen marks, as the web UI's sessions panel shows them. |
 | `video/` | `analyzers.json`, your analyser models (`video/models`) and per-run scratch. |
 | `sandbox/`, `sandbox-ca/` | The shell sandbox's state, and the certificate authority its proxy terminates credential hosts' TLS with (no command reads it). |
-| `ui/` | `port.json`, the web canvas's saved port, so a sign-in client registered for one loopback redirect keeps working. |
 | `desktop/` | The desktop-control helper, built once on this Mac (only with `tavi.desktop` enabled; see [DESKTOP.md](DESKTOP.md)). |
 | `logs/` | The owner's log, `tavi.log`, and its rotated files. |
 | `backups/` | `pre-migration-<id>/tavi.sqlite`: the database as it was before the last release that migrated it first started, one copy, for [going back](#going-back-to-the-release-before). It keeps what you forgot after it was taken until the next such upgrade replaces it; delete the folder once the new release works for you. `tavi reset` deletes it. |
@@ -111,6 +111,36 @@ account that owns the keychain item) before installing the unit. The system unit
 delegates its cgroup so the sandbox's children cannot take the owner down (see
 [SANDBOX.md](SANDBOX.md)). The unit sets `TAVI_SERVICE=1`, under which
 `--dev-plugin` is refused.
+
+**The web UI as a service.** `tavi service unit --ui` renders a second unit,
+`dev.tavi.ui`, that keeps `tavi ui --service` running beside the owner's.
+After a reboot the web UI, and with the hub on its sign-in page, then answers
+with no command typed. Install both, as the same account and with the same
+`--scope` and `--data-dir`: the data directory is that account's alone.
+
+```bash
+# macOS
+tavi service unit --ui --kind launchd --log-dir ~/Library/Logs/tavi --out ~/Library/LaunchAgents/dev.tavi.ui.plist
+# Linux
+tavi service unit --ui --kind systemd --scope user --out ~/.config/systemd/user/dev.tavi.ui.service
+```
+
+- It listens on one port: `--port`, else the hub's, 8790 unless `tavi hub on
+  --port` chose another. While another program holds that port the service
+  manager tries again, rather than serve at an address nobody knows. After
+  changing the hub's port, restart this unit.
+- It opens no browser and prints no sign-in link. With the hub off nobody can
+  sign in without one: run `tavi ui` in a terminal for a link, which then
+  listens on another port.
+- It waits for an owner that is not up yet, so the order the two start in does
+  not matter. When the owner comes back as another version of Tavi that it
+  cannot talk to, it ends and the service manager starts the installed one.
+- The systemd unit is started after the owner's (`--owner-label`), and
+  stopped, started and restarted with it. It may write nothing on the disk but its log files.
+- Its output goes to `tavi-ui.log` and `tavi-ui.err` in `--log-dir`, kept
+  under 16 MiB as the owner's are. On Windows it is not kept.
+- On a Mac a LaunchAgent starts when you log in. For one that restarts with
+  nobody logged in, see [the unit's scope](CLI.md#scope-the-default-unit-is-login-scoped).
 
 **Shutdown.** `tavi serve` shuts down on Ctrl-C or `SIGTERM`: it stops
 admitting, lets running turns finish within `--drain-deadline` (10000 ms), then

@@ -205,6 +205,8 @@ export interface UiBridgeOptions {
   readonly network?: HubNetwork;
   /** Serve the network where the owner says, from now on (`tavi hub`), in place of `network`. */
   readonly followsHub?: boolean;
+  /** The owner came back speaking another IPC protocol: this bridge can serve it no more. */
+  readonly onOtherProtocol?: () => void;
   /** A test's shorter timings for the screens on `/display/socket`. */
   readonly display?: { readonly helloMs?: number; readonly checkMs?: number };
 }
@@ -277,7 +279,11 @@ const PLACEHOLDER = Buffer.from(
 );
 
 /** The owner of `dataDirectory`, read from discovery afresh, over its socket; `log` says why there is none. */
-export function discoveryDialer(dataDirectory: string, log: (line: string) => void = () => undefined): OwnerDialer {
+export function discoveryDialer(
+  dataDirectory: string,
+  log: (line: string) => void = () => undefined,
+  onOtherProtocol: () => void = () => undefined,
+): OwnerDialer {
   /** The owner last said to speak another protocol: said once, however often it is dialled. */
   let said: string | undefined;
   return async () => {
@@ -287,6 +293,7 @@ export function discoveryDialer(dataDirectory: string, log: (line: string) => vo
       if (said !== address.sessionId)
         log(`ui: the owner speaks IPC protocol ${address.protocolVersion}, this bridge ${IPC_PROTOCOL_VERSION}: restart one of them`);
       said = address.sessionId;
+      onOtherProtocol();
       return undefined;
     }
     // On Windows: the pipe must be this account's before the cookie goes to it.
@@ -300,7 +307,7 @@ export function discoveryDialer(dataDirectory: string, log: (line: string) => vo
 export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge> {
   const log = options.log ?? (() => undefined);
   const now = options.now ?? Date.now;
-  const dial = options.dial ?? discoveryDialer(options.dataDirectory, log);
+  const dial = options.dial ?? discoveryDialer(options.dataDirectory, log, options.onOtherProtocol);
   const tokenTtlMs = options.tokenTtlMs ?? UI_TOKEN_TTL_MS;
   const sessionTtlMs = options.sessionTtlMs ?? UI_SESSION_TTL_MS;
   const tabBufferBytes = options.tabBufferBytes ?? UI_TAB_BUFFER_BYTES;

@@ -11,6 +11,9 @@ flag is in [CLI.md](CLI.md#tavi-ui).
 tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
 ```
 
+To keep it running with nobody at a terminal, install it as a service with
+`tavi service unit --ui` ([Operations](OPERATIONS.md#running-the-owner)).
+
 ## Starting it
 
 `tavi ui` serves the canvas on `http://127.0.0.1:<port>` (any free one, or the

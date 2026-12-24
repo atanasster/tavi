@@ -18,8 +18,9 @@ import {
   type ModelServer,
   unitPathProblem,
 } from "./device-unit.js";
+import { DEFAULT_UI_LABEL } from "./ui-unit.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
-import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
+import { UsageError, dataDirectoryFlag, parseFlags, integerFlag } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
 /**
@@ -63,6 +64,16 @@ Options:
                              UV_THREADPOOL_SIZE), --low-memory serve arg, and
                              systemd memory limits (MemoryHigh=320M, MemoryMax=512M)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
+
+The web UI (beside the owner's unit, as the same account):
+  --ui                       Render the unit that keeps \`tavi ui --service\` running
+                             instead, so the web UI answers after a reboot. --kind,
+                             --label (default: dev.tavi.ui), --node, --executable,
+                             --log-dir, --out, --data-dir, --low-memory, --user,
+                             --group, --scope, --allow-root and the memory limits
+                             apply; --owner-label names the owner's unit
+  --port <n>                 Its port on this computer, 1024-65535 (default: the
+                             hub's, 8790 unless \`tavi hub on --port\` chose another)
 
 systemd only (a non-root, hardened unit):
   --user <name>              The account serve runs as (default: $SUDO_USER, else a
@@ -183,6 +194,8 @@ export interface ServiceCommandOptions {
   };
   /** `--display`: render the screen's unit, from `rendererPath`, started after `ownerLabel`. */
   readonly display?: { readonly rendererPath: string; readonly ownerLabel: string };
+  /** `--ui`: render the web UI's unit, started after `ownerLabel`. */
+  readonly ui?: { readonly ownerLabel: string; readonly port?: number };
   /** `--model-server`: render the model server's unit, started before `ownerLabel`. */
   readonly modelServer?: {
     readonly server: ModelServer;
@@ -235,8 +248,9 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       "--server",
       "--model-file",
       "--server-arg",
+      "--port",
     ],
-    switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio"],
+    switches: ["--allow-root", "--low-memory", "--device", "--display", "--gpio", "--ui"],
     lists: ["--serve-arg", "--credential", "--credential-encrypted", "--after-unit", "--server-arg"],
     // The operator's own command line, repeatable with order preserved: every
     // argument an operator needs here *is* flag-shaped, so the value is taken
@@ -316,8 +330,16 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   if (modelServerFlag !== undefined && !(MODEL_SERVERS as readonly string[]).includes(modelServerFlag))
     throw new UsageError(`--model-server must be one of ${MODEL_SERVERS.join(", ")}`, SERVICE_USAGE);
   const modelServer = modelServerFlag as ModelServer | undefined;
-  if ([device, display, modelServer !== undefined].filter(Boolean).length > 1)
-    throw new UsageError("--device, --display and --model-server render different units: give one", SERVICE_USAGE);
+  const ui = args.switches.has("--ui");
+  if ([device, display, modelServer !== undefined, ui].filter(Boolean).length > 1)
+    throw new UsageError("--device, --display, --model-server and --ui render different units: give one", SERVICE_USAGE);
+  const portFlag = flags.get("--port");
+  if (portFlag !== undefined && !ui) throw new UsageError("--port is for the web UI's unit (--ui)", SERVICE_USAGE);
+  // Below 1024 an ordinary account may not listen, and the unit would only restart in a loop.
+  const port =
+    portFlag === undefined
+      ? undefined
+      : integerFlag(portFlag, { min: 1024, max: 65_535 }, "--port must be a port number from 1024 to 65535", SERVICE_USAGE);
   const serverPath = flags.get("--server");
   const modelFile = flags.get("--model-file");
   const serverArgs = args.lists.get("--server-arg") ?? [];
@@ -369,9 +391,9 @@ export function parseService(argv: readonly string[]): ParsedCommand {
   const usbArrayFlag = flags.get("--usb-array");
   if (!device && (sidecar !== undefined || gpio || usbArrayFlag !== undefined))
     throw new UsageError("--sidecar, --gpio and --usb-array are for the sidecar's unit (--device)", SERVICE_USAGE);
-  if (!device && !display && modelServer === undefined && ownerLabel !== undefined)
+  if (!device && !display && modelServer === undefined && !ui && ownerLabel !== undefined)
     throw new UsageError(
-      "--owner-label is for the sidecar's unit (--device), the screen's (--display) or the model server's (--model-server)",
+      "--owner-label is for the sidecar's unit (--device), the screen's (--display), the model server's (--model-server) or the web UI's (--ui)",
       SERVICE_USAGE,
     );
   if (modelServer !== undefined) {
@@ -381,6 +403,17 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ["--group", flags.has("--group")],
     ].find(([, given]) => given === true);
     if (unitOnly !== undefined) throw new UsageError(`${String(unitOnly[0])} is not for the model server's unit`, SERVICE_USAGE);
+  }
+  if (ui) {
+    const ownerOnly = [
+      ["--serve-arg", serveArgs.length > 0],
+      ["--credential", credentials.length > 0],
+      ["--after-unit", afterUnits.length > 0],
+      ["--device-dir", deviceDirectory !== undefined],
+      ["--device-group", deviceGroup !== undefined],
+    ].find(([, given]) => given === true);
+    if (ownerOnly !== undefined)
+      throw new UsageError(`${String(ownerOnly[0])} is for the owner's unit, not the web UI's (--ui)`, SERVICE_USAGE);
   }
   const usbIds = usbArrayFlag === undefined ? undefined : /^([0-9a-fA-F]{4}):([0-9a-fA-F]{4})$/.exec(usbArrayFlag);
   if (usbIds === null)
@@ -429,8 +462,9 @@ export function parseService(argv: readonly string[]): ParsedCommand {
     }
   }
 
-  // The sidecar's and the screen's units have labels of their own unless one is given.
+  // Each other unit has a label of its own unless one is given.
   let unitLabel = label;
+  if (flags.get("--label") === undefined && ui) unitLabel = DEFAULT_UI_LABEL;
   if (flags.get("--label") === undefined && device) unitLabel = DEFAULT_DEVICE_SIDECAR_LABEL;
   if (flags.get("--label") === undefined && display) unitLabel = DEFAULT_DISPLAY_LABEL;
   if (flags.get("--label") === undefined && modelServer !== undefined) unitLabel = MODEL_SERVER_DEFAULTS[modelServer].label;
@@ -472,6 +506,7 @@ export function parseService(argv: readonly string[]): ParsedCommand {
       ...(display
         ? { display: { rendererPath: renderer ?? DEFAULT_DISPLAY_RENDERER_PATH, ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL } }
         : {}),
+      ...(ui ? { ui: { ownerLabel: ownerLabel ?? DEFAULT_SERVICE_LABEL, ...(port === undefined ? {} : { port }) } } : {}),
       ...(modelServer === undefined
         ? {}
         : {

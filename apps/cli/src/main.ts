@@ -597,7 +597,8 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
         io.stderr("ui requires options\n");
         return EXIT.usage;
       }
-      const { builtCanvasDirectory, runUi } = await import("./features/ui/client.js");
+      const { builtCanvasDirectory, runUi, runUiWindowless } = await import("./features/ui/client.js");
+      if (parsed.ui.windowless === true) return await runUiWindowless(io);
       // The canvas is the `web-ui` pack's: an install without it says how to add it, owner or not.
       if (builtCanvasDirectory() === undefined) return refusalExit(io, keyedError("UNAVAILABLE", "error.plugin.webUiNotInstalled"));
       return runUi(

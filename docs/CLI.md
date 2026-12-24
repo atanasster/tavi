@@ -982,12 +982,15 @@ and exits `4`, before looking for an owner.
 
 ```bash
 tavi ui [--print-url] [--port <n>] [--idle-exit <minutes>] [--data-dir <path>]
+tavi ui --service [--windowless] [--port <n>] [--data-dir <path>]
 ```
 
 #### Options
 - `--print-url`: Print the link instead of opening a browser.
 - `--port <n>`: Listen on this port. Without it, `tavi ui` listens on any free one, or, with the hub on, on the hub's when that is free.
 - `--idle-exit <minutes>`: Stop once no tab has been open for this many minutes (1–1440). Off by default; 15 when `TAVI_PROFILE=device`, so a device's setup page does not hold its memory after you close it.
+- `--service`: What a service manager runs ([the web UI as a service](OPERATIONS.md#running-the-owner)): no browser and no link, the owner waited for instead of exit `4`, and one port, `--port` or the hub's (8790 unless another is chosen), or exit `4` when another program has it. It ends with exit `4` when the owner comes back speaking another protocol, so the service manager starts the installed version. Not with `--print-url` or `--idle-exit`.
+- `--windowless`: Windows only, with `--service`: run with no console window, as the logon task does.
 - `--data-dir <path>`: Data directory (default: `$TAVI_DATA_DIR`, else your user data directory).
 
 It also
@@ -3238,6 +3241,19 @@ tavi service unit --user tavi --device-dir /run/tavi-device --out dev.tavi.serve
 tavi service unit --device --out dev.tavi.device.service
 tavi service unit --display --out dev.tavi.display.service
 tavi service unit --model-server llama --model-file /var/lib/models/model.gguf --out dev.tavi.llama.service
+```
+
+#### The web UI
+
+`--ui` renders the unit that keeps the web UI running (`tavi ui --service`), so it answers after a reboot ([OPERATIONS](OPERATIONS.md#running-the-owner)). Default label `dev.tavi.ui`; any `--kind`.
+
+- `--port <n>`: its port on this computer, 1024–65535 (default: the hub's, 8790 unless `tavi hub on --port` chose another).
+- `--owner-label <id>`: the owner's unit it starts after and is restarted with (systemd; default `dev.tavi.serve`).
+- `--user`, `--group`, `--scope` and `--data-dir` must be the owner's unit's: only that account may read the data directory. `--allow-root`, `--node`, `--executable`, `--log-dir` (`tavi-ui.log`, `tavi-ui.err`), `--out`, `--memory-high` and `--memory-max` are as for the owner's unit. `--low-memory` caps Node's memory only; it sets no systemd limit.
+- `--serve-arg`, `--credential`, `--after-unit`, `--device-dir` and `--device-group` are the owner's, and refused.
+
+```bash
+tavi service unit --ui --scope user --out ~/.config/systemd/user/dev.tavi.ui.service
 ```
 
 #### Windows: a logon task

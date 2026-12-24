@@ -1,5 +1,6 @@
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
+import { DEFAULT_HUB_PORT } from "@tavi/contracts";
 import type { ParsedCommand } from "../../cli/parse.js";
 
 /** How long `tavi ui` waits with no tab open on a device (`TAVI_PROFILE=device`, `tavi device ui`) before it stops. */
@@ -10,6 +11,10 @@ export interface UiCommandParsed {
   readonly port?: number;
   /** `--idle-exit <minutes>`: stop once no tab has been open this long. */
   readonly idleExitMinutes?: number;
+  /** `--service`: kept running by a service manager; no browser, no link, one port. */
+  readonly service?: boolean;
+  /** `--windowless` (Windows): start again with no console window and wait for it. */
+  readonly windowless?: boolean;
   /** `tavi device ui --listen <address>`: an address of this machine on its network, served in place of 127.0.0.1. */
   readonly lanAddress?: string;
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
@@ -33,10 +38,16 @@ with access to 127.0.0.1 reads it too.
 
 Options:
   --print-url           Print the link instead of opening a browser
-  --port <n>            Listen on this port (default: the port saved for a
-                        channel's OAuth app, else any free one)
+  --port <n>            Listen on this port (default: any free one, or the
+                        hub's when it is on and that is free)
   --idle-exit <minutes> Stop once no tab has been open for this long, 1-1440
                         (default: never; 15 under TAVI_PROFILE=device)
+  --service             For a service manager (its unit: \`tavi service unit\`):
+                        open no browser and print no link, wait for \`tavi serve\` rather
+                        than exit, and listen on --port or the hub's port
+                        (default ${DEFAULT_HUB_PORT}) and no other
+  --windowless          Windows only, with --service: run with no console window,
+                        as the logon task does
   --data-dir <path>     Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help            Show this help
 `;
@@ -46,7 +57,7 @@ export function parseUi(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(argv, {
     usage: UI_USAGE,
     valued: ["--port", "--idle-exit", "--data-dir"],
-    switches: ["--print-url"],
+    switches: ["--print-url", "--service", "--windowless"],
     unknown: (name) => `ui does not accept ${name}`,
     switchValue: (name) => `${name} takes no value`,
     positional: (token) => `ui takes no arguments; got ${token}`,
@@ -64,10 +75,17 @@ export function parseUi(argv: readonly string[]): ParsedCommand {
   const idleExitMinutes = idleExit === undefined ? undefined : Number(idleExit);
   if (idleExitMinutes !== undefined && (idleExitMinutes < 1 || idleExitMinutes > 1440))
     throw new UsageError("--idle-exit must be a number of minutes from 1 to 1440", UI_USAGE);
+  const service = args.switches.has("--service");
+  const windowless = args.switches.has("--windowless");
+  if (service && (printUrl || idleExitMinutes !== undefined))
+    throw new UsageError("--service prints no link and does not stop by itself: leave out --print-url and --idle-exit", UI_USAGE);
+  if (windowless && !service) throw new UsageError("--windowless goes with --service", UI_USAGE);
   return {
     command: "ui",
     ui: {
       printUrl,
+      ...(service ? { service } : {}),
+      ...(windowless ? { windowless } : {}),
       ...(portNumber === undefined ? {} : { port: portNumber }),
       ...(idleExitMinutes === undefined ? {} : { idleExitMinutes }),
       ...dataDirectoryFlag(flags),

@@ -18,8 +18,10 @@ import {
   SERVICE_LOG_FILES,
   installStepsOf,
   serviceUnitFilename,
+  NO_TASK_LOGS,
   type SystemdServiceOptions,
 } from "./unit.js";
+import { NO_UI_TASK_LOGS, renderUiUnit, UI_LOG_FILES } from "./ui-unit.js";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { hostname, userInfo } from "node:os";
@@ -301,21 +303,35 @@ async function modelServerUnit(
   return printOrWriteUnit(options, unit, io);
 }
 
-/** A device unit, written to `--out` or printed with how to install it. */
+/** A unit of the board's, written to `--out` or printed with how to install it. */
 function printOrWriteUnit(options: ServiceCommandOptions, unit: string, io: CliIo): number {
-  if (options.out !== undefined) {
-    writeFileSync(options.out, unit, { mode: 0o644 });
-    io.stdout(`${options.out}\n`);
-    return EXIT.ok;
-  }
-  io.stdout(unit);
-  io.stderr(
-    `\nReview the unit above, save it as ${serviceUnitFilename("systemd", options.label)}, then install it:\n` +
-      `${installStepsOf(unit)
-        .map((command) => `  ${command}`)
-        .join("\n")}\n`,
-  );
+  writeUnit(options, unit, io);
+  if (options.out === undefined) sayInstall(options, unit, io);
   return EXIT.ok;
+}
+
+/** The unit, at `--out` or on stdout. */
+function writeUnit({ out, kind }: ServiceCommandOptions, unit: string, io: CliIo): void {
+  if (out === undefined) {
+    io.stdout(unit);
+    return;
+  }
+  // schtasks reads a task's XML as UTF-16, as it writes one; a byte order mark says which.
+  if (kind === "task") writeFileSync(out, `\ufeff${unit}`, { encoding: "utf16le", mode: 0o644 });
+  else writeFileSync(out, unit, { mode: 0o644 });
+  io.stdout(`${out}\n`);
+}
+
+/** How to install a unit that was printed: the operator still has to place it, so the steps are said rather than left to guess. */
+function sayInstall({ kind, label }: ServiceCommandOptions, unit: string, io: CliIo, last = ""): void {
+  const file = serviceUnitFilename(kind, label);
+  // schtasks reads a task as UTF-16: a copy of the printed text saved by hand would be UTF-8, and refused.
+  const save = kind === "task" ? `write it as UTF-16 with --out ${file}` : `save it as ${file}`;
+  io.stderr(
+    `\nReview the unit above, ${save}, then install it:\n${installStepsOf(unit)
+      .map((command) => `  ${command}`)
+      .join("\n")}\n${last}`,
+  );
 }
 
 /**
@@ -345,6 +361,56 @@ function hasFlag(args: readonly string[], flag: string): boolean {
   return args.some((arg) => arg === flag || arg.startsWith(`${flag}=`));
 }
 
+/** Said of a unit a normal user rendered with no `--user`. */
+const USER_SCOPE_NOTE =
+  "note: this is a user unit (systemctl --user) that runs as you, because you are not root and named no --user. For a system unit, pass --scope system with --user <name>, or render it under sudo.";
+const PATHS_NOTE = "Adjust the paths first if `tavi` is not where this unit says it is.\n";
+
+/** The log directory, resolved and made, with the log files `files` in it; undefined without `--log-dir`. */
+function preparedLogs(options: ServiceCommandOptions, files: readonly string[]): string | undefined {
+  if (options.logDirectory === undefined) return undefined;
+  const logDirectory = resolve(options.logDirectory);
+  // The unit points stdout/stderr at `<log-dir>/…`; nothing else creates it, and
+  // systemd fails a service whose `append:` directory is missing while launchd
+  // fails to open the path. Checking it here — before rendering, and after the
+  // write below — is what makes the unit start at all.
+  const existing = statSync(logDirectory, { throwIfNoEntry: false });
+  if (existing !== undefined && !existing.isDirectory()) {
+    throw new TaviError("INVALID_INPUT", `--log-dir ${logDirectory} exists and is not a directory`);
+  }
+  try {
+    mkdirSync(logDirectory, { recursive: true, mode: 0o700 });
+  } catch (error) {
+    // A path the operator cannot create is their input, not an internal
+    // failure: exit 70 would send them looking for a broken tool.
+    throw new TaviError("INVALID_INPUT", `could not create --log-dir ${logDirectory}: ${(error as Error).message}`, {
+      cause: error,
+    });
+  }
+  // `mkdirSync` ignores `mode` for a directory that already exists, so the
+  // 0o700 intent is applied explicitly — but only to one this run created,
+  // since tightening someone else's directory is not this command's business.
+  if (existing === undefined) chmodSync(logDirectory, 0o700);
+  // systemd and launchd create a missing log file with the umask (often
+  // 0644); made here first, it is the owner's alone in any directory. A
+  // file an earlier unit left readable is tightened too: it is Tavi's own log.
+  for (const name of files) {
+    const path = join(logDirectory, name);
+    try {
+      // Never through a link another account planted in a shared directory.
+      const descriptor = openNoFollowSync(path, "append", { mode: 0o600 });
+      try {
+        fchmodSync(descriptor, 0o600);
+      } finally {
+        closeSync(descriptor);
+      }
+    } catch (error) {
+      throw new TaviError("INVALID_INPUT", `could not create the log file ${path}: ${(error as Error).message}`, { cause: error });
+    }
+  }
+  return logDirectory;
+}
+
 /**
  * `tavi service unit`.
  *
@@ -372,53 +438,13 @@ export async function serviceCommand(
       io.stderr("could not determine tavi's executable path; pass --executable <path>\n");
       return EXIT.usage;
     }
+    const { ui } = options;
     if (options.kind === "task" && options.logDirectory !== undefined) {
-      io.stderr("a Windows task has no output to send to --log-dir: the owner logs to its own log file (tavi logs)\n");
+      io.stderr(`${ui === undefined ? NO_TASK_LOGS : NO_UI_TASK_LOGS}\n`);
       return EXIT.usage;
     }
-    const logDirectory = options.logDirectory === undefined ? undefined : resolve(options.logDirectory);
-    if (logDirectory !== undefined) {
-      // The unit points stdout/stderr at `<log-dir>/…`; nothing else creates it, and
-      // systemd fails a service whose `append:` directory is missing while launchd
-      // fails to open the path. Checking it here — before rendering, and after the
-      // write below — is what makes the unit start at all.
-      const existing = statSync(logDirectory, { throwIfNoEntry: false });
-      if (existing !== undefined && !existing.isDirectory()) {
-        throw new TaviError("INVALID_INPUT", `--log-dir ${logDirectory} exists and is not a directory`);
-      }
-      try {
-        mkdirSync(logDirectory, { recursive: true, mode: 0o700 });
-      } catch (error) {
-        // A path the operator cannot create is their input, not an internal
-        // failure: exit 70 would send them looking for a broken tool.
-        throw new TaviError("INVALID_INPUT", `could not create --log-dir ${logDirectory}: ${(error as Error).message}`, {
-          cause: error,
-        });
-      }
-      // `mkdirSync` ignores `mode` for a directory that already exists, so the
-      // 0o700 intent is applied explicitly — but only to one this run created,
-      // since tightening someone else's directory is not this command's business.
-      if (existing === undefined) chmodSync(logDirectory, 0o700);
-      // systemd and launchd create a missing log file with the umask (often
-      // 0644); made here first, it is the owner's alone in any directory. A
-      // file an earlier unit left readable is tightened too: it is Tavi's own log.
-      for (const name of SERVICE_LOG_FILES) {
-        const path = join(logDirectory, name);
-        try {
-          // Never through a link another account planted in a shared directory.
-          const descriptor = openNoFollowSync(path, "append", { mode: 0o600 });
-          try {
-            fchmodSync(descriptor, 0o600);
-          } finally {
-            closeSync(descriptor);
-          }
-        } catch (error) {
-          throw new TaviError("INVALID_INPUT", `could not create the log file ${path}: ${(error as Error).message}`, { cause: error });
-        }
-      }
-    }
-
-    const unit = renderServiceUnit({
+    const logDirectory = preparedLogs(options, ui === undefined ? SERVICE_LOG_FILES : UI_LOG_FILES);
+    const program = {
       kind: options.kind,
       // Resolved like `executablePath`: both are exec targets and both formats
       // require an absolute path, so `--node node` must not reach the unit.
@@ -426,18 +452,33 @@ export async function serviceCommand(
       executablePath: resolve(executablePath),
       dataDirectory: resolve(options.dataDirectory),
       label: options.label,
-      ...(logDirectory === undefined ? {} : { logDirectory }),
+      ...definedOnly({ logDirectory, windowsUser: options.kind === "task" ? host.windowsUser : undefined }),
+    };
+    if (ui !== undefined) {
+      const unit = renderUiUnit({
+        ...program,
+        ...ui,
+        ...definedOnly({ lowMemory: options.lowMemory }),
+        ...(options.kind === "systemd" ? { systemd: systemdOptionsOf(options) } : {}),
+      });
+      writeUnit(options, unit, io);
+      const notes = [
+        ...(userScope ? [USER_SCOPE_NOTE] : []),
+        ...(options.kind === "systemd" ? scopeWarnings(options, resolve(executablePath)) : []),
+      ];
+      for (const note of notes) io.stderr(`\n${note}\n`);
+      noteHost(options, host, io);
+      if (options.out === undefined) sayInstall(options, unit, io, PATHS_NOTE);
+      return EXIT.ok;
+    }
+    const unit = renderServiceUnit({
+      ...program,
       ...definedOnly({ serveArgs: serveArgsOf(options) }),
       ...(options.lowMemory === true || runsAsDevice(serveArgsOf(options) ?? []) ? { lowMemory: true } : {}),
       ...(options.kind === "systemd" ? { systemd: systemdOptionsOf(options) } : {}),
-      ...(options.kind === "task" && host.windowsUser !== undefined ? { windowsUser: host.windowsUser } : {}),
     });
     const notes = [
-      ...(userScope
-        ? [
-            "note: this is a user unit (systemctl --user) that runs as you, because you are not root and named no --user. For a system unit, pass --scope system with --user <name>, or render it under sudo.",
-          ]
-        : []),
+      ...(userScope ? [USER_SCOPE_NOTE] : []),
       // A device's owner is a system unit even for a normal user who named no --user: said, with why (SER8 DEV-19).
       ...(deviceSystemUnitByDefault(options, host)
         ? [
@@ -446,35 +487,13 @@ export async function serviceCommand(
         : []),
       ...(options.kind === "systemd" ? scopeWarnings(options, resolve(executablePath)) : []),
     ];
-    if (options.out === undefined) {
-      io.stdout(unit);
-      for (const note of notes) io.stderr(`\n${note}\n`);
-      noteUndeliverableUnit(options.serveArgs ?? [], io);
-      await noteKeychainKey(options, io);
-      noteHost(options, host, io);
-      // Last, so it is what the terminal ends on: the operator still has to place
-      // the unit, so say exactly how rather than leaving the platform's directory to guess.
-      const commands = installStepsOf(unit);
-      // schtasks reads a task as UTF-16: a copy of the printed text saved by hand would be UTF-8, and refused.
-      const save =
-        options.kind === "task"
-          ? `write it as UTF-16 with --out ${serviceUnitFilename(options.kind, options.label)}`
-          : `save it as ${serviceUnitFilename(options.kind, options.label)}`;
-      io.stderr(
-        `\nReview the unit above, ${save}, then install it:\n` +
-          `${commands.map((command) => `  ${command}`).join("\n")}\n` +
-          `Adjust the paths first if \`tavi\` is not where this unit says it is.\n`,
-      );
-      return EXIT.ok;
-    }
-    // schtasks reads a task's XML as UTF-16, as it writes one; a byte order mark says which.
-    if (options.kind === "task") writeFileSync(options.out, `\ufeff${unit}`, { encoding: "utf16le", mode: 0o644 });
-    else writeFileSync(options.out, unit, { mode: 0o644 });
-    io.stdout(`${options.out}\n`);
+    writeUnit(options, unit, io);
     for (const note of notes) io.stderr(`\n${note}\n`);
     noteUndeliverableUnit(options.serveArgs ?? [], io);
     await noteKeychainKey(options, io);
     noteHost(options, host, io);
+    // Last, so it is what the terminal ends on.
+    if (options.out === undefined) sayInstall(options, unit, io, PATHS_NOTE);
     return EXIT.ok;
   } catch (error) {
     return reportCommandFailure(error, io, "service command failed");

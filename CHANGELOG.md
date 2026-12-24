@@ -16,6 +16,10 @@ change behaviour or stored data.
 - A sign-in page and an account button in the web UI while the hub is on, and
   Settings → My devices: where you are signed in, with each device signed out
   from there at once.
+- `tavi service unit --ui`: a second unit that keeps the web UI running, so its
+  sign-in page answers after a restart with no command typed. It runs
+  `tavi ui --service`, which opens no browser, waits for the owner and always
+  listens on the same port.
 - `tavi people password <name>`: a new password for someone who forgot theirs.
 - `tavi device add`, `list`, `rename` and `remove`: an ordinary Tavi serves up
   to 16 devices by name, each through a device endpoint of its own and in an

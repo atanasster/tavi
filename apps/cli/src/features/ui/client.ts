@@ -2,13 +2,15 @@ import { networkInterfaces } from "node:os";
 import { createInterface } from "node:readline";
 
 import { readOwner } from "@tavi/client/node";
-import { IPC_PROTOCOL_VERSION, SignInStateResultSchema } from "@tavi/contracts";
+import { DEFAULT_HUB_PORT, IPC_PROTOCOL_VERSION, SignInStateResultSchema } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
-import { openerShowsUrl, openUrl, prefixedId, privacyProblem } from "@tavi/node-kit";
+import { openerShowsUrl, openUrl, prefixedId, privacyProblem, sleep } from "@tavi/node-kit";
 
 import { builtCanvasDirectory } from "../../canvas-directory.js";
+import { EXIT } from "../../cli/exit.js";
 import { discoveryDialer, startUiBridge, type UiBridge } from "../../server/ui-bridge.js";
 import { deviceProfileOf } from "../../server/device-profile.js";
+import { startServiceOutputTrim } from "../../server/service-output.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "./parse.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 
@@ -21,6 +23,8 @@ export interface UiCommandOptions {
   readonly port?: number;
   /** Stop once no tab has been open this many minutes; under `TAVI_PROFILE=device`, 15 when unset. */
   readonly idleExitMinutes?: number;
+  /** A service manager keeps it running: no browser and no link, one port, and the owner waited for. */
+  readonly service?: boolean;
   /** `tavi device ui --listen`: an address of this machine to serve on, for a phone on the same network. */
   readonly lanAddress?: string;
 }
@@ -43,14 +47,18 @@ export interface UiCommandHooks {
   /** Called once the bridge listens: for a test to drive it. */
   readonly onListening?: (bridge: UiBridge) => void;
   readonly staticDirectory?: string;
-  /** The environment the device profile is read from: `process.env` by default. */
+  /** The environment the device profile, and whether a service manager started this, are read from: `process.env` by default. */
   readonly env?: NodeJS.ProcessEnv;
   /** This machine's network addresses (`os.networkInterfaces`): what `lanAddress` must be one of. */
   readonly localAddresses?: () => readonly string[];
   /** How often the idle exit looks for open tabs (every 30 s by default), and its clock. */
   readonly idleCheckMs?: number;
   readonly now?: () => number;
+  /** How often a service looks for an owner that is not there (every 2 s by default). */
+  readonly ownerCheckMs?: number;
 }
+
+const OWNER_CHECK_MS = 2_000;
 
 /**
  * `tavi ui`: serve the web canvas on a loopback port and bridge it
@@ -63,6 +71,32 @@ export async function runUi(
   exit: { readonly ok: number; readonly unavailable: number },
   hooks: UiCommandHooks = {},
 ): Promise<number> {
+  const { service = false } = options;
+  const ended = new AbortController();
+  try {
+    if (service) startServiceOutputTrim({ env: hooks.env ?? process.env, every }, ended.signal);
+    return await serveUi(options, io, exit, hooks, service);
+  } finally {
+    ended.abort();
+  }
+}
+
+/** Calls `tick` every `ms`, without keeping the process running for it, until the answer is called. */
+function every(tick: () => void, ms: number): () => void {
+  const timer = setInterval(tick, ms);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
+async function serveUi(
+  options: UiCommandOptions,
+  io: UiCommandIo,
+  exit: { readonly ok: number; readonly unavailable: number },
+  hooks: UiCommandHooks,
+  service: boolean,
+): Promise<number> {
+  const waited = service ? await ownerAnswers(options.dataDirectory, io, hooks) : undefined;
+  if (service && waited === undefined) return exit.ok;
   let owner;
   try {
     owner = readOwner(options.dataDirectory, { privacyProblem });
@@ -108,14 +142,19 @@ export async function runUi(
   const staticDirectory = hooks.staticDirectory ?? builtCanvasDirectory();
   // The network is the owner's computer's to serve: not a page's at the one address it was given, nor a page's here of an owner elsewhere.
   const followsHub = lanAddress === undefined && (await isOwnersComputer(options.dataDirectory));
-  const port = options.port;
-  const preferredPort = followsHub && port === undefined ? await hubPort(options.dataDirectory) : undefined;
+  const asksPort = followsHub && options.port === undefined;
+  const preferredPort = asksPort ? (waited ?? (await askHub(options.dataDirectory).catch(() => undefined)))?.hubPort : undefined;
+  // A service's address is one people keep: another port would be no use to them.
+  const port = options.port ?? (service ? (preferredPort ?? DEFAULT_HUB_PORT) : undefined);
+  let outdated = (): void => undefined;
+  const ownerMoved = new Promise<"outdated">((resolve) => (outdated = () => resolve("outdated")));
   let bridge: UiBridge;
   try {
     bridge = await startUiBridge({
       dataDirectory: options.dataDirectory,
       ...definedOnly({ staticDirectory, port, preferredPort, lanAddress }),
       followsHub,
+      onOtherProtocol: outdated,
       log: (line) => io.stderr(`${line}\n`),
     });
   } catch (error) {
@@ -136,19 +175,23 @@ export async function runUi(
     // The opener's command line held the link, where other users of this computer can read it (not macOS's, which reads it on stdin).
     else if (hooks.openBrowser !== undefined || openerShowsUrl()) io.stderr(SHARED_HOST_NOTE);
   };
-  await offer();
-  io.stderr(
-    `tavi ui is serving ${bridge.origin} for ${options.dataDirectory}. Each link opens one tab, once, within a minute; ` +
-      `${io.input === undefined ? "" : "press Enter for another, "}Ctrl-C to stop.\n`,
-  );
+  if (service) io.stderr(`tavi ui is serving ${bridge.origin} for ${options.dataDirectory}, as a service.\n`);
+  else {
+    await offer();
+    io.stderr(
+      `tavi ui is serving ${bridge.origin} for ${options.dataDirectory}. Each link opens one tab, once, within a minute; ` +
+        `${io.input === undefined ? "" : "press Enter for another, "}Ctrl-C to stop.\n`,
+    );
+  }
 
-  const idleExitMinutes =
-    options.idleExitMinutes ?? (deviceProfileOf(undefined, hooks.env ?? process.env) ? DEVICE_UI_IDLE_EXIT_MINUTES : undefined);
+  const idleExitMinutes = service
+    ? undefined
+    : (options.idleExitMinutes ?? (deviceProfileOf(undefined, hooks.env ?? process.env) ? DEVICE_UI_IDLE_EXIT_MINUTES : undefined));
   const idle =
     idleExitMinutes === undefined
       ? undefined
       : idleExit(bridge, idleExitMinutes * 60_000, hooks.idleCheckMs ?? 30_000, hooks.now ?? Date.now);
-  const lines = io.input === undefined ? undefined : createInterface({ input: io.input });
+  const lines = service || io.input === undefined ? undefined : createInterface({ input: io.input });
   lines?.on("line", () => {
     idle?.touch();
     void offer();
@@ -158,7 +201,13 @@ export async function runUi(
     const reason = await Promise.race([
       (hooks.stopped ?? interrupt?.done ?? Promise.resolve()).then(() => "stopped" as const),
       idle?.elapsed ?? new Promise<never>(() => {}),
+      ...(service ? [ownerMoved] : []),
     ]);
+    if (reason === "outdated") {
+      // Tavi was upgraded under it: started again, it runs what is installed now.
+      io.stderr("tavi ui stopped: `tavi serve` is another version now, and the service manager starts this again\n");
+      return exit.unavailable;
+    }
     if (reason === "idle") io.stderr(`tavi ui stopped: no tab was open for ${idleExitMinutes} minutes.\n`);
   } finally {
     // Stopped by the idle wait, the Ctrl-C listener goes now: a Ctrl-C while the bridge closes stops the process.
@@ -168,6 +217,50 @@ export async function runUi(
     await bridge.close();
   }
   return exit.ok;
+}
+
+/**
+ * Resolves once an owner this program can talk to has answered, with the port of its hub if that is on; undefined when
+ * told to stop first. Its discovery record alone is no answer: a power cut leaves one behind.
+ */
+async function ownerAnswers(
+  dataDirectory: string,
+  io: UiCommandIo,
+  hooks: UiCommandHooks,
+): Promise<{ readonly hubPort: number | undefined } | undefined> {
+  let stopped = false;
+  void hooks.stopped?.then(() => (stopped = true));
+  let said: string | undefined;
+  for (;;) {
+    let why = `waiting for \`tavi serve\` on ${dataDirectory}`;
+    try {
+      const owner = readOwner(dataDirectory, { privacyProblem });
+      if (owner?.protocolVersion === IPC_PROTOCOL_VERSION) {
+        const answer = await askHub(dataDirectory).catch(() => undefined);
+        if (answer !== undefined) return stopped ? undefined : answer;
+      } else if (owner !== undefined) why = `\`tavi serve\` on ${dataDirectory} is another version of Tavi; waiting for this one's`;
+    } catch (error) {
+      why = `${errorMessage(error)}; waiting`;
+    }
+    if (stopped) return undefined;
+    // Once for each reason, not at every look.
+    if (why !== said) io.stderr(`tavi ui: ${why}\n`);
+    said = why;
+    await sleep(hooks.ownerCheckMs ?? OWNER_CHECK_MS);
+  }
+}
+
+/** Whether a Windows task's web UI is started again after ending with `code`: always, but for a wrong command line. */
+export const uiStartsAgain = (code: number): boolean => code !== EXIT.usage;
+
+/** `--windowless`: a Windows logon task's web UI, started again after any exit but a clean stop or a wrong command line. */
+export async function runUiWindowless(io: UiCommandIo): Promise<number> {
+  if (process.platform !== "win32") {
+    io.stderr("tavi ui: --windowless is for a Windows logon task (tavi service unit --ui --kind task)\n");
+    return EXIT.usage;
+  }
+  const { runWindowless } = await import("../../server/windowless.js");
+  return await runWindowless({ argv: process.argv.slice(1), again: uiStartsAgain });
 }
 
 /**
@@ -200,19 +293,19 @@ async function isOwnersComputer(dataDirectory: string): Promise<boolean> {
   return readRemoteMirror(dataDirectory) === undefined;
 }
 
-/** The port the hub is served at, with it on: this computer's own address answers there too then, the same from one start to the next. */
-async function hubPort(dataDirectory: string): Promise<number | undefined> {
+/**
+ * The port the hub is served at, with it on: this computer's own address answers there too then, the same from one
+ * start to the next. Undefined when no owner answered.
+ */
+async function askHub(dataDirectory: string): Promise<{ readonly hubPort: number | undefined } | undefined> {
+  const owner = await discoveryDialer(dataDirectory)();
+  if (owner === undefined) return undefined;
   try {
-    const owner = await discoveryDialer(dataDirectory)();
-    if (owner === undefined) return undefined;
-    try {
-      const state = await owner.request("sign-in", { action: "state" }, prefixedId("ui"));
-      return SignInStateResultSchema.safeParse(state.result).data?.reach?.port;
-    } finally {
-      owner.close();
-    }
-  } catch {
-    return undefined;
+    const state = await owner.request("sign-in", { action: "state" }, prefixedId("ui"));
+    const answer = SignInStateResultSchema.safeParse(state.result);
+    return answer.success ? { hubPort: answer.data.reach?.port } : undefined;
+  } finally {
+    owner.close();
   }
 }
 

@@ -59,7 +59,8 @@ fresh install, with the model's waits sped up.
 - **At home, on every device.** `tavi hub on` opens the web canvas to the
   computers, phones and tablets of your home network, where you sign in with a
   name and a password ([CLI](docs/CLI.md#tavi-hub)), see your devices, and sign one
-  out from another. It is off until you turn it on.
+  out from another. It is off until you turn it on. `tavi service unit --ui` keeps
+  the page up after a restart of the computer ([OPERATIONS](docs/OPERATIONS.md#running-the-owner)).
 - **Work without you.** Reminders, schedules, multi-agent research routines
   that publish cited reports, and a heartbeat that checks on things and tells
   you only what needs you.

@@ -3,12 +3,12 @@ import { fstatSync, ftruncateSync, writeSync } from "node:fs";
 import { errorMessage } from "@tavi/contracts/util";
 
 /**
- * The files a service unit sends the owner's output to (`--log-dir`: systemd's `StandardOutput=append:`, launchd's
+ * The files a service unit sends the owner's output, or the web UI's, to (`--log-dir`: systemd's `StandardOutput=append:`, launchd's
  * `StandardOutPath`) grow until the disk is full: neither rotates them, and on a board that runs for months the card
- * fills. Under a service (`TAVI_SERVICE=1`) the owner empties its own output file once it passes
+ * fills. Under a service (`TAVI_SERVICE=1`) each empties its own output file once it passes
  * `SERVICE_OUTPUT_MAX_BYTES`, at start and every `SERVICE_OUTPUT_CHECK_MS`, leaving one line that says so. Both
  * service managers open the file to append, so what is written next lands at its new end. What it held is the
- * owner's console output; its own log (`<data-dir>/logs/tavi.log`) is rotated apart and keeps the record.
+ * console output; the owner's own log (`<data-dir>/logs/tavi.log`) is rotated apart and keeps the record.
  */
 export const SERVICE_OUTPUT_MAX_BYTES = 16 * 1024 * 1024;
 export const SERVICE_OUTPUT_CHECK_MS = 3_600_000;
