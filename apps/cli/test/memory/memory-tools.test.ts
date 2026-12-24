@@ -670,7 +670,7 @@ describe("memory tools", () => {
     store.close();
   });
 
-  it("memory.propose reads updates written as a list of one id, and refuses more than one", async () => {
+  it("memory.propose reads updates written as a list of one id, and refuses what is no id", async () => {
     const { registry, store, memory } = await fixture();
     const lesson = await memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "lesson", body: "Go round by the living room" });
     const written = [JSON.stringify([lesson.recordId]), JSON.stringify(lesson.recordId), ` ${lesson.recordId} `];
@@ -682,11 +682,79 @@ describe("memory tools", () => {
       })) as MemoryRecord;
       expect(update.supersedesRecordId).toBe(lesson.recordId);
     }
-    for (const updates of [JSON.stringify([lesson.recordId, lesson.recordId]), `${lesson.recordId}, ${lesson.recordId}`]) {
+    for (const updates of ["[]", "[1]", `{"id":"${lesson.recordId}"}`, `["${lesson.recordId}"`, `${lesson.recordId},`]) {
       await expect(invoke(registry, "memory.propose", { kind: "lesson", body: "The hallway is clear", updates })).rejects.toThrow(
-        /updates names one record id/,
+        /updates names the ids|not found/i,
       );
     }
+    store.close();
+  });
+
+  it("memory.propose files one proposal for all the records updates names, replaced together once approved", async () => {
+    for (const write of [(ids: string[]) => JSON.stringify(ids), (ids: string[]) => ids.join(", ")]) {
+      const { registry, store, memory } = await fixture();
+      const keep = (kind: "fact" | "lesson", body: string) =>
+        memory.remember({ actor: OPERATOR, scope: PERSONAL, kind, body, ...(kind === "fact" ? { topicKey: "kitchen.route" } : {}) });
+      const straight = await keep("fact", "The kitchen is 110 cm straight ahead");
+      const round = await keep("lesson", "When the hallway is blocked, go round by the living room");
+      const other = await memory.remember({
+        actor: OPERATOR,
+        scope: PERSONAL,
+        kind: "fact",
+        body: "The way in",
+        topicKey: "kitchen.route",
+      });
+      const proposed = (await invoke(registry, "memory.propose", {
+        kind: "lesson",
+        scope: "chat",
+        body: "The hallway is clear again: the kitchen is 110 cm straight ahead",
+        topicKey: "kitchen.route",
+        updates: write([straight.recordId, round.recordId, straight.recordId]),
+      })) as MemoryRecord;
+      // Of the first one's kind and scope, and nothing is replaced before the person says so.
+      expect(proposed).toMatchObject({ status: "proposed", kind: "fact", supersedesRecordId: straight.recordId });
+      expect((await memory.get({ actor: OPERATOR, recordId: round.recordId })).status).toBe("approved");
+      const related = await memory.related({ actor: OPERATOR, recordId: proposed.recordId });
+      expect(related.supersedes?.map((entry) => entry.recordId)).toEqual([straight.recordId, round.recordId]);
+      // Not an update of the other holder of its key: replacing into that one would leave these two in force.
+      expect(related.updates).toBeUndefined();
+      await memory.approve({ actor: OPERATOR, recordId: proposed.recordId });
+      const statusOf = async (recordId: string) => (await memory.get({ actor: OPERATOR, recordId })).status;
+      expect(await Promise.all([straight, round, other, proposed].map((record) => statusOf(record.recordId)))).toEqual([
+        "superseded",
+        "superseded",
+        "approved",
+        "approved",
+      ]);
+      store.close();
+    }
+  });
+
+  it("memory.propose replaces none of several records when one may not be replaced", async () => {
+    const { registry, store, memory } = await fixture();
+    const kept = await memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body: "The hallway is blocked" });
+    const sensitive = await memory.remember({
+      actor: OPERATOR,
+      scope: PERSONAL,
+      kind: "fact",
+      body: "Takes the stairs slowly",
+      sensitivity: "sensitive",
+    });
+    const waiting = await memory.propose({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body: "The rug is red" });
+    const preference = await memory.remember({
+      actor: OPERATOR,
+      scope: PERSONAL,
+      kind: "preference",
+      body: "Dark",
+      preferenceKey: "ui.theme",
+      preference: { valueType: "string", value: "dark" },
+    });
+    for (const other of [sensitive.recordId, waiting.recordId, preference.recordId, "mem-none"]) {
+      await expect(
+        invoke(registry, "memory.propose", { kind: "fact", body: "The hallway is clear", updates: `${kept.recordId}, ${other}` }),
+      ).rejects.toThrow();
+    }
+    expect((await memory.get({ actor: OPERATOR, recordId: kept.recordId })).status).toBe("approved");
     store.close();
   });
 

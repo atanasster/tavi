@@ -156,8 +156,9 @@ other tool the chat may use behind `tools.search`, even on a local model.
 `voice` is for a spoken turn: it lists only the tools in `tools.voiceCore`
 (by default `reminders.spoken`, `reminders.list`, `reminders.cancel` and
 `memory.search`; at most eight), offers no `tools.search`, and gives the turn at most two model
-steps, so an answer comes after one round of tool calls at most, and at most 512 output
-tokens a step. Where a tool that moves the device is in the core, a turn may take
+steps, so an answer comes after one round of tool calls, and at most 512 output
+tokens a step. Where `memory.propose` or a tool that moves the device is in the core, a first round that only read
+memory, or whose proposal was refused as written, leaves one more step, to act on what it found or propose again. Where a tool that moves the device is in the core, a turn may take
 up to ten steps, going on only while every move of its last step ended as asked ([DEVICE.md](DEVICE.md#moving)). A tool outside the core is refused if the model names it anyway.
 `reminders.spoken` sets a reminder in a form a small model reads cheaply: once
 at a time, or daily. Only a voice core is offered it; every other chat gets

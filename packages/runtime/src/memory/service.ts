@@ -325,10 +325,12 @@ export class MemoryService implements MemoryServicePort {
    * `MEMORY_SUPERSEDES_MAX`, each named once, each a record the actor reads
    * in the proposal's own scope, approved at the revision named now
    * (`REVISION_CONFLICT` otherwise, so a tidy-up drafted from an older
-   * revision is drafted again).
+   * revision is drafted again). An update of several (`supersedesRecordId`
+   * too) may name facts and lessons alike, which of the two a thing said is
+   * being a drafter's guess, and like an update of one never a sensitive record.
    */
   #supersededInputs(
-    input: Pick<Parameters<MemoryServicePort["propose"]>[0], "actor" | "supersedes" | "kind">,
+    input: Pick<Parameters<MemoryServicePort["propose"]>[0], "actor" | "supersedes" | "supersedesRecordId" | "kind">,
     scopeKey: string,
   ): readonly { readonly recordId: string; readonly revisionId: string }[] {
     const named = input.supersedes ?? [];
@@ -341,11 +343,16 @@ export class MemoryService implements MemoryServicePort {
     }
     return named.map((entry) => {
       const record = this.get({ actor: input.actor, recordId: entry.recordId });
-      if (record.scopeKey !== scopeKey || record.kind !== input.kind) {
+      const update = input.supersedesRecordId !== undefined;
+      const ofKind = record.kind === input.kind || (update && (record.kind === "fact" || record.kind === "lesson"));
+      if (record.scopeKey !== scopeKey || !ofKind) {
         throw new TaviError("INVALID_INPUT", `Memory record ${record.recordId} is not of this proposal's scope and kind`);
       }
       if (record.status !== "approved" || record.currentRevisionId !== entry.revisionId) {
         throw new TaviError("REVISION_CONFLICT", `Memory record ${record.recordId} is no longer at revision ${entry.revisionId}`);
+      }
+      if (update && record.sensitivity === "sensitive") {
+        throw new TaviError("INVALID_INPUT", `Memory record ${record.recordId} is sensitive; it is corrected, not updated by a proposal`);
       }
       return { recordId: record.recordId, revisionId: entry.revisionId };
     });

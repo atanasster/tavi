@@ -162,6 +162,11 @@ change behaviour or stored data.
 - A spoken turn that moves the device can finish the way: it is told to ask for
   every move at once, and while each move ends as asked it may take more steps,
   up to ten. A model that made the first move used to have the rest left out.
+- `memory.propose` takes several ids in `updates`, and one approval replaces them
+  all. A correction naming two memories used to be refused.
+- A spoken turn that first searched memory, or whose proposal was refused as
+  written, has one more step to save in. It used to say it would remember, and
+  had saved nothing.
 - When something is in the way of a move, the moves the model asked for after
   it in the same step are not run: they start from where the device never got.
 

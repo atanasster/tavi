@@ -2676,6 +2676,69 @@ describe("workflow: cancellation", () => {
     });
   });
 
+  describe("a spoken turn that only read memory, or had a proposal refused", () => {
+    const call = (id: string, name: string, input: Record<string, unknown> = {}) => ({ id, name, input });
+    const spoken = async (turns: Parameters<typeof build>[0]["turns"], core: string[]) => {
+      const ran: string[] = [];
+      const tool = (id: string, schema: z.ZodType, answer: (input: { body?: string }) => unknown) => ({
+        definition: { ...writeDefinition, id },
+        schema,
+        handler: async (input: unknown) => {
+          ran.push(id);
+          return answer(input as { body?: string });
+        },
+      });
+      const { adapter, model } = build({
+        approvalRequiredFor: [],
+        toolProfile: async () => "voice",
+        voiceCore: async () => core,
+        tools: [
+          tool("memory.search", z.object({}), () => ({ hits: [] })),
+          tool("memory.propose", z.object({ body: z.string() }), ({ body }) => {
+            if (body === "wrong") throw new TaviError("INVALID_INPUT", "updates names the ids of the records it replaces");
+            return { status: "proposed" };
+          }),
+        ],
+        turns,
+      });
+      const admitted = await adapter.admit({
+        context,
+        operationKey: "spoken-memory",
+        kind: "start",
+        origin: "cli",
+        prompt: "the box is gone, remember that",
+      });
+      return { ran, calls: model.calls.length, outcome: admitted.outcome };
+    };
+    const search = { toolCalls: [call("look", "memory.search")] };
+    const propose = (body: string) => ({ toolCalls: [call(`propose-${body}`, "memory.propose", { body })] });
+    const CORE = ["memory.search", "memory.propose"];
+
+    it("has a step left to propose in, then answers", async () => {
+      for (const first of [search, propose("wrong")]) {
+        const { ran, calls, outcome } = await spoken([first, propose("right"), { text: "Noted." }], CORE);
+        expect(ran).toEqual([first === search ? "memory.search" : "memory.propose", "memory.propose"]);
+        expect(calls).toBe(3);
+        expect(outcome).toMatchObject({ status: "completed", finalText: "Noted." });
+      }
+    });
+
+    it("takes one more step, never a fourth", async () => {
+      const again = (at: number) => ({ toolCalls: [call(`look-${at}`, "memory.search")], text: "I found nothing." });
+      const { ran, calls, outcome } = await spoken([again(1), again(2), again(3), again(4)], CORE);
+      expect(outcome).toMatchObject({ status: "completed", finalText: "I found nothing." });
+      expect(calls).toBe(3);
+      expect(ran).toHaveLength(2);
+    });
+
+    it("answers in its second step once a proposal is filed, or where it can only answer", async () => {
+      const filed = await spoken([propose("right"), { ...propose("more"), text: "Noted." }], CORE);
+      expect(filed).toMatchObject({ ran: ["memory.propose"], calls: 2, outcome: { finalText: "Noted." } });
+      const reader = await spoken([search, { ...search, text: "Nothing kept." }], ["memory.search"]);
+      expect(reader).toMatchObject({ ran: ["memory.search"], calls: 2, outcome: { finalText: "Nothing kept." } });
+    });
+  });
+
   it("does not start a model call when the admission is already aborted", async () => {
     const controller = new AbortController();
     controller.abort(new Error("already cancelled"));

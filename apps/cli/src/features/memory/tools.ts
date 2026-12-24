@@ -50,11 +50,11 @@ import { memoryUnreachedNote } from "./channel-cards.js";
  */
 
 /**
- * The one record id `updates` names. Models often write it as a JSON list of one id, or quoted
- * again, and a voice turn has no step left to retry the refusal; more than one id is still
- * refused, since a proposal replaces one record.
+ * The record ids `updates` names, each once. Models write several as a JSON list or with commas between, and one id
+ * as a list or quoted again: a correction often replaces two memories, and a model told to propose twice says it is
+ * saved instead.
  */
-function oneRecordId(updates: string): string {
+function recordIdsOf(updates: string): readonly string[] {
   const written = updates.trim();
   let read: unknown = written;
   if (written.startsWith("[") || written.startsWith('"')) {
@@ -64,11 +64,12 @@ function oneRecordId(updates: string): string {
       read = written;
     }
   }
-  if (Array.isArray(read) && read.length === 1) read = read[0];
-  if (typeof read !== "string" || /[\s,[\]"]/u.test(read.trim())) {
-    throw new TaviError("INVALID_INPUT", "updates names one record id; propose once for each record it replaces");
+  const named: readonly unknown[] = Array.isArray(read) ? read : typeof read === "string" ? read.trim().split(/[\s,]+/u) : [];
+  const ids = named.map((id) => (typeof id === "string" ? id.trim() : ""));
+  if (ids.length === 0 || ids.some((id) => id === "" || /[\s,[\]"]/u.test(id))) {
+    throw new TaviError("INVALID_INPUT", "updates names the ids of the records it replaces, as mem-…, with commas between");
   }
-  return read.trim();
+  return [...new Set(ids)];
 }
 
 export const memoryActorFrom = (context: InvocationContext): MemoryActor => ({
@@ -140,6 +141,12 @@ const MemoryGetInputSchema = z.object({
   recordId: z.string().min(1).max(128).describe("The record id from a prior search or propose result"),
 });
 
+/**
+ * Room for `MEMORY_SUPERSEDES_MAX` ids as models write them; the service holds a proposal to that many. Several are
+ * taken, not asked for: told it may name more than one, a small model replaced memories it should have kept.
+ */
+const MAX_UPDATES_CHARS = 1024;
+
 const MemoryProposeInputSchema = z.object({
   // `summary` is the host's own: a model proposes a preference, a fact or a lesson.
   kind: z.enum(MEMORY_PROPOSABLE_KINDS).describe("What kind of memory this is"),
@@ -206,7 +213,7 @@ const MemoryProposeInputSchema = z.object({
   updates: z
     .string()
     .min(1)
-    .max(128)
+    .max(MAX_UPDATES_CHARS)
     .optional()
     .describe(
       "For kind 'fact' or 'lesson' only: the one recordId (mem-…) of the kept fact or lesson this proposal replaces, " +
@@ -520,7 +527,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
       if (updates !== undefined && kind === "preference") {
         throw new TaviError("INVALID_INPUT", "updates is only valid for a fact or lesson; a preference replaces by its preferenceKey");
       }
-      const updatesRecordId = updates === undefined ? undefined : oneRecordId(updates);
+      const updatesRecordIds = updates === undefined ? [] : recordIdsOf(updates);
       // An end date by kind: a fact's ends it (`validTo`), a preference's or lesson's expires it (`expiryAt`).
       let endDate: { readonly validTo: string } | { readonly expiryAt: string } | undefined;
       if (validUntil !== undefined) {
@@ -549,8 +556,18 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
       // untrusted — a tainted call without one reads as `unknown-source`. Nothing is refused: someone asked for it.
       // It is never auto-approved or kept by *Keep all*, and every review surface says what the chat read.
       const provenance = memoryProvenanceOf(contextLabel ?? (operationEnvelope?.tainted === true ? UNTRUSTED_UNKNOWN_SOURCE : undefined));
+      const actor = memoryActorFrom(context);
+      // Several are replaced as a tidy-up's inputs are: together, on one approval, each at the revision it has now.
+      const supersedes: { readonly recordId: string; readonly revisionId: string }[] = [];
+      for (const recordId of updatesRecordIds.length > 1 ? updatesRecordIds : []) {
+        const { currentRevisionId } = await memory.get({ actor, recordId });
+        if (currentRevisionId === undefined) {
+          throw new TaviError("INVALID_INPUT", `Memory record ${recordId} is not kept yet, so nothing can replace it`);
+        }
+        supersedes.push({ recordId, revisionId: currentRevisionId });
+      }
       const record = await memory.propose({
-        actor: memoryActorFrom(context),
+        actor,
         ...(scope === "chat" ? { scope: chatScope(context), durable: true } : { scope: personalScope(context) }),
         // The chat it was written from, so the chat can list what it taught.
         originTaskId: context.chatTaskId ?? context.runId,
@@ -561,8 +578,9 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
           preferenceKey,
           topicKey,
           // The service files it as the kept record's kind, in its scope, and checks it is in force.
-          supersedesRecordId: updatesRecordId,
+          supersedesRecordId: updatesRecordIds[0],
         }),
+        ...(supersedes.length === 0 ? {} : { supersedes }),
         ...(keywords === undefined || keywords.length === 0 ? {} : { keywords }),
         ...(kind === "preference" && preferenceValue !== undefined
           ? { preference: { valueType: "string" as const, value: preferenceValue } }

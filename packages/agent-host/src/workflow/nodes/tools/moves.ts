@@ -1,7 +1,8 @@
 import { MOTION_TOOL_PREFIX, type MotionOutcome, type WorkflowMessage } from "@tavi/contracts";
 
 /** A tool that moves the device; `motion.stop` never is, so a stop asked for after a block still runs. */
-const moves = (toolName: string | undefined): boolean => toolName?.startsWith(MOTION_TOOL_PREFIX) === true && toolName !== "motion.stop";
+export const canMove = (toolName: string | undefined): boolean =>
+  toolName?.startsWith(MOTION_TOOL_PREFIX) === true && toolName !== "motion.stop";
 
 /** How a move ended, from its result or, on a replay, from the receipt of it. */
 function outcomeOf(output: unknown): unknown {
@@ -15,7 +16,7 @@ function outcomeOf(output: unknown): unknown {
  */
 export function movedAsAsked(conversation: readonly WorkflowMessage[]): boolean {
   const results = conversation.slice(conversation.findLastIndex((message) => message.role === "assistant") + 1);
-  const moved = results.filter((result) => result.role === "tool" && moves(result.toolName));
+  const moved = results.filter((result) => result.role === "tool" && canMove(result.toolName));
   return (
     moved.length > 0 &&
     moved.every((result) => outcomeOf(result.output) === ("done" satisfies MotionOutcome)) &&
@@ -28,7 +29,7 @@ export function movedAsAsked(conversation: readonly WorkflowMessage[]): boolean 
  * of a way, each from where the last one ends, so past a blocked leg the rest would drive a way nobody asked for.
  */
 export function heldByBlockedMove(toolName: string, results: readonly WorkflowMessage[]): string | undefined {
-  if (!moves(toolName)) return undefined;
-  const blocked = results.some((result) => moves(result.toolName) && outcomeOf(result.output) === ("blocked" satisfies MotionOutcome));
+  if (!canMove(toolName)) return undefined;
+  const blocked = results.some((result) => canMove(result.toolName) && outcomeOf(result.output) === ("blocked" satisfies MotionOutcome));
   return blocked ? "not run: something was in the way of an earlier move, so the device is not where this one starts" : undefined;
 }

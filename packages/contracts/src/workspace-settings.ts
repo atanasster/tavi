@@ -244,6 +244,11 @@ export const VOICE_MAX_STEPS = 2;
  * often makes one leg of a way at a time. Enough for a way of eight legs and a word at the end.
  */
 export const VOICE_MOVING_MAX_STEPS = 10;
+/**
+ * The model steps a `voice` turn may take when its first calls only looked something up in memory, or proposed a memory
+ * the tool refused as written: one more, to do what it looked it up for or to propose it again.
+ */
+export const VOICE_MEMORY_MAX_STEPS = 3;
 /** The dotted ids `tools.voiceCore` has always stored: wider than `ToolIdSchema`, whose family takes no underscore. */
 const VOICE_CORE_DOTTED_ID = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/u;
 

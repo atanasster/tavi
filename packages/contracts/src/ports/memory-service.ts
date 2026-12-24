@@ -200,6 +200,9 @@ interface MemoryServicePortDefinition {
        * approved, in-force fact or lesson of the proposal's own kind in its
        * scope this proposal updates (`MemoryRecord.supersedesRecordId`).
        * Exempted from near-match drop, and resolved directly as `updates` by `related`.
+       * With `supersedes` naming it too, an update of several: the proposal takes
+       * this record's kind and scope, `supersedes` may hold facts and lessons
+       * alike, and `related` answers them as `supersedes`, for one approval.
        */
       readonly supersedesRecordId?: string;
       /**

@@ -1482,7 +1482,9 @@ export class MemoryReads {
       }
     }
     const key = record.kind === "preference" ? record.preferenceKey : record.kind === "fact" ? record.topicKey : undefined;
-    if (updates === undefined && key !== undefined && (record.kind === "preference" || record.kind === "fact")) {
+    // An update of several is decided whole, by approving it: *Replace* into another holder of its key would drop the rest.
+    const replacesSeveral = record.supersedesRecordId !== undefined && replaced.has(record.supersedesRecordId);
+    if (updates === undefined && !replacesSeveral && key !== undefined && (record.kind === "preference" || record.kind === "fact")) {
       const holder = this.#memory
         .keyHolders({ scopeKey: record.scopeKey, kind: record.kind, key, now, excludeRecordId: record.recordId })
         .find((other) => !replaced.has(other.recordId));

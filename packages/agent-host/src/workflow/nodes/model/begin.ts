@@ -7,8 +7,9 @@ import type { PromptMessage } from "../../tool-hooks.js";
 import type { ModelStep } from "./context.js";
 import type { RunnableConfig } from "@langchain/core/runnables";
 import type { WorkflowState, WorkflowUpdate } from "../../state.js";
-import { VOICE_MAX_STEPS, VOICE_MOVING_MAX_STEPS } from "@tavi/contracts";
-import { movedAsAsked } from "../tools/moves.js";
+import { VOICE_MAX_STEPS, VOICE_MEMORY_MAX_STEPS, VOICE_MOVING_MAX_STEPS } from "@tavi/contracts";
+import { memoryRoundUnfinished } from "../tools/memory-round.js";
+import { canMove, movedAsAsked } from "../tools/moves.js";
 
 /**
  * The step's start: its route's baseline, the lease and cancellation checks, the person's steers joined, and the
@@ -100,11 +101,18 @@ export async function beginModelStep(
     ...(newTurn ? { turnToolCalls: 0 } : {}),
     ...(steered.length === 0 ? {} : { turnSteers: [...current.turnSteers, ...steered.map((steer) => steer.steerId)] }),
   };
-  const spoken = (await facts.voiceCore()) !== undefined;
+  const voiceCore = await facts.voiceCore();
+  const spoken = voiceCore !== undefined;
   const moving = spoken && !newTurn && movedAsAsked(current.conversation);
-  // A spoken turn takes at most two steps, one to call a tool and one to say what it did, and more only while it moves
-  // the device: once it no longer does, this step is its last, however many came before.
-  const spokenMaxSteps = moving ? VOICE_MOVING_MAX_STEPS : Math.max(VOICE_MAX_STEPS, Math.min(turnStepsSoFar + 1, VOICE_MOVING_MAX_STEPS));
+  // Only where there is something to do with what was read: a turn that can but answer has it all by its second step.
+  const canAct = voiceCore !== undefined && (voiceCore.has("memory.propose") || [...voiceCore].some(canMove));
+  const memoryOnly = canAct && !newTurn && memoryRoundUnfinished(current.conversation);
+  // A spoken turn takes at most two steps, one to call a tool and one to say what it did; one more when the first only
+  // read memory or had a proposal refused, and more while it moves the device. Once neither holds, this step is its
+  // last, however many came before.
+  const spokenMaxSteps = moving
+    ? VOICE_MOVING_MAX_STEPS
+    : Math.max(memoryOnly ? VOICE_MEMORY_MAX_STEPS : VOICE_MAX_STEPS, Math.min(turnStepsSoFar + 1, VOICE_MOVING_MAX_STEPS));
   const taskMaxSteps = Math.min(await maxStepsOf(current.runId), spoken ? spokenMaxSteps : Number.POSITIVE_INFINITY);
   if (turnStepsSoFar >= taskMaxSteps) {
     return {
