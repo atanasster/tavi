@@ -555,6 +555,10 @@ export class SqliteReminderRepository implements ReminderRepositoryPort {
     const request = parsed(ListReminderFiresInputSchema, input, "reminder fires");
     const filters = ["r.workspace_id = ?"];
     const params: (string | number)[] = [request.workspaceId];
+    if (request.principalId !== undefined) {
+      filters.push("r.principal_id = ?");
+      params.push(request.principalId);
+    }
     if (request.reminderId !== undefined) {
       filters.push("f.reminder_id = ?");
       params.push(request.reminderId);

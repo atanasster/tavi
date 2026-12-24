@@ -27,7 +27,7 @@ import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle }
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
 import { openAccounts, type Accounts } from "../features/people/accounts.js";
-import { actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
+import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
 import { readAgentTree, workerActivity } from "../features/agents/tree.js";
@@ -790,6 +790,7 @@ export async function serve(
       now: () => runtime.clock.now(),
       newId: (prefix) => runtime.clock.newId(prefix),
       onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
+      onMode: async () => await peopleReadAgain(runtime, "the hub was turned on or off"),
     });
     state.shutdown.signal.addEventListener("abort", accounts.close, { once: true });
     state.accounts = accounts;
@@ -1826,6 +1827,9 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
     knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
     actsIn: (workspaceId, principalId) => runtime.access.actsIn(workspaceId, principalId),
     workspacePrincipal: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+    peopleOf: (workspaceId) => runtime.access.peopleOf(workspaceId),
+    callerPrincipal: actingAs(runtime.access, caller),
+    ownOnly: reachesOwnOnly(state, caller),
     pruneMemoryVectors: () => runtime.pruneMemoryVectors(),
     launcherBindings: state.launcherBindings,
     credentialsWritten: state.credentialsWritten,
@@ -1865,10 +1869,11 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
 function browserDependencies(
   runtime: TaviRuntime,
   repositories: ReturnType<TaviRuntime["store"]["asPort"]>["repositories"],
+  principalOf: BrowserDependencies["principalOf"],
 ): BrowserDependencies {
   return {
     repositories,
-    principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+    principalOf,
     now: () => new Date(runtime.clock.now()),
     // The operator's own notes, where `tavi browser site-notes --propose` writes them.
     siteNotesDirectory: join(runtime.dataDirectory, SITE_NOTES_DIRECTORY),
@@ -3284,6 +3289,24 @@ function decisionDependencies(runtime: TaviRuntime, target: OwnerModelTarget): D
 /** An owner's answer to one command. */
 type CommandAnswer = { ok: boolean; result?: unknown; error?: IpcRefusal["error"] };
 
+/**
+ * Reads again who acts in each workspace, after `change`. Its failure is logged, never the command's answer: the
+ * change itself was made, and the next message from a channel reads it again.
+ */
+const peopleReadAgain = (runtime: TaviRuntime, change: string): Promise<void> =>
+  runtime
+    .refreshPeople()
+    .catch((error: unknown) =>
+      runtime.logger.error(`who may act here could not be read again after ${change}`, { error: errorMessage(error) }),
+    );
+
+/**
+ * Whether a request reaches only what is its person's. The terminal, and the page of a home with one person, see
+ * everybody's in the workspace, the people allowed from a channel among them.
+ */
+const reachesOwnOnly = (state: DispatchState, caller: Caller): boolean =>
+  caller.via === "sign-in" || (caller.via === "link" && state.accounts?.hub.mode() === "hub");
+
 function accountsOf(state: DispatchState): Accounts {
   if (state.accounts === undefined) throw new TaviError("UNAVAILABLE", "the owner is still starting");
   return state.accounts;
@@ -3325,6 +3348,8 @@ async function dispatchCommand(
     return refuseKeyed("UNAVAILABLE", "error.owner.shuttingDown");
   }
   const repositories = runtime.store.asPort().repositories;
+  const principalOf = actingAs(runtime.access, caller);
+  const ownOnly = reachesOwnOnly(state, caller);
   // The target this owner runs now, in the workspace the command names,
   // read once a command needs it.
   let target: Promise<OwnerModelTarget> | undefined;
@@ -3336,16 +3361,8 @@ async function dispatchCommand(
   // Parse before any handler reads the payload: every schema lives in
   // contracts, and reading through `as` casts would let a handler ignore its
   // own `action` or pass an unbounded `limit` straight to the repository.
-  // Who acts in the workspace, read again after a change to Allowed people. Its failure is logged, never the
-  // command's answer: the change itself was made, and the next admission reads it again.
-  const refreshPeopleAfterChange = (): Promise<void> =>
-    runtime
-      .refreshPeople()
-      .catch((error: unknown) =>
-        runtime.logger.error("Allowed people could not be read again after a change", { error: errorMessage(error) }),
-      );
   // The providers and routine bindings, read again after a `models`, `credentials` or `search` write, so the first model
-  // or search provider takes effect with no restart. Like the above, its failure is logged.
+  // or search provider takes effect with no restart. Its failure is logged, never the command's answer.
   const refreshProvidersAfterWrite = (): Promise<void> =>
     runtime
       .refreshProviders()
@@ -3356,7 +3373,14 @@ async function dispatchCommand(
   // the workspace's, or a person's from Allowed people — and a list is the workspace's.
   let routinesOfWorkspace = false;
   let routineOwnerRevoked = false;
-  if (command === "routines" && isRecord(payload)) {
+  if (command === "routines" && isRecord(payload) && ownOnly) {
+    // Their own, whoever the page names: another person's routine is not found.
+    const workspaceId = typeof payload["workspaceId"] === "string" ? payload["workspaceId"] : DEFAULT_WORKSPACE_ID;
+    const principalId = principalOf(workspaceId);
+    if (principalId === undefined)
+      return refuseKeyed("NOT_AUTHORIZED", "error.access.notAllowedInWorkspace", { principalId: actorOf(caller), workspaceId });
+    payload = { ...payload, principalId };
+  } else if (command === "routines" && isRecord(payload)) {
     const input = payload;
     const workspaceId = input["workspaceId"];
     // A principal named by the caller acts in the workspace — its own, or a person allowed there — or is refused:
@@ -3460,7 +3484,7 @@ async function dispatchCommand(
       if (approvalsInput.action === "answer") {
         // A question answered from the web or a terminal, whichever
         // channel its task started from.
-        const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+        const principalId = principalOf(workspaceId);
         if (principalId === undefined || approvalsInput.taskId === undefined || approvalsInput.answer === undefined) {
           return { ok: false, error: { code: "INVALID_INPUT", message: "approvals answer needs a task, an answer and a known workspace" } };
         }
@@ -3472,7 +3496,7 @@ async function dispatchCommand(
             operatorOf: (id) => runtime.access.resolveWorkspace(id)?.principalId,
           },
           {
-            actor: { workspaceId, principalId: deciderOf(caller, undefined) ?? principalId, caller: via, authority: "operator" },
+            actor: { workspaceId, principalId, caller: via, authority: "operator" },
             taskId: approvalsInput.taskId,
             answer: approvalsInput.answer,
             via,
@@ -3576,7 +3600,7 @@ async function dispatchCommand(
         for (const row of page.rows) byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.taskId]);
         const counted = await Promise.all(
           [...byWorkspace].map(async ([workspaceId, taskIds]) => {
-            const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+            const principalId = principalOf(workspaceId);
             if (principalId === undefined) return {};
             return (await runtime.memory.counts({ actor: { principalId, workspaceId, caller: "tasks", authority: "operator" }, taskIds }))
               .chatNotes;
@@ -3828,7 +3852,10 @@ async function dispatchCommand(
             },
           },
         },
-        value,
+        // A page runs as its person, whoever its payload names.
+        isPage(caller)
+          ? { ...value, principal: caller.via === "sign-in" ? caller.principalId : (principalOf(value.workspaceId) ?? value.principal) }
+          : value,
         ownerRun,
       );
     },
@@ -3842,7 +3869,7 @@ async function dispatchCommand(
           now: () => runtime.clock.now(),
           newId: () => runtime.clock.newId("steer"),
           log: (level, message, fields) => runtime.logger[level](message, fields),
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
           // Decided by the connection, not the payload.
           frontEnd: isPage(caller) ? "web" : "ipc",
         },
@@ -3944,7 +3971,7 @@ async function dispatchCommand(
       } finally {
         await refreshAccountTools(runtime);
         // Allowing, revoking, pairing or removing a connection changes who acts in the workspace, even part way.
-        if (PEOPLE_ACTIONS.has(value.action)) await refreshPeopleAfterChange();
+        if (PEOPLE_ACTIONS.has(value.action)) await peopleReadAgain(runtime, "a change to Allowed people");
       }
     },
     "ui-preferences": async (value) => {
@@ -4065,7 +4092,8 @@ async function dispatchCommand(
           {
             repositories,
             memory: runtime.memory,
-            principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+            principalOf,
+            ownOnly,
             now: () => new Date(runtime.clock.now()),
             appRepairs: async (workspaceId) => {
               const apps = await appsOfWorkspace(runtime, workspaceId);
@@ -4083,13 +4111,13 @@ async function dispatchCommand(
       }
     },
     skills: async (value) => {
-      // The operator's: as the workspace's principal, a change attributed to the page or the CLI.
+      // As the caller, and a change is theirs.
       return await skillsOwnerCommand(
         {
           service: new SkillService(runtime.store.asPort()),
           skills: repositories.skills,
           readArtifactBody: async (artifactId) => await runtime.store.readArtifactBody(artifactId),
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
           readTaskTools: storeTaskTools(runtime.store),
           now: () => runtime.clock.now(),
           fromBridge: isPage(caller),
@@ -4104,7 +4132,7 @@ async function dispatchCommand(
         {
           memory: runtime.memory,
           repositories,
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
           fromBridge: isPage(caller),
           caller: actorOf(caller),
           now: () => new Date(runtime.clock.now()),
@@ -4124,11 +4152,12 @@ async function dispatchCommand(
       );
     },
     reminders: async (value) => {
-      // The operator's view of every person's reminders, and the operator's edits.
+      // The operator's view of every person's reminders, and the operator's edits; or one person's own.
       return await remindersCommand(
         {
           repositories,
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
+          ownOnly,
           now: () => new Date(runtime.clock.now()),
           conversationAllowed: runtime.reminderConversationAllowed,
         },
@@ -4136,12 +4165,12 @@ async function dispatchCommand(
       );
     },
     heartbeat: async (value) => {
-      // The operator's heartbeat: Check now reaches this owner's host. Its active hours are a device's quiet hours
+      // The caller's heartbeat: Check now reaches this owner's host. Its active hours are a device's quiet hours
       // when it has none of its own, so the head's own motion is held or freed at once as they change.
       const answer = await heartbeatCommand(
         {
           repositories,
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
           options: runtime.heartbeat.options,
           providers: () => runtime.heartbeat.providers.list(),
           providerStates: runtime.heartbeat.providerStates,
@@ -4231,7 +4260,7 @@ async function dispatchCommand(
           {
             artifacts: { putStagedArtifact: putStagedArtifact.bind(repositories.artifacts) },
             stagingDirectory: join(runtime.dataDirectory, "artifacts", ARTIFACT_STAGING_DIRECTORY),
-            principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+            principalOf,
             now: () => runtime.clock.now(),
             pdfEnabled: async (workspaceId) => pdfToolsOn((await repositories.workspaceSettings.get(workspaceId)).settings),
             // Only where the video tools are offered (FFmpeg found) and on in the workspace: else nothing could read it.
@@ -4244,12 +4273,12 @@ async function dispatchCommand(
           payload,
         );
       }
-      if ("action" in payload) return await artifactsReadCommand(browserDependencies(runtime, repositories), payload);
+      if ("action" in payload) return await artifactsReadCommand(browserDependencies(runtime, repositories, principalOf), payload);
       return { ok: true, result: await runtime.store.listArtifacts(payload) };
     },
     browser: async (value) => {
       // Browser history (scrubbed URLs and titles, per task), and the operator's close.
-      return await browserCommand(browserDependencies(runtime, repositories), value);
+      return await browserCommand(browserDependencies(runtime, repositories, principalOf), value);
     },
     people: async (value) => await accountsOf(state).people.people(value, caller),
     "sign-in": async (value) => await accountsOf(state).people.signIn(value, { connection, requestId }),
@@ -4286,7 +4315,7 @@ async function dispatchCommand(
         {
           repositories,
           author: actorOf(caller),
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
           now: () => runtime.clock.now(),
           pruneCheckpoints: (threadId) => runtime.store.checkpoints.pruneThread({ threadId, keep: CHECKPOINTS_KEPT }),
           requestFreshContext: runtime.requestFreshContext,
@@ -4306,7 +4335,7 @@ async function dispatchCommand(
         {
           folders: runtime.chatFolders,
           repositories,
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
           frontEnd: isPage(caller) ? "web" : "ipc",
           readScope: runtime.folderReads,
           space: runtime.folderSpace,
@@ -4947,7 +4976,7 @@ async function dispatchCommand(
       return await browseCommand(
         {
           folders: runtime.chatFolders,
-          principalOf: (workspaceId) => runtime.access.resolveWorkspace(workspaceId)?.principalId,
+          principalOf,
           ...(picks === undefined ? {} : { picks }),
         },
         value,
@@ -5046,7 +5075,7 @@ async function dispatchCommand(
         return { ok: true, result: { commands: commandsIn(runtime.turnHooks.commands(), t) } satisfies PluginCommandsAnswer };
       }
       const workspaceId = payload.workspaceId ?? "default";
-      const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+      const principalId = principalOf(workspaceId);
       if (principalId === undefined)
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: `no operator acts in workspace ${workspaceId}` } };
       // The chat's task only when it is this workspace's and this person's, as `approvals show` holds it.

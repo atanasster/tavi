@@ -34,6 +34,8 @@ interface AgendaWindow {
   readonly now: Date;
   readonly from: Date;
   readonly until: Date;
+  /** Only this person's rows; everybody's when null. */
+  readonly principalId: string | null;
 }
 /** A source's series, and the ids of the rows it could not read (left out rather than failing the agenda). */
 interface AgendaSourceResult {
@@ -46,6 +48,9 @@ export type AgendaSource = (db: Database, window: AgendaWindow) => AgendaSourceR
 const MAX_SERIES_OCCURRENCES = 800;
 
 const title = (text: string): string => text.slice(0, 256);
+
+/** Rows of `table` that are one person's, or everybody's when both its parameters are null. */
+export const ofPerson = (table: string): string => `(? IS NULL OR ${table}.principal_id = ?)`;
 
 /**
  * Every occurrence of `spec` in `[from, until)`, each with its cadence, DST-safe
@@ -137,9 +142,9 @@ const routineTriggers: AgendaSource = (db, window) => {
       FROM tavi_routine_triggers t
       JOIN tavi_routines r ON r.routine_id = t.routine_id
       JOIN tavi_schedules s ON s.schedule_id = t.schedule_id
-      WHERE r.workspace_id = ? AND s.enabled = 1 AND t.consumed = 0 AND ${DORMANT_SQL}
+      WHERE r.workspace_id = ? AND ${ofPerson("r")} AND s.enabled = 1 AND t.consumed = 0 AND ${DORMANT_SQL}
       ORDER BY r.routine_id, t.trigger_id`)
-    .all(window.workspaceId, ...DORMANT_ROUTINE_STATUSES) as {
+    .all(window.workspaceId, window.principalId, window.principalId, ...DORMANT_ROUTINE_STATUSES) as {
     routine_id: string;
     name: string;
     status: RoutineStatus;
@@ -196,10 +201,10 @@ const routineTriggers: AgendaSource = (db, window) => {
 const plainSchedules: AgendaSource = (db, window) => {
   const rows = db
     .prepare(`SELECT s.schedule_id, s.name, s.spec_json, s.next_run_at, s.missed_run_policy FROM tavi_schedules s
-      WHERE s.workspace_id = ? AND s.enabled = 1
+      WHERE s.workspace_id = ? AND ${ofPerson("s")} AND s.enabled = 1
         AND NOT EXISTS (SELECT 1 FROM tavi_routine_triggers rt WHERE rt.schedule_id = s.schedule_id)
       ORDER BY s.schedule_id`)
-    .all(window.workspaceId) as {
+    .all(window.workspaceId, window.principalId, window.principalId) as {
     schedule_id: string;
     name: string;
     spec_json: string;
@@ -286,8 +291,8 @@ function* mapSeries<T>(source: Iterable<T>, map: (value: T) => AgendaItem): Agen
 const reminders: AgendaSource = (db, window) => {
   const rows = db
     .prepare(`SELECT reminder_id, principal_id, kind, text, when_json, timezone, next_fire_at, schedule_cursor_at FROM tavi_reminders
-      WHERE workspace_id = ? AND status = 'active' ORDER BY reminder_id`)
-    .all(window.workspaceId) as {
+      WHERE workspace_id = ? AND ${ofPerson("tavi_reminders")} AND status = 'active' ORDER BY reminder_id`)
+    .all(window.workspaceId, window.principalId, window.principalId) as {
     reminder_id: string;
     principal_id: string;
     kind: string | null;
@@ -383,6 +388,7 @@ export function agendaItems(db: Database, input: AgendaInput, sources: readonly 
     now: new Date(input.now),
     from: new Date(input.from),
     until: new Date(input.until),
+    principalId: input.principalId ?? null,
   };
   const heads: { item: AgendaItem; series: AgendaSeries }[] = [];
   const skipped: string[] = [];
@@ -423,18 +429,19 @@ export function laterFires(
   workspaceId: string,
   after: string,
   limit: number,
+  principalId: string | null,
 ): Pick<AgendaItem, "kind" | "id" | "title" | "at">[] {
   const reminderRows = db
     .prepare(`SELECT reminder_id, text, next_fire_at FROM tavi_reminders
-      WHERE workspace_id = ? AND status = 'active' AND next_fire_at >= ? ORDER BY next_fire_at, reminder_id LIMIT ?`)
-    .all(workspaceId, after, limit) as { reminder_id: string; text: string; next_fire_at: string }[];
+      WHERE workspace_id = ? AND ${ofPerson("tavi_reminders")} AND status = 'active' AND next_fire_at >= ? ORDER BY next_fire_at, reminder_id LIMIT ?`)
+    .all(workspaceId, principalId, principalId, after, limit) as { reminder_id: string; text: string; next_fire_at: string }[];
   const later = reminderRows.map((row) => ({
     kind: "reminder" as const,
     id: row.reminder_id,
     title: title(row.text),
     at: new Date(row.next_fire_at).toISOString(),
   }));
-  return [...scheduledLaterFires(db, workspaceId, after, limit), ...later]
+  return [...scheduledLaterFires(db, workspaceId, after, limit, principalId), ...later]
     .sort((a, b) => (a.at === b.at ? (a.kind === b.kind ? (a.id < b.id ? -1 : 1) : a.kind < b.kind ? -1 : 1) : a.at < b.at ? -1 : 1))
     .slice(0, limit);
 }
@@ -444,16 +451,17 @@ function scheduledLaterFires(
   workspaceId: string,
   after: string,
   limit: number,
+  principalId: string | null,
 ): Pick<AgendaItem, "kind" | "id" | "title" | "at">[] {
   const rows = db
     .prepare(`SELECT s.schedule_id, s.name, s.next_run_at, t.routine_id, r.name AS routine_name
       FROM tavi_schedules s
       LEFT JOIN tavi_routine_triggers t ON t.schedule_id = s.schedule_id
       LEFT JOIN tavi_routines r ON r.routine_id = t.routine_id
-      WHERE s.workspace_id = ? AND s.enabled = 1 AND s.next_run_at >= ?
+      WHERE s.workspace_id = ? AND ${ofPerson("s")} AND s.enabled = 1 AND s.next_run_at >= ?
         AND (t.routine_id IS NULL OR (t.consumed = 0 AND r.routine_id IS NOT NULL AND ${DORMANT_SQL}))
       ORDER BY s.next_run_at, s.schedule_id LIMIT ?`)
-    .all(workspaceId, after, ...DORMANT_ROUTINE_STATUSES, limit) as {
+    .all(workspaceId, principalId, principalId, after, ...DORMANT_ROUTINE_STATUSES, limit) as {
     schedule_id: string;
     name: string;
     next_run_at: string;

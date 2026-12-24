@@ -132,7 +132,7 @@ The header has *On/Off* and, while it is on, *Check now* (when the heartbeat run
 - `/heartbeat` shows the status;
 - `/heartbeat pause 2h` (or `30m`, `1d`, at most `7d`; none pauses until you resume), `/heartbeat resume` and `/heartbeat now` control it.
 
-It is yours alone: anyone else gets "/heartbeat is the workspace operator's", in a shared channel chat too. It runs where the heartbeat runs, in `tavi serve`.
+It is yours alone, and so is that of anyone else with an account: a person known only from a channel gets "/heartbeat is the workspace operator's", in a shared channel chat too. It runs where the heartbeat runs, in `tavi serve`.
 
 `/heartbeat` answers at once (`now` queues a check), and is limited to a few uses a second. If it keeps failing, only the command is switched off until the next restart; the heartbeat itself keeps running.
 

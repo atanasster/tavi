@@ -2,6 +2,7 @@ import { AsyncCheckpointSaver } from "@tavi/agent-host/checkpoint";
 import { errorMessage } from "@tavi/contracts/util";
 import { isLocalConnectionId } from "@tavi/contracts";
 import { AccessPolicy, SkillService } from "@tavi/runtime";
+import { accountHolders } from "../features/hub/mode.js";
 import { workspacePrincipals } from "../features/memory/vectors.js";
 import type { BrowserContext } from "./browser.js";
 
@@ -19,9 +20,10 @@ export async function composeAccess(composed: BrowserContext) {
       principalIds: workspacePrincipals(workspace.principalId, access.peopleOf(workspace.workspaceId)),
     }));
   /**
-   * The people of each workspace, as Allowed people binds them: each acts with
-   * the workspace's grant under a principal of their own. Read at start, before
-   * each admission, and after every change made through the owner.
+   * The people of each workspace, as Allowed people binds them and as their
+   * accounts make them: each acts with the workspace's grant under a principal
+   * of their own. Read at start, before each admission from a channel, and
+   * after every change made through the owner.
    */
   let peopleRead: Promise<void> = Promise.resolve();
   /** Tells the routine worker of a change in who is allowed: set once routines are first configured. */
@@ -37,10 +39,10 @@ export async function composeAccess(composed: BrowserContext) {
         for (const workspaceId of workspaceIds) {
           const bindings = await persistencePort.repositories.messagingIdentityBindings.list(workspaceId);
           // The app's own connection binds whoever's task it opens, the task's own principal: never a grant of its own.
-          access.setPeople(
-            workspaceId,
-            bindings.filter((binding) => !isLocalConnectionId(binding.connectionId)).map((binding) => binding.principalId),
-          );
+          access.setPeople(workspaceId, [
+            ...bindings.filter((binding) => !isLocalConnectionId(binding.connectionId)).map((binding) => binding.principalId),
+            ...(await accountHolders(store, persistencePort.repositories.people, workspaceId)),
+          ]);
         }
         // Their routines run with bindings of their own, and stop once they are not allowed. Measured against what the
         // worker last took, so a configuration that failed is tried again on the next read rather than lost; and its

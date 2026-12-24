@@ -123,6 +123,8 @@ export interface BuiltinHeartbeatSourceOptions {
    * routines source's, not a schedule's.
    */
   readonly routineOwners?: (scheduleIds: readonly string[]) => Promise<readonly unknown[]> | readonly unknown[];
+  /** The principal a workspace belongs to: what is nobody's in particular is told to them alone. Absent, to anyone. */
+  readonly operatorOf?: (workspaceId: string) => string | undefined;
 }
 
 /** The built-in sources for one heartbeat's scope. */
@@ -130,6 +132,8 @@ export function builtinHeartbeatSources(
   repositories: Repositories,
   options: BuiltinHeartbeatSourceOptions = {},
 ): readonly HeartbeatSignalSource[] {
+  const isOperator = (scope: { readonly workspaceId: string; readonly principalId: string }): boolean =>
+    options.operatorOf === undefined || options.operatorOf(scope.workspaceId) === scope.principalId;
   const needs: HeartbeatSignalSource = {
     id: "needs",
     offer: "Approvals or questions waiting more than an hour",
@@ -269,7 +273,9 @@ export function builtinHeartbeatSources(
         rows.length >= HELD_PAGE,
         rows
           .filter(
-            (row) => mine.has(row.connectionId) && (row.resolvedPrincipalId === null || row.resolvedPrincipalId === scope.principalId),
+            (row) =>
+              mine.has(row.connectionId) &&
+              (row.resolvedPrincipalId === null ? isOperator(scope) : row.resolvedPrincipalId === scope.principalId),
           )
           .map((row) => ({
             key: `${keyPart(row.connectionId)}:${keyPart(row.providerEventId)}`,
@@ -325,6 +331,8 @@ export function builtinHeartbeatSources(
     // A failed send leaves the list after a day; nothing was fixed.
     retracts: false,
     async collect(scope) {
+      // A delivery names no person, so it is the operator's to see to.
+      if (!isOperator(scope)) return [];
       const rows = await repositories.heartbeats.failedSends({
         workspaceId: scope.workspaceId,
         since: new Date(Date.parse(scope.now) - HEARTBEAT_FAILURE_WINDOW_MS).toISOString(),

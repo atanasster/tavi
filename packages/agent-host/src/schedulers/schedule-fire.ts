@@ -303,6 +303,22 @@ async function fireOnce(
   // headroom: refuse while there is still room to write the alert, keep the fire
   // due so it runs once space is freed, and fall through to the ordinary missed
   // policy once it is too stale to be worth running at all.
+  const allowed = manual !== false || deps.ownerAllowed?.(schedule.workspaceId, schedule.principalId) !== false;
+  if (!allowed) {
+    if (!(await deps.schedules.claimFire({ scheduleId: schedule.scheduleId, fireTime, nextRunAt, now })))
+      return { kind: "skipped", reason: "already-claimed" };
+    if (nextRunAt === null) ended.last = true;
+    await deps.schedules.recordRun({
+      scheduleId: schedule.scheduleId,
+      taskId: null,
+      outcome: "skipped: its person does not act in this workspace now",
+      outcomeKind: "skipped",
+      fire: fireEntry(false, slot, "missed", retryCount),
+      now,
+    });
+    return { kind: "skipped", reason: "missed" };
+  }
+
   const freeBytes = deps.freeBytes?.();
   if (freeBytes !== undefined && freeBytes < MIN_FREE_BYTES_FOR_A_FIRE && lateMs <= MISSED_RUN_GRACE_MS) {
     const mib = Math.floor(freeBytes / (1024 * 1024));

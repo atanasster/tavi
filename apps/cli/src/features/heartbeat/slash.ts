@@ -82,11 +82,20 @@ function statusLine(result: HeartbeatGetAnswer, t: CoreT = coreEnglish): string 
   return t("channel.heartbeat.on", { next, last, window });
 }
 
-export function heartbeatSlashCommand(deps: HeartbeatCommandDependencies): (input: ModCommandInput) => Promise<ModCommandResult> {
+interface HeartbeatSlashDependencies extends HeartbeatCommandDependencies {
+  /** Whether somebody other than the workspace's own principal has an account there, and so a heartbeat of their own. */
+  readonly hasAccount?: (workspaceId: string, principalId: string) => Promise<boolean>;
+}
+
+export function heartbeatSlashCommand(slash: HeartbeatSlashDependencies): (input: ModCommandInput) => Promise<ModCommandResult> {
   return async ({ envelope, args }) => {
-    const t = await channelWords(workspaceLocaleOf(deps.repositories.workspaceSettings), envelope.workspaceId, deps.onDiagnostic);
+    const t = await channelWords(workspaceLocaleOf(slash.repositories.workspaceSettings), envelope.workspaceId, slash.onDiagnostic);
     const USAGE = usage(t);
-    if (deps.principalOf(envelope.workspaceId) !== envelope.principalId) return { text: t("channel.heartbeat.operatorOnly") };
+    const theirs =
+      slash.principalOf(envelope.workspaceId) === envelope.principalId ||
+      (await slash.hasAccount?.(envelope.workspaceId, envelope.principalId)) === true;
+    if (!theirs) return { text: t("channel.heartbeat.operatorOnly") };
+    const deps: HeartbeatCommandDependencies = { ...slash, principalOf: () => envelope.principalId };
     const [typed = "status", amount, ...extra] = joinedAmounts(
       args
         .trim()

@@ -193,11 +193,13 @@ export function workspaceSettingsCommand(
           ...(input.retrievalPersonal === undefined ? {} : { retrievalPersonal: input.retrievalPersonal }),
         });
         if (input.key === "mcpServers") await deps.mcpBudget?.recheck();
-        // The heartbeat's hours are local: a new timezone moves its next check.
-        const principalId = deps.workspacePrincipal?.(workspaceId);
-        if (input.key === "timezone" && principalId !== undefined && deps.repositories.heartbeats !== undefined) {
+        // A heartbeat's hours are local: a new timezone moves everybody's next check.
+        const { heartbeats } = deps.repositories;
+        if (input.key === "timezone" && heartbeats !== undefined) {
           const timezone = (await settings.get(workspaceId)).settings.timezone ?? hostTimeZone();
-          await rescheduleHeartbeat(deps.repositories.heartbeats, { workspaceId, principalId, timezone, now: new Date(deps.now()) });
+          const own = deps.workspacePrincipal?.(workspaceId);
+          for (const principalId of new Set([...(own === undefined ? [] : [own]), ...(deps.peopleOf?.(workspaceId) ?? [])]))
+            await rescheduleHeartbeat(heartbeats, { workspaceId, principalId, timezone, now: new Date(deps.now()) });
         }
       }
       return workspaceSettingsAnswerFor(settings, workspaceId, deps.taintPolicy, await deps.disabledPlugins?.());

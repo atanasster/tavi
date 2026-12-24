@@ -153,6 +153,12 @@ export interface ConfigDependencies {
   readonly actsIn?: (workspaceId: string, principalId: string) => boolean;
   /** The principal a workspace belongs to: whom a schedule added with none named is for. */
   readonly workspacePrincipal?: (workspaceId: string) => string | undefined;
+  /** Everybody else who acts in a workspace: a change of its hours moves their checks too. */
+  readonly peopleOf?: (workspaceId: string) => readonly string[];
+  /** Whom whoever asks acts as in a workspace; absent, as its own principal. */
+  readonly callerPrincipal?: (workspaceId: string) => string | undefined;
+  /** Whether the caller reaches only what is `callerPrincipal`'s; absent, everybody's in the workspace. */
+  readonly ownOnly?: boolean;
   /** Prune the memory vectors no workspace may keep (`pruneMemoryVectors`), after a memory write ends hybrid or personal embedding. */
   readonly pruneMemoryVectors?: () => Promise<number>;
   readonly taskNeeds?: (
@@ -1091,9 +1097,13 @@ async function fireEnds(fireInFlight: ((scheduleId: string) => boolean) | undefi
 export async function schedulesCommand(deps: ConfigDependencies, input: SchedulesPayload): Promise<IpcAnswer<unknown>> {
   const schedules = deps.repositories.schedules;
   const workspaceId = workspaceOf(input);
+  // Whose schedules the caller reaches: their own, or everybody's. A name in the payload is not believed then.
+  const asking = deps.callerPrincipal ?? deps.workspacePrincipal;
+  const owner = deps.ownOnly === true ? asking?.(workspaceId) : undefined;
+  if (deps.ownOnly === true && owner === undefined) return refuse("NOT_FOUND", `workspace ${workspaceId} is not configured on this owner`);
   if (input.action === "add") {
-    // For the workspace's own principal unless one is named, and only one that acts in the workspace.
-    const principalId = input.principalId ?? deps.workspacePrincipal?.(workspaceId);
+    // For whoever asks unless a person is named, and only one that acts in the workspace.
+    const principalId = owner ?? input.principalId ?? asking?.(workspaceId);
     if (principalId !== undefined && deps.actsIn !== undefined && !deps.actsIn(workspaceId, principalId))
       return Promise.resolve(refuse("NOT_AUTHORIZED", `${principalId} is not allowed in workspace ${workspaceId}`));
     return answering(async () =>
@@ -1108,12 +1118,15 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
       ),
     );
   }
-  if (input.action === "agenda") return answering(() => scheduleAgenda(deps.repositories, input, deps.now()));
+  if (input.action === "agenda") return answering(() => scheduleAgenda(deps.repositories, input, deps.now(), owner));
   if (input.action === "preview") return answering(() => schedulePreview(deps.repositories, input, deps.now()));
   if (input.action === "tools") return answering(() => scheduleTools(deps.repositories, deps.registeredTools?.() ?? []));
   if (input.action === "list") {
     return answering(async () => {
-      const { rows, truncated } = bounded(await schedules.list(workspaceId), CONFIG_LIST_LIMITS.schedules);
+      const { rows, truncated } = bounded(
+        (await schedules.list(workspaceId)).filter((schedule) => owner === undefined || schedule.principalId === owner),
+        CONFIG_LIST_LIMITS.schedules,
+      );
       const listed: SchedulesListResult = {
         schedules: await Promise.all(
           rows.map(async ({ prompt: _prompt, ...summary }) => {
@@ -1122,7 +1135,9 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
           }),
         ),
         truncated,
-        ...(input.withUsage === true ? { scheduledWork: await scheduledWorkThisMonth(deps.repositories, workspaceId, deps.now()) } : {}),
+        ...(input.withUsage === true
+          ? { scheduledWork: await scheduledWorkThisMonth(deps.repositories, workspaceId, deps.now(), { principalId: owner }) }
+          : {}),
       };
       return listed;
     });
@@ -1130,7 +1145,7 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
   if (input.scheduleId === undefined) {
     return Promise.resolve(refuse("INVALID_INPUT", `schedules ${input.action} needs a scheduleId`));
   }
-  const schedule = await resolveSchedule(schedules, workspaceId, input.scheduleId);
+  const schedule = await resolveSchedule(schedules, workspaceId, input.scheduleId, owner);
   if (schedule === undefined) {
     return Promise.resolve(refuse("NOT_FOUND", `no schedule ${JSON.stringify(input.scheduleId)} exists in workspace ${workspaceId}`));
   }
@@ -1162,7 +1177,11 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
       if (!(await fireEnds(deps.fireInFlight, schedule.scheduleId)))
         return refuse("CONFLICT", `schedule ${schedule.name} has a fire in flight; edit it once the fire ends`);
       return answering(async () =>
-        watchersFollow(deps, await writeSchedule(deps.repositories, input, deps.now(), scheduleWriteChecks(deps))),
+        watchersFollow(
+          deps,
+          // By its id, as it was found: a name could be another person's.
+          await writeSchedule(deps.repositories, { ...input, scheduleId: schedule.scheduleId }, deps.now(), scheduleWriteChecks(deps)),
+        ),
       );
     case "show":
       return answering(() => scheduleShow(deps.repositories, schedule));

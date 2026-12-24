@@ -65,17 +65,19 @@ import {
 /**
  * A schedule by id, or by its name, within one workspace — as `tavi schedules`
  * accepts either. An id naming another workspace's schedule is not found: the
- * workspace is the scope, whichever way the schedule is named.
+ * workspace is the scope, whichever way the schedule is named. With `owner`, another person's is not found either.
  */
 export async function resolveSchedule(
   schedules: ScheduleRepositoryPort,
   workspaceId: string,
   ref: string | undefined,
+  owner?: string,
 ): Promise<ScheduleRecord | undefined> {
   if (ref === undefined) return undefined;
+  const theirs = (schedule: ScheduleRecord): boolean => owner === undefined || schedule.principalId === owner;
   const byId = await schedules.get(ref);
-  if (byId !== undefined && byId.workspaceId === workspaceId) return byId;
-  return (await schedules.list(workspaceId)).find((candidate) => candidate.name === ref);
+  if (byId !== undefined && byId.workspaceId === workspaceId && theirs(byId)) return byId;
+  return (await schedules.list(workspaceId)).find((candidate) => candidate.name === ref && theirs(candidate));
 }
 
 /**
@@ -464,12 +466,19 @@ export async function scheduleAgenda(
   repositories: Pick<PersistencePort["repositories"], "center" | "workspaceSettings">,
   input: Pick<SchedulesPayload, "workspaceId" | "from" | "until" | "limit">,
   now: Date,
+  /** Only this person's dates; everybody's when absent. */
+  principalId?: string,
 ): Promise<AgendaAnswer> {
   const workspaceId = input.workspaceId ?? DEFAULT_WORKSPACE_ID;
   const window = resolveAgendaWindow(input, now);
   if ("error" in window) throw new TaviError("INVALID_INPUT", window.error);
   const timezone = (await repositories.workspaceSettings.get(workspaceId)).settings.timezone ?? hostTimeZone();
-  const result = await repositories.center.agenda({ workspaceId, now: now.toISOString(), ...window });
+  const result = await repositories.center.agenda({
+    workspaceId,
+    now: now.toISOString(),
+    ...window,
+    ...definedOnly({ principalId }),
+  });
   return { timezone, items: [...result.items], truncated: result.truncated, skipped: [...result.skipped] };
 }
 
@@ -517,14 +526,21 @@ export async function scheduledWorkThisMonth(
   repositories: Pick<PersistencePort["repositories"], "schedules" | "workspaceSettings">,
   workspaceId: string,
   now: Date,
-  /** The workspace's settings when the caller has already read them. */
-  known?: WorkspaceSettings,
+  {
+    known,
+    principalId,
+  }: {
+    /** The workspace's settings when the caller has already read them. */
+    readonly known?: WorkspaceSettings;
+    /** One person's work alone: with no share of the budget, which is the workspace's. */
+    readonly principalId?: string | undefined;
+  } = {},
 ): Promise<ScheduledWorkUsage> {
   const settings = known ?? (await repositories.workspaceSettings.get(workspaceId)).settings;
   const timezone = settings.timezone ?? hostTimeZone();
   const window = scheduledMonthWindow(now, timezone);
-  const spend = await repositories.schedules.scheduledUsage({ workspaceId, since: window.since, until: window.until });
-  return scheduledWorkUsage(window, timezone, spend, settings.scheduledMonthlyTokenBudget);
+  const spend = await repositories.schedules.scheduledUsage({ workspaceId, principalId, since: window.since, until: window.until });
+  return scheduledWorkUsage(window, timezone, spend, principalId === undefined ? settings.scheduledMonthlyTokenBudget : undefined);
 }
 
 /** `schedules show`: the schedule with its most recent fires, read in the workspace's effective zone. */

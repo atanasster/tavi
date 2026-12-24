@@ -13,6 +13,7 @@ import { App } from "./App.js";
 import { createCanvasStore } from "./features/chat/store/store.js";
 import type { RememberedTask, TaskMemory } from "./features/chat/store/types.js";
 import type { PageNavigation } from "./features/shell/route.js";
+import { MAIN_ADMIN } from "./features/shell/Workspace.js";
 import { ConnectingShell } from "./features/startup/ConnectingShell.js";
 import { accountsAt } from "./features/startup/accounts.js";
 import { forgetPerson, leaveNotice, namesSeen, openedFor, rememberPerson, takeNotice } from "./features/startup/person.js";
@@ -27,12 +28,8 @@ import { ViewBoundary } from "./ui/ViewBoundary.js";
 import "./styles/index.css";
 import { randomId } from "./lib/random-id.js";
 
-/**
- * The canvas acts in workspace `default` as principal `operator`, as `tavi
- * chat` does by default; `tavi ui` has no flag for either yet.
- */
+/** The canvas acts in workspace `default`, as `tavi chat` does by default; `tavi ui` has no flag for it yet. */
 const WORKSPACE = "default";
-const PRINCIPAL = "operator";
 
 /** The tab's own storage, when the browser lets the page have it. */
 const tabStorage = ((): Storage | undefined => {
@@ -101,9 +98,10 @@ if (root !== null) {
         tab,
         remember: rememberPerson,
         reload: () => window.location.reload(),
-        opened: async (client) => {
+        opened: openedFor,
+        who: async (client) => {
           const me = await ask<PeopleMeResult>(client, "people", { action: "me" });
-          return me.ok && openedFor(me.value.person.principalId);
+          return me.ok ? me.value.person.principalId : undefined;
         },
         met: () => namesSeen().length > 0,
         pause: (ms) => delay(ms),
@@ -115,23 +113,23 @@ if (root !== null) {
           );
         },
       },
-      render: (client, hub) =>
+      render: (client, personId) =>
         view.render(
           <StrictMode>
             <ViewBoundary resetKey="canvas" what="canvas">
               <App
                 store={createCanvasStore(client, {
                   workspaceId: WORKSPACE,
-                  principal: PRINCIPAL,
+                  principal: personId ?? MAIN_ADMIN,
                   mintKey: () => `ui-${randomId()}`,
                   memory,
                 })}
                 client={client}
                 workspaceId={WORKSPACE}
-                principal={PRINCIPAL}
+                principal={personId ?? MAIN_ADMIN}
                 navigation={navigation}
                 account={
-                  hub
+                  personId !== undefined
                     ? {
                         signOut: async () => {
                           const outcome = await signOut();

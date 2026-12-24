@@ -1255,6 +1255,9 @@ describe("a workspace's scheduled work this month", () => {
       const schedules = store.asPort().repositories.schedules;
       expect(schedules.scheduledUsage({ workspaceId: "default", ...window })).toEqual({ tokens: 610, usd: 0.061 });
       expect(schedules.scheduledUsage({ workspaceId: "other", ...window })).toEqual({ tokens: 7_000, usd: null });
+      // One person's: a schedule's fire, a routine's run and a worker of theirs, and nobody else's.
+      expect(schedules.scheduledUsage({ workspaceId: "default", principalId: "operator", ...window })).toEqual({ tokens: 610, usd: 0.061 });
+      expect(schedules.scheduledUsage({ workspaceId: "default", principalId: "p-sam", ...window })).toEqual({ tokens: 0, usd: 0 });
       // September's own month, read in the same zone, holds only its last second.
       const september = scheduledMonthWindow(new Date("2026-09-30T20:59:59.000Z"), "Europe/Sofia");
       expect(september.month).toBe("2026-09");

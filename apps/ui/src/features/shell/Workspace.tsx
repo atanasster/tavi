@@ -10,25 +10,41 @@ export interface Workspace {
 
 const WorkspaceContext = createContext<Workspace | undefined>(undefined);
 
+/** The main admin's principal: whom a page opened from a terminal's link acts for, and every page of one person's Tavi. */
+export const MAIN_ADMIN = "operator";
+
+const PersonContext = createContext<string>(MAIN_ADMIN);
+
+type PeopleNames = Readonly<Record<string, string>>;
+const PeopleContext = createContext<PeopleNames | undefined>(undefined);
+
 /** The workspace's time zone (its settings' `timezone`); undefined until known, which formats in the browser's own. */
 export const TimeZoneContext = createContext<string | undefined>(undefined);
 
-/** The client, the workspace and its time zone, for every view under it: the shell provides them once. */
+/** The client, the workspace, its time zone, its people and whom the page acts for, for every view under it: the shell provides them once. */
 export function WorkspaceProvider({
   client,
   workspaceId,
   timeZone,
+  person = MAIN_ADMIN,
+  people,
   children,
 }: {
   readonly client: SettingsClient;
   readonly workspaceId: string;
   readonly timeZone: string | undefined;
+  readonly person?: string | undefined;
+  readonly people?: PeopleNames | undefined;
   readonly children: ReactNode;
 }) {
   const workspace = useMemo(() => ({ client, workspaceId }), [client, workspaceId]);
   return (
     <WorkspaceContext.Provider value={workspace}>
-      <TimeZoneContext.Provider value={timeZone}>{children}</TimeZoneContext.Provider>
+      <PersonContext.Provider value={person}>
+        <PeopleContext.Provider value={people}>
+          <TimeZoneContext.Provider value={timeZone}>{children}</TimeZoneContext.Provider>
+        </PeopleContext.Provider>
+      </PersonContext.Provider>
     </WorkspaceContext.Provider>
   );
 }
@@ -43,4 +59,14 @@ export function useWorkspace(): Workspace {
 /** The workspace's time zone, for a view that shows a time without being handed one. */
 export function useTimeZone(): string | undefined {
   return useContext(TimeZoneContext);
+}
+
+/** The workspace's people's names by principal, the main admin's left out; undefined until known. */
+export function usePeople(): PeopleNames | undefined {
+  return useContext(PeopleContext);
+}
+
+/** The principal the page acts for: "you", in what it says of who did something. */
+export function usePerson(): string {
+  return useContext(PersonContext);
 }

@@ -32,8 +32,10 @@ interface PageAccounts extends Pick<Accounts, "state" | "tab"> {
   readonly ask: (notice: string | undefined, home: string | undefined) => Promise<UiSignedInAnswer>;
   /** Told who this tab is for, before anything of theirs is kept; answers whether it was somebody else's until now. */
   readonly remember: (person: UiSignedInAnswer["person"]) => boolean;
-  /** The same for a page opened from a terminal link, whose person the owner says. */
-  readonly opened: (client: TaviClient) => Promise<boolean>;
+  /** The same for a page opened from a terminal link. */
+  readonly opened: (personId: string) => boolean;
+  /** Whom the owner says this session acts for: a kept one may be a terminal link's on a browser somebody else signed in on. */
+  readonly who: (client: TaviClient) => Promise<string | undefined>;
   /** Load the page again: the session it had is over. */
   readonly reload: () => void;
   readonly pause: (ms: number) => Promise<void>;
@@ -57,8 +59,8 @@ export interface PageHost {
   readonly connecting?: (text: string) => void;
   /** Signing in with a name and a password; without it the page knows terminal links alone. */
   readonly accounts?: PageAccounts;
-  /** Render the canvas over a connected client; `hub`, while people sign in to this Tavi. */
-  readonly render: (client: TaviClient, hub: boolean) => void;
+  /** Render the canvas over a connected client: for `personId`, while people sign in to this Tavi. */
+  readonly render: (client: TaviClient, personId?: string) => void;
 }
 
 /**
@@ -154,7 +156,7 @@ const leaveAddress = (host: PageHost): void => host.history.replaceState(null, "
 async function show(host: PageHost, client: TaviClient, { link, personId }: CameBy): Promise<void> {
   const { accounts } = host;
   if (accounts === undefined) {
-    host.render(client, false);
+    host.render(client);
     return;
   }
   // Heard from here on: it may close while the rest is asked.
@@ -166,9 +168,33 @@ async function show(host: PageHost, client: TaviClient, { link, personId }: Came
   });
   const state = personId === undefined ? await accounts.state() : undefined;
   const hub = personId !== undefined || (state === undefined ? accounts.met() : state.mode === "hub");
-  if (hub && link === true && (await accounts.opened(client))) leaveAddress(host);
-  host.render(client, hub);
-  if (hub) void closed.then(() => startOver(accounts, client, personId ?? state?.person?.id));
+  if (!hub) {
+    host.render(client);
+    return;
+  }
+  const actsFor = personId ?? (await whoItIs(host, accounts, client));
+  if (actsFor === undefined) {
+    // Closed before the owner said: there is no page yet to say why, so it starts from the beginning.
+    await accounts.pause(AWAY_MS);
+    accounts.reload();
+    return;
+  }
+  if (link === true && accounts.opened(actsFor)) leaveAddress(host);
+  host.render(client, actsFor);
+  void closed.then(() => startOver(accounts, client, personId ?? state?.person?.id));
+}
+
+/**
+ * Whom the session acts for, asked until the owner says: taken for somebody else's, the page would look for the wrong
+ * person's chats. Undefined once the connection is closed.
+ */
+async function whoItIs(host: PageHost, accounts: PageAccounts, client: TaviClient): Promise<string | undefined> {
+  for (;;) {
+    const personId = await accounts.who(client);
+    if (personId !== undefined || client.state === "closed") return personId;
+    (host.connecting ?? host.message)(translateNow("app.start.away"));
+    await accounts.pause(AWAY_MS);
+  }
 }
 
 /**

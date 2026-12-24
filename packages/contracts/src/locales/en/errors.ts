@@ -287,7 +287,7 @@ export const errors = {
   "error.routine.taskUnreadable": "Tavi could not read what task {taskId} read; try again",
   "error.heartbeat.revisionConflict": "The heartbeat changed since revision {expected} (it is at {current}); read it again and retry",
   "error.heartbeat.tokenLimitTooLow": "The daily token limit must be at least {min}: each check reserves its worst case before it runs",
-  "error.heartbeat.operatorOnly": "Only the workspace operator has a heartbeat in this version",
+  "error.heartbeat.operatorOnly": "A heartbeat is only for the person it checks for to change",
   "error.heartbeat.notYet": "There is no heartbeat yet; turn it on first (tavi heartbeat on)",
   "error.heartbeat.providerNotLoaded": "The provider {providerId} is not loaded here; turn its switches on where it runs",
   "error.heartbeat.providerNotAsking": "The provider {providerId} does not ask to receive {missing}",

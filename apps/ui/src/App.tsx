@@ -415,6 +415,8 @@ export function App({
       client={client}
       workspaceId={workspaceId}
       timeZone={feed.summary?.timezone}
+      people={feed.summary?.people}
+      person={principal}
       takeover={takeoverActions}
       covered={takeover !== undefined}
       centerBrowser={centerBrowser}

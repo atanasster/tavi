@@ -1,4 +1,5 @@
 import { personActor, type IpcCaller, type Person } from "@tavi/contracts";
+import type { AccessPolicy } from "@tavi/runtime";
 
 /**
  * Who a request is from, as the owner established it: at the host's terminal, on a page opened with the terminal's
@@ -30,6 +31,14 @@ export const personCaller = ({ signInId }: IpcCaller, { principalId, name, role,
 
 /** Whether a page asks, whoever is on it: what only the host's terminal may do is refused it. */
 export const isPage = (caller: Caller): boolean => caller.via !== "terminal";
+
+/** Whom a request acts as in a workspace: the person signed in while they are allowed there, else the workspace's own. */
+export const actingAs =
+  (access: Pick<AccessPolicy, "actsIn" | "resolveWorkspace">, caller: Caller) =>
+  (workspaceId: string): string | undefined => {
+    if (caller.via !== "sign-in" || caller.primary) return access.resolveWorkspace(workspaceId)?.principalId;
+    return access.actsIn(workspaceId, caller.principalId) ? caller.principalId : undefined;
+  };
 
 /** What a change is recorded as made by: the front end, for the main admin at the host; else the person. */
 export const actorOf = (caller: Caller): string =>

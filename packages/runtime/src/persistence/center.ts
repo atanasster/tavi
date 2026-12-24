@@ -30,7 +30,7 @@ import {
 
 import type { Database } from "./sqlite-loader.js";
 import { stmt } from "./statement-cache.js";
-import { agendaItems, laterFires } from "./agenda.js";
+import { agendaItems, laterFires, ofPerson } from "./agenda.js";
 import { FOLLOW_UP_SQL, IS_DELEGATION_WORKER, IS_PLUMBING_TASK } from "./task-list.js";
 import { TASK_NEEDS_CTE } from "./task-needs.js";
 
@@ -100,7 +100,7 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
   }
 
   summary(input: CenterSummaryInput): CenterSummaryAnswer {
-    const { workspaceId, principalId, timezone, days, now, memoryProposals } = parseOrThrow(
+    const { workspaceId, principalId, timezone, days, now, memoryProposals, ownOnly } = parseOrThrow(
       CenterSummaryInputSchema,
       input,
       "The center summary request is not valid",
@@ -110,16 +110,19 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
     }
     const db = this.#db();
     const scope = { workspaceId, principalId };
+    /** Whose rows are counted: `ofPerson`'s two parameters. */
+    const own = ownOnly === true ? principalId : null;
     const formatter = new Intl.DateTimeFormat("en-US", { timeZone: timezone, year: "numeric", month: "2-digit", day: "2-digit" });
     const today = calendarDate(formatter, new Date(now));
     const dates = datesEnding(today, days);
 
     const needs = stmt(
       db,
-      `WITH RECURSIVE ${TASK_NEEDS_CTE} SELECT need, count(DISTINCT task_id) AS n FROM needs WHERE workspace_id = ? AND via_child = 0 GROUP BY need`,
-    ).all(workspaceId) as { need: "approval" | "review" | "question"; n: number }[];
+      `WITH RECURSIVE ${TASK_NEEDS_CTE} SELECT need, count(DISTINCT n.task_id) AS n FROM needs n JOIN tavi_tasks t ON t.task_id = n.task_id
+        WHERE n.workspace_id = ? AND ${ofPerson("t")} AND n.via_child = 0 GROUP BY need`,
+    ).all(workspaceId, own, own) as { need: "approval" | "review" | "question"; n: number }[];
     const need = (kind: string) => needs.find((row) => row.need === kind)?.n ?? 0;
-    const scalar = (sql: string, ...params: readonly string[]) => (stmt(db, sql).get(...params) as { n: number }).n;
+    const scalar = (sql: string, ...params: readonly (string | null)[]) => (stmt(db, sql).get(...params) as { n: number }).n;
 
     // Read a day more than the window: the oldest local midnight is at most
     // `days` days and a DST hour before now, whatever the zone's offset.
@@ -129,8 +132,8 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
     const created = stmt(
       db,
       `SELECT a.created_at, t.principal_id FROM tavi_admissions a JOIN tavi_tasks t ON t.task_id = a.task_id
-        WHERE t.workspace_id = ? AND a.created_at >= ? AND (a.kind = 'start' OR ${FOLLOW_UP_SQL("a")}) AND NOT ${IS_DELEGATION_WORKER} AND NOT ${IS_PLUMBING_TASK}`,
-    ).all(workspaceId, since) as { created_at: string; principal_id: string }[];
+        WHERE t.workspace_id = ? AND ${ofPerson("t")} AND a.created_at >= ? AND (a.kind = 'start' OR ${FOLLOW_UP_SQL("a")}) AND NOT ${IS_DELEGATION_WORKER} AND NOT ${IS_PLUMBING_TASK}`,
+    ).all(workspaceId, own, own, since) as { created_at: string; principal_id: string }[];
     const perDay = new Map(dates.map((date) => [date, 0]));
     // The people are those whose tasks a day counts, so the extra day read for
     // the zone offset names no one the window leaves out.
@@ -145,7 +148,8 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
 
     // "Coming up" is the agenda's head, from the same sources.
     const horizon = new Date(new Date(now).getTime() + AGENDA_MAX_DAYS * 86_400_000).toISOString();
-    const head = agendaItems(db, { workspaceId, now, from: now, until: horizon, limit: CENTER_NEXT_LIMIT }).items.map((item) => ({
+    const window = { workspaceId, now, from: now, until: horizon, limit: CENTER_NEXT_LIMIT, ...(own === null ? {} : { principalId: own }) };
+    const head = agendaItems(db, window).items.map((item) => ({
       kind: item.kind,
       id: item.id,
       title: item.title,
@@ -154,7 +158,7 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
     // A window with room left shows the next stored fires beyond it: a
     // far-off one-off is still "coming up".
     const next =
-      head.length < CENTER_NEXT_LIMIT ? [...head, ...laterFires(db, workspaceId, horizon, CENTER_NEXT_LIMIT - head.length)] : head;
+      head.length < CENTER_NEXT_LIMIT ? [...head, ...laterFires(db, workspaceId, horizon, CENTER_NEXT_LIMIT - head.length, own)] : head;
 
     // A person is named as their account is, else as the operator named them
     // when allowing a sender (`channels allow`'s name, the newest binding's),
@@ -188,27 +192,46 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
         handoffs: need("handoff"),
         connects: need("connect"),
         runningTasks: scalar(
-          `SELECT count(*) AS n FROM tavi_tasks t WHERE t.workspace_id = ? AND t.status IN ('admitted', 'running') AND NOT ${IS_DELEGATION_WORKER} AND NOT ${IS_PLUMBING_TASK}`,
+          `SELECT count(*) AS n FROM tavi_tasks t WHERE t.workspace_id = ? AND ${ofPerson("t")} AND t.status IN ('admitted', 'running') AND NOT ${IS_DELEGATION_WORKER} AND NOT ${IS_PLUMBING_TASK}`,
           workspaceId,
+          own,
+          own,
         ),
         // Counted by the memory service: no memory table is read here.
         memoryProposals: memoryProposals ?? 0,
-        activeRoutines: scalar("SELECT count(*) AS n FROM tavi_routines WHERE workspace_id = ? AND status = 'active'", workspaceId),
+        activeRoutines: scalar(
+          `SELECT count(*) AS n FROM tavi_routines r WHERE r.workspace_id = ? AND ${ofPerson("r")} AND r.status = 'active'`,
+          workspaceId,
+          own,
+          own,
+        ),
         schedules: scalar(
-          `SELECT count(*) AS n FROM tavi_schedules s WHERE s.workspace_id = ? AND s.enabled = 1
+          `SELECT count(*) AS n FROM tavi_schedules s WHERE s.workspace_id = ? AND ${ofPerson("s")} AND s.enabled = 1
           AND NOT EXISTS (SELECT 1 FROM tavi_routine_triggers rt WHERE rt.schedule_id = s.schedule_id)`,
           workspaceId,
+          own,
+          own,
         ),
-        reminders: scalar("SELECT count(*) AS n FROM tavi_reminders WHERE workspace_id = ? AND status = 'active'", workspaceId),
+        reminders: scalar(
+          `SELECT count(*) AS n FROM tavi_reminders r WHERE r.workspace_id = ? AND ${ofPerson("r")} AND r.status = 'active'`,
+          workspaceId,
+          own,
+          own,
+        ),
         unseenReminders: scalar(
           `SELECT count(*) AS n FROM tavi_reminder_fires f JOIN tavi_reminders r ON r.reminder_id = f.reminder_id
-          WHERE r.workspace_id = ? AND f.outcome = 'delivered-in-app' AND f.acknowledged_at IS NULL`,
+          WHERE r.workspace_id = ? AND ${ofPerson("r")} AND f.outcome = 'delivered-in-app' AND f.acknowledged_at IS NULL`,
           workspaceId,
+          own,
+          own,
         ),
         // Only sessions in use: an inactive one (its task over, kept for the chat's next turn) is not live.
         liveBrowserSessions: scalar(
-          "SELECT count(*) AS n FROM tavi_browser_sessions WHERE workspace_id = ? AND closed_at IS NULL AND inactive_since IS NULL",
+          `SELECT count(*) AS n FROM tavi_browser_sessions b JOIN tavi_tasks t ON t.task_id = b.task_id
+          WHERE b.workspace_id = ? AND ${ofPerson("t")} AND b.closed_at IS NULL AND b.inactive_since IS NULL`,
           workspaceId,
+          own,
+          own,
         ),
       },
       perDay: [...perDay].map(([date, tasks]) => ({ date, tasks })),

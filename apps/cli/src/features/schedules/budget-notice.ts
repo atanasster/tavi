@@ -41,7 +41,7 @@ export function scheduledBudgetNotices(deps: {
         if (told.has(key)) continue;
         const principalId = deps.principalOf(workspaceId);
         if (principalId === undefined) continue;
-        const usage = await scheduledWorkThisMonth(deps.repositories, workspaceId, now, settings);
+        const usage = await scheduledWorkThisMonth(deps.repositories, workspaceId, now, { known: settings });
         if (usage.budget === undefined || (usage.percent ?? 0) < SCHEDULED_BUDGET_NOTICE_PERCENT) continue;
         const posted = await deps.postAlert({
           workspaceId,

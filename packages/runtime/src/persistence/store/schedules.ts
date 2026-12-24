@@ -727,7 +727,7 @@ export class SqliteScheduleRepository implements ScheduleRepositoryPort {
     return result.changes > 0;
   }
 
-  scheduledUsage(input: { readonly workspaceId: string; readonly since: string; readonly until: string }): ScheduledSpend {
+  scheduledUsage(input: Parameters<ScheduleRepositoryPort["scheduledUsage"]>[0]): ScheduledSpend {
     // The month's calls are read by started_at, through the (state, started_at) index; each counts when
     // its run, or the root of the worker that made it, is one of the workspace's schedule-fired tasks or
     // routine run tasks. So the work grows with the month's calls, not the workspace's history.
@@ -742,11 +742,15 @@ export class SqliteScheduleRepository implements ScheduleRepositoryPort {
          WHERE a.state IN ('started', 'completed', 'failed', 'aborted', 'uncertain')
            AND a.started_at >= @since AND a.started_at < @until
            AND (
-             EXISTS (SELECT 1 FROM tavi_tasks t WHERE t.task_id = coalesce(d.root_task_id, a.run_id) AND t.workspace_id = @workspaceId AND t.origin = 'schedule')
-             OR EXISTS (SELECT 1 FROM tavi_routine_runs r WHERE r.task_id = coalesce(d.root_task_id, a.run_id) AND r.workspace_id = @workspaceId)
+             EXISTS (SELECT 1 FROM tavi_tasks t WHERE t.task_id = coalesce(d.root_task_id, a.run_id) AND t.workspace_id = @workspaceId AND t.origin = 'schedule' AND (@principalId IS NULL OR t.principal_id = @principalId))
+             OR EXISTS (SELECT 1 FROM tavi_routine_runs r WHERE r.task_id = coalesce(d.root_task_id, a.run_id) AND r.workspace_id = @workspaceId AND (@principalId IS NULL OR r.principal_id = @principalId))
            )`,
       )
-      .get(input) as { readonly tokens: number; readonly usd: number; readonly unpriced: number };
+      .get({ ...input, principalId: input.principalId ?? null }) as {
+      readonly tokens: number;
+      readonly usd: number;
+      readonly unpriced: number;
+    };
     return { tokens: row.tokens, usd: row.unpriced > 0 ? null : Math.round(row.usd * 10_000) / 10_000 };
   }
 }

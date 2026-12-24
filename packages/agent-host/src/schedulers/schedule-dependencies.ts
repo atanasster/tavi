@@ -22,6 +22,11 @@ export interface ScheduleSchedulerDependencies {
   readonly routineDispatch?: (schedule: ScheduleRecord, fireTime: string, manual: boolean) => Promise<FireOutcome | undefined>;
   readonly routineSweep?: () => Promise<void>;
   readonly schedules: ScheduleRepositoryPort;
+  /**
+   * Whether a schedule's person still acts in the workspace. A fire of one who does not starts nothing and tells
+   * nobody, and never counts as a failure: the schedule goes on once they do again. Absent, everybody does.
+   */
+  readonly ownerAllowed?: (workspaceId: string, principalId: string) => boolean;
   readonly executions: ExecutionRepositoryPort;
   readonly artifacts: ArtifactRepositoryPort;
   /**

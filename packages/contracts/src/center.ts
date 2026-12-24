@@ -248,6 +248,8 @@ export const CenterSummaryInputSchema = z.strictObject({
    * memory table. Absent: 0.
    */
   memoryProposals: z.number().int().min(0).optional(),
+  /** Count only `principalId`'s chats, routines, schedules and reminders; everybody's in the workspace when absent. */
+  ownOnly: z.boolean().optional(),
 });
 export type CenterSummaryInput = z.infer<typeof CenterSummaryInputSchema>;
 

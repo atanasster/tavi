@@ -123,7 +123,7 @@ describe("startPage where people sign in", () => {
         page.steps.push(`connect ${secret}`);
         return Promise.resolve(client as unknown as TaviClient);
       },
-      render: (_client, hub) => void page.steps.push(`render ${hub ? "hub" : "solo"}`),
+      render: (_client, personId) => void page.steps.push(personId === undefined ? "render solo" : `render hub as ${personId}`),
       history: { replaceState: (_data, _unused, url) => void page.steps.push(`address ${url ?? "-"}`) },
       accounts: {
         state: () => {
@@ -142,10 +142,11 @@ describe("startPage where people sign in", () => {
           page.steps.push(`remember ${name}`);
           return anothers;
         },
-        opened: () => {
-          page.steps.push("opened");
-          return Promise.resolve(anothers);
+        opened: (personId) => {
+          page.steps.push(`opened ${personId}`);
+          return anothers;
         },
+        who: () => Promise.resolve("operator"),
         reload: () => void page.steps.push("reload"),
         // Past a few there is nothing more to see: a page that goes on asking waits for good.
         pause: () => ((pauses += 1) > 5 ? new Promise(() => undefined) : Promise.resolve()),
@@ -168,13 +169,13 @@ describe("startPage where people sign in", () => {
   it("asks a browser nobody is signed in on, and renders for who signed in", async () => {
     const { page, steps } = signingIn({ mode: "hub" });
     await startPage(page);
-    expect(steps).toEqual(["ask -", "remember Ana", "message Connecting to the owner…", "connect typed", "render hub"]);
+    expect(steps).toEqual(["ask -", "remember Ana", "message Connecting to the owner…", "connect typed", "render hub as p1"]);
   });
 
   it("opens a new tab of a signed-in browser without asking", async () => {
     const { page, steps } = signingIn({ mode: "hub", person: ANA }, { tab: "for this tab" });
     await startPage(page);
-    expect(steps).toEqual(["remember Ana", "message Connecting to the owner…", "connect for this tab", "render hub"]);
+    expect(steps).toEqual(["remember Ana", "message Connecting to the owner…", "connect for this tab", "render hub as p1"]);
     // Ended between the two answers: it asks after all.
     const ended = signingIn({ mode: "hub", person: ANA });
     await startPage(ended.page);
@@ -227,7 +228,7 @@ describe("startPage where people sign in", () => {
       expect.stringContaining("message Tavi is not answering"),
       "remember Ana",
     ]);
-    expect(steps.at(-1)).toBe("render hub");
+    expect(steps.at(-1)).toBe("render hub as p1");
     expect(pauses()).toBe(2);
   });
 
@@ -238,11 +239,11 @@ describe("startPage where people sign in", () => {
     const exchanged = () => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ secret: "s3cret" }) });
     const linked = signingIn({ mode: "hub" }, { hash: "#tok", anothers: true, fetch: exchanged });
     await startPage(linked.page);
-    expect(linked.steps.slice(-3)).toEqual(["opened", "address /", "render hub"]);
+    expect(linked.steps.slice(-3)).toEqual(["opened operator", "address /", "render hub as operator"]);
     // With nobody signing in, whose tab it was is no question.
     const solo = signingIn({ mode: "solo" }, { hash: "#tok", anothers: true, fetch: exchanged });
     await startPage(solo.page);
-    expect(solo.steps).not.toContain("opened");
+    expect(solo.steps).not.toContain("opened operator");
   });
 
   it("starts over at once when the bridge refuses the session, with no owner to ask", async () => {
@@ -266,6 +267,23 @@ describe("startPage where people sign in", () => {
     await starting;
     await page.close(REFUSED);
     expect(page.steps.filter((step) => step === "reload")).toEqual(["reload"]);
+  });
+
+  it("waits for the owner to say whose a kept session is, and starts over when it closes first", async () => {
+    const kept = { hash: "", storage: { getItem: () => "kept", setItem: () => undefined, removeItem: () => undefined } };
+    const slow = signingIn({ mode: "hub", person: ANA }, kept);
+    const { accounts } = slow.page;
+    if (accounts === undefined) throw new Error("no accounts");
+    let asked = 0;
+    await startPage({ ...slow.page, accounts: { ...accounts, who: () => Promise.resolve((asked += 1) < 3 ? undefined : "p1") } });
+    expect(slow.steps.slice(-3)).toEqual([expect.stringContaining("message"), expect.stringContaining("message"), "render hub as p1"]);
+    expect(slow.pauses()).toBe(2);
+
+    const gone = signingIn({ mode: "hub", person: ANA }, kept);
+    const connect = async (secret: string) => Object.assign(await gone.page.connect(secret), { state: "closed" });
+    await startPage({ ...gone.page, connect, accounts: { ...accounts, ...gone.page.accounts, who: () => Promise.resolve(undefined) } });
+    expect(gone.steps.at(-1)).toBe("reload");
+    expect(gone.steps.join()).not.toContain("render");
   });
 
   it("starts over once an owner that was away is back, or the person is signed in no more", async () => {
@@ -299,7 +317,7 @@ describe("startPage where people sign in", () => {
     const kept = new Map([[SESSION_SECRET_KEY, "kept"]]);
     const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: () => undefined, removeItem: () => undefined };
     for (const [met, drawn] of [
-      [true, "render hub"],
+      [true, "render hub as operator"],
       [false, "render solo"],
     ] as const) {
       const { page, steps } = signingIn(undefined, { storage, met });

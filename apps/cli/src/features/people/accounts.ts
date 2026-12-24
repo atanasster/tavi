@@ -1,4 +1,5 @@
 import { DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import type { DatabaseClient } from "@tavi/runtime";
 
 import { openHub, type Hub } from "../hub/owner.js";
@@ -10,6 +11,8 @@ export interface AccountsOptions {
   readonly now: () => string;
   readonly newId: (prefix: string) => string;
   readonly onError: (message: string, error: unknown) => void;
+  /** Told once the hub is turned on or off (`HubOptions.onMode`). */
+  readonly onMode?: () => Promise<void>;
 }
 
 export interface Accounts {
@@ -19,7 +22,7 @@ export interface Accounts {
 }
 
 /** The household's people, their sign-ins and how they reach Tavi, over one database: the owner's, or a command's with no owner running. */
-export async function openAccounts(store: DatabaseClient, { now, newId, onError }: AccountsOptions): Promise<Accounts> {
+export async function openAccounts(store: DatabaseClient, { now, newId, onError, onMode }: AccountsOptions): Promise<Accounts> {
   const { people } = store.asPort().repositories;
   const workspaceId = DEFAULT_WORKSPACE_ID;
   const signIns = await openSignIns({ people, workspaceId, now: () => Date.parse(now()), newId: () => newId("sign-in"), onError });
@@ -32,6 +35,7 @@ export async function openAccounts(store: DatabaseClient, { now, newId, onError 
     workspaceId,
     signIns,
     onError,
+    ...definedOnly({ onMode }),
   });
   return {
     hub,

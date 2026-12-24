@@ -1133,9 +1133,14 @@ interface ScheduleRepositoryPortDefinition {
   /**
    * What a workspace's scheduled work spent from `since` until before `until`:
    * the model calls of its schedules' runs and its routines' runs, and of the
-   * workers either spawned.
+   * workers either spawned; with `principalId`, that person's alone.
    */
-  scheduledUsage(input: { readonly workspaceId: string; readonly since: string; readonly until: string }): ScheduledSpend;
+  scheduledUsage(input: {
+    readonly workspaceId: string;
+    readonly principalId?: string | undefined;
+    readonly since: string;
+    readonly until: string;
+  }): ScheduledSpend;
 }
 
 export type ScheduleRepositoryPort = AsyncRepository<ScheduleRepositoryPortDefinition>;

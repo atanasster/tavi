@@ -15,7 +15,7 @@ import type { Session } from "../shell/shell.js";
 import { QuestionCard, sentAnswer, type AnswerState, type QuestionNeed } from "../needs/NeedCard.js";
 import { questionBlocker, questionKey, RECONNECT_TO_ANSWER_KEY } from "../chat/store/runs.js";
 import type { WorkerNeeds } from "../chat/store/types.js";
-import { deciderName, decisionsOf } from "../chat/Approvals.js";
+import { deciderName, decisionsOf, type DecisionReader } from "../chat/Approvals.js";
 import { listHistory } from "../center/approvals-api.js";
 import { admissionPrompt, readTaskRecord, type TaskRecord } from "../chat/tasks-api.js";
 import { workerAsker, workerQuestionNeed } from "../workers/WorkerNeeds.js";
@@ -25,7 +25,7 @@ import { useLoaded } from "../../hooks/use-loaded.js";
 import { chatVersion, turnVersion } from "./load.js";
 import { matchTurns, transcriptPrompts } from "./turns.js";
 import { Empty } from "../../ui/Empty.js";
-import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
+import { MAIN_ADMIN, usePeople, usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { prefersReducedMotion } from "../../lib/motion.js";
 import { Button } from "../../ui/Button.js";
 import { ChatPanelItem } from "./ChatPanelItem.js";
@@ -99,12 +99,12 @@ const VERDICT_LABELS: Readonly<Record<Verdict, string>> = saidRecord({
 export type RecordedDecision = Extract<ApprovalHistoryItem, { readonly kind: "approval" }>;
 
 /** A recorded decision as a line of the timeline. */
-function recordedItem(decision: RecordedDecision): ActivityItem {
+function recordedItem(decision: RecordedDecision, reader: DecisionReader): ActivityItem {
   const verdict: Verdict = decision.state === "granted" ? "approved" : decision.state === "denied" ? "rejected" : decision.state;
   const who =
     decision.decidedBy === null
       ? translateNow("chatPanel.activity.someone")
-      : deciderName(decision.decidedBy, decision.state === "granted" ? true : decision.state === "denied" ? false : undefined);
+      : deciderName(decision.decidedBy, reader, decision.state === "granted" ? true : decision.state === "denied" ? false : undefined);
   const detail =
     decision.state === "expired"
       ? translateNow("chatPanel.activity.expiredDetail")
@@ -177,12 +177,14 @@ function foldSpan(earliest: string, latest: string): string {
 
 /**
  * The chat's timeline, newest first: each prompt it was given, with the turn
- * the transcript shows it at (`matchTurns`), and each task it delegated.
+ * the transcript shows it at (`matchTurns`), and each task it delegated;
+ * `reader` is "you" in it.
  */
 export function activityOf(
   record: RecordedTask | undefined,
   session: Session,
   recorded: readonly RecordedDecision[] = [],
+  reader: DecisionReader = { me: MAIN_ADMIN },
 ): readonly ActivityItem[] {
   const items: ActivityItem[] = [];
   const turns = (record?.admissions ?? []).flatMap((admission) => {
@@ -237,9 +239,9 @@ export function activityOf(
   // transcript. The owner's record survives a reload; a decision the stream
   // announced since it was read is added from the stream, once.
   const known = new Set(recorded.map((decision) => `${decision.steps ?? ""}:${decision.callId}`));
-  items.push(...recorded.map(recordedItem));
+  items.push(...recorded.map((decision) => recordedItem(decision, reader)));
   for (const run of session.runs) {
-    for (const decided of decisionsOf(run)) {
+    for (const decided of decisionsOf(run, reader)) {
       if (known.has(`${decided.steps}:${decided.callId}`)) continue;
       items.push({
         key: decided.key,
@@ -467,6 +469,7 @@ function Timeline({
   const t = useT();
   const { client } = useWorkspace();
   const timeZone = useTimeZone();
+  const reader = { me: usePerson(), people: usePeople() };
   const { data, error } = useLoaded(() => loadTask(client, taskId), [chatVersion(session)]);
   const [decisions, setDecisions] = useState<Paged<RecordedDecision>>();
   const [olderError, setOlderError] = useState<string>();
@@ -495,7 +498,7 @@ function Timeline({
     );
   };
   if (data === undefined) return <Pending error={error} />;
-  const items = activityOf(data, session, decisions?.items ?? []);
+  const items = activityOf(data, session, decisions?.items ?? [], reader);
   if (items.length === 0) return <Empty>{t("chatPanel.activity.empty")}</Empty>;
   const today = todayIn(timeZone);
   return (

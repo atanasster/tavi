@@ -31,11 +31,12 @@ function fixture() {
     enabled = true,
     workspaceId = "default",
     spec: { at: string; timezone: string; daysOfWeek?: number[] } = { at: "07:00", timezone: "UTC" },
+    principalId = "operator",
   ) =>
     port.schedules.create({
       scheduleId,
       workspaceId,
-      principalId: "operator",
+      principalId,
       name: `Schedule ${scheduleId}`,
       prompt: "fixture",
       spec,
@@ -54,10 +55,11 @@ function fixture() {
   // Memory is read through its service, never by the center repository: the owner counts proposals there and passes them in.
   const memoryService = new MemoryService(store.asPort());
   const operator = { principalId: "operator", workspaceId: "default", caller: "test", authority: "operator" } as const;
-  const summary = (input: { timezone?: string; days?: number; workspaceId?: string } = {}) =>
+  const summary = (input: { timezone?: string; days?: number; workspaceId?: string; ownOnly?: boolean; principalId?: string } = {}) =>
     port.center.summary({
       workspaceId: input.workspaceId ?? "default",
-      principalId: "operator",
+      principalId: input.principalId ?? "operator",
+      ...(input.ownOnly === undefined ? {} : { ownOnly: input.ownOnly }),
       timezone: input.timezone ?? "UTC",
       days: input.days ?? 14,
       now: NOW,
@@ -79,6 +81,96 @@ describe("the summary's people", () => {
       // Known from a channel alone: named only for a task of theirs.
       port.people.add({ ...person, principalId: "p-mia", name: "Mia", state: "no-sign-in" });
       expect(summary().people).toEqual({ "p-leo": "Leo", "p-sam": "Sam" });
+    } finally {
+      store.close();
+    }
+  });
+});
+
+describe("one person's summary and agenda", () => {
+  it("count and name only what is theirs", () => {
+    const { store, port, add, schedule, summary } = fixture();
+    try {
+      add("t-admin");
+      add("t-sam", NOW, "default", "p-sam");
+      for (const [task, admission] of [
+        ["t-admin", "admission-t-admin"],
+        ["t-sam", "admission-t-sam"],
+      ] as const)
+        store.handle
+          .prepare(
+            "INSERT INTO tavi_approvals(approval_id,task_id,admission_id,tool_id,call_id,steps,inputs,inputs_hash,state,created_at,updated_at) VALUES(?,?,?,'read','c',1,'{}','h','pending',?,?)",
+          )
+          .run(`a-${task}`, task, admission, NOW, NOW);
+      schedule("admins", "2026-09-30T07:00:00.000Z");
+      schedule("sams", "2026-09-30T08:00:00.000Z", true, "default", { at: "08:00", timezone: "UTC" }, "p-sam");
+      // Beyond the agenda's window, read by its own query.
+      const far = (spec: { at: string }) => ({ ...spec, timezone: "UTC", once: "2027-06-01" });
+      schedule("admins-far", "2027-06-01T07:00:00.000Z", true, "default", far({ at: "07:00" }));
+      schedule("sams-far", "2027-06-01T08:00:00.000Z", true, "default", far({ at: "08:00" }), "p-sam");
+
+      for (const [who, principalId, task] of [
+        ["admins", "operator", "t-admin"],
+        ["sams", "p-sam", "t-sam"],
+      ] as const) {
+        const remind = (reminderId: string, at: string) =>
+          port.reminders.create({
+            reminderId,
+            workspaceId: "default",
+            principalId,
+            text: reminderId,
+            when: { kind: "once", at },
+            timezone: "UTC",
+            deliverTo: { kind: "app" },
+            createdBy: "user",
+            operationKey: reminderId,
+            now: NOW,
+          });
+        remind(`${who}-soon`, "2026-09-30T18:00:00.000Z");
+        remind(`${who}-later`, "2027-05-01T09:00:00.000Z");
+        store.handle
+          .prepare(
+            "INSERT INTO tavi_reminder_fires(reminder_id,fire_at,occurrence,fired_at,outcome) VALUES(?,?,'once',?,'delivered-in-app')",
+          )
+          .run(`${who}-later`, NOW, NOW);
+        store.handle
+          .prepare(
+            "INSERT INTO tavi_routines(routine_id,workspace_id,principal_id,name,version,active_revision,latest_revision,status,conversation_id,created_at,updated_at) VALUES(?,'default',?,?,1,1,1,'active',NULL,?,?)",
+          )
+          .run(`${who}-routine`, principalId, `${who} routine`, NOW, NOW);
+        port.browserHistory.open({ sessionId: `${who}-session`, workspaceId: "default", taskId: task, openedAt: NOW });
+      }
+
+      const everybodys = summary();
+      expect(everybodys.counts).toMatchObject({
+        ...{ approvals: 2, runningTasks: 2, schedules: 4, activeRoutines: 2 },
+        ...{ reminders: 4, unseenReminders: 2, liveBrowserSessions: 2 },
+      });
+      const sams = summary({ principalId: "p-sam", ownOnly: true });
+      expect(sams.counts).toMatchObject({
+        ...{ approvals: 1, runningTasks: 1, schedules: 2, activeRoutines: 1 },
+        ...{ reminders: 2, unseenReminders: 1, liveBrowserSessions: 1 },
+      });
+      expect(sams.perDay.at(-1)?.tasks).toBe(1);
+      expect(sams.people).toEqual({ "p-sam": "p-sam" });
+      expect(new Set(sams.next.map((item) => item.id))).toEqual(new Set(["sams", "sams-soon"]));
+
+      const window = { workspaceId: "default", now: NOW, from: NOW, until: "2026-10-01T10:00:00.000Z", limit: 50 };
+      expect([...new Set(port.center.agenda(window).items.map((item) => item.id))].sort()).toEqual([
+        "admins",
+        "admins-soon",
+        "sams",
+        "sams-soon",
+      ]);
+      expect([...new Set(port.center.agenda({ ...window, principalId: "p-sam" }).items.map((item) => item.id))].sort()).toEqual([
+        "sams",
+        "sams-soon",
+      ]);
+
+      // With nothing sooner, the far-off one still shows, and only theirs.
+      port.schedules.setEnabled({ scheduleId: "sams", enabled: false, nextRunAt: null, now: NOW });
+      port.reminders.transition({ reminderId: "sams-soon", action: "cancel", now: NOW });
+      expect(summary({ principalId: "p-sam", ownOnly: true }).next.map((item) => item.id)).toEqual(["sams-later", "sams-far"]);
     } finally {
       store.close();
     }

@@ -226,6 +226,7 @@ export const chat = {
   "chat.approval.deciding": "Изпращам решението…",
   "chat.approval.waitingRound": "Чакам останалите извиквания…",
   "chat.approval.decider.you": "теб",
+  "chat.approval.decider.mainAdmin": "главния администратор",
   "chat.approval.decider.autoDeny": "автоматичен отказ (--approval deny)",
   "chat.approval.decider.autoApprove": "автоматично одобрение (--approval approve)",
   "chat.memoryCard.label": "Памет: {heading}",

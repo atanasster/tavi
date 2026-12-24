@@ -20,6 +20,7 @@ import { passwordRefusal } from "../people/owner.js";
 import type { SignIns } from "../people/sign-ins.js";
 import { HOST_ADDRESSES, homeAddresses, homeName, isPrivateAddress, type HostAddresses } from "./addresses.js";
 import { servedHosts } from "./hosts.js";
+import { MODE_SETTING } from "./mode.js";
 
 /**
  * Whether Tavi is one person's or the household's, and where the web UI is reached then.
@@ -28,7 +29,6 @@ import { servedHosts } from "./hosts.js";
  * answers. The settings are the owner's, in its database, so they outlast both.
  */
 
-const MODE_SETTING = "hub.mode";
 /** A JSON array of addresses; absent or `auto`, whatever this computer has on a home network. */
 const LISTEN_SETTING = "hub.listen";
 const PORT_SETTING = "hub.port";
@@ -47,6 +47,8 @@ export interface HubOptions {
   readonly people: PeopleRepositoryPort;
   readonly workspaceId: string;
   readonly signIns: SignIns;
+  /** Told once the hub is turned on or off, before the answer: who may act in the home has changed. */
+  readonly onMode?: () => Promise<void>;
   readonly onError: (message: string, error: unknown) => void;
   readonly host?: HostAddresses;
   readonly lookEveryMs?: number;
@@ -215,6 +217,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     // One left from the last time it was on is nobody's now.
     if (settings.mode === "solo") await signEverybodyOut();
     await save({ mode: "hub", listen, port: payload.port ?? settings.port, home: payload.home ?? settings.home, chosen: true });
+    await options.onMode?.();
     changed();
     await settled();
     return await status();
@@ -225,6 +228,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     if (was.mode === "hub" || !was.chosen) await save({ ...was, mode: "solo", chosen: true });
     if (was.mode === "hub") changed();
     // Off already or not: one that failed half way is made good by asking again.
+    await options.onMode?.();
     await signEverybodyOut();
     await settled();
     return await status();

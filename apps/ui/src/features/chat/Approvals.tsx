@@ -7,6 +7,7 @@ import { decidableRound } from "./store/runs.js";
 import type { CanvasRun, CanvasStore } from "./store/types.js";
 import type { UiKey } from "../../locales/en.js";
 import { Button } from "../../ui/Button.js";
+import { MAIN_ADMIN } from "../shell/Workspace.js";
 import { CallLine, describeRequest } from "./ApprovalParts.js";
 import { withParts } from "../../ui/with-parts.js";
 
@@ -74,8 +75,14 @@ export interface DecidedCall {
   readonly decider: string;
 }
 
-/** Every call a run's settled rounds decided, in the order they were. */
-export function decisionsOf(run: CanvasRun): readonly DecidedCall[] {
+/** Who reads a decision, and the people it may have been made by, by their names. */
+export interface DecisionReader {
+  readonly me: string;
+  readonly people?: Readonly<Record<string, string>> | undefined;
+}
+
+/** Every call a run's settled rounds decided, in the order they were, as `reader` reads them. */
+export function decisionsOf(run: CanvasRun, reader: DecisionReader): readonly DecidedCall[] {
   return run.run.settled.flatMap((settled) => {
     const requests = run.approvalHistory?.[settled.steps]?.requests ?? [];
     return settled.decisions.map((decision) => {
@@ -88,19 +95,20 @@ export function decisionsOf(run: CanvasRun): readonly DecidedCall[] {
         approved: decision.approved,
         toolName: request?.toolName ?? decision.callId,
         description: request === undefined ? undefined : describeRequest(request),
-        decider: deciderName(settled.decidedBy, decision.approved),
+        decider: deciderName(settled.decidedBy, reader, decision.approved),
       };
     });
   });
 }
 
 /**
- * Who decided a round, as the canvas says it. A blanket `tavi run --approval approve|deny` saw no call; which of the two
+ * Who decided a round, as the canvas says it to `reader`. A blanket `tavi run --approval approve|deny` saw no call; which of the two
  * it was is the decision itself (`approved`), since the decider's id is the same for both.
  */
-export function deciderName(decidedBy: string, approved?: boolean): string {
-  if (decidedBy === "operator") return translateNow("chat.approval.decider.you");
-  if (!decidedBy.startsWith("auto:")) return decidedBy;
+export function deciderName(decidedBy: string, { me, people }: DecisionReader, approved?: boolean): string {
+  if (decidedBy === me) return translateNow("chat.approval.decider.you");
+  if (!decidedBy.startsWith("auto:"))
+    return people?.[decidedBy] ?? (decidedBy === MAIN_ADMIN ? translateNow("chat.approval.decider.mainAdmin") : decidedBy);
   return approved === false
     ? translateNow("chat.approval.decider.autoDeny")
     : approved === true

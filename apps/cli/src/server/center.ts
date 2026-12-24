@@ -27,6 +27,8 @@ export interface CenterDependencies {
   readonly memory: Pick<MemoryServicePort, "counts">;
   /** The operator principal a workspace is served for, or undefined for one this owner does not serve. */
   readonly principalOf: (workspaceId: string) => string | undefined;
+  /** Whether the summary counts only that person's chats and dates; absent, everybody's in the workspace. */
+  readonly ownOnly?: boolean;
   readonly now: () => Date;
   /**
    * Aborted when the request's connection closes or the owner starts to shut
@@ -82,6 +84,7 @@ export async function centerCommand(deps: CenterDependencies, payload: CenterPay
         days: payload.days ?? CENTER_SUMMARY_DEFAULT_DAYS,
         now: deps.now().toISOString(),
         memoryProposals: proposed,
+        ...(deps.ownOnly === true ? { ownOnly: true } : {}),
       });
       const apps = await deps.appRepairs?.(workspaceId);
       const health = deps.healthWarnings?.() ?? [];

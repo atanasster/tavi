@@ -114,7 +114,8 @@ describe("migration 0035_people", () => {
     const listed = new SqlitePeopleRepository(() => db).list("default");
     expect(listed.map((person) => person.principalId).sort()).toEqual(["ann", "kim", "operator", "p-0", "p-1", "p-2", "p-3"]);
     expect(new Set(listed.map((person) => person.name)).size).toBe(listed.length);
-    for (const person of listed) expect(person.name.isWellFormed(), person.name).toBe(true);
+    // Half of a character is kept as a replacement character.
+    for (const person of listed) expect(person.name).not.toContain("\uFFFD");
   });
 
   it("keeps every row of a database in use", () => {

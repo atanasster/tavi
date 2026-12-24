@@ -127,6 +127,8 @@ export const AgendaInputSchema = z.strictObject({
   from: TimestampSchema,
   until: TimestampSchema,
   limit: z.number().int().min(1).max(AGENDA_MAX_LIMIT),
+  /** Only this person's; everybody's in the workspace when absent. */
+  principalId: IdSchema.optional(),
 });
 export type AgendaInput = z.infer<typeof AgendaInputSchema>;
 

@@ -220,6 +220,7 @@ export const chat = {
   "chat.approval.deciding": "Deciding…",
   "chat.approval.waitingRound": "Waiting for the rest of this round…",
   "chat.approval.decider.you": "you",
+  "chat.approval.decider.mainAdmin": "the main admin",
   "chat.approval.decider.autoDeny": "automatic denial (--approval deny)",
   "chat.approval.decider.autoApprove": "automatic approval (--approval approve)",
   "chat.memoryCard.label": "Memory: {heading}",

@@ -529,7 +529,7 @@ async function seeded() {
     }),
     pendingWaits: async () => ({ questions: [], reviews: [], truncated: false }),
   } as unknown as typeof repositories.approvalInbox;
-  return builtinHeartbeatSources({ ...repositories, approvalInbox });
+  return builtinHeartbeatSources({ ...repositories, approvalInbox }, { operatorOf: () => "alice" });
 }
 
 describe("needs, channels and held messages over a store holding them", () => {
@@ -543,12 +543,12 @@ describe("needs, channels and held messages over a store holding them", () => {
     expect(await collected("held")).toEqual([
       expect.objectContaining({ key: "tg:held-1", hash: "held", title: "A message is held for review from +15550001111" }),
     ]);
-    // Bob: the unbound sender's and his own sender's held messages, and none of alice's needs.
+    // Bob: his own sender's held messages alone, and none of alice's needs or of what is the operator's.
     const bob = { ...scope, principalId: "bob" };
     expect((await listed(sources.find((source) => source.id === "held")?.collect(bob)))?.map((signal) => signal.key)).toEqual([
-      "tg:held-1",
       "tg:held-2",
     ]);
+    expect(await sources.find((source) => source.id === "sends")?.collect(bob)).toEqual([]);
     expect(await sources.find((source) => source.id === "needs")?.collect(bob)).toEqual([]);
   });
 });

@@ -33,10 +33,10 @@ import { definedOnly } from "@tavi/contracts/util";
 import { refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
 
 /**
- * `reminders`: the operator's view of every
- * person's reminders in a workspace, and the operator's edits, snoozes and
- * acknowledgements. Whatever the operator creates is `createdBy: "user"` and,
- * unless it names a conversation, delivered in the app.
+ * `reminders`: a person's reminders and to-dos in a workspace, and their
+ * edits, snoozes and acknowledgements; the host sees and changes everybody's.
+ * Whatever is created here is `createdBy: "user"` and, unless it names a
+ * conversation, delivered in the app.
  *
  * The schedule rules (the past, two years ahead, six times a day, 100 active)
  * are the store's, and its refusals are worded for a person, so they are
@@ -44,8 +44,10 @@ import { refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
  */
 export interface RemindersCommandDependencies {
   readonly repositories: Pick<PersistencePort["repositories"], "reminders" | "workspaceSettings" | "tasks" | "agentDelegations">;
-  /** The operator principal a workspace is served for, or undefined for one this owner does not serve. */
+  /** Whom the request acts for in a workspace, or undefined for one they are not in, or this owner does not serve. */
   readonly principalOf: (workspaceId: string) => string | undefined;
+  /** Whether it reaches that person's own only: another's is not found, and a person the payload names is ignored. */
+  readonly ownOnly?: boolean;
   readonly now: () => Date;
   /** Whether a person's reminder may be said in a conversation; absent, only the app is accepted. */
   readonly conversationAllowed?: (
@@ -101,15 +103,18 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
     if (operator === undefined) {
       throw keyedError("NOT_FOUND", "error.workspace.notConfigured", { workspaceId }, { details: { workspaceId } });
     }
+    /** The one person a request reaches; undefined at the host, which reaches everybody. */
+    const only = deps.ownOnly === true ? operator : undefined;
+    const reachable = (found: { readonly workspaceId: string; readonly principalId: string } | undefined): boolean =>
+      found !== undefined && found.workspaceId === workspaceId && (only === undefined || found.principalId === only);
     const reminders = deps.repositories.reminders;
     const now = deps.now();
     const stamp = now.toISOString();
     const newId = deps.newId ?? (() => randomUUID());
-    /** A reminder of this workspace, or `NOT_FOUND` — another workspace's is not said to exist. */
+    /** A reminder the request reaches, or `NOT_FOUND` — another workspace's or person's is not said to exist. */
     const inWorkspace = async (reminderId: string): Promise<Reminder> => {
       const reminder = await reminders.get(reminderId);
-      if (reminder === undefined || reminder.workspaceId !== workspaceId)
-        throw keyedError("NOT_FOUND", "error.reminder.notFound", { reminderId });
+      if (reminder === undefined || !reachable(reminder)) throw keyedError("NOT_FOUND", "error.reminder.notFound", { reminderId });
       return reminder;
     };
     /**
@@ -123,10 +128,10 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
       return reminder;
     };
     const written = (reminder: Reminder): RemindersAnswer => ({ ok: true, result: { reminder: reminderView(reminder, now) } });
-    /** A to-do of this workspace, or `NOT_FOUND`. */
+    /** A to-do the request reaches, or `NOT_FOUND`. */
     const todoInWorkspace = async (todoId: string): Promise<Todo> => {
       const todo = await reminders.getTodo(todoId);
-      if (todo === undefined || todo.workspaceId !== workspaceId) throw keyedError("NOT_FOUND", "error.todo.notFound", { todoId });
+      if (todo === undefined || !reachable(todo)) throw keyedError("NOT_FOUND", "error.todo.notFound", { todoId });
       return todo;
     };
     /** A conversation is refused unless it is one this person's reminders may go to. */
@@ -157,7 +162,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
           workspaceId,
           statuses: payload.statuses ?? ["active", "paused"],
           limit: payload.limit ?? REMINDERS_IPC_LIST_DEFAULT,
-          ...(payload.principalId === undefined ? {} : { principalId: payload.principalId }),
+          ...definedOnly({ principalId: only ?? payload.principalId }),
           ...(payload.originTaskId === undefined ? {} : { originTaskId: await chatOf(payload.originTaskId) }),
           ...(payload.cursor === undefined ? {} : { cursor: payload.cursor }),
         });
@@ -178,11 +183,10 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
       case "create": {
         if (payload.originTaskId !== undefined) {
           const task = await deps.repositories.tasks.get(payload.originTaskId);
-          if (task === undefined || task.workspaceId !== workspaceId)
-            throw keyedError("NOT_FOUND", "error.task.notFound", { taskId: payload.originTaskId });
+          if (!reachable(task)) throw keyedError("NOT_FOUND", "error.task.notFound", { taskId: payload.originTaskId });
         }
         const originTaskId = payload.originTaskId === undefined ? undefined : await chatOf(payload.originTaskId);
-        const principalId = payload.principalId ?? operator;
+        const principalId = only ?? payload.principalId ?? operator;
         // A copy is made under the label its source was made under: the operator cannot clear a reminder's taint by duplicating it.
         const source = payload.copyOf === undefined ? undefined : await reminderOnly(payload.copyOf);
         if (source !== undefined && source.principalId !== principalId) throw keyedError("INVALID_INPUT", "error.reminder.copySamePerson");
@@ -272,7 +276,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
           workspaceId,
           limit: payload.limit ?? REMINDERS_IPC_FIRES_DEFAULT,
           ...(payload.status === "unseen" ? { unseen: true } : {}),
-          ...(payload.reminderId === undefined ? {} : { reminderId: payload.reminderId }),
+          ...definedOnly({ principalId: only, reminderId: payload.reminderId }),
         });
         return { ok: true, result: { fires: [...fires] } };
       }
@@ -280,7 +284,12 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
         const listed = await reminders.listTodos({
           workspaceId,
           limit: payload.limit ?? REMINDERS_IPC_LIST_DEFAULT,
-          ...definedOnly({ statuses: payload.statuses, list: payload.list, principalId: payload.principalId, cursor: payload.cursor }),
+          ...definedOnly({
+            statuses: payload.statuses,
+            list: payload.list,
+            principalId: only ?? payload.principalId,
+            cursor: payload.cursor,
+          }),
         });
         return {
           ok: true,
@@ -292,11 +301,11 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
         };
       }
       case "todo-add": {
-        // The operator's own to-do: a due time is said in the app.
+        // A due time is said in the app.
         const added = await reminders.createTodo({
           todoId: `todo-${newId()}`,
           workspaceId,
-          principalId: payload.principalId ?? operator,
+          principalId: only ?? payload.principalId ?? operator,
           text: payload.text,
           ...definedOnly({ list: payload.list, notes: payload.notes, due: payload.due }),
           timezone: payload.timezone ?? (await workspaceZone(deps, workspaceId)),

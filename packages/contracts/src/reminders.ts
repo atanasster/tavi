@@ -712,6 +712,8 @@ export type AcknowledgeReminderFireInput = z.infer<typeof AcknowledgeReminderFir
 export const REMINDER_FIRES_MAX_LIMIT = 200;
 export const ListReminderFiresInputSchema = z.strictObject({
   workspaceId: IdSchema,
+  /** One person's only; absent, everybody's. */
+  principalId: IdSchema.optional(),
   reminderId: IdSchema.optional(),
   /** Only fires delivered in the app and not yet acknowledged: the rail's "fired reminders not yet seen". */
   unseen: z.boolean().optional(),

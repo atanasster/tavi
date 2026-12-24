@@ -73,6 +73,7 @@ import { createHeartbeatDelivery } from "../features/heartbeat/delivery.js";
 import { listNeeds } from "../features/approvals/inbox.js";
 import { startHeartbeatEvents } from "../features/heartbeat/events.js";
 import { HEARTBEAT_COMMANDS, heartbeatSlashCommand } from "../features/heartbeat/slash.js";
+import { accountHolders } from "../features/hub/mode.js";
 import { MEMORY_COMMANDS, MEMORY_PLUGIN_ID, memorySlashCommands } from "../features/memory/slash.js";
 import { createMemoryDigest, startMemoryTick } from "../features/memory/digest.js";
 import { createMemoryIdleReview } from "../features/memory/idle-review.js";
@@ -1347,6 +1348,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 localeOf: workspaceLocaleOf(repositories.workspaceSettings),
                 // What the device's sensors say of the person: while they are away or on a call, what is not urgent waits.
                 presence: { reading: (workspaceId) => late.world?.reading(workspaceId) },
+                ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
                 homeActivity: async (workspaceId, principalId) => {
                   const home = await repositories.tasks.homeOf(workspaceId, principalId);
                   if (home === undefined) return undefined;
@@ -1436,6 +1438,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                   heartbeatSlashCommand({
                     repositories,
                     principalOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
+                    hasAccount: async (workspaceId, principalId) =>
+                      (await accountHolders(store, repositories.people, workspaceId)).includes(principalId),
                     options: heartbeatOptions,
                     providers: () => heartbeatProviders.list(),
                     providerStates: heartbeatProviderStates,
@@ -1482,6 +1486,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
             start: ({ scope }) => {
               for (const source of builtinHeartbeatSources(persistencePort.repositories, {
                 routineOwners: (scheduleIds) => routines.scheduleOwners(scheduleIds),
+                operatorOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
               }))
                 scope.defer(heartbeatSignals.install(source.id, source, "builtin"));
               // Rooms waiting to be added or left: the operator's only.

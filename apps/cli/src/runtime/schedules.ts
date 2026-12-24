@@ -310,6 +310,7 @@ export function composeSchedules(composed: RoutinesContext) {
     workflow === undefined
       ? undefined
       : {
+          ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
           routineDispatch: async (schedule, fireTime, manual) => {
             if ((await routines.scheduleOwner(schedule.scheduleId)) === undefined) return undefined;
             if (manual) return { kind: "refused" as const, reason: "Use the routine run action" };

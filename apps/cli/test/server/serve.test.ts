@@ -4,14 +4,7 @@ import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import {
-  IPC_COMMANDS,
-  IPC_PROTOCOL_VERSION,
-  RoutineCreateSchema,
-  parseCommandPayload,
-  routineDefaults,
-  type IpcCommand,
-} from "@tavi/contracts";
+import { IPC_COMMANDS, IPC_PROTOCOL_VERSION, parseCommandPayload, type IpcCommand } from "@tavi/contracts";
 import { RoutineService, acquireDataDirectoryOwnership, createIpcClient, readDiscovery, readToken } from "@tavi/runtime";
 import { capture, temporaryDirectories, delay } from "@tavi/test-support";
 import { SqliteStore } from "../support/database-fixture.js";
@@ -20,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { connectLiveOwner } from "../../src/cli/owner-connection.js";
 import { EXIT, main } from "../../src/main.js";
 import { findLiveOwner, serve, type ServeHandle } from "../../src/server/serve.js";
+import { dailyRoutine } from "../support/daily-routine.js";
 import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 import { ended, requestWithSubscription } from "../support/ipc-run.js";
 
@@ -254,22 +248,8 @@ describe("tavi serve", () => {
         createdAt: "2026-01-01T00:00:00.000Z",
       });
       const routines = new RoutineService(store, {});
-      const policy = { primary: { connectionId: "fixture", model: "v1" }, fallbacks: [] };
       const create = (principalId: string, name: string) =>
-        routines.create(
-          { workspaceId: "default", principalId },
-          RoutineCreateSchema.parse({
-            ...routineDefaults("UTC"),
-            operationKey: `create-${principalId}`,
-            name,
-            objective: "Find news",
-            agent: { agentId: "news", name: "News", instructions: "Research" },
-            models: { research: policy, synthesis: policy },
-            skills: [],
-            triggers: [{ id: "daily", kind: "daily", at: "09:00", timezone: "UTC" }],
-            permissions: { revision: 1, researchTools: ["web_search"], allowedHosts: [], networkMode: "open_web" },
-          }),
-        );
+        routines.create({ workspaceId: "default", principalId }, dailyRoutine(name, "fixture", `create-${principalId}`));
       hers = (await create("ana", "Ana's news")).routine.routineId;
       await create("operator", "My news");
     } finally {

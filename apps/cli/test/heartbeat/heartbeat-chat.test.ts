@@ -254,7 +254,7 @@ describe("/heartbeat", () => {
       author: "command",
       now: () => new Date(AT),
     };
-    const run = heartbeatSlashCommand(deps);
+    const run = heartbeatSlashCommand({ ...deps, hasAccount: async (_workspaceId, principalId) => principalId === "sam" });
     const envelope = (source: ModEnvelope["source"], principalId = "operator"): ModEnvelope => ({
       workspaceId: "default",
       principalId,
@@ -293,7 +293,22 @@ describe("/heartbeat", () => {
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 
-  it("is refused for anyone but the operator, and says how to use it", async () => {
+  it("is somebody else's own once they have an account", async () => {
+    const { run, repositories } = await command();
+    await repositories.heartbeats.save({
+      workspaceId: "default",
+      principalId: "sam",
+      config: { ...defaultHeartbeatConfig(), enabled: true },
+      expectedRevision: 0,
+      author: "test",
+      now: AT,
+      nextTickAt: "2026-10-11T09:30:00.000Z",
+    });
+    expect((await run("pause", "web", "sam")).text).toMatch(/^Heartbeat paused by you/);
+    expect((await run("status")).text).toBe("Heartbeat off.");
+  });
+
+  it("is refused for anyone known from a channel alone, and says how to use it", async () => {
     const { run } = await command();
     expect((await run("now", "messaging", "bob")).text).toBe("/heartbeat is the workspace operator's.");
     expect((await run("every 1h")).text).toMatch(/^Usage: \/heartbeat/);

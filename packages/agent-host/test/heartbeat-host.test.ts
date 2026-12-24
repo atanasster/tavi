@@ -684,6 +684,25 @@ describe("the heartbeat host", () => {
     }
   });
 
+  it("looks at nothing for a person who no longer acts in the workspace, and looks again once they do", async () => {
+    let allowed = false;
+    const { host, memory, recording, advance, stop } = setup(heartbeat({ everyMs: 15 * MINUTE }), { ownerAllowed: () => allowed });
+    try {
+      expect((await host.sweep()).ran).toEqual([]);
+      // Its turn is spent, so the next sweep does not find it due again.
+      expect(memory.state()?.nextTickAt).not.toBe("2026-10-10T10:00:00.000Z");
+      await host.checkNow(WS, OP);
+      await host.idle();
+      expect(recording.calls).toEqual([]);
+      expect(memory.ticks).toEqual([]);
+      allowed = true;
+      advance(30 * MINUTE);
+      expect((await host.sweep()).ran).toHaveLength(1);
+    } finally {
+      stop();
+    }
+  });
+
   it("skips a full disk with no model call, and logs it at most hourly", async () => {
     const { host, memory, recording, advance, stop } = setup(heartbeat({ everyMs: 15 * MINUTE }), { freeBytes: () => 1024 });
     try {
@@ -2050,6 +2069,32 @@ describe("the heartbeat's delivery", () => {
       await run.host.sweep();
       await run.host.idle();
       expect(run.sends.map((send) => send.text)).toContain("1 thing from your heartbeat\n\n• Item renewal:1");
+    } finally {
+      run.stop();
+    }
+  });
+
+  it("tells nothing of a person who no longer acts here: no summary for an event or a Check now, and nothing held", async () => {
+    let allowed = true;
+    let reading: PresenceReading | undefined = { presence: "away" };
+    const run = delivering(
+      { activeHours: { start: "08:00", end: "22:00" } },
+      {},
+      { eventDebounceMs: 10, ownerAllowed: () => allowed, presence: { reading: () => reading } },
+    );
+    try {
+      run.report([item("renewal:1", { urgency: "later" })]);
+      await run.check();
+      allowed = false;
+      reading = { presence: "present" };
+      run.host.presenceChanged(WS);
+      run.at("2026-10-11T08:00:30.000Z");
+      run.host.wake(WS, OP, { reason: "need", mode: "now" });
+      await sleep(40);
+      await run.host.checkNow(WS, OP);
+      await run.host.idle();
+      expect([run.sends, run.notices]).toEqual([[], []]);
+      expect(run.memory.ticks.some((tick) => tick.kind === "window")).toBe(false);
     } finally {
       run.stop();
     }

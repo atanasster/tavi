@@ -139,6 +139,8 @@ export interface HeartbeatHostDependencies {
   readonly freeBytes?: () => number | undefined;
   /** Whether a model is bound for this heartbeat: its own `model`, or the `fast` role. */
   readonly modelAvailable: (state: HeartbeatState) => Promise<boolean>;
+  /** Whether a person still acts in the workspace: the heartbeat of one who does not looks at nothing, and tells nothing. */
+  readonly ownerAllowed?: (workspaceId: string, principalId: string) => boolean;
   /** The sources signals are collected from; none, nothing but the instructions to look at. */
   readonly signalSources?: HeartbeatSignalRegistry;
   /** What memory bears on a tick: the person's accepted, in-scope records for the instructions or the new signals. */
@@ -533,8 +535,10 @@ export function startHeartbeatHost(
   const pausedNow = (state: HeartbeatState, now: Date): boolean =>
     state.config.paused !== undefined && !pauseExpired(state.config.paused, now);
 
+  const allowed = (state: HeartbeatState): boolean => deps.ownerAllowed?.(state.workspaceId, state.principalId) !== false;
+
   /**
-   * G0 for any wake: off, paused (resuming an expired pause), disk, model, provider. `entry`: go on.
+   * G0 for any wake: off, its person no longer allowed, paused (resuming an expired pause), disk, model, provider. `entry`: go on.
    * `quiet` turns a provider-off, provider-reloading or no-model refusal away without its row.
    */
   const gateZero = async (
@@ -548,7 +552,7 @@ export function startHeartbeatHost(
     const refuse = async (reason: HeartbeatSkipReason): Promise<{ readonly skipped: HeartbeatTickRecord | undefined }> => ({
       skipped: quiet ? undefined : await skip(state, reason, wakeReason, "skipped", null),
     });
-    if (!state.config.enabled) return { skipped: undefined };
+    if (!state.config.enabled || !allowed(state)) return { skipped: undefined };
     if (state.config.paused !== undefined) {
       if (pausedNow(state, now)) return { skipped: undefined };
       // Only the pause that ran out is cleared, in one conditional write: one set meanwhile (the person's, a new budget pause) stays.
@@ -1060,7 +1064,7 @@ export function startHeartbeatHost(
     for (const [key, held] of heldForPresence) {
       if (held.state.workspaceId !== workspaceId) continue;
       heldForPresence.delete(key);
-      track(deliverHeartbeatItems(deps.delivery, held.state, held.rows, deps.log));
+      if (allowed(held.state)) track(deliverHeartbeatItems(deps.delivery, held.state, held.rows, deps.log));
     }
   };
 
@@ -1144,7 +1148,7 @@ export function startHeartbeatHost(
       (async () => {
         try {
           const state = await deps.repository.get(workspaceId, principalId);
-          if (state === undefined) return;
+          if (state === undefined || !allowed(state)) return;
           // A Check now that is the window's first look opens it: its closed-hours row and its summary are not lost.
           const timezone = await deps.timezoneOf(workspaceId);
           await openWindow(state, "manual", heartbeatWindowAt(state.config, timezone, deps.now()));
@@ -1201,7 +1205,7 @@ export function startHeartbeatHost(
     try {
       const state = await deps.repository.get(workspaceId, principalId);
       const now = deps.now();
-      if (state === undefined || !state.config.enabled || pausedNow(state, now)) {
+      if (state === undefined || !state.config.enabled || pausedNow(state, now) || !allowed(state)) {
         pendingEvents.delete(key);
         return;
       }
@@ -1318,6 +1322,7 @@ export function startHeartbeatHost(
     if (!(await claim(next))) return undefined;
     // What the person changed since the sweep listed it (a pause, a provider, the instructions) holds for this look.
     state = (await deps.repository.get(state.workspaceId, state.principalId)) ?? state;
+    if (!allowed(state)) return undefined;
     await openWindow(state, wakeReason, window);
     // Consumed by this look: a paused or off heartbeat ignores events.
     if (evented) pendingEvents.delete(key);

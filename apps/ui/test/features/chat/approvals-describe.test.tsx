@@ -52,9 +52,13 @@ describe("what a card shows of a call's own input", () => {
 
 describe("who decided a round", () => {
   it("names a blanket --approval decision for what it decided, and a person by name", () => {
-    expect(deciderName("auto:operator", true)).toBe("automatic approval (--approval approve)");
-    expect(deciderName("auto:operator", false)).toBe("automatic denial (--approval deny)");
-    expect(deciderName("operator")).toBe("you");
-    expect(deciderName("alex")).toBe("alex");
+    expect(deciderName("auto:operator", { me: "operator" }, true)).toBe("automatic approval (--approval approve)");
+    expect(deciderName("auto:operator", { me: "operator" }, false)).toBe("automatic denial (--approval deny)");
+    expect(deciderName("operator", { me: "operator" })).toBe("you");
+    expect(deciderName("alex", { me: "operator" })).toBe("alex");
+    expect(deciderName("p-sam", { me: "operator", people: { "p-sam": "Sam" } })).toBe("Sam");
+    // Somebody else signed in: their own decisions are theirs, and the main admin's are not.
+    expect(deciderName("alex", { me: "alex" })).toBe("you");
+    expect(deciderName("operator", { me: "alex" })).toBe("the main admin");
   });
 });
