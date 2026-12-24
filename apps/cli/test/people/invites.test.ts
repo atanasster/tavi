@@ -90,7 +90,7 @@ describe("an invite", () => {
     expect(await invites.list()).toEqual([invite]);
     // Looking does not use it up.
     for (let look = 0; look < 2; look += 1)
-      expect(await invites.look(token)).toEqual({ name: "Sam", invitedBy: "Admin", expiresAt: "2026-03-08T08:00:00.000Z" });
+      expect(await invites.look(token)).toEqual({ kind: "invite", name: "Sam", invitedBy: "Admin", expiresAt: "2026-03-08T08:00:00.000Z" });
 
     const joined = await invites.join(answer(token, { name: "Samuel" }));
     if ("ok" in joined) throw new Error(joined.error.message);
@@ -128,7 +128,7 @@ describe("an invite", () => {
     await invited(invites, admin);
   });
 
-  it("is no link once cancelled, and another kind of link is not one", async () => {
+  it("is no link once cancelled, and another kind of link makes no account", async () => {
     const { invites, people, admin } = await home();
     const { token, invite } = await invited(invites, admin);
     expect(await invites.cancel("invite-none")).toBe(false);
@@ -153,10 +153,9 @@ describe("an invite", () => {
     });
     expect(await invites.list()).toEqual([]);
     expect(await invites.cancel("reset-1")).toBe(false);
-    for (const token of [reset, "x".repeat(43)]) {
-      expect(await invites.look(token)).toMatchObject(refusedWith("linkUnknown", "NOT_FOUND"));
+    expect(await invites.look("x".repeat(43))).toMatchObject(refusedWith("linkUnknown", "NOT_FOUND"));
+    for (const token of [reset, "x".repeat(43)])
       expect(await invites.join(answer(token))).toMatchObject(refusedWith("linkUnknown", "NOT_FOUND"));
-    }
   });
 
   it("is still good after an answer that would not do", async () => {
@@ -220,6 +219,6 @@ describe("an invite", () => {
     expect(left).toHaveLength(1);
     await people.update({ workspaceId: "default", principalId: "p-kim" }, { state: "removed", removedAt: "2026-03-01T08:00:00.000Z" });
     const token = tokens[left[0]?.name === "Sam" ? 0 : 1] ?? "";
-    expect(await invites.look(token)).toEqual({ name: left[0]?.name, expiresAt: left[0]?.expiresAt });
+    expect(await invites.look(token)).toEqual({ kind: "invite", name: left[0]?.name, expiresAt: left[0]?.expiresAt });
   });
 });

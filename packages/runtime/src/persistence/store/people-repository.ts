@@ -200,16 +200,42 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
 
   changePassword(
     ref: PersonRef,
-    change: { readonly hash: string; readonly now: string; readonly instead?: string; readonly except?: string },
+    change: { readonly hash: string; readonly now: string; readonly instead?: string; readonly except?: string; readonly link?: string },
   ): readonly string[] | undefined {
     const db = this.#db();
     return db.transaction(() => {
       if (change.instead !== undefined && this.passwordOf(ref) !== change.instead) return undefined;
+      if (change.link !== undefined && !this.#isResetOf(ref, change.link, change.now)) return undefined;
+      db.prepare(
+        "UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND principal_id = ? AND kind = 'reset' AND used_at IS NULL",
+      ).run(change.now, ref.workspaceId, ref.principalId);
       const written = db
         .prepare("UPDATE tavi_people SET password = ?, state = 'active' WHERE workspace_id = ? AND principal_id = ? AND removed_at IS NULL")
         .run(change.hash, ref.workspaceId, ref.principalId);
       if (written.changes === 0) throw notHere(ref);
       return this.endSignInsOf(ref, change.now, change.except);
+    })();
+  }
+
+  changeStanding(
+    ref: PersonRef,
+    change: { readonly role: PersonRole } | { readonly removed: true },
+    now: string,
+    by: string,
+  ): readonly string[] | undefined {
+    const db = this.#db();
+    return db.transaction(() => {
+      if (!this.#isAdmin({ workspaceId: ref.workspaceId, principalId: by })) return undefined;
+      this.update(ref, "role" in change ? { role: change.role } : { state: "removed", removedAt: now });
+      db.prepare(
+        "UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND (principal_id = ? OR created_by = ?) AND used_at IS NULL",
+      ).run(now, ref.workspaceId, ref.principalId, ref.principalId);
+      if ("removed" in change)
+        db.prepare("DELETE FROM tavi_messaging_identity_bindings WHERE workspace_id = ? AND principal_id = ?").run(
+          ref.workspaceId,
+          ref.principalId,
+        );
+      return this.endSignInsOf(ref, now);
     })();
   }
 
@@ -273,14 +299,18 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
     return rows.map((row) => row.id);
   }
 
-  addInvite(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly invite: Omit<Invite, "usedAt"> }): void {
+  addInvite(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly invite: Omit<Invite, "usedAt"> }): boolean {
     const value = InviteSchema.parse({ ...input.invite, usedAt: null });
-    this.#db()
-      .prepare(
+    const db = this.#db();
+    return db.transaction(() => {
+      const by = { workspaceId: input.workspaceId, principalId: value.createdBy };
+      const own =
+        value.kind === "pair" && value.principalId === value.createdBy && this.get(by.workspaceId, by.principalId)?.removedAt === null;
+      if (!own && !this.#isAdmin(by)) return false;
+      db.prepare(
         `INSERT INTO tavi_invites (id, token_sha256, workspace_id, kind, principal_id, name, role, created_by, created_at, expires_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
+      ).run(
         value.id,
         input.tokenSha256,
         input.workspaceId,
@@ -292,6 +322,8 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
         value.createdAt,
         value.expiresAt,
       );
+      return true;
+    })();
   }
 
   inviteByToken(tokenSha256: string): StoredInvite | undefined {
@@ -342,6 +374,22 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
       this.#db()
         .prepare("UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND id = ? AND used_at IS NULL")
         .run(now, workspaceId, id).changes > 0
+    );
+  }
+
+  #isAdmin(ref: PersonRef): boolean {
+    const person = this.get(ref.workspaceId, ref.principalId);
+    return person?.role === "admin" && person.state !== "removed";
+  }
+
+  #isResetOf(ref: PersonRef, tokenSha256: string, now: string): boolean {
+    const link = this.inviteByToken(tokenSha256);
+    return (
+      link?.kind === "reset" &&
+      link.workspaceId === ref.workspaceId &&
+      link.principalId === ref.principalId &&
+      link.usedAt === null &&
+      link.expiresAt > now
     );
   }
 

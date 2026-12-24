@@ -1100,6 +1100,8 @@ export const IPC_NOT_PENDING = "NOT_PENDING";
 export const IPC_EXECUTION_BUSY = "EXECUTION_BUSY";
 /** A page's request whose sign-in ended or expired: the page signs in again. */
 export const IPC_SESSION_ENDED = "SESSION_ENDED";
+/** `people`: the page's sign-in is too old for this without the person's password again; nothing was changed. */
+export const IPC_PASSWORD_NEEDED = "PASSWORD_NEEDED";
 
 /**
  * `review` — the artifact-review counterpart of `approve`.

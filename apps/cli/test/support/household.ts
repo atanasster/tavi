@@ -24,6 +24,14 @@ export interface RunningOwner extends Address {
   readonly handle: ServeHandle;
 }
 
+/** Where the owner of a data directory answers, as it published it. */
+export function addressOf(directory: string): Address {
+  const found = readDiscovery(directory);
+  const token = readToken(directory);
+  if (found === undefined || token === undefined) throw new Error("serve did not publish discovery");
+  return { endpoint: found.endpoint, sessionId: found.sessionId, token };
+}
+
 /** Asks the owner on one connection: a page's requests name who is signed in on it. */
 export interface Asker {
   readonly connection: Connection;
@@ -70,10 +78,7 @@ export async function ownerOf(
     overrides,
   );
   running.push(() => handle.shutdown("test"));
-  const found = readDiscovery(directory);
-  const token = readToken(directory);
-  if (found === undefined || token === undefined) throw new Error("serve did not publish discovery");
-  return { handle, endpoint: found.endpoint, sessionId: found.sessionId, token };
+  return { handle, ...addressOf(directory) };
 }
 
 /** An owner whose main admin has a password, a terminal and the bridge attached to it, and a way to sign in. */

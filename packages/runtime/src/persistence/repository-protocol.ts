@@ -413,6 +413,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "passwordOf",
     "rehashPassword",
     "changePassword",
+    "changeStanding",
     "addSignIn",
     "signInByToken",
     "liveSignIns",

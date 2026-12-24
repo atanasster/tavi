@@ -1028,8 +1028,9 @@ process and a client of the owner: one IPC connection carries every tab.
   the device may still be listed. An invite's link carries its token after a `#`,
   which a browser sends to no server: the page posts it to `POST /auth/link`,
   which says who the invite is from and for, and then to `POST /auth/join` with a
-  name and a new password, which makes the account and signs its person in. All
-  six take the page's exact `Origin` only.
+  name and a new password, which makes the account and signs its person in; a
+  link for a new password goes to `POST /auth/reset` instead. All
+  seven take the page's exact `Origin` only.
   With "Keep me signed in" a sign-in lasts thirty days from its last use, and its
   cookie is renewed each time a tab asks for a secret; without it the cookie goes
   when the browser is closed, and the sign-in ends after twelve hours. The owner keeps the sign-in,
@@ -3469,18 +3470,34 @@ database, so the hub is on again after a restart.
 The people who sign in to this Tavi ([`tavi hub`](#tavi-hub)).
 
 ```bash
-tavi people password <name> [--password-stdin] [--format text|json]
+tavi people list
+tavi people invite <name> [--role admin|member]
+tavi people cancel-invite <name>
+tavi people role <name> <admin|member>
+tavi people reset-link <name>
+tavi people remove <name> [--yes]
+tavi people password <name> [--password-stdin]
 ```
 
 #### Actions
+- `list`: Everyone, their role and on how many devices they are signed in, then the invites nobody answered yet.
+- `invite <name>`: Prints a link that makes an account for them. Whoever opens it chooses their own password, and is signed in; it works once, within 7 days. It needs the hub on. One invite waits for a name at a time. For somebody a channel already knows by that name, the account is theirs, with what is theirs.
+- `cancel-invite <name>`: Withdraws an invite nobody answered yet.
+- `role <name> <admin|member>`: Gives someone another role. It signs them out on every device, and the links they made stop working.
+- `reset-link <name>`: Prints a link they choose a new password with, once, within an hour. It signs them out on every other device. A newer link, or a new password, ends it.
+- `remove <name>`: Takes someone out: they are signed out on every device, the links for them and by them stop working, and no channel knows them any more. It asks first. Their chats and memory stay in the database.
 - `password <name>`: Gives someone a new password, your own included, when it was forgotten. It signs them out on every device. The password is typed twice and not shown.
 
+`role`, `reset-link` and `remove` are for people with an account. Somebody `list` shows as known from a channel only has none until they are invited; `tavi bindings unbind` ends what the channel knows of them. The main admin, who set Tavi up, stays an admin and cannot be removed; their password is changed with `password`.
+
 #### Options
-- `--password-stdin`: Read the password from the first line of standard input.
+- `--role <admin|member>`: `invite`: their role; `member` unless said.
+- `--yes`: `remove`: Do not ask first; needed where there is no terminal to ask in.
+- `--password-stdin`: `password`: Read it from the first line of standard input.
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 
-A name nobody has exits `4`; a password that will not do exits `2`.
+With `--format json`, `invite` and `reset-link` give `{ id, kind, name, expiresAt, token, urls, url? }`: `url` is the link whole. A name nobody has exits `4`; a password that will not do exits `2`.
 
 ---
 

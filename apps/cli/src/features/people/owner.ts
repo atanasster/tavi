@@ -1,6 +1,10 @@
 import {
+  IPC_PASSWORD_NEEDED,
   IPC_SESSION_ENDED,
+  type Invite,
   type IpcCaller,
+  type PeopleLinkResult,
+  type PeopleListResult,
   type PeopleMeResult,
   type PeoplePayload,
   type PeopleRepositoryPort,
@@ -29,6 +33,8 @@ export interface PeopleOwnerOptions {
   readonly signIns: SignIns;
   readonly invites: Invites;
   readonly hub: Hub;
+  /** Told, before the answer, once somebody may act in the home who could not, or no longer may. */
+  readonly onPeople?: () => Promise<void>;
   readonly newId: (prefix: string) => string;
 }
 
@@ -43,7 +49,7 @@ export interface PeopleOwner {
   ) => Promise<IpcAnswer<unknown>>;
 }
 
-export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, newId }: PeopleOwnerOptions): PeopleOwner {
+export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, onPeople, newId }: PeopleOwnerOptions): PeopleOwner {
   const servers = new WeakMap<IpcConnection, HubServer>();
   const hubOff = (): IpcRefusal => refuseKeyed("CONFLICT", "error.people.hubOff");
   /** A sign-in just begun, unless the hub was turned off meanwhile: then it ends with the rest. */
@@ -57,6 +63,37 @@ export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, 
     caller.via === "sign-in"
       ? await people.get(workspaceId, caller.principalId)
       : (await people.list(workspaceId)).find((person) => person.primary);
+
+  /** Why what an admin asks is not done until they give their password: nothing, for one who did lately, or at the host. */
+  const unproven = async (caller: Caller, asking: Person, password: string | undefined): Promise<IpcRefusal | undefined> => {
+    if (caller.via !== "sign-in") return undefined;
+    const confirmed = await signIns.confirm(caller.signInId, asking, password);
+    if (confirmed === "confirmed") return undefined;
+    if (confirmed === "ended") return refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded");
+    if (confirmed === "needed") return refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain");
+    return confirmed === "wrong" ? refuseKeyed("NOT_AUTHORIZED", "error.people.wrongCurrentPassword") : waitRefusal(confirmed.waitMs);
+  };
+  /** Somebody with an account that may be changed, or why not. The main admin's may not: there is always one who can mend the rest. */
+  const changeable = async (personId: string, action: "role" | "remove" | "reset-link"): Promise<Person | IpcRefusal> => {
+    const person = await people.get(workspaceId, personId);
+    if (person === undefined || person.state === "removed") return refuseKeyed("NOT_FOUND", "error.people.notHere");
+    if (person.primary)
+      return refuseKeyed("CONFLICT", `error.people.${action === "reset-link" ? "mainAdminReset" : "mainAdminStays"}`, {
+        name: person.name,
+      });
+    if (person.state !== "active")
+      return refuseKeyed("CONFLICT", `error.people.${action === "remove" ? "channelOnly" : "noAccountYet"}`, { name: person.name });
+    return person;
+  };
+  const linked = (
+    name: string,
+    made: { readonly invite: Pick<Invite, "id" | "expiresAt">; readonly token: string },
+    kind: PeopleLinkResult["kind"],
+  ) => {
+    const { id, expiresAt } = made.invite;
+    const result: PeopleLinkResult = { id, kind, name, expiresAt, token: made.token, urls: hub.urls() };
+    return { ok: true, result } as const;
+  };
 
   return {
     callerOf: async (named) => {
@@ -84,9 +121,53 @@ export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, 
           return { ok: true, result };
         }
         case "end-sign-in": {
-          // One's own only; another's is not here, whether or not it exists.
-          const own = (await signIns.list(person.principalId)).some((one) => one.id === payload.signInId);
-          if (!own || !(await signIns.end(payload.signInId))) return refuseKeyed("NOT_FOUND", "error.people.deviceNotFound");
+          // One's own, or anybody's for an admin; another's is not here to a member, whether or not it exists.
+          const whose = signIns.whose(payload.signInId);
+          const theirs = whose !== undefined && (whose === person.principalId || caller.role === "admin");
+          if (!theirs || !(await signIns.end(payload.signInId))) return refuseKeyed("NOT_FOUND", "error.people.deviceNotFound");
+          return { ok: true, result: {} };
+        }
+        case "list": {
+          const everyone = await people.list(workspaceId);
+          const result: PeopleListResult = {
+            people: await Promise.all(everyone.map(async (one) => ({ person: one, signIns: await signIns.list(one.principalId) }))),
+            invites: await invites.list(),
+            ...definedOnly({ current: signInId }),
+          };
+          return { ok: true, result };
+        }
+        case "invite": {
+          if (hub.mode() === "solo") return refuseKeyed("CONFLICT", "error.people.hubNeeded");
+          // Another admin is as much as a change of role.
+          const refused = payload.role === "admin" ? await unproven(caller, person, payload.password) : undefined;
+          if (refused !== undefined) return refused;
+          const made = await invites.make(payload, person);
+          return "ok" in made ? made : linked(made.invite.name, made, "invite");
+        }
+        case "cancel-invite":
+          return (await invites.cancel(payload.inviteId))
+            ? { ok: true, result: {} }
+            : refuseKeyed("NOT_FOUND", "error.people.inviteNotFound");
+        case "reset-link": {
+          if (hub.mode() === "solo") return refuseKeyed("CONFLICT", "error.people.hubNeeded");
+          const whose = await changeable(payload.personId, payload.action);
+          if ("ok" in whose) return whose;
+          // Whoever holds the link can become them.
+          const refused = await unproven(caller, person, payload.password);
+          if (refused !== undefined) return refused;
+          const made = await invites.makeReset(whose, person);
+          return "ok" in made ? made : linked(whose.name, made, "reset");
+        }
+        case "role":
+        case "remove": {
+          const whose = await changeable(payload.personId, payload.action);
+          if ("ok" in whose) return whose;
+          if (payload.action === "role" && payload.role === whose.role) return { ok: true, result: {} };
+          const refused = await unproven(caller, person, payload.password);
+          if (refused !== undefined) return refused;
+          const change = payload.action === "role" ? { role: payload.role } : ({ removed: true } as const);
+          if (!(await signIns.changeStanding(whose, change, person))) return refuseKeyed("NOT_AUTHORIZED", "error.people.adminOnly");
+          await onPeople?.();
           return { ok: true, result: {} };
         }
         case "password": {
@@ -156,6 +237,11 @@ export function createPeopleOwner({ people, workspaceId, signIns, invites, hub, 
           if (hub.mode() === "solo") return hubOff();
           const joined = await invites.join(payload);
           return "ok" in joined ? joined : await begun(joined);
+        }
+        case "reset": {
+          if (hub.mode() === "solo") return hubOff();
+          const reset = await invites.reset(payload);
+          return "ok" in reset ? reset : await begun(reset);
         }
         case "resolve": {
           const signIn = hub.mode() === "hub" ? await signIns.resolve(payload.token) : undefined;

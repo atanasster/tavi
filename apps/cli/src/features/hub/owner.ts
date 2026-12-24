@@ -64,6 +64,8 @@ export interface Hub {
   readonly mode: () => HubMode;
   /** What a bridge goes by. */
   readonly state: () => SignInStateResult;
+  /** The web UI's addresses on the network, the ones that answer now first; none while the hub is off. */
+  readonly urls: () => readonly string[];
   /** A bridge that is told of changes from now on, until it is `gone`. */
   readonly attach: (onChanged: () => void) => HubServer;
   readonly command: (payload: HubPayload, caller: Caller) => Promise<IpcAnswer<HubStatus>>;
@@ -123,6 +125,9 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     return [...servedHosts(own, reach.port, { ...reach, urls: [] }).origins].filter((origin) => origin !== own);
   };
 
+  /** Where a bridge answers now. */
+  const answeringNow = (): ReadonlySet<string> => new Set([...bridges].flatMap((bridge) => bridge.origins));
+
   const changed = (): void => {
     revision += 1;
     for (const bridge of [...bridges]) bridge.onChanged();
@@ -176,7 +181,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     const admin = await mainAdmin();
     if (admin === undefined) return refuseKeyed("NOT_FOUND", "error.people.noAccounts");
     const urls = urlsOf();
-    const answering = new Set([...bridges].flatMap((bridge) => bridge.origins));
+    const answering = answeringNow();
     const hasPassword = (await people.passwordOf({ workspaceId, principalId: admin.principalId })) !== undefined;
     return {
       ok: true,
@@ -237,6 +242,10 @@ export async function openHub(options: HubOptions): Promise<Hub> {
   return {
     mode: () => settings.mode,
     state: () => ({ mode: settings.mode, revision, ...(settings.mode === "hub" ? definedOnly({ reach, home: settings.home }) : {}) }),
+    urls: () => {
+      const answering = answeringNow();
+      return urlsOf().toSorted((one, other) => Number(answering.has(other)) - Number(answering.has(one)));
+    },
     attach: (onChanged) => {
       const bridge: Bridge = { onChanged, revision: undefined, origins: [] };
       bridges.add(bridge);

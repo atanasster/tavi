@@ -7,6 +7,7 @@ import {
   type PeopleRepositoryPort,
   type Person,
   type PersonRef,
+  type PersonRole,
   type ResolvedSignIn,
   type SignIn,
   type SignInDevice,
@@ -32,6 +33,8 @@ const HOUR_MS = 60 * 60_000;
 const KEPT_MS = 30 * 24 * HOUR_MS;
 /** Otherwise this long from signing in, used or not. */
 const UNKEPT_MS = 12 * HOUR_MS;
+/** What asks for the password again does not within this long of signing in, or of giving it. */
+const PROVEN_MS = 15 * 60_000;
 /** A use is written down at most this often. */
 const TOUCH_EVERY_MS = HOUR_MS;
 const TOKEN_BYTES = 32;
@@ -76,13 +79,34 @@ export interface SignIns {
    */
   readonly check: (person: Person, password: string) => Promise<"wrong" | { readonly waitMs: number } | { readonly stored: string }>;
   /**
+   * Whether whoever is at a sign-in is still its person: they gave their password lately, or give it now. `needed` when it
+   * was a while ago and none is given, `ended` when they are signed in there no more.
+   */
+  readonly confirm: (
+    signInId: string,
+    person: Person,
+    password: string | undefined,
+  ) => Promise<"confirmed" | "needed" | "wrong" | "ended" | { readonly waitMs: number }>;
+  /** Whose live sign-in this is. */
+  readonly whose: (signInId: string) => string | undefined;
+  /**
    * Give a person a new password: they can sign in with it, and every device but `except` is signed out. False, and
-   * nothing changed, when their password is no longer `instead`, the hash the present one was checked against.
+   * nothing changed, when their password is no longer `instead`, the hash the present one was checked against, or the
+   * reset link of the digest `link` is no longer good.
    */
   readonly setPassword: (
     person: Person,
     password: string,
-    options?: { readonly except?: string | undefined; readonly instead?: string },
+    options?: { readonly except?: string | undefined; readonly instead?: string; readonly link?: string },
+  ) => Promise<boolean>;
+  /**
+   * Give a person another role, or take them out (`PeopleRepositoryPort.changeStanding`): signed out everywhere. False,
+   * and nothing changed, when `by` is no admin any more.
+   */
+  readonly changeStanding: (
+    person: Person,
+    change: { readonly role: PersonRole } | { readonly removed: true },
+    by: Person,
   ) => Promise<boolean>;
   /** Hear of each sign-in as it ends. Returns the way to stop. */
   readonly onEnded: (listener: (signInId: string) => void) => () => void;
@@ -95,6 +119,8 @@ interface Live {
   readonly expiresAt: number;
   /** When its use was last written down. */
   readonly writtenAt: number;
+  /** When its person last gave their password. */
+  readonly provenAt: number;
 }
 
 export async function openSignIns(options: SignInsOptions): Promise<SignIns> {
@@ -113,6 +139,7 @@ export async function openSignIns(options: SignInsOptions): Promise<SignIns> {
     keep: stored.keep,
     expiresAt: Date.parse(stored.expiresAt),
     writtenAt: Date.parse(stored.lastSeenAt),
+    provenAt: Date.parse(stored.createdAt),
   });
   const gone = (signInId: string): void => {
     live.delete(signInId);
@@ -206,6 +233,13 @@ export async function openSignIns(options: SignInsOptions): Promise<SignIns> {
     }
   };
 
+  /** Its person gave their password just now; false when they are signed in there no more. */
+  const proven = (signInId: string): boolean => {
+    const one = live.get(signInId);
+    if (one !== undefined) live.set(signInId, { ...one, provenAt: now() });
+    return one !== undefined;
+  };
+
   const check: SignIns["check"] = async (person, password) => {
     const checked = await attempt(checks, person.principalId, password, () => people.passwordOf(ref(person.principalId)));
     if ("waitMs" in checked) return checked;
@@ -269,11 +303,33 @@ export async function openSignIns(options: SignInsOptions): Promise<SignIns> {
     end,
     endAll,
     check,
-    setPassword: async (person, password, { except, instead } = {}) => {
-      const hash = await hashPassword(password);
-      const endedIds = await people.changePassword(ref(person.principalId), { hash, now: stamp(), ...definedOnly({ except, instead }) });
+    whose: (signInId) => live.get(signInId)?.personId,
+    confirm: async (signInId, person, password) => {
+      const one = live.get(signInId);
+      if (one === undefined) return "ended";
+      const since = now() - one.provenAt;
+      if (since >= 0 && since < PROVEN_MS) return "confirmed";
+      if (password === undefined) return "needed";
+      const checked = await check(person, password);
+      if (checked === "wrong" || "waitMs" in checked) return checked;
+      return proven(signInId) ? "confirmed" : "ended";
+    },
+    changeStanding: async (person, change, by) => {
+      const endedIds = await people.changeStanding(ref(person.principalId), change, stamp(), by.principalId);
       if (endedIds === undefined) return false;
       signedOutEverywhere(person.principalId, endedIds);
+      return true;
+    },
+    setPassword: async (person, password, { except, instead, link } = {}) => {
+      const hash = await hashPassword(password);
+      const endedIds = await people.changePassword(ref(person.principalId), {
+        hash,
+        now: stamp(),
+        ...definedOnly({ except, instead, link }),
+      });
+      if (endedIds === undefined) return false;
+      signedOutEverywhere(person.principalId, endedIds);
+      if (except !== undefined) proven(except);
       guesses.clear(personNameKey(person.name));
       checks.clear(person.principalId);
       return true;

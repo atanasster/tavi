@@ -14,7 +14,7 @@ export interface AccountsOptions {
   readonly onError: (message: string, error: unknown) => void;
   /** Told once the hub is turned on or off (`HubOptions.onMode`). */
   readonly onMode?: () => Promise<void>;
-  /** Told once somebody may act in the home who could not, or no longer may (`InvitesOptions.onPeople`). */
+  /** Told once somebody may act in the home who could not, or no longer may (`PeopleOwnerOptions.onPeople`). */
   readonly onPeople?: () => Promise<void>;
 }
 
@@ -44,7 +44,7 @@ export async function openAccounts(store: DatabaseClient, { now, newId, onError,
   });
   return {
     hub,
-    people: createPeopleOwner({ people, workspaceId, signIns, invites, hub, newId }),
+    people: createPeopleOwner({ people, workspaceId, signIns, invites, hub, newId, ...definedOnly({ onPeople }) }),
     invites,
     close: () => {
       hub.close();

@@ -1,4 +1,4 @@
-import { DEFAULT_HUB_PORT } from "@tavi/contracts";
+import { DEFAULT_HUB_PORT, type PeopleLinkResult, type PeopleListResult } from "@tavi/contracts";
 import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { PassThrough } from "node:stream";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +8,7 @@ import { hubCliCommand } from "../../src/features/hub/client.js";
 import type { HubCommandOptions } from "../../src/features/hub/parse.js";
 import { peopleCliCommand } from "../../src/features/people/client.js";
 import { startUiBridge } from "../../src/server/ui-bridge.js";
+import { addressOf, connectTo } from "../support/household.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-hub-command-" });
@@ -180,6 +181,116 @@ describe("tavi hub", () => {
   });
 });
 
+/** Somebody invited, and in: an account made on a device of their own. */
+async function joinAs(directory: string, name: string): Promise<void> {
+  const terminal = await connectTo(addressOf(directory), running);
+  const { token } = (await terminal.ask("people", { action: "invite", name, role: "member" })).result as PeopleLinkResult;
+  const bridge = await connectTo(addressOf(directory), running, "bridge");
+  const device = { label: "Safari on iPhone", via: "lan" };
+  await bridge.ask("sign-in", { action: "join", token, name, password: OTHER_PASSWORD, keep: true, device });
+}
+
+/** `tavi people` with these words, on one data directory. */
+const peopleAt =
+  (directory: string) =>
+  async (...argv: readonly string[]) => {
+    const io = capture();
+    const parsed = parseArgs(["people", ...argv]);
+    if (parsed.people === undefined) throw new Error("not a people command");
+    const exit = await peopleCliCommand({ ...parsed.people, dataDirectory: directory }, io.io);
+    return { exit, out: io.out(), err: io.err() };
+  };
+
+describe("tavi people", () => {
+  it.each(["with no owner running", "at a running owner"])("invites, lists, changes and removes, %s", async (where) => {
+    const directory = directories.create();
+    if (where === "at a running owner") await hubOwner(directory, running);
+    const people = peopleAt(directory);
+    const refused = await people("invite", "Sam");
+    expect(refused.exit).toBe(2);
+    expect(refused.err).toContain("tavi hub on");
+    await hub(directory, { action: "on", name: "Ana", listen: LISTEN, passwordStdin: true }, PASSWORD);
+
+    const made = await people("invite", "Sam", "--role", "admin");
+    expect(made, made.err).toMatchObject({ exit: 0 });
+    expect(made.out).toMatch(/An invite for Sam\..*\n {2}http:\/\/10\.255\.255\.254:8790\/#join=[\w-]{43}\n/u);
+    expect((await people("list")).out).toMatch(/^Ana · main admin · 0 devices\nSam · invited, until \d{4}-\d\d-\d\d\n$/u);
+    expect((await people("cancel-invite", "sam")).exit).toBe(0);
+    expect(await people("cancel-invite", "Sam")).toMatchObject({ exit: 4 });
+    const json = JSON.parse((await people("invite", "Sam", "--format", "json")).out) as { url: string; token: string };
+    expect(json.url).toBe(`http://10.255.255.254:8790/#join=${json.token}`);
+
+    // Nobody is asked about who cannot be removed: the main admin stays, and somebody a channel knows has no account.
+    expect((await people("role", "Ana", "member")).err).toContain("stay an admin");
+    expect((await people("remove", "Ana", "--yes")).err).toContain("cannot be removed");
+    expect((await people("reset-link", "Ana")).err).toContain("tavi people password");
+    expect(await people("reset-link", "Leo")).toMatchObject({ exit: 4 });
+    const nobody = await people("cancel-invite", "Leo");
+    expect([nobody.exit, nobody.err]).toEqual([4, expect.stringContaining("no open invite for Leo")]);
+  });
+
+  it.each(["with no owner running", "at a running owner"])("changes and removes somebody with an account, %s", async (where) => {
+    const directory = directories.create();
+    const owner = await hubOwner(directory, running);
+    await hub(directory, { action: "on", name: "Ana", listen: LISTEN, passwordStdin: true }, PASSWORD);
+    await joinAs(directory, "Sam");
+    if (where === "with no owner running") await owner.stop();
+    const people = peopleAt(directory);
+    const role = await people("role", "sam", "admin");
+    expect(role, role.err).toMatchObject({ exit: 0, out: expect.stringContaining("Sam is an admin now") });
+    expect((await people("list")).out).toContain("Sam · admin · 0 devices");
+    expect((await people("role", "Sam", "member")).out).toContain("Sam is a member now");
+    expect((await people("reset-link", "Sam")).out).toMatch(/\n {2}http:\/\/10\.255\.255\.254:8790\/#reset=[\w-]{43}\n/u);
+    expect(await people("remove", "Sam", "--yes")).toMatchObject({ exit: 0, out: expect.stringContaining("Sam is no longer here") });
+    expect((await people("list")).out).toBe("Ana · main admin · 0 devices\n");
+  });
+
+  it("does not ask about somebody who cannot be removed, and says why", async () => {
+    const directory = directories.create();
+    await hubOwner(directory, running);
+    await hub(directory, { action: "on", name: "Ana", listen: LISTEN, passwordStdin: true }, PASSWORD);
+    const io = capture();
+    expect(await peopleCliCommand({ action: "remove", name: "Ana", format: "text", dataDirectory: directory }, io.io)).toBe(2);
+    expect(io.err()).toContain("cannot be removed");
+  });
+
+  it("asks before it removes somebody, and takes no for an answer", async () => {
+    const directory = directories.create();
+    const { terminal } = await hubOwner(directory, running);
+    await hub(directory, { action: "on", listen: LISTEN, passwordStdin: true }, PASSWORD);
+    const here = async () =>
+      ((await terminal.request("people", { action: "list" }, `list-${String(Math.random())}`)).result as PeopleListResult).people.length;
+    await joinAs(directory, "Sam");
+    expect(await here()).toBe(2);
+    const command = (typed: object, io: ReturnType<typeof capture>["io"]) =>
+      peopleCliCommand({ action: "remove", name: "sam", format: "text", dataDirectory: directory }, io, typed);
+    expect((await typing([["Remove Sam?", "n\n"]], command)).exit).toBe(0);
+    expect(await here()).toBe(2);
+    const io = capture();
+    expect(await command({}, io.io)).toBe(2);
+    expect(io.err()).toContain("--yes");
+    expect((await typing([["Remove Sam?", "y\n"]], command)).out).toContain("Sam is no longer here");
+    expect(await here()).toBe(1);
+  });
+
+  it("reads a role where one belongs", () => {
+    expect(parseArgs(["people", "role", "Ana Maria", "admin"])).toMatchObject({
+      people: { action: "role", name: "Ana Maria", role: "admin" },
+    });
+    expect(parseArgs(["people", "invite", "Leo"])).toMatchObject({ people: { role: "member" } });
+    for (const wrong of [
+      ["role", "Ana"],
+      ["role", "Ana", "owner"],
+      ["invite", "Ana", "--role", "owner"],
+      ["remove", "Ana", "--role", "admin"],
+      ["list", "Ana"],
+      ["list", "--yes"],
+      ["invite"],
+    ])
+      expect(() => parseArgs(["people", ...wrong]), wrong.join(" ")).toThrow();
+  });
+});
+
 describe("tavi people password", () => {
   it.each(["with no owner running", "at a running owner"])("gives somebody a new password, %s", async (where) => {
     const directory = directories.create();
@@ -202,7 +313,7 @@ describe("tavi people password", () => {
   it("reads one name", () => {
     expect(parseArgs(["people", "password", "Ana Maria"])).toEqual({
       command: "people",
-      people: { action: "password", name: "Ana Maria", passwordStdin: false, format: "text" },
+      people: { action: "password", name: "Ana Maria", format: "text" },
     });
     for (const wrong of [[], ["add"], ["password"], ["password", "Ana", "Maria"], ["password", "Ana", "--port", "1"]])
       expect(() => parseArgs(["people", ...wrong]), wrong.join(" ")).toThrow();

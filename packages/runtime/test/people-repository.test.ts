@@ -189,6 +189,27 @@ describe("invites", () => {
     expect(repository.inviteByToken(digest("z"))).toBeUndefined();
   });
 
+  it("is made by an admin who is here, and by nobody else", () => {
+    const repository = people();
+    const kim = { workspaceId: "default", principalId: "p-kim" };
+    repository.add({ ...kim, name: "Kim", role: "admin", state: "active", now: at(1) });
+    repository.add({ ...SAM, name: "Sam", role: "member", state: "active", now: at(1) });
+    const made = (letter: string, createdBy: string, extra: object = {}): boolean =>
+      repository.addInvite({
+        workspaceId: "default",
+        tokenSha256: digest(letter),
+        invite: { ...invite(`i-${letter}`, 9), createdBy, ...extra } as never,
+      });
+    const pair = { kind: "pair", principalId: "p-sam", name: null, role: null };
+    expect([made("a", "p-kim"), made("b", "p-sam"), made("c", "p-nobody"), made("d", "p-sam", pair)]).toEqual([true, false, false, true]);
+    // Nor does anybody else change who is here.
+    expect(repository.changeStanding(kim, { role: "member" }, at(2), "p-sam")).toBeUndefined();
+    expect(repository.get("default", "p-kim")).toMatchObject({ role: "admin" });
+    expect(repository.changeStanding(kim, { removed: true }, at(2), "operator")).toEqual([]);
+    expect(made("e", "p-kim")).toBe(false);
+    expect(repository.openInvites("default", at(3)).map((one) => one.id)).toEqual(["i-d"]);
+  });
+
   it("makes its account all or nothing", () => {
     const repository = people();
     const ref = { workspaceId: "default", principalId: "p-mira" };

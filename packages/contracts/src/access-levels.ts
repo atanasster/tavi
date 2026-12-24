@@ -215,6 +215,12 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     "sign-ins": "member",
     "end-sign-in": "member",
     password: "member",
+    list: "admin",
+    invite: "admin",
+    "cancel-invite": "admin",
+    role: "admin",
+    "reset-link": "admin",
+    remove: "admin",
     "set-password": "terminal",
   },
   // A chat's folder is a member's; a folder of the host's is not theirs to open.

@@ -71,7 +71,7 @@ Usage:
   tavi agents <action>          Manage named agent personas
   tavi service <action>         Generate a launchd/systemd unit that keeps serve alive
   tavi hub <action>             Let your household use Tavi from their own devices (on, off, status, url)
-  tavi people password <name>   Give someone who signs in a new password
+  tavi people <action>          Invite people, and manage who signs in
   tavi remote connect <target>  Use the owner on another computer from this one, over SSH
   tavi sandbox <action>         Check the sandbox on this host, and set it up where it needs root once
   tavi device <action>          Set up and check a spoken device: its folder, models, microphone and speaker

@@ -13,6 +13,10 @@ change behaviour or stored data.
   addresses on the home network, and people sign in there with a name and a
   password. It is off until you turn it on, and `off` closes every address and
   signs everybody out. The pages are plain HTTP: use it on a network you trust.
+- `tavi people list`, `invite`, `cancel-invite`, `role`, `reset-link` and `remove`:
+  who uses this Tavi. An invite is a link that makes an account, once, within
+  7 days, and its person chooses their own password. `reset-link` makes a link to
+  choose a new password with, once, within an hour.
 - Setup asks who will use Tavi: "Just me", or "My household", which makes your
   account and shows the addresses to open on your other devices. In
   `tavi onboard`, `tavi setup` and the web UI's Welcome. `tavi hub on --home`

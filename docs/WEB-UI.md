@@ -62,8 +62,9 @@ lists where you are signed in: each device's browser, where it connected from
 and when it was last used. **Sign out** beside one ends it at once: its pages
 leave for the sign-in page. Signing out, or another person signing in, clears
 what the browser kept of your use of Tavi; the names on the sign-in page and the
-language stay. Whoever forgets a password gets a new one with `tavi people
-password <name>` on Tavi's computer. With the hub off none of this is shown.
+language stay. Whoever forgets a password gets a link for a new one from an
+admin (`tavi people reset-link <name>`); the main admin sets theirs with `tavi
+people password <name>` on Tavi's computer. With the hub off none of this is shown.
 
 ### On a device
 

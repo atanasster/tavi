@@ -1,4 +1,12 @@
-import { UI_JOIN_PATH, UI_LINK_PATH, UI_OWNER_PATH, UI_SECRET_HEADER, UI_SIGN_IN_PATH, type UiSignedInAnswer } from "@tavi/contracts";
+import {
+  UI_JOIN_PATH,
+  UI_LINK_PATH,
+  UI_OWNER_PATH,
+  UI_RESET_PATH,
+  UI_SECRET_HEADER,
+  UI_SIGN_IN_PATH,
+  type UiSignedInAnswer,
+} from "@tavi/contracts";
 import type { SignInEnterResult } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
@@ -101,6 +109,27 @@ describe("an invite's link in the web UI", () => {
     keep: true,
     device: { label: "Safari on iPhone", via: "lan" },
   };
+
+  it("sets a new password by a reset link, and signs its person in", async () => {
+    const { web, terminal, bridge } = await invitedHome();
+    const joined = (await bridge.ask("sign-in", JOIN)).result as SignInEnterResult;
+    const { token } = (await terminal.ask("people", { action: "reset-link", personId: joined.signIn.personId })).result as {
+      token: string;
+    };
+    const next = { token, password: "four wooden garden chairs", keep: false };
+    expect((await post(web, UI_RESET_PATH, { ...next, name: "Sam" })).status).toBe(400);
+    expect(await (await post(web, UI_LINK_PATH, { token })).json()).toMatchObject({ kind: "reset", name: "Sam" });
+    const answer = await post(web, UI_RESET_PATH, next);
+    expect(await answer.json()).toMatchObject({ person: { name: "Sam" } });
+    // Not kept: it goes with the browser.
+    expect(answer.headers.get("set-cookie")).not.toContain("Max-Age");
+    expect(await saying(await post(web, UI_RESET_PATH, next))).toEqual([409, "error.people.linkUsed"]);
+    expect((await post(web, UI_SIGN_IN_PATH, { name: "Sam", password: PASSWORD, keep: false })).status).toBe(401);
+    for (let guess = 1; guess < 10; guess += 1)
+      expect((await post(web, UI_RESET_PATH, { ...next, token: String(guess).repeat(43) })).status).toBe(404);
+    // With the wrong password above, ten.
+    expect((await post(web, UI_RESET_PATH, next)).status).toBe(429);
+  });
 
   it("lets its person act in the home at once", async () => {
     const { bridge } = await invitedHome();

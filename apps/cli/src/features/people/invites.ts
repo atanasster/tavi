@@ -3,7 +3,9 @@ import { randomBytes } from "node:crypto";
 import {
   personNameKey,
   TaviError,
+  type Invite,
   type InviteForPerson,
+  type LinkKind,
   type LinkLook,
   type PeopleRepositoryPort,
   type Person,
@@ -18,13 +20,14 @@ import { hashPassword, passwordRefusal } from "./passwords.js";
 import type { SignIns } from "./sign-ins.js";
 
 /**
- * Invites: links that each make one account, once.
+ * Links that each work once: an invite makes an account, a reset link sets its person's new password.
  *
  * A link's token is said when it is made and never again; the database holds its digest. Whoever opens the link chooses
  * their own password, so nobody else ever knew it.
  */
 
-const INVITE_MS = 7 * 24 * 60 * 60_000;
+const RESET_MS = 60 * 60_000;
+const INVITE_MS = 7 * 24 * RESET_MS;
 const TOKEN_BYTES = 32;
 
 export interface InvitesOptions {
@@ -38,12 +41,17 @@ export interface InvitesOptions {
   readonly onPeople?: () => Promise<void>;
 }
 
+/** A link just made, and its token, said this once. */
+interface Made<L extends LinkForPerson> {
+  readonly invite: L;
+  readonly token: string;
+}
+
 export interface Invites {
   /** Someone new, or someone Tavi knows from a channel by that name, who then keeps what is theirs. */
-  readonly make: (
-    person: { readonly name: string; readonly role: PersonRole },
-    by: Person,
-  ) => Promise<{ readonly invite: InviteForPerson; readonly token: string } | IpcRefusal>;
+  readonly make: (person: { readonly name: string; readonly role: PersonRole }, by: Person) => Promise<Made<InviteForPerson> | IpcRefusal>;
+  /** A link for a person with an account to choose a new password with; one made before it stops working. */
+  readonly makeReset: (person: Person, by: Person) => Promise<Made<ResetForPerson> | IpcRefusal>;
   /** The invites still good, the newest first. */
   readonly list: () => Promise<readonly InviteForPerson[]>;
   readonly cancel: (inviteId: string) => Promise<boolean>;
@@ -57,7 +65,17 @@ export interface Invites {
     readonly keep: boolean;
     readonly device: SignInDevice;
   }) => Promise<SignInEnterResult | IpcRefusal>;
+  /** Set the new password, and sign its person in on the device they opened the link on, out on every other. */
+  readonly reset: (given: {
+    readonly token: string;
+    readonly password: string;
+    readonly keep: boolean;
+    readonly device: SignInDevice;
+  }) => Promise<SignInEnterResult | IpcRefusal>;
 }
+
+type LinkForPerson = Extract<Invite, { readonly kind: LinkKind }>;
+type ResetForPerson = Extract<Invite, { readonly kind: "reset" }>;
 
 export function createInvites({ people, workspaceId, signIns, now, newId, onPeople }: InvitesOptions): Invites {
   /** One at a time, so two at once do not each make one for the same name. */
@@ -67,18 +85,33 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
   const list = async (): Promise<readonly InviteForPerson[]> =>
     (await people.openInvites(workspaceId, stamp())).filter((one) => one.kind === "invite");
 
-  /** The invite a token is, or why it is none now. */
-  const find = async (token: string): Promise<InviteForPerson | IpcRefusal> => {
+  /** The link a token is, or why it is none now. */
+  const find = async (token: string): Promise<LinkForPerson | IpcRefusal> => {
     const found = await people.inviteByToken(sha256Hex(token));
-    if (found === undefined || found.workspaceId !== workspaceId || found.kind !== "invite")
-      return refuseKeyed("NOT_FOUND", "error.people.linkUnknown");
+    if (found === undefined || found.workspaceId !== workspaceId || found.kind === "pair") return unknown();
     if (found.usedAt !== null) return refuseKeyed("CONFLICT", "error.people.linkUsed");
     if (Date.parse(found.expiresAt) <= now()) return refuseKeyed("CONFLICT", "error.people.linkExpired");
     // Whom it is for has an account by now, or was removed.
-    if (found.principalId !== null && (await people.get(workspaceId, found.principalId))?.state !== "no-sign-in")
+    if (found.kind === "invite" && found.principalId !== null && (await people.get(workspaceId, found.principalId))?.state !== "no-sign-in")
       return refuseKeyed("CONFLICT", "error.people.linkUsed");
-    const { workspaceId: _workspace, ...invite } = found;
-    return invite;
+    const { workspaceId: _workspace, ...link } = found;
+    return link;
+  };
+  const unknown = (): IpcRefusal => refuseKeyed("NOT_FOUND", "error.people.linkUnknown");
+  /** A link that was good a moment ago, as it is now. */
+  const spent = async (token: string): Promise<IpcRefusal> => {
+    const now = await find(token);
+    return "ok" in now ? now : refuseKeyed("CONFLICT", "error.people.linkUsed");
+  };
+
+  /** Keep a new link, and answer it with its token; refused when whoever makes it is no admin any more. */
+  const keep = async <L extends Omit<LinkForPerson, "usedAt">>(
+    link: L,
+  ): Promise<{ readonly invite: L & { usedAt: null }; readonly token: string } | IpcRefusal> => {
+    const token = randomBytes(TOKEN_BYTES).toString("base64url");
+    const kept = await people.addInvite({ workspaceId, tokenSha256: sha256Hex(token), invite: link as Omit<Invite, "usedAt"> });
+    if (!kept) return refuseKeyed("NOT_AUTHORIZED", "error.people.adminOnly");
+    return { invite: { ...link, usedAt: null }, token };
   };
 
   const nameTaken = (name: string): IpcRefusal => refuseKeyed("CONFLICT", "error.people.nameTaken", { name });
@@ -90,8 +123,7 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
         if (known !== undefined && (known.primary || known.state !== "no-sign-in")) return nameTaken(known.name);
         if ((await list()).some((one) => personNameKey(one.name) === personNameKey(name)))
           return refuseKeyed("CONFLICT", "error.people.invitePending", { name });
-        const token = randomBytes(TOKEN_BYTES).toString("base64url");
-        const invite = {
+        return await keep({
           kind: "invite",
           id: newId("invite"),
           principalId: known?.principalId ?? null,
@@ -100,9 +132,23 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
           createdBy: by.principalId,
           createdAt: stamp(),
           expiresAt: stamp(now() + INVITE_MS),
-        } as const;
-        await people.addInvite({ workspaceId, tokenSha256: sha256Hex(token), invite });
-        return { invite: { ...invite, usedAt: null }, token };
+        } as const);
+      }),
+
+    makeReset: async ({ principalId }, by) =>
+      await alone(async () => {
+        for (const one of await people.openInvites(workspaceId, stamp()))
+          if (one.kind === "reset" && one.principalId === principalId) await people.cancelInvite(workspaceId, one.id, stamp());
+        return await keep({
+          kind: "reset",
+          id: newId("reset"),
+          principalId,
+          name: null,
+          role: null,
+          createdBy: by.principalId,
+          createdAt: stamp(),
+          expiresAt: stamp(now() + RESET_MS),
+        } as const);
       }),
 
     list,
@@ -111,12 +157,15 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
       (await list()).some((one) => one.id === inviteId) && (await people.cancelInvite(workspaceId, inviteId, stamp())),
 
     look: async (token) => {
-      const invite = await find(token);
-      if ("ok" in invite) return invite;
-      const by = await people.get(workspaceId, invite.createdBy);
+      const link = await find(token);
+      if ("ok" in link) return link;
+      const name = link.name ?? (await people.get(workspaceId, link.principalId))?.name;
+      if (name === undefined) return unknown();
+      const by = await people.get(workspaceId, link.createdBy);
       return {
-        name: invite.name,
-        expiresAt: invite.expiresAt,
+        kind: link.kind,
+        name,
+        expiresAt: link.expiresAt,
         ...(by === undefined || by.state === "removed" ? {} : { invitedBy: by.name }),
       };
     },
@@ -124,6 +173,7 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
     join: async ({ token, name, password, keep, device }) => {
       const invite = await find(token);
       if ("ok" in invite) return invite;
+      if (invite.kind !== "invite") return unknown();
       const refused = passwordRefusal(password, name);
       if (refused !== undefined) return refused;
       const named = await people.byName(workspaceId, name);
@@ -137,12 +187,19 @@ export function createInvites({ people, workspaceId, signIns, now, newId, onPeop
         if (error instanceof TaviError && error.code === "CONFLICT") return nameTaken(name);
         throw error;
       }
-      if (person === undefined) {
-        // Used, cancelled or run out meanwhile: said as it is now.
-        const now = await find(token);
-        return "ok" in now ? now : refuseKeyed("CONFLICT", "error.people.linkUsed");
-      }
+      if (person === undefined) return await spent(token);
       await onPeople?.();
+      return await signIns.begin(person, { keep, device });
+    },
+
+    reset: async ({ token, password, keep, device }) => {
+      const link = await find(token);
+      if ("ok" in link) return link;
+      const person = link.kind === "reset" ? await people.get(workspaceId, link.principalId) : undefined;
+      if (person?.state !== "active") return unknown();
+      const refused = passwordRefusal(password, person.name);
+      if (refused !== undefined) return refused;
+      if (!(await signIns.setPassword(person, password, { link: sha256Hex(token) }))) return await spent(token);
       return await signIns.begin(person, { keep, device });
     },
   };

@@ -11,11 +11,13 @@ import {
   SignInWatchResultSchema,
   UI_AUTH_STATE_PATH,
   UI_JOIN_PATH,
+  UI_RESET_PATH,
   UI_LINK_PATH,
   UI_SIGN_IN_PATH,
   UI_SIGN_OUT_PATH,
   UI_TAB_PATH,
   UiJoinRequestSchema,
+  UiResetRequestSchema,
   UiLinkRequestSchema,
   UiSignInRequestSchema,
   type IpcCaller,
@@ -36,8 +38,8 @@ import { refuseKeyed } from "../shared/ipc-decisions.js";
 import { countedAs, deviceOf } from "./peer.js";
 
 /**
- * People signed in to the web UI: `/auth/sign-in`, `/auth/sign-out`, `/auth/state` and `/auth/tab`, and the invite's link
- * that makes an account, `/auth/link` and `/auth/join`.
+ * People signed in to the web UI: `/auth/sign-in`, `/auth/sign-out`, `/auth/state` and `/auth/tab`, and the links
+ * an admin makes: `/auth/link` says what one is, `/auth/join` makes its account and `/auth/reset` sets its new password.
  *
  * The owner holds every sign-in and decides each one. The bridge knows a cookie only as the owner last answered for it,
  * for half a minute, and forgets it the moment the owner says it ended. So a sign-in outlives this process: its cookie
@@ -373,6 +375,14 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     if (joined !== undefined) await begin(request, response, joined, "ui: a person joined by an invite and signed in");
   }
 
+  async function reset(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const given = await options.readPagePost(request, response, UiResetRequestSchema, "{ token, password, keep }");
+    if (given === undefined) return;
+    const payload = { action: "reset", ...given, ...askedFrom(request) } as const;
+    const entered = await tryOnce(request, response, payload, SignInEnterResultSchema, "NOT_FOUND");
+    if (entered !== undefined) await begin(request, response, entered, "ui: a person chose a new password by a link and signed in");
+  }
+
   /** This browser is a person's from now on. */
   async function begin(request: IncomingMessage, response: ServerResponse, entered: SignInEnterResult, said: string): Promise<void> {
     const session = remember(entered.token, entered.signIn);
@@ -435,6 +445,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     [UI_SIGN_IN_PATH]: signIn,
     [UI_LINK_PATH]: link,
     [UI_JOIN_PATH]: join,
+    [UI_RESET_PATH]: reset,
     [UI_SIGN_OUT_PATH]: signOut,
     [UI_AUTH_STATE_PATH]: state,
     [UI_TAB_PATH]: tab,

@@ -43,12 +43,23 @@ interface PeopleRepositoryPortDefinition {
   rehashPassword(ref: PersonRef, from: string, to: string): boolean;
   /**
    * Give a person a new password, all or nothing: they can sign in, and every sign-in of theirs but `except` is over.
-   * Answers which ended; nothing, and nothing changed, when their hash is no longer `instead`. `NOT_FOUND` for a person
-   * that is not here.
+   * Every reset link of theirs is void. Answers which sign-ins ended; nothing, and nothing changed, when their hash is no
+   * longer `instead`, or the reset link of this digest (`link`) is not theirs to use any more. `NOT_FOUND` for a person that is not here.
    */
   changePassword(
     ref: PersonRef,
-    change: { readonly hash: string; readonly now: string; readonly instead?: string; readonly except?: string },
+    change: { readonly hash: string; readonly now: string; readonly instead?: string; readonly except?: string; readonly link?: string },
+  ): readonly string[] | undefined;
+  /**
+   * Give a person another role, or take them out, all or nothing: every sign-in of theirs is over, every link for them or
+   * made by them is void, and one taken out is bound to no channel. Answers which sign-ins ended; nothing, and nothing
+   * changed, when `by`, the principal who asks, is no admin here any more. Refused as `update` is.
+   */
+  changeStanding(
+    ref: PersonRef,
+    change: { readonly role: PersonRole } | { readonly removed: true },
+    now: string,
+    by: string,
   ): readonly string[] | undefined;
 
   /** Keep a new sign-in under its token's SHA-256. */
@@ -64,8 +75,11 @@ interface PeopleRepositoryPortDefinition {
   /** End a person's sign-ins but `except`, and answer which. */
   endSignInsOf(ref: PersonRef, now: string, except?: string): readonly string[];
 
-  /** Keep a new link under its token's SHA-256. */
-  addInvite(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly invite: Omit<Invite, "usedAt"> }): void;
+  /**
+   * Keep a new link under its token's SHA-256. False, and nothing kept, when whoever makes it (`createdBy`) is not here
+   * any more, or is no admin and the link is not one that signs in a device of their own.
+   */
+  addInvite(input: { readonly workspaceId: string; readonly tokenSha256: string; readonly invite: Omit<Invite, "usedAt"> }): boolean;
   /** The link a token's digest belongs to, used or past its time included: which it is, is the reader's to say. */
   inviteByToken(tokenSha256: string): StoredInvite | undefined;
   /** The links still good, the newest first. */
