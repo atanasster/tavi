@@ -1,7 +1,15 @@
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { TaviError } from "@tavi/contracts";
+import {
+  IdSchema,
+  LOCAL_CONNECTION_PREFIX,
+  OPERATOR_NAME_MAX,
+  PersonNameSchema,
+  personNameKey,
+  TaviError,
+  TimestampSchema,
+} from "@tavi/contracts";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 
 import { BASELINE_SCHEMA } from "./baseline-schema.js";
@@ -748,7 +756,141 @@ END`);
       db.exec("ALTER TABLE tavi_model_roles_rebuilt RENAME TO tavi_model_roles");
     },
   },
+  {
+    // The household's people, their sign-ins, and the links that make them. Whoever acts here already gets a row under
+    // the principal their chats, memory and reminders are kept under, so nothing they have is moved: the person who
+    // runs Tavi as the main admin, and everyone a messaging channel knows as a member who cannot sign in yet.
+    id: "0035_people",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_people (
+  workspace_id  TEXT NOT NULL,
+  principal_id  TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  name_key      TEXT NOT NULL,
+  role          TEXT NOT NULL CHECK (role IN ('admin', 'member')),
+  is_primary    INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),
+  state         TEXT NOT NULL CHECK (state IN ('active', 'invited', 'no-sign-in', 'removed')),
+  password      TEXT,
+  language      TEXT,
+  timezone      TEXT,
+  created_at    TEXT NOT NULL,
+  removed_at    TEXT,
+  PRIMARY KEY (workspace_id, principal_id),
+  CHECK ((state = 'removed') = (removed_at IS NOT NULL)),
+  CHECK (is_primary = 0 OR (role = 'admin' AND removed_at IS NULL))
+)`);
+      db.exec("CREATE UNIQUE INDEX tavi_people_name_idx ON tavi_people (workspace_id, name_key) WHERE removed_at IS NULL");
+      db.exec("CREATE UNIQUE INDEX tavi_people_primary_idx ON tavi_people (workspace_id) WHERE is_primary = 1");
+      db.exec(`CREATE TABLE tavi_sign_ins (
+  id            TEXT PRIMARY KEY,
+  token_sha256  TEXT NOT NULL UNIQUE,
+  workspace_id  TEXT NOT NULL,
+  principal_id  TEXT NOT NULL,
+  label         TEXT NOT NULL,
+  via           TEXT NOT NULL CHECK (via IN ('loopback', 'lan', 'tailscale', 'public')),
+  keep          INTEGER NOT NULL CHECK (keep IN (0, 1)),
+  created_at    TEXT NOT NULL,
+  last_seen_at  TEXT NOT NULL,
+  expires_at    TEXT NOT NULL,
+  ended_at      TEXT,
+  FOREIGN KEY (workspace_id, principal_id) REFERENCES tavi_people (workspace_id, principal_id) ON DELETE CASCADE
+)`);
+      db.exec("CREATE INDEX tavi_sign_ins_person_idx ON tavi_sign_ins (workspace_id, principal_id) WHERE ended_at IS NULL");
+      db.exec(`CREATE TABLE tavi_invites (
+  id            TEXT PRIMARY KEY,
+  token_sha256  TEXT NOT NULL UNIQUE,
+  workspace_id  TEXT NOT NULL,
+  kind          TEXT NOT NULL CHECK (kind IN ('invite', 'reset', 'pair')),
+  principal_id  TEXT,
+  name          TEXT,
+  role          TEXT CHECK (role IN ('admin', 'member')),
+  created_by    TEXT NOT NULL,
+  created_at    TEXT NOT NULL,
+  expires_at    TEXT NOT NULL,
+  used_at       TEXT,
+  FOREIGN KEY (workspace_id, principal_id) REFERENCES tavi_people (workspace_id, principal_id) ON DELETE CASCADE
+)`);
+      db.exec("CREATE INDEX tavi_invites_open_idx ON tavi_invites (workspace_id, created_at) WHERE used_at IS NULL");
+      seedPeople(db);
+    },
+  },
 ];
+
+/** The principal the terminal acts as, in the one workspace every install has. */
+const MAIN_ADMIN = { workspaceId: "default", principalId: "operator" } as const;
+
+/** A row in `tavi_people` for everyone who acts here already, under the principal they act as (`0035_people`). */
+function seedPeople(db: Database): void {
+  const insert = db.prepare(
+    `INSERT INTO tavi_people (workspace_id, principal_id, name, name_key, role, is_primary, state, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const taken = new Set<string>();
+  const add = (person: {
+    readonly workspaceId: string;
+    readonly principalId: string;
+    readonly names: readonly unknown[];
+    readonly primary: boolean;
+    readonly createdAt: string;
+  }): void => {
+    const base = person.names.map((name) => PersonNameSchema.safeParse(name)).find((name) => name.success)?.data ?? "Someone";
+    // Two people a channel knows by one name are told apart: a sign-in names one person.
+    let name = base;
+    const keyOf = (candidate: string): string => JSON.stringify([person.workspaceId, personNameKey(candidate)]);
+    for (let number = 2; taken.has(keyOf(name)); number += 1) {
+      const suffix = ` ${String(number)}`;
+      // Never half of an emoji: SQLite would store every such half as the same character.
+      name = `${base.slice(0, OPERATOR_NAME_MAX - suffix.length).replace(/\p{Surrogate}$/u, "")}${suffix}`;
+    }
+    taken.add(keyOf(name));
+    insert.run(
+      person.workspaceId,
+      person.principalId,
+      name,
+      personNameKey(name),
+      person.primary ? "admin" : "member",
+      person.primary ? 1 : 0,
+      "no-sign-in",
+      person.createdAt,
+    );
+  };
+
+  const settings = db
+    .prepare(
+      "SELECT CASE WHEN json_valid(settings_json) THEN json_extract(settings_json, '$.operatorName') END AS name FROM tavi_workspace_settings WHERE workspace_id = ?",
+    )
+    .get(MAIN_ADMIN.workspaceId) as { readonly name: unknown } | undefined;
+  add({ ...MAIN_ADMIN, names: [settings?.name, "Admin"], primary: true, createdAt: nowTimestamp() });
+
+  // A name given to a person's newest binding is the one they go by; a local chat's binding is a terminal's, not a person's.
+  const bound = db
+    .prepare(
+      `SELECT workspace_id, principal_id, MIN(created_at) AS created_at,
+              (SELECT named.display_name FROM tavi_messaging_identity_bindings named
+                WHERE named.workspace_id = b.workspace_id AND named.principal_id = b.principal_id AND named.display_name IS NOT NULL
+                ORDER BY named.created_at DESC LIMIT 1) AS name
+         FROM tavi_messaging_identity_bindings b
+        WHERE connection_id NOT GLOB ? AND NOT (workspace_id = ? AND principal_id = ?)
+        GROUP BY workspace_id, principal_id ORDER BY 3, workspace_id, principal_id`,
+    )
+    .all(`${LOCAL_CONNECTION_PREFIX}*`, MAIN_ADMIN.workspaceId, MAIN_ADMIN.principalId) as {
+    readonly workspace_id: string;
+    readonly principal_id: string;
+    readonly created_at: string;
+    readonly name: string | null;
+  }[];
+  for (const person of bound) {
+    // A binding made by hand may name a principal no person can have: it keeps working, and is nobody here.
+    if (!IdSchema.safeParse(person.principal_id).success) continue;
+    add({
+      workspaceId: person.workspace_id,
+      principalId: person.principal_id,
+      names: [person.name, person.principal_id],
+      primary: false,
+      createdAt: TimestampSchema.safeParse(person.created_at).success ? person.created_at : nowTimestamp(),
+    });
+  }
+}
 
 /**
  * The words `searchTaskHistory` decodes from one admission column, as SQL: an object's `prompt` and
@@ -979,6 +1121,9 @@ export const APPLICATION_TABLES = [
   "tavi_messaging_outbox",
   "tavi_messaging_deliveries",
   "tavi_messaging_identity_bindings",
+  "tavi_people",
+  "tavi_sign_ins",
+  "tavi_invites",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

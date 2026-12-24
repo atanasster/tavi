@@ -218,6 +218,18 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_invites_1",
+      "tbl_name": "tavi_invites",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_invites_2",
+      "tbl_name": "tavi_invites",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_lineage_edges_1",
       "tbl_name": "tavi_lineage_edges",
       "sql": null
@@ -442,6 +454,12 @@
       "type": "index",
       "name": "sqlite_autoindex_tavi_pending_reject_reasons_1",
       "tbl_name": "tavi_pending_reject_reasons",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_people_1",
+      "tbl_name": "tavi_people",
       "sql": null
     },
     {
@@ -724,6 +742,18 @@
       "type": "index",
       "name": "sqlite_autoindex_tavi_session_grants_1",
       "tbl_name": "tavi_session_grants",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_sign_ins_1",
+      "tbl_name": "tavi_sign_ins",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_sign_ins_2",
+      "tbl_name": "tavi_sign_ins",
       "sql": null
     },
     {
@@ -1244,6 +1274,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_invites_open_idx",
+      "tbl_name": "tavi_invites",
+      "sql": "CREATE INDEX tavi_invites_open_idx ON tavi_invites (workspace_id, created_at) WHERE used_at IS NULL"
+    },
+    {
+      "type": "index",
       "name": "tavi_lineage_to_idx",
       "tbl_name": "tavi_lineage_edges",
       "sql": "CREATE INDEX tavi_lineage_to_idx ON tavi_lineage_edges (to_revision_id, derived_freshness)"
@@ -1466,6 +1502,18 @@
     },
     {
       "type": "index",
+      "name": "tavi_people_name_idx",
+      "tbl_name": "tavi_people",
+      "sql": "CREATE UNIQUE INDEX tavi_people_name_idx ON tavi_people (workspace_id, name_key) WHERE removed_at IS NULL"
+    },
+    {
+      "type": "index",
+      "name": "tavi_people_primary_idx",
+      "tbl_name": "tavi_people",
+      "sql": "CREATE UNIQUE INDEX tavi_people_primary_idx ON tavi_people (workspace_id) WHERE is_primary = 1"
+    },
+    {
+      "type": "index",
       "name": "tavi_plugin_hook_events_kind_idx",
       "tbl_name": "tavi_plugin_hook_events",
       "sql": "CREATE INDEX tavi_plugin_hook_events_kind_idx ON tavi_plugin_hook_events (plugin_id, kind, event_seq)"
@@ -1685,6 +1733,12 @@
       "name": "tavi_session_grants_task_idx",
       "tbl_name": "tavi_session_grants",
       "sql": "CREATE INDEX tavi_session_grants_task_idx ON tavi_session_grants (task_id)"
+    },
+    {
+      "type": "index",
+      "name": "tavi_sign_ins_person_idx",
+      "tbl_name": "tavi_sign_ins",
+      "sql": "CREATE INDEX tavi_sign_ins_person_idx ON tavi_sign_ins (workspace_id, principal_id) WHERE ended_at IS NULL"
     },
     {
       "type": "index",
@@ -2054,6 +2108,12 @@
     },
     {
       "type": "table",
+      "name": "tavi_invites",
+      "tbl_name": "tavi_invites",
+      "sql": "CREATE TABLE tavi_invites (\n  id            TEXT PRIMARY KEY,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  workspace_id  TEXT NOT NULL,\n  kind          TEXT NOT NULL CHECK (kind IN ('invite', 'reset', 'pair')),\n  principal_id  TEXT,\n  name          TEXT,\n  role          TEXT CHECK (role IN ('admin', 'member')),\n  created_by    TEXT NOT NULL,\n  created_at    TEXT NOT NULL,\n  expires_at    TEXT NOT NULL,\n  used_at       TEXT,\n  FOREIGN KEY (workspace_id, principal_id) REFERENCES tavi_people (workspace_id, principal_id) ON DELETE CASCADE\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_lineage_edges",
       "tbl_name": "tavi_lineage_edges",
       "sql": "CREATE TABLE tavi_lineage_edges (\n  edge_id                 TEXT PRIMARY KEY,\n  from_revision_id        TEXT NOT NULL,\n  to_revision_id          TEXT NOT NULL,\n  claim_id                TEXT,\n  dependency_kind         TEXT NOT NULL CHECK (dependency_kind IN ('contains','requires','background')),\n  derived_freshness       TEXT NOT NULL CHECK (derived_freshness IN ('clean','dirty','blocked')),\n  freshness_reason        TEXT,\n  affected_source_ids_json TEXT NOT NULL DEFAULT '[]',\n  last_validated_generation INTEGER NOT NULL DEFAULT 0,\n  UNIQUE (from_revision_id, to_revision_id, dependency_kind)\n)"
@@ -2279,6 +2339,12 @@
       "name": "tavi_pending_reject_reasons",
       "tbl_name": "tavi_pending_reject_reasons",
       "sql": "CREATE TABLE tavi_pending_reject_reasons (\n  reason_key        TEXT PRIMARY KEY,\n  token             TEXT NOT NULL,\n  workspace_id      TEXT NOT NULL,\n  principal_id      TEXT NOT NULL,\n  caller            TEXT NOT NULL,\n  reply_target_json TEXT NOT NULL,\n  expires_at        TEXT NOT NULL\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_people",
+      "tbl_name": "tavi_people",
+      "sql": "CREATE TABLE tavi_people (\n  workspace_id  TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  name          TEXT NOT NULL,\n  name_key      TEXT NOT NULL,\n  role          TEXT NOT NULL CHECK (role IN ('admin', 'member')),\n  is_primary    INTEGER NOT NULL DEFAULT 0 CHECK (is_primary IN (0, 1)),\n  state         TEXT NOT NULL CHECK (state IN ('active', 'invited', 'no-sign-in', 'removed')),\n  password      TEXT,\n  language      TEXT,\n  timezone      TEXT,\n  created_at    TEXT NOT NULL,\n  removed_at    TEXT,\n  PRIMARY KEY (workspace_id, principal_id),\n  CHECK ((state = 'removed') = (removed_at IS NOT NULL)),\n  CHECK (is_primary = 0 OR (role = 'admin' AND removed_at IS NULL))\n)"
     },
     {
       "type": "table",
@@ -2525,6 +2591,12 @@
       "name": "tavi_session_grants",
       "tbl_name": "tavi_session_grants",
       "sql": "CREATE TABLE tavi_session_grants (\n  grant_id     TEXT PRIMARY KEY,\n  task_id      TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  workspace_id TEXT NOT NULL,\n  tool_id      TEXT NOT NULL,\n  grant_json   TEXT NOT NULL,\n  created_at   TEXT NOT NULL\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_sign_ins",
+      "tbl_name": "tavi_sign_ins",
+      "sql": "CREATE TABLE tavi_sign_ins (\n  id            TEXT PRIMARY KEY,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  workspace_id  TEXT NOT NULL,\n  principal_id  TEXT NOT NULL,\n  label         TEXT NOT NULL,\n  via           TEXT NOT NULL CHECK (via IN ('loopback', 'lan', 'tailscale', 'public')),\n  keep          INTEGER NOT NULL CHECK (keep IN (0, 1)),\n  created_at    TEXT NOT NULL,\n  last_seen_at  TEXT NOT NULL,\n  expires_at    TEXT NOT NULL,\n  ended_at      TEXT,\n  FOREIGN KEY (workspace_id, principal_id) REFERENCES tavi_people (workspace_id, principal_id) ON DELETE CASCADE\n)"
     },
     {
       "type": "table",
@@ -3056,6 +3128,22 @@
         "flow_version": null
       }
     ],
+    "tavi_people": [
+      {
+        "workspace_id": "default",
+        "principal_id": "operator",
+        "name": "Admin",
+        "name_key": "admin",
+        "role": "admin",
+        "is_primary": 1,
+        "state": "no-sign-in",
+        "password": null,
+        "language": null,
+        "timezone": null,
+        "created_at": "<timestamp>",
+        "removed_at": null
+      }
+    ],
     "tavi_schema_migrations": [
       {
         "migration_id": "0001_baseline",
@@ -3191,6 +3279,10 @@
       },
       {
         "migration_id": "0034_vision_role",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0035_people",
         "applied_at": "<timestamp>"
       }
     ]

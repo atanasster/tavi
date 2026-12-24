@@ -498,6 +498,8 @@ this build's schema, while an export can be read by anything. It is read-only,
 so it is safe while `tavi serve` runs. Exports keep host paths: each chat's
 host folders are held by their full paths, in its folder record and its
 checkpoints, while `tavi tasks history <task-id>` carries no folder at all.
+Password hashes and the digests of sign-in tokens and links are left out; a
+backup's database holds them, so keep one as privately as the data directory.
 
 ## Restore
 
@@ -523,6 +525,10 @@ restore still completes, saying that forgotten memories could not be checked
 and anything forgotten after the snapshot time may be back. Chat history you
 forgot after the backup is not journaled and comes back with it (a private
 chat's is forgotten again by the next sweep).
+
+**Everyone signs in again after a restore**, and a link made before it no longer
+works: a device signed out since the backup would otherwise be signed in again.
+Passwords, roles and removed people are as they were in the backup.
 
 **Bindings after a restore.** Replacing the secret behind an unchanged
 credential reference (for a model connection, a search provider or a plugin

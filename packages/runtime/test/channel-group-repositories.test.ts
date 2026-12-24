@@ -479,4 +479,32 @@ describe("messagingIdentityBindings.senderOf", () => {
     expect(await messagingIdentityBindings.senderOf("conn-2", "operator")).toBeUndefined();
     expect(await messagingIdentityBindings.senderOf("conn-1", "someone")).toBeUndefined();
   });
+
+  it("forgets the name of a person only that binding knew, and nobody else's", async () => {
+    const store = fixture();
+    const { channelPurges, people } = store.asPort().repositories;
+    const bind = store.handle.prepare(
+      `INSERT INTO tavi_messaging_identity_bindings (connection_id, external_sender_id, workspace_id, principal_id, approved_by, created_at, display_name)
+       VALUES (?, ?, 'default', ?, 'operator', ?, ?)`,
+    );
+    for (const [principalId, state] of [
+      ["bob", "no-sign-in"],
+      ["ann", "no-sign-in"],
+      ["kim", "active"],
+      ["eve", "no-sign-in"],
+    ] as const) {
+      await people.add({ workspaceId: "default", principalId, name: principalId, role: "member", state, now: AT });
+      bind.run("conn-1", principalId, principalId, AT, principalId);
+    }
+    bind.run("conn-1", "boss", "operator", AT, "Boss");
+    bind.run("conn-2", "ann", "ann", AT, "Ann");
+    bind.run("local-default", "eve", "eve", AT, "Eve");
+    const known = async (): Promise<readonly string[]> => (await people.list("default")).map((person) => person.principalId).sort();
+
+    await channelPurges.forgetSender("conn-1", "bob");
+    expect(await known()).toEqual(["ann", "eve", "kim", "operator"]);
+    // Ann is known on another channel and Kim has an account; a terminal's own binding is no channel's.
+    expect((await channelPurges.erase("conn-1", [])).counts).toMatchObject({ bindings: 4 });
+    expect(await known()).toEqual(["ann", "kim", "operator"]);
+  });
 });

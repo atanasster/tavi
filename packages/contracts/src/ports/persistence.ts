@@ -21,6 +21,7 @@ import type {
   MessagingOutboxRepositoryPort,
 } from "../messaging.js";
 import type { NeedDeliveryRepositoryPort } from "../need-deliveries.js";
+import type { PeopleRepositoryPort } from "../people-store.js";
 import type { OnboardingRepositoryPort } from "../onboarding.js";
 import type { PluginRepositoryPort } from "../plugin-registry.js";
 import type { ProjectRepositoryPort } from "../projects.js";
@@ -114,6 +115,8 @@ export type PersistenceRepositories = {
   readonly approvalRounds: ApprovalRoundRepositoryPort;
   /** Single-use email links that decide a round or answer a question. */
   readonly approvalLinks: ApprovalLinkRepositoryPort;
+  /** The household's people, their sign-ins and the links that make them. */
+  readonly people: PeopleRepositoryPort;
   /** Where each question went and ❌ presses awaiting a reason, durably. */
   readonly needDeliveries: NeedDeliveryRepositoryPort;
   /** Where each approval round was delivered: its card and a room's notice, each edited on settlement. */

@@ -550,17 +550,25 @@ export interface ExportResult {
  * file valid NDJSON and the value recoverable, and cannot collide with a real
  * column value, which is never an object.
  */
-function serializeRow(row: Record<string, unknown>): string {
+function serializeRow(row: Record<string, unknown>, withheld: ReadonlySet<string> | undefined): string {
   // Built key by key rather than through `JSON.stringify`'s replacer: a
   // better-sqlite3 BLOB is a `Buffer`, and `JSON.stringify` calls
   // `Buffer.prototype.toJSON` *before* the replacer, so a replacer only ever
   // sees `{type: "Buffer", data: [...]}` and the `$blob` tag never appears.
   const encoded: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(row)) {
+    if (withheld?.has(key) === true) continue;
     encoded[key] = value instanceof Uint8Array ? { $blob: Buffer.from(value).toString("base64") } : value;
   }
   return JSON.stringify(encoded);
 }
+
+/** What an export leaves out of a table: whoever is handed one could guess at the passwords, and nothing else can use them. */
+const WITHHELD_COLUMNS: Readonly<Record<string, ReadonlySet<string>>> = {
+  tavi_people: new Set(["password"]),
+  tavi_sign_ins: new Set(["token_sha256"]),
+  tavi_invites: new Set(["token_sha256"]),
+};
 
 /**
  * Write every application table to `<out>/<table>.ndjson`.
@@ -594,7 +602,7 @@ export function exportTables(input: {
       const fd = openSync(join(out, `${table}.ndjson`), "w", 0o600);
       try {
         for (const row of db.prepare(`SELECT * FROM "${table}"`).iterate() as Iterable<Record<string, unknown>>) {
-          const encoded = Buffer.from(`${serializeRow(row)}\n`);
+          const encoded = Buffer.from(`${serializeRow(row, WITHHELD_COLUMNS[table])}\n`);
           let offset = 0;
           while (offset < encoded.byteLength) offset += writeSync(fd, encoded, offset, encoded.byteLength - offset);
           rows++;
@@ -708,13 +716,19 @@ function carryDeletionJournal(replaced: string, restored: string): number | unde
   }
 }
 
-/** Marks every MCP tree index in the staged copy stale (written directly, never migrated or locked, as the journal is). */
-function markMcpIndexesStale(staged: string): void {
+/**
+ * What a staged copy must not carry over as it was (written directly, never migrated or locked, as the journal is):
+ * every MCP tree index is stale, and every sign-in and link is over, since one ended after the snapshot would work again.
+ */
+function retireStagedState(staged: string, now: string): void {
   const DatabaseCtor = loadBetterSqlite3();
   const db = new DatabaseCtor(staged, { fileMustExist: true });
   try {
-    const has = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tavi_mcp_versions'").get() !== undefined;
-    if (has) db.prepare("UPDATE tavi_mcp_versions SET tree_index_stale = 1").run();
+    const has = (table: string): boolean =>
+      db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !== undefined;
+    if (has("tavi_mcp_versions")) db.prepare("UPDATE tavi_mcp_versions SET tree_index_stale = 1").run();
+    if (has("tavi_sign_ins")) db.prepare("UPDATE tavi_sign_ins SET ended_at = ? WHERE ended_at IS NULL").run(now);
+    if (has("tavi_invites")) db.prepare("UPDATE tavi_invites SET used_at = ? WHERE used_at IS NULL").run(now);
   } finally {
     db.close();
   }
@@ -837,7 +851,7 @@ export function restoreSnapshot(input: {
   // An MCP server's tree index was taken against files the restore may replace: every one
   // is marked stale, so the next start re-hashes each tree in full. Tool states stay as reviewed.
   try {
-    markMcpIndexesStale(staged);
+    retireStagedState(staged, input.now);
   } catch (error) {
     rmSync(staged, { force: true });
     throw error;

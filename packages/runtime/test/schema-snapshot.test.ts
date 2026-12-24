@@ -30,7 +30,7 @@ afterEach(() => {
   directories.cleanup();
 });
 
-const TIMESTAMP_COLUMNS = new Set(["applied_at", "updated_at"]);
+const TIMESTAMP_COLUMNS = new Set(["applied_at", "created_at", "updated_at"]);
 
 /** The FTS5 tables themselves: kept in the snapshot, with their `CREATE VIRTUAL TABLE` text, but their rows are not read. */
 const FTS_TABLES = new Set<string>(["tavi_memory_fts", "tavi_memory_fts_stem", "tavi_task_history_fts"]);

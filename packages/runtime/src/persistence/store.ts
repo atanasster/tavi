@@ -48,6 +48,7 @@ import { SqliteSiteUsageRepository } from "./site-usage.js";
 import { SqliteApprovalInboxRepository } from "./approval-inbox.js";
 import { SqliteApprovalLinkRepository, SqliteApprovalRoundRepository } from "./approval-round-repository.js";
 import { SqliteNeedDeliveryRepository } from "./need-delivery-repository.js";
+import { SqlitePeopleRepository } from "./store/people-repository.js";
 import {
   SqliteApprovalRoundDeliveryRepository,
   SqliteChannelPurgeRepository,
@@ -744,6 +745,7 @@ export class SqliteStore {
         toolPolicy: new SqliteToolPolicyRepository(() => this.handle),
         approvalRounds: new SqliteApprovalRoundRepository(() => this.handle),
         approvalLinks: new SqliteApprovalLinkRepository(() => this.handle),
+        people: new SqlitePeopleRepository(() => this.handle),
         needDeliveries: new SqliteNeedDeliveryRepository(() => this.handle),
         approvalRoundDeliveries: new SqliteApprovalRoundDeliveryRepository(() => this.handle),
         transcripts: new SqliteTranscriptRepository(

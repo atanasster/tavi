@@ -1,11 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Database from "better-sqlite3";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { temporaryDirectories } from "@tavi/test-support";
 import { SqliteStore } from "../src/persistence/store.js";
-import { createSnapshot, exportTables, readRecordedOwner } from "../src/persistence/administration-client.js";
+import { SqlitePeopleRepository } from "../src/persistence/store/people-repository.js";
+import { createSnapshot, exportTables, readRecordedOwner, restoreSnapshot } from "../src/persistence/administration-client.js";
 
 const directories = temporaryDirectories();
 afterEach(() => {
@@ -74,3 +75,74 @@ it("returns an unavailable owner observation without waiting for the live owner'
     holder.close();
   }
 }, 2_000);
+
+describe("the people of a household", () => {
+  const AT = "2026-03-01T00:00:00.000Z";
+  const LATER = "2026-04-01T00:00:00.000Z";
+  const secrets = ["the-password-hash", "a".repeat(64), "b".repeat(64)] as const;
+
+  function household(): string {
+    const directory = directories.create("tavi-admin-people-");
+    const store = new SqliteStore({ databasePath: join(directory, "tavi.sqlite") });
+    const people = new SqlitePeopleRepository(() => store.handle);
+    const ref = { workspaceId: "default", principalId: "operator" };
+    people.setPassword(ref, secrets[0]);
+    const signIn = { id: "s1", principalId: "operator", label: "Phone", via: "lan", keep: true } as const;
+    people.addSignIn({
+      workspaceId: "default",
+      tokenSha256: secrets[1],
+      signIn: { ...signIn, createdAt: AT, lastSeenAt: AT, expiresAt: LATER },
+    });
+    people.addInvite({
+      workspaceId: "default",
+      tokenSha256: secrets[2],
+      invite: {
+        id: "i1",
+        kind: "invite",
+        principalId: null,
+        name: "Sam",
+        role: "member",
+        createdBy: "operator",
+        createdAt: AT,
+        expiresAt: LATER,
+      },
+    });
+    store.close();
+    return directory;
+  }
+
+  it("are exported without a password's hash or a token's digest", async () => {
+    const out = directories.create("tavi-admin-people-export-");
+    await exportTables({ dataDirectory: household(), outDirectory: out, force: false });
+    const read = (table: string): string => readFileSync(join(out, `${table}.ndjson`), "utf8");
+    const written = ["tavi_people", "tavi_sign_ins", "tavi_invites"].map(read).join("");
+    for (const kept of ["Admin", "Phone", "Sam"]) expect(written).toContain(kept);
+    for (const secret of [...secrets, "password", "token_sha256"]) expect(written).not.toContain(secret);
+  });
+
+  it("sign in again after a restore, and an old link is no way in", async () => {
+    const snapshotDirectory = directories.create("tavi-admin-people-snapshot-");
+    const dataDirectory = household();
+    await createSnapshot({
+      dataDirectory,
+      outDirectory: snapshotDirectory,
+      buildId: "test",
+      now: AT,
+      includeArtifacts: false,
+      includeCredentials: false,
+      force: false,
+    });
+    await restoreSnapshot({ snapshotDirectory, dataDirectory, now: AT });
+    const store = new SqliteStore({ databasePath: join(dataDirectory, "tavi.sqlite") });
+    try {
+      const people = new SqlitePeopleRepository(() => store.handle);
+      expect(people.liveSignIns(AT)).toEqual([]);
+      expect(people.signInByToken(secrets[1], AT)).toBeUndefined();
+      expect(people.openInvites("default", AT)).toEqual([]);
+      expect(people.consumeInvite(secrets[2], AT)).toBeUndefined();
+      expect(people.passwordOf({ workspaceId: "default", principalId: "operator" })).toBe(secrets[0]);
+    } finally {
+      store.close();
+    }
+  });
+});
