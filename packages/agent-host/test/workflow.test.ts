@@ -10,6 +10,7 @@ import {
   PRIVATE_STATE_KEYS,
   TaviError,
   TURN_STOPPED_MESSAGE,
+  VOICE_MOVING_MAX_STEPS,
   bargeInStop,
   type AccessPolicyPort,
   type AgentDefinition,
@@ -401,6 +402,8 @@ function build(options: {
   approvalRequiredFor?: readonly ("read-only" | "mutating" | "external")[];
   maxSteps?: number;
   maxToolCalls?: number;
+  toolProfile?: Parameters<typeof createWorkflowAdapter>[0]["toolProfile"];
+  voiceCore?: Parameters<typeof createWorkflowAdapter>[0]["voiceCore"];
   maxStepsFor?: Parameters<typeof createWorkflowAdapter>[0]["maxStepsFor"];
   toolsForTask?: Parameters<typeof createWorkflowAdapter>[0]["toolsForTask"];
   deniedPermissions?: readonly string[];
@@ -545,6 +548,8 @@ function build(options: {
     ...definedOnly({
       agentDefinitions: options.agentDefinitions,
       toolPolicy: options.toolPolicy,
+      toolProfile: options.toolProfile,
+      voiceCore: options.voiceCore,
       turnChannel: options.turnChannel,
       turnFrontEnd: options.turnFrontEnd,
       turnFolder: options.turnFolder,
@@ -2601,6 +2606,74 @@ describe("workflow: cancellation", () => {
     expect(answerOf("leg-2")).toMatchObject({ outcome: "blocked" });
     expect(answerOf("leg-3")).toMatchObject({ error: "MOVE_BLOCKED" });
     expect(answerOf("leg-4")).toMatchObject({ error: "MOVE_BLOCKED" });
+  });
+
+  describe("a spoken turn that moves the device", () => {
+    const call = (id: string, name: string, input: Record<string, unknown> = {}) => ({ id, name, input });
+    const leg = (at: number) => ({ toolCalls: [call(`leg-${at}`, "motion.move", { distanceCm: at })] });
+    /** A spoken turn over `turns`, whose move of `blockedAt` cm meets something: what ran, and how the turn ended. */
+    const spoken = async (turns: Parameters<typeof build>[0]["turns"], blockedAt = 0) => {
+      const ran: string[] = [];
+      const tool = (id: string, schema: z.ZodType, answer: (input: never) => unknown) => ({
+        definition: { ...writeDefinition, id },
+        schema,
+        handler: async (input: unknown) => {
+          ran.push(`${id} ${JSON.stringify(input)}`);
+          return answer(input as never);
+        },
+      });
+      const { adapter, model } = build({
+        approvalRequiredFor: [],
+        toolProfile: async () => "voice",
+        voiceCore: async () => ["motion.move", "notes.look"],
+        tools: [
+          tool("motion.move", z.object({ distanceCm: z.number() }), (input: { distanceCm: number }) => ({
+            outcome: input.distanceCm === blockedAt ? "blocked" : "done",
+          })),
+          tool("notes.look", z.object({}), () => ({ notes: [] })),
+        ],
+        turns,
+      });
+      const admitted = await adapter.admit({
+        context,
+        operationKey: "spoken-way",
+        kind: "start",
+        origin: "cli",
+        prompt: "go to the kitchen",
+      });
+      return { ran, calls: model.calls.length, outcome: admitted.outcome };
+    };
+
+    it("goes on, a move at a time, until it answers", async () => {
+      const { ran, calls, outcome } = await spoken([leg(1), leg(2), leg(3), { text: "I'm in the kitchen." }]);
+      expect(outcome).toMatchObject({ status: "completed", finalText: "I'm in the kitchen." });
+      expect(ran).toHaveLength(3);
+      expect(calls).toBe(4);
+    });
+
+    it("runs no move in the step after a blocked one, which answers", async () => {
+      const { ran, calls, outcome } = await spoken([leg(1), leg(2), { ...leg(3), text: "Something is in the way." }], 2);
+      expect(outcome).toMatchObject({ status: "completed", finalText: "Something is in the way." });
+      expect(ran).toEqual(['motion.move {"distanceCm":1}', 'motion.move {"distanceCm":2}']);
+      expect(calls).toBe(3);
+    });
+
+    it("answers in the step after calls that moved nothing, however many steps it took", async () => {
+      const look = { toolCalls: [call("look", "notes.look")] };
+      const still = await spoken([look, { ...leg(1), text: "Nothing noted." }]);
+      expect(still).toMatchObject({ ran: ["notes.look {}"], calls: 2, outcome: { status: "completed", finalText: "Nothing noted." } });
+      const moved = await spoken([leg(1), leg(2), look, { ...leg(3), text: "I'm there." }]);
+      expect(moved).toMatchObject({ calls: 4, outcome: { status: "completed", finalText: "I'm there." } });
+      expect(moved.ran).toHaveLength(3);
+    });
+
+    it("ends at its limit with an answer, not a failure", async () => {
+      const legs = Array.from({ length: VOICE_MOVING_MAX_STEPS }, (_, at) => ({ ...leg(at + 1), text: `leg ${at + 1}` }));
+      const { ran, calls, outcome } = await spoken(legs);
+      expect(outcome.status).toBe("completed");
+      expect(calls).toBe(VOICE_MOVING_MAX_STEPS);
+      expect(ran).toHaveLength(VOICE_MOVING_MAX_STEPS - 1);
+    });
   });
 
   it("does not start a model call when the admission is already aborted", async () => {

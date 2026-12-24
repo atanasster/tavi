@@ -215,8 +215,8 @@ export const DEFAULT_TOOL_DEFERRAL: ToolDeferral = "auto";
  * small everyday core (~10 tools + `tools.search`) up front and defers
  * every other authorized tool behind `tools.search` (including on local models);
  * `voice` offers only `tools.voiceCore` (1–8 tools), no `tools.search`, and two
- * model steps a turn, and refuses any other tool: a spoken turn never waits on a
- * tool search or a third model call.
+ * model steps a turn (more only while it moves the device, `VOICE_MOVING_MAX_STEPS`), and refuses any other
+ * tool: a spoken turn never waits on a tool search or, standing still, a third model call.
  */
 export const TOOL_PROFILES = ["full", "compact", "voice"] as const;
 export const ToolProfileSchema = z.enum(TOOL_PROFILES);
@@ -239,6 +239,11 @@ export const DEVICE_CHAT_MAX_OUTPUT_TOKENS = 4_096;
 export const VOICE_CORE_MAX = 8;
 /** The model steps a `voice` turn may take: one to call a tool, one to say what it did. */
 export const VOICE_MAX_STEPS = 2;
+/**
+ * The model steps a `voice` turn may take while it moves the device, each step's moves ending as asked: a small model
+ * often makes one leg of a way at a time. Enough for a way of eight legs and a word at the end.
+ */
+export const VOICE_MOVING_MAX_STEPS = 10;
 /** The dotted ids `tools.voiceCore` has always stored: wider than `ToolIdSchema`, whose family takes no underscore. */
 const VOICE_CORE_DOTTED_ID = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/u;
 

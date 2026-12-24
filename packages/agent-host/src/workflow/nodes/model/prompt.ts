@@ -28,7 +28,7 @@ import type { Instructions } from "./instructions.js";
 export async function buildModelCall(step: ModelStep, instructions: Instructions, offer: ToolOffer, attemptId: string): Promise<ModelCall> {
   const { promptSnapshot, executionPolicy, instructionPrefix } = instructions;
   const { finalStep, factsTools, proposeAuthorized, turnToolIds, linksUncheckable, timezone, offeredTools } = offer;
-  const { config, current, facts, latestUser, layout, taskMaxSteps } = step;
+  const { config, current, facts, latestUser, layout, moving, taskMaxSteps } = step;
   const { approvalFor, maxToolCalls, now, options } = step.scope;
   // A loop the model is in, and on the final step what the task kept to answer from.
   const repeatedCall = repeatedToolCall(step.conversationForThisCall, readOnlyToolOf(options.tools));
@@ -143,6 +143,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     memoryProposeOffered: proposeAuthorized && turnMemory !== undefined,
     // A spoken turn's facts are the few its two steps need (`tools.profile voice`).
     ...((await facts.voiceCore()) === undefined ? {} : { spoken: true }),
+    moving,
     // Read aloud with a typed chat's tools (a named device's chat): the whole facts, and what a voice changes of them.
     ...((await facts.readAloud()) ? { readAloud: true } : {}),
     // `voice.moodTag`: a spoken turn's reply begins with a mood tag, which the device's speech takes off.

@@ -79,6 +79,8 @@ export interface ModelStep {
     readonly turnSteers?: string[];
   };
   readonly taskMaxSteps: number;
+  /** A spoken turn on its way: its last moves ended as asked, so it may take more steps (`movedAsAsked`). */
+  readonly moving: boolean;
   /** A chat with no saved route runs the default as configured when its turn began. */
   modelChain: Awaited<ReturnType<WorkflowScope["turnBaseline"]>>;
   /**

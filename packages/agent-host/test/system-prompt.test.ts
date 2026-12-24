@@ -252,7 +252,7 @@ describe("renderRuntimeFacts", () => {
     expect(renderRuntimeFacts(base)).not.toContain("reads your reply out loud");
   });
 
-  it("tells a spoken turn that can move the device to make every move in the step whose calls are run", () => {
+  it("tells a spoken turn that can move the device to make every move at once, and one on its way what is left", () => {
     const base = {
       policy: attended,
       stepIndex: 1,
@@ -268,13 +268,15 @@ describe("renderRuntimeFacts", () => {
       motionGoalOffered: true,
     } as const;
     const told = "Make every call the request needs now, together, in the order they should happen.";
-    expect(renderStepFacts(base)).toContain(
-      `64 further tool call(s). Only this response's calls are run: a call in the step after it is not. ${told}`,
-    );
+    expect(renderStepFacts(base)).toContain(`64 further tool call(s). More can follow only while the device moves as asked. ${told}`);
+    const left = "The moves so far ended as asked. If the request has moves left, make them now, together";
+    const moving = renderStepFacts({ ...base, stepIndex: 2, maxSteps: 10, moving: true });
+    expect(moving).toContain(left);
+    expect(moving).not.toContain(told);
     expect(renderRuntimeFacts(base)).not.toContain(told);
-    // The step that answers, a turn with more steps to come, one that is not spoken and one that cannot move.
+    // The step that answers, one that is not spoken and one that cannot move.
     expect(renderStepFacts({ ...base, stepIndex: 2, finalStep: true })).not.toContain(told);
-    expect(renderStepFacts({ ...base, maxSteps: 3 })).not.toContain(told);
+    expect(renderStepFacts({ ...base, stepIndex: 10, maxSteps: 10, finalStep: true, moving: true })).not.toContain(left);
     expect(renderStepFacts({ ...base, spoken: false })).not.toContain(told);
     expect(renderStepFacts({ ...base, motionGoalOffered: false })).not.toContain(told);
   });

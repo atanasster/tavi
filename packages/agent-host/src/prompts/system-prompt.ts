@@ -514,10 +514,12 @@ export interface RuntimeFactsInput {
   /** Whether `browser.vision_act` is offered, for a page element actions cannot drive. */
   readonly visionOffered?: boolean;
   /**
-   * Whether a tool that moves the device is offered. A way somewhere is several moves, and a spoken turn runs only its
-   * first response's calls, so that step's note says to make them all at once.
+   * Whether a tool that moves the device is offered. A way somewhere is several moves, and a spoken turn goes on past
+   * its first response's calls only while it moves, so that step's note says to make them all at once.
    */
   readonly motionGoalOffered?: boolean;
+  /** Whether a spoken turn is on its way: its last moves ended as asked, so the calls of this response are run too. */
+  readonly moving?: boolean;
   /** The offered built-in tools' own guidance (`ToolDefinition.promptGuidance`), by tool id: a domain tool's own line, such as reaching for its search before the browser. */
   readonly toolGuidance?: readonly string[];
   /**
@@ -1041,17 +1043,20 @@ export function renderStepFacts(input: RuntimeFactsInput): string {
   // `turnSteps >= maxSteps`, so this is the number the model can act on.
   const laterSteps = Math.max(0, input.maxSteps - input.stepIndex);
   // Told only that a step could follow, a model made the first move of a way it knew and kept the rest for a step whose
-  // calls are not run. Said here, not in the system prompt, where the same words did less.
-  const lastRunCalls = input.spoken === true && input.motionGoalOffered === true && input.finalStep !== true && laterSteps === 1;
+  // calls were not run. Said here, not in the system prompt, where the same words did less.
+  const mayMove = input.spoken === true && input.motionGoalOffered === true && input.finalStep !== true;
   const lines: string[] = [
     `${STEP_FACTS_HEADING} (from the runtime, not the operator):`,
     "- These bounds apply to this response: this is model step " +
       `${input.stepIndex} of at most ${input.maxSteps}, so at most ${laterSteps} further model step(s) can follow it, ` +
       `along with ${input.toolCallsRemaining} further tool call(s).` +
-      (lastRunCalls
-        ? " Only this response's calls are run: a call in the step after it is not. Make every call the request needs now, " +
-          "together, in the order they should happen."
-        : ""),
+      (!mayMove
+        ? ""
+        : input.moving === true
+          ? " The moves so far ended as asked. If the request has moves left, make them now, together, in the order they should " +
+            "happen; if it has none left, answer in a sentence or two."
+          : " More can follow only while the device moves as asked. Make every call the request needs now, together, in the order " +
+            "they should happen."),
   ];
   const localTime =
     input.localTime === undefined ? undefined : formatLocalTime(input.localTime.now, input.localTime.timezone, input.locale);

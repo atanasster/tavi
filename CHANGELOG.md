@@ -124,9 +124,9 @@ change behaviour or stored data.
 - The memory guidance tells the model to name the kept memory it replaces when
   the person says something has changed, and to say something was noted or
   saved only after `memory.propose` succeeded.
-- A spoken turn that can move the device is told that only its first step's
-  calls are run, so a model asks for every move of a way at once instead of
-  making the first and stopping.
+- A spoken turn that moves the device can finish the way: it is told to ask for
+  every move at once, and while each move ends as asked it may take more steps,
+  up to ten. A model that made the first move used to have the rest left out.
 - When something is in the way of a move, the moves the model asked for after
   it in the same step are not run: they start from where the device never got.
 

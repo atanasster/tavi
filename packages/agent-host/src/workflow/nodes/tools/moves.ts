@@ -10,6 +10,20 @@ function outcomeOf(output: unknown): unknown {
 }
 
 /**
+ * Whether the turn's last calls moved the device and every move ended as asked, so a way it is on may go on. Not after a
+ * move that was blocked, cut short, stopped or refused: the device is not where the next leg starts.
+ */
+export function movedAsAsked(conversation: readonly WorkflowMessage[]): boolean {
+  const results = conversation.slice(conversation.findLastIndex((message) => message.role === "assistant") + 1);
+  const moved = results.filter((result) => result.role === "tool" && moves(result.toolName));
+  return (
+    moved.length > 0 &&
+    moved.every((result) => outcomeOf(result.output) === ("done" satisfies MotionOutcome)) &&
+    !results.some((result) => result.toolName === "motion.stop")
+  );
+}
+
+/**
  * Why `toolName` is not run after the calls of its step that ran before it (`results`): the moves of one step are legs
  * of a way, each from where the last one ends, so past a blocked leg the rest would drive a way nobody asked for.
  */
