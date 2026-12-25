@@ -8,7 +8,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /**
  * The built entries that run confined: the plugin worker reads only its own
  * folder, and the PDF and video children only their run directory and their own
- * package. A workspace package (`@tavi/contracts`, its `util`) is outside what
+ * package, and the speech child its own, its engine, the models and the phonemiser. A workspace package (`@tavi/contracts`, its `util`) is outside what
  * they may read, so an import of one fails at load, before the child can report
  * anything. Each entry's static graph imports Node built-ins, its own chunks and
  * its own package's dependencies, never a `@tavi/` package.
@@ -17,6 +17,7 @@ const CONFINED = [
   "packages/builtin/worker/dist/worker.mjs",
   "packages/builtin/pdf/dist/child.mjs",
   "packages/builtin/pdf/dist/ocr-child.mjs",
+  "packages/speech/dist/child.mjs",
   "packages/video-pose/dist/child.mjs",
   "packages/video-transcribe/dist/child.mjs",
 ];

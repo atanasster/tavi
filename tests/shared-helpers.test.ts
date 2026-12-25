@@ -97,6 +97,7 @@ const RULES: readonly Rule[] = [
       {
         paths: [
           "packages/builtin/worker/src/worker.ts",
+          "packages/speech/src/child.ts",
           "packages/video-pose/src/child.ts",
           "packages/video-pose/src/run.ts",
           "packages/video-transcribe/src/child.ts",

@@ -161,6 +161,7 @@ flowchart TD
 | Plugin workers | their own Node process, reading only their own folder and home, reaching only the hosts the manifest declares, credentials as proxy-filled placeholders; `UNSANDBOXED` only when approved `--in-process` | [PLUGINS.md](PLUGINS.md) |
 | MCP stdio servers | their own sandbox, network only to granted domains | [MCP.md](MCP.md) |
 | PDF parser children | the same sandbox; refused where it is unavailable unless `--pdf-allow-unconfined` | [PDF.md](PDF.md) |
+| The door's speech child | the same sandbox, started by `tavi door serve`; no speech where it is unavailable or only nested | [ARCHITECTURE.md](ARCHITECTURE.md#the-owner-and-its-clients) |
 | Video (FFmpeg and analysers) | the same sandbox; refused where it is unavailable unless `--video-allow-unconfined` | [VIDEO.md](VIDEO.md) |
 | Browser (Linux, headless) | The full Chromium (else Playwright's headless shell; `TAVI_BROWSER_LINUX_CHROMIUM=headless-shell` keeps the shell) inside the same sandbox, with Chromium's own sandbox nested in it | [BROWSER.md](BROWSER.md) |
 

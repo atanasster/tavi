@@ -322,8 +322,12 @@ export function packPackagesBeside(repositoryRoot: string): string[] {
  * in that add-on's graph, refused in every other manifest, so the CLI's
  * closure never reaches them. Not `HEADLESS_FORBIDDEN`: the install gate
  * installs the add-ons too, and refuses a forbidden package at any depth.
+ * `@tavi/speech` is no add-on of an engine's but a pack of its own; it holds its engine alike.
  */
-export const ADD_ON_ONLY: Readonly<Record<string, string>> = { "onnxruntime-node": "@tavi/video-pose" };
+export const ADD_ON_ONLY: Readonly<Record<string, string>> = {
+  "onnxruntime-node": "@tavi/video-pose",
+  "sherpa-onnx-node": "@tavi/speech",
+};
 
 /**
  * The sources of the external plugins this repository ships (docs/JOBS.md, docs/TRENDS.md, docs/PLACES.md):

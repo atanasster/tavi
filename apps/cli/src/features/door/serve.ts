@@ -25,6 +25,7 @@ import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 import type { LinkTimes } from "./pulse.js";
 import { openRooms } from "./rooms.js";
+import { openDoorSpeech } from "./speech.js";
 
 /** A certificate that runs out sooner than this is asked for again. */
 const RENEW_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -48,7 +49,8 @@ export interface DoorHooks {
 
 /**
  * `tavi door serve`: a client of the owner that listens where the owner says, while it says so. It waits for an owner
- * that is not there, whoever starts it, and reads nothing of the data directory but where that owner is found.
+ * that is not there, whoever starts it, and reads nothing of the data directory but where that owner is found, what it
+ * recorded that its children may not read, and what `speech/` says of the models.
  */
 export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHooks = {}): Promise<number> {
   const { readRemoteMirror } = await import("@tavi/runtime/owner-attach");
@@ -71,6 +73,12 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     log,
     open: hooks.openLine,
     times: hooks.times,
+  });
+  // Beside what listens and never in its way: boards are served while its models load, and without it.
+  const ended = new AbortController();
+  const speech = openDoorSpeech({ dataDirectory, log, stopped: ended.signal }).catch((error: unknown) => {
+    log(`door: no speech: ${errorMessage(error)}`);
+    return undefined;
   });
   // Made anew with each start and kept nowhere: only its public half leaves this process.
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
@@ -192,7 +200,6 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   // A certificate is renewed though nothing else changes for a year; and with no owner, no socket keeps the process.
   const daily = setInterval(() => follower.look(), RENEW_MS / 30);
 
-  const ended = new AbortController();
   startServiceOutputTrim({ env: hooks.env ?? process.env, every }, ended.signal);
   let interrupted = (): void => undefined;
   const signal = new Promise<void>((resolve) => (interrupted = onInterrupt(resolve)));
@@ -212,6 +219,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     listener.stop();
     cables.follow([]);
     rooms.close();
+    await (await speech)?.close();
   }
 }
 

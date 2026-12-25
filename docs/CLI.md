@@ -3264,7 +3264,7 @@ tavi service unit --model-server llama --model-file /var/lib/models/model.gguf -
 - `--user`, `--group`, `--scope` and `--data-dir` must be the owner's unit's: only that account may read the data directory. `--allow-root`, `--node`, `--executable`, `--log-dir` (`tavi-ui.log`, `tavi-ui.err`), `--out`, `--memory-high` and `--memory-max` are as for the owner's unit. `--low-memory` caps Node's memory only; it sets no systemd limit.
 - `--serve-arg`, `--credential`, `--after-unit`, `--device-dir` and `--device-group` are the owner's, and refused.
 
-`--door` renders the one that keeps the door for the home's boards running ([`tavi door serve`](#tavi-door)), the same way but with no `--port`: `tavi door on` chooses that. A systemd system unit may open the serial ports that [boards are plugged into](DEVICE.md#a-board-on-a-cable) and no other device; its account needs their group too (`sudo usermod -aG dialout <user>`). Default label `dev.tavi.door`; any `--kind`.
+`--door` renders the one that keeps the door for the home's boards running ([`tavi door serve`](#tavi-door)), the same way but with no `--port`: `tavi door on` chooses that. A systemd system unit may open the serial ports that [boards are plugged into](DEVICE.md#a-board-on-a-cable) and no other device; its account needs their group too (`sudo usermod -aG dialout <user>`). A systemd unit gives the door 4 GB at most (`--memory-max` sets another), apart from the owner's own limits. Default label `dev.tavi.door`; any `--kind`.
 
 ```bash
 tavi service unit --ui --scope user --out ~/.config/systemd/user/dev.tavi.ui.service

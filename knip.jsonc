@@ -90,6 +90,11 @@
     "packages/pdf-ocr": {
       // scripts/assets.mjs copies their wasm and model files into dist/ by resolved path.
       "ignoreDependencies": ["tesseract.js-core", "@tesseract.js-data/eng", "@tesseract.js-data/bul"]
+    },
+    "packages/speech": {
+      // The confined child imports the engine by the name it is started with; a test's stands in for it, as a file.
+      "entry": ["test/fixtures/*.mjs"],
+      "ignoreDependencies": ["sherpa-onnx-node"]
     }
   }
 }

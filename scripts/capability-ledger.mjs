@@ -51,6 +51,7 @@ export const CAPABILITIES = [
   { id: "video", plugins: ["tavi.video"], packages: ["@tavi/plugin-video"], external: [] },
   { id: "video-transcribe", plugins: [], packages: ["@tavi/video-transcribe"], external: [] },
   { id: "video-pose", plugins: [], packages: ["@tavi/video-pose"], external: [] },
+  { id: "speech", plugins: [], packages: ["@tavi/speech"], external: ["sherpa-onnx-node"] },
   { id: "desktop", plugins: ["tavi.desktop"], packages: ["@tavi/plugin-desktop"], external: [], offByDefault: true },
   { id: "collectors", plugins: ["tavi.collectors"], packages: ["@tavi/plugin-collectors"], external: [] },
   { id: "flights", plugins: ["tavi.flights"], packages: ["@tavi/plugin-flights"], external: [] },

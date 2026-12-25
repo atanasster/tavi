@@ -201,6 +201,7 @@ const COMPOSITION: readonly CompositionOwner[] = [
       "features/browser/signing.ts": ["./identity"],
     },
   },
+  { packages: ["@tavi/speech"], owners: { "features/door/speech.ts": "any" } },
   { packages: ["@tavi/plugin-desktop"], owners: { "features/desktop/host.ts": "any" } },
   { packages: ["@tavi/plugin-flights"], owners: { "features/flights/host.ts": "any" } },
   { packages: ["@tavi/plugin-collectors"], owners: { "features/collectors/host.ts": "any" } },
@@ -350,6 +351,7 @@ const SPAWN_ONLY: Readonly<Record<string, readonly string[]>> = {
   "packages/builtin/sandbox": ["src/host-process.ts", "src/mxc-child.ts", "src/policy-compile.ts"],
   "packages/builtin/pdf": ["src/child.ts", "src/ocr-child.ts"],
   "packages/builtin/worker": ["src/worker.ts"],
+  "packages/speech": ["src/child.ts"],
   "packages/video-pose": ["src/child.ts"],
   "packages/video-transcribe": ["src/child.ts"],
 };

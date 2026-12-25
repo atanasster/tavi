@@ -22,6 +22,12 @@ describe("bounding the child", () => {
       expect(over).toHaveBeenCalledWith(2_000);
       expect(watchdog.peakKb()).toBe(3_000);
       watchdog.stop();
+      // One that stays is looked at as seldom as is asked.
+      const poll = vi.fn(async () => 100);
+      const seldom = watchRss(1, 1_000, over, poll, 5_000);
+      await vi.advanceTimersByTimeAsync(9_000);
+      expect(poll).toHaveBeenCalledTimes(1);
+      seldom.stop();
     } finally {
       vi.useRealTimers();
     }

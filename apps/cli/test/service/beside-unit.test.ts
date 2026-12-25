@@ -112,6 +112,14 @@ describe("tavi service unit --door", () => {
     expect(task.out).toContain("door serve --data-dir /var/lib/tavi/data --windowless</Arguments>");
   });
 
+  it("holds memory of its own, and lets the child it starts be confined", async () => {
+    const own = (await doorUnit("--kind", "systemd", "--user", "ana")).out;
+    expect(own).toContain("\nOOMPolicy=continue\nMemoryMax=4G\n");
+    expect(own).not.toMatch(/^ProtectKernelTunables=/m);
+    const asked = (await doorUnit("--kind", "systemd", "--user", "ana", "--memory-max", "3G")).out;
+    expect(asked.match(/^MemoryMax=.*$/gm)).toEqual(["MemoryMax=3G"]);
+  });
+
   it("refuses another unit's flags, and a port, which `tavi door on` chooses", async () => {
     for (const args of [
       ["--ui"],

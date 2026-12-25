@@ -610,7 +610,7 @@ time. An install that is stopped (Ctrl-C, a closed terminal or SSH session,
 `kill`) stops the npm it started and removes its unfinished `app.new`, its
 download folder and its lock; a lock whose installer is gone (killed outright,
 or the machine went down) is taken over by the next run, which says so. It installs the packs `$TAVI_HOME/app/.tavi-install.json` lists (an
-install from before that file gets every pack), and every one of them at the
+install from before that file gets every pack of a full install), and every one of them at the
 new version: packs of two releases are never mixed. `TAVI_PACKS` adds packs,
 and `TAVI_INSTALL_PROFILE` starts again from a profile (`device` is core
 alone); `TAVI_PROFILE`, the runtime's device preset, does not change them. A
@@ -670,7 +670,7 @@ is the app and, when the newer release migrated the database, that copy:
 ### Upgrading to packs, and slimming an install
 
 An install made before packs (no `.tavi-install.json`) keeps everything on
-its first upgrade: it is counted as full, so every pack is installed and every
+its first upgrade: it is counted as full, so every pack of a full install is there and every
 plugin works as before. The data directory is not touched by the installer:
 settings, saved channels and connections, and which plugins are on or off all
 stay as they were.

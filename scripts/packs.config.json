@@ -182,6 +182,18 @@
       "inFull": true
     },
     {
+      "id": "speech",
+      "title": "Speech for the home's boards",
+      "kind": "engine",
+      "plugins": [],
+      "packages": ["@tavi/speech"],
+      "external": ["sherpa-onnx-node"],
+      "needs": ["core"],
+      "uses": [],
+      "platforms": ["darwin", "linux"],
+      "inFull": false
+    },
+    {
       "id": "collectors",
       "title": "Data collectors and reports",
       "kind": "plugin",

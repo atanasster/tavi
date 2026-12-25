@@ -37,6 +37,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     file: "apps/cli/test/door/door-command.test.ts",
     reason: "a board on a cable is one on a pseudo-terminal; the door reads no port on Windows",
   },
+  {
+    file: "packages/speech/test/speech.test.ts",
+    reason: "speech for the home's boards runs on macOS and Linux only; its stand-in phonemiser is a shell script",
+  },
   { file: "tests/profile-serve.test.ts", reason: "the profiler asks its preload by SIGUSR2, a signal Windows does not deliver" },
   {
     file: "apps/cli/test/plugins/plugins-authoring-missing.test.ts",

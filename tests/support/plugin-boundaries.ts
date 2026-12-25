@@ -18,6 +18,7 @@ export function pluginPackageDirectories(root: string): readonly string[] {
     ...under("packages/builtin"),
     ...under("packages/external"),
     "packages/pdf-ocr",
+    "packages/speech",
     "packages/video-pose",
     "packages/video-transcribe",
   ];

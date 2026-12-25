@@ -357,6 +357,12 @@ describe("packed release artifacts", { timeout: 60_000 }, () => {
     expect(tarballEntries(tarballPath(transcribe))).toEqual(
       expect.arrayContaining(["package/dist/child.mjs", "package/dist/index.mjs", "package/dist/assets.json"]),
     );
+    // The speech pack ships its child, and no engine and no model.
+    const speech = packages.find((entry) => entry.name === "@tavi/speech");
+    if (speech === undefined) throw new Error("@tavi/speech was not packed");
+    const speechFiles = tarballEntries(tarballPath(speech));
+    expect(speechFiles).toEqual(expect.arrayContaining(["package/dist/child.mjs", "package/dist/index.mjs"]));
+    expect(speechFiles.filter((path) => path.startsWith("package/dist/") && !/\.(mjs|d\.mts|map)$/.test(path))).toEqual([]);
     // Everything else a video add-on packs under dist/ is an asset its list names: a weight or a binary
     // dropped there without its licence fails here.
     for (const addOn of [pose, transcribe]) {
@@ -774,8 +780,13 @@ describe.skipIf(posixOnly)("clean core-only install", () => {
         ).toEqual([]);
       }
 
-      // A package only an add-on may hold is installed inside that add-on's own tree, if at all.
+      // A package only an add-on may hold is installed inside that add-on's own tree, if at all: but where the
+      // add-on depends on it outright, npm may put it at the top.
       for (const [name, addOn] of Object.entries(ADD_ON_ONLY)) {
+        const holder = packages.find((entry) => entry.name === addOn);
+        if (holder === undefined) throw new Error(`${addOn} was not packed`);
+        const outright = (packedManifest(tarballPath(holder)) as { readonly dependencies?: Record<string, string> }).dependencies ?? {};
+        if (name in outright) continue;
         for (const copy of installed.filter((entry) => entry.name === name))
           expect(copy.directory, `${name} outside ${addOn}`).toContain(join("node_modules", ...addOn.split("/"), "node_modules"));
       }

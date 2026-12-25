@@ -86,9 +86,10 @@ owner:
 | `tavi.browserview` | no | `browser` | The live view of the agent's browser in the web canvas (UI only; see below); not installed (`@tavi/plugin-browser-view`), the canvas is not offered it, enabling it says how to install it, and `tavi doctor` lists the pack as missing |
 
 **Pack** is the part of Tavi the plugin comes in. A full install has every
-pack. Some packs add no plugin: `authoring` is the bundler `tavi plugins
+pack but `speech`, which is for a home with boards that hear and speak. Some packs add no plugin: `authoring` is the bundler `tavi plugins
 validate` runs a plugin's `register` with, `mcp` the MCP client, `terminal-ui`
-and `web-ui` the terminal and web interfaces, and `pdf-ocr`,
+and `web-ui` the terminal and web interfaces, `speech` the engine
+[`tavi door serve`](CLI.md#tavi-door) hears and speaks with, and `pdf-ocr`,
 `video-transcribe` and `video-pose` the add-ons.
 
 `tavi plugins available` lists every pack of this release: installed or not,

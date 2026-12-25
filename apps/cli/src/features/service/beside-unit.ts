@@ -35,6 +35,11 @@ interface Beside {
   readonly devices: readonly string[];
   /** What a system unit starts after and wants, besides the owner. */
   readonly after: readonly string[];
+  /** What it and its children may hold at most, unless the person says otherwise, and what follows when one is ended for it. */
+  readonly memory: readonly string[];
+  readonly memoryMax?: string;
+  /** The kernel's settings are read-only to it. */
+  readonly tunables: readonly string[];
 }
 
 export const BESIDE = {
@@ -48,6 +53,8 @@ export const BESIDE = {
     writes: "It writes nothing: what a page changes, the owner does.",
     devices: ["PrivateDevices=yes"],
     after: [],
+    memory: [],
+    tunables: ["ProtectKernelTunables=yes"],
   },
   door: {
     label: "dev.tavi.door",
@@ -68,6 +75,13 @@ export const BESIDE = {
     // A kind of device whose driver is not loaded as the unit starts is left out of what it allows, and the first board
     // plugged in would load it too late.
     after: ["modprobe@cdc_acm.service", "modprobe@usbserial.service"],
+    memory: [
+      "# Its limit is its own, never the owner's: speech, where it is set up, holds up to 2 GB in a child, and only that",
+      "# child ends when it holds too much.",
+      "OOMPolicy=continue",
+    ],
+    memoryMax: "4G",
+    tunables: ["# ProtectKernelTunables= is left out: it may stop bubblewrap, which confines that child, mounting /proc."],
   },
 } as const satisfies Record<string, Beside>;
 export type BesideKind = keyof typeof BESIDE;
@@ -87,7 +101,7 @@ export interface BesideUnitInput extends Omit<RenderServiceUnitInput, "serveArgs
 
 export function renderBesideUnit(input: BesideUnitInput): string {
   const { which, kind, label, nodePath, executablePath, dataDirectory, logDirectory, ownerLabel, port, lowMemory } = input;
-  const { flag, name, description, command, logFiles, writes, devices, after } = BESIDE[which];
+  const { flag, name, description, command, logFiles, writes, devices, after, memory, memoryMax, tunables }: Beside = BESIDE[which];
   assertUnitText({ nodePath, executablePath, dataDirectory, label, ownerLabel, logDirectory });
   const args = [...command, "--data-dir", dataDirectory, ...(port === undefined ? [] : ["--port", String(port)])];
   if (kind === "task" && logDirectory !== undefined) throw new TaviError("INVALID_INPUT", noTaskLogs(which));
@@ -131,7 +145,7 @@ export function renderBesideUnit(input: BesideUnitInput): string {
         "ProtectSystem=strict",
         "ProtectHome=read-only",
         "ProtectKernelModules=yes",
-        "ProtectKernelTunables=yes",
+        ...tunables,
         "ProtectControlGroups=yes",
         "RestrictSUIDSGID=yes",
       ]
@@ -152,7 +166,8 @@ export function renderBesideUnit(input: BesideUnitInput): string {
     ...account,
     `ExecStart=${systemdCommand([nodePath, executablePath, ...args])}`,
     ...Object.entries(environment).map(([name, value]) => `Environment="${name}=${value}"`),
-    ...systemdLimits(limits),
+    ...memory,
+    ...systemdLimits({ ...(memoryMax === undefined ? {} : { memoryMax }), ...limits }),
     "Restart=always",
     "RestartSec=10",
     ...systemdLogs(logDirectory, logFiles),

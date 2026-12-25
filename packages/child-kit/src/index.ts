@@ -71,14 +71,15 @@ export interface Watchdog {
 }
 
 /**
- * Poll `pid` every `RSS_POLL_MS`; call `over` once when its resident set
- * passes `capKb`. A sample that comes back after `stop` is ignored.
+ * Poll `pid` every `everyMs`, less often for a child that stays; call `over`
+ * once when its resident set passes `capKb`. A sample that comes back after `stop` is ignored.
  */
 export function watchRss(
   pid: number,
   capKb: number,
   over: (kb: number) => void,
   poll: (pid: number) => Promise<number | undefined> = residentKb,
+  everyMs = RSS_POLL_MS,
 ): Watchdog {
   let peak = 0;
   let stopped = false;
@@ -96,7 +97,7 @@ export function watchRss(
         over(kb);
       }
     });
-  }, RSS_POLL_MS);
+  }, everyMs);
   timer.unref();
   return {
     peakKb: () => peak,

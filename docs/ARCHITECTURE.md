@@ -166,6 +166,7 @@ Composed into the owner by `apps/cli`.
 | `packages/builtin/video` | `@tavi/plugin-video` | Video understanding's decoder over the person's own FFmpeg, one confined run per call, and its analysers. | [VIDEO.md#architecture](VIDEO.md#architecture) |
 | `packages/video-transcribe` | `@tavi/video-transcribe` | Transcription add-on: the person's own whisper.cpp and ggml model in a confined child. Ships no binaries or models. | [VIDEO.md#architecture](VIDEO.md#architecture) |
 | `packages/video-pose` | `@tavi/video-pose` | Pose add-on: RTMPose on `onnxruntime-node` in a confined child, on the person's own ONNX models. Ships no weights. | [VIDEO.md#architecture](VIDEO.md#architecture) |
+| `packages/speech` | `@tavi/speech` | Speech for the boards at the door: sherpa-onnx's recogniser, voice detector and voices in one confined child that stays, on models in the data directory. A pack of its own, not in the full install. Ships no models. | [below](#the-owner-and-its-clients) |
 
 ### External plugins built in this repository
 
@@ -211,7 +212,8 @@ Enforced by [`tests/boundaries.test.ts`](../tests/boundaries.test.ts) and [`test
 - React is allowed only in `apps/cli` (the TUI, through Ink) and `apps/ui`,
   the one package with `react-dom`, shipped as a static bundle.
 - Playwright is an optional peer of `@tavi/plugin-browser` that no install
-  resolves; `onnxruntime-node` only in `@tavi/video-pose`.
+  resolves; `onnxruntime-node` only in `@tavi/video-pose`, and `sherpa-onnx-node` only in
+  `@tavi/speech`.
 - `apps/cli` is the one composition root.
 
 ---
@@ -345,6 +347,15 @@ speaking the link ([LINK.md](LINK.md)). The owner
 opens no socket for them. It keeps the household's root key and signs a certificate
 for the key the door makes at each start (`features/door/certificates.ts`), so only
 that key's public half ever crosses.
+
+Where `@tavi/speech` is installed and `speech/speech.json` in the data directory
+names its models, the door starts the speech engine's child
+(`features/door/speech.ts`): never in its own event loop, never unconfined, and
+never in the owner. The child reads the engine and its models, and has no network,
+no key and nowhere to write. Turns of sound and text to say cross its standard
+input and output in frames (`packages/speech/src/frames.ts`). One that ends or
+hangs costs the turns it had, and is started again, after longer each time it
+fails; boards are served meanwhile, and without it.
 
 **The inspector feed.** `inspect` (`packages/contracts/src/inspect.ts`) shows
 what the owner is doing as ids and numbers, beside the task streams rather
