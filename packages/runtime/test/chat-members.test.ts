@@ -1,20 +1,14 @@
 import { EVERYONE_AT_HOME, isChatMember, type AdmissionKind } from "@tavi/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { SqliteStore } from "../src/persistence/store.js";
+import { at, memoryStores } from "./support/household.js";
 
 /** Who a chat is shared with, whose each of its turns is, and whose list holds it. */
 
-const stores: SqliteStore[] = [];
-afterEach(() => {
-  for (const store of stores.splice(0)) store.close();
-});
-
-const at = (minute: number): string => `2026-05-01T10:${String(minute).padStart(2, "0")}:00.000Z`;
+const openStore = memoryStores();
 
 function fixture() {
-  const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
-  stores.push(store);
+  const store = openStore();
   const { repositories } = store.asPort();
   const { tasks } = repositories;
   let next = 0;

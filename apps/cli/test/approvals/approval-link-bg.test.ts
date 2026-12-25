@@ -1,6 +1,5 @@
 import type { InboundEvent } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
-import { createFixtureMessagingConnectorDefinition, type FixtureMessagingConnectorInstance } from "@tavi/test-support/messaging";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -10,6 +9,7 @@ import { commandsIn } from "../../src/features/plugins/command-words.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { coreEnglish } from "@tavi/contracts/locales/core";
+import { MAIL_BASE as BASE, openMail, PROPOSE_MEMORY as propose } from "../support/mail-connection.js";
 import { fixtureRuntimeOptions, askingForMemoryProposals } from "../support/serve-fixture.js";
 
 /**
@@ -20,9 +20,6 @@ import { fixtureRuntimeOptions, askingForMemoryProposals } from "../support/serv
 
 const directories = temporaryDirectories();
 afterEach(() => directories.cleanup());
-
-const BASE = "https://mail.example.test/tavi";
-const propose = { toolCall: { id: "c1", name: "memory.propose", input: { kind: "fact", body: "the sky is blue" } } } as const;
 
 /** A page as a request listener writes it. */
 function recorder() {
@@ -76,29 +73,7 @@ describe("an approval link's page in Bulgarian", () => {
           await repositories.people.add({ ...alice, name: "Alice", role: "admin", state: "active", now: "2026-01-01T00:00:00.000Z" });
           await repositories.people.update(alice, { language: "bg" });
         }
-        const instances: FixtureMessagingConnectorInstance[] = [];
-        runtime.messaging.registerConnector({
-          ...createFixtureMessagingConnectorDefinition({
-            sendOutcome: () => ({
-              status: "accepted",
-              retryable: false,
-              parts: [{ index: 0, status: "accepted", providerMessageId: "<m-1@mail>" }],
-            }),
-            onInstanceCreated: (instance) => instances.push(instance),
-          }),
-          destinationFromInbound: (replyTo) => ({ to: replyTo.externalSenderId }),
-        });
-        await runtime.messaging.openConnection({
-          connection: {
-            connectionId: "mail",
-            providerId: "fixture",
-            accountIdentity: "tavi@mail.example.test",
-            workspaceId: "default",
-            configRevision: 1,
-            enabled: true,
-          },
-          config: {},
-        });
+        const instances = await openMail(runtime);
         await repositories.messagingIdentityBindings.bind({
           connectionId: "mail",
           externalSenderId: "alice@example.test",

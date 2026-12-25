@@ -23,7 +23,9 @@ import { run } from "./support/process.js";
  * is a chunk of its own, about 90 KiB, fetched only when Bulgarian is chosen
  * (first load then 437 KiB, all JavaScript 901 KiB), and the first load's by 15 KiB on 2026-12-24
  * for the words of a household: signing in, joining from a link and who lives here (first load
- * then 502 KiB; the pages themselves are chunks of their own). To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
+ * then 502 KiB; the pages themselves are chunks of their own), and all JavaScript's by 20 KiB the same day, for those
+ * pages (people, devices, the addresses Tavi opens from, sharing a chat) and their words in both languages (then 1046 KiB).
+ * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
  */
@@ -42,7 +44,7 @@ if (!built) {
 
 const KIB = 1024;
 const FIRST_LOAD_GZIP_BUDGET = 515 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1040 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1060 * KIB;
 
 interface BundleReport {
   readonly entry: string;

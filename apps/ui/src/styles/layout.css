@@ -708,21 +708,26 @@ body.sidebar-resizing * {
   gap: var(--space-1-5);
 }
 
-/* The panel it opens: who is in the chat, to tick or to read. */
-.share-panel {
-  position: fixed;
+/* The panels a header chip opens. */
+.share-panel,
+.folder-panel {
   z-index: var(--z-popover);
-  display: grid;
-  gap: var(--space-2-5);
   width: min(var(--width-menu-wide), calc(100vw - 2 * var(--gutter)));
   max-height: 70vh;
   overflow: auto;
-  padding: var(--space-3-5);
+  display: grid;
   background: hsl(var(--card));
   border: var(--border-width) solid hsl(var(--border));
   border-radius: var(--radius-sm);
   box-shadow: var(--shadow-float);
   font-size: var(--text-base);
+}
+
+/* The panel it opens: who is in the chat, to tick or to read. */
+.share-panel {
+  position: fixed;
+  gap: var(--space-2-5);
+  padding: var(--space-3-5);
 }
 
 /* Unseen until it is placed by its button. */
@@ -796,18 +801,8 @@ body.sidebar-resizing * {
   white-space: normal;
   top: calc(100% + var(--space-1));
   right: 0;
-  z-index: var(--z-popover);
-  width: min(var(--width-menu-wide), calc(100vw - 2 * var(--gutter)));
-  max-height: 70vh;
-  overflow: auto;
-  display: grid;
   gap: var(--space-2);
   padding: var(--space-3);
-  background: hsl(var(--card));
-  border: var(--border-width) solid hsl(var(--border));
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-float);
-  font-size: var(--text-base);
 }
 
 .folder-panel-head {

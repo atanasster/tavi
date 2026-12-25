@@ -41,7 +41,6 @@
           "type": "string",
           "enum": [
             "active",
-            "invited",
             "no-sign-in",
             "removed"
           ]

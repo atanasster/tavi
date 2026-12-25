@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { UiPairedAnswer, UiPairRequest, UiSignedInAnswer } from "@tavi/contracts";
 import { act } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SignIn } from "../../../src/features/startup/SignIn.js";
 import type { Outcome } from "../../../src/lib/ipc.js";
@@ -46,6 +46,9 @@ async function page(code: string | undefined, answers: Outcome<UiPairedAnswer>[]
   const field = () => view.querySelector<HTMLInputElement>('input[name="code"]');
   return { view, given, entered, pass, field, asks: () => asks, press: async (label: string) => await click(button(view, label)) };
 }
+
+// Its own chunk: here before the page asks for it.
+beforeAll(async () => void (await import("../../../src/features/startup/UseCode.js")));
 
 describe("signing in with a code", () => {
   it("waits for its person to allow it, through an owner that does not answer, and is then in", async () => {

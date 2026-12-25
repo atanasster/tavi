@@ -1,13 +1,8 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
-import { TaviError } from "@tavi/contracts";
-import { launchChromium } from "@tavi/plugin-browser/chromium";
 import { temporaryDirectories } from "@tavi/test-support";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { builtCanvasDirectory } from "../../src/canvas-directory.js";
 import { startUiBridge } from "../../src/server/ui-bridge.js";
+import { canvasBrowser, type Page } from "../support/canvas-browser.js";
 import { PASSWORD } from "../support/hub-owner.js";
 import { twoPeople, WORDS } from "../support/two-people.js";
 
@@ -16,30 +11,7 @@ import { twoPeople, WORDS } from "../support/two-people.js";
  * canvas. Without Chromium, or without a built canvas, it skips. Waits are bounded.
  */
 
-type Chromium = Awaited<ReturnType<typeof launchChromium>>;
-type Page = Awaited<ReturnType<Awaited<ReturnType<Chromium["newContext"]>>["newPage"]>>;
-
-let chromium: Chromium | undefined;
-let canvas: string | undefined;
-let skip: string | undefined;
-
-beforeAll(async () => {
-  canvas = builtCanvasDirectory();
-  if (canvas === undefined || !existsSync(join(canvas, "index.html"))) {
-    skip = "the canvas is not built";
-    return;
-  }
-  try {
-    chromium = await launchChromium({ headless: true });
-  } catch (error) {
-    if (!(error instanceof TaviError) || error.code !== "CAPABILITY_MISSING") throw error;
-    skip = error.message;
-  }
-}, 120_000);
-
-afterAll(async () => {
-  await chromium?.close();
-});
+const setup = canvasBrowser();
 
 const directories = temporaryDirectories({ prefix: "tavi-ui-shared-" });
 const running: (() => unknown)[] = [];
@@ -50,8 +22,8 @@ afterEach(async () => {
 
 /** A person at a browser of their own, signed in. */
 async function at(origin: string, who: string): Promise<Page> {
-  if (chromium === undefined) throw new Error("not set up");
-  const context = await chromium.newContext({ locale: "en-US", viewport: { width: 1280, height: 860 } });
+  if (setup.chromium === undefined) throw new Error("not set up");
+  const context = await setup.chromium.newContext({ locale: "en-US", viewport: { width: 1280, height: 860 } });
   context.setDefaultTimeout(20_000);
   running.push(() => context.close());
   const page = await context.newPage();
@@ -66,11 +38,11 @@ async function at(origin: string, who: string): Promise<Page> {
 
 describe("a shared chat in two browsers", () => {
   it("is added to, read, talked in and left, and each decides what their own turn asks", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const directory = directories.create();
     await twoPeople(directory, running);
-    if (canvas === undefined) throw new Error("no canvas");
-    const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: canvas });
+    if (setup.canvas === undefined) throw new Error("no canvas");
+    const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: setup.canvas });
     running.push(() => bridge.close());
     const [admin, sam] = [await at(bridge.origin, "Admin"), await at(bridge.origin, "Sam")];
     const inList = (page: Page) => page.locator(".session").filter({ hasText: `browse ${WORDS.operator}` });

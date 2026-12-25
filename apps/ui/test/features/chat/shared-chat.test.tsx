@@ -3,7 +3,7 @@ import { initialRunState, type RunState } from "@tavi/client/browser";
 import { EVERYONE_AT_HOME, type TaskListRow } from "@tavi/contracts";
 import type { ReactNode } from "react";
 import { act, useState } from "react";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
 import { FILES_ONLY_PROMPT } from "../../../src/features/chat/attachments.js";
 import { Canvas, turnFacts } from "../../../src/features/chat/Canvas.js";
@@ -73,6 +73,9 @@ async function panel(me: string, row: TaskListRow, refuse?: string) {
 }
 
 describe("the share panel", () => {
+  // Its own chunk: here before a click asks for it.
+  beforeAll(async () => void (await import("../../../src/features/chat/SharePanel.js")));
+
   it("adds people only once its person agreed that they will see everything", async () => {
     const { asked, told, box, tick, press } = await panel(MAYA, chat());
     expect(box()?.textContent).toContain("Tavi leaves everyone's private memory out");

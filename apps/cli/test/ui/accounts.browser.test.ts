@@ -1,13 +1,9 @@
-import { existsSync } from "node:fs";
-import { join } from "node:path";
-
-import { TaviError, type ModelPort } from "@tavi/contracts";
-import { launchChromium } from "@tavi/plugin-browser/chromium";
+import type { ModelPort } from "@tavi/contracts";
 import { delay, temporaryDirectories } from "@tavi/test-support";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { builtCanvasDirectory } from "../../src/canvas-directory.js";
 import { startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
+import { canvasBrowser, type Context, type Page } from "../support/canvas-browser.js";
 import { householdOf, withSam } from "../support/household.js";
 import { hubOwner, PASSWORD, type HubOwner } from "../support/hub-owner.js";
 
@@ -16,32 +12,8 @@ import { hubOwner, PASSWORD, type HubOwner } from "../support/hub-owner.js";
  * serving the built canvas. Without Chromium, or without a built canvas, every test skips. Waits are bounded.
  */
 
-type Chromium = Awaited<ReturnType<typeof launchChromium>>;
-type Context = Awaited<ReturnType<Chromium["newContext"]>>;
-type Page = Awaited<ReturnType<Context["newPage"]>>;
-
-let chromium: Chromium | undefined;
-let canvas: string | undefined;
-let skip: string | undefined;
-
-beforeAll(async () => {
-  canvas = builtCanvasDirectory();
-  if (canvas === undefined || !existsSync(join(canvas, "index.html"))) {
-    skip = "the canvas is not built";
-    return;
-  }
-  try {
-    // A second computer reaches this one by its name on the home network.
-    chromium = await launchChromium({ headless: true, args: ["--host-resolver-rules=MAP study.local 127.0.0.1"] });
-  } catch (error) {
-    if (!(error instanceof TaviError) || error.code !== "CAPABILITY_MISSING") throw error;
-    skip = error.message;
-  }
-}, 120_000);
-
-afterAll(async () => {
-  await chromium?.close();
-});
+/** A second computer reaches this one by its name on the home network. */
+const setup = canvasBrowser(["--host-resolver-rules=MAP study.local 127.0.0.1"]);
 
 const directories = temporaryDirectories({ prefix: "tavi-ui-accounts-" });
 const running: (() => unknown)[] = [];
@@ -55,16 +27,16 @@ async function household(on = true): Promise<{ readonly owner: HubOwner; readonl
   const directory = directories.create();
   const owner = await hubOwner(directory, running);
   if (on) await owner.setPassword(PASSWORD);
-  if (canvas === undefined) throw new Error("no canvas");
-  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: canvas });
+  if (setup.canvas === undefined) throw new Error("no canvas");
+  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: setup.canvas });
   running.push(() => bridge.close());
   return { owner, bridge };
 }
 
 /** A browser of its own: its cookies and storage are no other's. */
 async function browser(locale = "en-US"): Promise<Context> {
-  if (chromium === undefined) throw new Error("not set up");
-  const context = await chromium.newContext({ locale });
+  if (setup.chromium === undefined) throw new Error("not set up");
+  const context = await setup.chromium.newContext({ locale });
   context.setDefaultTimeout(15_000);
   running.push(() => context.close());
   return context;
@@ -96,8 +68,8 @@ async function homeOfTwo(role: "admin" | "member", options: Partial<UiBridgeOpti
     overrides: { modelOverride: greeting },
   });
   await joinHome("Sam");
-  if (canvas === undefined) throw new Error("no canvas");
-  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: canvas, ...options });
+  if (setup.canvas === undefined) throw new Error("no canvas");
+  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: setup.canvas, ...options });
   running.push(() => bridge.close());
   return bridge;
 }
@@ -115,7 +87,7 @@ function refusals(page: Page): readonly string[] {
 
 describe("signing in to the web UI in a browser", () => {
   it("can be installed as an app, signed in or not", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { bridge } = await household();
     const context = await browser();
     const page = await context.newPage();
@@ -140,7 +112,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 60_000);
 
   it("shows an admin where Tavi opens from, and closes the home network once they say so", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { owner, bridge } = await household();
     const page = await (await browser()).newPage();
     await page.goto(`${bridge.origin}/settings/access`);
@@ -155,7 +127,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 60_000);
 
   it("signs another device in with the code it shows, once that is allowed on the first", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { bridge } = await household();
     const laptop = await (await browser()).newPage();
     await laptop.goto(bridge.origin);
@@ -182,7 +154,7 @@ describe("signing in to the web UI in a browser", () => {
   it("asks for a name and a password, opens another tab without asking, and signs a device out from another", async ({
     skip: skipTest,
   }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { bridge } = await household();
     const phone = await browser();
     const page = await phone.newPage();
@@ -215,7 +187,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 90_000);
 
   it("signs out from the account menu, and keeps nothing of the person's but the name", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { bridge } = await household();
     const page = await (await browser()).newPage();
     await page.goto(bridge.origin);
@@ -235,7 +207,7 @@ describe("signing in to the web UI in a browser", () => {
   it("leaves for the sign-in page once the hub is off, and says a used link was used in the browser's language", async ({
     skip: skipTest,
   }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { owner, bridge } = await household();
     const page = await (await browser("bg-BG")).newPage();
     const link = bridge.mintLink();
@@ -256,7 +228,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 90_000);
 
   it("makes the household's first account on a page from a terminal link, and asks nobody signed in", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { bridge } = await household(false);
     const page = await (await browser()).newPage();
     await page.goto(bridge.mintLink());
@@ -289,7 +261,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 90_000);
 
   it("gives a member their chats and their own pages, and asks the owner nothing it refuses them", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const bridge = await homeOfTwo("member");
     const page = await (await browser()).newPage();
     const refused = refusals(page);
@@ -328,7 +300,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 120_000);
 
   it("lets an admin invite somebody, who joins from the link and is chatting at once", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const bridge = await homeOfTwo("admin");
     const admin = await (await browser()).newPage();
     const refused = refusals(admin);
@@ -367,7 +339,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 120_000);
 
   it("takes somebody at another computer from its name on the home network to a chat, with no terminal", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const bridge = await homeOfTwo("member", { network: { addresses: [], names: ["study.local"], urls: [] } });
     const page = await (await browser()).newPage();
     const errors: string[] = [];
@@ -383,7 +355,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 90_000);
 
   it("gives another admin the household's settings", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const bridge = await homeOfTwo("admin");
     const page = await (await browser()).newPage();
     const refused = refusals(page);
@@ -400,7 +372,7 @@ describe("signing in to the web UI in a browser", () => {
   }, 90_000);
 
   it("shows no account on a Tavi nobody signs in to, and asks for a terminal link", async ({ skip: skipTest }) => {
-    if (skip !== undefined) skipTest(skip);
+    if (setup.skip !== undefined) skipTest(setup.skip);
     const { bridge } = await household(false);
     const page = await (await browser()).newPage();
     await page.goto(bridge.origin);

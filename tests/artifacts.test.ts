@@ -182,9 +182,10 @@ describe("built artifacts resolve and run", () => {
       expect(existsSync(join(canvas, source)), source).toBe(true);
     }
     expect(page).not.toMatch(/<style\b|\sstyle="|\son[a-z]+="/i);
-    // Stylesheets are hashed assets; the tab's icon is the one file at the root.
+    // Stylesheets are hashed assets; the icons and the manifest a phone installs the page from are files at the root.
+    const atRoot = ["/favicon.svg", "/manifest.webmanifest", "/apple-touch-icon.png"];
     for (const [, href] of page.matchAll(/<link\b[^>]*href="([^"]+)"/g)) {
-      expect(href?.startsWith("/assets/") || href === "/favicon.svg", href).toBe(true);
+      expect(href?.startsWith("/assets/") || atRoot.includes(href ?? ""), href).toBe(true);
       expect(existsSync(join(canvas, href ?? "")), href).toBe(true);
     }
     // The page's announcement region is in the initial HTML, so

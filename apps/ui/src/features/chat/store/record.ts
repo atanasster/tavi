@@ -61,7 +61,7 @@ export function runningPromptOf(record: RecordedTask): RecordedMessage | undefin
 }
 
 /** A message's files as an entry shows them: none is no field. */
-export const shownFiles = (names: readonly string[] | undefined): { readonly fileNames?: readonly string[] } =>
+const shownFiles = (names: readonly string[] | undefined): { readonly fileNames?: readonly string[] } =>
   names === undefined || names.length === 0 ? {} : { fileNames: names };
 
 /** A message as an entry shows it, beside its words: its files, and who sent it. */

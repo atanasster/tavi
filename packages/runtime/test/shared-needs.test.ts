@@ -1,51 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { SqliteStore } from "../src/persistence/store.js";
+import { at, chatOfTwo, memoryStores } from "./support/household.js";
 
 /** Whom the chat list and the Center say a chat waits for, when others at home are in it. */
 
-const stores: SqliteStore[] = [];
-afterEach(() => {
-  for (const store of stores.splice(0)) store.close();
-});
-
-const at = (minute: number): string => `2026-05-01T10:${String(minute).padStart(2, "0")}:00.000Z`;
+const openStore = memoryStores();
 
 async function chat() {
-  const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
-  stores.push(store);
-  const { tasks, people, approvals, center } = store.asPort().repositories;
-  for (const principalId of ["leo", "sam"])
-    await people.add({ workspaceId: "default", principalId, name: principalId, role: "member", state: "active", now: at(0) });
-  /** A turn `principalId` sends, left waiting on one call. */
-  const ask = async (principalId: string, minute: number, taskId?: string) => {
-    const admissionId = `admission-${minute}`;
-    await tasks.admit({
-      workspaceId: "default",
-      principalId,
-      operationKey: `key-${minute}`,
-      kind: taskId === undefined ? "start" : "reply",
-      intent: { prompt: "do it" },
-      checkpointNamespace: "",
-      origin: "web",
-      now: () => at(minute),
-      newTaskId: () => "chat",
-      newThreadId: () => "thread",
-      newAdmissionId: () => admissionId,
-      ...(taskId === undefined ? {} : { taskId }),
-    });
-    await tasks.commitAdmission({ admissionId, taskId: "chat", state: "committed", result: { status: "waiting", finalText: "" } });
-    await approvals.request({
-      approvalId: `approval-${minute}`,
-      taskId: "chat",
-      admissionId,
-      toolId: "files.write",
-      callId: `call-${minute}`,
-      steps: minute,
-      inputs: {},
-      now: () => at(minute),
-    });
-  };
+  const store = openStore();
+  const { tasks, center, ask } = await chatOfTwo(store);
   /** The chat as `principalId`'s list shows it: what waits for them, whom else it waits for, and their count of approvals. */
   const listOf = async (principalId: string | undefined) => {
     const [row] = store.listTaskSessions({ workspaceId: "default" }, principalId).rows;

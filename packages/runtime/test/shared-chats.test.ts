@@ -1,16 +1,11 @@
 import { EVERYONE_AT_HOME } from "@tavi/contracts";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { SqliteStore } from "../src/persistence/store.js";
+import { at, memoryStores } from "./support/household.js";
 
 /** What becomes of a person's chats, and of their place in the ones of others, when they are taken out. */
 
-const stores: SqliteStore[] = [];
-afterEach(() => {
-  for (const store of stores.splice(0)) store.close();
-});
-
-const at = (minute: number): string => `2026-05-01T10:${String(minute).padStart(2, "0")}:00.000Z`;
+const openStore = memoryStores();
 const LATER = "2026-06-15T10:00:00.000Z";
 const LEO = { workspaceId: "default", principalId: "leo" };
 
@@ -18,8 +13,7 @@ const LEO = { workspaceId: "default", principalId: "leo" };
 const over = { status: "completed", finalText: "done" } as const;
 
 async function household() {
-  const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
-  stores.push(store);
+  const store = openStore();
   const { tasks, people, taskFolders, toolPolicy } = store.asPort().repositories;
   for (const [index, principalId] of ["leo", "sam", "nana"].entries())
     await people.add({ workspaceId: "default", principalId, name: principalId, role: "member", state: "active", now: at(index) });

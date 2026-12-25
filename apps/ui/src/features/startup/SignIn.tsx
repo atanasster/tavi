@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useRef, useState } from "react";
 
 import type { UiSignedInAnswer } from "@tavi/contracts";
 
@@ -12,8 +12,12 @@ import { Failure, Notice } from "../../ui/Parts.js";
 import { withParts } from "../../ui/with-parts.js";
 import type { Accounts } from "./accounts.js";
 import { KeptUsername } from "../../ui/KeptUsername.js";
+import { lazyModule } from "../../ui/lazy-module.js";
+import { ViewBoundary } from "../../ui/ViewBoundary.js";
 import { SignInFrame } from "./SignInFrame.js";
-import { UseCode } from "./UseCode.js";
+
+/** Its own chunk, as the join page is: most browsers sign in with a password. */
+const codePage = lazyModule(() => import("./UseCode.js").then((module) => module.UseCode));
 
 /**
  * The page of a browser nobody is signed in on: "Who's here?", a tile for each name that signed in on it before, and a
@@ -92,7 +96,11 @@ export function SignIn({
   if (byCode)
     return (
       <SignInFrame home={home}>
-        <UseCode code={code} accounts={accounts} onSignedIn={onSignedIn} onLeave={() => setByCode(false)} />
+        <ViewBoundary resetKey="code" what="page" onRetry={codePage.retry}>
+          <Suspense fallback={null}>
+            <codePage.Route code={code} accounts={accounts} onSignedIn={onSignedIn} onLeave={() => setByCode(false)} />
+          </Suspense>
+        </ViewBoundary>
       </SignInFrame>
     );
   return (

@@ -17,7 +17,7 @@ export interface HubNetwork {
 /**
  * How a request came in: from this computer, on one of the network's addresses, or from what is in front of the web UI.
  */
-export type Arrival = "here" | "network" | "proxy";
+type Arrival = "here" | "network" | "proxy";
 
 /** The web UI's own address alone. */
 const NO_NETWORK: HubNetwork = { addresses: [], names: [], urls: [] };

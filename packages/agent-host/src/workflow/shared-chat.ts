@@ -14,7 +14,7 @@ import { PROMPT_MESSAGE_PREFIX } from "./scope/labels.js";
  */
 
 export const SHARED_CHAT_NOTE_ID = "shared-chat-note";
-export const SHARED_CHAT_NOTE =
+const SHARED_CHAT_NOTE =
   "This chat has changed hands or been shared since the messages above. What tools returned then, and what was remembered or folded, is no longer shown here: " +
   "go by what the messages say, and look anything else up again.";
 

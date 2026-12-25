@@ -32,7 +32,7 @@ export interface SharingDependencies {
  * Whether a chat can be shared. A Home is one person's alone; a run, a worker, a conversation on a channel and
  * Tavi's own background work are no chat somebody opened here.
  */
-export const isShareable = ({ chatKind, origin }: Pick<TaskRecord, "chatKind" | "origin">): boolean =>
+const isShareable = ({ chatKind, origin }: Pick<TaskRecord, "chatKind" | "origin">): boolean =>
   (chatKind === undefined || chatKind === "side") && isAttendedOrigin(origin);
 
 export async function sharingCommand(

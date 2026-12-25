@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { splitEmailText } from "@tavi/contracts";
 import type { InboundEvent } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
-import { createFixtureMessagingConnectorDefinition, type FixtureMessagingConnectorInstance } from "@tavi/test-support/messaging";
 import { createFixtureModel, type ScriptedTurn } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +17,7 @@ import type { ChannelApprovals } from "../../src/features/approvals/channel-appr
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import type { TaviRuntime } from "../../src/runtime/types.js";
 import { pdfFillTurns, registrationForm } from "../support/pdf-forms.js";
+import { MAIL_BASE as BASE, openMail, PROPOSE_MEMORY as propose } from "../support/mail-connection.js";
 import { fixtureRuntimeOptions, askingForMemoryProposals } from "../support/serve-fixture.js";
 
 /**
@@ -27,9 +27,6 @@ import { fixtureRuntimeOptions, askingForMemoryProposals } from "../support/serv
 
 const directories = temporaryDirectories();
 afterEach(() => directories.cleanup());
-
-const BASE = "https://mail.example.test/tavi";
-const propose = { toolCall: { id: "c1", name: "memory.propose", input: { kind: "fact", body: "the sky is blue" } } } as const;
 
 async function harness(
   turns: readonly ScriptedTurn[],
@@ -56,29 +53,7 @@ async function harness(
   );
   // A memory proposal is these tests' asked call: its seeded allow rule is revoked.
   await askingForMemoryProposals(runtime);
-  const instances: FixtureMessagingConnectorInstance[] = [];
-  runtime.messaging.registerConnector({
-    ...createFixtureMessagingConnectorDefinition({
-      sendOutcome: () => ({
-        status: "accepted",
-        retryable: false,
-        parts: [{ index: 0, status: "accepted", providerMessageId: "<m-1@mail>" }],
-      }),
-      onInstanceCreated: (instance) => instances.push(instance),
-    }),
-    destinationFromInbound: (replyTo) => ({ to: replyTo.externalSenderId }),
-  });
-  await runtime.messaging.openConnection({
-    connection: {
-      connectionId: "mail",
-      providerId: "fixture",
-      accountIdentity: "tavi@mail.example.test",
-      workspaceId: "default",
-      configRevision: 1,
-      enabled: true,
-    },
-    config: {},
-  });
+  const instances = await openMail(runtime);
   await runtime.store.asPort().repositories.messagingIdentityBindings.bind({
     connectionId: "mail",
     externalSenderId: "alice@example.test",

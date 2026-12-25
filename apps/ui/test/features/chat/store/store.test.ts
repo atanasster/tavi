@@ -1679,39 +1679,8 @@ describe("the canvas store", () => {
         expect(fake.subscribes.slice(before).map((subscribe) => subscribe.options.from)).toEqual([store.getSnapshot().runs[0]?.run.cursor]);
       });
 
-      it("shows new turns from the history when the chat was read back from it, with no stream to follow", async () => {
-        sequence = 0;
-        keys = 0;
-        let row = listed("2026-10-19T11:44:28.006Z");
-        let entries: unknown[] = [saved(1, "name a colour", "2026-10-19T11:44:28.000Z")];
-        const record = {
-          found: true,
-          task: { status: "completed", workspaceId: "default" },
-          admissions: [{ kind: "start", intent: { prompt: "name a colour" }, state: "committed", result: { status: "completed" } }],
-          history: { tools: [], partial: false },
-        };
-        const { client, fake } = fakeClient((command, payload) => {
-          const action = (payload as { action?: string }).action;
-          if (command !== "tasks") return { ok: true, result: {} };
-          if (action === "list") return { ok: true, result: { action: "list", rows: [row], truncated: false } };
-          return { ok: true, result: action === "transcript" ? { entries } : record };
-        });
-        fake.subscribeResponse = { ok: true, result: { replayed: 0 } };
-        const store = createCanvasStore(client, options);
-        await store.openTask("task-1");
-        await settle();
-        await settle();
-        await store.loadSessions();
-        const before = fake.subscribes.length;
-        entries = [...entries, saved(2, "asked on the device", "2026-10-19T11:45:02.000Z")];
-        row = listed("2026-10-19T11:45:02.120Z");
-        await store.loadSessions();
-        expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual(["name a colour", "asked on the device"]);
-        expect(store.getSnapshot().continuing).toBe("task-1");
-        expect(fake.subscribes.length).toBe(before);
-      });
-
-      it("keeps a message the owner holds on the page of a chat with no place to follow, until its turn is saved", async () => {
+      /** A chat of one saved turn, open on the page with no stream to follow; `now` is the chat after more is saved in it. */
+      const readBack = async () => {
         sequence = 0;
         keys = 0;
         let row = listed("2026-10-19T11:44:28.006Z");
@@ -1736,22 +1705,37 @@ describe("the canvas store", () => {
         await settle();
         await settle();
         await store.loadSessions();
+        const now = async (saves: readonly unknown[], at: string): Promise<void> => {
+          entries = [...entries, ...saves];
+          row = listed(at);
+          await store.loadSessions();
+        };
+        return { store, fake, now };
+      };
+
+      it("shows new turns from the history when the chat was read back from it, with no stream to follow", async () => {
+        const { store, fake, now } = await readBack();
+        const before = fake.subscribes.length;
+        await now([saved(2, "asked on the device", "2026-10-19T11:45:02.000Z")], "2026-10-19T11:45:02.120Z");
+        expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual(["name a colour", "asked on the device"]);
+        expect(store.getSnapshot().continuing).toBe("task-1");
+        expect(fake.subscribes.length).toBe(before);
+      });
+
+      it("keeps a message the owner holds on the page of a chat with no place to follow, until its turn is saved", async () => {
+        const { store, now } = await readBack();
         store.submit("and mine");
         await settle();
         await settle();
         expect(store.getSnapshot().runs.at(-1)).toMatchObject({ prompt: "and mine", queued: true, steering: "held" });
-        entries = [...entries, saved(2, "for Sam", "2026-10-19T11:45:02.000Z")];
-        row = listed("2026-10-19T11:45:02.120Z");
-        await store.loadSessions();
+        await now([saved(2, "for Sam", "2026-10-19T11:45:02.000Z")], "2026-10-19T11:45:02.120Z");
         const drawn = () => store.getSnapshot().runs.map((run) => [run.prompt, run.queued === true]);
         expect(drawn()).toEqual([
           ["name a colour", false],
           ["for Sam", false],
           ["and mine", true],
         ]);
-        entries = [...entries, saved(3, "and mine", "2026-10-19T11:46:02.000Z")];
-        row = listed("2026-10-19T11:46:02.120Z");
-        await store.loadSessions();
+        await now([saved(3, "and mine", "2026-10-19T11:46:02.000Z")], "2026-10-19T11:46:02.120Z");
         expect(drawn()).toEqual([
           ["name a colour", false],
           ["for Sam", false],
