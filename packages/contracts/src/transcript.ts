@@ -751,7 +751,8 @@ interface TranscriptRepositoryPortDefinition {
    * The notices a turn under `key` reads: those no turn has read yet
    * are marked as read by `key`, and every notice `key` holds is answered —
    * so a retried turn reads the same ones. `claimed` names those marked now;
-   * `more` counts those past `limit` (marked, not answered).
+   * `more` counts those past `limit` (marked, not answered). None, and none
+   * marked, while others at home are in the chat.
    */
   claimNotices(
     taskId: string,

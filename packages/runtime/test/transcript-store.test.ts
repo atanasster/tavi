@@ -391,6 +391,21 @@ describe("notices posted into a chat", () => {
     expect(transcripts.claimNotices("task-1", "key-3", 10).notices.map((notice) => notice.sourceTaskId)).toEqual(["run-2"]);
   });
 
+  it("keeps a chat's notices unread while others at home are in it", () => {
+    const store = fixture();
+    source(store, "run-1");
+    const transcripts = store.asPort().repositories.transcripts;
+    post(store, "run-1");
+    store.handle
+      .prepare(
+        "INSERT INTO tavi_chat_members (task_id, principal_id, added_by, added_at) VALUES ('task-1', 'p-sam', 'operator', '2026-10-04T02:30:00.000Z')",
+      )
+      .run();
+    expect(transcripts.claimNotices("task-1", "key-1", 10)).toEqual({ notices: [], claimed: [], more: 0 });
+    store.handle.prepare("DELETE FROM tavi_chat_members").run();
+    expect(transcripts.claimNotices("task-1", "key-2", 10).notices.map((notice) => notice.sourceTaskId)).toEqual(["run-1"]);
+  });
+
   it("claims every unread notice but answers at most the limit, counting the rest", () => {
     const store = fixture();
     const transcripts = store.asPort().repositories.transcripts;

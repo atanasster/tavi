@@ -1253,6 +1253,9 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
     const db = this.#db();
     return db
       .transaction(() => {
+        // A chat others at home are in is told none: they wait until it is its person's alone again.
+        if (stmt(db, "SELECT 1 FROM tavi_chat_members WHERE task_id = ? LIMIT 1").get(taskId) !== undefined)
+          return { notices: [], claimed: [], more: 0 };
         const unread = (
           stmt(db, "SELECT notice_id FROM tavi_chat_notices WHERE task_id = ? AND read_by IS NULL").all(taskId) as {
             readonly notice_id: string;

@@ -613,8 +613,6 @@ export function withChatNotices(
   workflow: WorkflowPort,
   deps: {
     readonly transcripts: Pick<PersistencePort["repositories"]["transcripts"], "claimNotices" | "releaseNotices">;
-    /** Whether others at home are in the chat. */
-    readonly isShared?: (taskId: string) => Promise<boolean>;
     /** The label of what `notices` quote (`noticesLabelOf`); undefined when it cannot be traced. */
     readonly noticesLabel?: (notices: readonly ChatNotice[]) => Promise<ContentLabel | undefined>;
     readonly log: (message: string, fields: Record<string, unknown>) => void;
@@ -633,7 +631,6 @@ export function withChatNotices(
         return workflow.admit(input, invokeOptions);
       let claim: Awaited<ReturnType<typeof deps.transcripts.claimNotices>>;
       try {
-        if ((await deps.isShared?.(taskId)) === true) return workflow.admit(input, invokeOptions);
         claim = await deps.transcripts.claimNotices(taskId, input.operationKey, NOTICE_NOTE_MAX_NOTICES);
       } catch (error) {
         deps.log("a chat's notices could not be read for its turn; it runs without them", { taskId, reason: errorMessage(error) });

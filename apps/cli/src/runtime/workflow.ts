@@ -480,7 +480,6 @@ export function composeWorkflow(composed: AskingContext) {
       : withRunEvents(
           withChatNotices(rawWorkflow, {
             transcripts: persistencePort.repositories.transcripts,
-            isShared: async (taskId) => (await persistencePort.repositories.tasks.get(taskId))?.members !== undefined,
             // A notice in Home carries the label of the run or side chat it is about.
             noticesLabel: async (notices) =>
               await noticesLabelOf(notices, {
