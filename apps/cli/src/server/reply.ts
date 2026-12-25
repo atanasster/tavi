@@ -238,14 +238,16 @@ async function steer(
 ): Promise<IpcAnswer<ReplyResult> | undefined> {
   const { taskId } = task;
   const transcripts = deps.repositories.transcripts;
-  const merged = (duplicate: boolean): IpcAnswer<ReplyResult> => ({
+  const merged = (duplicate: boolean, held = false): IpcAnswer<ReplyResult> => ({
     ok: true,
-    result: { taskId, conversationId, duplicate, steered: true },
+    result: { taskId, conversationId, duplicate, steered: true, ...(held ? { held: true } : {}) },
   });
+  // Read again: the turn that runs now may have begun since the chat was read.
+  const isBehind = async (): Promise<boolean> =>
+    task.members !== undefined && isAnothersTurn((await deps.repositories.tasks.get(taskId)) ?? task, sender);
   let recorded = await transcripts.steerOf(taskId, request.clientMessageId);
   if (recorded === undefined) {
-    // Read again: the turn that runs now may have begun since the chat was read.
-    const behind = task.members !== undefined && isAnothersTurn((await deps.repositories.tasks.get(taskId)) ?? task, sender);
+    const behind = await isBehind();
     if (!behind && replyIntentOf(request) !== "steer") return undefined;
     if (!(await turnRunning(deps.repositories.tasks, taskId)) && !(behind && (await waitingNow(deps, taskId)))) return undefined;
     if (request.attachments !== undefined) return refuseKeyed("CONFLICT", "error.task.anothersTurn");
@@ -262,7 +264,7 @@ async function steer(
       recorded.state === "pending" &&
       ((await turnRunning(deps.repositories.tasks, taskId)) || (behind && (await waitingNow(deps, taskId))))
     )
-      return merged(false);
+      return merged(false, behind);
   }
   if (recorded.state === "consumed") return merged(true);
   const running = await turnRunning(deps.repositories.tasks, taskId);
@@ -278,7 +280,7 @@ async function steer(
   // chat's next message — by this reply or the owner's own hand-off, under the
   // one message id, so the inbox records it once. Not while the chat waits on
   // a question or a wait: the turn its answer resumes takes it.
-  if (recorded.state === "pending" && (running || (await waitingNow(deps, taskId)))) return merged(true);
+  if (recorded.state === "pending" && (running || (await waitingNow(deps, taskId)))) return merged(true, await isBehind());
   if (recorded.state === "pending") await transcripts.queueSteer(taskId, recorded.steerId);
   const now = await transcripts.steerOf(taskId, request.clientMessageId);
   if (now !== undefined && (now.state === "claimed" || now.state === "consumed")) return merged(true);

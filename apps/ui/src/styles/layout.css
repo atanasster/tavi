@@ -687,6 +687,89 @@ body.sidebar-resizing * {
   padding: var(--space-1);
 }
 
+/* Who else is in a shared chat: their initials, overlapping a little, in its row and on its header's button. */
+.people-initials {
+  display: inline-flex;
+  align-items: center;
+}
+
+.people-initials .avatar {
+  width: var(--size-avatar-xs);
+  height: var(--size-avatar-xs);
+}
+
+.people-initials .avatar + .avatar {
+  margin-inline-start: calc(-1 * var(--space-1));
+}
+
+.share-chat {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1-5);
+}
+
+/* The panel it opens: who is in the chat, to tick or to read. */
+.share-panel {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: grid;
+  gap: var(--space-2-5);
+  width: min(var(--width-menu-wide), calc(100vw - 2 * var(--gutter)));
+  max-height: 70vh;
+  overflow: auto;
+  padding: var(--space-3-5);
+  background: hsl(var(--card));
+  border: var(--border-width) solid hsl(var(--border));
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-float);
+  font-size: var(--text-base);
+}
+
+/* Unseen until it is placed by its button. */
+.share-panel:not([data-ready]) {
+  visibility: hidden;
+}
+
+.share-panel h2 {
+  margin: 0;
+  font-size: var(--text-base);
+  font-weight: var(--weight-semibold);
+}
+
+.share-panel p {
+  margin: 0;
+}
+
+.share-panel > .button-danger-ghost {
+  justify-self: start;
+}
+
+.share-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-block: var(--space-1-5);
+}
+
+.share-person > span:not(.avatar, .meta-sm) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.share-memory {
+  font-size: var(--text-sm);
+  color: hsl(var(--muted-foreground));
+}
+
+.share-change {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-2-5);
+  border-radius: var(--radius-sm);
+  background: hsl(var(--muted));
+}
+
 /* The chat's working folder: a chip in the
    header, and the panel it opens below it — files to download and, off the
    phone, the attach picker. */

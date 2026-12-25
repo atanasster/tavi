@@ -115,14 +115,19 @@ describe("a turn in a shared chat", () => {
     const release = holdModel();
     await say(sam, "browse together");
     await waitFor(() => told.length === 1);
-    expect(await say(sam, "somewhere warm", { intent: "steer" })).toMatchObject({ steered: true, duplicate: false });
-    expect(await say(admin, "browse for me too")).toMatchObject({ steered: true, duplicate: false });
+    const own = await say(sam, "somewhere warm", { intent: "steer" });
+    expect(own).toMatchObject({ steered: true, duplicate: false });
+    expect(own).not.toHaveProperty("held");
+    const behind = { clientMessageId: "behind-sams-turn" };
+    expect(await say(admin, "browse for me too", behind)).toMatchObject({ steered: true, duplicate: false, held: true });
+    // Asked again, it still is in line: no turn took it.
+    expect(await say(admin, "browse for me too", behind)).toMatchObject({ steered: true, duplicate: true, held: true });
     const files = await send(admin, "read this", { attachments: [attachment.artifactId] });
     expect(files.error?.i18n?.key).toBe("error.task.anothersTurn");
     release();
     await until("waiting");
     // Nor does a word of theirs go over what it waits for.
-    expect(await say(admin, "and quickly")).toMatchObject({ steered: true });
+    expect(await say(admin, "and quickly")).toMatchObject({ steered: true, held: true });
     expect((await repositories.transcripts.openSteers(chat)).map((steer) => steer.askedBy)).toEqual([SAM, undefined, undefined]);
     expect((await askers()).at(-1)).toBe(SAM);
     await sam.ask("approve", { taskId: chat, expectedSteps: await round(), verdict: "approve" });

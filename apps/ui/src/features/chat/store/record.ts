@@ -25,33 +25,52 @@ import { refusedAs, said } from "./said.js";
 import type { CanvasRun, CanvasStore, EndedTurn } from "./types.js";
 import { translateCore } from "../../../lib/i18n.js";
 
-/** The prompts of a task's turns that ran, in order: a queued or refused admission has no turn yet. */
-export function promptsOf(record: RecordedTask): string[] {
-  return (record.admissions ?? []).flatMap((admission) => {
-    if (admission.state === "pending" || admission.state === "refused") return [];
-    const prompt = admissionPrompt(admission);
-    return prompt === undefined ? [] : [prompt];
-  });
+/** A message as a task's record keeps it: its words, its files by name (`[]` for none), and who sent it, once that was kept. */
+export interface RecordedMessage {
+  readonly prompt: string;
+  readonly files: readonly string[];
+  readonly askedBy?: string | undefined;
 }
 
-/** What the turn now running was asked, and its files: undefined when none runs, or the one that does has no prompt. */
-export function runningPromptOf(record: RecordedTask): { readonly prompt: string; readonly files: readonly string[] } | undefined {
-  const running = (record.admissions ?? []).findLast((admission) => admission.state === "claimed" && admission.result === null);
-  const prompt = running === undefined ? undefined : admissionPrompt(running);
-  return running === undefined || prompt === undefined ? undefined : { prompt, files: admissionFiles(running) };
+type Admission = NonNullable<RecordedTask["admissions"]>[number];
+
+function messageOf(admission: Admission): RecordedMessage | undefined {
+  const prompt = admissionPrompt(admission);
+  return prompt === undefined ? undefined : { prompt, files: admissionFiles(admission), askedBy: admission.askedBy };
 }
 
-/** The files each of `promptsOf`'s prompts carried, by name, in the same order: `[]` for one with none (UI-36). */
-export function promptFilesOf(record: RecordedTask): (readonly string[])[] {
-  return (record.admissions ?? []).flatMap((admission) => {
-    if (admission.state === "pending" || admission.state === "refused") return [];
-    return admissionPrompt(admission) === undefined ? [] : [admissionFiles(admission)];
-  });
+/** The admissions of a task's turns that ran, in order: a queued or refused one has no turn yet. */
+const ranOf = (record: RecordedTask): readonly Admission[] =>
+  (record.admissions ?? []).filter((admission) => admission.state !== "pending" && admission.state !== "refused");
+
+/** The messages of a task's turns that ran, in order. */
+export const messagesOf = (record: RecordedTask): readonly RecordedMessage[] =>
+  ranOf(record).flatMap((admission) => messageOf(admission) ?? []);
+
+/** The words of `messagesOf`'s messages. */
+export const promptsOf = (record: RecordedTask): string[] => messagesOf(record).map(({ prompt }) => prompt);
+
+/** The message of the turn that is not over: one that runs, or waits for somebody. Undefined when none is, or it has none. */
+export function runningPromptOf(record: RecordedTask): RecordedMessage | undefined {
+  const ran = ranOf(record);
+  const last = ran.at(-1);
+  if (last === undefined || (last.result !== null && last.result.status !== "waiting")) return undefined;
+  // An approval, an answer or a deadline takes its turn up again: the message is the one before it.
+  const turn = last.kind === "start" || last.kind === "reply" ? last : ran.findLast(({ kind }) => kind === "start" || kind === "reply");
+  return turn === undefined ? undefined : messageOf(turn);
 }
 
 /** A message's files as an entry shows them: none is no field. */
 export const shownFiles = (names: readonly string[] | undefined): { readonly fileNames?: readonly string[] } =>
   names === undefined || names.length === 0 ? {} : { fileNames: names };
+
+/** A message as an entry shows it, beside its words: its files, and who sent it. */
+export const shownWith = (
+  message: { readonly files?: readonly string[] | undefined; readonly askedBy?: string | undefined } | undefined,
+): Pick<CanvasRun, "fileNames" | "askedBy"> => ({
+  ...shownFiles(message?.files),
+  ...(message?.askedBy === undefined ? {} : { askedBy: message.askedBy }),
+});
 
 /** The reason a cancelled task's record gives ("" with none); undefined for a task not cancelled. */
 export function cancelReasonOf(record: TaskRecord): string | undefined {
@@ -94,7 +113,7 @@ export function installRecord(ctx: StoreContext): void {
       ...ctx.entry(attemptId, saved.turn.prompt ?? "", {
         restored: true,
         run,
-        ...shownFiles(saved.turn.files),
+        ...shownWith({ files: saved.turn.files, askedBy: saved.askedBy }),
       }),
       ...(saved.turn.purpose === "intent" ? { quick: true as const } : {}),
       seq: saved.seq,
@@ -149,6 +168,12 @@ export function installRecord(ctx: StoreContext): void {
     // Read back from the history alone, the page holds no place to follow the stream from: its new turns are read there too.
     const unfollowed = !ofChat.some((run) => run.run.cursor !== undefined && !placeLost.has(run.id));
     putSaved(taskId, unfollowed ? fresh : page.value.entries, unfollowed);
+    // One the owner kept in line has had its turn: read here with the rest, it waits no more.
+    const taken = ofChat.filter((run) => run.steering === "held" && fresh.some((entry) => entry.turn.prompt === run.prompt));
+    if (unfollowed && taken.length > 0) {
+      for (const run of taken) ctx.dropSteered(taskId, run.id);
+      ctx.sendQueued(taskId);
+    }
     // More were saved than one page holds: what the rest are is not known.
     const whole = fresh.length < page.value.entries.length || page.value.nextBefore === undefined;
     return whole && fresh.length > 0 && (unfollowed || fresh.every((entry) => entry.turn.purpose === "intent"));
@@ -199,7 +224,7 @@ export function installRecord(ctx: StoreContext): void {
               return {
                 ...(asked === undefined ? run : without(run, "recordedPrompts")),
                 memorySeq: own.seq,
-                ...(asked === undefined ? {} : { prompt: asked, ...shownFiles(own.turn.files) }),
+                ...(asked === undefined ? {} : { prompt: asked, ...shownWith({ files: own.turn.files, askedBy: own.askedBy }) }),
                 ...(own.turn.memoryUsed === undefined ? {} : { memoryUsed: own.turn.memoryUsed }),
                 // A taint the stream did not carry (joined late, an older owner) is kept from the saved turn.
                 ...(own.turn.tainted === true && run.run.tainted !== true ? { run: { ...run.run, ...savedTaint(own) } } : {}),
@@ -243,7 +268,13 @@ export function installRecord(ctx: StoreContext): void {
                 {
                   ...shown,
                   prompt: last.prompt,
-                  ...definedOnly({ seq: last.seq, memorySeq: last.memorySeq, memoryUsed: last.memoryUsed, fileNames: last.fileNames }),
+                  ...definedOnly({
+                    seq: last.seq,
+                    memorySeq: last.memorySeq,
+                    memoryUsed: last.memoryUsed,
+                    fileNames: last.fileNames,
+                    askedBy: last.askedBy,
+                  }),
                   run: {
                     ...shown.run,
                     transcript: last.run.transcript,
@@ -292,8 +323,10 @@ export function installRecord(ctx: StoreContext): void {
         // A quick answer's words are no admission's: the record does not list them.
         .filter((run) => chat !== undefined && ctx.chatOf(run) === chat && run.quick !== true)
         .reduce((count, run) => count + (run.recordedPrompts?.length ?? 0) + (run.prompt === "" ? 0 : 1), 0);
-      const prompts = promptsOf(document).slice(shownBefore);
-      const files = promptFilesOf(document).slice(shownBefore).flat();
+      const messages = messagesOf(document).slice(shownBefore);
+      const prompts = messages.map(({ prompt }) => prompt);
+      /** Those messages as one entry shows them: every file, and whose the last is, since that turn is what it ends in. */
+      const shownTogether = { files: messages.flatMap(({ files }) => files), askedBy: messages.at(-1)?.askedBy };
       const recorded = recordedStateOf(document);
       /** Whether the record's ending was applied: not when the stream moved on while it was read. */
       let applied = false;
@@ -306,7 +339,7 @@ export function installRecord(ctx: StoreContext): void {
           return change({
             ...without(without(run, "notice"), "recordedPrompts"),
             // Known already, it stands: the record's list is the whole chat's, and the page may hold only its last turns.
-            ...(prompts.length && run.prompt === "" ? { prompt: prompts.join("\n\n"), ...shownFiles(files) } : {}),
+            ...(prompts.length && run.prompt === "" ? { prompt: prompts.join("\n\n"), ...shownWith(shownTogether) } : {}),
             // Several turns' prompts in one entry: no one turn to rewind to.
             ...(prompts.length > 1 && run.prompt === "" ? { merged: true as const } : {}),
             ...(document.history === undefined
@@ -359,9 +392,9 @@ export function installRecord(ctx: StoreContext): void {
           ...(before.length === 0
             ? run
             : {
-                ...without(without(without(run, "merged"), "notice"), "fileNames"),
+                ...without(without(without(without(run, "merged"), "notice"), "fileNames"), "askedBy"),
                 prompt: asked?.prompt ?? "",
-                ...shownFiles(asked?.files),
+                ...shownWith(asked),
               }),
           run: { ...run.run, status: "running" },
         }));

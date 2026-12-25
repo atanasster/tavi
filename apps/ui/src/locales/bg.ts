@@ -10,6 +10,7 @@ import { chatPanel } from "./bg/chat-panel.js";
 import { needs } from "./bg/needs.js";
 import { transcript } from "./bg/transcript.js";
 import { sessions } from "./bg/sessions.js";
+import { share } from "./bg/share.js";
 import { center } from "./bg/center.js";
 import { settings } from "./bg/settings.js";
 import { routines } from "./bg/routines.js";
@@ -32,6 +33,7 @@ export const bg = {
   ...needs,
   ...transcript,
   ...sessions,
+  ...share,
   ...center,
   ...settings,
   ...routines,

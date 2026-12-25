@@ -1,10 +1,12 @@
 import type { TaskListRow } from "@tavi/contracts";
 import type { ToolCard } from "@tavi/client/browser";
 import { firstLine } from "../../lib/format.js";
-import { isCancelled } from "../chat/store/runs.js";
+import { listedChat, waitsForOther } from "../chat/shared-chat.js";
+import { isCancelled, without } from "../chat/store/runs.js";
 import type { CanvasRun, CanvasState } from "../chat/store/types.js";
 import { translateNow } from "../../lib/i18n.js";
 import { saidRecord } from "./said.js";
+import { MAIN_ADMIN } from "./Workspace.js";
 
 /**
  * The shell's pure parts: the status vocabulary every zone
@@ -35,7 +37,8 @@ export const TASK_STATUS_LABELS: Readonly<Record<TaskListRow["status"], string>>
 });
 
 /** The word for a chat's status in its header: Home between turns is ready, as the chats list says, never done. */
-export function headerStatusLabel(status: SessionStatus, home: boolean): string {
+export function headerStatusLabel(status: SessionStatus, home: boolean, waitsFor?: string): string {
+  if (waitsFor !== undefined) return translateNow("share.needs", { name: waitsFor });
   return TASK_STATUS_LABELS[home ? listedStatus({ chatKind: "home" }, status) : status];
 }
 
@@ -85,6 +88,8 @@ export interface Session {
   readonly status: SessionStatus;
   /** Its turns, oldest first. */
   readonly runs: readonly CanvasRun[];
+  /** Somebody else its turn waits for, in a chat they share: they asked, so they decide (`waitsForOther`). */
+  readonly waitsFor?: string | undefined;
 }
 
 /** What a session is called: its first prompt's first line, or what it is instead. */
@@ -146,7 +151,10 @@ export function sessionsOf(runs: readonly CanvasRun[]): readonly Session[] {
  * says which it is rather than pretending to be total.
  */
 export function needsCount(sessions: readonly Session[]): number {
-  return sessions.reduce((count, session) => (session.status === "input-required" ? count + 1 : count), 0);
+  return sessions.reduce(
+    (count, session) => (session.status === "input-required" && session.waitsFor === undefined ? count + 1 : count),
+    0,
+  );
 }
 
 /**
@@ -277,11 +285,12 @@ function withLiveStatus(row: TaskListRow, run: CanvasRun | undefined): TaskListR
       : row.updatedAt === undefined || run.lastAt > row.updatedAt;
   if (!newer) return row;
   const status = listedStatus(row, runStatus(run));
+  if (status !== row.status && row.waitsFor !== undefined) return { ...without(row, "waitsFor"), status };
   // Its time stays the list's: a streamed reply moves `lastAt` at every token, and the row's read mark follows `updatedAt`.
   return status === row.status ? row : { ...row, status };
 }
 
-export function directoryRows(state: CanvasState, workspaceId: string): readonly TaskListRow[] {
+export function directoryRows(state: CanvasState, workspaceId: string, me: string = MAIN_ADMIN): readonly TaskListRow[] {
   const sessions = sessionsOf(state.runs);
   // A session is made from its runs, so each has a last one.
   const latest = new Map(
@@ -303,10 +312,15 @@ export function directoryRows(state: CanvasState, workspaceId: string): readonly
       const run = latest.get(row.taskId);
       if (!run || run.error || (run.run.workspaceId && run.run.workspaceId !== workspaceId)) return row;
       if (observedByList(state, run, row.taskId, row.updatedAt)) return withLiveStatus(row, sent.get(row.taskId));
+      const other = waitsForOther(run, row, me);
       return {
-        ...row,
+        ...without(row, "waitsFor"),
+        ...(other === undefined ? {} : { waitsFor: other }),
         status: listedStatus(row, runStatus(run)),
-        needs: run.run.status === "unknown" ? row.needs : [...new Set([...asksOf(run), ...(row.descendantNeeds ?? [])])],
+        needs:
+          run.run.status === "unknown"
+            ? row.needs
+            : [...new Set([...(other === undefined ? asksOf(run) : []), ...(row.descendantNeeds ?? [])])],
         updatedAt: run.lastAt ?? row.updatedAt,
       };
     });
@@ -324,8 +338,8 @@ function asksOf(run: CanvasRun): TaskListRow["needs"] {
           : []),
   ];
 }
-function workspaceNeeds(state: CanvasState, workspaceId: string): number {
-  const rows = directoryRows(state, workspaceId);
+function workspaceNeeds(state: CanvasState, workspaceId: string, me: string): number {
+  const rows = directoryRows(state, workspaceId, me);
   const needs = new Set(rows.filter((row) => row.needs.length).map((row) => row.taskId));
   for (const row of state.directory?.needs ?? [])
     if (row.workspaceId === workspaceId && !rows.some((listed) => listed.taskId === row.taskId)) needs.add(row.taskId);
@@ -339,12 +353,12 @@ function workspaceNeeds(state: CanvasState, workspaceId: string): number {
       (run.run.workspaceId && run.run.workspaceId !== workspaceId)
     )
       continue;
-    const listed = [...rows, ...(state.directory?.needs ?? [])].find(
+    const listed = [...rows, ...(state.directory?.needs ?? []), ...(state.directory?.open ?? [])].find(
       (row) => row.workspaceId === workspaceId && row.taskId === session.taskId,
     );
     if (observedByList(state, run, session.taskId, listed?.updatedAt)) continue;
     if (
-      asksOf(run).length ||
+      (asksOf(run).length && waitsForOther(run, listed, me) === undefined) ||
       [...rows, ...(state.directory?.needs ?? [])].some(
         (row) => row.workspaceId === workspaceId && row.taskId === session.taskId && row.descendantNeeds?.length,
       )
@@ -364,7 +378,7 @@ function workspaceNeeds(state: CanvasState, workspaceId: string): number {
  */
 function ownerTitle(state: CanvasState, taskId: string | undefined): string | undefined {
   if (taskId === undefined) return undefined;
-  const row = [...(state.directory?.rows ?? []), ...(state.directory?.needs ?? [])].find((candidate) => candidate.taskId === taskId);
+  const row = listedChat(state, taskId);
   // Home's own title is stored in English: said in the page's language, as a rename is not.
   if (row?.titleSource === "home") return translateNow("shell.session.home");
   const listed = row?.title;
@@ -372,15 +386,18 @@ function ownerTitle(state: CanvasState, taskId: string | undefined): string | un
   return taskId === state.home ? translateNow("shell.session.home") : undefined;
 }
 
-export function shellState(state: CanvasState, selected: string | undefined, workspaceId = "default"): ShellState {
+/** `me`: whoever reads the page, for whom a chat waits only on their own turns. */
+export function shellState(state: CanvasState, selected: string | undefined, workspaceId = "default", me: string = MAIN_ADMIN): ShellState {
   const sessions = sessionsOf(state.runs).map((session) => {
-    const title = ownerTitle(state, session.taskId);
-    return title === undefined || title === session.title ? session : { ...session, title };
+    const title = ownerTitle(state, session.taskId) ?? session.title;
+    const last = session.runs.findLast((run) => run.queued !== true);
+    const waitsFor = last === undefined ? undefined : waitsForOther(last, listedChat(state, session.taskId), me);
+    return title === session.title && waitsFor === undefined ? session : { ...session, title, waitsFor };
   });
   const current = selectedSession(sessions, selected);
   return {
     sessions,
-    needs: state.directory === undefined ? needsCount(sessions) : workspaceNeeds(state, workspaceId),
+    needs: state.directory === undefined ? needsCount(sessions) : workspaceNeeds(state, workspaceId, me),
     current,
     acting: sessions.at(-1),
   };

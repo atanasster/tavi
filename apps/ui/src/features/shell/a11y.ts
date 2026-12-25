@@ -52,6 +52,8 @@ export interface AnnouncementInput {
   readonly center?: { readonly waiting: number; readonly reminders: readonly string[] } | undefined;
   /** The clock a question's last minutes are read against; without one they are not said (the inbox's card says them). */
   readonly now?: number | undefined;
+  /** The name of somebody else the session's turn waits for, in a chat they share. */
+  readonly waitsFor?: string | undefined;
 }
 
 /**
@@ -63,11 +65,11 @@ export interface AnnouncementInput {
  * approve, reject and stop chords act on — so what is heard and what a chord
  * would do can never describe different tasks.
  */
-export function announcementOf({ state, current, needs, notice, center, now }: AnnouncementInput): string | undefined {
+export function announcementOf({ state, current, needs, notice, center, now, waitsFor }: AnnouncementInput): string | undefined {
   const parts = [
     notice === undefined || notice === "" ? undefined : notice,
     ...(center?.reminders ?? []).map((text) => translateNow("shell.announcer.reminder", { text })),
-    statusSentence(state, current, now),
+    statusSentence(state, current, now, waitsFor),
     center !== undefined
       ? center.waiting > 0
         ? translateNow("shell.announcer.centerWaiting", { count: center.waiting })
@@ -79,7 +81,7 @@ export function announcementOf({ state, current, needs, notice, center, now }: A
   return parts.length === 0 ? undefined : parts.join(" ");
 }
 
-function statusSentence(state: CanvasState, session: Session | undefined, now?: number): string | undefined {
+function statusSentence(state: CanvasState, session: Session | undefined, now?: number, waitsFor?: string): string | undefined {
   if (state.failure !== undefined) return translateNow("shell.announcer.disconnectedBecause", { reason: state.failure });
   if (state.connection === "reconnecting") return translateNow("shell.announcer.reconnecting");
   if (state.connection === "closed") return translateNow("shell.announcer.disconnected");
@@ -91,6 +93,7 @@ function statusSentence(state: CanvasState, session: Session | undefined, now?: 
   const { waiting, review, pending } = last.run;
   switch (runStatus(last)) {
     case "input-required": {
+      if (waitsFor !== undefined) return translateNow("share.waits.said", { name: waitsFor });
       if (waiting?.question !== undefined) {
         // Said once more when its last five minutes begin —
         // only with a clock: where no clock is given, another surface says it.

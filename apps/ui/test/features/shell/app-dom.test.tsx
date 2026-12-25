@@ -73,6 +73,7 @@ function fakeStore(initial: CanvasState) {
     replyToNotice: () => undefined,
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
+    forget: () => undefined,
     openTask: async (taskId) => void opened.push(taskId),
     getSnapshot: () => state,
     subscribe(listener) {
@@ -1526,6 +1527,63 @@ describe("Home", () => {
       }),
     );
     expect(page.querySelector("textarea")?.getAttribute("placeholder")).toBe("Message Home…");
+  });
+
+  it("goes to the reader's own Home from a chat they leave, or to a chat of its own where Home is off", async () => {
+    const sams = {
+      ...homeRow,
+      taskId: "trip",
+      title: "The trip",
+      titleSource: "reader" as const,
+      chatKind: "side" as const,
+      principalId: "p-sam",
+      members: ["operator"],
+    };
+    for (const [on, rows, opened, acted] of [
+      [true, [homeRow, sams], ["home-1"], []],
+      [false, [sams], [], [["newTask", undefined, { own: true }]]],
+    ] as const) {
+      const fake = fakeStore({
+        connection: "ready",
+        runs: [run("t", "Rome?", { taskId: "trip", status: "completed" }, { restored: true })],
+        directory: { rows, needs: [], needsTruncated: false, loading: false },
+        next: { kind: "continue", taskId: "trip" },
+      });
+      const { client: home } = owner(on, on ? [homeRow] : []);
+      const client = {
+        features: ["people"],
+        request: async (command: string, payload: unknown) => {
+          if (command === "people")
+            return {
+              ok: true,
+              result: { person: { principalId: "operator", name: "Maya", role: "admin", primary: true, state: "active" } },
+            };
+          const { action } = payload as { action?: string };
+          if (command === "tasks" && (action === "members" || action === "leave"))
+            return { ok: true, result: { action, people: [{ principalId: "p-sam", name: "Sam" }] } };
+          return await home.request(command as never, payload);
+        },
+      } as unknown as SettingsClient;
+      const done: unknown[][] = [];
+      const store: CanvasStore = {
+        ...fake.store,
+        newTask: (...given) => void done.push(["newTask", ...given]),
+        forget: (taskId) => {
+          expect(taskId).toBe("trip");
+          fake.publish({ ...fake.store.getSnapshot(), runs: [], next: { kind: "new" } });
+        },
+      };
+      const account = { signOut: async () => ({ ok: true as const, value: undefined }) };
+      const page = await mount(<App store={store} client={client} workspaceId="default" principal="operator" account={account} />);
+      await settle();
+      await click(page.querySelector(".share-chat"));
+      await settle();
+      const before = fake.opened.length;
+      await click([...document.querySelectorAll(".share-panel button")].find((button) => button.textContent === "Leave this chat"));
+      await settle();
+      expect([fake.opened.slice(before), done], String(on)).toEqual([opened, acted]);
+      unmountAll();
+    }
   });
 
   it("offers a clean New chat beside New side chat on the folded sidebar too", async () => {

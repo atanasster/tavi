@@ -1,7 +1,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import type { TaviClient } from "@tavi/client/browser";
-import { CHAT_INSTRUCTIONS_MAX, isPlumbingOrigin, type ArtifactListRow } from "@tavi/contracts";
+import { CHAT_INSTRUCTIONS_MAX, isPlumbingOrigin, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
 
 import { useResetOnChange } from "./hooks/use-reset-on-change.js";
 import { readThumbnail } from "./features/center/browser-api.js";
@@ -28,7 +28,10 @@ import { AppProviders } from "./features/shell/AppProviders.js";
 import { ChatMain, type SentExtra } from "./features/shell/ChatMain.js";
 import { ChatPanelView } from "./features/shell/ChatPanelView.js";
 import { PageRoute, retryPageRoutes } from "./features/shell/PageRoute.js";
+import { isOwnChat, listedChat } from "./features/chat/shared-chat.js";
+import { nameAtHome, useAtHomeValue } from "./features/shell/AtHome.js";
 import { Bar } from "./features/shell/Bar.js";
+import { MAIN_ADMIN } from "./features/shell/Workspace.js";
 import {
   CENTER_SECTIONS,
   NO_SCHEDULE_PAGE,
@@ -66,6 +69,8 @@ import { lazyModule } from "./ui/lazy-module.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
 import { randomId } from "./lib/random-id.js";
 
+/** The chat list before it is first read. */
+const NO_ROWS: readonly TaskListRow[] = [];
 /** Its own chunk: opened now and then, from the account menu. */
 const addDevice = lazyModule(() => import("./features/shell/AddDevice.js").then((module) => module.AddDevice));
 
@@ -108,7 +113,7 @@ export function App({
   const route = page.route;
   const view = page.view;
   const selected = page.taskId;
-  const routeError = useAddressedTask(page, store, navigate);
+  const routeError = useAddressedTask(page, store, navigate, state.takenOut);
   const [panel, setPanel] = useState(() => (page.panel === undefined ? loadChatPanel() : { open: true, tab: page.panel }));
   const [panelWidth, setPanelWidth] = useState(() => loadWidth(CHAT_PANEL_BOUNDS));
   // On a phone the sidebar is a strip above the chat that leaves it no room: it starts folded to its rail.
@@ -138,7 +143,7 @@ export function App({
   const shown = useLocale();
   // `state` is a fresh object per publish, so the memo is exact: once per repaint. The shell's
   // words ("Untitled chat", "Home") are said in the page's language, so a switch redraws it too.
-  const shell = useMemo(() => shellState(state, selected, workspaceId), [state, selected, workspaceId, shown]);
+  const shell = useMemo(() => shellState(state, selected, workspaceId, principal), [state, selected, workspaceId, principal, shown]);
   const homeChat = useHomeChat(client, workspaceId, store);
   // The sidebar's own words, which it tells apart to explain a side chat in its tooltip.
   const newLabel = t(homeChat ? "shell.sidebar.newSideChat" : "shell.sidebar.newChat");
@@ -193,6 +198,16 @@ export function App({
       : state.directory?.rows.find(
           (row) => row.taskId === current.taskId && row.rootTaskId === undefined && row.chatKind !== "run" && !isPlumbingOrigin(row.origin),
         );
+  /** The chat on screen as the chat list reads it, and the people it can be shared with. */
+  const chatRow = listedChat(state, current?.taskId);
+  const ownChat = isOwnChat(chatRow, principal ?? MAIN_ADMIN);
+  const atHome = useAtHomeValue({
+    client,
+    me: me === undefined ? undefined : principal,
+    shown: route === "chat",
+    rows: state.directory?.rows ?? NO_ROWS,
+    current: chatRow,
+  });
   // A PDF fill's or render's page previews, read as the browser's thumbnails are.
   const readPreview = useCallback((artifactId: string) => readThumbnail(client, workspaceId, artifactId), [client, workspaceId]);
   const currentTaskId = current?.taskId;
@@ -253,7 +268,9 @@ export function App({
     return answer.ok ? undefined : answer.message;
   };
   /** Whether the owner offers a chat's own instructions and notes. */
-  const chatEditable = features.includes(CHAT_CONTEXT_FEATURE);
+  const offersChatContext = features.includes(CHAT_CONTEXT_FEATURE);
+  // In a chat somebody else shared they are theirs alone, as its name is.
+  const chatEditable = offersChatContext && ownChat;
   /** Whether the owner offers the `skills` command: Soul & memory then lists the workspace's skills. */
   const offersSkills = features.includes("skills");
   /** What changes when a turn of the open chat ends or the workspace's memory changes: the open panel's tabs read again then. */
@@ -283,8 +300,8 @@ export function App({
     setPane,
   });
   const { liveClient, centerBrowser, onboardingFrames, centerHeartbeat, openSession } = plugins;
-  /** The open chat's handoff, if its task is waiting on one. */
-  const asking = current?.runs.at(-1)?.run.waiting;
+  /** What the open chat's turn waits on the reader for: a question, or a hand in the browser. */
+  const asking = current?.waitsFor === undefined ? current?.runs.at(-1)?.run.waiting : undefined;
   /** What the open chat's workers wait on the reader for, answered here. */
   const currentWorkers = current?.taskId === undefined ? undefined : state.workers?.[current.taskId];
   const decideWorker: WorkerRoundDecide = (round, decision) => {
@@ -417,7 +434,8 @@ export function App({
     if (previousRoute.current === "settings" && route === "chat") reloadTarget();
     previousRoute.current = route;
   }, [route, reloadTarget]);
-  useShellAnnouncer({ state, current, shell, routeError, route, centered, freshReminders, waiting });
+  const waitsForName = nameAtHome(atHome, current?.waitsFor);
+  useShellAnnouncer({ state, current, shell, routeError, route, centered, freshReminders, waiting, waitsFor: waitsForName });
   const running = useShellChords({
     current,
     store,
@@ -440,6 +458,7 @@ export function App({
       people={feed.summary?.people}
       person={principal}
       admin={admin}
+      atHome={atHome}
       takeover={takeoverActions}
       covered={takeover !== undefined}
       centerBrowser={centerBrowser}
@@ -554,6 +573,17 @@ export function App({
                   homeChat={homeChat}
                   toHome={toHome}
                   memoryRow={memoryRow}
+                  chatRow={chatRow}
+                  onLeft={(taskId) => {
+                    store.forget(taskId);
+                    // To the reader's own Home, or a chat of its own: never a side chat of the one they left.
+                    const home =
+                      state.home ??
+                      state.directory?.rows.find((row) => row.chatKind === "home" && row.principalId === (principal ?? MAIN_ADMIN))?.taskId;
+                    if (!homeChat) newOwnSession();
+                    else if (home === undefined) openHome();
+                    else select(home);
+                  }}
                   memoryRevision={feed.revisions.memory ?? 0}
                   skillRevision={feed.revisions.skill ?? 0}
                   currentWorkers={currentWorkers}
@@ -592,7 +622,7 @@ export function App({
                   feed={feed}
                   principal={principal}
                   unseen={unseen}
-                  chatEditable={chatEditable}
+                  chatEditable={offersChatContext}
                   offersSkills={offersSkills}
                   onboardingFrames={onboardingFrames}
                   account={account}

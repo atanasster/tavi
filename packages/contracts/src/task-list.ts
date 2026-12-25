@@ -66,6 +66,8 @@ export const TaskListFiltersSchema = z
     channelKinds: z.array(TaskChannelKindSchema).min(1).max(32).optional(),
     /** Only these kinds of chat; `chat` is a task recorded with no kind. */
     chatKinds: z.array(z.enum(TASK_LIST_CHAT_KINDS)).min(1).max(TASK_LIST_CHAT_KINDS.length).optional(),
+    /** Only these chats, whichever of them the reader reaches: one that is not listed is not there for them. */
+    taskIds: z.array(IdSchema).min(1).max(TASK_LIST_DEFAULT_LIMIT).optional(),
     /** Only the side chats opened from this chat. */
     parentChatId: IdSchema.optional(),
     // SQLite stores UTC milliseconds; normalize accepted ISO precision to match.
@@ -129,6 +131,11 @@ export const TaskListRowSchema = z
     ownNeeds: needs.optional(),
     /** The subset hoisted from descendants; live parent events must not clear it. */
     descendantNeeds: needs.optional(),
+    /**
+     * Somebody other than the reader the chat waits for, in a chat several people share: its needs are
+     * the reader's own to answer, never this person's. Absent: nobody, or an older owner.
+     */
+    waitsFor: IdSchema.optional(),
     // Historical calls may predate a durable counter; unknown must never mean zero.
     counts: z.object({ admissions: z.number().int().nonnegative(), tools: z.number().int().nonnegative().nullable() }).strict(),
     // Optional so an older owner's rows still parse; this owner always sends the first two.

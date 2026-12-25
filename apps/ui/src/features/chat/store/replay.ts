@@ -4,7 +4,7 @@ import { errorMessage } from "@tavi/contracts/util";
 
 import { loadTaskRecord } from "../tasks-api.js";
 import type { StoreContext } from "./context.js";
-import { cancelReasonOf, promptFilesOf, promptsOf, RECORD_READ, runningPromptOf, shownFiles } from "./record.js";
+import { cancelReasonOf, messagesOf, RECORD_READ, runningPromptOf, shownWith } from "./record.js";
 import { without } from "./runs.js";
 import { refusedAs, said, type Said } from "./said.js";
 import type { CanvasRun, EndedTurn, RestoredTask } from "./types.js";
@@ -47,21 +47,21 @@ export function installReplay(ctx: StoreContext): void {
      * so it keeps them listed apart.
      */
     let recorded = resume ? undefined : prompts;
-    /** The files each recorded prompt carried, in the same order: drawn on its message as it was sent (UI-36). */
-    let recordedFiles = resume ? undefined : remembered.promptFiles;
+    /** The recorded prompts' messages, in the same order: their files and who sent them are drawn with them. */
+    let messages = resume ? undefined : remembered.messages;
     const pairPrompts = (): void => {
       const paired = recorded;
       if (paired === undefined || !replay.expected || replay.delivered < replay.expected || paired.length !== turns.length) return;
       // Paired once: the live events that follow must not repaint for it.
       recorded = undefined;
-      const files = recordedFiles;
-      const byTurn = new Map(turns.map((id, index) => [id, { prompt: paired[index], files: files?.[index] }]));
+      const byTurn = new Map(turns.map((id, index) => [id, { ...messages?.[index], prompt: paired[index] }]));
       let changed = false;
       const runs = ctx.state.runs.map((run) => {
-        const { prompt, files: names } = byTurn.get(run.id) ?? {};
+        const message = byTurn.get(run.id);
+        const prompt = message?.prompt;
         if (prompt === undefined || run.prompt !== "") return run;
         changed = true;
-        return { ...without(run, "recordedPrompts"), prompt, ...shownFiles(names) };
+        return { ...without(run, "recordedPrompts"), prompt, ...shownWith(message) };
       });
       if (changed) ctx.publish({ ...ctx.state, runs });
     };
@@ -71,9 +71,9 @@ export function installReplay(ctx: StoreContext): void {
       void loadTaskRecord(client, taskId, RECORD_READ)
         .then((answer) => {
           if (ctx.disposed || !answer.ok || replay.expected === 0) return;
-          const read = promptsOf(answer.value);
+          messages = messagesOf(answer.value);
+          const read = messages.map(({ prompt }) => prompt);
           recorded = read;
-          recordedFiles = promptFilesOf(answer.value);
           cancelReason = cancelReasonOf(answer.value);
           // Its own saved turn may have told what it was asked first (`attachMemoryUsed`).
           ctx.update(first, (run) => (run.prompt === "" ? { ...run, recordedPrompts: read } : run));
@@ -104,7 +104,7 @@ export function installReplay(ctx: StoreContext): void {
             // Listed apart with the recorded prompts until now: shown once, on its own turn.
             const listed = run.recordedPrompts?.lastIndexOf(asked.prompt) ?? -1;
             const recordedPrompts = run.recordedPrompts?.filter((_, index) => index !== listed);
-            return { ...run, ...(recordedPrompts && { recordedPrompts }), prompt: asked.prompt, ...shownFiles(asked.files) };
+            return { ...run, ...(recordedPrompts && { recordedPrompts }), prompt: asked.prompt, ...shownWith(asked) };
           });
         })
         .catch(() => undefined);
@@ -163,10 +163,11 @@ export function installReplay(ctx: StoreContext): void {
             current = options.mintKey();
             turns.push(current);
             recordReleased.set(current, release);
-            ctx.publish({
-              ...ctx.state,
-              runs: [...ctx.state.runs, ctx.entry(current, "", { restored: true, continues: taskId, run: initialRunState({ taskId }) })],
-            });
+            const next = ctx.entry(current, "", { restored: true, continues: taskId, run: initialRunState({ taskId }) });
+            // What waits in line stays last.
+            const { runs } = ctx.state;
+            const ran = runs.findLastIndex((run) => run.queued !== true) + 1;
+            ctx.publish({ ...ctx.state, runs: [...runs.slice(0, ran), next, ...runs.slice(ran)] });
           }
           ctx.apply(current, event);
           if (ends) ended.push({ id: current, at: event.at });

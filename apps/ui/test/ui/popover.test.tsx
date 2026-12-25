@@ -107,6 +107,16 @@ describe("Popover", () => {
     expect(closed).toHaveBeenCalledWith("scroll");
   });
 
+  it("anchored: stays as a part of the page beside it scrolls", async () => {
+    const closed = vi.fn();
+    const page = await mount(<Opener anchored closed={closed} />);
+    await click(button(page, "Toggle"));
+    const beside = document.body.appendChild(document.createElement("div"));
+    await act(async () => beside.dispatchEvent(new Event("scroll")));
+    beside.remove();
+    expect(closed).not.toHaveBeenCalled();
+  });
+
   it("does not take an Escape still composing", async () => {
     const closed = vi.fn();
     const page = await mount(<Opener anchored={false} closed={closed} />);

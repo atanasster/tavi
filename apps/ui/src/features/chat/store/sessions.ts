@@ -1,13 +1,15 @@
 import { translateNow } from "../../../lib/i18n.js";
 import { errorWords } from "../../../lib/ipc.js";
+import { isOwnChat, listedChat } from "../shared-chat.js";
 import { conversationOfRecorded, turnEnded } from "@tavi/client/browser";
-import { TASK_NEEDS, type TaskListFilters, TaskListResultSchema, type TaskListRow } from "@tavi/contracts";
+import { TASK_LIST_DEFAULT_LIMIT, TASK_NEEDS, type TaskListFilters, TaskListResultSchema, type TaskListRow } from "@tavi/contracts";
 
 import { refusedAs, said, SaidError, saidOf } from "./said.js";
 import { mergeBy } from "../../../lib/paging.js";
 import { readTaskRecord } from "../tasks-api.js";
 import type { StoreContext } from "./context.js";
-import { cancelReasonOf, promptFilesOf, promptsOf, RECORD_READ } from "./record.js";
+import { cancelReasonOf, messagesOf, promptsOf, RECORD_READ } from "./record.js";
+import { without } from "./runs.js";
 import type { CanvasStore } from "./types.js";
 
 const taskKey = (row: TaskListRow): string => row.taskId;
@@ -21,6 +23,38 @@ export function installSessions(ctx: StoreContext): void {
   let listedRows: readonly TaskListRow[] = [];
   /** The shown chat's listed `updatedAt` when the page first saw it settled: a later one is a turn the page missed. */
   const settledSince = new Map<string, string>();
+  /** A row as this page goes by it: who is in a chat only while somebody is signed in (`CanvasOptions.signedIn`). */
+  const seen = (row: TaskListRow): TaskListRow => (options.signedIn === true ? row : without(without(row, "members"), "waitsFor"));
+  /**
+   * The chats on the page that `rows` leaves out, as the owner lists them now; as the page knew them, when it cannot say.
+   * `gone`: the ones somebody else had shared and the reader is not in any more.
+   */
+  const readOpen = async (
+    rows: readonly TaskListRow[],
+  ): Promise<{ readonly open: readonly TaskListRow[]; readonly gone: readonly string[] }> => {
+    if (options.signedIn !== true) return { open: [], gone: [] };
+    const listed = new Set(rows.map(taskKey));
+    const taskIds = [...new Set(ctx.state.runs.flatMap((run) => ctx.chatOf(run) ?? []))]
+      .filter((id) => !listed.has(id))
+      .slice(-TASK_LIST_DEFAULT_LIMIT);
+    if (taskIds.length === 0) return { open: [], gone: [] };
+    const known = taskIds.flatMap((id) => listedChat(ctx.state, id) ?? []);
+    const answer = await client
+      .request("tasks", {
+        action: "list",
+        workspaceId: options.workspaceId,
+        includeDelegated: true,
+        taskIds,
+      })
+      .catch(() => undefined);
+    const read = answer?.ok === true ? TaskListResultSchema.safeParse(answer.result) : undefined;
+    if (read?.success !== true) return { open: known, gone: [] };
+    const open = read.data.rows;
+    return {
+      open,
+      gone: known.filter((row) => !isOwnChat(row, options.principal) && !open.some((one) => one.taskId === row.taskId)).map(taskKey),
+    };
+  };
   const loadSessions: CanvasStore["loadSessions"] = async (filters, more = false, refresh = false) => {
     if (filters !== undefined) activeSessionFilters = filters;
     const query = activeSessionFilters;
@@ -37,6 +71,7 @@ export function installSessions(ctx: StoreContext): void {
         ...previous,
         rows: previous?.rows ?? [],
         needs: previous?.needs ?? [],
+        open: previous?.open ?? [],
         needsTruncated: previous?.needsTruncated ?? false,
         loading: true,
       },
@@ -71,8 +106,10 @@ export function installSessions(ctx: StoreContext): void {
       const inWorkspace = (row: TaskListRow) => row.workspaceId === options.workspaceId;
       // A worker is no chat: its need is its root's, which counts it (`descendantNeeds`)
       // and shows it in the root's transcript, so its own inbox row is never listed.
-      const needsRows = needs.data.rows.filter((row) => inWorkspace(row) && row.rootTaskId === undefined && row.chatKind !== "worker");
-      const pageRows = list.data.rows.filter(inWorkspace);
+      const needsRows = needs.data.rows
+        .filter((row) => inWorkspace(row) && row.rootTaskId === undefined && row.chatKind !== "worker")
+        .map(seen);
+      const pageRows = list.data.rows.filter(inWorkspace).map(seen);
       let nextCursor = list.data.nextCursor;
       for (let pageIndex = 1; pageIndex < pages && nextCursor; pageIndex++) {
         const answer = await client.request("tasks", { ...query, action: "list", workspaceId: options.workspaceId, cursor: nextCursor });
@@ -82,12 +119,13 @@ export function installSessions(ctx: StoreContext): void {
           throw typeof why === "string" ? new Error(why) : new SaidError(why);
         }
         const next = TaskListResultSchema.parse(answer.result);
-        pageRows.push(...next.rows.filter(inWorkspace));
+        pageRows.push(...next.rows.filter(inWorkspace).map(seen));
         nextCursor = next.nextCursor;
       }
       loadedPages = more ? loadedPages + 1 : pages;
       const homeList = homeAnswer?.ok === true ? TaskListResultSchema.safeParse(homeAnswer.result) : undefined;
-      const homeRows = homeList?.success === true ? homeList.data.rows.filter((row) => inWorkspace(row) && row.chatKind === "home") : [];
+      const homeRows =
+        homeList?.success === true ? homeList.data.rows.filter((row) => inWorkspace(row) && row.chatKind === "home").map(seen) : [];
       listedRows = mergeBy([homeRows, more ? listedRows : [], pageRows], taskKey);
       const inboxRows = new Map(needsRows.map((row) => [row.taskId, row]));
       const rows = mergeBy(
@@ -97,21 +135,31 @@ export function installSessions(ctx: StoreContext): void {
         ],
         taskKey,
       );
+      const { open, gone } = await readOpen(rows);
+      if (ctx.disposed || generation !== listGeneration) return;
       ctx.publish({
         ...ctx.state,
         directory: {
           observedNeeds,
           rows,
           needs: needsRows,
+          open,
           needsTruncated: needs.data.truncated,
           loading: false,
           ...(nextCursor ? { nextCursor } : {}),
         },
       });
+      for (const taskId of gone) {
+        // Left meanwhile by the reader's own hand: it is off the page already.
+        if (!ctx.state.runs.some((run) => ctx.chatOf(run) === taskId)) continue;
+        ctx.forget(taskId);
+        ctx.publish({ ...ctx.state, takenOut: { taskId } });
+      }
       // The chat shown here waits on its person — a channel's turn raised a round — or took a turn this page did not
       // start (Home reading a worker's answer), while the page holds it settled: taken up again, so it shows live.
-      const shown = ctx.state.runs.at(-1);
-      const shownRow = shown === undefined ? undefined : rows.find((row) => row.taskId === ctx.chatOf(shown));
+      // One of the reader's that the owner keeps in line after it says nothing of where the chat stands.
+      const shown = ctx.state.runs.findLast((run) => run.steering !== "held");
+      const shownRow = shown === undefined ? undefined : [...rows, ...open].find((row) => row.taskId === ctx.chatOf(shown));
       const settledHere = shown !== undefined && turnEnded(shown.run.status);
       // A turn can also start and end between two polls: the list then shows the settled chat only updated since.
       const since = shownRow === undefined ? undefined : settledSince.get(shownRow.taskId);
@@ -149,6 +197,7 @@ export function installSessions(ctx: StoreContext): void {
             ...previous,
             rows: previous?.rows ?? [],
             needs: previous?.needs ?? [],
+            open: previous?.open ?? [],
             needsTruncated: previous?.needsTruncated ?? false,
             loading: false,
             error: saidOf(error),
@@ -194,11 +243,42 @@ export function installSessions(ctx: StoreContext): void {
         taskId,
         conversationId: conversationId ?? "",
         ...(cancelled === undefined ? {} : { cancelled }),
-        promptFiles: promptFilesOf(record),
+        messages: messagesOf(record),
       },
       promptsOf(record),
     );
     if (!conversationId) conversations.delete(taskId);
+    // Who is in it, for one the chat list leaves out.
+    if (options.signedIn === true && ctx.state.directory !== undefined && listedChat(ctx.state, taskId) === undefined)
+      void loadSessions(undefined, false, true);
   };
-  Object.assign(ctx, { loadSessions, openTask } satisfies Partial<StoreContext>);
+  const forget: CanvasStore["forget"] = (taskId) => {
+    const gone = ctx.state.runs.filter((run) => ctx.chatOf(run) === taskId);
+    for (const run of gone) {
+      ctx.unfollow(run.id);
+      ctx.attachmentsOf.delete(run.id);
+    }
+    ctx.queuedPrompts.delete(taskId);
+    conversations.delete(taskId);
+    settledSince.delete(taskId);
+    if (ctx.settled === taskId) ctx.settled = undefined;
+    const stays = (row: TaskListRow): boolean => row.taskId !== taskId;
+    listedRows = listedRows.filter(stays);
+    const { directory } = ctx.state;
+    ctx.publish({
+      ...ctx.state,
+      runs: ctx.state.runs.filter((run) => !gone.includes(run)),
+      ...(directory === undefined
+        ? {}
+        : {
+            directory: {
+              ...directory,
+              rows: directory.rows.filter(stays),
+              needs: directory.needs.filter(stays),
+              open: directory.open?.filter(stays) ?? [],
+            },
+          }),
+    });
+  };
+  Object.assign(ctx, { loadSessions, openTask, forget } satisfies Partial<StoreContext>);
 }

@@ -21,6 +21,7 @@ import {
   TRANSCRIPT_TAIL,
 } from "../../../../src/features/chat/store/runs.js";
 import { createCanvasStore } from "../../../../src/features/chat/store/store.js";
+import { listedChat } from "../../../../src/features/chat/shared-chat.js";
 import { BLOCKING_KINDS } from "../../../../src/features/chat/store/stream.js";
 import type { CanvasClient, CanvasRun } from "../../../../src/features/chat/store/types.js";
 import { spoken, type Said } from "../../../../src/features/chat/store/said.js";
@@ -569,6 +570,38 @@ describe("the canvas store", () => {
     expect(restored.getSnapshot().home).toBe("home-task");
     restored.dispose();
     expect(fake.runs).toEqual([]);
+  });
+
+  it("keeps a message for the chat just opened while its turns are read, and does not take it to Home", async () => {
+    sequence = 0;
+    let opened = 0;
+    const { client, fake } = fakeClient((command) =>
+      command === "tasks"
+        ? {
+            ok: true,
+            result: {
+              found: true,
+              task: { workspaceId: "default", origin: "web", principalId: "operator", status: "completed" },
+              admissions: [{ admissionId: "a-1", kind: "start", operationKey: "op-1", state: "claimed", result: { status: "completed" } }],
+            },
+          }
+        : { ok: true, result: {} },
+    );
+    fake.subscribeResponse = { ok: true, result: { replayed: 1 } };
+    const store = createCanvasStore(client, { ...options, mintKey: () => `reading-${(opened += 1)}` });
+    store.setHome(true);
+    await store.openTask("task-1");
+    expect(store.getSnapshot().next).toEqual({ kind: "queue", taskId: "task-1" });
+    store.submit("in this chat, please");
+    await settle();
+    expect(fake.runs).toEqual([]);
+    fake.subscribes[0]?.options.onEvent?.(event("task.completed", { metrics: {}, finalText: "done" }));
+    for (let turn = 0; turn < 6; turn += 1) await settle();
+    expect(fake.requests.filter(({ command }) => command === "reply").map(({ payload }) => payload)).toMatchObject([
+      { text: "in this chat, please", conversationId: "op-1" },
+    ]);
+    expect(fake.runs).toEqual([]);
+    store.dispose();
   });
 
   it("publishes where the next prompt goes, the decision submit acts on", async () => {
@@ -1330,6 +1363,125 @@ describe("the canvas store", () => {
       expect(drawn !== undefined && decidableRound(drawn)).toBeTruthy();
     });
 
+    describe("a chat somebody else shared", () => {
+      const row = (taskId: string, more: Record<string, unknown> = {}) => ({
+        taskId,
+        workspaceId: "default",
+        status: "input-required",
+        origin: "web",
+        createdAt: "2026-10-19T08:31:13.144Z",
+        updatedAt: "2026-10-19T11:44:28.006Z",
+        needs: [],
+        counts: { admissions: 1, tools: null },
+        principalId: "p-sam",
+        members: ["operator"],
+        waitsFor: "p-sam",
+        ...more,
+      });
+      /** The page on Sam's chat, whose list holds it until a search leaves it out, and which Sam shares until `shared` is off. */
+      const open = async (signedIn = true) => {
+        sequence = 0;
+        keys = 0;
+        const owner = { shared: true, answers: true };
+        const { client, fake } = fakeClient((command, payload) => {
+          const { action, query, taskIds, needs } = payload as { action?: string; query?: string; taskIds?: string[]; needs?: string[] };
+          if (command !== "tasks" || action !== "list") return { ok: true, result: {} };
+          if (taskIds !== undefined && !owner.answers) return { ok: false, error: { code: "INVALID_INPUT", message: "an older owner" } };
+          const rows = needs === undefined && query === undefined && owner.shared ? [row("task-1")] : [];
+          return { ok: true, result: { action: "list", rows, truncated: false } };
+        });
+        fake.queueRun({ ok: true, result: { taskId: "task-1", subscriptionId: "sub-1", conversationId: "ui-1" } });
+        const store = createCanvasStore(client, { ...options, signedIn });
+        store.submit("name a colour");
+        await settle();
+        const onEvent = fake.runs[0]?.options.onEvent;
+        onEvent?.(event("run.started", { threadId: "thread-1", workspaceId: "default" }));
+        onEvent?.(event("task.completed", { finalText: "blue" }));
+        fake.subscribeResponse = { ok: true, result: { replayed: 1 } };
+        await store.loadSessions();
+        return { fake, store, owner, chat: () => listedChat(store.getSnapshot(), "task-1") };
+      };
+
+      it("is known for one when a search leaves it out of the list", async () => {
+        const { store, owner, chat } = await open();
+        await store.loadSessions({ query: "something else" });
+        expect(store.getSnapshot().directory?.rows).toEqual([]);
+        expect(chat()).toMatchObject({ members: ["operator"], waitsFor: "p-sam" });
+        // One an owner cannot say by its id is as it was last known.
+        owner.answers = false;
+        await store.loadSessions({ query: "another" });
+        expect(chat()).toMatchObject({ members: ["operator"] });
+        expect(store.getSnapshot().takenOut).toBeUndefined();
+        store.dispose();
+      });
+
+      it("goes from the page once the reader is taken out of it", async () => {
+        const { store, owner, chat } = await open();
+        owner.shared = false;
+        await store.loadSessions(undefined, false, true);
+        expect(store.getSnapshot()).toMatchObject({ runs: [], takenOut: { taskId: "task-1" } });
+        expect(chat()).toBeUndefined();
+        store.dispose();
+      });
+
+      it("is as any other where nobody signs in: the page decides everybody's turns", async () => {
+        const { store, fake, chat } = await open(false);
+        expect(chat()).toMatchObject({ principalId: "p-sam" });
+        expect(chat()).not.toHaveProperty("members");
+        expect(chat()).not.toHaveProperty("waitsFor");
+        await store.loadSessions({ query: "something else" });
+        expect(fake.requests.some(({ payload }) => (payload as { taskIds?: unknown }).taskIds !== undefined)).toBe(false);
+        store.dispose();
+      });
+
+      it("takes what was typed for it along when the reader leaves, and no other chat", async () => {
+        const { store, fake, chat } = await open();
+        fake.queueRun({ ok: true, result: { taskId: "task-2", subscriptionId: "sub-2", conversationId: "ui-2" } });
+        store.newTask(undefined, { own: true });
+        store.submit("a chat of my own");
+        await settle();
+        await store.openTask("task-1");
+        store.submit("on my way out");
+        expect(store.getSnapshot().runs.at(-1)).toMatchObject({ prompt: "on my way out", continues: "task-1" });
+        store.forget("task-1");
+        await settle();
+        expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual(["a chat of my own"]);
+        expect(chat()).toBeUndefined();
+        expect(store.getSnapshot().next).not.toMatchObject({ taskId: "task-1" });
+        store.dispose();
+      });
+    });
+
+    it("keeps a message the owner holds for after somebody else's turn in line behind that turn, sent once", async () => {
+      let replied = 0;
+      const held = { taskId: "task-1", conversationId: "ui-1", duplicate: false, steered: true, held: true };
+      const { fake, store } = await finished((command, payload) =>
+        command === "reply" ? { ok: true, result: { ...held, duplicate: replied++ > 0 } } : listing(3, "c1")(command, payload),
+      );
+      fake.subscribeResponse = { ok: true, result: { replayed: 1 } };
+      store.submit("and mine");
+      await settle();
+      await settle();
+      const id = store.getSnapshot().runs.at(-1)?.id ?? "";
+      expect(store.getSnapshot().runs.at(-1)).toMatchObject({ prompt: "and mine", queued: true, steering: "held" });
+      // Not taken back here: the owner has it.
+      store.cancelQueued(id);
+      // Theirs is drawn before it.
+      const theirs = fake.subscribes.at(-1)?.options;
+      theirs?.onEvent?.(event("attempt.replaced", { attemptId: "attempt-2", supersededAttemptId: "attempt-1", reason: "next" }));
+      theirs?.onEvent?.({ ...event("text.delta", { blockId: "b1", text: "for Sam" }), attemptId: "attempt-2" });
+      await settle();
+      expect(store.getSnapshot().runs.map((run) => run.queued === true)).toEqual([false, false, true]);
+      expect(replies(fake)).toHaveLength(1);
+      theirs?.onEvent?.({ ...event("task.completed", { finalText: "for Sam" }), attemptId: "attempt-2" });
+      await settle();
+      await settle();
+      expect(replies(fake)).toEqual([expect.objectContaining({ clientMessageId: id }), expect.objectContaining({ clientMessageId: id })]);
+      // A third person's turn came first: asked again, the owner still holds it, and it stays on the page.
+      expect(store.getSnapshot().runs.at(-1)).toMatchObject({ id, prompt: "and mine", queued: true, steering: "held" });
+      store.dispose();
+    });
+
     it("takes the shown chat up again when the chat list says it waits on its person while the page holds it settled", async () => {
       let listed = {
         taskId: "task-1",
@@ -1557,6 +1709,55 @@ describe("the canvas store", () => {
         expect(store.getSnapshot().runs.map((run) => run.prompt)).toEqual(["name a colour", "asked on the device"]);
         expect(store.getSnapshot().continuing).toBe("task-1");
         expect(fake.subscribes.length).toBe(before);
+      });
+
+      it("keeps a message the owner holds on the page of a chat with no place to follow, until its turn is saved", async () => {
+        sequence = 0;
+        keys = 0;
+        let row = listed("2026-10-19T11:44:28.006Z");
+        let entries: unknown[] = [saved(1, "name a colour", "2026-10-19T11:44:28.000Z")];
+        const record = {
+          found: true,
+          task: { status: "completed", workspaceId: "default" },
+          admissions: [{ kind: "start", intent: { prompt: "name a colour" }, state: "committed", result: { status: "completed" } }],
+          history: { tools: [], partial: false },
+        };
+        const { client, fake } = fakeClient((command, payload) => {
+          const action = (payload as { action?: string }).action;
+          if (command === "reply")
+            return { ok: true, result: { taskId: "task-1", conversationId: "ui-1", duplicate: false, steered: true, held: true } };
+          if (command !== "tasks") return { ok: true, result: {} };
+          if (action === "list") return { ok: true, result: { action: "list", rows: [row], truncated: false } };
+          return { ok: true, result: action === "transcript" ? { entries } : record };
+        });
+        fake.subscribeResponse = { ok: true, result: { replayed: 0 } };
+        const store = createCanvasStore(client, options);
+        await store.openTask("task-1");
+        await settle();
+        await settle();
+        await store.loadSessions();
+        store.submit("and mine");
+        await settle();
+        await settle();
+        expect(store.getSnapshot().runs.at(-1)).toMatchObject({ prompt: "and mine", queued: true, steering: "held" });
+        entries = [...entries, saved(2, "for Sam", "2026-10-19T11:45:02.000Z")];
+        row = listed("2026-10-19T11:45:02.120Z");
+        await store.loadSessions();
+        const drawn = () => store.getSnapshot().runs.map((run) => [run.prompt, run.queued === true]);
+        expect(drawn()).toEqual([
+          ["name a colour", false],
+          ["for Sam", false],
+          ["and mine", true],
+        ]);
+        entries = [...entries, saved(3, "and mine", "2026-10-19T11:46:02.000Z")];
+        row = listed("2026-10-19T11:46:02.120Z");
+        await store.loadSessions();
+        expect(drawn()).toEqual([
+          ["name a colour", false],
+          ["for Sam", false],
+          ["and mine", false],
+        ]);
+        store.dispose();
       });
 
       it("reopens a chat that ends in a quick answer from its last turn's place, not from the beginning", async () => {

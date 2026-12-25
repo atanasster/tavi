@@ -39,6 +39,12 @@ change behaviour or stored data.
   it. *Always allow* is a rule for your own chats, listed in Settings →
   Permissions, where a member removes theirs. A member's agent cannot use the
   computer's screen, camera and folders, or the device beside it.
+- Share a chat with people of your home, while the hub is on: **Share** in its
+  header adds them one by one or everyone, after saying that they will see what is
+  already in it. The chats list has a Shared section, each message carries its
+  sender's name, and what Tavi asks during somebody's turn is theirs alone to
+  answer. Tavi leaves everyone's private memory out of a shared chat. Its owner
+  takes people out or stops sharing, and anyone added by name can leave.
 - `tavi browser clear-profile --everyone` clears every person's browser profile.
 - Setup asks who will use Tavi: "Just me", or "My household", which makes your
   account and shows the addresses to open on your other devices. In

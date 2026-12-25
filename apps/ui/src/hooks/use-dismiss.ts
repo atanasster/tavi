@@ -6,7 +6,9 @@ export type DismissedBy = "escape" | "outside" | "scroll" | "resize";
 /**
  * A popover's ways out while `open`: Escape, a press outside every element in
  * `inside` (none: presses never close it), and — with `scroll` and `resize` —
- * the page moving under it (a scroll inside `inside` does not). With
+ * the page moving under it: a scroll of something that holds one of `inside`,
+ * and not one inside them, nor of a part of the page beside them, such as a
+ * transcript that follows its newest message. With
  * `capture` it hears these before the page does.
  *
  * An Escape it takes is marked handled (`preventDefault`), so the page's own
@@ -52,7 +54,12 @@ export function useDismiss(
       if (!within(event.target)) latest.current.dismiss("outside");
     };
     const onScroll = (event: Event): void => {
-      if (!within(event.target)) latest.current.dismiss("scroll");
+      const { target } = event;
+      const beside =
+        target instanceof Element &&
+        latest.current.inside.length > 0 &&
+        !latest.current.inside.some((ref) => ref.current !== null && target.contains(ref.current));
+      if (!within(target) && !beside) latest.current.dismiss("scroll");
     };
     const onResize = (): void => latest.current.dismiss("resize");
     const presses = latest.current.inside.length > 0;

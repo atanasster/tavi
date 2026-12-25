@@ -136,6 +136,7 @@ if (root !== null) {
                 store={createCanvasStore(client, {
                   workspaceId: WORKSPACE,
                   principal: personId ?? MAIN_ADMIN,
+                  signedIn: personId !== undefined,
                   mintKey: () => `ui-${randomId()}`,
                   memory,
                 })}

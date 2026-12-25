@@ -8,9 +8,15 @@ import type { Navigate, PageRoute } from "./route.js";
 
 /**
  * The chat the address names, opened in the store; and, when it cannot be,
- * the sentence saying so, which the next page change takes back.
+ * the sentence saying so, which the next page change takes back. So for one
+ * that was open and is the reader's to see no more (`takenOut`).
  */
-export function useAddressedTask(page: PageRoute, store: CanvasStore, navigate: Navigate): string | undefined {
+export function useAddressedTask(
+  page: PageRoute,
+  store: CanvasStore,
+  navigate: Navigate,
+  takenOut?: { readonly taskId: string },
+): string | undefined {
   /** A deep link this page could not open, in words the pane shows. */
   const [routeError, setRouteError] = useState<string>();
   /** The tasks whose `openTask` this page has already asked for, so one is asked once. */
@@ -48,5 +54,13 @@ export function useAddressedTask(page: PageRoute, store: CanvasStore, navigate: 
       })
       .finally(() => opening.current.delete(taskId));
   }, [page.taskId, store, navigate]);
+  const addressed = useRef(page.taskId);
+  addressed.current = page.taskId;
+  useEffect(() => {
+    if (takenOut === undefined || addressed.current !== takenOut.taskId) return;
+    setRouteError(translateNow("share.takenOut"));
+    correcting.current = true;
+    navigate((current) => ({ ...current, taskId: undefined }), { replace: true });
+  }, [takenOut, navigate]);
   return routeError;
 }

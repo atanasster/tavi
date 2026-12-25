@@ -267,7 +267,8 @@ export function waitingOf(
   connectionName?: (connectionId: string) => string | undefined,
 ): readonly WaitingItem[] {
   const items: WaitingItem[] = [];
-  for (const run of session.runs) {
+  // What somebody else asked for in a chat they share waits on them, not on the reader.
+  for (const run of session.waitsFor === undefined ? session.runs : []) {
     for (const round of run.run.pending) {
       const tools = [...new Set(round.requests.map((request) => request.toolName))];
       items.push({ key: `${run.id}:round:${round.steps}`, title: translateNow("chatPanel.waiting.approve", { tools: listed(tools) }) });

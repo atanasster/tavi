@@ -42,7 +42,8 @@ export function useShellChords({
   readonly takeover: TakeoverTarget | undefined;
 }) {
   // The chords the page can keep.
-  const deciding = current?.runs.find((run) => decidableRound(run) !== undefined);
+  // Somebody else's turn is theirs to decide: no chord does it for them.
+  const deciding = current?.waitsFor === undefined ? current?.runs.find((run) => decidableRound(run) !== undefined) : undefined;
   const running = current?.runs.find(abortableRun);
   useKeyboard({
     help: () => setSheet((open) => !open),

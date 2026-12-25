@@ -13,6 +13,7 @@ interface EntryExtra {
   readonly toHome?: boolean;
   readonly carriesFiles?: true;
   readonly fileNames?: readonly string[];
+  readonly askedBy?: string;
 }
 
 /**
@@ -99,6 +100,7 @@ type InstalledApi = Pick<
   CanvasStore,
   | "loadSessions"
   | "openTask"
+  | "forget"
   | "answerQuestion"
   | "loadWorkerNeeds"
   | "decideWorkerRound"

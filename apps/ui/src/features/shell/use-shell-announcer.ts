@@ -14,6 +14,7 @@ export function useShellAnnouncer({
   centered,
   freshReminders,
   waiting,
+  waitsFor,
 }: {
   readonly state: ReturnType<CanvasStore["getSnapshot"]>;
   readonly current: ReturnType<typeof shellState>["current"];
@@ -27,6 +28,8 @@ export function useShellAnnouncer({
   readonly freshReminders: Parameters<typeof useSaidOnce>[0];
   /** What waits on the reader, as the tab title counts it. */
   readonly waiting: number;
+  /** The name of somebody else the chat on screen waits for. */
+  readonly waitsFor: string | undefined;
 }): void {
   // What the page says out loud: the handful of discrete events, never tokens.
   // Its subject is the session the reader is looking at — the same one the
@@ -36,7 +39,7 @@ export function useShellAnnouncer({
   // Only on the chat page: elsewhere (the inbox) the card in view says it, and twice would be noise.
   const askingNow = route === "chat" && current?.runs.at(-1)?.run.waiting?.question !== undefined;
   const askingClock = useNow(30_000, askingNow);
-  const spoken = { state, current, needs: shell.needs, notice: routeError, ...(askingNow ? { now: askingClock } : {}) };
+  const spoken = { state, current, needs: shell.needs, notice: routeError, waitsFor, ...(askingNow ? { now: askingClock } : {}) };
   const reminderTexts = useSaidOnce(
     centered ? freshReminders : [],
     announcementOf({ ...spoken, ...(centered ? { center: { waiting, reminders: [] } } : {}) }),

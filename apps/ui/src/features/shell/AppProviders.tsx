@@ -8,6 +8,7 @@ import { PluginFramesCoveredContext } from "../plugin-host/PluginFrame.js";
 import { TakeoverContext, type TakeoverActions } from "../takeover/context.js";
 import { FillDownloadContext, PreviewImageContext } from "../transcript/FillReview.js";
 import { OpenChatContext } from "../transcript/ToolCards.js";
+import { AtHomeProvider, type AtHome } from "./AtHome.js";
 import { ChannelNamesProvider } from "./ChannelNames.js";
 import { WorkspaceProvider } from "./Workspace.js";
 
@@ -19,6 +20,7 @@ export function AppProviders({
   person,
   admin,
   people,
+  atHome,
   takeover,
   covered,
   centerBrowser,
@@ -35,6 +37,8 @@ export function AppProviders({
   readonly person: string | undefined;
   readonly admin: boolean;
   readonly people: Readonly<Record<string, string>> | undefined;
+  /** The people who share this Tavi, while they sign in to it. */
+  readonly atHome: AtHome | undefined;
   readonly takeover: TakeoverActions | undefined;
   /** A takeover is open over the page: plugin frames under it stand down. */
   readonly covered: boolean;
@@ -63,7 +67,9 @@ export function AppProviders({
                 >
                   <ConnectCardContext.Provider value={connectCards}>
                     <PreviewImageContext.Provider value={readPreview}>
-                      <FillDownloadContext.Provider value={downloadFilled}>{children}</FillDownloadContext.Provider>
+                      <FillDownloadContext.Provider value={downloadFilled}>
+                        <AtHomeProvider value={atHome}>{children}</AtHomeProvider>
+                      </FillDownloadContext.Provider>
                     </PreviewImageContext.Provider>
                   </ConnectCardContext.Provider>
                 </WorkspaceProvider>

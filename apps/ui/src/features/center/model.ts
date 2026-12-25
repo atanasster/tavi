@@ -107,9 +107,11 @@ export const ROW_MARK_LABELS: Readonly<Record<RowMark, string>> = saidLabels({
 
 /**
  * A row's mark. Waiting on the reader wins over everything else, including a
- * need hoisted from a delegated worker: that is what the reader acts on.
+ * need hoisted from a delegated worker: that is what the reader acts on. A
+ * chat that waits for somebody else it is shared with goes on without them.
  */
-export function rowMark(row: Pick<TaskListRow, "status" | "needs" | "descendantNeeds">): RowMark {
+export function rowMark(row: Pick<TaskListRow, "status" | "needs" | "descendantNeeds" | "waitsFor">): RowMark {
+  if (row.needs.length === 0 && row.waitsFor !== undefined) return "working";
   if (row.needs.length > 0 || (row.descendantNeeds?.length ?? 0) > 0 || row.status === "input-required") return "needs";
   switch (row.status) {
     case "submitted":

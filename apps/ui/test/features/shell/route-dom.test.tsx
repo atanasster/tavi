@@ -158,6 +158,7 @@ function fakeStore(initial: CanvasState, open?: (taskId: string) => Promise<void
     replyToNotice: () => undefined,
     heartbeatTurn: () => undefined,
     loadSessions: async () => undefined,
+    forget: () => undefined,
     openTask: async (taskId) => {
       opened.push(taskId);
       await open?.(taskId);
@@ -619,6 +620,22 @@ describe("the page's address in the shell", () => {
     expect(page.querySelector(".composer")).not.toBeNull();
     await click(tab(page, ".bar .views", "Settings"));
     expect(page.textContent).not.toContain("could not be opened");
+  });
+
+  it("says so when the chat on screen is shared with the reader no more, and corrects the address", async () => {
+    const at = fakeNavigation("/tasks/trip");
+    const runs = [run("ui-1", "Rome?", { taskId: "trip", status: "completed" })];
+    const fake = fakeStore({ connection: "ready", runs });
+    const page = await mount(<App store={fake.store} client={silent} workspaceId="default" navigation={at.navigation} />);
+    // Another chat than the one on screen goes without a word.
+    await act(async () => fake.publish({ connection: "ready", runs, takenOut: { taskId: "another" } }));
+    expect([at.path(), page.textContent?.includes("not shared with you")]).toEqual(["/tasks/trip", false]);
+    await act(async () => fake.publish({ connection: "ready", runs: [], takenOut: { taskId: "trip" } }));
+    expect(at.path()).toBe("/");
+    expect(page.textContent).toContain("This chat is not shared with you any more.");
+    expect(document.getElementById(ANNOUNCER_ID)?.textContent).toContain("not shared with you any more");
+    await click(tab(page, ".bar .views", "Settings"));
+    expect(page.textContent).not.toContain("not shared with you");
   });
 
   it("takes a failed deep link's sentence back when the reader moves on, Back included", async () => {

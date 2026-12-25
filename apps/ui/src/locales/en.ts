@@ -8,6 +8,7 @@ import { chatPanel } from "./en/chat-panel.js";
 import { needs } from "./en/needs.js";
 import { transcript } from "./en/transcript.js";
 import { sessions } from "./en/sessions.js";
+import { share } from "./en/share.js";
 import { center } from "./en/center.js";
 import { settings } from "./en/settings.js";
 import { routines } from "./en/routines.js";
@@ -34,6 +35,7 @@ export const en = {
   ...needs,
   ...transcript,
   ...sessions,
+  ...share,
   ...center,
   ...settings,
   ...routines,

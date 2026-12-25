@@ -113,7 +113,8 @@ const CHANNEL_KIND_SQL = (t: string) => `CASE
  * `MemoryServicePort.counts` after the page query.
  *
  * With `reader`, only what that person reaches: their own chats, the ones they
- * were added to, and the workers of either.
+ * were added to, and the workers of either. A row's needs are then the ones
+ * `reader` is to answer, and `waitsFor` names somebody else it waits for.
  */
 export function queryTaskList(db: Database, input: TaskListFilters, reader?: string): TaskListResult {
   const filters = TaskListFiltersSchema.parse(input);
@@ -136,6 +137,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
   // As the filters before them: in the hash only when set.
   const kinds =
     filters.chatKinds === undefined && filters.parentChatId === undefined ? [] : [filters.chatKinds ?? null, filters.parentChatId ?? null];
+  const chosen = filters.taskIds === undefined ? [] : [{ taskIds: filters.taskIds }];
   const scope = sha256Hex(
     JSON.stringify([
       filters.workspaceId,
@@ -148,6 +150,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       nested,
       ...narrowed,
       ...kinds,
+      ...chosen,
       ...(reader === undefined ? [] : [{ reader }]),
     ]),
   );
@@ -188,6 +191,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     ];
     add(`(${clauses.join(" OR ")})`, ...named);
   }
+  if (filters.taskIds !== undefined) add(`task_id IN (${filters.taskIds.map(() => "?").join(",")})`, ...filters.taskIds);
   if (filters.parentChatId !== undefined) add("parent_chat_id = ?", filters.parentChatId);
   const query = filters.query;
   if (query) {
@@ -219,7 +223,9 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     }
   }
   const rows = db
-    .prepare(`WITH RECURSIVE ${TASK_NEEDS_CTE}, facts AS (
+    .prepare(`WITH RECURSIVE ${TASK_NEEDS_CTE}, reader(id) AS (SELECT ?),
+  needs_here AS MATERIALIZED (SELECT n.* FROM needs n JOIN reader r ON r.id IS NULL OR n.person = r.id),
+  facts AS (
     SELECT t.task_id, t.workspace_id, t.principal_id, t.origin, t.origin_schedule_id, t.operation_key, t.created_at, t.updated_at, t.final_text, t.tool_count,
       t.title, t.title_override, t.summary, t.summary_state, t.chat_kind, t.parent_chat_id, t.memory_mode,
       ${IS_DELEGATION_WORKER} AS worker,
@@ -229,13 +235,14 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
         AND (d.root_task_id=t.task_id OR (d.root_task_id IS NULL AND d.parent_task_id=t.task_id))) AS delegated,
       ${TASK_PROMPT_SQL("t")} AS prompt,
       (SELECT count(*) FROM tavi_admissions a WHERE a.task_id=t.task_id) AS admissions,
-      EXISTS(SELECT 1 FROM needs n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='approval') AS approval,
-      EXISTS(SELECT 1 FROM needs n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='review') AS review,
-      EXISTS(SELECT 1 FROM needs n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='question') AS question,
-      EXISTS(SELECT 1 FROM needs n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='handoff') AS handoff,
-      EXISTS(SELECT 1 FROM needs n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='connect') AS connect_need,
-      (SELECT group_concat(DISTINCT n.need) FROM needs n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=0) AS own_needs,
-      (SELECT group_concat(DISTINCT n.need) FROM needs n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=1) AS descendant_needs,
+      EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='approval') AS approval,
+      EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='review') AS review,
+      EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='question') AS question,
+      EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='handoff') AS handoff,
+      EXISTS(SELECT 1 FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.need='connect') AS connect_need,
+      (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=0) AS own_needs,
+      (SELECT group_concat(DISTINCT n.need) FROM needs_here n WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id AND n.via_child=1) AS descendant_needs,
+      (SELECT n.person FROM needs n JOIN reader r ON n.person <> r.id WHERE n.task_id=t.task_id AND n.workspace_id=t.workspace_id ORDER BY n.via_child, n.person LIMIT 1) AS waits_for,
       ${CHANNEL_KIND_SQL("t")} AS channel_kind,
       -- A Home never ends: between turns it is idle, never completed or failed.
       CASE WHEN t.chat_kind = 'home' AND t.status IN ('completed', 'failed', 'stopped') THEN 'idle'
@@ -245,7 +252,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     FROM tavi_tasks t
   ), page AS (
     SELECT task_id, workspace_id, principal_id, origin, origin_schedule_id, operation_key, created_at, updated_at, substr(final_text,1,256) AS final_text,
-      tool_count, title, title_override, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, session_status, root_task_id, delegated FROM facts ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+      tool_count, title, title_override, summary, summary_state, chat_kind, parent_chat_id, memory_mode, prompt, admissions, approval, review, question, handoff, connect_need, own_needs, descendant_needs, waits_for, session_status, root_task_id, delegated FROM facts ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC LIMIT ?
   )
   -- Read for the page only: where each shown task came from, and its follow-ups.
@@ -267,7 +274,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       AND c.revision=(SELECT max(c2.revision) FROM tavi_chat_instructions c2 WHERE c2.task_id=page.task_id)) AS chat_instructions,
     (SELECT json_group_array(m.principal_id) FROM (SELECT principal_id FROM tavi_chat_members WHERE task_id=COALESCE(page.root_task_id, page.task_id) ORDER BY added_at, rowid) m) AS members
   FROM page ORDER BY ${homeFirst ? "(chat_kind IS 'home') DESC, " : ""}${column} DESC, task_id DESC`)
-    .all(...params, limit + 1) as {
+    .all(reader ?? null, ...params, limit + 1) as {
     routine_name: string | null;
     connection_id: string | null;
     provider_id: string | null;
@@ -298,6 +305,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     memory_mode: string | null;
     own_needs: string | null;
     descendant_needs: string | null;
+    waits_for: string | null;
     admissions: number;
     approval: number;
     review: number;
@@ -350,6 +358,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       ].filter(Boolean),
       ownNeeds: TASK_NEEDS.filter((need) => row.own_needs?.split(",").includes(need) === true),
       ...(row.descendant_needs ? { descendantNeeds: row.descendant_needs.split(",") } : {}),
+      ...(row.waits_for === null ? {} : { waitsFor: row.waits_for }),
       counts: { admissions: row.admissions, tools: row.tool_count },
       ...optional("channel", channelOf(row)),
       followUps: row.follow_ups,

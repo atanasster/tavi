@@ -116,10 +116,11 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
     const today = calendarDate(formatter, new Date(now));
     const dates = datesEnding(today, days);
 
+    // By who is to answer, not by whose chat it is: in a chat several people share, that is whoever asked.
     const needs = stmt(
       db,
-      `WITH RECURSIVE ${TASK_NEEDS_CTE} SELECT need, count(DISTINCT n.task_id) AS n FROM needs n JOIN tavi_tasks t ON t.task_id = n.task_id
-        WHERE n.workspace_id = ? AND ${ofPerson("t")} AND n.via_child = 0 GROUP BY need`,
+      `WITH RECURSIVE ${TASK_NEEDS_CTE} SELECT need, count(DISTINCT n.task_id) AS n FROM needs n
+        WHERE n.workspace_id = ? AND (? IS NULL OR n.person = ?) AND n.via_child = 0 GROUP BY need`,
     ).all(workspaceId, own, own) as { need: "approval" | "review" | "question"; n: number }[];
     const need = (kind: string) => needs.find((row) => row.need === kind)?.n ?? 0;
     const scalar = (sql: string, ...params: readonly (string | null)[]) => (stmt(db, sql).get(...params) as { n: number }).n;

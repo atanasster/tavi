@@ -6,6 +6,7 @@ export const sessions = {
   "sessions.group.failed": "Failed · {day}",
   "sessions.group.completed": "Completed · {day}",
   "sessions.group.home": "Home",
+  "sessions.group.shared": "Shared",
   "sessions.group.pinned": "Pinned",
   "sessions.group.conversations": "Conversations",
   "sessions.group.activity": "Activity",

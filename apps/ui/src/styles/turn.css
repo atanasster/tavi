@@ -21,8 +21,27 @@
 }
 
 .user-message .message-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1-5);
   margin: 0 var(--space-1) var(--space-1);
   font-size: var(--text-xs);
+}
+
+.waits-for-them {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.waits-for-them p {
+  margin: 0;
+}
+
+.waits-for-them-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .user-message .prompt {

@@ -180,12 +180,22 @@ export function installContinuation(ctx: StoreContext): void {
         if (reply.ok) {
           const answered = (reply.result as { readonly conversationId?: unknown } | undefined)?.conversationId;
           if (typeof answered === "string") conversations.set(taskId, answered);
-          // A prompt sent into the turn before, which that turn took: no turn of its own follows.
-          if ((reply.result as { readonly steered?: unknown } | undefined)?.steered === true) {
+          const { steered, held: isHeld } = (reply.result ?? {}) as { readonly steered?: unknown; readonly held?: unknown };
+          if (steered === true) {
+            const held = isHeld === true ? ctx.find(id) : undefined;
             turnPending.delete(id);
             ctx.unwatch(id);
             ctx.unfollow(id);
             ctx.publish({ ...ctx.state, runs: ctx.state.runs.filter((run) => run.id !== id) });
+            // Somebody else the chat is shared with wrote first: their turn is drawn, and this waits in line after it, as
+            // it does at the owner. With no place on the stream to draw it from, both are read once they are saved (`takeSaved`).
+            if (held !== undefined) {
+              if (before !== undefined) ctx.catchUp(taskId, { from: before });
+              ctx.publish({ ...ctx.state, runs: [...ctx.state.runs, { ...held, queued: true, steering: "held" }] });
+              queuedPrompts.set(taskId, [id, ...(queuedPrompts.get(taskId) ?? [])]);
+              return;
+            }
+            // A prompt sent into the turn before, which that turn took: no turn of its own follows.
             ctx.settles(id, taskId);
             return;
           }

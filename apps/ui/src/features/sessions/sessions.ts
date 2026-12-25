@@ -8,6 +8,7 @@ import {
   type UiPreferencesResult,
 } from "@tavi/contracts";
 
+import { isShared } from "../chat/shared-chat.js";
 import { localDate } from "../../lib/time.js";
 import { translateNow } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
@@ -102,6 +103,7 @@ const GROUP_HEADINGS: Readonly<Record<string, UiKey>> = {
   "Needs you": "sessions.group.needsYou",
   Working: "sessions.group.working",
   Home: "sessions.group.home",
+  Shared: "sessions.group.shared",
   Pinned: "sessions.group.pinned",
   Conversations: "sessions.group.conversations",
   Activity: "sessions.group.activity",
@@ -125,7 +127,7 @@ export function groupHeading(label: string): string {
 /** A sidebar section: its heading, and its chats in order. */
 export interface DirectorySection {
   /** `pinned`: the reader's Home with `chat.home` off, an ordinary chat pinned on top under no heading. */
-  readonly kind: "home" | "pinned" | "conversations" | "status" | "activity";
+  readonly kind: "home" | "pinned" | "shared" | "conversations" | "status" | "activity";
   readonly label: string;
   readonly rows: readonly TaskListRow[];
 }
@@ -153,7 +155,9 @@ function bySection(a: string, b: string): number {
  * topics' side chats sit beneath it. A run that needs the reader is listed
  * under Needs you, not Activity. Off, every chat is grouped by what it needs,
  * as before, except `principal`'s Home: an ordinary chat pinned on top under
- * no heading, so it is not lost among the days.
+ * no heading, so it is not lost among the days. Either way a chat others at
+ * home are in, whoever began it, is listed under Shared after Home, unless it
+ * needs the reader; never beneath another chat, which they may not see.
  */
 export function directoryLayout(
   rows: readonly TaskListRow[],
@@ -167,7 +171,8 @@ export function directoryLayout(
   const nested = new Set<string>();
   if (homeChat) {
     for (const row of listed) {
-      if (row.parentChatId === undefined || !byId.has(row.parentChatId) || directoryGroup(row, timeZone) === "Needs you") continue;
+      if (row.parentChatId === undefined || isShared(row) || !byId.has(row.parentChatId) || directoryGroup(row, timeZone) === "Needs you")
+        continue;
       // A chain that loops back on itself is listed flat rather than nowhere.
       const seen = new Set([row.taskId]);
       let parent: string | undefined = row.parentChatId;
@@ -186,16 +191,21 @@ export function directoryLayout(
   const home = principal === undefined && !homeChat ? [] : top.filter(mine);
   const needsYou = (row: TaskListRow): boolean => directoryGroup(row, timeZone) === "Needs you";
   const run = (row: TaskListRow): boolean => row.chatKind === "run" && !needsYou(row);
+  const shared = (row: TaskListRow): boolean => isShared(row) && !mine(row) && !needsYou(row);
+  const together = top.filter(shared);
   const runs = homeChat ? top.filter(run) : [];
   const conversation = (row: TaskListRow): boolean => row.conversationHome !== undefined && !needsYou(row);
   const conversations = homeChat ? top.filter((row) => !mine(row) && conversation(row)) : [];
-  const chats = homeChat ? top.filter((row) => !mine(row) && !run(row) && !conversation(row)) : top.filter((row) => !home.includes(row));
+  const chats = top.filter((row) =>
+    homeChat ? !mine(row) && !run(row) && !conversation(row) && !shared(row) : !home.includes(row) && !shared(row),
+  );
   const labels = [...new Set(chats.map((row) => directoryGroup(row, timeZone)))].sort(bySection);
   return {
     sections: [
       ...(home.length === 0
         ? []
         : [homeChat ? { kind: "home" as const, label: "Home", rows: home } : { kind: "pinned" as const, label: "Pinned", rows: home }]),
+      ...(together.length === 0 ? [] : [{ kind: "shared" as const, label: "Shared", rows: together }]),
       ...(conversations.length === 0 ? [] : [{ kind: "conversations" as const, label: "Conversations", rows: conversations }]),
       ...labels.map((label) => ({ kind: "status" as const, label, rows: chats.filter((row) => directoryGroup(row, timeZone) === label) })),
       ...(runs.length === 0 ? [] : [{ kind: "activity" as const, label: "Activity", rows: runs }]),

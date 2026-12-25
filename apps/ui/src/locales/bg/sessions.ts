@@ -10,6 +10,7 @@ export const sessions = {
   "sessions.group.failed": "Неуспели · {day}",
   "sessions.group.completed": "Завършени · {day}",
   "sessions.group.home": "Начало",
+  "sessions.group.shared": "Споделени",
   "sessions.group.pinned": "Закачени",
   "sessions.group.conversations": "Разговори",
   "sessions.group.activity": "Дейност",

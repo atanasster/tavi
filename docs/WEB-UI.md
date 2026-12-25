@@ -282,6 +282,42 @@ With `chat.home` off, **New chat** does the same as **New side chat**, the box
 says "Start a new chat…" on an empty canvas, and Home is an ordinary chat pinned
 on top.
 
+### Sharing a chat
+
+While the hub is on and more than one person signs in, **Share** in a chat's
+header adds people of your home to it, one by one or **Everyone at home**, now
+and later. Everyone in a shared chat reads all of it and talks to Tavi there.
+Adding people says that they will see everything already in the chat, and shares
+it only once you press **Share it**. Home is never shared (the chats list marks
+it **Only you**), nor is a chat from a messaging app, a schedule or a device. A
+chat with a turn queued, running or waiting is first shared once that turn is
+over.
+
+- The chats list has a **Shared** section after Home, whoever began the chat,
+  with the initials of the others in it. One that needs you is under **Needs
+  you** as any other, and one that waits for somebody else reads **needs
+  ‹name›**.
+- Each message carries its sender's name, and the box says who will see yours:
+  "Message as Maya. Sam and Leo will see it."
+- Each turn is its sender's. What Tavi asks during it, an approval, a question
+  or a hand in the browser, is for them alone to answer: the others see
+  **Waiting for Sam**, with what Tavi wants to do and no buttons.
+- A message you send while somebody else's turn runs or waits is held ("Queued:
+  sends after Sam's turn.") and becomes your own turn after it. One with files
+  waits in the same way.
+- Tavi leaves everyone's private memory out of a shared chat: it knows only what
+  is said there. The memory toggle is not offered while the chat is shared.
+- The name, instructions, notes, folders and saved history of the chat stay its
+  owner's to change; so do **Rewind**, **Repeat this** and a fresh context.
+
+**People in this chat** shows who is in it. Whoever began the chat takes people
+out there, or presses **Stop sharing** and has it to themselves again. Anyone
+added by name can **Leave this chat**; one who is in it because everyone at home
+is cannot, and asks the chat's owner. What somebody wrote stays in the chat when
+they are out of it, and their own turns still running or waiting there end. The
+chat goes from their page within a few seconds, which says that it is not shared
+with them any more.
+
 ### This chat's panel
 
 Shut, the panel is a rail of icons: **Activity**, **Schedule**, **Memory**,

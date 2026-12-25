@@ -1,6 +1,9 @@
 import { rowTitle } from "../center/model.js";
 import { IconButton } from "../../ui/IconButton.js";
 import { Icon } from "../../ui/Icon.js";
+import { nameAtHome, useAtHome } from "../shell/AtHome.js";
+import { isShared } from "../chat/shared-chat.js";
+import { PeopleInitials } from "../chat/ShareChat.js";
 import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { directoryRows, TASK_STATUS_LABELS } from "../shell/shell.js";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -61,6 +64,7 @@ export function SessionDirectory({
   const t = useT();
   const { client, workspaceId } = useWorkspace();
   const timeZone = useTimeZone();
+  const home = useAtHome();
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string>();
   const [archived, setArchived] = useState(false);
@@ -107,7 +111,7 @@ export function SessionDirectory({
   // Said once, before the directory first answers: an empty list's later refreshes (every few seconds) stay quiet.
   const answered = useRef(false);
   if (directory !== undefined && !directory.loading) answered.current = true;
-  const rows = directoryRows(state, workspaceId);
+  const rows = directoryRows(state, workspaceId, principal);
   useEffect(() => {
     const row = rows.find((row) => row.taskId === selected);
     if (row !== undefined && preferences.seen[row.taskId] !== row.updatedAt)
@@ -163,8 +167,14 @@ export function SessionDirectory({
           </span>
           <span className="session-meta">
             <span className={`badge badge-plain status-${row.needs.length > 0 ? "input-required" : row.status}`}>
-              {row.needs.length > 0 ? TASK_STATUS_LABELS["input-required"] : TASK_STATUS_LABELS[row.status]}
+              {row.needs.length > 0
+                ? TASK_STATUS_LABELS["input-required"]
+                : row.waitsFor !== undefined
+                  ? t("share.needs", { name: nameAtHome(home, row.waitsFor) })
+                  : TASK_STATUS_LABELS[row.status]}
             </span>
+            {home === undefined || !isShared(row) ? null : <PeopleInitials row={row} home={home} />}
+            {row.chatKind === "home" ? <OnlyYou /> : null}
             <ChatMarks row={row} />
             {preferences.seen[row.taskId] !== row.updatedAt ? (
               <span className="unread-dot" role="img" aria-label={t("sessions.unread")} />
@@ -250,7 +260,10 @@ export function SessionDirectory({
           <div className="session-item">
             <Button variant="bare" className="session" onClick={onHome}>
               <span className="session-title truncate">{t("sessions.group.home")}</span>
-              <span className="session-meta muted">{t("sessions.noMessages")}</span>
+              <span className="session-meta muted">
+                {t("sessions.noMessages")}
+                <OnlyYou />
+              </span>
             </Button>
           </div>
         </section>
@@ -279,6 +292,18 @@ export function SessionDirectory({
         {t("sessions.archived")}
       </Button>
     </SidebarFrame>
+  );
+}
+
+/** On Home, while others at home sign in too: nobody else sees it, and it is never shared. */
+function OnlyYou() {
+  const t = useT();
+  const home = useAtHome();
+  return home === undefined || home.others.length === 0 ? null : (
+    <span className="session-mark">
+      <Icon name="lock" size="sm" />
+      {t("share.onlyYou")}
+    </span>
   );
 }
 

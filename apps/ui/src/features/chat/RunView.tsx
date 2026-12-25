@@ -7,6 +7,7 @@ import { useResetOnChange } from "../../hooks/use-reset-on-change.js";
 import { useScrollIntoView } from "../../hooks/scroll.js";
 import { useAnnounce } from "../../hooks/use-announce.js";
 import { translateCore, useT } from "../../lib/i18n.js";
+import { Avatar } from "../../ui/Avatar.js";
 import { Icon } from "../../ui/Icon.js";
 import { Markdown } from "../../ui/Markdown.js";
 import { Modal } from "../../ui/Modal.js";
@@ -17,6 +18,8 @@ import { HandoffCard } from "../takeover/HandoffCard.js";
 import { Transcript } from "../transcript/Transcript.js";
 import { BrowserControlRow } from "../transcript/Receipts.js";
 import { Approvals } from "./Approvals.js";
+import { isShared, listedChat } from "./shared-chat.js";
+import { WaitsForThem } from "./WaitsForThem.js";
 import { FILES_ONLY_PROMPT, inlinedFilesOf } from "./attachments.js";
 import { MessageActions, type RewindOffer } from "./MessageActions.js";
 import { latestPlan, planStep } from "./plan.js";
@@ -51,9 +54,9 @@ export function lastingChatOf(run: CanvasRun, state: Pick<CanvasState, "home" | 
 }
 /** Whether a run's chat is another person's: what is allowed there for good is allowed in their chats, not the reader's. */
 export function theirChatOf(run: CanvasRun, state: Pick<CanvasState, "directory">, me: string): boolean {
-  const taskId = run.run.taskId ?? run.continues;
-  const owner = state.directory?.rows.find((row) => row.taskId === taskId)?.principalId;
-  return owner !== undefined && owner !== me;
+  const row = listedChat(state, run.run.taskId ?? run.continues);
+  // In a shared chat whoever asked decides, so what a person allows there for good is theirs.
+  return row?.principalId !== undefined && row.principalId !== me && !isShared(row);
 }
 /**
  * A person's message, its files as badges under it: a text file inlined in
@@ -66,9 +69,12 @@ export function Prompt({
   id,
   text,
   fileNames = [],
+  sender,
 }: {
   readonly id: string;
   readonly text: string;
+  /** Who sent it, said above it by the chat's turn: read before the words in place of "You". */
+  readonly sender?: string | undefined;
   readonly fileNames?: readonly string[];
 }) {
   const t = useT();
@@ -88,10 +94,13 @@ export function Prompt({
     <>
       {said === "" ? null : (
         <p className="prompt" id={id} ref={box} {...(scrolls ? { tabIndex: 0 } : {})}>
-          <span className="visually-hidden">{t("chat.run.you")}</span>
+          <span className="visually-hidden">{sender === undefined ? t("chat.run.you") : t("share.said", { name: sender })}</span>
           {said}
         </p>
       )}
+      {said === "" && hasFiles && sender !== undefined ? (
+        <span className="visually-hidden">{t("share.said", { name: sender })}</span>
+      ) : null}
       {hasFiles ? (
         <ul className="prompt-files list-reset" aria-label={t("chat.composer.attached")} {...(said === "" ? { id } : {})}>
           {fileNames.map((name, index) => (
@@ -150,6 +159,9 @@ export const RunView = memo(function RunView({
   onRepeat,
   onSteerQueued,
   awaitsDecision: waitsOnDecision = false,
+  sender,
+  waitsFor,
+  queuedAfter,
   earlierPlan,
   memoryChip,
 }: {
@@ -180,6 +192,12 @@ export const RunView = memo(function RunView({
   readonly onSteerQueued?: (id: string) => void;
   /** A queued prompt whose turn waits on the reader's approval or review: it sends once that is decided. */
   readonly awaitsDecision?: boolean;
+  /** In a chat several people share: who sent it, as the turn names them. */
+  readonly sender?: string | undefined;
+  /** The name of somebody else the turn waits for: they asked, so they decide, and the reader watches. */
+  readonly waitsFor?: string | undefined;
+  /** A queued prompt behind somebody else's turn: their name. */
+  readonly queuedAfter?: string | undefined;
   /** While it runs: the transcript of an earlier turn whose plan this one carries on, when it has kept none of its own. */
   readonly earlierPlan?: readonly TranscriptEntry[] | undefined;
   /** What the answer used from memory: a chip on the footer's line that opens to the records below it. */
@@ -226,7 +244,7 @@ export const RunView = memo(function RunView({
   useAnnounce(droppedShown ? t(droppedKey, { label: dropped.label }) : undefined);
   // Queued is said by the page's announcer; sending into the running turn is said here.
   useAnnounce(
-    run.queued === true && run.steering !== undefined
+    run.queued === true && run.steering !== undefined && run.steering !== "held"
       ? run.steering === "sending"
         ? t("chat.run.steering.sending")
         : t("chat.run.steering.sent")
@@ -256,7 +274,13 @@ export const RunView = memo(function RunView({
       ) : null}
       {run.prompt === "" ? null : (
         <div className="user-message" data-run={run.id} data-turn={firstTurn + (run.recordedPrompts?.length ?? 0)}>
-          <Prompt id={promptId} text={run.prompt} {...(run.fileNames === undefined ? {} : { fileNames: run.fileNames })} />
+          {sender === undefined ? null : (
+            <p className="message-heading" aria-hidden="true">
+              <Avatar name={sender} />
+              {sender}
+            </p>
+          )}
+          <Prompt id={promptId} text={run.prompt} sender={sender} {...(run.fileNames === undefined ? {} : { fileNames: run.fileNames })} />
           <MessageActions text={run.prompt} kind="prompt" rewind={rewindOffer} onRepeat={repeat} />
         </div>
       )}
@@ -323,10 +347,14 @@ export const RunView = memo(function RunView({
           plan={latestPlan(transcript) ?? (earlierPlan === undefined ? undefined : latestPlan(earlierPlan))}
         />
       ) : null}
-      <div ref={ask} data-waiting={round === undefined ? undefined : ""}>
-        <Approvals run={run} onDecide={onDecide} lastingChat={lastingChat} theirs={theirs} />
+      <div ref={ask} data-waiting={round === undefined || waitsFor !== undefined ? undefined : ""}>
+        {waitsFor === undefined ? (
+          <Approvals run={run} onDecide={onDecide} lastingChat={lastingChat} theirs={theirs} />
+        ) : (
+          <WaitsForThem run={run} name={waitsFor} />
+        )}
       </div>
-      {waiting === undefined ? null : waiting.handoff !== undefined && run.run.taskId !== undefined ? (
+      {waiting === undefined || waitsFor !== undefined ? null : waiting.handoff !== undefined && run.run.taskId !== undefined ? (
         <div data-waiting="">
           <HandoffCard taskId={run.run.taskId} handoff={waiting.handoff} deadlineAt={waiting.deadlineAt} />
         </div>
@@ -363,7 +391,7 @@ export const RunView = memo(function RunView({
           />
         </div>
       )}
-      {review !== undefined ? (
+      {review !== undefined && waitsFor === undefined ? (
         <div data-waiting="">
           <Reviews run={run} connected={connected} onLoad={onLoadArtifacts} onReview={onReview} />
         </div>
@@ -377,12 +405,14 @@ export const RunView = memo(function RunView({
         <Notice>{outcome.message === TURN_STOPPED_MESSAGE ? turnStoppedMessage(translateCore) : outcome.message}</Notice>
       ) : null}
       {run.queued === true ? (
-        run.steering !== undefined ? (
+        run.steering !== undefined && run.steering !== "held" ? (
           <Notice className="queued">{run.steering === "sending" ? t("chat.run.steering.sending") : t("chat.run.steering.sent")}</Notice>
         ) : (
           <Notice className="queued">
-            {waitsOnDecision ? t("chat.run.queued.decision") : t("chat.run.queued.turn")}
-            {onSteerQueued === undefined ? null : (
+            {queuedAfter !== undefined
+              ? t("share.queued", { name: queuedAfter })
+              : t(waitsOnDecision ? "chat.run.queued.decision" : "chat.run.queued.turn")}
+            {onSteerQueued === undefined || run.steering === "held" ? null : (
               <>
                 {" "}
                 <Button variant="ghost" size="sm" title={t("chat.run.sendNowTip")} onClick={() => onSteerQueued(run.id)}>
@@ -390,7 +420,7 @@ export const RunView = memo(function RunView({
                 </Button>
               </>
             )}
-            {onCancelQueued === undefined ? null : (
+            {onCancelQueued === undefined || run.steering === "held" ? null : (
               <>
                 {" "}
                 <Button variant="ghost" size="sm" onClick={() => onCancelQueued(run.id)}>

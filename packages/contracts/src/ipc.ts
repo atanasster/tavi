@@ -1251,6 +1251,8 @@ export interface ReplyResult {
    * false) when it was delivered as any reply is.
    */
   readonly steered?: boolean;
+  /** With `steered`: the turn is somebody else's in a chat they share, who never read this in it: it is kept for a turn of its own after theirs. */
+  readonly held?: true;
 }
 
 export const AbortPayloadSchema = z.object({ taskId: IdSchema });

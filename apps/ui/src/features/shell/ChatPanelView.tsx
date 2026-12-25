@@ -12,6 +12,7 @@ import { PluginPanelTab } from "../plugin-host/PluginPanelTab.js";
 import { contributionKey } from "../plugin-host/slots.js";
 import type { usePluginSlots } from "../plugin-host/use-plugin-slots.js";
 import type { usePageRoute } from "./route.js";
+import { nameAtHome, useAtHome } from "./AtHome.js";
 import { headerStatusLabel, TASK_STATUS_LABELS, type shellState } from "./shell.js";
 import { workersWait } from "../workers/WorkerNeeds.js";
 import type { useChatNavigation, ChatPane } from "./use-chat-navigation.js";
@@ -122,6 +123,7 @@ export function ChatPanelView({
 }) {
   const { workspaceId } = useWorkspace();
   const admin = useAdmin();
+  const home = useAtHome();
   const { follow, openSection, openReminder, openRoutine, openSchedule } = nav;
   const {
     liveClient,
@@ -150,7 +152,11 @@ export function ChatPanelView({
           ? undefined
           : workersWait(currentWorkers)
             ? TASK_STATUS_LABELS["input-required"]
-            : headerStatusLabel(current.status, current.taskId !== undefined && current.taskId === state.home)
+            : headerStatusLabel(
+                current.status,
+                current.taskId !== undefined && current.taskId === state.home,
+                nameAtHome(home, current.waitsFor),
+              )
       }
       onRename={chatEditable && current?.taskId !== undefined ? rename : undefined}
       renamed={chatSummary.renamed}

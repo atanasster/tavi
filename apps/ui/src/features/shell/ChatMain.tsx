@@ -1,4 +1,4 @@
-import { imageBudgetOf, memorySeenCount, type ArtifactListRow } from "@tavi/contracts";
+import { imageBudgetOf, memorySeenCount, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
 import { Suspense, useCallback, useState } from "react";
 
 import { HeartbeatItemCard } from "../center/HeartbeatItem.js";
@@ -11,6 +11,8 @@ import type { uploadFile, UploadAttachment } from "../chat/attachments.js";
 import { Canvas } from "../chat/Canvas.js";
 import { MemoryCard } from "../chat/MemoryCard.js";
 import { proposesSkill, SkillOfferCard } from "../chat/SkillOffer.js";
+import { isOwnChat, isShared } from "../chat/shared-chat.js";
+import { ShareChat } from "../chat/ShareChat.js";
 import { MemoryModeToggle } from "../chat/MemoryMode.js";
 import { MemoryUsed } from "../chat/MemoryUsed.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
@@ -33,7 +35,7 @@ import { usePhone } from "../../hooks/page.js";
 import { useResetOnChange } from "../../hooks/use-reset-on-change.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
 
-import { useAdmin, useTimeZone, useWorkspace } from "./Workspace.js";
+import { useAdmin, usePerson, useTimeZone, useWorkspace } from "./Workspace.js";
 
 // "Repeat this" (its schedule and routine forms) is its own chunk, fetched the first time it opens.
 const repeatForms = lazyModule(() => import("../chat/RepeatThis.js").then((module) => module.RepeatForms));
@@ -93,6 +95,8 @@ export function ChatMain({
   homeChat,
   toHome,
   memoryRow,
+  chatRow,
+  onLeft,
   memoryRevision,
   skillRevision = 0,
   currentWorkers,
@@ -121,9 +125,12 @@ export function ChatMain({
   readonly offersOnboarding: boolean;
   readonly homeChat: boolean;
   readonly toHome: boolean;
-  /** The name of the chat the next prompt goes to. */
   /** The chat on screen as the chat list reads it, for its memory toggle. */
   readonly memoryRow: NonNullable<ReturnType<CanvasStore["getSnapshot"]>["directory"]>["rows"][number] | undefined;
+  /** The chat on screen as the chat list reads it: whose it is, and who else is in it. */
+  readonly chatRow: TaskListRow | undefined;
+  /** The reader left the chat on screen, which they can read no more. */
+  readonly onLeft: (taskId: string) => void;
   /** The workspace's memory revision: a memory card reads again when it moves. */
   readonly memoryRevision: number;
   /** The workspace's skills revision: a skill offer's card reads again when it moves. */
@@ -144,6 +151,7 @@ export function ChatMain({
   const t = useT();
   const { workspaceId } = useWorkspace();
   const admin = useAdmin();
+  const me = usePerson();
   const timeZone = useTimeZone();
   const {
     newFreshSession,
@@ -165,6 +173,8 @@ export function ChatMain({
     readonly report: (note: string) => void;
   }>();
   const chatTaskId = current?.taskId;
+  /** In a chat somebody else shared, what it is set up with is theirs to change: the owner refuses it here. */
+  const mine = isOwnChat(chatRow, me);
   // A chat not started yet — a new chat, or Home before its first message — has no folder to change:
   // the folders picked on it are held here, and its first message starts it with them attached.
   const next = state.next ?? { kind: "new" as const };
@@ -220,7 +230,7 @@ export function ChatMain({
               // Canvas renders folderChip, memoryToggle and taintChip as siblings of one header: each slot's key ends in its own suffix.
               key={`${workspaceId}:${current.taskId}:folder`}
               taskId={current.taskId}
-              canBrowse={features.includes(BROWSE_FEATURE)}
+              canBrowse={mine && features.includes(BROWSE_FEATURE)}
               version={`${current.runs.length}:${current.runs.at(-1)?.run.status ?? ""}`}
             />
           ) : undefined
@@ -236,9 +246,19 @@ export function ChatMain({
           ) : undefined
         }
         memoryToggle={
-          memoryRow !== undefined && features.includes(CHAT_CONTEXT_FEATURE) ? (
+          memoryRow !== undefined && !isShared(chatRow) && features.includes(CHAT_CONTEXT_FEATURE) ? (
             <MemoryModeToggle key={`${workspaceId}:${memoryRow.taskId}:memory`} taskId={memoryRow.taskId} mode={memoryRow.memoryMode} />
           ) : undefined
+        }
+        shareChat={
+          chatRow === undefined ? undefined : (
+            <ShareChat
+              key={`${workspaceId}:${chatRow.taskId}:share`}
+              row={chatRow}
+              onChanged={() => void store.loadSessions(undefined, false, true)}
+              onLeft={() => onLeft(chatRow.taskId)}
+            />
+          )
         }
         modelPicker={
           <ModelPicker
@@ -378,13 +398,13 @@ export function ChatMain({
           />
         )}
         onOpenArchive={(artifactId) => void openArchive(artifactId)}
-        onFreshContext={current?.taskId === undefined ? undefined : () => freshContext(current.taskId as string)}
+        onFreshContext={current?.taskId === undefined || !mine ? undefined : () => freshContext(current.taskId as string)}
         onDecide={store.decide}
         onAbort={store.abort}
         onExpand={store.setExpanded}
         onCancelQueued={store.cancelQueued}
-        onRewind={store.rewind}
-        onRepeat={sections.includes("schedule") && chatTaskId !== undefined ? repeat : undefined}
+        onRewind={mine ? store.rewind : undefined}
+        onRepeat={sections.includes("schedule") && mine && chatTaskId !== undefined ? repeat : undefined}
         onSteerQueued={store.steerQueued}
         onLoadEarlier={store.loadEarlier}
         composerSeed={composerSeed}

@@ -16,6 +16,7 @@ import type {
 import type { CardOutcome, RoundDecision } from "../../center/InboxRoundCard.js";
 import type { PendingRoundCard } from "../../center/inbox-model.js";
 import type { CallDecision } from "../tasks-api.js";
+import type { RecordedMessage } from "./record.js";
 import type { Said } from "./said.js";
 
 /** An answer sent from this page to a worker's question, and the question it answered. */
@@ -82,15 +83,18 @@ export interface CanvasRun {
    * way (`sending`), or recorded for the turn's next model call (`sent`). Still
    * queued: should the turn end before it reads it, it is sent as the next
    * turn, as any queued prompt — the same message, so it runs once. Gone from
-   * the page once the stream shows it in the turn.
+   * the page once the stream shows it in the turn. `held`: the owner keeps it for after a turn somebody else in the
+   * chat sent, which never reads it.
    */
-  readonly steering?: "sending" | "sent";
+  readonly steering?: "sending" | "sent" | "held";
   /** Sent into the person's Home (`target: "home"`): the Home's next turn, or the message that began it. */
   readonly toHome?: boolean;
   /** It carries uploaded files: a turn of its own, never sent into a running one. */
   readonly carriesFiles?: true;
   /** The uploaded files' names, shown on the message as it was sent: the prompt names none of them. */
   readonly fileNames?: readonly string[];
+  /** Who sent it, as the owner kept it. Absent: this page did, or, on one read back, the chat's own person (`askerOf`). */
+  readonly askedBy?: string;
   readonly recordedPrompts?: readonly string[];
   /** Its prompt is several recorded turns' prompts, read back from the task's record: no one turn. */
   readonly merged?: true;
@@ -154,6 +158,8 @@ export interface CanvasState {
     readonly observedNeeds?: Readonly<Record<string, string>>;
     readonly rows: readonly TaskListRow[];
     readonly needs: readonly TaskListRow[];
+    /** The chats on the page that neither holds: past the list's end, or left out by a search. */
+    readonly open?: readonly TaskListRow[];
     readonly nextCursor?: string;
     readonly needsTruncated: boolean;
     readonly loading: boolean;
@@ -169,6 +175,8 @@ export interface CanvasState {
   readonly declined?: string;
   /** Per task read back from its saved history: where an older page begins, while one remains. */
   readonly earlier?: Readonly<Record<string, number>>;
+  /** The chat last taken off the page because whoever shared it took the reader out of it. */
+  readonly takenOut?: { readonly taskId: string };
   /** The person's Home, once the page has seen its task. */
   readonly home?: string;
   /** Where the next prompt goes, as `submit` would send it now: what the composer says. */
@@ -238,6 +246,11 @@ export type CanvasClient = Pick<TaviClient, "state" | "failure" | "onState" | "r
 export interface CanvasOptions {
   readonly workspaceId: string;
   readonly principal: string;
+  /**
+   * Somebody signed in on this page: `principal`, who reaches what is theirs. Otherwise it is the computer's own page
+   * with nobody signing in: it reaches every chat and decides every turn, so who is in a chat changes nothing here.
+   */
+  readonly signedIn?: boolean;
   /** A fresh operation key per prompt; a resend after a drop rejoins its run. */
   readonly mintKey: () => string;
   /** How long a continuation's recorded prompt may go without its turn speaking before the record is read (ms). */
@@ -274,8 +287,8 @@ export interface RememberedTask {
 /** A task to read back: `cancelled` is its cancel's reason, when the caller has read its record. */
 export interface RestoredTask extends RememberedTask {
   readonly cancelled?: string;
-  /** The files each recorded prompt carried, by name, in the prompts' order (`promptFilesOf`): shown on its message. */
-  readonly promptFiles?: readonly (readonly string[])[];
+  /** The recorded prompts' messages, in the prompts' order (`messagesOf`): their files and who sent them. */
+  readonly messages?: readonly RecordedMessage[];
 }
 
 export interface TaskMemory {
@@ -342,6 +355,8 @@ export interface CanvasStore {
    * ends first gets it as its next turn instead.
    */
   steerQueued(id: string): void;
+  /** Take chat `taskId` off the page: the reader left it, and it is theirs to read no more. */
+  forget(taskId: string): void;
   /** Read the page of `taskId`'s saved history before the one shown. */
   loadEarlier(taskId: string): void;
   /**

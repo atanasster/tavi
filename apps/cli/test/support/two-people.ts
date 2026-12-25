@@ -90,6 +90,14 @@ export async function twoPeople(
       origin: "web",
       executionPolicy: ATTENDED_TASK_POLICY,
     });
+    // As a run records it: a page replies into its chat by this name.
+    if (started !== undefined)
+      await repositories.messagingConversations.record({
+        connectionId: runtime.localMessaging.connectionFor("default") ?? "",
+        externalConversationId: `${principalId}-${prompt}`,
+        taskId: started.taskId,
+        createdAt: new Date().toISOString(),
+      });
     return { taskId: started?.taskId ?? "", outcome: started?.outcome };
   };
   const chat = async (principalId: string, prompt: string): Promise<string> => {

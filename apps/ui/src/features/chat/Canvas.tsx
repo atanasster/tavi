@@ -10,6 +10,8 @@ import { greeting } from "../../lib/time.js";
 import { Empty } from "../../ui/Empty.js";
 import { StatusNote } from "../../ui/Parts.js";
 import { firstTurnOf } from "../chat-panel/turns.js";
+import { nameAtHome, namesOf, sharedLine, useAtHome } from "../shell/AtHome.js";
+import { askerOf, isShared, listedChat, othersIn, waitsForOther, withEveryone } from "./shared-chat.js";
 import { headerStatusLabel, retryPromptOf, TASK_STATUS_LABELS, type Session } from "../shell/shell.js";
 import { PrivateChatMark } from "./MemoryMode.js";
 import { usePerson, useTimeZone } from "../shell/Workspace.js";
@@ -41,6 +43,8 @@ export interface CanvasProps {
   readonly folderChip?: ReactNode;
   /** The chat's memory toggle, or its private-chat label, in the chat's header; absent on an owner without `chat-context`. */
   readonly memoryToggle?: ReactNode;
+  /** *Share*, or who else is in the chat, at the header's far end. */
+  readonly shareChat?: ReactNode;
   /** The chat's taint chip: what it read that Tavi does not trust, and the remedy. */
   readonly taintChip?: ReactNode;
   readonly content?: ReactNode;
@@ -93,7 +97,7 @@ export interface CanvasProps {
   /** Take back a prompt queued behind its chat's turn. */
   readonly onCancelQueued?: (id: string) => void;
   /** Rewind the chat to before a turn's message: the message returns to the composer. */
-  readonly onRewind?: CanvasStore["rewind"];
+  readonly onRewind?: CanvasStore["rewind"] | undefined;
   /** *Repeat this…* on a sent message: the schedule form filled from it and the chat's tools; `report` says what was created. */
   readonly onRepeat?: ((prompt: string, report: (note: string) => void) => void) | undefined;
   /** Send a queued prompt into its chat's running turn (Send now). */
@@ -175,8 +179,10 @@ function waitingAsks(
   runs: readonly CanvasRun[],
   notices: readonly ChatNotice[] | undefined,
   workers: WorkerNeeds | undefined,
+  /** The latest turn waits for somebody else the chat is shared with. */
+  theirs: boolean,
 ): readonly string[] {
-  const latest = runs.at(-1);
+  const latest = theirs ? undefined : runs.at(-1);
   const waiting = latest?.run.waiting;
   const memory = runs.some((run) => run.restored !== true && run.seq === undefined)
     ? notices?.findLast((notice) => notice.kind === "memory")
@@ -191,7 +197,8 @@ function waitingAsks(
     ...(workers?.approvals ?? []).map((row) => `worker:${row.approvalId}`),
   ];
 }
-export function turnFacts(runs: readonly CanvasRun[]): TurnFacts {
+/** `behind`: whose turn, by chat, is somebody else's to add to or decide. */
+export function turnFacts(runs: readonly CanvasRun[], behind: ReadonlyMap<string, string> = new Map()): TurnFacts {
   const sending = runs.some((other) => other.queued === true && other.steering === "sending");
   const running = chatsWith(runs, ["running"]);
   const deciding = chatsWith(runs, DECISION_STATUSES);
@@ -211,7 +218,13 @@ export function turnFacts(runs: readonly CanvasRun[]): TurnFacts {
   return {
     rewindLater,
     steerable: runs.map(
-      (run) => run.queued === true && run.continues !== undefined && run.carriesFiles !== true && !sending && running.has(run.continues),
+      (run) =>
+        run.queued === true &&
+        run.continues !== undefined &&
+        run.carriesFiles !== true &&
+        !sending &&
+        running.has(run.continues) &&
+        !behind.has(run.continues),
     ),
     awaitsDecision: runs.map((run) => run.queued === true && run.continues !== undefined && deciding.has(run.continues)),
     earlierPlan,
@@ -228,6 +241,7 @@ export function Canvas({
   photoUnseen = false,
   folderChip,
   memoryToggle,
+  shareChat,
   taintChip,
   content,
   state,
@@ -304,7 +318,10 @@ export function Canvas({
     [cards, dividers],
   );
   const turn = useMemo(() => sentTurn(runs ?? []), [runs]);
-  const asks = useMemo(() => waitingAsks(runs ?? [], notices, workers), [runs, notices, workers]);
+  const asks = useMemo(
+    () => waitingAsks(runs ?? [], notices, workers, session?.waitsFor !== undefined),
+    [runs, notices, workers, session?.waitsFor],
+  );
   const { behind, jump } = useAutoscroll(scroller, size + placed, entries + placed, session?.key, { turn, asks });
   const placedAt = (index: number) => (
     <>
@@ -357,7 +374,35 @@ export function Canvas({
   // A cancel is final: nothing goes on in the chat, so nothing here offers to.
   const closed = session?.status === "canceled";
   const rewindable = onRewind !== undefined && state.connection === "ready" && still && !closed;
-  const facts = useMemo(() => (runs === undefined ? undefined : turnFacts(runs)), [runs]);
+  // In a shared chat every turn says whose it is, and one somebody else sent is theirs to answer.
+  const home = useAtHome();
+  const row = listedChat(state, session?.taskId);
+  const shared = isShared(row);
+  const nameOf = (principal: string): string => nameAtHome(home, principal);
+  const askers = useMemo(() => runs?.map((run) => askerOf(run, row, me)), [runs, row?.principalId, me]);
+  /** The person who sent the turn that runs or waits, when that is not the reader. */
+  const current = shared ? runs?.findLastIndex((run) => run.queued !== true) : undefined;
+  const currentAsker =
+    current === undefined || runs?.[current] === undefined || turnEnded(runs[current].run.status) ? undefined : askers?.[current];
+  const theirTurn = currentAsker === undefined || currentAsker === me ? undefined : currentAsker;
+  const facts = useMemo(
+    () =>
+      runs === undefined
+        ? undefined
+        : turnFacts(runs, theirTurn === undefined || session?.taskId === undefined ? undefined : new Map([[session.taskId, theirTurn]])),
+    [runs, theirTurn, session?.taskId],
+  );
+  /** Whom a turn's message is headed by: everyone's in a shared chat, and in one shared no longer, whoever is not the reader. */
+  const senderOf = (index: number): string | undefined => {
+    const asker = askers?.[index];
+    return home === undefined || asker === undefined || (!shared && (asker === me || runs?.[index]?.askedBy === undefined))
+      ? undefined
+      : nameOf(asker);
+  };
+  const waiterOf = (run: CanvasRun): string | undefined => {
+    const other = waitsForOther(run, row, me);
+    return other === undefined ? undefined : nameOf(other);
+  };
   const pluginStatus = useMemo(() => (runs === undefined ? {} : chatPluginStatus(runs, session?.taskId)), [runs, session?.taskId]);
   // Who the composer writes to, as the store will send it — never guessed from the chat on screen.
   const next = state.next ?? { kind: "new" as const };
@@ -373,17 +418,23 @@ export function Canvas({
       : replying !== undefined
         ? t("chat.composer.placeholder.reply", { title: clip(noticeTitle(replying), 40) })
         : next.kind === "queue"
-          ? t(QUEUE_PLACEHOLDERS[queueBehind])
+          ? theirTurn !== undefined && queued === session?.taskId
+            ? t("share.composer.behind", { name: nameOf(theirTurn) })
+            : t(QUEUE_PLACEHOLDERS[queueBehind])
           : toHome || (target !== undefined && target === state.home)
             ? t("chat.composer.placeholder.home")
-            : next.kind === "continue"
-              ? // The chat's title is in the header just above: the box says only what typing does.
-                t("chat.composer.placeholder.continue")
-              : state.privateDraft === true
-                ? t("chat.composer.placeholder.private")
-                : next.kind === "new" && next.side === true
-                  ? t("chat.composer.placeholder.side")
-                  : t("chat.composer.placeholder.new");
+            : next.kind === "continue" && shared && home !== undefined && target === session?.taskId
+              ? withEveryone(row)
+                ? t("share.composer.everyone", { me: nameOf(me) })
+                : t("share.composer", { me: nameOf(me), people: namesOf(othersIn(row, me), home) })
+              : next.kind === "continue"
+                ? // The chat's title is in the header just above: the box says only what typing does.
+                  t("chat.composer.placeholder.continue")
+                : state.privateDraft === true
+                  ? t("chat.composer.placeholder.private")
+                  : next.kind === "new" && next.side === true
+                    ? t("chat.composer.placeholder.side")
+                    : t("chat.composer.placeholder.new");
   /** A private chat not started yet: no session, and the next message begins one with memory off for good. */
   const privateNew = session === undefined && !toHome && state.privateDraft === true;
   const pluginNotice = session?.runs.at(-1)?.run.pluginNotices.at(-1);
@@ -401,9 +452,14 @@ export function Canvas({
             <span className="status-word">
               {workersWait(workers)
                 ? TASK_STATUS_LABELS["input-required"]
-                : headerStatusLabel(session.status, session.taskId === state.home)}
+                : headerStatusLabel(session.status, session.taskId === state.home, nameAtHome(home, session.waitsFor))}
             </span>
           </span>
+          {shared && home !== undefined ? (
+            <span className="meta-base truncate" title={sharedLine(row, home)}>
+              {sharedLine(row, home)}
+            </span>
+          ) : null}
           {/* Plugins' status lines, kept across the chat's turns until cleared, and the newest notice. */}
           {Object.entries(pluginStatus).map(([pluginId, text]) => (
             <span key={`plugin-status:${pluginId}`} className="meta-base truncate" title={pluginId}>
@@ -415,11 +471,12 @@ export function Canvas({
               {pluginNotice.pluginId}: {pluginNotice.text}
             </span>
           )}
-          {taintChip === undefined && folderChip === undefined && memoryToggle === undefined ? null : (
+          {taintChip === undefined && folderChip === undefined && memoryToggle === undefined && shareChat === undefined ? null : (
             <span className="task-tools">
               {taintChip}
               {folderChip}
               {memoryToggle}
+              {shareChat}
             </span>
           )}
         </header>
@@ -485,6 +542,9 @@ export function Canvas({
                 {...(onRepeat === undefined || run.queued === true || run.merged === true ? {} : { onRepeat })}
                 {...(onSteerQueued === undefined || facts?.steerable[index] !== true ? {} : { onSteerQueued })}
                 awaitsDecision={facts?.awaitsDecision[index] === true}
+                sender={senderOf(index)}
+                waitsFor={waiterOf(run)}
+                queuedAfter={run.queued === true && theirTurn !== undefined ? nameOf(theirTurn) : undefined}
                 earlierPlan={facts?.earlierPlan[index]}
                 memoryChip={memoryUsedChip?.(run)}
               />

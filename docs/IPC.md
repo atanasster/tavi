@@ -204,7 +204,7 @@ A run's conversation on the workspace's local connection is named by its operati
 The answer (`{ taskId, conversationId, duplicate }`) comes once the message is recorded, before its turn is admitted; the turn goes on on the task's stream. `clientMessageId` is minted by the client: a resend under it is the same message (`duplicate: true`).
 
 `intent` is `"queue"` (the default, when absent) or `"steer"`:
-- A steer into a task whose turn is running (an admission claimed, not yet ended) is not delivered but recorded (`tavi_chat_steers`) and answered `steered: true`.
+- A steer into a task whose turn is running (an admission claimed, not yet ended) is not delivered but recorded (`tavi_chat_steers`) and answered `steered: true`. Whatever somebody writes in a shared chat while another person's turn runs or waits is kept the same way and answered `held: true` with it, a resend included until its turn comes: that turn never reads it, and it is a turn of its own after.
 - The turn takes it before its next model call — at most five an admission (`STEERS_PER_TURN`), each starting the turn's loop guards again — appends it as the person's message, publishes `turn.steered { messageId, text }` (client events v6) and saves it with the turn as a `steer` item.
 - A steer the turn ends without taking is sent by the owner as the chat's next message (not while the chat waits on a round, a question or a wait — the turn the answer resumes takes it — nor for a cancelled task), under the same message id, so a client sending it again (as a plain reply) is the same message. One sent again once the turn took it answers `steered: true, duplicate: true`.
 - With no turn running a steer is delivered as any reply (a follow-up, or the answer to the question the task waits on); a task waiting on an approval or review round refuses it as it refuses any reply.
@@ -258,7 +258,7 @@ How notices are posted and read:
 
 A **chat** is a root task as a person sees it. IPC commands and fields keep `task` (`tasks`, `taskId`), and `session` names only browser sessions; the scope value `session` of an approval is a chat grant.
 
-`tasks` with `action: "list"` (`{ workspaceId?, status?, origin?, principalId?, channelKinds?, chatKinds?, parentChatId?, since?, until?, query?, limit?, cursor?, order?, includeDelegated?, needs? }`) answers `{ action: "list", rows, nextCursor?, truncated }`, at most `limit` rows (default 50, at most 100) and a `nextCursor` for the next page.
+`tasks` with `action: "list"` (`{ workspaceId?, status?, origin?, principalId?, channelKinds?, chatKinds?, parentChatId?, taskIds?, since?, until?, query?, limit?, cursor?, order?, includeDelegated?, needs? }`) answers `{ action: "list", rows, nextCursor?, truncated }`, at most `limit` rows (default 50, at most 100) and a `nextCursor` for the next page.
 
 The filters:
 
@@ -271,6 +271,7 @@ The filters:
 | `needs` | a nonempty `needs` (`approval`, `review`, `question`, `handoff`) answers the whole matching inbox instead — up to 128 rows, workers included, `limit` and `cursor` ignored |
 | `chatKinds` | keeps rows of those kinds of chat: `home`, `side`, `worker`, `run`, or `chat` for a task recorded with no kind |
 | `parentChatId` | keeps the side chats opened from that chat |
+| `taskIds` | keeps those chats, at most 50: one missing from the answer is not there for whoever asks, or not a row of a list |
 | `principalId` | keeps one person's tasks only |
 | `channelKinds` | keeps tasks whose `channel` (below) is one of those kinds; a task with no channel matches none |
 | `query` | matches the prompt, the last answer, the title and the summary, case-insensitively |
@@ -280,6 +281,7 @@ What a row carries:
 - `status`: `submitted`, `working`, `input-required`, `completed`, `canceled`, `failed` or `unknown`. A Home is never `completed` or `failed` — its latest turn ended, it is `idle`. A status a client does not know reads as `unknown`; a canvas tab or `tavi chat` from before `idle` cannot read such a list, so reload or restart it after upgrading the owner.
 - `conversationHome: { kind: "direct" | "group", epoch }` on a messaging conversation's Home — the current epoch's task of a DM or group on a channel, never the owner's local connection's nor a forum topic's side chat. `kind` is read from the conversation's ids (a Telegram group's chat id is negative), `epoch` counts its `/new`s; an ended epoch's task has none.
 - `needs`, which merges its own with its workers' (those are `descendantNeeds` as well); `ownNeeds` is the task's own alone, which is what an inbox shows on it, since a worker's question or review is its own row's.
+- `waitsFor`, in a chat several people share: somebody other than the reader whose turn is waiting. `needs` then holds only what the reader is to answer. A list read at the host's terminal has no reader, so it says every need and never `waitsFor`.
 - `principalId`, the person the task runs for.
 - `title`: the reader's name for the chat when it was renamed, else its generated title when it has one, else the first line of its first prompt (at most 120 characters). `titleSource` says which (`reader`, `generated`, `prompt`, or `home` for a Home). A Home's `title` is `Home` (`titleSource: "home"`) unless the reader renamed it.
 - `summary`: the generated one-line summary (at most 120 characters) or `null`, and `summaryState` where it stands (`pending`, `done`, `failed`, `skipped`, or `null` for a Home, or before the task's first start or reply admission).

@@ -1,5 +1,6 @@
 import { turnEnded } from "@tavi/client/browser";
 import type { StoreContext } from "./context.js";
+import { listedChat, waitsForOther } from "../shared-chat.js";
 import { BUSY_STATUSES, isCancelled } from "./runs.js";
 import type { CanvasRun, NextPrompt } from "./types.js";
 import { openWorkerQuestions } from "./workers.js";
@@ -15,6 +16,9 @@ export function installRouting(ctx: StoreContext): void {
     if (latest !== undefined && isCancelled(latest.run)) return undefined;
     return latest === undefined || turnEnded(latest.run.status) ? ctx.settled : undefined;
   };
+  /** Whether a turn waits for somebody else the chat is shared with. */
+  const theirs = (run: CanvasRun): boolean =>
+    waitsForOther(run, listedChat(ctx.state, run.run.taskId), ctx.options.principal) !== undefined;
   /**
    * The chat whose turn is still going — running, waiting on an approval or
    * a review, or on the reader in the browser (a handoff, an account's sign-in)
@@ -26,6 +30,10 @@ export function installRouting(ctx: StoreContext): void {
     if (last === undefined) return undefined;
     if (last.queued === true) return last.continues;
     if (last.run.taskId === undefined) return undefined;
+    // A question somebody else was asked is theirs to answer: a message from here goes after their turn.
+    if (theirs(last)) return last.run.taskId;
+    // A chat just opened, whose turns are still being read, is the one on screen: a message waits until they are, for no other chat.
+    if (last.restored === true && last.run.status === "idle" && last.error === undefined) return last.run.taskId;
     const inBrowser = last.run.status === "waiting" && (last.run.waiting?.handoff !== undefined || last.run.waiting?.connect !== undefined);
     return BUSY_STATUSES.has(last.run.status) || inBrowser ? last.run.taskId : undefined;
   };
@@ -47,6 +55,7 @@ export function installRouting(ctx: StoreContext): void {
     const last = ctx.state.runs.findLast((run) => run.queued !== true);
     return !ctx.fresh &&
       last?.run.status === "waiting" &&
+      !theirs(last) &&
       last.run.waiting?.question !== undefined &&
       last.run.waiting.handoff === undefined &&
       last.run.waiting.connect === undefined
