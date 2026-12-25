@@ -44,10 +44,18 @@ export const HubPayloadSchema = z.discriminatedUnion("action", [
     listen: HubListenSchema.optional(),
     port: HubPortSchema.optional(),
   }),
+  /** `tailscale serve` in front of the web UI, on this computer's tailnet; `on: false` takes it down. */
+  z.strictObject({ action: z.literal("tailscale"), on: z.boolean() }),
   /** Every network address closed and everybody signed out; the accounts stay. Never on, it says that one person uses Tavi. */
   z.strictObject({ action: z.literal("off") }),
 ]);
 export type HubPayload = z.infer<typeof HubPayloadSchema>;
+
+/** An https origin, as a browser says it: no path, and no port where it is 443. */
+export const HttpsOriginSchema = z
+  .string()
+  .max(262)
+  .regex(/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::(?!443$)[1-9]\d{0,4})?$/u);
 
 /** Where the web UI is to be served on the network. */
 export const HubReachSchema = z.strictObject({
@@ -56,6 +64,8 @@ export const HubReachSchema = z.strictObject({
   addresses: z.array(IpAddressSchema),
   /** Names it is reached by at that port. */
   names: z.array(z.string().max(253)),
+  /** The https origins something in front of it answers on, and passes on to the port of this computer's loopback address. */
+  urls: z.array(HttpsOriginSchema).optional(),
 });
 export type HubReach = z.infer<typeof HubReachSchema>;
 
@@ -66,12 +76,14 @@ export const HubStatusSchema = z.strictObject({
   chosen: z.boolean(),
   port: HubPortSchema,
   listen: HubListenSchema,
-  /** The pages' addresses on the network, the ones by number first; none while the hub is off. */
+  /** The pages' addresses on the network, any over https first and then the ones by number; none while the hub is off. */
   urls: z.array(z.string()).readonly(),
   /** Those of them a running `tavi ui` answers at now. */
   open: z.array(z.string()).readonly(),
   /** A `tavi ui` that opens them is running: with none open it could not. */
   followed: z.boolean(),
+  /** The one of them that Tailscale serves, once that is on. */
+  tailscale: HttpsOriginSchema.optional(),
   /** What the home is called, once it was named. */
   home: PersonNameSchema.optional(),
   admin: z.strictObject({ name: PersonNameSchema, hasPassword: z.boolean() }).readonly(),

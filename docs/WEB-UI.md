@@ -44,8 +44,9 @@ its memory back to the voice loop once you close the tab
 `tavi hub on` lets other people, and your own other devices, use this Tavi: it
 asks for your name and a password, and a running `tavi ui` then answers at this
 computer's addresses on the home network too, where each person signs in.
-`tavi hub off` closes them. The pages are plain HTTP, so turn it on only on a
-network you trust. See [CLI.md](CLI.md#tavi-hub).
+`tavi hub off` closes them. [`tavi hub tailscale on`](CLI.md#tavi-hub) adds
+an HTTPS address for the devices in your tailnet. The others are plain HTTP, so
+turn the hub on only on a network you trust. See [CLI.md](CLI.md#tavi-hub).
 
 ### Signing in
 

@@ -3,12 +3,14 @@ import { waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openHub, type Hub } from "../../src/features/hub/owner.js";
+import type { Tailscale, TailscaleRefusal } from "../../src/features/hub/tailscale.js";
 import { hostCaller, type Caller } from "../../src/features/people/caller.js";
 import { openSignIns } from "../../src/features/people/sign-ins.js";
 import { SqliteStore } from "../support/database-fixture.js";
 import { PASSWORD } from "../support/hub-owner.js";
 
 const NOW = "2026-03-01T08:00:00.000Z";
+const TAILNET_URL = "https://study.example-tailnet.ts.net";
 const running: (() => void)[] = [];
 afterEach(() => {
   for (const stop of running.splice(0).reverse()) stop();
@@ -32,6 +34,24 @@ async function household() {
   let address = "192.168.1.20";
   let listable = true;
   const errors: string[] = [];
+  /** What Tailscale serves, as `port url`; it refuses while `refusal` is set. */
+  const tailnet: { served: string[]; refusal: TailscaleRefusal | undefined; answers?: Promise<void> } = {
+    served: [],
+    refusal: undefined,
+  };
+  const tailscale: Tailscale = {
+    serve: async (port, before = port) => {
+      if (tailnet.refusal !== undefined) return tailnet.refusal;
+      if (!tailnet.served.every((one) => one === `${String(before)} ${TAILNET_URL}`)) return { why: "taken", url: TAILNET_URL };
+      tailnet.served = [`${String(port)} ${TAILNET_URL}`];
+      return { url: TAILNET_URL };
+    },
+    stop: async (port) => {
+      await tailnet.answers;
+      if (tailnet.refusal === undefined) tailnet.served = tailnet.served.filter((one) => one !== `${String(port)} ${TAILNET_URL}`);
+      return tailnet.refusal;
+    },
+  };
   const open = async (): Promise<Hub> => {
     const hub = await openHub({
       settings: { get: async (key) => await store.getMeta(key), set: async (key, value) => await store.setMeta(key, value, NOW) },
@@ -46,6 +66,7 @@ async function household() {
         },
         hostname: () => "study",
       },
+      tailscale,
       lookEveryMs: 5,
     });
     running.push(hub.close);
@@ -70,6 +91,7 @@ async function household() {
     statusOf,
     signIn,
     errors,
+    tailnet,
     move: (to: string) => (address = to),
     list: (can: boolean) => (listable = can),
   };
@@ -201,6 +223,112 @@ describe("the hub's settings", () => {
     });
     expect(await ask({ action: "off" }, page)).toMatchObject({ ok: true });
     expect(await ask({ action: "on" }, page)).toMatchObject({ ok: true, result: { mode: "hub", admin: { name: "Ana" } } });
+  });
+});
+
+describe("the hub over Tailscale", () => {
+  it("answers at the tailnet's name too, first of its addresses, and is still there after a restart", async () => {
+    const { hub, open, statusOf, tailnet } = await household();
+    await statusOf({ action: "on", password: PASSWORD });
+    expect(await statusOf({ action: "tailscale", on: true })).toMatchObject({
+      tailscale: TAILNET_URL,
+      urls: [TAILNET_URL, "http://192.168.1.20:8790", "http://study.local:8790"],
+    });
+    expect(tailnet.served).toEqual([`8790 ${TAILNET_URL}`]);
+    expect(hub.state().reach?.urls).toEqual([TAILNET_URL]);
+    expect((await open()).state().reach?.urls).toEqual([TAILNET_URL]);
+    // It moves with the hub's port.
+    expect(await statusOf({ action: "on", port: 8800 })).toMatchObject({ tailscale: TAILNET_URL });
+    expect(tailnet.served).toEqual([`8800 ${TAILNET_URL}`]);
+    const off = await statusOf({ action: "tailscale", on: false });
+    expect(off.tailscale).toBeUndefined();
+    expect(off.urls).toEqual(["http://192.168.1.20:8800", "http://study.local:8800"]);
+    expect(tailnet.served).toEqual([]);
+  });
+
+  it("goes off with the hub, which nothing Tailscale says keeps on", async () => {
+    const { hub, open, statusOf, tailnet, errors } = await household();
+    await statusOf({ action: "on", password: PASSWORD });
+    await statusOf({ action: "tailscale", on: true });
+    await statusOf({ action: "off" });
+    expect(tailnet.served).toEqual([]);
+    expect((await statusOf({ action: "on" })).tailscale).toBeUndefined();
+    await statusOf({ action: "tailscale", on: true });
+    tailnet.refusal = { why: "denied" };
+    expect(await statusOf({ action: "off" })).toMatchObject({ mode: "solo", urls: [] });
+    expect(errors).toEqual(["could not take Tavi's address down from Tailscale"]);
+    expect(hub.state().reach).toBeUndefined();
+    expect((await (await open()).command({ action: "on" }, hostCaller(false))).ok).toBe(true);
+  });
+
+  it("closes the hub and signs everybody out before it asks Tailscale for anything", async () => {
+    const { ask, hub, statusOf, tailnet } = await household();
+    await statusOf({ action: "on", password: PASSWORD });
+    await statusOf({ action: "tailscale", on: true });
+    let answer = (): void => undefined;
+    tailnet.answers = new Promise((resolve) => (answer = resolve));
+    const off = ask({ action: "off" });
+    await waitFor(() => hub.mode() === "solo");
+    expect(hub.state().reach).toBeUndefined();
+    answer();
+    expect(await off).toMatchObject({ ok: true });
+    expect(tailnet.served).toEqual([]);
+  });
+
+  it("still knows for its own what it could not take down, after a restart too", async () => {
+    const { open, statusOf, tailnet } = await household();
+    await statusOf({ action: "on", password: PASSWORD });
+    await statusOf({ action: "tailscale", on: true });
+    // Nobody is signed in to Tailscale: what it holds comes back with them.
+    tailnet.refusal = { why: "signedOut" };
+    expect((await statusOf({ action: "tailscale", on: false })).tailscale).toBeUndefined();
+    expect(tailnet.served).toEqual([`8790 ${TAILNET_URL}`]);
+    tailnet.refusal = undefined;
+    const again = await open();
+    const ask = async (payload: HubPayload) => await again.command(payload, hostCaller(false));
+    expect(await ask({ action: "on", port: 8800 })).toMatchObject({ ok: true });
+    expect(await ask({ action: "tailscale", on: true })).toMatchObject({ result: { tailscale: TAILNET_URL } });
+    expect(tailnet.served).toEqual([`8800 ${TAILNET_URL}`]);
+    tailnet.refusal = { why: "signedOut" };
+    await ask({ action: "tailscale", on: false });
+    tailnet.refusal = undefined;
+    await ask({ action: "tailscale", on: false });
+    expect(tailnet.served).toEqual([]);
+  });
+
+  it("says what to do when Tailscale does not serve it, and changes nothing", async () => {
+    const { ask, hub, statusOf, tailnet } = await household();
+    expect(await ask({ action: "tailscale", on: true })).toMatchObject({ error: { i18n: { key: "error.hub.tailscaleNeedsHub" } } });
+    await statusOf({ action: "on", password: PASSWORD });
+    for (const [refusal, key] of [
+      [{ why: "missing" }, "tailscaleMissing"],
+      [{ why: "signedOut" }, "tailscaleSignedOut"],
+      [{ why: "noHttps" }, "tailscaleNoHttps"],
+      [{ why: "denied" }, "tailscaleDenied"],
+      [{ why: "taken", url: TAILNET_URL }, "tailscaleTaken"],
+      [{ why: "funnel", url: TAILNET_URL }, "tailscaleFunnel"],
+      [{ why: "failed", said: "no daemon" }, "tailscaleFailed"],
+    ] as const) {
+      tailnet.refusal = refusal;
+      const said = await ask({ action: "tailscale", on: true });
+      expect(said).toMatchObject({ ok: false, error: { i18n: { key: expect.stringContaining(`error.hub.${key}`) } } });
+    }
+    expect(hub.state().reach?.urls).toBeUndefined();
+    // The hub's port changes all the same when only the tailnet's address cannot follow.
+    tailnet.refusal = undefined;
+    await statusOf({ action: "tailscale", on: true });
+    tailnet.refusal = { why: "denied" };
+    expect(await ask({ action: "on", port: 8800 })).toMatchObject({
+      error: { i18n: { key: "error.hub.tailscaleLeft", params: { port: "8800" } } },
+    });
+    const after = await statusOf({ action: "status" });
+    expect(after.port).toBe(8800);
+    expect(after.tailscale).toBeUndefined();
+    // Taken down where the program is gone: nothing is served there to take down.
+    tailnet.refusal = undefined;
+    await statusOf({ action: "tailscale", on: true });
+    tailnet.refusal = { why: "missing" };
+    expect((await statusOf({ action: "tailscale", on: false })).tailscale).toBeUndefined();
   });
 });
 

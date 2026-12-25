@@ -50,6 +50,21 @@ function following(options: { readonly ownerAwayMs?: number } = {}) {
 }
 
 describe("a bridge that follows the hub", () => {
+  it("answers on the loopback address for what is in front of it, and says it is served there only while it does", async () => {
+    const url = "https://study.example-tailnet.ts.net";
+    const { follower, opened, reported, say, miss } = following();
+    await waitFor(() => reported.length === 1);
+    say({ mode: "hub", revision: 2, reach: { port: 8790, addresses: [ADDRESS], names: ["study.local"], urls: [url] } });
+    follower.look();
+    await waitFor(() => reported.length === 2);
+    expect(opened.at(-1)).toEqual([ADDRESS, "127.0.0.1"]);
+    expect(reported.at(-1)?.origins).toEqual([...URLS, url]);
+    miss(["127.0.0.1"]);
+    follower.look();
+    await waitFor(() => reported.length > 2);
+    expect(reported.at(-1)?.origins).toEqual(URLS);
+  });
+
   it("opens where the owner says, and tells it where that came to", async () => {
     const { follower, opened, reported, say } = following();
     await waitFor(() => reported.length === 1);

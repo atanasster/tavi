@@ -5,7 +5,7 @@ import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cl
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 
-const HUB_ACTIONS = ["on", "off", "status", "url"] as const;
+const HUB_ACTIONS = ["on", "off", "status", "url", "tailscale"] as const;
 type HubAction = (typeof HUB_ACTIONS)[number];
 
 export const HUB_USAGE = `tavi hub <action> [options]
@@ -24,6 +24,10 @@ Actions:
                         (accounts and their data stay)
   status                Whether it is on, and which addresses answer now
   url                   Print one address to open on another device
+  tailscale on|off      Also answer at this computer's Tailscale name, over
+                        https: away from home too, and with the microphone and
+                        the camera. Tailscale has to be installed and signed in
+                        here, and on each device that opens it
 
 Options:
   --name <name>         on: the name you sign in with
@@ -40,6 +44,8 @@ Options:
 
 export interface HubCommandOptions {
   readonly action: HubAction;
+  /** `tailscale`: on, or off. */
+  readonly tailscale?: boolean;
   readonly name?: string;
   readonly home?: string;
   readonly passwordStdin: boolean;
@@ -59,7 +65,13 @@ export function parseHub(argv: readonly string[]): ParsedCommand {
     throw new UsageError(`${said}; expected one of ${HUB_ACTIONS.join(", ")}`, HUB_USAGE);
   }
   const turnsOn = action === "on";
-  const args = parseFlags(rest, {
+  const [switched, ...afterSwitch] = rest;
+  const tailscale = action !== "tailscale" || switched === undefined ? undefined : { on: true, off: false }[switched];
+  if (action === "tailscale" && tailscale === undefined) {
+    if (switched === "-h" || switched === "--help") return { command: "help", usage: HUB_USAGE };
+    throw new UsageError("hub tailscale needs on or off", HUB_USAGE);
+  }
+  const args = parseFlags(tailscale === undefined ? rest : afterSwitch, {
     usage: HUB_USAGE,
     valued: [...(turnsOn ? ["--name", "--home", "--listen", "--port"] : []), "--format", "--data-dir"],
     switches: turnsOn ? ["--password-stdin"] : [],
@@ -78,6 +90,7 @@ export function parseHub(argv: readonly string[]): ParsedCommand {
       passwordStdin: args.switches.has("--password-stdin"),
       format: flags.get("--format") === "json" ? "json" : "text",
       ...definedOnly({
+        tailscale,
         name,
         home,
         listen: listenOf(flags.get("--listen")),

@@ -495,7 +495,9 @@ export const terminal = {
     "`tavi ui` is running but could not open these addresses: another program may have port {port}, or this computer may not have them. The terminal it runs in says why.",
   "cli.hub.notRunning": "Nothing answers there yet: run `tavi serve` and `tavi ui`, and leave them running.",
   "cli.hub.plainHttp":
-    "These pages are plain http: anyone who can watch your network's traffic can read them. Use them only on a network you trust.",
+    "The http addresses are not encrypted: anyone who can watch your network's traffic can read those pages. Use them only on a network you trust.",
+  "cli.hub.tailscale":
+    "{url} opens on devices in your tailnet only, at home and away. It is encrypted, so the microphone and the camera work there.",
   "cli.hub.off": "The hub is off: Tavi opens on this computer only.",
   "cli.hub.turnedOff": "The hub is off: Tavi opens on this computer only, and everybody is signed out. Accounts and their data stay.",
   "cli.hub.closesSoon": "A `tavi ui` that is still running closes its network addresses within a minute.",
@@ -515,6 +517,7 @@ export const terminal = {
   "cli.people.invited": "{name} · invited, until {date}",
   "cli.people.inviteMade": "An invite for {name}. It works once, within 7 days: send it to them any way you like.",
   "cli.people.resetMade": "A link for {name} to choose a new password with. It works once, within an hour.",
+  "cli.people.linkTailnet": "On a device in your tailnet, away from home too:",
   "cli.people.linkNoAddress": "This computer is on no home network now. Once it is, put its address (`tavi hub url`) in front of that.",
   "cli.people.inviteCancelled": "The invite for {name} is withdrawn: its link no longer works.",
   "cli.people.nowAdmin": "{name} is an admin now, and signs in again on every device.",

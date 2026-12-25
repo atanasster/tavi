@@ -270,14 +270,15 @@ Signing in with a code works from any address.
   `tavi channels ingress --public-url`, and only your browser must reach it.
   From the terminal: `tavi apps connect <app> --public`. A Tailscale Serve
   name will do: it stays inside your tailnet. On the server, with the ingress
-  on port 8790:
+  on port 8025, and on an https port of its own, since the usual one (443) is
+  for the web UI (`tavi hub tailscale on`):
 
   ```bash
-  tailscale serve --bg 8790
-  tavi channels ingress --port 8790 --public-url https://<machine>.<tailnet>.ts.net
+  tailscale serve --bg --https=8443 8025
+  tavi channels ingress --port 8025 --public-url https://<machine>.<tailnet>.ts.net:8443
   ```
 
-  Then register `https://<machine>.<tailnet>.ts.net/oauth/callback` with the
+  Then register `https://<machine>.<tailnet>.ts.net:8443/oauth/callback` with the
   app's provider.
 - **Paste the address you land on.** Finish the sign-in in any browser, then
   paste the address it lands on into the sheet, even if that page fails to

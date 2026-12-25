@@ -59,6 +59,21 @@ export const errors = {
   "error.hub.passwordNeeded": "{name} needs a password first: other devices sign in with it",
   "error.hub.hasPassword": "{name} has a password already: change it with `tavi people password`",
   "error.hub.notPrivate": "{address} is not an address of a home network or of Tailscale: Tavi is not served on the open internet",
+  "error.hub.tailscaleNeedsHub": "Turn the hub on first, with `tavi hub on`",
+  "error.hub.tailscaleMissing":
+    "Tailscale is not installed on this computer. Install it from tailscale.com/download, sign in, and try again",
+  "error.hub.tailscaleSignedOut": "Tailscale is not connected on this computer: open it, or run `tailscale up`, and try again",
+  "error.hub.tailscaleNoHttps":
+    "HTTPS is off in your tailnet. Turn on MagicDNS and HTTPS certificates at login.tailscale.com/admin/dns, and try again",
+  "error.hub.tailscaleDenied":
+    "Tailscale does not let Tavi's user change what it serves. Run `sudo tailscale set --operator={user}` once, and try again",
+  "error.hub.tailscaleDeniedWindows": "Tailscale lets only an administrator change what it serves. Run Tavi as one, and try again",
+  "error.hub.tailscaleLeft":
+    "The hub is on at port {port}, but its Tailscale address could not follow. Put it back with `tavi hub tailscale on`, which says what is wrong",
+  "error.hub.tailscaleTaken": "Tailscale serves something else at {url} already. `tailscale serve status` shows it; Tavi leaves it alone",
+  "error.hub.tailscaleFunnel":
+    "Tailscale Funnel opens {url} to the internet, and Tavi is not served there. Turn it off with `tailscale funnel --https=443 off`, and try again",
+  "error.hub.tailscaleFailed": "Tailscale could not do it: {reason}",
   "error.people.noAccounts": "This Tavi has no accounts",
   "error.people.signOutUntold":
     "you are signed out in this browser, but Tavi could not be told: the device may still be listed under your devices",

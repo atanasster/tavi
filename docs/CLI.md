@@ -112,7 +112,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi config` | Workspace settings: `get`, `set`, `unset` (see [tavi config](#tavi-config) for every key) |
 | `tavi plugins` / `mcp` / `apps` | Plugins: list, install, review, enable, configure ([PLUGINS.md](PLUGINS.md)) / MCP servers ([MCP.md](MCP.md)) / Connected apps ([APPS.md](APPS.md)) |
 | `tavi schedules` / `agents` / `projects` / `reports` / `service` | Unattended work (`tavi schedules agenda` lists every upcoming reminder, routine and schedule fire); `service` writes a launchd or systemd unit, or a Windows logon task, that keeps `serve` alive |
-| `tavi hub` / `people` | Let your household use Tavi from their own devices: `on`, `off`, `status`, `url` / give someone who signs in a new password |
+| `tavi hub` / `people` | Let your household use Tavi from their own devices: `on`, `off`, `status`, `url`, `tailscale` / give someone who signs in a new password |
 | `tavi remote connect` | Use the owner on another computer from this one, over SSH ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)) |
 | `tavi reminders` | Reminders: list, add (once, event, repeat), show, snooze, pause, resume, cancel |
 | `tavi todos` | To-dos: list, add, done, reopen, remove, export ([AUTOMATION.md](AUTOMATION.md#to-dos)) |
@@ -3440,13 +3440,16 @@ password.
 ```bash
 tavi hub on [--name <name>] [--home <name>] [--listen auto|<address>[,<address>…]] [--port <n>] [--password-stdin]
 tavi hub off|status|url [--format text|json]
+tavi hub tailscale on|off [--format text|json]
 ```
 
 #### Actions
 - `on`: Turns the hub on, and prints the addresses. The first time it asks for your name and a password, typed twice and not shown; a password has at least 8 characters and is none of the commonest ones. Given again it keeps what was chosen before, and changes only what you name. `tavi ui` opens the addresses within a moment, with no restart.
 - `off`: Closes every network address and signs everybody out, on every device. Accounts and their data stay, for when it is on again. With no `tavi serve` running, a `tavi ui` that is still up closes its addresses within a minute.
 - `status`: Whether the hub is on, its addresses, and which of them a running `tavi ui` answers at now.
-- `url`: Prints one address to open on another device, and nothing else on stdout. With the hub off, or this computer on no home network, it prints none and exits `4`.
+- `tailscale on`: Also answers at this computer's name in your [Tailscale](https://tailscale.com) network, `https://<computer>.<tailnet>.ts.net`, through `tailscale serve`: encrypted, reachable away from home, and with the microphone and the camera, which browsers switch off on a plain HTTP address. It needs the hub on, Tailscale installed and signed in on this computer and on each device that opens the address, and MagicDNS and HTTPS certificates turned on for the tailnet. Where one of these is missing it says which, and changes nothing. It leaves alone what `tailscale serve` already answers with at that address, and refuses an address that Tailscale Funnel opens to the internet. On Linux, Tailscale lets only root change what it serves until `sudo tailscale set --operator=<user>` names the user Tavi runs as. The address stays through restarts of either program, and follows `tavi hub on --port`; when it cannot follow, the hub is on at the new port without it, and `on` says so (exit `4`).
+- `tailscale off`: Takes that address down. While Tailscale is not connected Tavi stops answering there, and what Tailscale keeps of it goes when you run this again once it is. `tavi hub off` does too.
+- `url`: Prints one address to open on another device, the Tailscale one when it is on, and nothing else on stdout. With the hub off, or this computer on no home network, it prints none and exits `4`.
 
 #### Options
 - `--name <name>` (`on`): The name you sign in with; the main admin's, up to 80 characters.
@@ -3457,8 +3460,8 @@ tavi hub off|status|url [--format text|json]
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 
-The pages are plain HTTP: anyone who can watch your network's traffic can read
-them, passwords and cookies included. Turn the hub on only on a network you
+The pages at the home network's addresses are plain HTTP: anyone who can watch
+your network's traffic can read them, passwords and cookies included. Turn the hub on only on a network you
 trust. A terminal turns it on or off, on this computer or attached with
 `tavi remote connect`, and so does [Welcome](ONBOARDING.md#who-will-use-tavi-here)
 on a page opened from a `tavi ui` link. A page somebody signed in on is refused
@@ -3485,7 +3488,7 @@ tavi people password <name> [--password-stdin]
 
 #### Actions
 - `list`: Everyone, their role and on how many devices they are signed in, then the invites nobody answered yet, then those removed, with the day what is theirs is erased and their id.
-- `invite <name>`: Prints a link that makes an account for them. Whoever opens it chooses their own password, and is signed in; it works once, within 7 days. It needs the hub on. One invite waits for a name at a time. For somebody a channel already knows by that name, the account is theirs, with what is theirs.
+- `invite <name>`: Prints a link that makes an account for them, and with [Tailscale](#tavi-hub) on a second one, for a device in your tailnet. Whoever opens it chooses their own password, and is signed in; it works once, within 7 days. It needs the hub on. One invite waits for a name at a time. For somebody a channel already knows by that name, the account is theirs, with what is theirs.
 - `cancel-invite <name>`: Withdraws an invite nobody answered yet.
 - `role <name> <admin|member>`: Gives someone another role. It signs them out on every device, and the links they made stop working.
 - `reset-link <name>`: Prints a link they choose a new password with, once, within an hour. It signs them out on every other device. A newer link, or a new password, ends it.
@@ -3504,7 +3507,7 @@ tavi people password <name> [--password-stdin]
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 
-With `--format json`, `invite` and `reset-link` give `{ id, kind, name, expiresAt, token, urls, url? }`: `url` is the link whole. A name nobody has exits `4`; a password that will not do exits `2`.
+With `--format json`, `invite` and `reset-link` give `{ id, kind, name, expiresAt, token, urls, url? }`: `url` is the link whole, at an address of the home network when there is one. A name nobody has exits `4`; a password that will not do exits `2`.
 
 ---
 

@@ -32,7 +32,7 @@ import { askingAt, passwordFromStdin, passwordNeedsTerminal, typedPassword, type
 import { hostCaller } from "./caller.js";
 import { withAccounts } from "./offline.js";
 import type { PeopleCommandOptions } from "./parse.js";
-import { linkText, listText } from "./words.js";
+import { linkText, linkUrl, listText } from "./words.js";
 
 interface Facts {
   readonly t: CoreT;
@@ -201,7 +201,7 @@ function outcome(
     case "invite":
     case "reset-link": {
       const link = result as PeopleLinkResult;
-      const [url] = link.urls;
+      const url = linkUrl(link);
       return [{ ...link, ...(url === undefined ? {} : { url: `${url}${linkPath(link)}` }) }, linkText(link, t, page)];
     }
     case "cancel-invite":

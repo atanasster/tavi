@@ -69,7 +69,7 @@ describe("tavi hub", () => {
     expect(on.out).toContain("Ana signs in at");
     expect(on.out).toContain(`http://10.255.255.254:${String(DEFAULT_HUB_PORT)}\n`);
     expect(on.out).toContain(where === "at a running owner" ? "run `tavi ui`" : "run `tavi serve` and `tavi ui`");
-    expect(on.out).toContain("plain http");
+    expect(on.out).toContain("The http addresses are not encrypted");
     expect(on.out).not.toContain(PASSWORD);
 
     // The password is kept: none is asked for again.
@@ -170,7 +170,16 @@ describe("tavi hub", () => {
       hub: { action: "on", name: "Ana", listen: ["10.0.0.7", "fd00::7"], port: 8800, passwordStdin: true, format: "text" },
     });
     expect(parseArgs(["hub", "on", "--listen=auto"])).toMatchObject({ hub: { listen: "auto" } });
+    expect(parseArgs(["hub", "tailscale", "on", "--format", "json"])).toMatchObject({
+      hub: { action: "tailscale", tailscale: true, format: "json" },
+    });
+    expect(parseArgs(["hub", "tailscale", "off"])).toMatchObject({ hub: { action: "tailscale", tailscale: false } });
+    expect(parseArgs(["hub", "tailscale", "--help"])).toMatchObject({ command: "help" });
     for (const wrong of [
+      ["tailscale"],
+      ["tailscale", "up"],
+      ["tailscale", "on", "off"],
+      ["tailscale", "on", "--port", "1"],
       [],
       ["up"],
       ["off", "--port", "1"],

@@ -13,6 +13,11 @@ function ranges(...entries: readonly string[]): (address: string) => boolean {
 
 /** Addresses Tailscale gives a tailnet's machines. */
 export const isTailnet = ranges("100.64.0.0/10", "fd7a:115c:a1e0::/48");
+/** Whether only a tailnet's own devices open `url`: at such an address, or a name of Tailscale's. */
+export function isTailnetUrl(url: string): boolean {
+  const hostname = new URL(url).hostname.replace(/^\[|\]$/gu, "");
+  return hostname.endsWith(".ts.net") || isTailnet(hostname);
+}
 /** Addresses a home router hands out. */
 export const isHomeNetwork = ranges("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16");
 /** IPv6's like them. */

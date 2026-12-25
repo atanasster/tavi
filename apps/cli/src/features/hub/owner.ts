@@ -1,7 +1,10 @@
+import { userInfo } from "node:os";
+
 import {
   DEFAULT_HUB_PORT,
   HUB_MODE_KEY,
   HubListenSchema,
+  HttpsOriginSchema,
   HubPortSchema,
   PersonNameSchema,
   type HubListen,
@@ -15,12 +18,13 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { serialLock } from "@tavi/node-kit";
 
-import { refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { passwordRefusal } from "../people/passwords.js";
 import type { SignIns } from "../people/sign-ins.js";
 import { HOST_ADDRESSES, homeAddresses, homeName, isPrivateAddress, type HostAddresses } from "./addresses.js";
 import { servedHosts } from "./hosts.js";
+import type { Tailscale, TailscaleRefusal } from "./tailscale.js";
 
 /**
  * Whether Tavi is one person's or the household's, and where the web UI is reached then.
@@ -33,6 +37,10 @@ import { servedHosts } from "./hosts.js";
 const LISTEN_SETTING = "hub.listen";
 const PORT_SETTING = "hub.port";
 const HOME_SETTING = "hub.home";
+/** The https origin Tailscale serves; empty once that is off again. */
+const TAILSCALE_SETTING = "hub.tailscale";
+/** The port Tailscale was last told to pass on to, until it is known to have stopped: empty then. */
+const TAILSCALE_PORT_SETTING = "hub.tailscalePort";
 
 /** How often this computer's own addresses are looked at again: a laptop changes networks, a router its leases. */
 const LOOK_EVERY_MS = 30_000;
@@ -51,6 +59,7 @@ export interface HubOptions {
   readonly onMode?: () => Promise<void>;
   readonly onError: (message: string, error: unknown) => void;
   readonly host?: HostAddresses;
+  readonly tailscale?: Tailscale;
   readonly lookEveryMs?: number;
 }
 
@@ -64,7 +73,7 @@ export interface Hub {
   readonly mode: () => HubMode;
   /** What a bridge goes by. */
   readonly state: () => SignInStateResult;
-  /** The web UI's addresses on the network, the ones that answer now first; none while the hub is off. */
+  /** The web UI's addresses on the network, the ones that answer now first and of them any over https; none while the hub is off. */
   readonly urls: () => readonly string[];
   /** A bridge that is told of changes from now on, until it is `gone`. */
   readonly attach: (onChanged: () => void) => HubServer;
@@ -77,6 +86,9 @@ interface Settings {
   readonly listen: HubListen;
   readonly port: number;
   readonly home: string | undefined;
+  readonly tailscale: string | undefined;
+  /** Where Tailscale passes requests on to, which may outlast `tailscale`: it could not always be told to stop. */
+  readonly tailscalePort: number | undefined;
   /** Somebody said which mode it is to be. */
   readonly chosen: boolean;
 }
@@ -110,19 +122,25 @@ export async function openHub(options: HubOptions): Promise<Hub> {
       return [];
     }
   };
-  const reachOf = async ({ mode, listen, port }: Settings): Promise<HubReach> => {
+  // Loaded once asked for: most homes never do.
+  const tailscale = async (): Promise<Tailscale> => options.tailscale ?? (await import("./tailscale.js")).openTailscale();
+  const reachOf = async ({ mode, listen, port, tailscale: served }: Settings): Promise<HubReach> => {
     const addresses = mode === "solo" ? [] : listen === "auto" ? listed() : [...listen];
     // A name leads to an address: with none it leads nowhere.
     const name = addresses.length === 0 ? undefined : await homeName(host);
-    return { port, addresses, names: name === undefined ? [] : [name] };
+    const urls = mode === "solo" || served === undefined ? [] : [served];
+    return { port, addresses, names: name === undefined ? [] : [name], ...(urls.length === 0 ? {} : { urls }) };
   };
   let reach = await reachOf(settings);
 
   const urlsOf = (): readonly string[] => {
     if (settings.mode === "solo") return [];
-    // The addresses first: one always works, where a name needs the other device to look names up on the network.
+    // Over https first: a browser keeps the microphone and the camera for it. Then the addresses: one always works,
+    // where a name needs the other device to look names up on the network.
     const own = `http://127.0.0.1:${String(reach.port)}`;
-    return [...servedHosts(own, reach.port, { ...reach, urls: [] }).origins].filter((origin) => origin !== own);
+    const urls = reach.urls ?? [];
+    const plain = [...servedHosts(own, reach.port, { ...reach, urls: [] }).origins].filter((origin) => origin !== own);
+    return [...urls, ...plain];
   };
 
   /** Where a bridge answers now. */
@@ -167,6 +185,9 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     await options.settings.set(LISTEN_SETTING, JSON.stringify(next.listen));
     await options.settings.set(PORT_SETTING, String(next.port));
     if (next.home !== undefined) await options.settings.set(HOME_SETTING, next.home);
+    if (next.tailscale !== settings.tailscale) await options.settings.set(TAILSCALE_SETTING, next.tailscale ?? "");
+    if (next.tailscalePort !== settings.tailscalePort)
+      await options.settings.set(TAILSCALE_PORT_SETTING, next.tailscalePort === undefined ? "" : String(next.tailscalePort));
     await options.settings.set(HUB_MODE_KEY, next.mode);
     settings = next;
     reach = await reachOf(next);
@@ -193,7 +214,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
         urls,
         open: urls.filter((url) => answering.has(url)),
         followed: [...bridges].some((bridge) => bridge.revision !== undefined),
-        ...definedOnly({ home: settings.home }),
+        ...definedOnly({ tailscale: settings.mode === "hub" ? settings.tailscale : undefined, home: settings.home }),
         admin: { name: admin.name, hasPassword },
       },
     };
@@ -221,8 +242,49 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     if (payload.password !== undefined) await signIns.setPassword(person, payload.password);
     // One left from the last time it was on is nobody's now.
     if (settings.mode === "solo") await signEverybodyOut();
-    await save({ mode: "hub", listen, port: payload.port ?? settings.port, home: payload.home ?? settings.home, chosen: true });
+    const port = payload.port ?? settings.port;
+    const moved = await atPort(port);
+    const left = moved.tailscale !== settings.tailscale && moved.tailscale === undefined;
+    await save({ mode: "hub", listen, port, home: payload.home ?? settings.home, ...moved, chosen: true });
     await options.onMode?.();
+    changed();
+    await settled();
+    // The hub is on all the same: only its Tailscale address is not.
+    return left ? refuseKeyed("UNAVAILABLE", "error.hub.tailscaleLeft", { port: String(port) }) : await status();
+  };
+
+  /** What Tailscale serves once the hub's port is `port`: what it does now, moved there with it. */
+  const atPort = async (port: number): Promise<Pick<Settings, "tailscale" | "tailscalePort">> => {
+    const { tailscale: url, tailscalePort } = settings;
+    if (url === undefined || port === settings.port) return { tailscale: url, tailscalePort };
+    const served = await serveAt(port);
+    if ("url" in served) return { tailscale: served.url, tailscalePort: port };
+    options.onError("Tavi's address on Tailscale could not follow the hub to another port", served);
+    return { tailscale: undefined, tailscalePort };
+  };
+  const serveAt = async (port: number) => await (await tailscale()).serve(port, settings.tailscalePort);
+  /** Takes down what Tavi put up, wherever that leads; nothing once it is known to be gone. */
+  const takeDown = async (): Promise<TailscaleRefusal | undefined> => {
+    if (settings.tailscalePort === undefined) return undefined;
+    const left = await (await tailscale()).stop(settings.tailscalePort);
+    if (left === undefined) await save({ ...settings, tailscalePort: undefined });
+    return left;
+  };
+
+  const turnTailscale = async (on: boolean): Promise<IpcAnswer<HubStatus>> => {
+    if (on && settings.mode === "solo") return refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleNeedsHub");
+    if (on) {
+      const served = await serveAt(settings.port);
+      if ("why" in served) return refusedBy(served);
+      await save({ ...settings, tailscale: served.url, tailscalePort: settings.port });
+    } else {
+      const left = await takeDown();
+      // With no program, nobody signed in to it or no https nothing is served now. Once that changes it would be again, to
+      // a web UI that no longer answers to the name: the port stays known, to be taken down by asking again.
+      if (left !== undefined && !["missing", "signedOut", "noHttps"].includes(left.why)) return refusedBy(left);
+      if (settings.tailscale === undefined) return await status();
+      await save({ ...settings, tailscale: undefined });
+    }
     changed();
     await settled();
     return await status();
@@ -230,12 +292,15 @@ export async function openHub(options: HubOptions): Promise<Hub> {
 
   const turnOff = async (): Promise<IpcAnswer<HubStatus>> => {
     const was = settings;
-    if (was.mode === "hub" || !was.chosen) await save({ ...was, mode: "solo", chosen: true });
+    if (was.mode === "hub" || !was.chosen) await save({ ...was, mode: "solo", tailscale: undefined, chosen: true });
     if (was.mode === "hub") changed();
     // Off already or not: one that failed half way is made good by asking again.
     await options.onMode?.();
     await signEverybodyOut();
     await settled();
+    // Last, and whatever comes of it: one that stays leads to a page that is not served.
+    const left = await takeDown().catch((error: unknown) => error);
+    if (left !== undefined) options.onError("could not take Tavi's address down from Tailscale", left);
     return await status();
   };
 
@@ -269,6 +334,8 @@ export async function openHub(options: HubOptions): Promise<Hub> {
           return await status();
         case "on":
           return await alone(async () => await turnOn(payload, isPage(caller)));
+        case "tailscale":
+          return await alone(async () => await turnTailscale(payload.on));
         case "off":
           return await alone(turnOff);
       }
@@ -280,9 +347,35 @@ export async function openHub(options: HubOptions): Promise<Hub> {
   };
 }
 
+/** What to do about Tailscale, for each reason it does not serve Tavi. */
+function refusedBy(refusal: TailscaleRefusal): IpcRefusal {
+  switch (refusal.why) {
+    case "missing":
+      return refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleMissing");
+    case "signedOut":
+      return refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleSignedOut");
+    case "noHttps":
+      return refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleNoHttps");
+    case "denied":
+      return process.platform === "win32"
+        ? refuseKeyed("NOT_AUTHORIZED", "error.hub.tailscaleDeniedWindows")
+        : refuseKeyed("NOT_AUTHORIZED", "error.hub.tailscaleDenied", { user: userInfo().username });
+    case "taken":
+      return refuseKeyed("CONFLICT", "error.hub.tailscaleTaken", { url: refusal.url });
+    case "funnel":
+      return refuseKeyed("CONFLICT", "error.hub.tailscaleFunnel", { url: refusal.url });
+    case "failed":
+      return refuseKeyed("UNAVAILABLE", "error.hub.tailscaleFailed", { reason: refusal.said });
+  }
+}
+
 /** The settings as stored; one that cannot be read is its default, and a mode that cannot is the closed one. */
 async function readSettings(get: HubOptions["settings"]["get"]): Promise<Settings> {
-  const [mode, listen, port, home] = await Promise.all([get(HUB_MODE_KEY), get(LISTEN_SETTING), get(PORT_SETTING), get(HOME_SETTING)]);
+  const [mode, listen, port, home, tailscale, tailscalePort] = await Promise.all(
+    [HUB_MODE_KEY, LISTEN_SETTING, PORT_SETTING, HOME_SETTING, TAILSCALE_SETTING, TAILSCALE_PORT_SETTING].map(
+      async (key) => await get(key),
+    ),
+  );
   const parsedListen = HubListenSchema.safeParse(jsonOf(listen));
   const parsedPort = HubPortSchema.safeParse(Number(port));
   return {
@@ -290,6 +383,8 @@ async function readSettings(get: HubOptions["settings"]["get"]): Promise<Setting
     listen: parsedListen.success ? parsedListen.data : "auto",
     port: parsedPort.success ? parsedPort.data : DEFAULT_HUB_PORT,
     home: PersonNameSchema.safeParse(home).data,
+    tailscale: HttpsOriginSchema.safeParse(tailscale).data,
+    tailscalePort: HubPortSchema.safeParse(Number(tailscalePort)).data,
     chosen: mode !== undefined,
   };
 }

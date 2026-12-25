@@ -22,8 +22,9 @@ import { askAccount, statusText, unanswered } from "./words.js";
 export async function hubCliCommand(options: ResolvedDataDirectory<HubCommandOptions>, io: CliIo, typed: TypedAt = {}): Promise<number> {
   const print = (status: HubStatus, t: CoreT, atOwner: boolean): number => {
     if (options.action === "url") return printUrl(status, options.format, io, t);
+    const { action } = options;
     emit(io, options.format, status, () =>
-      pageIn(t, statusText(status, t, { justTurned: options.action !== "status", atOwner }), io.columns),
+      pageIn(t, statusText(status, t, { justTurned: action === "on" || action === "off", atOwner }), io.columns),
     );
     return EXIT.ok;
   };
@@ -38,10 +39,13 @@ export async function hubCliCommand(options: ResolvedDataDirectory<HubCommandOpt
       return answer.ok ? print(answer.result, await storeWords(store), false) : refusalExit(io, answer.error);
     });
   if (options.action !== "on") {
-    const payload: IpcPayload<"hub"> = { action: options.action === "off" ? "off" : "status" };
+    const payload: IpcPayload<"hub"> =
+      options.tailscale === undefined
+        ? { action: options.action === "off" ? "off" : "status" }
+        : { action: "tailscale", on: options.tailscale };
     return await runFamily(options.dataDirectory, "hub", io, {
       ...common,
-      mutates: options.action === "off",
+      mutates: payload.action !== "status",
       build: () => payload,
       offline: async (store) => await offline(store, payload),
     });

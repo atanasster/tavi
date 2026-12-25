@@ -61,6 +61,21 @@ export const errors = {
   "error.hub.passwordNeeded": "{name} първо трябва да има парола: с нея се влиза от други устройства",
   "error.hub.hasPassword": "{name} вече има парола: сменя се с `tavi people password`",
   "error.hub.notPrivate": "{address} не е адрес от домашна мрежа или от Tailscale: Tavi не се отваря към интернет",
+  "error.hub.tailscaleNeedsHub": "Първо включи достъпа от дома с `tavi hub on`",
+  "error.hub.tailscaleMissing": "На този компютър няма Tailscale. Инсталирай го от tailscale.com/download, влез в него и опитай пак",
+  "error.hub.tailscaleSignedOut": "Tailscale не е свързан на този компютър: отвори го или пусни `tailscale up` и опитай пак",
+  "error.hub.tailscaleNoHttps":
+    "HTTPS е изключен в твоята мрежа на Tailscale. Включи MagicDNS и HTTPS сертификатите на login.tailscale.com/admin/dns и опитай пак",
+  "error.hub.tailscaleDenied":
+    "Tailscale не позволява на потребителя на Tavi да променя какво се отваря през него. Пусни веднъж `sudo tailscale set --operator={user}` и опитай пак",
+  "error.hub.tailscaleDeniedWindows":
+    "Tailscale позволява само на администратор да променя какво се отваря през него. Пусни Tavi като администратор и опитай пак",
+  "error.hub.tailscaleLeft":
+    "Достъпът от дома е включен на порт {port}, но адресът в Tailscale не можа да го последва. Върни го с `tavi hub tailscale on`, което казва какво не е наред",
+  "error.hub.tailscaleTaken": "Tailscale вече отваря нещо друго на {url}. `tailscale serve status` показва какво; Tavi не го пипа",
+  "error.hub.tailscaleFunnel":
+    "Tailscale Funnel отваря {url} към интернет, а Tavi не се отваря там. Изключи го с `tailscale funnel --https=443 off` и опитай пак",
+  "error.hub.tailscaleFailed": "Tailscale не успя: {reason}",
   "error.people.noAccounts": "Този Tavi няма профили",
   "error.people.signOutUntold": "Излезе от този браузър, но не успях да го отбележа: устройството може още да е в списъка ти",
   "error.people.signInEnded": "Това устройство вече не е влязло: влез отново",

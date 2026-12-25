@@ -13,6 +13,9 @@ change behaviour or stored data.
   addresses on the home network, and people sign in there with a name and a
   password. It is off until you turn it on, and `off` closes every address and
   signs everybody out. The pages are plain HTTP: use it on a network you trust.
+- `tavi hub tailscale on`: the web UI at this computer's Tailscale name, over
+  HTTPS, for the devices in your tailnet: away from home too, and with the
+  microphone and the camera, which browsers switch off on a plain HTTP address.
 - `tavi people list`, `invite`, `cancel-invite`, `role`, `reset-link` and `remove`:
   who uses this Tavi. An invite is a link that makes an account, once, within
   7 days, and its person chooses their own password. `reset-link` makes a link to
