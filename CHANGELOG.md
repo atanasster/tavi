@@ -118,6 +118,11 @@ change behaviour or stored data.
 
 ### Fixed
 
+- `memory.propose` files a correction beside a kept fact or lesson, not in its
+  place, when replacing it would lose figures no other memory holds: told that
+  a way is blocked, a model replaced the memory of that way and its distances
+  with it. A changed value ("now at 16:00") replaces as before, and so does an
+  update that says the figures no longer hold.
 - UI plugins' pages and app icons load in the web UI opened with
   `tavi device ui --listen`; they were refused there.
 - Under `tavi serve --profile device`, Home is folded in the background once it

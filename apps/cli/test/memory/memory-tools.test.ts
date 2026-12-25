@@ -730,6 +730,51 @@ describe("memory tools", () => {
     }
   });
 
+  it("memory.propose files beside a memory whose figures nothing else keeps, unless a figure changed", async () => {
+    const { registry, store, memory } = await fixture();
+    const keep = (body: string, sensitivity: "normal" | "sensitive" = "normal") =>
+      memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body, sensitivity });
+    const straight = await keep("The kitchen is 110 cm straight ahead: go 100 cm, go 10 cm");
+    const round = await keep("The way round to the kitchen: turn left 90 degrees, go 60 cm, go 100 cm, go 10 cm");
+    // Masked, so it is not one of the memories the figure could be read from.
+    await keep("The clinic is 110 steps away", "sensitive");
+    const propose = async (body: string, updates: string, more: Record<string, unknown> = {}) =>
+      (await invoke(registry, "memory.propose", { kind: "fact", body, updates, ...more })) as MemoryRecord & { note?: string };
+    const blocked = "The straight way to the kitchen is blocked by a box: go round, 90 degrees, 60 cm, 100 cm, 10 cm";
+    // Drafted as a chat's note, it is still meant to last as long as the memory it names.
+    const beside = await propose(blocked, straight.recordId, { scope: "chat" });
+    expect(beside).toMatchObject({ status: "proposed", scope: PERSONAL, note: expect.stringMatching(/not in its place.*\(110\)/) });
+    expect(beside.supersedesRecordId).toBeUndefined();
+    // Of several, none is replaced; and a year, a date and a record's id are no changed value.
+    const both = await propose(
+      `Blocked by a box as of December 2026, seen 2026-12-24 (${round.recordId})`,
+      `${straight.recordId}, ${round.recordId}`,
+    );
+    expect(both.note).toMatch(/\(110, 100, 10, 90, 60\)/);
+    expect((await memory.related({ actor: OPERATOR, recordId: both.recordId })).supersedes ?? []).toEqual([]);
+    await memory.approve({ actor: OPERATOR, recordId: beside.recordId });
+    const statusOf = async (recordId: string) => (await memory.get({ actor: OPERATOR, recordId })).status;
+    expect(await Promise.all([straight, round, beside].map((record) => statusOf(record.recordId)))).toEqual([
+      "approved",
+      "approved",
+      "approved",
+    ]);
+    // Of two named, only the one whose figures would be lost stays: the lesson it names besides is replaced.
+    const partly = await propose("The box is gone: 110 cm straight ahead", `${beside.recordId}, ${round.recordId}`);
+    expect(partly).toMatchObject({ supersedesRecordId: beside.recordId, note: expect.stringContaining(`beside ${round.recordId},`) });
+    // Replaced as asked: figures another memory holds, a changed value, and one said to have ended.
+    for (const [body, updates] of [
+      ["The box is gone: go straight to the kitchen", beside.recordId],
+      ["The kitchen is 125 cm straight ahead", straight.recordId],
+      ["The kitchen is no longer 110 cm ahead", straight.recordId],
+    ] as const) {
+      const update = await propose(body, updates);
+      expect(update.supersedesRecordId).toBe(updates);
+      expect(update.note).toBeUndefined();
+    }
+    store.close();
+  });
+
   it("memory.propose replaces none of several records when one may not be replaced", async () => {
     const { registry, store, memory } = await fixture();
     const kept = await memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body: "The hallway is blocked" });

@@ -10,6 +10,7 @@ import {
   MAX_PREFERENCE_KEY_CHARS,
   MAX_TOPIC_KEY_CHARS,
   MEMORY_FORGET_UNREACHED,
+  MEMORY_LIST_PAGE_MAX,
   MEMORY_PROPOSABLE_KINDS,
   MEMORY_SEARCH_MAX,
   TOOL_LABEL_KEY,
@@ -18,6 +19,7 @@ import {
   memoryCardTitleOf,
   memoryEndDate,
   memoryProvenanceOf,
+  memoryRecordIsPast,
   resolveMemoryValidUntil,
   type CallAssessment,
   type InvocationContext,
@@ -70,6 +72,65 @@ function recordIdsOf(updates: string): readonly string[] {
     throw new TaviError("INVALID_INPUT", "updates names the ids of the records it replaces, as mem-…, with commas between");
   }
   return [...new Set(ids)];
+}
+
+/** The figures in a text, as written: "110", "14:30", "2.5". A record's id, a year or a date ("as of 2026-12-24") is none. */
+const figuresIn = (text: string): ReadonlySet<string> =>
+  new Set(
+    (text.replaceAll(/\bmem-[0-9a-f-]+|\b\d{4}-\d{2}-\d{2}\b/gu, "").match(/(?<!\w)\d+(?:[.,:]\d+)*/gu) ?? []).filter(
+      (figure) => !/^(?:19|20)\d\d$/u.test(figure),
+    ),
+  );
+
+/** A memory in force: its words, whether it is a chat's note, and when it was kept. */
+interface KeptWords {
+  readonly recordId: string;
+  readonly figures: ReadonlySet<string>;
+  readonly chatNote: boolean;
+  readonly recordedAt: string;
+}
+
+/**
+ * The `named` memories that stay in use when `body` would replace them, with the figures each alone keeps: in no other
+ * memory in force, nor in the new words. Told that a way is blocked, a small model replaces the memory of that way and
+ * drops its distances, which nobody said were wrong. The oldest is looked at first, so of two that hold a figure the
+ * later one, which the correction is more likely about, is replaced. None when the new words bring a figure no memory
+ * holds: that is a changed value ("at 16:00 now"), which is what an update is for.
+ */
+function soleKeepers(
+  body: string,
+  named: readonly KeptWords[],
+  others: readonly KeptWords[],
+): readonly { readonly keeper: KeptWords; readonly lost: readonly string[] }[] {
+  const said = figuresIn(body);
+  const known = new Set([...named, ...others].flatMap((entry) => [...entry.figures]));
+  if ([...said].some((figure) => !known.has(figure))) return [];
+  const safe = new Set([...said, ...others.flatMap((entry) => [...entry.figures])]);
+  return [...named]
+    .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))
+    .flatMap((keeper) => {
+      const lost = [...keeper.figures].filter((figure) => !safe.has(figure));
+      for (const figure of lost) safe.add(figure);
+      return lost.length === 0 ? [] : [{ keeper, lost }];
+    });
+}
+
+/** Every memory in force that `actor` may read and is not masked. */
+async function memoriesInForce(memory: MemoryServicePort, actor: MemoryActor, now: string): Promise<readonly KeptWords[]> {
+  const kept: KeptWords[] = [];
+  for (let offset = 0; ; offset += MEMORY_LIST_PAGE_MAX) {
+    const page = await memory.list({ actor, statuses: ["approved"], withCurrentRevision: true, limit: MEMORY_LIST_PAGE_MAX, offset });
+    for (const record of page) {
+      if (record.sensitivity === "sensitive" || memoryRecordIsPast(record, now)) continue;
+      kept.push({
+        recordId: record.recordId,
+        figures: figuresIn([record.currentRevision?.title, record.currentRevision?.body].filter(Boolean).join("\n")),
+        chatNote: record.scope.kind === "run_local",
+        recordedAt: record.recordedAt,
+      });
+    }
+    if (page.length < MEMORY_LIST_PAGE_MAX) return kept;
+  }
 }
 
 export const memoryActorFrom = (context: InvocationContext): MemoryActor => ({
@@ -557,9 +618,22 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
       // It is never auto-approved or kept by *Keep all*, and every review surface says what the chat read.
       const provenance = memoryProvenanceOf(contextLabel ?? (operationEnvelope?.tainted === true ? UNTRUSTED_UNKNOWN_SOURCE : undefined));
       const actor = memoryActorFrom(context);
+      // Kept beside, not refused: a small model told to propose again often does something else, and the correction is
+      // lost. The person sees both, and the note tells the model how to replace it after all.
+      let keepers: ReturnType<typeof soleKeepers> = [];
+      if (updatesRecordIds.length > 0) {
+        const inForce = await memoriesInForce(memory, actor, hooks.now?.() ?? nowTimestamp());
+        const named = inForce.filter((entry) => updatesRecordIds.includes(entry.recordId));
+        const others = inForce.filter((entry) => !updatesRecordIds.includes(entry.recordId));
+        // One that is not in force, or is sensitive, is the service's to refuse, with its own reason.
+        if (named.length === updatesRecordIds.length) keepers = soleKeepers(body, named, others);
+      }
+      const replacedIds = updatesRecordIds.filter((recordId) => !keepers.some(({ keeper }) => keeper.recordId === recordId));
+      // Beside a memory it lasts as long as that one, as an update does: a chat's note only beside another.
+      const asChatNote = scope === "chat" && keepers.every(({ keeper }) => keeper.chatNote);
       // Several are replaced as a tidy-up's inputs are: together, on one approval, each at the revision it has now.
       const supersedes: { readonly recordId: string; readonly revisionId: string }[] = [];
-      for (const recordId of updatesRecordIds.length > 1 ? updatesRecordIds : []) {
+      for (const recordId of replacedIds.length > 1 ? replacedIds : []) {
         const { currentRevisionId } = await memory.get({ actor, recordId });
         if (currentRevisionId === undefined) {
           throw new TaviError("INVALID_INPUT", `Memory record ${recordId} is not kept yet, so nothing can replace it`);
@@ -568,7 +642,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
       }
       const record = await memory.propose({
         actor,
-        ...(scope === "chat" ? { scope: chatScope(context), durable: true } : { scope: personalScope(context) }),
+        ...(asChatNote ? { scope: chatScope(context), durable: true } : { scope: personalScope(context) }),
         // The chat it was written from, so the chat can list what it taught.
         originTaskId: context.chatTaskId ?? context.runId,
         kind,
@@ -578,7 +652,7 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
           preferenceKey,
           topicKey,
           // The service files it as the kept record's kind, in its scope, and checks it is in force.
-          supersedesRecordId: updatesRecordIds[0],
+          supersedesRecordId: replacedIds[0],
         }),
         ...(supersedes.length === 0 ? {} : { supersedes }),
         ...(keywords === undefined || keywords.length === 0 ? {} : { keywords }),
@@ -602,6 +676,16 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
         hooks.onProposed?.(context, record);
       } catch {
         // The card is the person's view of the proposal, not the proposal: it still stands.
+      }
+      if (keepers.length > 0) {
+        const ids = keepers.map(({ keeper }) => keeper.recordId).join(", ");
+        const lost = keepers.flatMap((entry) => entry.lost).slice(0, 8);
+        return {
+          ...record,
+          note:
+            `Proposed beside ${ids}, not in its place: nothing else keeps its figures (${lost.join(", ")}). ` +
+            "Only if they no longer hold, propose again with updates and say so in the body, with them.",
+        };
       }
       return record;
     },
