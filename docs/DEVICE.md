@@ -2,7 +2,7 @@
 
 Tavi can run as a standalone device: a small board that runs the owner and its own local model, which a person talks to rather than types to. Setting up the board itself (`tavi serve --profile device`, the voice tool profile and the voice prompt) is covered in [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile). This page covers what a spoken device adds on top of that.
 
-A spoken device's hearing and voice (wake word, speech to text, the voice itself) belong to its **sidecar**, `tavi-device`: a separate program, not shipped with Tavi yet, built to the specification in [The sidecar's engine](#the-sidecars-engine). Everything on Tavi's side is here: the device endpoint it talks to, its service unit, its setup and checks, what its camera may see ([What the device sees](#what-the-device-sees)), how it moves through a motor controller ([Moving](#moving)), and `tavi device simulate`, which stands in for it ([Trying it without hardware](#trying-it-without-hardware)).
+A spoken device's hearing and voice (wake word, speech to text, the voice itself) belong to its **sidecar**, `tavi-device`: a separate program, not shipped with Tavi yet, built to the specification in [The sidecar's engine](#the-sidecars-engine). Small boards that run no Tavi need none of it: they join an ordinary Tavi through its door, which Tavi has ([Devices by name](#devices-by-name)). Everything on Tavi's side of a spoken device is here: the device endpoint it talks to, its service unit, its setup and checks, what its camera may see ([What the device sees](#what-the-device-sees)), how it moves through a motor controller ([Moving](#moving)), and `tavi device simulate`, which stands in for it ([Trying it without hardware](#trying-it-without-hardware)).
 
 Three guides walk through it on a computer, in order: [Talk to Tavi on a small device](use-cases/run-and-maintain/talk-on-a-small-device.md), [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) and [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md). [OPERATIONS.md](OPERATIONS.md#running-on-a-board) covers keeping a board running.
 
@@ -85,7 +85,7 @@ A screen beside the device is tried the same way. `--display <panel|round|mono|e
 
 ## The sidecar's engine
 
-The sidecar is not part of this repository: it is a native program of its own, built to this section. Everything here is what the owner expects of it. `tavi device simulate` is the reference for the protocol: what it sends, and when, is what a real engine sends ([Trying it without hardware](#trying-it-without-hardware)).
+The sidecar of a device that runs Tavi itself is not part of this repository: it is a native program of its own, built to this section. (The one that speaks for the home's small boards, [`tavi door serve`](CLI.md#tavi-door), is; it hears and says nothing yet.) Everything here is what the owner expects of it. `tavi device simulate` is the reference for the protocol: what it sends, and when, is what a real engine sends ([Trying it without hardware](#trying-it-without-hardware)).
 
 ### Who does what
 
@@ -97,7 +97,7 @@ The sidecar is not part of this repository: it is a native program of its own, b
 | Text to speech, and the cache of phrases and fillers | Whether speech over a reply is an interruption |
 | The follow-up window, the button, the LED, the mute switch | What the conversation keeps of a reply cut short |
 
-The owner never touches audio or runs a speech model, and the engine never calls a language model or a tool.
+The owner, `tavi serve`, never touches audio or runs a speech model, and the engine never calls a language model or a tool. The door keeps to the same line: it is a process of its own beside the owner, and calls neither.
 
 ### What it sends, and when
 
@@ -215,7 +215,7 @@ tavi device add kitchen --name "Kitchen"
 tavi device list
 ```
 
-`add` takes an id (1 to 32 letters, digits, dots, hyphens or underscores), which names the device's folder and never changes, and a name of up to 40 characters in any script, which `tavi device rename` changes. No two devices share either. Settings → **Hardware** in the web UI does all of this too, for an admin ([WEB-UI.md](WEB-UI.md#hardware)). A running `tavi serve` opens a device endpoint for each at once, with no restart, as [above](#the-device-endpoint), in `<data-dir>/devices/<id>`, where that device's sidecar connects. Which endpoint a request came through says which device is speaking. A device whose endpoint cannot be opened is left out with a warning, and Tavi serves without it.
+`add` takes an id (1 to 32 letters, digits, dots, hyphens or underscores), which names the device's folder and never changes, and a name of up to 40 characters in any script, which `tavi device rename` changes. No two devices share either. Settings → **Hardware** in the web UI does all of this too, for an admin ([WEB-UI.md](WEB-UI.md#hardware)). A running `tavi serve` opens a device endpoint for each at once, with no restart, as [above](#the-device-endpoint), in `<data-dir>/devices/<id>`, where that device's sidecar connects. A small board that has none joins through [the door](CLI.md#tavi-door) instead, which speaks for it there: `tavi door on` once, with `tavi door serve` kept running, then `tavi device pair kitchen` for the code to give it. What a board and the door say to each other is in [LINK.md](LINK.md), for whoever writes a board's firmware. Which endpoint a request came through says which device is speaking. A device whose endpoint cannot be opened is left out with a warning, and Tavi serves without it.
 
 **Its chat.** The first thing said to the device begins an ordinary chat, titled with its name, and everything it hears goes on there, not in Home. The chat is remembered by its id: rename the device and the same chat takes the new name when the device next speaks, unless you gave the chat a title of your own. "Stop", "repeat that" and talking over the reply act on that chat alone. Erase it, and the next thing said begins another.
 

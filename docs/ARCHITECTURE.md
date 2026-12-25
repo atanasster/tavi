@@ -340,7 +340,8 @@ sequenceDiagram
 carries none of the owner's commands to whoever dials it. It follows the owner as
 the bridge does (`server/follow-owner.ts`, `server/owner-dialer.ts`), and listens
 where the owner's settings say (`features/door/owner.ts`) for the home's own
-boards, over a WebSocket in TLS at `/link` (`features/door/listener.ts`). The owner
+boards, over a WebSocket in TLS at `/link` (`features/door/listener.ts`),
+speaking the link ([LINK.md](LINK.md)). The owner
 opens no socket for them. It keeps the household's root key and signs a certificate
 for the key the door makes at each start (`features/door/certificates.ts`), so only
 that key's public half ever crosses.

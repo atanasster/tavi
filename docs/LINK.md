@@ -1,0 +1,183 @@
+# The link: a small board and its server
+
+The link is what a small board of your home (a sensor, a button, a room's microphone and speaker, a screen, a camera) and the Tavi it belongs to say to each other. Such a board, a **thin client**, senses, shows and plays, and runs none of the thinking: no model, no database, no detector it cannot afford. It dials one server, which speaks for it. In Tavi that server is the **door** ([`tavi door`](CLI.md#tavi-door)); here and in the messages themselves it is also called the hub.
+
+This is for whoever writes a board's firmware. To use a board, read [DEVICE.md](DEVICE.md#devices-by-name).
+
+The messages are fixed by schemas and test vectors, which are generated from Tavi's contracts and are right where this page is not:
+
+- [`link.schema.json`](schemas/link.schema.json): every message, each way.
+- [`vectors/link-messages.json`](schemas/vectors/link-messages.json), [`link-lines.json`](schemas/vectors/link-lines.json) and [`link-headers.json`](schemas/vectors/link-headers.json): what each side must accept and refuse. [The schemas' own page](schemas/README.md) says how a reader uses them.
+
+**What works today.** The door serves version 1 of the link over the network (3). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the time, reminders, prices, cards and lights. It takes no sound yet and plays none, and carries no other board's lines, no screen's and no motion controller's: a capability for one of these is taken, and nothing is asked of it, but for `wake`, which is refused (`later`). It serves no board on a cable (4) yet. Each message below that the door does not send or use yet is marked **later**.
+
+## 1. Classes
+
+A client is sorted by what it can carry. Its class decides its transport and which capabilities it may declare. One its class may not declare is refused (`class`), and the rest of the client is taken.
+
+| Class | Transport | May declare |
+| :--- | :--- | :--- |
+| `S`, serial: an Uno, a Nano, a Mega, a Pico, an STM32 | The serial line (4), over USB or a UART | `sensor`, `input`, `cue`, `battery`, `manifest` |
+| `W`, a Wi-Fi microcontroller: an ESP32, an Uno R4 WiFi, a Pico W | A secure WebSocket (3) | All of `S`, and `camera`, `audio.in`, `audio.out`, `wake`, `gateway`, `display`, `motion`, `text`, `clock`, `brief`, `remind`, `live`, `card` |
+| `L`, a Linux board: a Pi, an RK3588 | A secure WebSocket (3) | All of `W` |
+
+## 2. Messages
+
+Version 1 of the link. Both transports carry the same messages, each a JSON object of fields. Over a WebSocket a message is a text frame holding the object with its `type` added; over serial it is a line whose type is the line's (4). Field names are camelCase. A field the type does not name is refused (`malformed`), as is a number out of its range. Leave out a field you have no value for; never send `null`.
+
+A name (a client's, a capability's `id`, a sensor part's) is 1 to 32 of `A-Za-z0-9_.-`.
+
+### 2.1 From a client
+
+| Type | Fields | Meaning |
+| :--- | :--- | :--- |
+| `hello` | `link` (1), `client` (its name), `class`, `board` (1 to 32 printable ASCII), `caps` (how many `cap` messages follow, 0 to 16); serial: `maxLine` (128 to 1024, else 512); over the network: exactly one of `token` (64 lower-case hex) or `pair` (six digits) | The first message on every connection. `link` names the link, so a board is never mistaken for a motion controller, whose line looks alike |
+| `cap` | `cap` and that capability's fields (2.3) | One capability; exactly `caps` of them follow `hello`, before anything else |
+| `sensor` | `part`, `ageMs`, `reading` | A sensor part's raw reading, taken `ageMs` ago, in one of the forms below |
+| `input` | `id`, `event` (`press` and `release` for a button; `on` or `off` for a mute switch), `ageMs`; with `release`, and only then, `heldMs` | A control moved. `heldMs` is how long the button was held, by the board's own clock, so a slow network makes no tap a hold. A board that cannot tell a release sends none, and its button cannot be given a question (5) |
+| `health` | `uptime` (seconds), and what it has of `rssi` (dBm, -127 to 0), `heapFree` (bytes), `tempC` (-40 to 125); from a board with a `battery`, `batteryPct` (0 to 100) and, only beside it, `charging` and `batteryMv` (0 to 60000) | Every 10 s (6) |
+| `pong` | `n` | The answer to the server's `ping` with the same `n` |
+| `answer` | `id` (the `remind`'s or the `card`'s), `answer` (a reminder's: `done`, or `later`, to come back in ten minutes; a card's: `yes` or `no`) | What the person made of a reminder or a card shown to them. A board may send ten at once and then one a second; more are dropped unanswered |
+| `manifest` | `n` (from 0), `text` (1 to 1,024 UTF-16 units), `last` | A piece of the manifest that was wanted (`want`), cut between two characters. The pieces joined as they are, 8,192 bytes at most, are the bytes its digest is of |
+| `say` | `id` (the client's own count on this connection), `text` (1 to 512 bytes of UTF-8, no control character), and `lang` (`en`, `bg`) if it is known | A person's words, typed or chosen, not heard (`text`) |
+| `wake` | `turn`, `ageMs` | It heard the wake word itself; the turn's sound follows, tagged `turn`. **Later** |
+| `turn` | `turn`, `event` (`end`) | The turn it was streaming has ended. **Later** |
+| `sub` | `client`, `line` | A gateway carrying a line of one of its serial clients, as it is, without its newline. **Later** |
+| `line` | `id`, `text` (1 byte to 64 KiB, no newline) | A line from the screen or controller its `display` or `motion` names, as it is. **Later** |
+
+After its last `cap` a client sends nothing but `pong` until `welcome`: anything else is `order`, and fatal. The whole opening has 10 seconds; past them the server closes the connection with no `error`.
+
+A `reading` has one of these forms, by the family of its part:
+
+- `air` and `light`: `{"type":"quantity","quantity":"temperatureC","value":21.5}`, where `quantity` is `temperatureC`, `humidityPct`, `illuminanceLux`, `co2Ppm`, `airQualityIndex`, `noiseDb` or `pressureHpa`.
+- `presence`: `{"type":"gates","state":"still"}`, where `state` is `none`, `moving`, `still` or `both`.
+- `touch`: `{"type":"pad","pressed":true}`, as the pad goes down and as it is let go.
+
+One of these with a field missing or of another kind is `malformed`. A quantity of another name, a reading with a `type` that is not its family's, and all that a `range`, `floor` or `motion` part sends are taken and not used yet. A reading or a press of a part the client did not declare is dropped unanswered.
+
+### 2.2 From the server
+
+| Type | Fields | Meaning |
+| :--- | :--- | :--- |
+| `paired` | `token` | Pairing worked: keep this token and send it from now on. Sent once |
+| `refuse` | `id`, `reason` | One capability refused (`class`, `later`, `malformed`, `duplicate`, `room`), before `welcome` |
+| `welcome` | `room`, `hub` (1) | The client is taken, with every capability not refused. `room` is the handle of the device it is part of |
+| `error` | `error`, `fatal`, and the line's `seq` on serial | A message refused. `fatal`: the connection is closed after it |
+| `ping` | `n` | Every 5 s; `n` counts up from 1 |
+| `cue` | `cue` (`idle`, `listening`, `thinking`, `speaking`, `muted`, `asleep`, `error`), `confirm` (whether the confirm light is lit) | What the client's lights show. `listening` and `asleep` are not sent yet, and `confirm` is always `false`: **later** |
+| `look` | `camera`, `look` | Send one full still from `camera`, tagged `look` |
+| `said` | `id`, `result` (`turn`: a reply follows; `answered`: it was answered at once, and that reply follows; `ignored`; `muted`; `failed`: nobody took it, or too many came: five at once and then one a second from a board, and four under way for a device) | What became of `say` `id` |
+| `reply` | `id`, `n` (from 0), `text` (at most 512 bytes of UTF-8, no control character; empty only in the last), `last` | A piece of the reply to `say` `id`, in order. The reply is its pieces joined as they are |
+| `clock` | `unix` (seconds since 1970, UTC), `offsetMin` (how far the household's time zone is ahead of UTC now, -720 to 840), and `lang` (`en`, `bg`) where the household speaks one of them | To a client with `clock`: on its `welcome`, every hour, and within a minute of the server's clock being set or the zone's offset changing; another zone or language is told within the hour. The client counts on from it, and shows no time before the first |
+| `remind` | `id` (a name), `text` (1 to 80 characters, no control character; longer words end in `…`), `due` (seconds since 1970, UTC) | To a client with `remind`: a reminder is due. The client shows it until it is answered, or, with nobody there, for a while |
+| `live` | `numbers`: at most four, the one asked for last at the end, each with `title` (1 to 16 characters), `value` (1 to 12), `change` and `up` (by how much it moved, 1 to 8 characters with no sign, and whether up: both or neither), `state` (`live`; `late`: some minutes behind; `closed`: its market is; `paused`: not read of late) and `at` (when it was so: seconds since 1970, UTC) | To a client with `live`: every number kept in view, in place of those before, as it connects and as any of them changes. None takes them off. A client forgets them as it is welcomed, and shows a `paused` one as old |
+| `card` | `id` (a name), `card` (`ask`: may this be done?; `careful`: the same, of what cannot be undone; `set`: it was done, and may be undone; `undone`: it was; `app`: it waits in the app, and is not answered here; `gone`: the card `id` names is over), and but for `gone`, `seconds` (how long it is up, 1 to 600), `title` (1 to 80 characters; `ask` and `careful` always have one) and `note` (1 to 30) if there is one | To a client with `card`: what its person is asked, or told was done, in place of any card before. It is sent again, for what is left of its time, as a client connects, so a client forgets the one it has as it is welcomed |
+| `want` | `digest` | This manifest has not been seen here: send it. One that is not the client's own is not answered |
+| `named` | `handle` (words of lower-case letters and digits, `-` between, 24 at most, a letter first), and `name` and `area` (1 to 40 characters each) if they are known | To a client with `manifest`: what the household calls the device, and where it is, as it connects and after a change |
+| `brief` | `brief` (one of the forms below), and `private` (`true` when it is something of the person's own) | To a client with `brief`, a few seconds after a spoken reply is over: the one thing of it worth keeping in view. A client holds a private one back until its button is tapped. It clears the last one itself, when the person speaks or after a while. **Later** |
+| `listen` | `on` | A microphone with no wake word of its own: stream, or stop. **Later** |
+| `hush` | none | Stop what the speaker is playing, now. **Later** |
+| `stream` | `camera`, `fps` (0 to 30; 0 stops) | Send the small stream at this rate, or stop. **Later** |
+| `sub` | `client`, `line` | A line for one of a gateway's serial clients. **Later** |
+| `line` | `id`, `text` (as above) | A line for the screen or controller `id` names. **Later** |
+| `closed` | `id` | The far end of `id`'s lines closed: a screen says `hello` again on its next frame; a controller stops on its own deadman. **Later** |
+
+A `brief` has one of these forms, by its `kind`: `number` (`title`?, `value`, `note`?: one figure, time, date or length), `change` (`title`?, `value`, `change`, `up`: a price that moved), `weather` (`value`, `picture`, `note`?; `picture` is `sun`, `moon`, `cloud`, `rain`, `snow`, `storm` or `fog`), `yesno` (`yes`, `note`?), `words` (`text`), `list` (`title`?, 2 to 6 `items`) and `choice` (2 or 3 `items`, what the reply asked the person to choose between). In characters: a `title` is 16 at most, a `value` 12 (6 for the weather), a `change` 8, a `note` 24, a `text` 40, a list's item 22 and a choice's 12. None is empty or holds a control character.
+
+The error codes:
+
+| Code | When |
+| :--- | :--- |
+| `malformed` | A message that is not one of these, or a frame its capability does not have. Over the network, fatal, a `hello` of class `S`, with a `maxLine`, or with neither a token nor a code. A piece of a manifest that was not asked for, is out of its order, or does not make up its digest. A `sub` from a client with no `gateway` |
+| `checksum` | A serial line's checksum is wrong |
+| `version` | A link this side does not speak, said of a `hello` before its other fields are judged |
+| `token` | The token is unknown, or no longer paired |
+| `pair` | A wrong or spent code |
+| `unknown` | A message for a capability the client did not declare: a `say` with no `text`, an `answer` to a reminder with no `remind` or to a card with no `card`, a `line` for an `id` that is no `display` or `motion` of its own |
+| `order` | A message out of its place: before `hello`, other than a `cap` while caps are due, or before `welcome` |
+| `busy` | The client is already connected, or the server cannot say now whether it is let in: Tavi is restarting, or its device has eight boards. It keeps its token or its code and dials again: a client that restarted comes back before the server sees its last connection gone |
+
+### 2.3 Capabilities
+
+| `cap` | Fields | What it is |
+| :--- | :--- | :--- |
+| `sensor` | `id`, `family` (`presence`, `range`, `floor`, `motion`, `air`, `light`, `touch`), `rateHz` (above 0, at most 100), and, if it says, where it looks: `bearingDeg`, `pitchDeg` (-180 to 180, else 0), `fieldDeg` (0 to 360) | A sensor part. What a `range`, `floor` or `motion` part reads is not used yet: **later** |
+| `input` | `id`, `control` (`button`, `talk`, `mute`) | A button, a button that is held to talk, or a mute switch |
+| `cue` | `confirm` (whether it has the confirm light, which is not lit yet: **later**) | Lights that show what the agent is doing |
+| `battery` | none | The board runs on a battery of its own and says its level in `health` (6) |
+| `camera` | `id`, `width`, `height` (its full still, 16 to 4096), `fps` (the small stream's most, 1 to 30) | A JPEG camera |
+| `text` | none | It sends a person's typed words and shows the reply (5) |
+| `clock` | none | It shows the time and words of its own, and is told `clock` |
+| `remind` | none | It shows a reminder that is due, and its person answers it there |
+| `live` | none | It keeps numbers in view, a price, and is told them as they change |
+| `card` | none | It shows a card that asks its person something, or says what was done, and they answer it there |
+| `manifest` | `digest` (a SHA-256 in lower-case hex), `bytes` (2 to 8,192) | It has a [manifest](DEVICE-MANIFEST.md): what the device is and does, in its maker's words, in the canonical form `tavi device check-manifest` takes |
+| `audio.in` | `id`, `rate` (16000), `echo` (`board`: it cancels its own speaker's echo; `none`) | A microphone, 16 kHz 16-bit mono. **Later** |
+| `audio.out` | `id`, `rate` (16000) | A speaker. **Later** |
+| `brief` | none | It shows the short form of a spoken reply. **Later** |
+| `wake` | `word` (1 to 32 printable ASCII) | It hears the wake word itself and streams only the turn. Refused `later` today |
+| `gateway` | `max` (1 to 8) | It carries the lines of serial clients plugged into it. **Later** |
+| `display` | `id` | A screen that speaks [the screen protocol](DEVICE.md#a-screen) itself, its frames carried by `line`. **Later** |
+| `motion` | `id` | A [motion controller](DEVICE.md#moving), its lines carried by `line`. **Later** |
+
+A client names each `id` once. A capability a client has at most one of (`wake`, `cue`, `gateway`, `battery`, `text`, `clock`, `brief`, `remind`, `live`, `card`, `manifest`) is named by its `cap`. A `cap` too malformed to read is named by its slot, as `cap-2`, and refused `malformed`; the rest of the client is still taken.
+
+The boards of one device name each camera, sensor part, button, microphone and speaker once among them: a second board's with an `id` the device has is refused (`room`), as is a fifth camera. Each board has its own mute switch.
+
+Send `manifest` last, so that a server from before it, which refuses it as malformed, takes the rest with every slot where it was. A serial board says its digest alone: the text does not fit its lines, and the server is given it another way.
+
+A sensor part sends raw readings, never conclusions: that somebody arrived or left is worked out on the server, so a board that cannot afford to never has to.
+
+## 3. Over the network (classes W and L)
+
+The client dials `wss://<server>:<port>/link`, on port 9443 unless the household chose another; no client opens a port. What it is given at setup, over a cable or however its maker chose, is the household's root certificate (`tavi door root`). It keeps that as its only authority and links no public ones. The certificate the door shows is signed by it, may be another each time, and has the one name `tavi-door`. The client checks that name and not the address it dialled, which a home's network can change. A client shown anything else does not connect.
+
+The door speaks TLS 1.2 and later, with a P-256 certificate. It answers a request over 4,096 bytes, or one with an `Origin` header (some WebSocket libraries send one of their own accord: leave it out), by closing the connection, and closes one that sends a message longer than a picture and its header.
+
+**Pairing.** `tavi device pair <device>` prints a six-digit code, good for ten minutes and for one connection. The client sends it as `pair` in its `hello`. The server answers `paired` with a token of 32 random bytes in hex and keeps only its SHA-256 digest; the client keeps the token and sends it as `token` from then on. Five wrong codes in a row void every code given out. A token the server does not know is refused (`token`, fatal): the client forgets it, says so, and stops until it is paired again with a new code. It never dials with a refused token again.
+
+**Binary frames** carry pictures and sound, each with a 16-byte header, little-endian:
+
+| Bytes | Field | |
+| :--- | :--- | :--- |
+| 0 | `version` | 1 |
+| 1 | `channel` | 1 a still, 2 the small stream, 3 sound in (to the server), 4 sound out (to the client) |
+| 2 | `slot` | Which capability, by its place among the client's `cap` messages, from 0 |
+| 3 | `flags` | Bit 0: the last frame of a turn's sound. The rest are 0 |
+| 4–7 | `tick` | The sender's count of frames on this channel and slot, wrapping |
+| 8–11 | `ageMs` | How long ago it was taken, by the sender's own monotonic clock |
+| 12–15 | `ref` | A still's `look`, a turn's number for sound, else 0 |
+
+A still or a stream's frame is a JPEG (it starts `FF D8`), at most 512 KiB; one older than 2 s when it arrives is dropped. Answer a `look` within 1.5 s. Sound is 16 kHz 16-bit mono PCM, an even number of bytes, at most a second (32,000 bytes) a frame. A frame on a channel its slot's capability does not have is refused (`malformed`).
+
+**Time.** No client needs the time of day. Every age is from the client's own monotonic clock.
+
+## 4. On a serial line (class S)
+
+**The door does not serve this transport yet.** Each message is one line, `<version> <seq> <type> <fields>*<crc>` and a newline, with the CRC-16/CCITT-FALSE of the UTF-8 bytes before the `*` as four upper-case hex digits. It is the framing of the [motion controller's line](DEVICE.md#moving) with the link's own types and a version of its own, 1. Neither side can take one for the other: the link's `hello` names itself (`link`), which a controller's never does.
+
+- Each side numbers its lines from 1, to 4294967295 at most. An `error` names the `seq` of the line it refuses where that line had one in that range.
+- `maxLine` (128 to 1024, else 512) bounds the lines both ways, the newline left out. A longer line is dropped whole, to its newline, unanswered, so a small board parses into a fixed buffer with no heap. The server never writes a client a line longer than its `maxLine`.
+- 115200 baud, unless the server is told another.
+- Before a client's `hello`, a line the server cannot read (a board that resets as its port opens says its bootloader's bytes first) is answered with an `error` that is not fatal, and the `hello` is still waited for.
+- No pairing: a cable is its own proof.
+
+## 5. Rules
+
+- **A press over the network approves nothing.** Whoever is on the network could press it. A press is an ordinary press: it may ask the question the household gave that button ([Buttons](DEVICE.md#what-a-named-device-senses)), stop a reply, and be reported.
+- **A board approves only what it is asked on a card.** What waits is shown whole on the board's screen (`card`), and `answer` names that card by its `id`. A card that can be answered goes only to a device its person let approve ([`tavi device approvals`](DEVICE.md#approving-on-a-named-devices-screen)), only for the kinds of call Tavi marks as fit for it, and its answer is taken once, while it is up. Anything else is an `app` card. An answer is never kept for a server that is away: with it gone, the card is taken off.
+- **A stray press never allows what cannot be undone.** A board with two buttons moves between the answers with one and confirms with the other, starting on yes for an `ask` and on no for a `careful`. A card takes no press in its first 0.3 s on the screen.
+- **Typed words are trusted as speech in the room is, and no further.** A `say` can ask, and stop a reply; it never approves, and is refused while the device is muted. The reply goes as text to the client that asked and to no other. When its turn waits for an approval, the reply says what for. A client that drops is sent no more of its replies: with no `said` before the drop it cannot tell whether its words were taken, and saying them again may ask twice. Words nobody was there to take are `failed` at once, never kept to be answered later.
+- **A button may ask a question of its own.** Its words are the household's and stay on the server: the board only says it was pressed and let go. The question is asked on `release`, by its `heldMs`, so a button that sends no `release` asks nothing. `said` and `reply` come back to a client with `text`, under an `id` from 2147483648 up, which no client counts to.
+- **A device is what its person approved.** A board's readings, presses, battery and pictures are used only as far as the manifest an admin approved for it declares them ([What a device says it is](DEVICE.md#what-a-device-says-it-is)). Until then they are refused, while typed words need only the pairing. A mute switch is always taken.
+- **A light whenever a camera or microphone is live**, wired to the part's power where the board allows, else driven by its firmware.
+- **Sound leaves a board only for a turn a person began.** With `on: true` a microphone streams, and with `on: false` it stops; between turns it sends nothing.
+- **Echo is cancelled where the speaker's clock is.** A device's microphone and speaker are either on one client that cancels its own echo (`echo: board`), or it does not listen while it speaks.
+- **Presence, count and wave; never identity.** Nothing in the link carries who someone is.
+- **Nothing heard or seen is written to disk** by a client: it stores its token and the household's root, and no sound, picture or words.
+
+## 6. Health
+
+Every client sends `health` every 10 s with what it has; the server sends `ping` every 5 s. A client silent for 30 s, or whose connection closes, has dropped, and each of its capabilities does what it does when its hardware goes away: a camera is a closed shutter, a sensor part is silent, an input is unplugged. `tavi device show` and Settings → Hardware show each board and its health.
+
+A board that declared `battery` has its level reported as a reading too, once its manifest is approved. A level in any board's `health` is shown with the rest of it.

@@ -359,6 +359,59 @@ describe("the device messages", () => {
   });
 });
 
+describe("the link's page", () => {
+  const doc = readFileSync(join(import.meta.dirname, "..", "docs", "LINK.md"), "utf8");
+  /** The rows of `text`'s tables, by the name each opens with. */
+  const rows = (text: string) => {
+    const named = [...text.matchAll(/^\| `([a-z.]+)` \|(.*)$/gm)];
+    return new Map(named.map(([, name = "", rest = ""]) => [name, rest]));
+  };
+  interface Shape {
+    readonly oneOf?: readonly Shape[];
+    readonly anyOf?: readonly Shape[];
+    readonly properties?: Record<string, { readonly const?: string }>;
+  }
+  const defs = contractJsonSchemas().files["link.schema.json"]?.["$defs"] as Record<string, Shape>;
+  /** Each message or capability of a union, with every field its forms have. */
+  const fieldsOf = (union: string, tag: string) => {
+    const fields = new Map<string, Set<string>>();
+    const visit = (shape: Shape | undefined): void => {
+      for (const one of [...(shape?.oneOf ?? []), ...(shape?.anyOf ?? [])]) visit(one);
+      const name = shape?.properties?.[tag]?.const;
+      if (name === undefined) return;
+      // A capability's own fields are in the capabilities' table, and not beside the message that declares it.
+      const has = name === "cap" ? ["cap"] : Object.keys(shape?.properties ?? {}).filter((field) => field !== "type" && field !== tag);
+      fields.set(name, new Set([...(fields.get(name) ?? []), ...has]));
+    };
+    visit(defs[union]);
+    return fields;
+  };
+
+  it.each([
+    ["2.1", "\n### 2.2 ", "LinkClientMessage", "type"],
+    ["2.2", "\n### 2.3 ", "LinkServerMessage", "type"],
+    ["2.3", "\n## 3. ", "LinkClientMessage", "cap"],
+  ])("%s names each thing the contract has, with its fields", (from, to, union, tag) => {
+    const shown = rows(doc.slice(doc.indexOf(`\n### ${from} `), doc.indexOf(to)));
+    // The capabilities' table is headed by the field that names them.
+    if (tag === "cap") shown.delete(tag);
+    const fields = fieldsOf(union, tag);
+    expect(fields.size).toBeGreaterThan(10);
+    const errors = new Set<string>(contracts.LINK_ERRORS);
+    expect([...shown.keys()].filter((name) => fields.has(name) || !errors.has(name)).sort()).toEqual([...fields.keys()].sort());
+    // In the column of fields: the words beside it may speak of one that is not there.
+    for (const [name, has] of fields)
+      for (const field of has) expect(shown.get(name)?.split(" | ")[0], `${name}: ${field}`).toContain(`\`${field}\``);
+  });
+
+  it("names each error and refusal", () => {
+    const errors = rows(doc.slice(doc.indexOf("\nThe error codes:"), doc.indexOf("\n### 2.3 ")));
+    expect([...errors.keys()].sort()).toEqual([...contracts.LINK_ERRORS].sort());
+    const refuse = rows(doc).get("refuse");
+    for (const reason of contracts.LINK_REFUSALS) expect(refuse).toContain(`\`${reason}\``);
+  });
+});
+
 describe("the link's vectors", () => {
   /** The schema the side a message is not from reads it with, and its name in the exported file. */
   const readerOf = (from: LinkSide) => (from === "client" ? LinkClientMessageSchema : LinkServerMessageSchema);

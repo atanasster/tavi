@@ -199,10 +199,17 @@ the process that takes them from the board keeps none. A board with a small
 screen is sent your reminders and what waits for your approval, for anyone in
 the room to read.
 
-On a [spoken device](DEVICE.md), the microphone belongs to its sidecar (a
-separate program, not shipped with Tavi yet). Its unit, from `tavi service
-unit --device`, runs it as an account of its own with no network and no
-devices but sound and video. The owner never reaches the microphone and
+Small boards reach Tavi over your home network, through a door that is off
+until you turn it on ([`tavi door`](CLI.md#tavi-door)): encrypted, and only
+those you let in with a code. What passes there is what is said above, the
+replies to words typed on a board, the prices you keep in view, the device's
+name and place, what the board says it is and how it is, and a picture when you
+ask a board with a camera what it sees. No sound does: the door takes none.
+
+On a [spoken device](DEVICE.md) that runs Tavi itself, the microphone belongs
+to its sidecar (a separate program, not shipped with Tavi yet). Its unit, from
+`tavi service unit --device`, runs it as an account of its own with no network
+and no devices but sound and video. The owner never reaches the microphone and
 never receives audio: the device endpoint takes the words of each utterance,
 which are kept as your Home chat's messages, as typed ones are. `tavi device
 test-mic` hears into memory and keeps nothing. `tavi device simulate` writes
@@ -225,7 +232,7 @@ spoken device's recogniser is told to expect (`voice.hints`, and approved
 preference memories under `voice.hint.*`) leave the owner as the phrases
 alone, with their mishearings and language: never a memory's id, title, body
 or where it came from, and never a sensitive one. The sidecar keeps them in
-memory only and has no network; forgetting the memory takes its phrase off at
+memory only, and that one has no network; forgetting the memory takes its phrase off at
 the next update, within about a second. The camera takes a picture only when Home
 calls `camera.look` and the mute switch is off. That picture is kept in the
 owner's memory, ten minutes at most, never written to disk, and shown only

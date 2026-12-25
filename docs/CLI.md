@@ -3546,8 +3546,11 @@ computer's addresses on the home network, over TLS. A board joins a device you
 added ([`tavi device pair`](#tavi-device)), once, with a code, and is known by a
 token of its own from then on. However many boards a
 device is made of, it is one device, with one chat: the door speaks for all of
-them, as a device's own sidecar would. What a board hears, sees and senses is
-not used yet.
+them, as a device's own sidecar would. What it does with a board's words,
+readings, buttons, screen and camera is in [DEVICE.md](DEVICE.md#what-a-named-device-senses);
+what a board hears is not used yet. The door is part of Tavi's core, with no
+pack to add, and what it says with a board is written down for whoever makes
+one: [LINK.md](LINK.md).
 
 ```bash
 tavi door on [--listen auto|<address>[,<address>…]] [--port <n>] [--format text|json]

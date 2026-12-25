@@ -44,6 +44,7 @@ with the [README](../README.md) to install and run Tavi, then
 | [INSPECT](INSPECT.md) | `tavi inspect`: watching what the owner does, as ids and numbers |
 | [LOW-MEMORY](LOW-MEMORY.md) | Running Tavi on 2–4 GB SBCs and edge devices: `--low-memory`, `in-process` SQLite, `compact` tools, and Bun |
 | [DEVICE](DEVICE.md) | Tavi as a standalone spoken device: setting up a board, the fast intents it answers without a model, the device endpoint, taking turns and approving on the device, what its camera sees and how it moves |
+| [LINK](LINK.md) | What a small board and its server say to each other, for whoever writes a board's firmware: joining, the messages, the rules, and what Tavi serves of it today |
 | [DEVICE-MANIFEST](DEVICE-MANIFEST.md) | What a model of device declares of itself, for its maker: the manifest's form and limits, what it may never hold, how to check one, and the messages about it |
 | [WINDOWS](WINDOWS.md) | Tavi on Windows 11: native install (`install.ps1`), MXC BaseContainer sandbox, PowerShell, logon task, and WSL2 fallback |
 | [SECURITY-MODEL](SECURITY-MODEL.md) | How a tool call is decided, approvals, untrusted content and the taint gate |

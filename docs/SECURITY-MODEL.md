@@ -301,7 +301,9 @@ out, what they asked and is not finished is stopped.
   never told to a model, and in force only once an admin approves it, there or with
   `tavi device approve`. What is approved is the very one that was shown: one that
   came since is refused. A changed one waits while the approved one stays.
-  Nothing else a board sends reaches the owner yet.
+  Typed words, answers to a reminder or a card and a board's health reach the
+  owner with no manifest. A picture that was asked for needs an approved one
+  too. Sound does not reach it at all.
 - **Who may do it on a page.** Admins only. One who signed in more than fifteen
   minutes ago gives their password again to let a board in, approve what one says
   it is, or take a board or a device out. Which devices may approve on their own
