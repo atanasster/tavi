@@ -146,6 +146,18 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_buttons_1",
+      "tbl_name": "tavi_device_buttons",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_device_manifests_1",
+      "tbl_name": "tavi_device_manifests",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_device_parts_1",
       "tbl_name": "tavi_device_parts",
       "sql": null
@@ -2084,6 +2096,18 @@
     },
     {
       "type": "table",
+      "name": "tavi_device_buttons",
+      "tbl_name": "tavi_device_buttons",
+      "sql": "CREATE TABLE tavi_device_buttons (\n  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  button     TEXT NOT NULL,\n  say        TEXT NOT NULL,\n  lang       TEXT,\n  gesture    TEXT NOT NULL,\n  PRIMARY KEY (device_id, button)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_device_manifests",
+      "tbl_name": "tavi_device_manifests",
+      "sql": "CREATE TABLE tavi_device_manifests (\n  device_id        TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part             TEXT NOT NULL DEFAULT '',\n  approved_digest  TEXT,\n  approved_text    TEXT,\n  approved_at      TEXT,\n  waiting_digest   TEXT,\n  waiting_text     TEXT,\n  waiting_at       TEXT,\n  PRIMARY KEY (device_id, part),\n  CHECK (approved_digest IS NOT NULL OR waiting_digest IS NOT NULL)\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_device_parts",
       "tbl_name": "tavi_device_parts",
       "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT,\n  PRIMARY KEY (device_id, part)\n)"
@@ -3391,6 +3415,14 @@
       },
       {
         "migration_id": "0041_devices",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0042_device_manifests",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0043_device_buttons",
         "applied_at": "<timestamp>"
       }
     ]

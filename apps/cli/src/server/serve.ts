@@ -51,6 +51,7 @@ import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
+import { sourceOf } from "../features/device/reports.js";
 import {
   deviceChatOf,
   type DeviceChatDependencies,
@@ -1413,8 +1414,26 @@ interface DispatchState {
   readonly deviceAsked: Set<string>;
 }
 
+/** Each device an owner serves by name, by its id: what it senses is kept by it. */
+const servedDevices = new WeakMap<TaviRuntime, Map<string, ServedDevice>>();
+
 /** The connections a named device's endpoint took, and whose: nothing a sidecar sends can claim to be another device. */
 const namedConnections = new WeakMap<IpcConnection, ServedDevice>();
+
+/** The connection each device served by name watches on last. */
+const watchedOn = new WeakMap<ServedDevice, IpcConnection>();
+
+/** What `device` was told by a source of its that is none of `here` is no longer so: its board, or all of it, is gone. */
+function letGoOfSources(device: ServedDevice, here: readonly (string | undefined)[]): void {
+  const handle = device.record()?.handle;
+  const world = loadedSensorHub(device)?.world;
+  if (handle === undefined || world === undefined) return;
+  const whole = here.includes(undefined);
+  const kept = new Set(here.map((part) => sourceOf(handle, part)));
+  if (whole) return;
+  const { live, stale } = world.snapshot().sources;
+  world.forget([...live, ...stale].filter((source) => !kept.has(source)));
+}
 
 /** Opens an endpoint for each device served by name, now and whenever one is added. */
 async function openNamedDevices(
@@ -1436,6 +1455,8 @@ async function openNamedDevices(
           error: errorMessage(error),
         }),
       );
+      const served = servedDevices.get(runtime) ?? new Map<string, ServedDevice>();
+      servedDevices.set(runtime, served.set(id, device));
       return await openDeviceEndpoint({
         directory: namedDeviceFolder(dataDirectory, id),
         dataDirectory,
@@ -4491,6 +4512,16 @@ async function dispatchCommand(
           hasSidecar: (id) => runtime.deviceCards.watched(id),
           unproven: async (password) =>
             caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined,
+          reports: async (device) => {
+            const { deviceReports } = await import("../features/device/reports.js");
+            const served = servedDevices.get(runtime)?.get(device.id);
+            return deviceReports(
+              device,
+              served === undefined ? undefined : loadedSensorHub(served),
+              (await doorOf(runtime, state)).healthOf(device.id),
+              runtime.clock.now(),
+            );
+          },
           door: async () => (await doorOf(runtime, state)).state(),
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
         },
@@ -4569,7 +4600,7 @@ async function dispatchCommand(
       const reader = deviceReader(runtime);
       const action = (value as { readonly action?: string }).action;
       const named = namedConnections.get(connection);
-      const refusal = named === undefined ? undefined : namedDeviceRefusal(named, value);
+      const refusal = named === undefined ? undefined : await namedDeviceRefusal(runtime.devices, named, value);
       if (refusal !== undefined) return refusal;
       // A screen on the LAN sends its input through `display`, and nothing else of the device's: never `display`, which
       // would attach it as a screen at the device.
@@ -5087,8 +5118,12 @@ async function dispatchCommand(
               runtime.deviceCards.talked(named.id);
               return await deps.stopTurn(home);
             },
-            watchCamera: () =>
-              watchNamedDevice(
+            watchCamera: () => {
+              watchedOn.set(named, connection);
+              connection.onClose(() => {
+                if (watchedOn.get(named) === connection) letGoOfSources(named, []);
+              });
+              return watchNamedDevice(
                 runtime,
                 connection,
                 requestId,
@@ -5096,7 +5131,8 @@ async function dispatchCommand(
                 workspaceId,
                 protocolVersion,
                 () => sensorStateOf(named).cardsTaken,
-              ),
+              );
+            },
             answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
             answerCard: async (cardId, answer) =>
               await runtime.deviceCards.answer(named.id, workspaceId, cardId, answer, async ({ taskId, steps, approved }) => {
@@ -5118,6 +5154,7 @@ async function dispatchCommand(
         );
         if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
         const device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
+        letGoOfSources(named, value.capabilities?.manifests?.map(({ part }) => part) ?? []);
         return { ok: true, result: { ...(answer.result as DeviceSettingsResult), ...(device === undefined ? {} : { device }) } };
       }
       // The held notices are scored again between requests with what the device's requests are given.

@@ -29,6 +29,7 @@ const capabilities = {
 };
 const limits = { panDeg: 90, tiltDeg: 30, turnDeg: 180, moveCm: 100 };
 const envelope = { protocolVersion: 9, epoch: "e1", sequence: 3, runId: "r1", attemptId: "a1", at: "2026-12-06T08:00:00.000Z" };
+const hall = { kind: "device.named", handle: "hall", name: "Hall", area: null };
 const askedApproval = {
   ...envelope,
   kind: "approval.required",
@@ -295,8 +296,21 @@ export const SCHEMA_VECTORS = {
     {
       name: "what the household calls it",
       schema: "DeviceEvent",
-      value: { ...envelope, kind: "device.named", handle: "hall", name: "Hall", area: null },
+      value: { ...envelope, ...hall, buttons: [{ button: "top", say: "What is next today?", lang: "en", on: "hold" }] },
       valid: true,
+    },
+    {
+      name: "a button that asks nothing",
+      schema: "DeviceEvent",
+      value: { ...envelope, ...hall, buttons: [{ button: "top", say: " ", lang: null, on: "hold" }] },
+      valid: false,
+    },
+    {
+      name: "a button's question of 257 two-byte letters",
+      schema: "DeviceEvent",
+      value: { ...envelope, ...hall, buttons: [{ button: "top", say: "я".repeat(257), lang: null, on: "tap" }] },
+      valid: false,
+      rule: "utf8-bytes",
     },
     { name: "an approval asked", schema: "DeviceEvent", value: { ...askedApproval, scopeGroup: "house.*" }, valid: true },
     {

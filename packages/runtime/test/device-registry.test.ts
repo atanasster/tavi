@@ -1,4 +1,4 @@
-import { type DeviceRecord, freeDeviceHandle } from "@tavi/contracts";
+import { DEVICE_BUTTONS_MAX, type DeviceRecord, freeDeviceHandle } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../src/persistence/store.js";
@@ -31,8 +31,18 @@ describe("the registry of devices", () => {
     await devices.add(device("kitchen", "Кухня"), LATER);
     await devices.change("Hall_1", { name: "The hall", area: "Hall", handle: "hall", approves: true });
     expect(await devices.list()).toEqual([
-      { id: "Hall_1", handle: "hall", name: "The hall", area: "Hall", approves: true, addedAt: AT, parts: [], manifests: [] },
-      { id: "kitchen", handle: "kitchen", name: "Кухня", area: null, approves: false, addedAt: LATER, parts: [], manifests: [] },
+      { id: "Hall_1", handle: "hall", name: "The hall", area: "Hall", approves: true, addedAt: AT, parts: [], manifests: [], buttons: [] },
+      {
+        id: "kitchen",
+        handle: "kitchen",
+        name: "Кухня",
+        area: null,
+        approves: false,
+        addedAt: LATER,
+        parts: [],
+        manifests: [],
+        buttons: [],
+      },
     ]);
     expect((await devices.remove("Hall_1")).name).toBe("The hall");
     expect(await devices.get("Hall_1")).toBeUndefined();
@@ -117,6 +127,24 @@ describe("the registry of devices", () => {
     expect(replaced.manifests).toEqual([{ part: "ear-2", approved: { digest: digest("d"), at: AT }, waiting: null }]);
     expect(await devices.partByToken(digest("a"))).toBeUndefined();
     expect((await devices.removePart("greenhouse", "ear-2")).manifests).toEqual([]);
+  });
+
+  it("keeps what each button asks until it is given another question, or none", async () => {
+    const devices = registry();
+    await devices.add(device("hall"), AT);
+    const top = { button: "top", say: "What is next?", lang: null, on: "hold" } as const;
+    const side = { button: "side", say: "Колко е часът?", lang: "bg", on: "tap" } as const;
+    await devices.setButton("hall", top);
+    expect((await devices.setButton("hall", side)).buttons).toEqual([side, top]);
+    expect((await devices.setButton("hall", { ...top, say: "And then?" })).buttons).toEqual([side, { ...top, say: "And then?" }]);
+    for (const say of ["", " ", "two\nlines", "я".repeat(257)])
+      await expect(async () => await devices.setButton("hall", { ...top, say })).rejects.toThrow();
+    expect((await devices.clearButton("hall", "side")).buttons).toEqual([{ ...top, say: "And then?" }]);
+    for (let n = 1; n < DEVICE_BUTTONS_MAX; n += 1) await devices.setButton("hall", { ...top, button: `b${String(n)}` });
+    await expect(async () => await devices.setButton("hall", side)).rejects.toMatchObject({ code: "CONFLICT" });
+    await devices.remove("hall");
+    await devices.add(device("hall"), AT);
+    expect((await devices.get("hall"))?.buttons).toEqual([]);
   });
 
   it("makes a handle of what a device is called, and never one that is taken", () => {

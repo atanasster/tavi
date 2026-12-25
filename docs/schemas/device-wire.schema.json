@@ -1298,6 +1298,57 @@
                       "type": "null"
                     }
                   ]
+                },
+                "buttons": {
+                  "maxItems": 16,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "button": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                      },
+                      "say": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$",
+                        "maxLength": 512,
+                        "x-tavi-rules": [
+                          {
+                            "rule": "utf8-bytes",
+                            "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                          }
+                        ]
+                      },
+                      "lang": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "en",
+                              "bg"
+                            ]
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "on": {
+                        "type": "string",
+                        "enum": [
+                          "hold",
+                          "tap"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "button",
+                      "say",
+                      "lang",
+                      "on"
+                    ]
+                  }
                 }
               },
               "required": [
@@ -1310,7 +1361,8 @@
                 "kind",
                 "handle",
                 "name",
-                "area"
+                "area",
+                "buttons"
               ],
               "x-tavi-since": 14
             },

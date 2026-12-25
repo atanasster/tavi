@@ -74,6 +74,8 @@ export const errors = {
   "error.hardware.nameTaken": "{id} вече се казва {name}: разговорът му не би се различавал от този",
   "error.hardware.hasSidecar": "{id} има собствен придружаващ процес, който е свързан сега: платките са за устройство без такъв",
   "error.hardware.noBoard": "{id} няма платка {board}: виж `tavi device show {id}`",
+  "error.hardware.badButton": "Въпросът на бутон е текст на един ред до 512 байта, а идентификаторът му е този, с който го нарича платката",
+  "error.hardware.tooManyButtons": "Най-много {most} бутона на едно устройство питат нещо: първо изчисти някой",
   "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
   "error.hardware.nothingWaits": `Нищо от {id} не чака одобрение: виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,

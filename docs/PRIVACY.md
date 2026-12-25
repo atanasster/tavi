@@ -189,6 +189,12 @@ copy, and whatever the disk itself keeps of overwritten blocks.
 
 ## A spoken device
 
+A [small device or board of your home](DEVICE.md#what-a-named-device-senses)
+that you approved reports the air and the light, whether somebody is there, its
+buttons and its battery. Tavi keeps the last of each in memory, for half an hour
+at most, and writes none of it down. No model is told any of it, except the
+question you gave a button, which is asked as if you had typed it.
+
 On a [spoken device](DEVICE.md), the microphone belongs to its sidecar (a
 separate program, not shipped with Tavi yet). Its unit, from `tavi service
 unit --device`, runs it as an account of its own with no network and no

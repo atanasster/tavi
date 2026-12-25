@@ -179,6 +179,9 @@ for you come first.
   **Approve** puts in force what you see, and nothing that came since. A text that
   reads like an instruction, or hid characters, is marked, and you say that you have
   read it first.
+- An opened device also shows what each of its boards measured last, its battery and
+  signal while it is connected, and what its buttons ask. That is set at Tavi's
+  computer, with `tavi device button`.
 - **Manage** also changes its name and where it stands, gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
   stays.

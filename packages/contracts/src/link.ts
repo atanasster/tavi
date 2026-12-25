@@ -12,6 +12,7 @@ import {
 } from "./device-ipc.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { LINK_HEALTH } from "./link-health.js";
 import {
   LINK_MAX_LINE,
   LinkNameSchema,
@@ -161,14 +162,7 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   z
     .strictObject({
       type: z.literal("health"),
-      /** Seconds. */
-      uptime: u32,
-      rssi: z.number().int().min(-127).max(0).optional(),
-      heapFree: u32.optional(),
-      tempC: z.number().min(-40).max(125).optional(),
-      batteryPct: z.number().int().min(0).max(100).optional(),
-      charging: z.boolean().optional(),
-      batteryMv: z.number().int().min(0).max(60_000).optional(),
+      ...LINK_HEALTH,
     })
     .refine(
       (health) => health.batteryPct !== undefined || (health.charging === undefined && health.batteryMv === undefined),

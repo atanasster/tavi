@@ -103,6 +103,8 @@ export interface DeviceCommandDependencies {
    * that chat, and what it says is keyed by it. Absent: the owner's own device, in Home.
    */
   readonly deviceId?: string;
+  /** Who a reading is from, when `part` of the device took it. Absent: the owner's own device. */
+  readonly sourceOf?: (part: string | undefined) => string;
   readonly workspaceId: string;
   /** The workspace's owner: who the device speaks for. Undefined when the workspace has none. */
   readonly principalId: string | undefined;
@@ -729,6 +731,8 @@ async function commandOnDevice(
       break;
     case "world.presence":
     case "world.door": {
+      // Of a device served by name, whether somebody is there is told to nobody, and would be kept in its chat.
+      if (deps.deviceId !== undefined) return undefined;
       // From what the sensors say now; what they do not know is Home's to answer, as before.
       const key = worldAnswer(command.kind, (await deps.sensorHub()).world.snapshot());
       if (key === undefined) return undefined;
@@ -932,6 +936,16 @@ async function partialOnDevice(
   return { backchannel, prefilling: await deps.prefill(deps.workspaceId, text) };
 }
 
+/** The longest anything a device served by name reports is held. */
+const NAMED_REPORT_HOLDS_MS = 30 * 60_000;
+
+/** How long an observation is true: what it says itself, else as its kind is; from a device served by name, never longer than that. */
+function holdsFor({ deviceId }: Pick<DeviceCommandDependencies, "deviceId">, kind: string, ttlMs: number | undefined): number | undefined {
+  // Presence has no end of its own: a radar that stopped would leave somebody there for good.
+  if (deviceId === undefined || (ttlMs === undefined && !isArrivalOrLeaving(kind))) return ttlMs;
+  return Math.min(ttlMs ?? NAMED_REPORT_HOLDS_MS, NAMED_REPORT_HOLDS_MS);
+}
+
 /**
  * A sensor observation: one of a kind the owner does not know is counted and
  * dropped (`unknown-kind`, or `bad-data` for data its kind does not carry); the mute switch is noted, and so is a kind that only
@@ -952,7 +966,7 @@ async function sensorOnDevice(
   const { workspaceId, sensors } = deps;
   const hub = await deps.sensorHub();
   const { ingress, world } = hub;
-  const source = input.source === undefined ? "device" : `device:${input.source}`;
+  const source = deps.sourceOf?.(input.source) ?? (input.source === undefined ? "device" : `device:${input.source}`);
   const nowMs = deps.monotonicMs();
   const kind = input.event === undefined ? (input.kind ?? "") : SENSOR_EVENT_KINDS[input.event];
   // Counted, limited (never the mute switch or an alarm), checked against the registry and stamped on arrival.
@@ -962,7 +976,7 @@ async function sensorOnDevice(
       source,
       kind,
       trust: "device",
-      ...definedOnly({ ageMs: input.ageMs, confidence: input.confidence, ttlMs: input.ttlMs, data: input.data }),
+      ...definedOnly({ ageMs: input.ageMs, confidence: input.confidence, ttlMs: holdsFor(deps, kind, input.ttlMs), data: input.data }),
     },
     deps.now().toISOString(),
   );

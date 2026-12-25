@@ -1,0 +1,100 @@
+import {
+  isRoomQuantity,
+  manifestBodies,
+  readDeviceManifest,
+  SENSOR_EVENT_KINDS,
+  type DeviceManifest,
+  type DevicePayload,
+  type DeviceRecord,
+  type SensorKind,
+} from "@tavi/contracts";
+
+import type { DeviceAnswer } from "./owner.js";
+import type { DeviceRegistry } from "./registry.js";
+
+/**
+ * What a device served by name may report: its mute switch, and what a person approved it to. Its board's approved
+ * manifest declares it, and one that waits declares nothing yet.
+ */
+
+/** What of a manifest lets a kind be reported. */
+type Declares = (manifest: DeviceManifest, data: Readonly<Record<string, unknown>>) => boolean;
+const declaresEvent =
+  (kind: SensorKind): Declares =>
+  (manifest) =>
+    manifestBodies(manifest).some(({ events = [] }) => events.some((event) => event.kind === kind));
+
+/** The kinds a named device may report at all: none of them starts anything, and none is an answer to a question. */
+const REPORTED: Partial<
+  Record<SensorKind, { readonly declares: Declares; readonly what: (data: Readonly<Record<string, unknown>>) => string }>
+> = {
+  "button.pressed": {
+    declares: (manifest, data) =>
+      declaresEvent("button.pressed")(manifest, data) ||
+      manifestBodies(manifest).some(({ capabilities }) =>
+        (capabilities?.inputs ?? []).some(({ id, kind }) => kind !== "switch" && id === data["button"]),
+      ),
+    what: ({ button }) => `button ${String(button)}`,
+  },
+  "presence.entered": { declares: declaresEvent("presence.entered"), what: () => "presence.entered" },
+  "presence.left": { declares: declaresEvent("presence.left"), what: () => "presence.left" },
+  "env.reading": {
+    declares: (manifest, { quantity }) =>
+      manifestBodies(manifest).some(({ readings = [] }) =>
+        readings.some((reading) => reading.quantity === quantity && isRoomQuantity(reading.quantity)),
+      ),
+    what: ({ quantity }) => String(quantity),
+  },
+  "power.battery": {
+    declares: (manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery"),
+    what: () => "battery",
+  },
+};
+
+/** What is in force of each board, read once for each state of its device's record. */
+const inForce = new WeakMap<DeviceRecord, Promise<ReadonlyMap<string | null, DeviceManifest>>>();
+async function approvedOf(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+): Promise<ReadonlyMap<string | null, DeviceManifest>> {
+  let known = inForce.get(device);
+  if (known === undefined) {
+    known = registry.manifests(device.id).then((texts) => {
+      const read = new Map<string | null, DeviceManifest>();
+      for (const { part, approved } of texts) {
+        const manifest = approved === null ? undefined : readDeviceManifest(new TextEncoder().encode(approved));
+        if (manifest?.ok === true) read.set(part, manifest.manifest);
+      }
+      return read;
+    });
+    inForce.set(device, known);
+    known.catch(() => inForce.delete(device));
+  }
+  return await known;
+}
+
+/** Why `device` may not report this, if it may not. */
+export async function reportRefusal(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+  { event, kind, source, data = {} }: Extract<DevicePayload, { readonly action: "sensor" }>,
+): Promise<DeviceAnswer | undefined> {
+  const reported = event === undefined ? (kind ?? "") : SENSOR_EVENT_KINDS[event];
+  if (reported === "mute.on" || reported === "mute.off") return undefined;
+  const refused = (code: string, message: string): DeviceAnswer => ({ ok: false, error: { code, message } });
+  const known = Object.hasOwn(REPORTED, reported) ? REPORTED[reported as SensorKind] : undefined;
+  if (known === undefined) return refused("UNSUPPORTED", `a named device cannot report ${reported}`);
+  // A device made of boards is spoken for by them: which one says it is who is believed about it.
+  const board = device.parts.length === 0 ? null : (source ?? "");
+  if (board !== null && !device.parts.some(({ part }) => part === board))
+    return refused("NOT_AUTHORIZED", `${device.id} has no board ${board}`);
+  const which = board === null ? device.id : `${device.id} ${board}`;
+  const manifest = (await approvedOf(registry, device)).get(board);
+  if (manifest === undefined)
+    return refused(
+      "NOT_AUTHORIZED",
+      `nothing ${which} reports is taken until what it says it is is approved: tavi device show ${device.id}`,
+    );
+  if (known.declares(manifest, data)) return undefined;
+  return refused("NOT_AUTHORIZED", `${which} may not report its ${known.what(data)}: the manifest approved for it declares none`);
+}

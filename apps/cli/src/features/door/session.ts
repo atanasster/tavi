@@ -18,8 +18,8 @@ export interface DeviceSessionOptions {
   readonly offers: () => DeviceOffers;
   /** An event of a turn this session began, or of its watch. */
   readonly onEvent: (event: ClientEvent) => void;
-  /** What the owner answered as the device said what it can do. */
-  readonly onSettings: (settings: DeviceSettingsResult) => void;
+  /** What the owner answered as the device said what it can do; `begins` as a connection does, not when that changed. */
+  readonly onSettings: (settings: DeviceSettingsResult, begins: boolean) => void;
   readonly log: (line: string) => void;
   readonly retryMs?: number | undefined;
 }
@@ -44,6 +44,8 @@ export function openDeviceSession({ connect, offers, onEvent, onSettings, log, r
   let failures = 0;
   /** What was last said to be wrong: said once, however often it is tried. */
   let said = "";
+  /** What the owner refused since this connection began, each said once: a part that may not report does so all day. */
+  const refusals = new Set<string>();
   const sayOnce = (line: string): void => {
     if (line !== said) log(line);
     said = line;
@@ -57,8 +59,8 @@ export function openDeviceSession({ connect, offers, onEvent, onSettings, log, r
     if (!answer.ok) throw new Error(answer.error?.message ?? "the owner refused");
     return DEVICE_ANSWER_SCHEMAS[payload.action as Action].parse(answer.result) as z.infer<Answers[Action]>;
   };
-  const introduce = async (to: IpcClient): Promise<void> => {
-    onSettings(await askOf(to, { action: "settings", capabilities: offers() }));
+  const introduce = async (to: IpcClient, begins: boolean): Promise<void> => {
+    onSettings(await askOf(to, { action: "settings", capabilities: offers() }), begins);
   };
 
   const again = (): void => {
@@ -84,7 +86,8 @@ export function openDeviceSession({ connect, offers, onEvent, onSettings, log, r
         if (client === mine) onEvent(frame.event);
       });
       client = mine;
-      await introduce(mine);
+      refusals.clear();
+      await introduce(mine, true);
       await askOf(mine, { action: "watch", camera: false });
       if (closed) return;
       failures = 0;
@@ -112,14 +115,17 @@ export function openDeviceSession({ connect, offers, onEvent, onSettings, log, r
       try {
         return await askOf(from, payload);
       } catch (error) {
-        if (!closed && client === from) log(`${payload.action}: ${errorMessage(error)}`);
+        const line = `${payload.action}: ${errorMessage(error)}`;
+        if (closed || client !== from || refusals.has(line)) return undefined;
+        refusals.add(line);
+        log(line);
         return undefined;
       }
     },
     offersChanged: () => {
       const to = client;
       if (to === undefined) return;
-      introduce(to).catch((error: unknown) => {
+      introduce(to, false).catch((error: unknown) => {
         if (closed || client !== to) return;
         sayOnce(errorMessage(error));
         // What the owner did not take is said again as the session begins again.

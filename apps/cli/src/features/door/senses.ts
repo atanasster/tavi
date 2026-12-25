@@ -1,0 +1,250 @@
+import {
+  ENV_QUANTITIES,
+  type DeviceButton,
+  type LinkCapability,
+  type LinkClientMessage,
+  type LinkSlot,
+  type SensorKind,
+} from "@tavi/contracts";
+import { z } from "zod";
+
+/**
+ * What a board's parts say, as the owner takes it. A board sends what it reads; that somebody came, that a pad was
+ * pressed, that the air changed enough to be worth saying is worked out here, so that a board too small for it never
+ * has to. The small set of parts: buttons and mute switches, touch pads, a radar that says whether anybody is there,
+ * the air and the light, a battery.
+ */
+
+/** How long after a reading was last said it is said again though it did not change: the owner forgets one after half an hour. */
+const READING_AGAIN_MS = 600_000;
+/** The same of a battery, which is forgotten after ten minutes. */
+const BATTERY_AGAIN_MS = 300_000;
+/** How soon one the owner did not take is tried again: it may be away, or the board not approved yet. */
+const REFUSED_AGAIN_MS = 30_000;
+/** The soonest one thing is said again, however it moves. */
+const LEAST_MS = 1_000;
+/** How many presses are passed on: so many at once, and one more each so often. A button that bounces is no flood. */
+const PRESSES_BURST = 10;
+const PRESS_EVERY_MS = 200;
+/** The soonest a button asks its question again. */
+const ASK_LEAST_MS = 2_000;
+/** The oldest a report may be, as the owner takes one. */
+const AGE_MAX_MS = 3_600_000;
+
+/** How far a quantity moves before it is said again: by so much, or by such a share of itself, whichever is more. */
+const DEAD_BANDS: Readonly<Record<(typeof ENV_QUANTITIES)[number], readonly [plus: number, share: number]>> = {
+  temperatureC: [0.2, 0],
+  humidityPct: [2, 0],
+  illuminanceLux: [1, 0.1],
+  co2Ppm: [50, 0],
+  airQualityIndex: [10, 0],
+  noiseDb: [3, 0],
+  pressureHpa: [0.5, 0],
+};
+
+/** 21.2 less 21 is a hair under the 0.2 it is meant to be. */
+const ROUNDING = 1e-9;
+
+/** Which button presses ask, by how long each was held (`DEVICE_BUTTON_GESTURES`). */
+const ASKS: Readonly<Record<DeviceButton["on"], (heldMs: number) => boolean>> = {
+  hold: (heldMs) => heldMs >= 300,
+  tap: (heldMs) => heldMs < 1_000,
+};
+
+const GatesSchema = z.looseObject({ state: z.enum(["none", "moving", "still", "both"]) });
+const QuantitySchema = z.looseObject({ quantity: z.string(), value: z.number() });
+const PadSchema = z.looseObject({ pressed: z.boolean() });
+
+/** One thing to tell the owner, seen `ageMs` ago. */
+interface Sensed {
+  readonly kind: SensorKind;
+  readonly data?: Readonly<Record<string, string | number | boolean>>;
+  readonly ageMs: number;
+}
+
+export interface BoardSensesOptions {
+  readonly slots: readonly LinkSlot[];
+  /** Tells the owner; false when it did not take it. */
+  readonly tell: (sensed: Sensed) => Promise<boolean>;
+  /** The mute switch was moved, on this board. */
+  readonly mute: (on: boolean) => void;
+  /** What button `id` asks, when the household gave it something to. */
+  readonly questionOf: (id: string) => DeviceButton | undefined;
+  /** Asks it, until the owner has answered what becomes of it. */
+  readonly ask: (question: DeviceButton) => Promise<unknown>;
+  /** On a clock that never goes back. */
+  readonly nowMs: () => number;
+}
+
+type Said<Type extends LinkClientMessage["type"]> = Extract<LinkClientMessage, { readonly type: Type }>;
+
+/** A board's parts, for as long as it is connected. */
+export interface BoardSenses {
+  /** False for a reading that is not what its kind of part sends. */
+  readonly reading: (message: Said<"sensor">, halfTripMs: number) => boolean;
+  readonly moved: (message: Said<"input">, halfTripMs: number) => void;
+  readonly health: (message: Said<"health">, halfTripMs: number) => void;
+  /** The owner begins anew, and has forgotten: all is said again as it is next read. */
+  readonly again: () => void;
+}
+
+/** What the owner is told of a part, in its own words for it. */
+export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
+  switch (capability.cap) {
+    case "input":
+      return capability.control === "mute" ? ["mute.on", "mute.off"] : ["button.pressed"];
+    case "battery":
+      return ["power.battery"];
+    case "sensor":
+      switch (capability.family) {
+        case "presence":
+          return ["presence.entered", "presence.left"];
+        case "touch":
+          return ["button.pressed"];
+        case "air":
+        case "light":
+          return ["env.reading"];
+        default:
+          return [];
+      }
+    default:
+      return [];
+  }
+}
+
+export function boardSenses({ slots, tell, mute, questionOf, ask, nowMs }: BoardSensesOptions): BoardSenses {
+  const capabilities = slots.map(({ capability }) => capability);
+  const battery = capabilities.some(({ cap }) => cap === "battery");
+  /** What was last said under each name, and when; or until when nothing more is, since it was not taken. */
+  const told = new Map<string, { readonly value: string | number; readonly atMs: number } | { readonly notBeforeMs: number }>();
+  /** Which radars see somebody. */
+  const seen = new Map<string, boolean>();
+  /** The pads and the buttons that are down. */
+  const down = new Map<string, boolean>();
+
+  const age = (ageMs: number, halfTripMs: number): number => Math.min(AGE_MAX_MS, Math.round(ageMs + halfTripMs));
+  /** Says `value` under `name` when it differs from the one last said, or that one was said `againMs` ago. */
+  const say = (
+    name: string,
+    value: string | number,
+    sensed: Sensed,
+    { againMs = Number.POSITIVE_INFINITY, differs = (was: string | number): boolean => was !== value } = {},
+  ): void => {
+    const now = nowMs();
+    const last = told.get(name);
+    if (last !== undefined) {
+      if ("notBeforeMs" in last ? now < last.notBeforeMs : now - last.atMs < (differs(last.value) ? LEAST_MS : againMs)) return;
+    }
+    const mine = { value, atMs: now };
+    told.set(name, mine);
+    void tell(sensed).then((taken) => {
+      if (!taken && told.get(name) === mine) told.set(name, { notBeforeMs: nowMs() + REFUSED_AGAIN_MS });
+    });
+  };
+
+  let presses = PRESSES_BURST;
+  let pressesAtMs = nowMs();
+  /** Says that a button or a pad was pressed; false when the owner does not take it from this board. */
+  const press = async (button: string, ageMs: number): Promise<boolean> => {
+    const now = nowMs();
+    presses = Math.min(PRESSES_BURST, presses + (now - pressesAtMs) / PRESS_EVERY_MS);
+    pressesAtMs = now;
+    if (presses < 1) return false;
+    presses -= 1;
+    return await tell({ kind: "button.pressed", data: { button }, ageMs });
+  };
+  /** When each button last asked; until the owner has answered, it asks nothing more. */
+  const asked = new Map<string, number>();
+  const askOnce = async (id: string, question: DeviceButton, ageMs: number): Promise<void> => {
+    if (nowMs() < (asked.get(id) ?? Number.NEGATIVE_INFINITY)) return;
+    asked.set(id, Number.POSITIVE_INFINITY);
+    // A question is asked by a press the owner takes: one from a board approved to have that button.
+    if (await press(id, ageMs)) await ask(question);
+    asked.set(id, nowMs() + ASK_LEAST_MS);
+  };
+
+  const quantity = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
+    const read = QuantitySchema.safeParse(reading);
+    if (!read.success) return false;
+    const { value } = read.data;
+    const known = ENV_QUANTITIES.find((one) => one === read.data.quantity);
+    if (known === undefined) return true;
+    const [plus, share] = DEAD_BANDS[known];
+    say(
+      `${part}:${known}`,
+      value,
+      { kind: "env.reading", data: { quantity: known, value }, ageMs },
+      {
+        againMs: READING_AGAIN_MS,
+        differs: (was) => typeof was !== "number" || Math.abs(value - was) >= Math.max(plus, Math.abs(was) * share) - ROUNDING,
+      },
+    );
+    return true;
+  };
+  const presence = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
+    const read = GatesSchema.safeParse(reading);
+    if (!read.success) return false;
+    seen.set(part, read.data.state !== "none");
+    // The board is one source to the owner: somebody is there while any of its radars says so.
+    const kind = [...seen.values()].includes(true) ? "presence.entered" : "presence.left";
+    say("presence", kind, { kind, ageMs }, { againMs: READING_AGAIN_MS });
+    return true;
+  };
+  const pad = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
+    const read = PadSchema.safeParse(reading);
+    if (!read.success) return false;
+    // One that is down as its board connects was pressed before.
+    if (read.data.pressed && down.get(part) === false) void press(part, ageMs);
+    down.set(part, read.data.pressed);
+    return true;
+  };
+
+  return {
+    reading: (message, halfTripMs) => {
+      const { part, reading } = message;
+      const capability = capabilities.find((one) => one.cap === "sensor" && one.id === part);
+      if (capability?.cap !== "sensor") return true;
+      const ageMs = age(message.ageMs, halfTripMs);
+      const { family } = capability;
+      if (reading.type === "quantity" && (family === "air" || family === "light")) return quantity(message, part, ageMs);
+      if (reading.type === "gates" && family === "presence") return presence(message, part, ageMs);
+      if (reading.type === "pad" && family === "touch") return pad(message, part, ageMs);
+      return true;
+    },
+    moved: (message, halfTripMs) => {
+      const { id } = message;
+      const capability = capabilities.find((one) => one.cap === "input" && one.id === id);
+      if (capability?.cap !== "input") return;
+      if (capability.control === "mute") {
+        if (message.event === "on" || message.event === "off") mute(message.event === "on");
+        return;
+      }
+      const question = questionOf(id);
+      if (message.event === "press") {
+        down.set(id, true);
+        // Never an answer to what waits for a yes: whoever is on the network could press it.
+        if (question === undefined) void press(id, age(message.ageMs, halfTripMs));
+      } else if (message.event === "release") {
+        const pressed = down.get(id) === true;
+        down.set(id, false);
+        if (pressed && question !== undefined && ASKS[question.on](message.heldMs))
+          void askOnce(id, question, age(message.ageMs, halfTripMs));
+      }
+    },
+    health: ({ batteryPct: pct, charging, batteryMv }, halfTripMs) => {
+      if (!battery || pct === undefined) return;
+      const data = {
+        pct,
+        ...(charging === undefined ? {} : { charging }),
+        ...(batteryMv === undefined ? {} : { voltageMv: batteryMv }),
+      };
+      say(
+        "battery",
+        `${String(pct)} ${String(charging)}`,
+        { kind: "power.battery", data, ageMs: age(0, halfTripMs) },
+        { againMs: BATTERY_AGAIN_MS },
+      );
+    },
+    again: () => told.clear(),
+  };
+}

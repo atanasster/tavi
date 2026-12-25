@@ -2,12 +2,15 @@ import { rmSync } from "node:fs";
 
 import {
   DeviceAreaSchema,
+  DEVICE_BUTTONS_MAX,
+  DeviceButtonSchema,
   DEVICES_MAX,
   deviceKey,
   freeDeviceHandle,
   keyedError,
   NamedDeviceIdSchema,
   NamedDeviceNameSchema,
+  type DeviceButton,
   type DeviceChange,
   type DeviceManifestClaim,
   type DeviceManifestTexts,
@@ -50,6 +53,9 @@ export interface DeviceRegistry {
   readonly admit: (id: string, part: string, tokenSha256: string, replaces?: string) => Promise<DeviceRecord>;
   /** Takes one board out of a device, with what was approved of it. */
   readonly removeBoard: (id: string, part: string) => Promise<DeviceRecord>;
+  /** Gives one of its buttons a question to ask in its chat. */
+  readonly ask: (id: string, button: DeviceButton) => Promise<DeviceRecord>;
+  readonly askNothing: (id: string, button: string) => Promise<DeviceRecord>;
   /** Takes up the manifests a device says it has: false for one whose text nobody has sent yet. */
   readonly claim: (id: string, claims: readonly DeviceManifestClaim[]) => Promise<readonly boolean[]>;
   /** Keeps the text of a manifest that a device sent, for a person to approve. It has been read, and is one. */
@@ -207,6 +213,20 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       await alone(async () => {
         board(id, part);
         return await kept("changed", await repository.removePart(id, part));
+      }),
+    ask: async (id, button) =>
+      await alone(async () => {
+        const { buttons } = existing(id);
+        const parsed = DeviceButtonSchema.safeParse(button);
+        if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badButton");
+        if (buttons.length >= DEVICE_BUTTONS_MAX && !buttons.some((one) => one.button === button.button))
+          throw keyedError("CONFLICT", "error.hardware.tooManyButtons", { most: String(DEVICE_BUTTONS_MAX) });
+        return await kept("changed", await repository.setButton(id, parsed.data));
+      }),
+    askNothing: async (id, button) =>
+      await alone(async () => {
+        existing(id);
+        return await kept("changed", await repository.clearButton(id, button));
       }),
     claim: async (id, claims) =>
       await alone(async () => {

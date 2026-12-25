@@ -71,6 +71,8 @@ export const errors = {
   "error.hardware.nameTaken": "{id} is already called {name}: its chat could not be told from this one's",
   "error.hardware.hasSidecar": "{id} has a sidecar of its own, connected now: boards are for a device without one",
   "error.hardware.noBoard": "{id} has no board {board}: see `tavi device show {id}`",
+  "error.hardware.badButton": "A button's question is words on one line, at most 512 bytes, and its id is as the board names it",
+  "error.hardware.tooManyButtons": "At most {most} buttons of one device ask something: clear one first",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",
   "error.hardware.nothingWaits": `Nothing of {id} waits for you: see ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `That description of {id} does not wait: it is approved, or another came since. See ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,

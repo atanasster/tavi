@@ -1,10 +1,12 @@
 import { z } from "zod";
 
-import { DEVICE_MANIFEST_STATES } from "./device-ipc.js";
+import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { DeviceRecordSchema } from "./device-registry.js";
+import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
+import { SUPPORTED_LOCALES } from "./i18n.js";
 import { PairingCodeSchema } from "./pairing.js";
 
 /**
@@ -24,6 +26,15 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("rename"), id: said, name: said }),
   /** Where it stands; null when nobody says. */
   z.strictObject({ action: z.literal("area"), id: said, area: said.nullable() }),
+  /** What one of its buttons asks in its chat when a person presses it; null for nothing. */
+  z.strictObject({
+    action: z.literal("button"),
+    id: said,
+    button: said,
+    say: z.string().max(1_024).nullable(),
+    lang: z.enum(SUPPORTED_LOCALES).optional(),
+    on: z.enum(DEVICE_BUTTON_GESTURES).optional(),
+  }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
   z.strictObject({ action: z.literal("remove"), id: said, password: AskedAgainSchema }),
@@ -86,7 +97,19 @@ export const HardwareManifestReviewSchema = z.strictObject({
 });
 export type HardwareManifestReview = z.infer<typeof HardwareManifestReviewSchema>;
 
+/** What the device, or one of its boards, says now. */
+export const HardwareReportSchema = z.strictObject({
+  /** Null for a device that is one thing. */
+  board: LinkNameSchema.nullable(),
+  /** The room's readings it was let report, each with when it was taken. */
+  readings: z.array(z.strictObject({ quantity: z.string(), value: z.number(), at: z.string() })).readonly(),
+  /** How it is, of a board that is connected. */
+  health: DeviceHealthSchema.extend({ at: z.string() }).optional(),
+});
+export type HardwareReport = z.infer<typeof HardwareReportSchema>;
+
 export const ServedDeviceSchema = DeviceRecordSchema.extend({
+  reports: z.array(HardwareReportSchema).readonly(),
   manifests: z.array(HardwareManifestSchema).readonly(),
   /** The folder its sidecar connects through, on the owner's computer. */
   folder: z.string(),

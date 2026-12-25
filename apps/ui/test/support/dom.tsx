@@ -106,3 +106,14 @@ export async function rerender(node: ReactNode): Promise<void> {
   if (last === undefined) throw new Error("nothing mounted to render again");
   await act(async () => last.root.render(node));
 }
+
+/** Clicks and dialogs of a mounted page: a button by its label or its words, and the dialog that is open. */
+export function pageOf(view: HTMLElement) {
+  const press = async (label: string) => await clickSettled(view.querySelector(`button[aria-label="${label}"]`) ?? button(view, label));
+  const dialog = (): HTMLElement => {
+    const open = [...view.querySelectorAll<HTMLElement>("dialog")].at(-1);
+    if (open === undefined) throw new Error("no dialog is open");
+    return open;
+  };
+  return { press, dialog, inDialog: async (label: string) => await clickSettled(button(dialog(), label)) };
+}

@@ -7,6 +7,7 @@ import {
   DeviceClockTimeSchema,
   SENSOR_EVENTS,
 } from "@tavi/contracts";
+import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
@@ -38,6 +39,7 @@ const DEVICE_ACTIONS = [
   "approve",
   "rename",
   "area",
+  "button",
   "approvals",
   "replace",
   "forget",
@@ -62,12 +64,17 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   show: ["the device's id"],
   approve: ["the device's id"],
   area: ["the device's id"],
+  button: ["the device's id", "the button"],
   replace: ["the device's id", "the board to replace"],
   forget: ["the device's id", "the board to forget"],
   remove: ["the device's id"],
 };
 /** The one more that some of them take. */
-const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, string | undefined>> = { approve: "one of its boards", area: "the place" };
+const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, string | undefined>> = {
+  approve: "one of its boards",
+  area: "the place",
+  button: "what it asks",
+};
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
 export const DEFAULT_MIC_TEST_SECONDS = 3;
@@ -184,6 +191,11 @@ Actions:
                              device next speaks, unless you retitled it
   area <id> [<place>]        Say where a device stands; with no place, that it
                              stands nowhere in particular
+  button <id> <button> [<question>]
+                             Give a button of its boards something to ask in
+                             the device's chat, as if you had typed it, once
+                             it is held for 0.3 s and let go; with no question
+                             it asks nothing. A press never approves anything
   approvals <id> on|off      Whether a device with a screen may approve what
                              waits for you, with its buttons: changes to your
                              own reminders and to-dos, and nothing else. Off
@@ -208,6 +220,9 @@ Options:
                              any script (default: its id)
   --digest <hex>             (approve) Only the one whose digest begins so, as
                              show prints it: not one that came since
+  --lang <en|bg>             (button) The language of the question
+  --tap                      (button) A press shorter than a second asks it,
+                             and not one held
   --marked                   (approve) You have looked at the texts that read
                              like an instruction or hide characters
   --group <name>             (setup) The sidecar's group, given the folder
@@ -319,6 +334,11 @@ export interface DeviceCliOptions {
   readonly deviceBoard?: string;
   /** (area) Where it stands. */
   readonly deviceArea?: string;
+  /** (button) The button, what it asks, in which language, and that a short press asks it. */
+  readonly deviceButton?: string;
+  readonly question?: string;
+  readonly questionLang?: Locale;
+  readonly tap?: true;
   /** (approve) The start of the digest of the one the person looked at. */
   readonly digest?: string;
   /** (approve) The person saw the texts that are marked. */
@@ -471,6 +491,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     show: ["--format", "--data-dir"],
     approve: ["--digest", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
+    button: ["--lang", "--format", "--data-dir"],
     replace: ["--format", "--data-dir"],
     forget: ["--format", "--data-dir"],
     approvals: ["--format", "--data-dir"],
@@ -485,17 +506,19 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         ? ["--decisions"]
         : action === "approve"
           ? ["--marked"]
-          : action === "simulate"
-            ? ["--cues", "--measured-track", "--partials"]
-            : action === "check-controller"
-              ? ["--reboot"]
-              : action === "check-sidecar"
-                ? ["--unattended"]
-                : action === "simulate-controller"
-                  ? ["--screen-only", "--touch"]
-                  : action === "simulate-clock"
-                    ? ["--reset"]
-                    : [],
+          : action === "button"
+            ? ["--tap"]
+            : action === "simulate"
+              ? ["--cues", "--measured-track", "--partials"]
+              : action === "check-controller"
+                ? ["--reboot"]
+                : action === "check-sidecar"
+                  ? ["--unattended"]
+                  : action === "simulate-controller"
+                    ? ["--screen-only", "--touch"]
+                    : action === "simulate-clock"
+                      ? ["--reset"]
+                      : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       NAMED_DEVICE_ARGUMENTS[action] !== undefined
@@ -604,6 +627,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--protocol 4 is a board with a screen: name it with --display", DEVICE_USAGE);
   if (action === "check-controller" && positionals.length === 0)
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
+  if (action === "button" && positionals.length < 3 && (switches.has("--tap") || flags.has("--lang")))
+    throw new UsageError("--tap and --lang go with a question for the button to ask", DEVICE_USAGE);
   if (action === "check-manifest" && positionals.length === 0)
     throw new UsageError("device check-manifest needs the manifest's file", DEVICE_USAGE);
   if (action === "check-display" && positionals.length === 0)
@@ -656,6 +681,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
         deviceBoard: action === "approve" || action === "replace" || action === "forget" ? positionals[1] : undefined,
         deviceArea: action === "area" ? positionals[1] : undefined,
+        deviceButton: action === "button" ? positionals[1] : undefined,
+        question: action === "button" ? positionals[2] : undefined,
+        questionLang: questionLanguage(flags.get("--lang")),
+        tap: switches.has("--tap") ? (true as const) : undefined,
         digest: digestStart(flags.get("--digest")),
         marked: switches.has("--marked") ? (true as const) : undefined,
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
@@ -695,6 +724,12 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       ...dataDirectoryFlag(flags),
     },
   };
+}
+
+function questionLanguage(value: string | undefined): Locale | undefined {
+  const known = SUPPORTED_LOCALES.find((locale) => locale === value);
+  if (value !== undefined && known === undefined) throw new UsageError(`--lang takes one of ${SUPPORTED_LOCALES.join(", ")}`, DEVICE_USAGE);
+  return known;
 }
 
 /** The start of a digest, enough of it to name one manifest. */

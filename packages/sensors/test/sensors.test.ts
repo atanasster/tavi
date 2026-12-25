@@ -170,6 +170,18 @@ describe("the world state", () => {
     expect(world.snapshot().sources).toEqual({ live: ["ha:binary_sensor.front_door"], stale: [] });
   });
 
+  it("forgets a source that is gone, so that another of its name has nothing of it", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "presence.entered", { source: "ear" }));
+    world.observe(stamped(time, "contact.opened", { source: "door" }));
+    world.down(["ear"]);
+    world.forget(["ear"]);
+    expect(world.snapshot().sources).toEqual({ live: ["door"], stale: [] });
+    world.observe(stamped(time, "contact.closed", { source: "ear" }));
+    expect(world.presence().state).toBe("unknown");
+  });
+
   it("knows speaking and when the person last spoke from the owner's own facts", () => {
     const time = clock();
     const world = createWorldState(time);

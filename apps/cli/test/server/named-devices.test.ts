@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import {
   ATTENDED_TASK_POLICY,
+  canonicalJson,
   DEVICE_DISCOVERY_FILE,
   DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
@@ -12,9 +13,11 @@ import {
   TODO_ALLOW_RULE_ID,
   type ClientEvent,
   type DeviceUtteranceResult,
+  type HardwareShown,
   type ModelPort,
   type ModelRequest,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
@@ -516,6 +519,78 @@ describe("devices served by name", () => {
     expect(existsSync(join(namedDeviceFolder(directory, "mini-tavi"), DEVICE_TOKEN_FILE))).toBe(false);
   });
 
+  it("believes each board about what a person approved for it, and nobody about anything else", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry) => {
+      await registry.add("hall", "Hall");
+      const boards = {
+        ear: {
+          readings: [
+            { id: "air.temp", quantity: "temperatureC", unit: "Cel" },
+            { id: "air.co2", quantity: "co2Ppm", unit: "ppm" },
+          ],
+          events: [{ id: "in", kind: "presence.entered" }],
+        },
+        eye: { parts: [{ id: "p1", capabilities: { power: { source: "battery" }, inputs: [{ id: "b1", kind: "button" }] } }] },
+        new: { readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }] },
+      };
+      for (const [index, [part, declares]] of Object.entries(boards).entries()) {
+        const text = canonicalJson({ manifest: 1, device: { model: part }, ...declares });
+        await registry.admit("hall", part, String(index).repeat(64));
+        await registry.describe("hall", part, text);
+        if (part !== "new") await registry.approve("hall", part, sha256Hex(text));
+      }
+    });
+    const { model, requests } = recording();
+    await start(directory, model);
+    const door = await named(directory, "hall");
+    let sent = 0;
+    const says = async (source: string | undefined, kind: string, data?: Record<string, unknown>) => {
+      sent += 1;
+      const payload = { action: "sensor", kind, eventId: `s${String(sent)}`, ...definedOnly({ source, data }) };
+      const answer = await door.request("device", payload as never, `sense-${String(sent)}`);
+      return answer.ok ? "taken" : answer.error?.code;
+    };
+    const warm = { quantity: "temperatureC", value: 21.5 };
+    expect(await says("ear", "env.reading", warm)).toBe("taken");
+    expect(await says("ear", "presence.entered")).toBe("taken");
+    expect(await says("eye", "power.battery", { pct: 80 })).toBe("taken");
+    expect(await says("eye", "button.pressed", { button: "b1" })).toBe("taken");
+    expect(await says("eye", "mute.off")).toBe("taken");
+    for (const [source, kind, data] of [
+      ["ear", "env.reading", { quantity: "humidityPct", value: 40 }],
+      ["ear", "presence.left", undefined],
+      ["ear", "power.battery", { pct: 80 }],
+      ["ear", "button.pressed", { button: "b1" }],
+      ["eye", "button.pressed", { button: "b2" }],
+      ["eye", "env.reading", warm],
+      ["new", "env.reading", warm],
+      ["old", "env.reading", warm],
+      [undefined, "env.reading", warm],
+    ] as const)
+      expect(await says(source, kind, data), `${String(source)} ${kind}`).toBe("NOT_AUTHORIZED");
+    for (const kind of ["safety.smoke", "audio.event", "presence.targets"]) expect(await says("ear", kind), kind).toBe("UNSUPPORTED");
+    const reports = async () => {
+      const io = capture();
+      await main(["device", "show", "hall", "--format", "json", "--data-dir", directory], { io: io.io });
+      return (JSON.parse(io.out()) as HardwareShown).device.reports;
+    };
+    // Whether somebody is there is no reading, and nothing of this began a turn.
+    expect(await reports()).toEqual([{ board: "ear", readings: [{ ...warm, at: expect.any(String) }] }]);
+    expect(requests).toEqual([]);
+    // Nor is it told to whoever asks the device, whose chat would keep it.
+    expect(await door.say("Is anybody there?", "who")).toMatchObject({ kind: "turn" });
+    // What a board that is gone last said is no longer so, though one of its name comes back.
+    const settings = { action: "settings", capabilities: { kinds: [], cards: false, manifests: [] } };
+    await door.request("device", settings as never, "gone");
+    expect(await reports()).toEqual([]);
+    expect(await says("ear", "env.reading", { quantity: "co2Ppm", value: 500 })).toBe("taken");
+    expect(await reports()).toEqual([{ board: "ear", readings: [{ quantity: "co2Ppm", value: 500, at: expect.any(String) }] }]);
+    await door.request("device", { action: "watch", camera: false } as never, "watch");
+    await door.close();
+    await waitFor(async () => (await reports()).length === 0);
+  });
+
   it("serves a device added while it runs at once, and another under the id of one taken out", async () => {
     const directory = directories.create();
     const handle = await start(directory);
@@ -742,6 +817,18 @@ describe("devices served by name", () => {
           .repositories.reminders.listTodos({ workspaceId: "default", principalId: "operator", statuses: ["open"], limit: 10 })
       ).todos.map((todo) => todo.text);
 
+    /** A device that was asked for milk on the list, with the card that waits for a yes on its screen. */
+    const milkAsked = async () => {
+      const directory = directories.create();
+      await addDevices(directory, ["mini-tavi"], ["mini-tavi"]);
+      const handle = await asking(directory);
+      const mini = await named(directory, "mini-tavi");
+      await watch(mini);
+      await mini.say("Add milk to my list", "ask");
+      await waitFor(() => cards(mini).length === 1);
+      return { handle, mini };
+    };
+
     it("asks there, where the person lets it, and what waited is done on a yes", async () => {
       const directory = directories.create();
       await addDevices(directory, ["mini-tavi", "kitchen"], ["mini-tavi"]);
@@ -770,6 +857,28 @@ describe("devices served by name", () => {
         decidedBy: "device:mini-tavi",
       });
       expect(cards(kitchen)).toEqual([]);
+    });
+
+    it("is no more answered by a button that is only a button, which says that it was pressed", async () => {
+      const { handle, mini } = await milkAsked();
+      const { devices } = handle.runtime;
+      const text = canonicalJson({
+        manifest: 1,
+        device: { model: "mini" },
+        capabilities: { inputs: [{ id: "b1", kind: "button", approves: true }] },
+      });
+      await devices.describe("mini-tavi", null, text);
+      await devices.approve("mini-tavi", null, sha256Hex(text));
+      const pressed = await mini.request(
+        "device",
+        { action: "sensor", kind: "button.pressed", data: { button: "b1" }, eventId: "p1" } as never,
+        "press",
+      );
+      expect(pressed).toMatchObject({ ok: true, result: { kind: "noted" } });
+      expect(await handle.runtime.store.asPort().repositories.approvals.get(asked(mini)[0]?.approvalId ?? "")).toMatchObject({
+        state: "pending",
+      });
+      expect(await todos(handle)).toEqual([]);
     });
 
     /** An owner with one reminder, whose model cancels it when it is next asked something. */
@@ -820,13 +929,7 @@ describe("devices served by name", () => {
     });
 
     it("is declined by a spoken no", async () => {
-      const directory = directories.create();
-      await addDevices(directory, ["mini-tavi"], ["mini-tavi"]);
-      const handle = await asking(directory);
-      const mini = await named(directory, "mini-tavi");
-      await watch(mini);
-      await mini.say("Add milk to my list", "ask");
-      await waitFor(() => cards(mini).length === 1);
+      const { handle, mini } = await milkAsked();
       expect(cards(mini)[0]?.card).toBe("ask");
       const taskId = turnOf(await mini.say("No", "no"));
       await settled(handle, taskId);
@@ -838,13 +941,7 @@ describe("devices served by name", () => {
     });
 
     it("goes when the person says stop, and approves nothing after it", async () => {
-      const directory = directories.create();
-      await addDevices(directory, ["mini-tavi"], ["mini-tavi"]);
-      const handle = await asking(directory);
-      const mini = await named(directory, "mini-tavi");
-      await watch(mini);
-      await mini.say("Add milk to my list", "ask");
-      await waitFor(() => cards(mini).length === 1);
+      const { handle, mini } = await milkAsked();
       await mini.say("Stop", "stop");
       await waitFor(() => cards(mini).at(-1)?.card === "gone");
       expect(await answer(mini, cards(mini)[0]?.cardId ?? "", "yes")).toEqual({ recorded: false });

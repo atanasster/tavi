@@ -7,14 +7,17 @@ import { makePrivateDirectory, writeFileAtomicAsync } from "@tavi/node-kit";
 import { z } from "zod";
 
 import { createDeviceCamera } from "./camera.js";
+import { reportRefusal } from "./declared.js";
 import { namedDeviceStateFolder } from "./named.js";
 import type { DeviceAnswer, DeviceCommandDependencies } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
+import { sourceOf } from "./reports.js";
 import { readSwitches, saveSwitches, sensorHubOf, sensorStateOf } from "./sensors.js";
 
 /**
  * The owner's side of a named device (`named.ts`): what it may send, the chat that is its own, and the state no other
- * device shares. It has a voice and nothing else of the owner's: no camera, screen, motors or sensors.
+ * device shares. It has a voice, and reports what a person approved it to (`declared.ts`); of the owner's own camera,
+ * screen, motors and sensors it has nothing.
  */
 
 /** A named device the owner serves. It is also what the device's own state is kept under (`sensorStateOf`, `sensorHubOf`). */
@@ -25,7 +28,7 @@ export interface ServedDevice {
   readonly record: () => DeviceRecord | undefined;
 }
 
-/** What a named device may send, `sensor` for its mute switch alone. */
+/** What a named device may send: of `sensor`, its mute switch and what it was approved to report. */
 const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "settings",
   "watch",
@@ -39,7 +42,6 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "manifest",
   "sensor",
 ];
-const isMuteSwitch = (name: string | undefined): boolean => name === "mute.on" || name === "mute.off";
 
 /** Takes up device `id`, muted when it was muted before the owner stopped. */
 export function serveNamedDevice(
@@ -61,20 +63,19 @@ const takenOut = (device: ServedDevice) =>
   }) as const;
 
 /** Why the owner does not take `value` from `device`, if it does not: the device is no longer listed, or may not send it. */
-export function namedDeviceRefusal(device: ServedDevice, value: DevicePayload): DeviceAnswer | undefined {
+export async function namedDeviceRefusal(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: ServedDevice,
+  value: DevicePayload,
+): Promise<DeviceAnswer | undefined> {
   const refused = (code: string, message: string): DeviceAnswer => ({ ok: false, error: { code, message } });
-  if (device.record() === undefined) return takenOut(device);
+  const record = device.record();
+  if (record === undefined) return takenOut(device);
+  if (value.action === "sensor") return await reportRefusal(registry, record, value);
   if (value.action === "decide")
     return refused("NOT_AUTHORIZED", "a named device answers what it is asked on its screen (device card): decide the rest in the web UI");
-  if (
-    !NAMED_DEVICE_ACTIONS.includes(value.action) ||
-    (value.action === "sensor" && !isMuteSwitch(value.event ?? value.kind)) ||
-    (value.action === "watch" && value.camera === true)
-  )
-    return refused(
-      "UNSUPPORTED",
-      `a named device has a voice only: it cannot send device ${value.action}${value.action === "sensor" ? " but for its mute switch" : value.action === "watch" ? " with a camera" : ""}`,
-    );
+  if (!NAMED_DEVICE_ACTIONS.includes(value.action) || (value.action === "watch" && value.camera === true))
+    return refused("UNSUPPORTED", `a named device cannot send device ${value.action}${value.action === "watch" ? " with a camera" : ""}`);
   return undefined;
 }
 
@@ -215,6 +216,7 @@ export function namedDeviceDependencies(
 ): DeviceCommandDependencies {
   return {
     deviceId: device.id,
+    sourceOf: (part) => sourceOf(device.record()?.handle ?? device.id, part),
     workspaceId: base.workspaceId,
     principalId: base.principalId,
     protocolVersion: base.protocolVersion,

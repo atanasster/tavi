@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Hardware } from "../../../src/features/settings/Hardware.js";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { button, clickSettled, fill, mountSettled, settle } from "../../support/dom.js";
+import { button, clickSettled, fill, mountSettled, pageOf, settle } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -44,6 +44,8 @@ const device = (id: string, name: string, over: Partial<ServedDeviceInfo> = {}):
   addedAt: AT,
   parts: [],
   manifests: [],
+  buttons: [],
+  reports: [],
   folder: `/devices/${id}`,
   answers: true,
   ...over,
@@ -97,13 +99,7 @@ async function hardware({
       <Hardware />
     </InWorkspace>,
   );
-  const press = async (label: string) => await clickSettled(view.querySelector(`button[aria-label="${label}"]`) ?? button(view, label));
-  const dialog = (): HTMLElement => {
-    const open = [...view.querySelectorAll<HTMLElement>("dialog")].at(-1);
-    if (open === undefined) throw new Error("no dialog is open");
-    return open;
-  };
-  return { view, asked, press, dialog, state, inDialog: async (label: string) => await clickSettled(button(dialog(), label)) };
+  return { view, asked, state, ...pageOf(view) };
 }
 
 describe("Settings → Hardware", () => {
@@ -274,5 +270,33 @@ describe("Settings → Hardware", () => {
   it("says that nothing listens while the door is on and unheard", async () => {
     const { view } = await hardware({ door: "unheard" });
     expect(view.textContent).toContain("Run tavi door serve at the computer Tavi runs on");
+  });
+
+  it("shows what its boards measure, how each is, and what its buttons ask", async () => {
+    const eye = { ...ear, part: "eye" };
+    const { view, press } = await hardware({
+      devices: [
+        {
+          ...GREENHOUSE,
+          parts: [ear, eye],
+          reports: [
+            {
+              board: "ear",
+              readings: [
+                { quantity: "temperatureC", value: 21.46, at: AT },
+                { quantity: "radonBq", value: 3, at: AT },
+              ],
+              health: { uptime: 60, batteryPct: 80, charging: true, rssi: -61, at: AT },
+            },
+          ],
+          buttons: [{ button: "top", say: "What is next?", lang: null, on: "hold" }],
+        },
+      ],
+    });
+    await press("Look at it: Greenhouse");
+    const rows = [...view.querySelectorAll(".household-detail .rows > li .credential-name")].map((row) => row.textContent);
+    expect(rows[0]).toBe("earConnected now · 21.5\u00a0°C · battery 80%, charging · signal -61\u00a0dBm");
+    expect(rows[1]).toMatch(/^eyeLast connected /);
+    expect(view.textContent).toContain("The button top asks “What is next?” when it is held.");
   });
 });

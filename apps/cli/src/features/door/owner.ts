@@ -4,6 +4,7 @@ import {
   DEFAULT_DOOR_PORT,
   HubListenSchema,
   HubPortSchema,
+  type DeviceHealth,
   type DoorAdmission,
   type DoorPayload,
   type DoorState,
@@ -70,8 +71,19 @@ export interface Door {
   readonly state: () => "on" | "off" | "unheard";
   /** A code for one board of device `id`, and where it dials; refused while the door is off. */
   readonly pair: (id: string, replaces?: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
+  /** How each board of device `id` is, of those that are connected. */
+  readonly healthOf: (id: string) => readonly BoardHealth[];
   readonly close: () => void;
 }
+
+/** How a board is, and when it said so. */
+export interface BoardHealth {
+  readonly part: string;
+  readonly health: DeviceHealth & { readonly at: string };
+}
+
+/** A board says how it is each minute: one not heard from for longer is not connected. */
+const HEALTH_HOLDS_MS = 150_000;
 
 interface Settings {
   readonly on: boolean;
@@ -90,6 +102,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const { devices } = options;
   /** By the device a board is let into. */
   const pairing = createPairingCodes(() => options.now().getTime());
+  /** By device and board, as each last said. */
+  const health = new Map<string, Map<string, { readonly atMs: number; readonly said: DeviceHealth }>>();
   /** The board whose place a device's code gives, when it gives one. */
   const replacing = new Map<string, string | undefined>();
   let settings = await readSettings(options.settings.get);
@@ -153,9 +167,12 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
 
   devices?.onChange(async ({ kind, device }) => {
     if (kind === "added") return;
+    const boards = health.get(device.id);
+    for (const part of boards?.keys() ?? []) if (!device.parts.some((board) => board.part === part)) boards?.delete(part);
     doors.changed();
     if (kind !== "removed") return;
     pairing.forget(device.id);
+    health.delete(device.id);
     // Its boards are let go before whoever took it out is told that it is.
     await doors.settled();
   });
@@ -212,6 +229,18 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           return watch(connection, requestId);
         case "state":
           return { ok: true, result: state() };
+        case "health": {
+          const { deviceId, part, health: said } = payload;
+          if (devices?.get(deviceId)?.parts.some((board) => board.part === part) !== true)
+            return refuseKeyed("NOT_FOUND", "error.hardware.noBoard", { id: deviceId, board: part });
+          if (said === null) {
+            health.get(deviceId)?.delete(part);
+            return { ok: true, result: {} };
+          }
+          const boards = health.get(deviceId) ?? new Map<string, { readonly atMs: number; readonly said: DeviceHealth }>();
+          health.set(deviceId, boards.set(part, { atMs: options.now().getTime(), said }));
+          return { ok: true, result: {} };
+        }
         case "serving":
           if (connection !== undefined) served.get(connection)?.served(payload.revision, payload.addresses);
           return { ok: true, result: {} };
@@ -241,6 +270,16 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       }
     },
     state: () => (!settings.on ? "off" : doors.any() ? "on" : "unheard"),
+    healthOf: (id) => {
+      const now = options.now().getTime();
+      const parts = devices?.get(id)?.parts ?? [];
+      return parts.flatMap(({ part }): BoardHealth[] => {
+        const last = health.get(id)?.get(part);
+        return last === undefined || now - last.atMs > HEALTH_HOLDS_MS
+          ? []
+          : [{ part, health: { ...last.said, at: new Date(last.atMs).toISOString() } }];
+      });
+    },
     pair: (id, replaces) => {
       if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
       const { code, expiresAt } = pairing.begin(id);

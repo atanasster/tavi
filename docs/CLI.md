@@ -3312,10 +3312,11 @@ tavi device <action> [options]
 - `add <id>`: Serve a device by name, on any `tavi serve`, in an ordinary chat of its own ([DEVICE.md](DEVICE.md#devices-by-name)). Its sidecar connects through `<data-dir>/devices/<id>`, open at once while `tavi serve` runs.
 - `pair <id>`: A six-digit code for one of your home's own boards to join the device with, and where the board dials. It is good for ten minutes and one board, a new one takes its place, and five wrong codes in a row void every code given out. `tavi serve` must be running and [the door](#tavi-door) on, with `tavi door serve` listening. A device is made of at most eight boards, and boards are for a device with no sidecar of its own: the code is refused while one is connected. The board gets a token, of which Tavi keeps only the digest; pairing a board of the same name again replaces it, and the token before is good for nothing. Exits `4` with no `tavi serve`.
 - `list`: The devices served by name, their folders, whether the owner answers there, whether each may approve on its screen, the boards that joined it, and what each says it is.
-- `show <id>`: One device: its place, its boards and when each last connected, and what the device or each board says it is ([DEVICE.md](DEVICE.md#what-a-device-says-it-is)): what it declares, whether you approved it, what changed since, and every text its maker wrote, marked where it reads like an instruction or hid characters.
+- `show <id>`: One device: its place, its boards and when each last connected, what each last measured, its battery and signal while it is connected, what its buttons ask, and what the device or each board says it is ([DEVICE.md](DEVICE.md#what-a-device-says-it-is)): what it declares, whether you approved it, what changed since, and every text its maker wrote, marked where it reads like an instruction or hid characters.
 - `approve <id> [<board>]`: Approve what a device says it is, or what that board of it does, and print it. `show` prints the command with the digest of the one you looked at; without `--digest`, what waits as the command runs is approved. A changed one waits while the one you approved stays in force. Exits `8` when nothing waits.
 - `rename <id> <name>`: Call a device something else. Its id, folder and chat stay.
 - `area <id> [<place>]`: Say where a device stands, at most 40 characters; with no place, nowhere in particular.
+- `button <id> <button> [<question>]`: Give a button of one of its boards something to ask in the device's chat, as if you had typed it: one line of at most 512 bytes, asked once the button was held for 0.3 s and let go ([DEVICE.md](DEVICE.md#what-a-named-device-senses)). The board must be approved, and the device not muted. With no question it asks nothing, and a press is only reported. A press never approves anything. At most 16 of a device's buttons ask something.
 - `approvals <id> on|off`: Whether a device with a screen may approve, with its buttons, changes to your own reminders and to-dos, and nothing else ([DEVICE.md](DEVICE.md#approving-on-a-named-devices-screen)). Off until you turn it on; read at each press.
 - `replace <id> <board>`: A code, as `pair` gives, for a new board to take the place of that one, whatever the new one is called, with what you approved of it. The old one is let go when the new one joins.
 - `forget <id> <board>`: Take one board out of a device. It is let go at once, and its token is worth nothing after.
@@ -3326,6 +3327,8 @@ tavi device <action> [options]
 - `--name <name>` (`add`): What to call the device and its chat, at most 40 characters in any script (default: its id).
 - `--digest <hex>` (`approve`): Approve only the one whose digest begins with this, at least 12 characters, and not one that came since.
 - `--marked` (`approve`): You have looked at the texts that read like an instruction or hide characters; without it such a manifest is not approved.
+- `--lang <en|bg>` (`button`): The language the question is in (default: the workspace's).
+- `--tap` (`button`): A press shorter than a second asks it, and not one held.
 - `--group <name>` (`setup`): The sidecar's group.
 - `--manifest <file>`, `--models <path>` (`setup`, `status`): The model list and where the models are kept.
 - `--seconds <n>` (`test-mic`): How long to listen.

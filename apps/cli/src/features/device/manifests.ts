@@ -1,4 +1,5 @@
 import {
+  manifestBodies,
   manifestState,
   readDeviceManifest,
   type DeviceManifest,
@@ -27,7 +28,7 @@ import type { DeviceRegistry } from "./registry.js";
 /** Device protocol 14: a device names its manifests, and is told what it is called. */
 export const MANIFESTS_SINCE = 14;
 
-const namedAs = ({ handle, name, area }: DeviceRecord): DeviceNamed => ({ handle, name, area });
+const namedAs = ({ handle, name, area, buttons }: DeviceRecord): DeviceNamed => ({ handle, name, area, buttons });
 
 const recordOf = (device: DeviceRecord, part: string | null): DeviceManifestRecord | undefined =>
   device.manifests.find((one) => one.part === part);
@@ -94,7 +95,7 @@ function readKept(text: string | null | undefined, digest: string | undefined): 
 
 /** What a manifest declares, its parts' included, by name alone. */
 function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["declares"]> {
-  const bodies = [manifest, ...(manifest.parts ?? [])];
+  const bodies = manifestBodies(manifest);
   const kinds = bodies.flatMap(({ capabilities }) =>
     Object.entries(capabilities ?? {}).flatMap(([kind, value]) => (value === undefined ? [] : [kind])),
   );

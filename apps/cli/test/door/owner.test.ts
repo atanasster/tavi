@@ -188,6 +188,35 @@ describe("a board that pairs", () => {
   });
 });
 
+describe("how a board is", () => {
+  it("is shown while it says so, and no longer once it left or was taken out", async () => {
+    const hall = { id: "hall", parts: [{ part: "ear" }, { part: "eye" }] };
+    let changed = (_change: object): unknown => undefined;
+    const { door, ask } = await owner({
+      get: (id) => (id === "hall" ? (hall as never) : undefined),
+      admit: async () => hall as never,
+      recognise: async () => undefined,
+      onChange: (listener) => {
+        changed = listener as never;
+        return () => {};
+      },
+    });
+    const says = async (part: string, health: { uptime: number } | null) => await ask({ action: "health", deviceId: "hall", part, health });
+    await says("ear", { uptime: 5 });
+    await says("eye", { uptime: 6 });
+    expect(door.healthOf("hall").map(({ part, health }) => [part, health.uptime])).toEqual([
+      ["ear", 5],
+      ["eye", 6],
+    ]);
+    await says("ear", null);
+    expect(door.healthOf("hall").map(({ part }) => part)).toEqual(["eye"]);
+    await expect(says("nose", { uptime: 1 })).rejects.toThrow("no board nose");
+    // One paired later under the same name begins with nothing.
+    await changed({ kind: "changed", device: { ...hall, parts: [{ part: "ear" }] } });
+    expect(door.healthOf("hall")).toEqual([]);
+  });
+});
+
 describe("the household's root", () => {
   it("is made once, stays with the owner, and signs while the door is on", async () => {
     const { ask, door, secrets } = await owner();

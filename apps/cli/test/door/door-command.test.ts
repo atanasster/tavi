@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Connection } from "@tavi/client/node";
-import type { DoorStatus } from "@tavi/contracts";
+import { canonicalJson, type DoorStatus } from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
 import { capture, freePort, temporaryDirectories, waitFor } from "@tavi/test-support";
@@ -50,6 +50,26 @@ function serving(directory: string, hooks: DoorHooks = {}) {
     await exit;
   });
   return { exit, stop, said: () => said };
+}
+
+const deviceCommand =
+  (directory: string) =>
+  async (...args: string[]) => {
+    const io = capture();
+    const code = await main(["device", ...args, "--data-dir", directory], { io: io.io });
+    return { code, out: io.out(), err: io.err() };
+  };
+
+/** An owner with the device `greenhouse`, and its door open. */
+async function greenhouse() {
+  const directory = directories.create();
+  await addDevices(directory, ["greenhouse"]);
+  await hubOwner(directory, running);
+  const port = await freePort();
+  await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
+  serving(directory);
+  await waitFor(async () => await listens(port));
+  return { port, root: (await door(directory, "root")).out, device: deviceCommand(directory) };
 }
 
 const rootOf = async (directory: string): Promise<string> =>
@@ -126,11 +146,7 @@ describe("tavi door", () => {
     await addDevices(directory, ["greenhouse"]);
     await hubOwner(directory, running);
     const port = await freePort();
-    const device = async (...args: string[]) => {
-      const io = capture();
-      const code = await main(["device", ...args, "--data-dir", directory], { io: io.io });
-      return { code, out: io.out(), err: io.err() };
-    };
+    const device = deviceCommand(directory);
     expect((await device("pair", "greenhouse")).err).toContain("The door is off");
     await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
     expect((await device("pair", "greenhouse")).out).toContain("nothing listens there yet: run `tavi door serve`");
@@ -220,19 +236,7 @@ describe("tavi door", () => {
   });
 
   it("shows what a board says it is, puts it in force once approved, and keeps that for the board that replaces it", async () => {
-    const directory = directories.create();
-    await addDevices(directory, ["greenhouse"]);
-    await hubOwner(directory, running);
-    const port = await freePort();
-    await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
-    serving(directory);
-    await waitFor(async () => await listens(port));
-    const root = (await door(directory, "root")).out;
-    const device = async (...args: string[]) => {
-      const io = capture();
-      const code = await main(["device", ...args, "--data-dir", directory], { io: io.io });
-      return { code, out: io.out(), err: io.err() };
-    };
+    const { port, root, device } = await greenhouse();
     const text =
       '{"device":{"model":"ear-one","title":"Ухо"},"manifest":1,"readings":[{"id":"air.temp","quantity":"temperatureC","unit":"Cel"}]}';
     const join = async (client: string, said: string) => {
@@ -274,6 +278,40 @@ describe("tavi door", () => {
     expect((await device("forget", "greenhouse", "ear-2")).code).toBe(EXIT.ok);
     await next.board.closed;
     expect((await device("list")).out).not.toContain("boards:");
+  });
+
+  it("hands on what an approved board senses, how it is, and what its button asks", async () => {
+    const { port, root, device } = await greenhouse();
+    const text = canonicalJson({
+      manifest: 1,
+      device: { model: "ear-one" },
+      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+    });
+    const pair = /the code (\d{6})/.exec((await device("pair", "greenhouse")).out)?.[1];
+    const board = await dialDoor(port, root);
+    board.send({ type: "hello", link: 1, client: "ear", class: "W", board: "test", caps: 2, pair });
+    board.send({ type: "cap", cap: "sensor", id: "air", family: "air", rateHz: 1 });
+    board.send({ type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) });
+    await waitFor(() => board.messages.some(({ type }) => type === "want"));
+    board.send({ type: "manifest", n: 0, text, last: true });
+    await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
+    await device("approve", "greenhouse", "ear");
+    board.send({ type: "health", uptime: 12, rssi: -61, batteryPct: 80 });
+    board.send({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 21.5 } });
+    const shown = async () => (await device("show", "greenhouse")).out;
+    await waitFor(async () => (await shown()).includes("temperatureC 21.5 at "));
+    expect(await shown()).toMatch(/\n {4}temperatureC 21\.5 at \S+; battery 80%, signal -61 dBm, up 12 s\n/);
+
+    expect((await device("button", "greenhouse", "top", "Is it raining?", "--lang", "en")).out).toBe(
+      'button top asks "Is it raining?" (en) when it is held\n',
+    );
+    expect((await device("button", "greenhouse", "side", "Колко е часът?", "--tap")).out).toBe(
+      'button side asks "Колко е часът?" when it is pressed\n',
+    );
+    expect(await shown()).toContain('\n  button top asks "Is it raining?" (en) when it is held\n');
+    expect((await device("button", "greenhouse", "top")).out).toBe("top asks nothing\n");
+    expect(await shown()).not.toContain("Is it raining?");
+    expect((await device("button", "greenhouse", "not a name", "Hi")).code).toBe(EXIT.usage);
   });
 
   it("voids a code after five wrong ones", async () => {

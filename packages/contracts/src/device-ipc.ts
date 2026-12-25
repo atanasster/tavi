@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { utf8Bytes } from "./content-label.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { IdSchema } from "./ids.js";
 import { ApprovalRowIdSchema } from "./ipc-limits.js";
@@ -236,11 +237,32 @@ export type DeviceManifestClaim = z.infer<typeof DeviceManifestClaimSchema>;
 export const DEVICE_MANIFEST_STATES = ["pending", "changed", "approved"] as const;
 const DeviceManifestStateSchema = z.enum(DEVICE_MANIFEST_STATES);
 export type DeviceManifestState = z.infer<typeof DeviceManifestStateSchema>;
+/** The most buttons of one device that ask something. */
+export const DEVICE_BUTTONS_MAX = 16;
+/** The longest a button's question is, in bytes: what a person may type into a board. */
+const BUTTON_WORDS_MAX_BYTES = 512;
+/** Which press of a button asks, once it is let go: one held for 0.3 s or more, or one shorter than a second. */
+export const DEVICE_BUTTON_GESTURES = ["hold", "tap"] as const;
+/** A question the household gave a button: asked in the device's chat as if the person had typed it. */
+export const DeviceButtonSchema = z.object({
+  button: LinkNameSchema,
+  say: z
+    .string()
+    // Words on one line.
+    .regex(/^[^\u0000-\u001f\u007f-\u009f]*[^\s\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$/)
+    .refine((text) => utf8Bytes(text) <= BUTTON_WORDS_MAX_BYTES, `at most ${String(BUTTON_WORDS_MAX_BYTES)} bytes`),
+  lang: z.enum(SUPPORTED_LOCALES).nullable(),
+  on: z.enum(DEVICE_BUTTON_GESTURES),
+});
+export type DeviceButton = Readonly<z.infer<typeof DeviceButtonSchema>>;
+
 /** What the household calls a device: the handle it is reached by, its name, and where it stands. */
 export const DeviceNamedSchema = z.object({
   handle: z.string().min(1).max(24),
   name: z.string().min(1).max(40),
   area: z.string().min(1).max(40).nullable(),
+  /** The buttons that ask something, and what: any other only says that it was pressed. */
+  buttons: z.array(DeviceButtonSchema).max(DEVICE_BUTTONS_MAX).readonly(),
 });
 export type DeviceNamed = z.infer<typeof DeviceNamedSchema>;
 

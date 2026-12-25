@@ -8,10 +8,12 @@ import {
   type DeviceSimulateResult,
   type DeviceClockResult,
   type DeviceSensorStatus,
+  type DeviceButton,
   type HardwareChange,
   type HardwareList,
   type HardwareManifest,
   type HardwareManifestReview,
+  type HardwareReport,
   type HardwareShown,
   type HardwarePairing,
   type HardwarePayload,
@@ -147,6 +149,22 @@ export async function deviceCliCommand(
         return await changeDevice(options, io, host, { action: "area", id, area: options.deviceArea ?? null }, (device) =>
           device.area === null ? `${device.id} stands nowhere in particular\n` : `${device.id} stands in ${device.area}\n`,
         );
+      case "button": {
+        const button = options.deviceButton ?? "";
+        return await changeDevice(
+          options,
+          io,
+          host,
+          {
+            action: "button",
+            id,
+            button,
+            say: options.question ?? null,
+            ...definedOnly({ lang: options.questionLang, on: options.tap === true ? ("tap" as const) : undefined }),
+          },
+          (device) => `${device.buttons.filter((one) => one.button === button).map(buttonLine)[0] ?? `${button} asks nothing`}\n`,
+        );
+      }
       case "replace":
         return await pairDevice(options, io, host, id, options.deviceBoard);
       case "forget": {
@@ -218,6 +236,7 @@ async function changeHardware(
           platform: host.platform,
           answers: async () => false,
           hasSidecar: () => false,
+          reports: async () => [],
           unproven: async () => undefined,
           door: async () => undefined,
           pair: undefined,
@@ -305,6 +324,31 @@ function reviewLines(id: string, review: HardwareManifestReview): string[] {
   ];
 }
 
+const buttonLine = ({ button, say, lang, on }: DeviceButton): string =>
+  `button ${button} asks "${say}"${lang === null ? "" : ` (${lang})`} when it is ${on === "tap" ? "pressed" : "held"}`;
+
+/** What a board says now: `temperatureC 21.5 at …; battery 80%, charging, signal -61 dBm, up 3600 s`. */
+function nowText(report: HardwareReport | undefined): string {
+  if (report === undefined) return "";
+  const { readings, health } = report;
+  return [
+    ...readings.map(({ quantity, value, at }) => `${quantity} ${String(value)} at ${at}`),
+    ...(health === undefined
+      ? []
+      : [
+          [
+            ...(health.batteryPct === undefined
+              ? []
+              : [`battery ${String(health.batteryPct)}%${health.charging === true ? ", charging" : ""}`]),
+            ...(health.rssi === undefined ? [] : [`signal ${String(health.rssi)} dBm`]),
+            ...(health.tempC === undefined ? [] : [`${String(health.tempC)} °C inside`]),
+            ...(health.heapFree === undefined ? [] : [`${String(health.heapFree)} bytes free`]),
+            `up ${String(health.uptime)} s`,
+          ].join(", "),
+        ]),
+  ].join("; ");
+}
+
 async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
   return await changeHardware(options, io, host, { action: "show", id }, (result, atOwner) => {
     const shown = result as HardwareShown;
@@ -313,7 +357,12 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       `${device.id}, called ${device.name}${device.area === null ? "" : `, in ${device.area}`}`,
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
-      ...device.parts.map(({ part, seenAt }) => `  board ${part}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}`),
+      ...device.parts.map(({ part, seenAt }) => {
+        const now = nowText(device.reports.find(({ board }) => board === part));
+        return `  board ${part}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}${now === "" ? "" : `\n    ${now}`}`;
+      }),
+      ...device.reports.filter(({ board }) => board === null).map((report) => `  ${nowText(report)}`),
+      ...device.buttons.map((button) => `  ${buttonLine(button)}`),
       ...(reviews.length === 0 ? ["  it has not said what it is"] : reviews.flatMap((review) => reviewLines(device.id, review))),
     ];
     print(io, options, shown, `${lines.join("\n")}\n`);

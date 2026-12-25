@@ -278,6 +278,11 @@ out, what they asked and is not finished is stopped.
 
 ### The door for the home's boards
 
+- **What it senses.** The owner takes from a device or a board only the readings,
+  presence, presses and battery that the manifest an admin approved for it declares,
+  each kept under that board's name. They reach no model and start no turn. A press
+  over the network never approves anything; a question a button asks is one the
+  household wrote.
 - **Off by default**, and a process of its own (`tavi door serve`). `tavi door on`
   is a terminal's: no page can turn it on, not even the main admin's.
 - **It listens on the home network only**: this computer's private and Tailscale

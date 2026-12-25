@@ -1,8 +1,10 @@
 import {
   DEVICE_FILLER_NAMES,
   DEVICE_PHRASE_NAMES,
+  type DeviceButton,
   type DevicePayload,
   type LinkCapability,
+  type LinkClientMessage,
   type LinkErrorCode,
   type LinkServerMessage,
 } from "@tavi/contracts";
@@ -37,7 +39,14 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
   const sessions: { folder: string; asked: DevicePayload[]; closed: boolean; drop: () => void; push: (event: object) => void }[] = [];
   const log: string[] = [];
   /** `refuses` is asked of each payload; `held` keeps a connection from being made until it is let go. */
-  const owner = { away: false, refuses: (_payload: DevicePayload) => false, held: undefined as Promise<void> | undefined, knows: false };
+  const owner = {
+    away: false,
+    refuses: (_payload: DevicePayload) => false,
+    held: undefined as Promise<void> | undefined,
+    knows: false,
+    buttons: [] as DeviceButton[],
+    flooded: false,
+  };
   const connect = async (folder: string): Promise<IpcClient> => {
     if (owner.away) throw new Error("no owner answers");
     await owner.held;
@@ -50,13 +59,19 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
         session.asked.push(payload);
         if (owner.refuses(payload)) return { ok: false, error: { code: "CONFLICT", message: `no ${payload.action} now` } };
         if (payload.action === "manifest") return { ok: true, result: { state: "pending" } };
+        if (payload.action === "sensor")
+          return { ok: true, result: owner.flooded ? { kind: "ignored", reason: "flooded" } : { kind: "noted", muted: false } };
+        if (payload.action === "utterance") return { ok: true, result: { kind: "muted" } };
         if (payload.action === "watch") return { ok: true, result: { subscriptionId: "sub-1" } };
         const manifests = (payload.action === "settings" ? (payload.capabilities?.manifests ?? []) : []).map(({ part, digest }) => ({
           part,
           digest,
           state: owner.knows ? "approved" : "want",
         }));
-        return { ok: true, result: { ...SETTINGS, device: { handle: "hall", name: "Hall", area: null, manifests } } };
+        return {
+          ok: true,
+          result: { ...SETTINGS, device: { handle: "hall", name: "Hall", area: null, manifests, buttons: owner.buttons } },
+        };
       },
       onEvent: (listener: typeof hears) => {
         hears = listener;
@@ -73,7 +88,16 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
       },
     } as unknown as IpcClient;
   };
-  const rooms = openRooms({ connect, log: (line) => log.push(line), retryMs: 5, ...options });
+  const health: unknown[] = [];
+  const clock = { ms: 0 };
+  const rooms = openRooms({
+    connect,
+    log: (line) => log.push(line),
+    retryMs: 5,
+    onHealth: (...said) => health.push(said),
+    nowMs: () => clock.ms,
+    ...options,
+  });
   open.push(rooms);
   const join = (capabilities: readonly LinkCapability[] = [], deviceId = "hall", part = "ear") => {
     const got: LinkServerMessage[] = [];
@@ -88,7 +112,7 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
     const slots = capabilities.map((capability, slot) => ({ slot, capability }));
     return { got, ...rooms.join({ deviceId, folder: `/devices/${deviceId}` }, { part, connection, slots }) };
   };
-  return { sessions, log, owner, join, rooms };
+  return { sessions, log, owner, join, rooms, health, clock };
 }
 
 const button = (id: string): LinkCapability => ({ type: "cap", cap: "input", id, control: "button" });
@@ -104,7 +128,7 @@ describe("a device made of boards", () => {
     await waitFor(() => sessions.length === 2 && sessions.every(({ asked }) => asked.length === 2));
     expect(sessions.map(({ folder }) => folder)).toEqual(["/devices/hall", "/devices/kitchen"]);
     expect(sessions[0]?.asked).toEqual([
-      { action: "settings", capabilities: { kinds: [], cards: false, manifests: [] } },
+      { action: "settings", capabilities: { kinds: ["button.pressed"], cards: false, manifests: [] } },
       { action: "watch", camera: false },
     ]);
   });
@@ -145,7 +169,7 @@ describe("a device made of boards", () => {
     await waitFor(() => sessions[0]?.asked.length === 2);
     const face = join([card]);
     await waitFor(() => cards()?.length === 2);
-    join([button("side")]);
+    join([{ type: "cap", cap: "clock" }]);
     face.reader.closed();
     await waitFor(() => cards()?.length === 3);
     expect(cards()).toEqual([false, true, false]);
@@ -246,7 +270,7 @@ describe("a device made of boards", () => {
     ear.welcomed();
     const names = () => ear.got.filter(({ type }) => type === "named");
     await waitFor(() => sessions[0]?.asked.length === 2);
-    const named = { kind: "device.named", handle: "hall", name: "Антре", area: "Upstairs" };
+    const named = { kind: "device.named", handle: "hall", name: "Антре", area: "Upstairs", buttons: [] };
     sessions[0]?.push(named);
     sessions[0]?.push(named);
     expect(names()).toEqual([
@@ -264,5 +288,277 @@ describe("a device made of boards", () => {
     const ear = join();
     ear.reader.refused("malformed");
     expect(ear.got).toEqual([{ type: "error", error: "malformed", fatal: false }]);
+  });
+});
+
+const sensor = (id: string, family: "presence" | "range" | "air" | "light" | "touch"): LinkCapability => ({
+  type: "cap",
+  cap: "sensor",
+  id,
+  family,
+  rateHz: 1,
+});
+const reads = (part: string, reading: { type: string } & Record<string, unknown>, ageMs = 0): LinkClientMessage => ({
+  type: "sensor",
+  part,
+  ageMs,
+  reading,
+});
+const air = (value: number, quantity = "temperatureC") => reads("air", { type: "quantity", quantity, value });
+
+describe("what a device's boards sense", () => {
+  /** A board that is in, and what its owner is told of its senses, without the ids. */
+  const board = async (capabilities: readonly LinkCapability[], buttons: DeviceButton[] = []) => {
+    const all = door();
+    all.owner.buttons = buttons;
+    const ear = all.join(capabilities);
+    await waitFor(() => all.sessions[0]?.asked.length === 2);
+    /** Each a second after the last. */
+    const says = (...messages: LinkClientMessage[]): void => {
+      for (const message of messages) {
+        all.clock.ms += 1_000;
+        ear.reader.message(message as Parameters<typeof ear.reader.message>[0]);
+      }
+    };
+    const told = (): readonly object[] =>
+      all.sessions.flatMap(({ asked }) =>
+        asked.flatMap((one): object[] =>
+          one.action === "sensor" ? [{ kind: one.kind, ...one.data }] : ["settings", "watch"].includes(one.action) ? [] : [one],
+        ),
+      );
+    return { ...all, ear, told, says };
+  };
+
+  it("goes to the owner with the board it is from and its age, when it moved enough or long ago", async () => {
+    const { sessions, says, told, clock } = await board([sensor("air", "air"), sensor("sun", "light")]);
+    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["env.reading"] } });
+    says(reads("air", { type: "quantity", quantity: "temperatureC", value: 21 }, 40));
+    expect(sessions[0]?.asked[2]).toMatchObject({ action: "sensor", kind: "env.reading", source: "ear", ageMs: 40 });
+    says(air(21.1), air(20.9), air(21.2), air(41, "humidityPct"), air(42.9, "humidityPct"));
+    const light = (value: number) => reads("sun", { type: "quantity", quantity: "illuminanceLux", value });
+    says(light(1_000), light(1_099), light(1_100));
+    const said = [
+      { kind: "env.reading", quantity: "temperatureC", value: 21 },
+      { kind: "env.reading", quantity: "temperatureC", value: 21.2 },
+      { kind: "env.reading", quantity: "humidityPct", value: 41 },
+      { kind: "env.reading", quantity: "illuminanceLux", value: 1_000 },
+      { kind: "env.reading", quantity: "illuminanceLux", value: 1_100 },
+    ];
+    expect(told()).toEqual(said);
+    clock.ms += 600_000;
+    says(air(21.2));
+    expect(told()).toEqual([...said, said[1]]);
+  });
+
+  it("says that somebody came and that nobody is left, of all its radars together", async () => {
+    const { says, told, clock } = await board([sensor("door", "presence"), sensor("bed", "presence")]);
+    const gate = (part: string, state: string) => reads(part, { type: "gates", state });
+    says(
+      gate("door", "none"),
+      gate("door", "none"),
+      gate("bed", "still"),
+      gate("door", "moving"),
+      gate("bed", "none"),
+      gate("door", "none"),
+    );
+    const said = [{ kind: "presence.left" }, { kind: "presence.entered" }, { kind: "presence.left" }];
+    expect(told()).toEqual(said);
+    clock.ms += 600_000;
+    says(gate("door", "none"));
+    expect(told()).toEqual([...said, said[2]]);
+  });
+
+  it("says each press of a pad and of a button once, and never answers what waits for a yes", async () => {
+    const { says, told, sessions } = await board([
+      sensor("pad", "touch"),
+      sensor("held", "touch"),
+      button("top"),
+      { ...button("speak"), control: "talk" } as LinkCapability,
+    ]);
+    const pad = (part: string, pressed: boolean) => reads(part, { type: "pad", pressed });
+    says(pad("held", true), pad("pad", false), pad("pad", true), pad("pad", true));
+    says({ type: "input", id: "top", event: "press", ageMs: 0 }, { type: "input", id: "top", event: "release", ageMs: 0, heldMs: 900 });
+    says({ type: "input", id: "speak", event: "press", ageMs: 0 }, { type: "input", id: "nobody", event: "press", ageMs: 0 });
+    expect(told()).toEqual(["pad", "top", "speak"].map((id) => ({ kind: "button.pressed", button: id })));
+    expect(new Set(sessions[0]?.asked.map(({ action }) => action))).toEqual(new Set(["settings", "watch", "sensor"]));
+  });
+
+  it("asks what the household gave a button, once it was held or tapped as they said", async () => {
+    const { says, told, sessions, clock } = await board(
+      [button("top"), button("side")],
+      [{ button: "top", say: "What is next today?", lang: "en", on: "hold" }],
+    );
+    const pressed = async (id: string, heldMs: number) => {
+      says({ type: "input", id, event: "press", ageMs: 0 }, { type: "input", id, event: "release", ageMs: 0, heldMs });
+      await delay(5);
+      clock.ms += 2_000;
+    };
+    says({ type: "input", id: "top", event: "release", ageMs: 0, heldMs: 500 });
+    await pressed("top", 299);
+    expect(told()).toEqual([]);
+    await pressed("top", 300);
+    const asks = { action: "utterance", text: "What is next today?", lang: "en", utteranceId: expect.stringMatching(/^[\w-]{1,64}$/) };
+    const press = (id: string) => ({ kind: "button.pressed", button: id });
+    expect(told()).toEqual([press("top"), asks]);
+    const side = { button: "side", say: "Lights off", lang: null, on: "tap" };
+    sessions[0]?.push({ kind: "device.named", handle: "hall", name: "Hall", area: null, buttons: [side] });
+    await pressed("side", 1_000);
+    await pressed("side", 999);
+    await pressed("top", 300);
+    expect(told()).toEqual([
+      press("top"),
+      asks,
+      press("side"),
+      { action: "utterance", text: "Lights off", utteranceId: expect.any(String) },
+      press("top"),
+    ]);
+  });
+
+  it("asks nothing by a press the owner does not take of that board", async () => {
+    const { says, told, owner } = await board([button("top")], [{ button: "top", say: "What is next?", lang: null, on: "hold" }]);
+    owner.refuses = ({ action }) => action === "sensor";
+    says({ type: "input", id: "top", event: "press", ageMs: 0 }, { type: "input", id: "top", event: "release", ageMs: 0, heldMs: 400 });
+    await delay(5);
+    expect(told()).toEqual([{ kind: "button.pressed", button: "top" }]);
+  });
+
+  it("passes on so many presses, readings and questions, however many a board sends", async () => {
+    const { ear, told } = await board(
+      [button("top"), button("side"), sensor("air", "air")],
+      [{ button: "top", say: "What is next?", lang: null, on: "tap" }],
+    );
+    for (let n = 0; n < 1_000; n += 1) {
+      ear.reader.message({ type: "input", id: "top", event: "press", ageMs: 0 });
+      ear.reader.message({ type: "input", id: "top", event: "release", ageMs: 0, heldMs: 50 });
+      ear.reader.message({ type: "input", id: "side", event: "press", ageMs: 0 });
+      ear.reader.message(air(n % 2 === 0 ? 10 : 30) as Parameters<typeof ear.reader.message>[0]);
+      if (n % 100 === 0) await delay(1);
+    }
+    const count = (what: object) =>
+      told().filter((one) => Object.entries(what).every(([key, value]) => Reflect.get(one, key) === value)).length;
+    expect(count({ kind: "button.pressed" })).toBe(10);
+    expect(count({ action: "utterance" })).toBe(1);
+    expect(count({ kind: "env.reading" })).toBe(1);
+  });
+
+  it("tries again later what the owner did not take, and says once why", async () => {
+    const { says, told, clock, owner, log } = await board([sensor("air", "air")]);
+    owner.refuses = ({ action }) => action === "sensor";
+    says(air(21));
+    await waitFor(() => log.length === 1);
+    says(air(30));
+    expect(told()).toHaveLength(1);
+    clock.ms += 30_000;
+    says(air(30));
+    await delay(5);
+    expect(told()).toHaveLength(2);
+    expect(log).toEqual(["door: hall: sensor: no sensor now"]);
+    // Nor did it take one it dropped for coming too fast.
+    owner.refuses = () => false;
+    owner.flooded = true;
+    clock.ms += 30_000;
+    says(air(30));
+    owner.flooded = false;
+    await delay(5);
+    clock.ms += 30_000;
+    says(air(30), air(30));
+    expect(told()).toHaveLength(4);
+  });
+
+  it("tells an owner that comes back where the mute switch is, and all it reads", async () => {
+    const { says, told, owner, sessions } = await board([{ ...button("quiet"), control: "mute" } as LinkCapability, sensor("air", "air")]);
+    says(air(21));
+    owner.away = true;
+    sessions[0]?.drop();
+    says({ type: "input", id: "quiet", event: "off", ageMs: 0 }, { type: "input", id: "quiet", event: "on", ageMs: 0 });
+    expect(told()).toHaveLength(1);
+    owner.away = false;
+    await waitFor(() => told().length === 2);
+    says(air(21));
+    expect(told().slice(1)).toEqual([{ kind: "mute.on" }, { kind: "env.reading", quantity: "temperatureC", value: 21 }]);
+    sessions[1]?.drop();
+    // On is said to each owner that begins; off, once taken, is the owner's to remember.
+    await waitFor(() => told().length === 4);
+    expect(told().at(-1)).toEqual({ kind: "mute.on" });
+    says({ type: "input", id: "quiet", event: "off", ageMs: 0 });
+    await waitFor(() => told().length === 5);
+    await delay(5);
+    sessions[2]?.drop();
+    await waitFor(() => sessions[3]?.asked.length === 2);
+    expect(told()).toHaveLength(5);
+  });
+
+  it("is muted while the switch of any of its boards is on, whatever each calls it", async () => {
+    const mute = { ...button("quiet"), control: "mute" } as LinkCapability;
+    const { join, told, sessions, ear } = await board([mute]);
+    const eye = join([mute], "hall", "eye");
+    expect(eye.refused).toEqual([]);
+    const put = (one: typeof ear, event: "on" | "off") => one.reader.message({ type: "input", id: "quiet", event, ageMs: 0 });
+    put(ear, "on");
+    put(eye, "on");
+    put(eye, "off");
+    expect(told()).toEqual([{ kind: "mute.on" }, { kind: "mute.on" }, { kind: "mute.on" }]);
+    // The board that is gone says no more where its switch is.
+    ear.reader.closed();
+    put(eye, "on");
+    put(eye, "off");
+    expect(told().at(-1)).toEqual({ kind: "mute.off" });
+    expect(sessions).toHaveLength(1);
+  });
+
+  it("is kept until the owner has heard of its switch, though its last board is gone", async () => {
+    const { join, owner, sessions } = door({ heldMs: 10 });
+    const ear = join([{ ...button("quiet"), control: "mute" } as LinkCapability]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    owner.away = true;
+    sessions[0]?.drop();
+    ear.reader.message({ type: "input", id: "quiet", event: "on", ageMs: 0 });
+    ear.reader.closed();
+    await delay(40);
+    owner.away = false;
+    await waitFor(() => sessions[1]?.asked.some((one) => one.action === "sensor" && one.kind === "mute.on") === true);
+    await waitFor(() => sessions[1]?.closed === true);
+  });
+
+  it("tells how the board is each minute, and its battery when it has one", async () => {
+    const { says, told, health, clock } = await board([{ type: "cap", cap: "battery" }]);
+    const well = (batteryPct: number, charging?: boolean): LinkClientMessage => ({
+      type: "health",
+      uptime: 60,
+      rssi: -61,
+      batteryPct,
+      ...(charging === undefined ? {} : { charging }),
+    });
+    says(well(80), well(80), well(80, true));
+    clock.ms += 60_000;
+    says(well(79, true));
+    clock.ms += 300_000;
+    says(well(79, true));
+    expect(health.slice(0, 2)).toEqual([
+      ["hall", "ear", { uptime: 60, rssi: -61, batteryPct: 80 }],
+      ["hall", "ear", { uptime: 60, rssi: -61, batteryPct: 79, charging: true }],
+    ]);
+    expect(told()).toEqual([
+      { kind: "power.battery", pct: 80 },
+      { kind: "power.battery", pct: 80, charging: true },
+      { kind: "power.battery", pct: 79, charging: true },
+      { kind: "power.battery", pct: 79, charging: true },
+    ]);
+    const mains = await board([]);
+    mains.says(well(80));
+    expect(mains.told()).toEqual([]);
+    expect(mains.health).toHaveLength(1);
+    mains.ear.reader.closed();
+    expect(mains.health.at(-1)).toEqual(["hall", "ear", null]);
+  });
+
+  it("refuses a reading with no value in it, and passes over what it takes nothing of", async () => {
+    const { says, told, ear } = await board([sensor("air", "air"), sensor("far", "range")]);
+    says(reads("air", { type: "quantity", quantity: "temperatureC" }));
+    expect(ear.got).toEqual([{ type: "error", error: "malformed", fatal: false }]);
+    says(reads("air", { type: "quantity", quantity: "radonBq", value: 3 }), reads("far", { type: "range", mm: 400 }));
+    says(reads("air", { type: "pad", pressed: true }), reads("none", { type: "quantity" }));
+    expect(ear.got).toHaveLength(1);
+    expect(told()).toEqual([]);
   });
 });

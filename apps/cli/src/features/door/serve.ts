@@ -5,6 +5,7 @@ import {
   DoorAdmissionSchema,
   DoorCertificateSchema,
   DoorStateSchema,
+  DoorToldSchema,
   DoorWatchResultSchema,
   type DoorPayload,
   type DoorState,
@@ -83,7 +84,15 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     if (!answer.ok) throw new Error(answer.error?.message ?? "the owner did not answer");
     return schema.parse(answer.result);
   };
-  const rooms = openRooms({ connect: connectToDevice, log, retryMs: hooks.retryMs });
+  const rooms = openRooms({
+    connect: connectToDevice,
+    log,
+    retryMs: hooks.retryMs,
+    onHealth: (deviceId, part, health) => {
+      // Said again in a minute, so one the owner did not hear is no loss.
+      if (owner !== undefined) void ask(owner, { action: "health", deviceId, part, health }, DoorToldSchema).catch(() => undefined);
+    },
+  });
   const boards = openBoards({
     rooms,
     ask: async (payload) => {

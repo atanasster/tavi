@@ -915,6 +915,19 @@ END`);
 )`);
     },
   },
+  {
+    id: "0043_device_buttons",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_device_buttons (
+  device_id  TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  button     TEXT NOT NULL,
+  say        TEXT NOT NULL,
+  lang       TEXT,
+  gesture    TEXT NOT NULL,
+  PRIMARY KEY (device_id, button)
+)`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1221,6 +1234,8 @@ export const APPLICATION_TABLES = [
   "tavi_invites",
   "tavi_devices",
   "tavi_device_parts",
+  "tavi_device_manifests",
+  "tavi_device_buttons",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

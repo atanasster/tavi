@@ -155,6 +155,14 @@ export type OwnerFact =
   | { readonly kind: "throttled"; readonly throttled: boolean }
   | { readonly kind: "telemetry"; readonly telemetry: ControllerTelemetry };
 
+/** A room reading (`env.reading`) of one source. */
+export interface SourceReading {
+  readonly source: string;
+  readonly quantity: string;
+  readonly value: number;
+  readonly ageMs: number;
+}
+
 export interface WorldState {
   /** An observation that passed the ingress. */
   observe(observation: StampedObservation): void;
@@ -164,10 +172,14 @@ export interface WorldState {
   expect(source: string, intervalMs: number): void;
   /** Sources whose connection dropped: what they said is stale until they report again. */
   down(sources: readonly string[]): void;
+  /** Sources that are gone: what they said is forgotten, and is not theirs again when one of that name comes. */
+  forget(sources: readonly string[]): void;
   presence(): PresenceSlice;
   attention(): AttentionSlice;
   ambient(): AmbientSlice;
   device(): DeviceSlice;
+  /** Each room reading in force, and which source took it. */
+  readings(): readonly SourceReading[];
   /** What the camera sees; with `source`, only what that camera's detector said (`device:<camera id>`). */
   visual(source?: string): VisualSlice;
   snapshot(): WorldSnapshot;
@@ -425,6 +437,14 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
       // Only sources heard from, so the set stays within the sources kept.
       for (const source of sources) if (lastSeen.has(source)) downSources.add(source);
     },
+    forget(sources) {
+      const gone = new Set(sources);
+      for (const [id, { source }] of entries) if (gone.has(source)) entries.delete(id);
+      for (const source of gone) {
+        lastSeen.delete(source);
+        downSources.delete(source);
+      }
+    },
     presence: () => derivePresence(options.monotonicMs()),
     attention() {
       const nowMs = options.monotonicMs();
@@ -443,6 +463,16 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         ...(facts.lastSpokeMs === undefined ? {} : { lastSpokeMs: facts.lastSpokeMs }),
         ...(facts.lastBargeInMs === undefined ? {} : { lastBargeInMs: facts.lastBargeInMs }),
       };
+    },
+    readings() {
+      const nowMs = options.monotonicMs();
+      return live(nowMs).flatMap((entry): SourceReading[] => {
+        const quantity = dataOf(entry, "quantity");
+        const value = dataOf(entry, "value");
+        return entry.observation.kind === "env.reading" && typeof quantity === "string" && typeof value === "number"
+          ? [{ source: entry.source, quantity, value, ageMs: Math.max(0, nowMs - entry.observation.observedMs) }]
+          : [];
+      });
     },
     ambient() {
       const nowMs = options.monotonicMs();

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { DEVICE_PARTS_MAX, type DeviceManifestState } from "./device-ipc.js";
+import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceButton, type DeviceManifestState } from "./device-ipc.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
 import type { AsyncRepository } from "./persistence-types.js";
@@ -63,6 +63,7 @@ export const DeviceRecordSchema = z.strictObject({
   parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
   /** Of its boards, and of itself when it brings its own sidecar. */
   manifests: z.array(DeviceManifestRecordSchema).max(DEVICE_PARTS_MAX + 1),
+  buttons: z.array(DeviceButtonSchema).max(DEVICE_BUTTONS_MAX),
 });
 export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 
@@ -108,6 +109,10 @@ interface DeviceRegistryPortDefinition {
   /** Lets a board in; one of that name that is there already is replaced, and its token no longer good. */
   putPart(part: NewDevicePart): DeviceRecord;
   removePart(deviceId: string, part: string): DeviceRecord;
+  /** Gives a button its question, in place of the one it had. */
+  setButton(deviceId: string, button: DeviceButton): DeviceRecord;
+  /** Makes it a button that asks nothing. */
+  clearButton(deviceId: string, button: string): DeviceRecord;
   /** Whose token has this digest. */
   partByToken(tokenSha256: string): { readonly deviceId: string; readonly part: string } | undefined;
   seen(deviceId: string, part: string, now: string): void;

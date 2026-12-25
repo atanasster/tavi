@@ -28,6 +28,8 @@ export interface HardwareDependencies {
   readonly answers: (id: string) => Promise<boolean>;
   /** Why what lets a board in, puts a description in force or takes a device out waits for the caller's password again. */
   readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
+  /** What it, or each of its boards, says now. */
+  readonly reports: (device: DeviceRecord) => Promise<ServedDeviceInfo["reports"]>;
   /** Whether boards can dial in; undefined with no owner. */
   readonly door: () => Promise<HardwareList["door"]>;
   /** Device `id` has a sidecar of its own, connected now. */
@@ -44,6 +46,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
   const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => ({
     ...device,
     manifests: await manifestsOf(registry, device),
+    reports: await deps.reports(device),
     folder: namedDeviceFolder(deps.dataDirectory, device.id),
     answers: await deps.answers(device.id),
   });
@@ -90,6 +93,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return await changed(registry.rename(payload.id, payload.name));
       case "area":
         return await changed(registry.place(payload.id, payload.area));
+      case "button": {
+        const { id, button, say, lang = null, on = "hold" } = payload;
+        return await changed(say === null ? registry.askNothing(id, button) : registry.ask(id, { button, say, lang, on }));
+      }
       case "approvals":
         return await changed(registry.setApprovals(payload.id, payload.on));
       case "remove":

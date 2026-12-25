@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { HubListenSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { IdSchema } from "./ids.js";
+import { LINK_HEALTH } from "./link-health.js";
 import { LinkNameSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
 import { PairingCodeSchema } from "./pairing.js";
@@ -21,6 +22,10 @@ export const DOOR_TLS_NAME = "tavi-door";
 
 /** The SHA-256 of a board's token, in hex: all the owner ever sees of it. */
 const TokenDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** How a board is, as it last said. */
+export const DeviceHealthSchema = z.strictObject(LINK_HEALTH);
+export type DeviceHealth = Readonly<z.infer<typeof DeviceHealthSchema>>;
 
 export const DoorPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
@@ -46,6 +51,13 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** Whose token has this digest. */
   z.strictObject({ action: z.literal("credential"), client: LinkNameSchema, tokenSha256: TokenDigestSchema }),
+  /** How a board that is connected is: said as it joins, and again while it stays. */
+  z.strictObject({
+    action: z.literal("health"),
+    deviceId: NamedDeviceIdSchema,
+    part: LinkNameSchema,
+    health: DeviceHealthSchema.nullable(),
+  }),
   /** The household's root, which a board is given at setup and trusts alone. */
   z.strictObject({ action: z.literal("root") }),
 ]);
@@ -80,6 +92,7 @@ export const DoorAdmissionSchema = z.strictObject({
 });
 export type DoorAdmission = Readonly<z.infer<typeof DoorAdmissionSchema>>;
 
+export const DoorToldSchema = z.strictObject({});
 export const DoorRootSchema = z.strictObject({ root: z.string().max(4_096) });
 export type DoorRoot = Readonly<z.infer<typeof DoorRootSchema>>;
 

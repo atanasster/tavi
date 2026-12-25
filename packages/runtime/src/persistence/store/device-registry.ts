@@ -1,4 +1,5 @@
 import {
+  DEVICE_BUTTONS_MAX,
   DEVICE_PARTS_MAX,
   deviceKey,
   DeviceRecordSchema,
@@ -6,6 +7,7 @@ import {
   isTokenDigest,
   LinkNameSchema,
   TaviError,
+  type DeviceButton,
   type DeviceChange,
   type DeviceManifestTexts,
   type DeviceRecord,
@@ -45,6 +47,14 @@ interface ManifestRow {
   readonly waiting_at: string | null;
 }
 
+interface ButtonRow {
+  readonly device_id: string;
+  readonly button: string;
+  readonly say: string;
+  readonly lang: string | null;
+  readonly gesture: string;
+}
+
 const partOf = (row: Pick<ManifestRow, "part">): string | null => (row.part === "" ? null : row.part);
 const sent = (digest: string | null, at: string | null) => (digest === null || at === null ? null : { digest, at });
 
@@ -67,6 +77,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   list(): readonly DeviceRecord[] {
     const parts = this.#db().prepare("SELECT * FROM tavi_device_parts ORDER BY added_at, rowid").all() as PartRow[];
     const manifests = this.#db().prepare("SELECT * FROM tavi_device_manifests ORDER BY part").all() as ManifestRow[];
+    const buttons = this.#db().prepare("SELECT * FROM tavi_device_buttons ORDER BY button").all() as ButtonRow[];
     return (this.#db().prepare("SELECT * FROM tavi_devices ORDER BY added_at, rowid").all() as DeviceRow[]).map((row) =>
       DeviceRecordSchema.parse({
         id: row.id,
@@ -85,6 +96,9 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
             approved: sent(manifest.approved_digest, manifest.approved_at),
             waiting: sent(manifest.waiting_digest, manifest.waiting_at),
           })),
+        buttons: buttons
+          .filter((button) => button.device_id === row.id)
+          .map(({ button, say, lang, gesture }) => ({ button, say, lang, on: gesture })),
       }),
     );
   }
@@ -94,7 +108,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   }
 
   add(device: Parameters<DeviceRegistryPort["add"]>[0], now: string): DeviceRecord {
-    const made = DeviceRecordSchema.parse({ ...device, addedAt: now, parts: [], manifests: [] });
+    const made = DeviceRecordSchema.parse({ ...device, addedAt: now, parts: [], manifests: [], buttons: [] });
     return this.#transaction(() => {
       if (this.list().length >= DEVICES_MAX)
         throw new TaviError("CONFLICT", `one tavi serves at most ${String(DEVICES_MAX)} devices: remove one first`);
@@ -158,6 +172,29 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return this.#transaction(() => {
       this.#existing(deviceId);
       if (!this.#dropPart(deviceId, part)) throw new TaviError("NOT_FOUND", `${deviceId} has no board ${part}`);
+      return this.#existing(deviceId);
+    });
+  }
+
+  setButton(deviceId: string, { button, say, lang, on }: DeviceButton): DeviceRecord {
+    return this.#transaction(() => {
+      const { buttons } = this.#existing(deviceId);
+      if (buttons.length >= DEVICE_BUTTONS_MAX && !buttons.some((one) => one.button === button))
+        throw new TaviError("CONFLICT", `at most ${String(DEVICE_BUTTONS_MAX)} buttons of a device ask something`);
+      this.#db()
+        .prepare(
+          `INSERT INTO tavi_device_buttons (device_id, button, say, lang, gesture) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (device_id, button) DO UPDATE SET say = excluded.say, lang = excluded.lang, gesture = excluded.gesture`,
+        )
+        .run(deviceId, button, say, lang, on);
+      // Read back through its schema: a question it refuses is not kept.
+      return this.#existing(deviceId);
+    });
+  }
+
+  clearButton(deviceId: string, button: string): DeviceRecord {
+    return this.#transaction(() => {
+      this.#db().prepare("DELETE FROM tavi_device_buttons WHERE device_id = ? AND button = ?").run(deviceId, button);
       return this.#existing(deviceId);
     });
   }

@@ -700,3 +700,6 @@ export function readDeviceManifest(bytes: Uint8Array): ReadDeviceManifest {
   }
   return { ok: true, manifest: shape.data };
 }
+
+/** A manifest and each of its parts: the bodies that declare something. */
+export const manifestBodies = (manifest: DeviceManifest) => [manifest, ...(manifest.parts ?? [])];

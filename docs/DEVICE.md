@@ -242,7 +242,7 @@ Every device's chat is then held to that list, with the limits of a [voice chat]
 
 The list limits tools, not memory: your preferences and the memories that match what was said are still given to the model each turn. To keep your memory out of the room, turn memory off in the device's chat, with the memory icon in its header ([MEMORY.md](MEMORY.md)). It stays off in the chats that follow it. If you erase the chat, the next one begins with memory on.
 
-**What it may send.** It may send `settings`, `watch` without a camera, `utterance`, `interrupt`, `spoken`, `timing`, `brief`, `notice`, `card`, `manifest` and its mute switch (`sensor` with `mute.on` or `mute.off`); the rest is refused.
+**What it may send.** It may send `settings`, `watch` without a camera, `utterance`, `interrupt`, `spoken`, `timing`, `brief`, `notice`, `card`, `manifest`, its mute switch (`sensor` with `mute.on` or `mute.off`) and [what it senses](#what-a-named-device-senses), once you approved it to; the rest is refused.
 
 **Its mute switch** is its own, and a device muted before a restart is still muted after it.
 
@@ -257,11 +257,43 @@ tavi device show kitchen       # what it declares, and what changed since you ap
 tavi device approve kitchen --digest 5e5e5e5e5e5e    # as show printed it
 ```
 
-Settings → **Hardware** shows the same and approves it with a button. `show` prints the command that approves what it showed; the digest in it keeps a description that came since from being approved unseen. Home tells you once when one waits, by the name you gave the device and with none of its own words. Nothing in a manifest is told to a model, and nothing it declares is used while it waits. When new firmware declares something else, the manifest you approved stays in force and the changed one waits, with the changed fields listed. A text in it that reads like an instruction, or hides characters, is marked, and then `approve` needs `--marked`. A manifest is approved for each device: `show` says which of your others already has the same one approved.
+Settings → **Hardware** shows the same and approves it with a button. `show` prints the command that approves what it showed; the digest in it keeps a description that came since from being approved unseen. Home tells you once when one waits, by the name you gave the device and with none of its own words. Nothing in a manifest is told to a model, and nothing it declares is used while it waits. Of what you approved, its [readings, presence, buttons and battery](#what-a-named-device-senses) are used so far. When new firmware declares something else, the manifest you approved stays in force and the changed one waits, with the changed fields listed. A text in it that reads like an instruction, or hides characters, is marked, and then `approve` needs `--marked`. A manifest is approved for each device: `show` says which of your others already has the same one approved.
 
 **Its name and place** are yours, never the maker's: `tavi device rename kitchen "The kitchen"` and `tavi device area kitchen "Ground floor"`. A connected device that sent a manifest is told both at once.
 
 **Its boards.** `tavi device replace kitchen ear` gives a code for a new board to take the place of the one called `ear`, with what you approved of it, so the same model is not asked about again. `tavi device forget kitchen ear` takes a board out.
+
+### What a named device senses
+
+A device, or a board of it, may report what the [manifest](#what-a-device-says-it-is) you approved declares, and nothing else:
+
+| Declared | Reported |
+| :--- | :--- |
+| A reading of `temperatureC`, `humidityPct`, `illuminanceLux`, `co2Ppm`, `airQualityIndex`, `noiseDb` or `pressureHpa` | `env.reading` |
+| An event `presence.entered` or `presence.left` | The same: somebody came, nobody is left |
+| An input (a button or a touch pad) by its id, or an event `button.pressed` | `button.pressed`, with the button's id |
+| `power` with the source `battery` | `power.battery` |
+
+Until you approve it, and for anything else, the owner refuses what it reports; the door tries again each half a minute, so an approved board is heard soon after. Each report is kept by the board it came from (`device:greenhouse/ear`), in memory only and for half an hour at most, and is forgotten when the board leaves. `tavi device show greenhouse` and Settings → **Hardware** show the last readings, and of a board that is connected its battery and signal. They do not show whether somebody is there, nor does the device answer it. No model is told any of it, and none of it begins a turn.
+
+**What a board sends.** A board at the door sends what it reads, and the door works out the rest, so a small one need not:
+
+- Air and light are reported when they moved enough (0.2 °C, 2% humidity, 50 ppm of CO₂, 10 on the air quality index, 3 dB, 0.5 hPa, a tenth of the light and at least 1 lx), and again every 10 minutes.
+- A radar that says whether somebody is there (`gates`) is reported as that changes. A board with several says that nobody is left once none of them sees anybody.
+- Nothing is said twice within a second, and of presses ten at once and five a second at most.
+- A mute switch mutes the device while that of any of its boards is on. It is always taken, approved or not.
+- A pad is reported as it goes down, and a battery as its level or charging changes and every 5 minutes.
+- Distances, movement, floor sensors and radars that track people are not used yet.
+
+**Buttons.** A press is only that. It never approves anything, since whoever is on your network could press it. You can give a button something to ask, as if you had typed it in the device's chat:
+
+```bash
+tavi device button greenhouse top "What is next today?"          # held for 0.3 s and let go
+tavi device button greenhouse side "Is it raining?" --tap        # pressed for less than a second
+tavi device button greenhouse top                                # asks nothing again
+```
+
+Only a button of a board you approved asks, and only one its manifest declares: the same press is reported too. It asks once in two seconds at most, and while the device is muted it asks nothing. Up to 16 buttons of a device can ask something. `--lang bg` or `--lang en` says which language the question is in.
 
 ### Approving on a named device's screen
 

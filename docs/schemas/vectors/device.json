@@ -11,6 +11,7 @@
     "device.hints.phrase": "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders.",
     "device.hints.mishearing": "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop.",
     "device.manifests.unique": "No two manifests are of one board.",
+    "utf8-bytes": "The string's UTF-8 encoding is at most the stated number of bytes.",
     "tool-pattern.web": "A tool pattern is not a dotted \"web.\" one: web_search, web_fetch or web_* name those tools."
   },
   "cases": [
@@ -1078,9 +1079,68 @@
         "kind": "device.named",
         "handle": "hall",
         "name": "Hall",
-        "area": null
+        "area": null,
+        "buttons": [
+          {
+            "button": "top",
+            "say": "What is next today?",
+            "lang": "en",
+            "on": "hold"
+          }
+        ]
       },
       "valid": true
+    },
+    {
+      "name": "a button that asks nothing",
+      "definition": "DeviceEvent",
+      "value": {
+        "protocolVersion": 9,
+        "epoch": "e1",
+        "sequence": 3,
+        "runId": "r1",
+        "attemptId": "a1",
+        "at": "2026-12-06T08:00:00.000Z",
+        "kind": "device.named",
+        "handle": "hall",
+        "name": "Hall",
+        "area": null,
+        "buttons": [
+          {
+            "button": "top",
+            "say": " ",
+            "lang": null,
+            "on": "hold"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "a button's question of 257 two-byte letters",
+      "definition": "DeviceEvent",
+      "value": {
+        "protocolVersion": 9,
+        "epoch": "e1",
+        "sequence": 3,
+        "runId": "r1",
+        "attemptId": "a1",
+        "at": "2026-12-06T08:00:00.000Z",
+        "kind": "device.named",
+        "handle": "hall",
+        "name": "Hall",
+        "area": null,
+        "buttons": [
+          {
+            "button": "top",
+            "say": "яяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяяя",
+            "lang": null,
+            "on": "tap"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "utf8-bytes"
     },
     {
       "name": "an approval asked",

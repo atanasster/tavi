@@ -6,7 +6,7 @@ import { linkAddresses } from "../../../src/features/settings/link-addresses.js"
 import { People } from "../../../src/features/settings/People.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { pick } from "../../pick.js";
-import { button, clickSettled, fill, mountSettled } from "../../support/dom.js";
+import { button, clickSettled, fill, mountSettled, pageOf } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -82,13 +82,7 @@ async function household(
       <People account={{ signOut: async () => ({ ok: true, value: undefined }) }} origin={HOME} />
     </InWorkspace>,
   );
-  const press = async (label: string) => await clickSettled(view.querySelector(`button[aria-label="${label}"]`) ?? button(view, label));
-  const dialog = (): HTMLElement => {
-    const open = [...view.querySelectorAll<HTMLElement>("dialog")].at(-1);
-    if (open === undefined) throw new Error("no dialog is open");
-    return open;
-  };
-  const inDialog = async (label: string) => await clickSettled(button(dialog(), label));
+  const { press, dialog, inDialog } = pageOf(view);
   return {
     view,
     asked,

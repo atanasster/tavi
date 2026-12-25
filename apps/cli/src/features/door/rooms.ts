@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   DEVICE_MAX_CAMERAS,
   linkCapabilityName,
+  type DeviceHealth,
   type DeviceNamed,
   type DeviceSettingsResult,
   type LinkCapability,
@@ -10,14 +11,20 @@ import {
   type LinkRefused,
   type LinkSlot,
 } from "@tavi/contracts";
+import { prefixedId } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
 
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
+import { boardSenses, kindsOf, type BoardSenses } from "./senses.js";
 import { openDeviceSession, type DeviceOffers, type DeviceSession } from "./session.js";
 
 /** How long a device's session outlasts its last board: one that restarts, or loses the network, finds it as it was. */
 const HELD_MS = 30_000;
+/** How many times longer a device is kept whose mute switch the owner has not heard of: an hour. */
+const MUTING_HELD = 120;
+/** How often the owner is told how a board is, of what the board says every ten seconds. */
+const HEALTH_EVERY_MS = 60_000;
 
 /** The capabilities a device's boards may not share a name for: each is spoken of by its id alone. */
 const NAMED: ReadonlySet<LinkCapabilityKind> = new Set(["camera", "sensor", "input", "audio.in", "audio.out"]);
@@ -39,6 +46,10 @@ export interface RoomsOptions {
   /** Connects to the endpoint in a device's folder, as its sidecar. */
   readonly connect: (folder: string) => Promise<IpcClient>;
   readonly log: (line: string) => void;
+  /** Tells the owner how a board is; null once it is gone. */
+  readonly onHealth: (deviceId: string, part: string, health: DeviceHealth | null) => void;
+  /** On a clock that never goes back. */
+  readonly nowMs?: (() => number) | undefined;
   readonly heldMs?: number | undefined;
   readonly retryMs?: number | undefined;
 }
@@ -62,8 +73,9 @@ export interface Rooms {
 interface Member extends RoomBoard {
   /** Its manifest, when it has one. A board that has none knows nothing of names either: its firmware is older. */
   readonly pieces: ManifestPieces | undefined;
+  readonly senses: BoardSenses;
   welcomed: boolean;
-  named: DeviceNamed | undefined;
+  named: Pick<DeviceNamed, "handle" | "name" | "area"> | undefined;
 }
 
 interface Room {
@@ -73,9 +85,13 @@ interface Room {
   leaving: NodeJS.Timeout | undefined;
   /** What the owner last said of the device. */
   known: DeviceSettingsResult["device"];
+  /** Where the mute switch of each board that has moved one is: any that is on mutes the device. */
+  readonly switches: Map<Member, boolean>;
+  /** What the owner is to be told of them, until it has taken it. */
+  muting: { readonly on: boolean } | undefined;
 }
 
-export function openRooms({ connect, log, heldMs = HELD_MS, retryMs }: RoomsOptions): Rooms {
+export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, nowMs = () => performance.now() }: RoomsOptions): Rooms {
   const rooms = new Map<string, Room>();
   let closed = false;
 
@@ -92,17 +108,23 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs }: RoomsOpti
       offers: offersNow(),
       leaving: undefined,
       known: undefined,
+      switches: new Map(),
+      muting: undefined,
       session: openDeviceSession({
         connect: async () => await connect(folder).catch(awayError),
         offers: () => (room.offers = offersNow()),
-        onSettings: ({ device }) => {
+        onSettings: ({ device }, begins) => {
           room.known = device;
           tell(room);
+          for (const { senses } of boards) senses.again();
+          // A switch that is on is on to an owner that begins anew, whatever that one kept.
+          if (begins && [...room.switches.values()].includes(true)) room.muting ??= { on: true };
+          void mute(room);
         },
         onEvent: (event) => {
           if (event.kind !== "device.named" || room.known === undefined) return;
-          const { handle, name, area } = event;
-          room.known = { ...room.known, handle, name, area };
+          const { handle, name, area, buttons } = event;
+          room.known = { ...room.known, handle, name, area, buttons };
           tell(room);
         },
         log: (line) => log(`door: ${deviceId}: ${line}`),
@@ -112,11 +134,12 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs }: RoomsOpti
     rooms.set(deviceId, room);
     return room;
   };
-  const leave = (deviceId: string, room: Room): void => {
+  const leave = (deviceId: string, room: Room, times = 1): void => {
     clearTimeout(room.leaving);
     room.leaving = undefined;
     if (closed || room.boards.size > 0) return;
     room.leaving = setTimeout(() => {
+      if (room.muting !== undefined && times < MUTING_HELD) return leave(deviceId, room, times + 1);
       room.session.close();
       if (rooms.get(deviceId) === room) rooms.delete(deviceId);
     }, heldMs);
@@ -145,6 +168,13 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs }: RoomsOpti
       connection.send({ type: "want", digest });
     }
   };
+  /** Tells the owner where the mute switch is; one it was not there to hear of is told as it is back. */
+  const mute = async (room: Room): Promise<void> => {
+    const { muting } = room;
+    if (muting === undefined) return;
+    const taken = await room.session.ask({ action: "sensor", kind: muting.on ? "mute.on" : "mute.off", eventId: prefixedId("door") });
+    if (taken !== undefined && room.muting === muting) room.muting = undefined;
+  };
   /** Gives the owner a manifest that has all come. */
   const describe = async (room: Room, part: string, text: string): Promise<void> => {
     const kept = await room.session.ask({ action: "manifest", part, text });
@@ -162,7 +192,33 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs }: RoomsOpti
       const slots = board.slots.filter((slot) => !refused.some((one) => one.slot === slot.slot));
       const claim = claimOf({ slots });
       const pieces = claim === undefined ? undefined : manifestPieces(claim);
-      const mine: Member = { ...board, slots, pieces, welcomed: false, named: undefined };
+      const senses = boardSenses({
+        slots,
+        nowMs,
+        tell: async ({ kind, data, ageMs }) => {
+          const answer = await room.session.ask({
+            action: "sensor",
+            kind,
+            eventId: prefixedId("door"),
+            source: board.part,
+            ageMs,
+            ...(data === undefined ? {} : { data }),
+          });
+          // One dropped for coming too fast was not heard either.
+          return answer !== undefined && !(answer.kind === "ignored" && answer.reason === "flooded");
+        },
+        mute: (on) => {
+          room.switches.set(mine, on);
+          room.muting = { on: [...room.switches.values()].includes(true) };
+          void mute(room);
+        },
+        questionOf: (id) => room.known?.buttons.find(({ button }) => button === id),
+        ask: async ({ say, lang }) =>
+          await room.session.ask({ action: "utterance", text: say, utteranceId: prefixedId("button"), ...(lang === null ? {} : { lang }) }),
+      });
+      const mine: Member = { ...board, slots, pieces, senses, welcomed: false, named: undefined };
+      const { halfTripMs } = board.connection;
+      let healthAt: number | undefined;
       const refuse = (): void => void board.connection.send({ type: "error", error: "malformed", fatal: false });
       room.boards.add(mine);
       leave(device.deviceId, room);
@@ -171,15 +227,37 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs }: RoomsOpti
         refused: refused.map(({ id, reason }) => ({ id, reason })),
         reader: {
           message: (message) => {
-            if (message.type !== "manifest") return;
-            const taken = pieces?.take(message) ?? "wrong";
-            if (taken === "wrong") refuse();
-            else if (taken !== "more") void describe(room, board.part, taken.text);
+            switch (message.type) {
+              case "manifest": {
+                const taken = pieces?.take(message) ?? "wrong";
+                if (taken === "wrong") refuse();
+                else if (taken !== "more") void describe(room, board.part, taken.text);
+                return;
+              }
+              case "sensor":
+                if (!senses.reading(message, halfTripMs())) refuse();
+                return;
+              case "input":
+                senses.moved(message, halfTripMs());
+                return;
+              case "health": {
+                senses.health(message, halfTripMs());
+                const now = nowMs();
+                if (healthAt !== undefined && now - healthAt < HEALTH_EVERY_MS) return;
+                healthAt = now;
+                const { type: _type, ...health } = message;
+                onHealth(device.deviceId, board.part, health);
+              }
+            }
           },
           frame: () => {},
           refused: (error) => board.connection.send({ type: "error", error, fatal: false }),
           closed: () => {
             room.boards.delete(mine);
+            // Where it left the switch stays with the owner; another board's may move it from there.
+            room.switches.delete(mine);
+            if (healthAt !== undefined && ![...room.boards].some(({ part }) => part === board.part))
+              onHealth(device.deviceId, board.part, null);
             offer(room);
             leave(device.deviceId, room);
           },
@@ -218,7 +296,8 @@ function offersOf(boards: ReadonlySet<RoomBoard>): DeviceOffers {
       return claim === undefined ? [] : [{ part: board.part, digest: claim.digest, bytes: claim.bytes }];
     })
     .sort((left, right) => (left.part < right.part ? -1 : 1));
-  return { kinds: [], cards: has(boards, "card"), manifests };
+  const kinds = [...new Set([...boards].flatMap(({ slots }) => slots.flatMap(({ capability }) => kindsOf(capability))))].sort();
+  return { kinds, cards: has(boards, "card"), manifests };
 }
 
 const has = (boards: ReadonlySet<RoomBoard>, kind: LinkCapabilityKind): boolean =>
@@ -233,6 +312,8 @@ function refusals(others: readonly RoomBoard[], slots: readonly LinkSlot[]): rea
     const id = linkCapabilityName(capability);
     // No word a board listens for by itself is good enough yet: it is pushed to talk.
     if (capability.cap === "wake") return [{ slot, id, reason: "later" }];
+    // A mute switch is spoken of by no name: each board has its own.
+    if (capability.cap === "input" && capability.control === "mute") return [];
     if (NAMED.has(capability.cap) && taken.has(id)) return [{ slot, id, reason: "room" }];
     if (capability.cap !== "camera") return [];
     cameras += 1;

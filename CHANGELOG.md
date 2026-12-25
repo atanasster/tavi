@@ -16,13 +16,19 @@ change behaviour or stored data.
 - `tavi device pair <id>` gives a six-digit code, good for ten minutes and one
   board, and a board that gives it at the door joins that device. It is known by a
   token from then on. `tavi door root` prints the certificate a board trusts.
-  Boards connect; what they hear, see and sense is not used yet
+  What a board hears and sees is not used yet
   ([CLI](docs/CLI.md#tavi-device)).
 - A device served by name, or a board of it, can say what it is with a manifest.
   It waits until you approve it: `tavi device show` prints what it declares and
   what changed, and `tavi device approve` puts it in force. A changed one waits
-  while the one you approved stays. Nothing a manifest declares is used yet
+  while the one you approved stays
   ([DEVICE.md](docs/DEVICE.md#what-a-device-says-it-is)).
+- A board you approved reports the air and the light, whether somebody is there, its
+  buttons, touch pads and battery. `tavi device show` and Settings → **Hardware** show
+  the last readings, the battery and the signal. No model is told any of it
+  ([DEVICE.md](docs/DEVICE.md#what-a-named-device-senses)).
+- `tavi device button` gives a board's button a question to ask in its device's chat.
+  A press never approves anything ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device area` says where a device stands, `replace` gives a new board the
   place of an old one, and `forget` takes one board out
   ([CLI](docs/CLI.md#tavi-device)).

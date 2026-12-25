@@ -27,6 +27,7 @@ describe("the devices of a home, from a page", () => {
         platform: "linux",
         answers: async () => true,
         hasSidecar: () => false,
+        reports: async () => [],
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "on",
         pair: async () => ({ ok: true, result: { code: "123456", expiresAt: "", port: 1, addresses: [], running: true } }),
@@ -57,7 +58,14 @@ describe("the devices of a home, from a page", () => {
   it("are named by their name alone, in any script, and never by nothing", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry) => {
-      const deps = { registry, dataDirectory: directory, platform: "linux" as const, answers: async () => true, hasSidecar: () => false };
+      const deps = {
+        registry,
+        dataDirectory: directory,
+        platform: "linux" as const,
+        answers: async () => true,
+        hasSidecar: () => false,
+        reports: async () => [],
+      };
       const add = async (name?: string) =>
         await hardwareCommand(
           { ...deps, unproven: async () => undefined, door: async () => undefined, pair: undefined },

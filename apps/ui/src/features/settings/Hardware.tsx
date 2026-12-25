@@ -28,6 +28,7 @@ import { RowAction } from "../../ui/RowAction.js";
 import { withParts } from "../../ui/with-parts.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
+import { buttonWords, nowWords } from "./hardware-now.js";
 import { HardwareReview } from "./HardwareReview.js";
 
 /** What is open over the page. */
@@ -93,7 +94,7 @@ export function Hardware() {
       {data !== undefined && devices.length === 0 ? <Notice>{t("settings.hardware.none")}</Notice> : null}
       <ul className="rows">
         {devices.map((device) => {
-          const { id, name, area, parts } = device;
+          const { id, name, area, parts, reports, buttons } = device;
           const shown = unfolded === id;
           const seen = parts.flatMap(({ seenAt }) => (seenAt === null ? [] : [seenAt])).sort();
           const latest = seen.at(-1);
@@ -168,37 +169,57 @@ export function Hardware() {
                   />
                   {parts.length === 0 ? null : (
                     <ul className="rows" aria-label={t("settings.hardware.boardsOf", { name })}>
-                      {parts.map(({ part, seenAt }) => (
-                        <li key={part} className="row">
-                          <span className="credential-name">
-                            <strong>{part}</strong>
-                            <span className="meta-sm">
-                              {seenAt === null
-                                ? t("settings.hardware.neverSeen")
-                                : t("settings.hardware.seen", { when: when(seenAt, timeZone) })}
+                      {parts.map(({ part, seenAt }) => {
+                        const report = reports.find(({ board }) => board === part);
+                        return (
+                          <li key={part} className="row">
+                            <span className="credential-name">
+                              <strong>{part}</strong>
+                              <span className="meta-sm">
+                                {[
+                                  report?.health !== undefined
+                                    ? t("settings.hardware.here")
+                                    : seenAt === null
+                                      ? t("settings.hardware.neverSeen")
+                                      : t("settings.hardware.seen", { when: when(seenAt, timeZone) }),
+                                  ...(report === undefined ? [] : nowWords(t, report)),
+                                ].join(" · ")}
+                              </span>
                             </span>
-                          </span>
-                          <span className="actions">
-                            <RowAction
-                              aria-label={t("settings.hardware.replaceLabel", { board: part })}
-                              disabled={busy !== undefined}
-                              onClick={() => void letIn(device, part)}
-                            >
-                              {t("settings.hardware.replace")}
-                            </RowAction>
-                            <RowAction
-                              tone="danger"
-                              aria-label={t("settings.hardware.forgetLabel", { board: part })}
-                              disabled={busy !== undefined}
-                              onClick={() => setOpen({ what: "forget", device, board: part })}
-                            >
-                              {t("settings.hardware.forget")}
-                            </RowAction>
-                          </span>
-                        </li>
-                      ))}
+                            <span className="actions">
+                              <RowAction
+                                aria-label={t("settings.hardware.replaceLabel", { board: part })}
+                                disabled={busy !== undefined}
+                                onClick={() => void letIn(device, part)}
+                              >
+                                {t("settings.hardware.replace")}
+                              </RowAction>
+                              <RowAction
+                                tone="danger"
+                                aria-label={t("settings.hardware.forgetLabel", { board: part })}
+                                disabled={busy !== undefined}
+                                onClick={() => setOpen({ what: "forget", device, board: part })}
+                              >
+                                {t("settings.hardware.forget")}
+                              </RowAction>
+                            </span>
+                          </li>
+                        );
+                      })}
                     </ul>
                   )}
+                  {reports
+                    .filter(({ board, readings }) => board === null && readings.length > 0)
+                    .map((report) => (
+                      <p key="itself" className="muted">
+                        {nowWords(t, report).join(" · ")}
+                      </p>
+                    ))}
+                  {buttons.map((one) => (
+                    <p key={one.button} className="muted">
+                      {buttonWords(t, one)}
+                    </p>
+                  ))}
                   <div className="actions">
                     <Button disabled={busy !== undefined} onClick={() => void letIn(device)}>
                       {t("settings.hardware.letIn")}

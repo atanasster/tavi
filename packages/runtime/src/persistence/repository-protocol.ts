@@ -441,6 +441,8 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "remove",
     "putPart",
     "removePart",
+    "setButton",
+    "clearButton",
     "partByToken",
     "seen",
     "takeManifest",
