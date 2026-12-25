@@ -5,13 +5,12 @@ import type { Connection } from "@tavi/client/node";
 import { canonicalJson, encodeLinkFrame, TODO_ALLOW_RULE_ID, type DoorStatus, type ModelPort } from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
-import { capture, freePort, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, freePort, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
 import { parseArgs } from "../../src/cli/parse.js";
-import { runDoor, type DoorHooks } from "../../src/features/door/serve.js";
 import {
   createDoorSecretStore,
   createLocalCredentialStore,
@@ -22,56 +21,16 @@ import {
 import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
-import type { HouseholdRoot } from "../../src/features/door/certificates.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
 import { addDevices } from "../support/named-devices.js";
+import { declares, deviceCommand, directories, door, greenhouse, joined, rootOf, running, serving } from "../support/door-home.js";
 import { hubOwner } from "../support/hub-owner.js";
 import { dialDoor, listens } from "../support/link-client.js";
 import { localVision, lookingModel } from "../support/looking-model.js";
 
-const directories = temporaryDirectories({ prefix: "tavi-door-" });
-const running: (() => unknown)[] = [];
-afterEach(async () => {
-  for (const stop of running.splice(0).reverse()) await stop();
-  directories.cleanup();
-});
-
-async function door(directory: string, ...args: string[]) {
-  const io = capture();
-  const code = await main(["door", ...args, "--data-dir", directory], { io: io.io });
-  return { code, out: io.out(), err: io.err() };
-}
-
-/** `tavi door serve`, until the test ends or calls `stop`. */
-function serving(directory: string, hooks: DoorHooks = {}) {
-  let stop = (): void => undefined;
-  const stopped = new Promise<void>((resolve) => (stop = resolve));
-  let said = "";
-  const exit = runDoor(directory, { stderr: (text) => (said += text) }, { stopped, retryMs: 50, ...hooks });
-  running.push(async () => {
-    stop();
-    await exit;
-  });
-  return { exit, stop, said: () => said };
-}
-
-const deviceCommand =
-  (directory: string) =>
-  async (...args: string[]) => {
-    const io = capture();
-    const code = await main(["device", ...args, "--data-dir", directory], { io: io.io });
-    return { code, out: io.out(), err: io.err() };
-  };
-
 /** A board of the greenhouse with keys and a button, once the owner answers what is typed on it. */
-async function typing({ port, root, device }: Awaited<ReturnType<typeof greenhouse>>, client: string, shows: readonly object[] = []) {
-  const pair = /the code (\d{6})/.exec((await device("pair", "greenhouse")).out)?.[1];
-  const board = await dialDoor(port, root);
-  board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 2 + shows.length, pair });
-  for (const capability of shows) board.send({ type: "cap", ...capability });
-  board.send({ type: "cap", cap: "text" });
-  board.send({ type: "cap", cap: "input", id: client, control: "button" });
-  await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
+async function typing(home: Awaited<ReturnType<typeof greenhouse>>, client: string, shows: readonly object[] = []) {
+  const board = await joined(home, client, [...shows, { cap: "text" }, { cap: "input", id: client, control: "button" }]);
   const replies = (id: number) => board.messages.filter((message) => message.type === "reply" && message["id"] === id);
   const over = async (id: number) => await waitFor(() => replies(id).at(-1)?.["last"] === true);
   const reply = (id: number) =>
@@ -89,21 +48,6 @@ async function typing({ port, root, device }: Awaited<ReturnType<typeof greenhou
   await over(1);
   return { board, said, reply, over };
 }
-
-/** An owner with the device `greenhouse`, and its door open. */
-async function greenhouse(model?: ModelPort, options?: Parameters<typeof hubOwner>[3]) {
-  const directory = directories.create();
-  await addDevices(directory, ["greenhouse"]);
-  const { runtime } = await hubOwner(directory, running, model, options);
-  const port = await freePort();
-  await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
-  serving(directory);
-  await waitFor(async () => await listens(port));
-  return { runtime, port, root: (await door(directory, "root")).out, device: deviceCommand(directory) };
-}
-
-const rootOf = async (directory: string): Promise<string> =>
-  (JSON.parse((await createDoorSecretStore(directory).getSecret(HOUSEHOLD_ROOT_REF)) ?? "{}") as HouseholdRoot).certificate;
 
 describe("tavi door", () => {
   it("takes each action's own flags", () => {
@@ -311,19 +255,18 @@ describe("tavi door", () => {
   });
 
   it("hands on what an approved board senses, how it is, and what its button asks", async () => {
-    const { port, root, device } = await greenhouse();
+    const home = await greenhouse();
+    const { device } = home;
     const text = canonicalJson({
       manifest: 1,
       device: { model: "ear-one" },
       readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
     });
-    const pair = /the code (\d{6})/.exec((await device("pair", "greenhouse")).out)?.[1];
-    const board = await dialDoor(port, root);
-    board.send({ type: "hello", link: 1, client: "ear", class: "W", board: "test", caps: 2, pair });
-    board.send({ type: "cap", cap: "sensor", id: "air", family: "air", rateHz: 1 });
-    board.send({ type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) });
-    await waitFor(() => board.messages.some(({ type }) => type === "want"));
-    board.send({ type: "manifest", n: 0, text, last: true });
+    const board = await joined(home, "ear", [
+      { cap: "sensor", id: "air", family: "air", rateHz: 1 },
+      { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
+    ]);
+    await declares(board, text);
     await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
     await device("approve", "greenhouse", "ear");
     board.send({ type: "health", uptime: 12, rssi: -61, batteryPct: 80 });
@@ -410,8 +353,7 @@ describe("tavi door", () => {
       { cap: "camera", id: "door", width: 640, height: 480, fps: 5 },
       { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
     ]);
-    await waitFor(() => board.messages.some(({ type }) => type === "want"));
-    board.send({ type: "manifest", n: 0, text, last: true });
+    await declares(board, text);
     await waitFor(async () => (await home.device("show", "greenhouse")).out.includes("waits for you"));
     const looks = () => board.messages.filter(({ type }) => type === "look");
     board.send({ type: "say", id: 100, text: "What do you see?", lang: "en" });

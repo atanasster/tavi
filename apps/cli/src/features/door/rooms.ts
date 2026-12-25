@@ -9,6 +9,7 @@ import {
   type DeviceSettingsResult,
   type LinkCapability,
   type LinkCapabilityKind,
+  type LinkChannel,
   type LinkErrorCode,
   type LinkRefused,
   type LinkSlot,
@@ -386,6 +387,13 @@ export function openRooms({
               case "input":
                 senses.moved(message, halfTripMs());
                 return;
+              case "line":
+                if (!slots.some(({ capability }) => TUNNELS.has(capability.cap) && linkCapabilityName(capability) === message.id))
+                  refuse("unknown");
+                return;
+              case "sub":
+                if (!mine.shows("gateway")) refuse("malformed");
+                return;
               case "health": {
                 senses.health(message, halfTripMs());
                 const now = nowMs();
@@ -396,7 +404,11 @@ export function openRooms({
               }
             }
           },
-          frame: (header, payload) => room.looks.frame(mine, header, payload, halfTripMs()),
+          frame: (header, payload) => {
+            const from = slots.find(({ slot }) => slot === header.slot)?.capability.cap;
+            if (from === undefined || !SENDS[from]?.includes(header.channel)) refuse("malformed");
+            else room.looks.frame(mine, header, payload, halfTripMs());
+          },
           refused: refuse,
           closed: () => {
             room.boards.delete(mine);
@@ -436,6 +448,15 @@ const claimOf = ({ slots }: Pick<RoomBoard, "slots">) =>
 
 /** Whether the mute switch of any of its boards is on. */
 const muted = ({ switches }: Pick<Room, "switches">): boolean => [...switches.values()].includes(true);
+
+/** Whose lines a board carries for something behind it. */
+const TUNNELS: ReadonlySet<LinkCapabilityKind> = new Set(["motion", "display"]);
+
+/** What a capability sends as frames. */
+const SENDS: Readonly<Partial<Record<LinkCapabilityKind, readonly LinkChannel[]>>> = {
+  camera: ["still", "stream"],
+  "audio.in": ["sound-in"],
+};
 
 /** What the device can do, by what its boards have between them. */
 function offersOf(boards: ReadonlySet<RoomBoard>): Offered {

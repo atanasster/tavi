@@ -52,14 +52,14 @@ async function owner(devices?: DoorOptions["devices"]) {
 }
 
 /** A `tavi door serve`'s connection, and how often it was told that something changed. */
-function watcher(told: { changed: number; heard?: boolean }): DoorAsker {
+function watcher(told: { changed: number; heard?: boolean; leave?: () => void }): DoorAsker {
   const connection = {
     createSubscription: () => undefined,
     sendDoorChanged: () => {
       told.changed += 1;
       return told.heard !== false;
     },
-    onClose: () => undefined,
+    onClose: (listener: () => void) => void (told.leave = listener),
   } as unknown as IpcConnection;
   return { ...HOST, connection, requestId: "r1" };
 }
@@ -211,6 +211,21 @@ describe("how a board is", () => {
     await says("ear", null);
     expect(door.healthOf("hall").map(({ part }) => part)).toEqual(["eye"]);
     await expect(says("nose", { uptime: 1 })).rejects.toThrow("no board nose");
+    // A door that died said goodbye of nobody.
+    const [first, second] = [
+      { changed: 0, leave: () => {} },
+      { changed: 0, leave: () => {} },
+    ];
+    for (const told of [first, second]) {
+      const from = watcher(told);
+      await ask({ action: "watch" }, from);
+      await ask({ action: "serving", revision: 0, addresses: [] }, from);
+    }
+    first.leave();
+    expect(door.healthOf("hall")).toHaveLength(1);
+    second.leave();
+    expect(door.healthOf("hall")).toEqual([]);
+    await says("eye", { uptime: 6 });
     // One paired later under the same name begins with nothing.
     await changed({ kind: "changed", device: { ...hall, parts: [{ part: "ear" }] } });
     expect(door.healthOf("hall")).toEqual([]);

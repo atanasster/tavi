@@ -45,6 +45,8 @@ export interface LinkClient {
 export interface DialOptions {
   readonly path?: string;
   readonly headers?: Record<string, string>;
+  /** The name its certificate is to have. */
+  readonly servername?: string;
   readonly answers?: boolean;
 }
 
@@ -52,7 +54,7 @@ export interface DialOptions {
 export async function dialDoor(port: number, root: string, options: DialOptions = {}): Promise<LinkClient> {
   const trusting: ClientOptions & Pick<ConnectionOptions, "servername"> = {
     ca: root,
-    servername: "tavi-door",
+    servername: options.servername ?? "tavi-door",
     headers: options.headers ?? {},
   };
   const socket = new WebSocket(`wss://127.0.0.1:${String(port)}${options.path ?? "/link"}`, trusting);

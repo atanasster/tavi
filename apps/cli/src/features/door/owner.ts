@@ -201,7 +201,11 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       if (!connection.sendDoorChanged(subscriptionId)) stop();
     });
     served.set(connection, door);
-    stop = () => door.gone();
+    stop = () => {
+      door.gone();
+      // Nobody is left to say that a board has gone. A door that comes back says how each is within a minute or so.
+      if (!doors.any()) health.clear();
+    };
     connection.onClose(() => stop());
     return { ok: true, result: { subscriptionId } };
   };
