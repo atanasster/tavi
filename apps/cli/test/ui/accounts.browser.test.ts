@@ -113,6 +113,31 @@ function refusals(page: Page): readonly string[] {
 }
 
 describe("signing in to the web UI in a browser", () => {
+  it("can be installed as an app, signed in or not", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { bridge } = await household();
+    const context = await browser();
+    const page = await context.newPage();
+    // This computer's own address stands in for an https one: a browser trusts both.
+    await page.goto(bridge.origin);
+    const devtools = await context.newCDPSession(page);
+    const offered = async (): Promise<void> => {
+      const manifest = await devtools.send("Page.getAppManifest");
+      expect(manifest.errors).toEqual([]);
+      expect(manifest.url).toBe(`${bridge.origin}/manifest.webmanifest`);
+      const { icons, ...said } = JSON.parse(manifest.data ?? "") as { readonly icons: readonly { src: string; type: string }[] };
+      expect(said).toMatchObject({ name: "Tavi", start_url: "/", display: "standalone" });
+      expect(icons.length).toBeGreaterThan(0);
+      for (const { src, type } of [...icons, { src: "/apple-touch-icon.png", type: "image/png" }]) {
+        const icon = await context.request.get(`${bridge.origin}${src}`);
+        expect([src, icon.status(), icon.headers()["content-type"]]).toEqual([src, 200, type]);
+      }
+    };
+    await offered();
+    await signIn(page);
+    await offered();
+  }, 60_000);
+
   it("shows an admin where Tavi opens from, and closes the home network once they say so", async ({ skip: skipTest }) => {
     if (skip !== undefined) skipTest(skip);
     const { owner, bridge } = await household();

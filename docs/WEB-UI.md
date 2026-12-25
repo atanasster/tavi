@@ -145,6 +145,15 @@ can be opened from, each reaching further than the one before:
 4. **Your own address**, where a [reverse proxy](CLI.md#behind-a-reverse-proxy)
    of yours is named in a terminal.
 
+At an HTTPS address a phone keeps Tavi on its home screen, with an icon and a
+window of its own: **Add to home screen** or **Install app** in Chrome's menu,
+**Share → Add to Home Screen** in Safari. On an iPhone that app keeps its own
+sign-in, so it asks for one the first time. **Notify me** does nothing on a
+phone, in the app either: what waits for you there reaches you by a messaging
+channel. A desktop browser also offers to install Tavi at this computer's own
+address. With the hub off that app cannot open by itself, since each window there
+needs a link from `tavi ui`.
+
 **Show QR code** opens an address on a phone. An invite, a password link and a
 pairing code carry the address that reaches furthest, and let you choose another.
 

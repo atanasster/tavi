@@ -270,6 +270,7 @@ const CONTENT_TYPES: Readonly<Record<string, string>> = {
   ".mjs": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json",
+  ".webmanifest": "application/manifest+json",
   ".svg": "image/svg+xml",
   ".png": "image/png",
   ".ico": "image/x-icon",
@@ -447,6 +448,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       styleNonce === undefined ? "style-src 'self'" : `style-src 'self' 'nonce-${styleNonce}'`,
       "img-src 'self' data:",
       "font-src 'self'",
+      "manifest-src 'self'",
       `connect-src 'self' ${pageOrigin.replace(/^http/u, "ws")}`,
       // Only UI plugins' sandboxed documents may be framed, and only by the canvas.
       `frame-src ${pluginFrameSource(pageOrigin)}`,

@@ -23,6 +23,9 @@ change behaviour or stored data.
   at and whether it answers now, a QR code of it, what a plain HTTP address
   gives away, and switches for Tailscale and the home network. A sign-in older
   than 15 minutes asks for the password again.
+- Tavi on a phone's home screen: at an HTTPS address (Tailscale's, or your
+  proxy's) the browser offers to install the web UI, with an icon and a window
+  of its own.
 - `tavi people list`, `invite`, `cancel-invite`, `role`, `reset-link` and `remove`:
   who uses this Tavi. An invite is a link that makes an account, once, within
   7 days, and its person chooses their own password. `reset-link` makes a link to
