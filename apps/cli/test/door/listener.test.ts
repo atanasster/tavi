@@ -7,7 +7,8 @@ import { freePort, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
-import type { LinkConnection, LinkTimes } from "../../src/features/door/connection.js";
+import type { LinkConnection } from "../../src/features/door/connection.js";
+import type { LinkTimes } from "../../src/features/door/pulse.js";
 import { openDoorListener } from "../../src/features/door/listener.js";
 import { dialDoor, household, listens, type DialOptions } from "../support/link-client.js";
 

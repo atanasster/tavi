@@ -1,6 +1,7 @@
 import { isIP } from "node:net";
 
 import {
+  BoardCableSchema,
   CAMERA_CODE_TEXT_MAX,
   DEVICE_CLOCK_ADVANCE_MAX_MS,
   DEVICE_QOS_LEVELS,
@@ -41,6 +42,8 @@ const DEVICE_ACTIONS = [
   "area",
   "button",
   "approvals",
+  "plug",
+  "describe",
   "replace",
   "forget",
   "remove",
@@ -65,10 +68,14 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   approve: ["the device's id"],
   area: ["the device's id"],
   button: ["the device's id", "the button"],
+  plug: ["the device's id", "the port its board is on"],
+  describe: ["the device's id", "the board", "its description's file"],
   replace: ["the device's id", "the board to replace"],
   forget: ["the device's id", "the board to forget"],
   remove: ["the device's id"],
 };
+/** Those whose second word is one of the device's boards. */
+const BOARD_SECOND: ReadonlySet<string> = new Set<DeviceActionName>(["approve", "describe", "replace", "forget"]);
 /** The one more that some of them take. */
 const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, string | undefined>> = {
   approve: "one of its boards",
@@ -195,12 +202,22 @@ Actions:
                              Give a button of its boards something to ask in
                              the device's chat, as if you had typed it, once
                              it is held for 0.3 s and let go; with no question
-                             it asks nothing. A press never approves anything
+                             it asks nothing. Such a press approves nothing
   approvals <id> on|off      Whether a device with a screen may approve what
                              waits for you, with its buttons: changes to your
                              own reminders and to-dos, and nothing else. Off
                              until you turn it on, since anyone in the room
                              can press them
+  plug <id> <port>           Say that a board of the device is plugged into this
+                             computer, on that serial port, such as
+                             /dev/cu.usbmodem1101 or a link in
+                             /dev/serial/by-id: it needs no code, and the door
+                             may be off. tavi door serve reads it. macOS and
+                             Linux only
+  describe <id> <board> <file>
+                             Hand over the description of a board that cannot
+                             send its own, such as an Uno: its manifest.json.
+                             You approve it as any other
   replace <id> <board>       A code for a new board to take the place of one,
                              with what you approved of it
   forget <id> <board>        Take one board out of a device: it is let go at
@@ -218,6 +235,8 @@ Options:
                              <data-dir>/device)
   --name <name>              (add) What to call the device, and its chat, in
                              any script (default: its id)
+  --board <name>             (plug) What to call the board, or the one that is
+                             on another port now (default: cable, cable-2, …)
   --digest <hex>             (approve) Only the one whose digest begins so, as
                              show prints it: not one that came since
   --lang <en|bg>             (button) The language of the question
@@ -303,9 +322,10 @@ Options:
                              after the line is up, and report it
   --tilt-after <ms>          (simulate-controller) Be tipped over once, this
                              long after the line is up, and report it
-  --baud <rate>              (check-controller, check-display) The serial
+  --baud <rate>              (check-controller, check-display, plug) The serial
                              line's rate, for a board behind a UART bridge
-                             (native USB ignores it)
+                             (native USB ignores it); for plug, 115200 unless
+                             the sketch says another
   --reboot                   (check-controller) Also check a reset mid-goal:
                              press the board's reset button when asked
   --protocol <1|2|3|4>       (simulate-controller) The protocol version it
@@ -330,8 +350,10 @@ export interface DeviceCliOptions {
   /** (add, rename, remove) The device served by name, and (add, rename) what it is called. */
   readonly deviceId?: string;
   readonly deviceName?: string;
-  /** (approve, replace, forget) One of its boards. */
+  /** (approve, plug, describe, replace, forget) One of its boards. */
   readonly deviceBoard?: string;
+  /** (plug) The serial port it is on. */
+  readonly port?: string;
   /** (area) Where it stands. */
   readonly deviceArea?: string;
   /** (button) The button, what it asks, in which language, and that a short press asks it. */
@@ -492,6 +514,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     approve: ["--digest", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
     button: ["--lang", "--format", "--data-dir"],
+    plug: ["--board", "--baud", "--format", "--data-dir"],
+    describe: ["--format", "--data-dir"],
     replace: ["--format", "--data-dir"],
     forget: ["--format", "--data-dir"],
     approvals: ["--format", "--data-dir"],
@@ -627,6 +651,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--protocol 4 is a board with a screen: name it with --display", DEVICE_USAGE);
   if (action === "check-controller" && positionals.length === 0)
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
+  if (action === "plug" && !BoardCableSchema.shape.port.safeParse(positionals[1]).success)
+    throw new UsageError("device plug needs a serial port, such as /dev/ttyACM0", DEVICE_USAGE);
   if (action === "button" && positionals.length < 3 && (switches.has("--tap") || flags.has("--lang")))
     throw new UsageError("--tap and --lang go with a question for the button to ask", DEVICE_USAGE);
   if (action === "check-manifest" && positionals.length === 0)
@@ -679,7 +705,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         utterances: action === "simulate" ? positionals : undefined,
         deviceId: NAMED_DEVICE_ARGUMENTS[action] === undefined ? undefined : positionals[0],
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
-        deviceBoard: action === "approve" || action === "replace" || action === "forget" ? positionals[1] : undefined,
+        deviceBoard: BOARD_SECOND.has(action) ? positionals[1] : flags.get("--board"),
+        port: action === "plug" ? positionals[1] : undefined,
         deviceArea: action === "area" ? positionals[1] : undefined,
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,
@@ -689,7 +716,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         marked: switches.has("--marked") ? (true as const) : undefined,
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
-        manifestFile: action === "check-manifest" ? positionals[0] : undefined,
+        manifestFile: action === "check-manifest" ? positionals[0] : action === "describe" ? positionals[2] : undefined,
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         clockSet: action === "simulate-clock" ? clockSet : undefined,
         clockAdvanceMs: action === "simulate-clock" ? clockAdvanceMs : undefined,

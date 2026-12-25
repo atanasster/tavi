@@ -3264,7 +3264,7 @@ tavi service unit --model-server llama --model-file /var/lib/models/model.gguf -
 - `--user`, `--group`, `--scope` and `--data-dir` must be the owner's unit's: only that account may read the data directory. `--allow-root`, `--node`, `--executable`, `--log-dir` (`tavi-ui.log`, `tavi-ui.err`), `--out`, `--memory-high` and `--memory-max` are as for the owner's unit. `--low-memory` caps Node's memory only; it sets no systemd limit.
 - `--serve-arg`, `--credential`, `--after-unit`, `--device-dir` and `--device-group` are the owner's, and refused.
 
-`--door` renders the one that keeps the door for the home's boards running ([`tavi door serve`](#tavi-door)), the same way but with no `--port`: `tavi door on` chooses that. Default label `dev.tavi.door`; any `--kind`.
+`--door` renders the one that keeps the door for the home's boards running ([`tavi door serve`](#tavi-door)), the same way but with no `--port`: `tavi door on` chooses that. A systemd system unit may open the serial ports that [boards are plugged into](DEVICE.md#a-board-on-a-cable) and no other device; its account needs their group too (`sudo usermod -aG dialout <user>`). Default label `dev.tavi.door`; any `--kind`.
 
 ```bash
 tavi service unit --ui --scope user --out ~/.config/systemd/user/dev.tavi.ui.service
@@ -3311,20 +3311,23 @@ tavi device <action> [options]
 - `check-display <path>`: Check a screen on its line, at a serial device or a simulated board's socket, with no owner attached to it, against the rules every screen keeps: its hello names a screen (version 4), a scene is taken, a card at a rev already seen is dropped, a card is not answered before it is armed, a hold card is not accepted on a tap, each touch names the rev its card was shown at, a card that ran out is gone, silence is shown, and after the line is opened again a new start's scene is taken from rev 1 within 300 ms of the hello. A screen says what it shows only through what you do on it, so the check asks you (on stderr, each ask marked `>`) to accept a card, tap at once, tap then hold, or tap if something is still shown, and reads the touches that come back: a check no one answered within 20 s is `skip`, never `ok`, unless you answered the others, when a screen that never showed it lost the owner fails. A screen with no approval card or nothing to touch it with skips those checks ([DEVICE.md](DEVICE.md#writing-a-display) says what a screen must do). Exit `4` when it does not conform.
 - `add <id>`: Serve a device by name, on any `tavi serve`, in an ordinary chat of its own ([DEVICE.md](DEVICE.md#devices-by-name)). Its sidecar connects through `<data-dir>/devices/<id>`, open at once while `tavi serve` runs.
 - `pair <id>`: A six-digit code for one of your home's own boards to join the device with, and where the board dials. It is good for ten minutes and one board, a new one takes its place, and five wrong codes in a row void every code given out. `tavi serve` must be running and [the door](#tavi-door) on, with `tavi door serve` listening. A device is made of at most eight boards, and boards are for a device with no sidecar of its own: the code is refused while one is connected. The board gets a token, of which Tavi keeps only the digest; pairing a board of the same name again replaces it, and the token before is good for nothing. Exits `4` with no `tavi serve`.
+- `plug <id> <port>`: Say that a board of the device is plugged into this computer, on that serial port (`/dev/ttyACM0`, `/dev/cu.usbmodem1101`, or better a link in `/dev/serial/by-id/`). It needs no code, and [the door](#tavi-door) may be off, but `tavi door serve` must run to read it: the command says so when none does. The board on that port already is kept, with the new `--baud`, and `--board` with the name of one that is on another port moves it here, with what you approved of it. A port another board has is refused, and so is the name of a board that joined with a code. macOS and Linux only ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
+- `describe <id> <board> <file>`: Hand over the manifest of a board that names one and cannot send it, as one on a cable does: its maker's `manifest.json`, whatever its spacing. It must be the one the board names. It waits for `approve` as any other.
 - `list`: The devices served by name, their folders, whether the owner answers there, whether each may approve on its screen, the boards that joined it, and what each says it is.
 - `show <id>`: One device: its place, its boards and when each last connected, what each last measured, its battery and signal while it is connected, what its buttons ask, and what the device or each board says it is ([DEVICE.md](DEVICE.md#what-a-device-says-it-is)): what it declares, whether you approved it, what changed since, and every text its maker wrote, marked where it reads like an instruction or hid characters.
 - `approve <id> [<board>]`: Approve what a device says it is, or what that board of it does, and print it. `show` prints the command with the digest of the one you looked at; without `--digest`, what waits as the command runs is approved. A changed one waits while the one you approved stays in force. Exits `8` when nothing waits.
 - `rename <id> <name>`: Call a device something else. Its id, folder and chat stay.
 - `area <id> [<place>]`: Say where a device stands, at most 40 characters; with no place, nowhere in particular.
-- `button <id> <button> [<question>]`: Give a button of one of its boards something to ask in the device's chat, as if you had typed it: one line of at most 512 bytes, asked once the button was held for 0.3 s and let go ([DEVICE.md](DEVICE.md#what-a-named-device-senses)). The board must be approved, and the device not muted. With no question it asks nothing, and a press is only reported. A press never approves anything. At most 16 of a device's buttons ask something.
+- `button <id> <button> [<question>]`: Give a button of one of its boards something to ask in the device's chat, as if you had typed it: one line of at most 512 bytes, asked once the button was held for 0.3 s and let go ([DEVICE.md](DEVICE.md#what-a-named-device-senses)). The board must be approved, and the device not muted. With no question it asks nothing, and a press is only reported. It approves nothing. At most 16 of a device's buttons ask something.
 - `approvals <id> on|off`: Whether a device with a screen may approve, with its buttons, changes to your own reminders and to-dos, and nothing else ([DEVICE.md](DEVICE.md#approving-on-a-named-devices-screen)). Off until you turn it on; read at each press.
 - `replace <id> <board>`: A code, as `pair` gives, for a new board to take the place of that one, whatever the new one is called, with what you approved of it. The old one is let go when the new one joins.
-- `forget <id> <board>`: Take one board out of a device. It is let go at once, and its token is worth nothing after.
+- `forget <id> <board>`: Take one board out of a device. It is let go at once, and its token is worth nothing after; the port of one on a cable is read no more.
 - `remove <id>`: Serve a device no longer: its endpoint closes, and the boards that joined it are let go, at once. Its chat stays.
 
 #### Options
 - `--device-dir <path>`: The device folder.
 - `--name <name>` (`add`): What to call the device and its chat, at most 40 characters in any script (default: its id).
+- `--board <name>` (`plug`): What to call the board, or the one that is on another port now (default: the one on that port, else `cable`, `cable-2` and so on).
 - `--digest <hex>` (`approve`): Approve only the one whose digest begins with this, at least 12 characters, and not one that came since.
 - `--marked` (`approve`): You have looked at the texts that read like an instruction or hide characters; without it such a manifest is not approved.
 - `--lang <en|bg>` (`button`): The language the question is in (default: the workspace's).
@@ -3350,7 +3353,7 @@ tavi device <action> [options]
 - `--protocol <1|2|3|4>` (`simulate-controller`): The protocol version it speaks: 3 by default, so its head shows the agent's cues, and 4 (the default with `--display`, and only with it) for a board with a screen; 2 or 1 stands in for an older board, which moves only when asked.
 - `--screen-only` (`simulate-controller`): With `--display`: a screen and no head or motors.
 - `--touch` (`simulate-controller`): With `--display`: a simulated person at the screen, who does what `check-display` asks.
-- `--baud <rate>` (`check-controller`, `check-display`): The serial line's rate, for a board behind a UART bridge; native USB ignores it.
+- `--baud <rate>` (`check-controller`, `check-display`, `plug`): The serial line's rate, for a board behind a UART bridge; native USB ignores it. For `plug`, `115200` unless its sketch says another.
 - `--reboot` (`check-controller`): Also check a reset mid-goal: press the board's reset button when asked (within 15 s). It must say hello again and report nothing of the goal it forgot; a native-USB board that drops its port as it resets is opened again.
 - `--interrupt-after <n>` (`simulate`): Once a reply has said `n` pieces, speak the next WAV over it (barge-in). It stops the turn unless it is a backchannel.
 - `--cues` (`simulate`): Print each cue the owner sends the device's own body (`device.cue`) in the transcript, as `* cue: thinking, neutral, acknowledge`, with `(held still)` while the agent may not move on its own: what a light ring or a head the sidecar drives would show.
@@ -3546,7 +3549,9 @@ computer's addresses on the home network, over TLS. A board joins a device you
 added ([`tavi device pair`](#tavi-device)), once, with a code, and is known by a
 token of its own from then on. However many boards a
 device is made of, it is one device, with one chat: the door speaks for all of
-them, as a device's own sidecar would. What it does with a board's words,
+them, as a device's own sidecar would. A board without Wi-Fi can be plugged into this
+computer instead ([`tavi device plug`](#tavi-device)), which needs neither a code nor
+the door to be on, only `tavi door serve`. What it does with a board's words,
 readings, buttons, screen and camera is in [DEVICE.md](DEVICE.md#what-a-named-device-senses);
 what a board hears is not used yet. The door is part of Tavi's core, with no
 pack to add, and what it says with a board is written down for whoever makes
@@ -3563,7 +3568,7 @@ tavi door serve [--windowless]
 - `off`: Stops listening, and lets every board go. With no `tavi serve` running, a `tavi door serve` that is still up closes within a minute.
 - `status`: Whether the door is on, its addresses, and which of them answer now.
 - `root`: Prints the certificate of your household's authority (PEM), which a board is given at setup and trusts alone. It is no secret.
-- `serve`: Listens while the door is on, until it is stopped. It waits for a `tavi serve` that is not up yet, and stays open for half a minute while one restarts. To keep it running, install its unit: [`tavi service unit --door`](#tavi-service). It exits `4` when `tavi serve` was upgraded under it, for the service manager to start it again.
+- `serve`: Listens while the door is on, and on macOS and Linux reads the boards plugged into this computer whether it is on or off, until it is stopped. It waits for a `tavi serve` that is not up yet, and stays open for half a minute while one restarts. To keep it running, install its unit: [`tavi service unit --door`](#tavi-service). It exits `4` when `tavi serve` was upgraded under it, for the service manager to start it again.
 
 #### Options
 - `--listen <list>` (`on`): `auto`, the default, is every IPv4 address a router gave this computer (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`), looked at again every 30 seconds; addresses of the containers, virtual machines and VPNs it knows by name are left out. Or name up to 16 addresses of this computer, separated by commas; `127.0.0.1` is for a board simulated here. One the internet reaches is refused, and so are `0.0.0.0` and `::`.

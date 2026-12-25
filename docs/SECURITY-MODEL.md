@@ -283,6 +283,12 @@ out, what they asked and is not finished is stopped.
   each kept under that board's name. They reach no model and start no turn. A press
   over the network never approves anything; a question a button asks is one the
   household wrote.
+- **A board on this computer's own cable** has no code and no token: its port is what it
+  is known by, so whoever can plug something in there can stand in for it. Only a
+  terminal says which ports are read. A button of it may say yes, if the manifest an
+  admin approved marks it so (the review names each) and the device may approve: to a change of your own
+  reminders or to-dos that a screen of the device is showing, and never to one that
+  cannot be undone.
 - **Off by default**, and a process of its own (`tavi door serve`). `tavi door on`
   is a terminal's: no page can turn it on, not even the main admin's.
 - **It listens on the home network only**: this computer's private and Tailscale

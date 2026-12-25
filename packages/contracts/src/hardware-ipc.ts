@@ -2,10 +2,10 @@ import { z } from "zod";
 
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
-import { DeviceRecordSchema } from "./device-registry.js";
+import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
-import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
+import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { PairingCodeSchema } from "./pairing.js";
 
@@ -42,6 +42,10 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("forget"), id: said, board: said, password: AskedAgainSchema }),
   /** A code for one board to join it with, at the door: in the place of `replaces`, when that is named. */
   z.strictObject({ action: z.literal("pair"), id: said, replaces: said.optional(), password: AskedAgainSchema }),
+  /** Says that a board of its is plugged into this port of the owner's own computer: `board`, or one named here. */
+  z.strictObject({ action: z.literal("plug"), id: said, board: said.optional(), cable: BoardCableSchema }),
+  /** Hands over the manifest of a board that names one it cannot send: a person approves it as one that the board sent. */
+  z.strictObject({ action: z.literal("describe"), id: said, board: said, text: z.string().max(MANIFEST_MAX_BYTES) }),
   /**
    * Puts a manifest that waits in force: the board's, or the device's own. `digest` is the one the person was shown, so
    * one that came since is not approved unseen; `marked` says they saw what in it reads like an instruction.
@@ -74,6 +78,8 @@ const manifest = {
       readings: z.array(z.string()).readonly(),
       events: z.array(z.string()).readonly(),
       tools: z.array(z.string()).readonly(),
+      /** Its buttons that may say yes to a card, once it is approved and while the board is on this computer's cable. */
+      confirms: z.array(z.string()).readonly(),
     })
     .optional(),
 };
@@ -105,6 +111,8 @@ export const HardwareReportSchema = z.strictObject({
   readings: z.array(z.strictObject({ quantity: z.string(), value: z.number(), at: z.string() })).readonly(),
   /** How it is, of a board that is connected. */
   health: DeviceHealthSchema.extend({ at: z.string() }).optional(),
+  /** The digest of the manifest it names, while nobody has given its text. */
+  names: ManifestDigestSchema.optional(),
 });
 export type HardwareReport = z.infer<typeof HardwareReportSchema>;
 
@@ -132,6 +140,14 @@ export type HardwareShown = z.infer<typeof HardwareShownSchema>;
 /** What every action that changes a device answers: the device as it is now, or as it was when it was taken out. */
 export const HardwareChangeSchema = z.strictObject({ device: ServedDeviceSchema });
 export type HardwareChange = z.infer<typeof HardwareChangeSchema>;
+
+export const HardwarePluggedSchema = HardwareChangeSchema.extend({
+  /** Which of its boards that is. */
+  board: LinkNameSchema,
+  /** A `tavi door serve` is running, to open the port. */
+  running: z.boolean(),
+});
+export type HardwarePlugged = z.infer<typeof HardwarePluggedSchema>;
 
 export const HardwarePairingSchema = z.strictObject({
   device: ServedDeviceSchema,

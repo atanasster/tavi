@@ -150,6 +150,8 @@ See [CLI](CLI.md#windows-a-logon-task) and
    write-only filename globs (such as `.vscode`) are logged as policy warnings.
 5. **No cgroup memory/CPU hard caps:** Resource caps rely on Job Objects and
    per-run timeouts; memory/CPU limits are advisory as on macOS.
+6. **No boards on a cable:** `tavi device plug` is refused. The door takes the
+   boards that come over the network ([CLI.md](CLI.md#tavi-door)).
 
 ---
 

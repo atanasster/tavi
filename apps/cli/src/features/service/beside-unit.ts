@@ -31,6 +31,10 @@ interface Beside {
   readonly logFiles: readonly [string, string];
   /** What it writes, for whoever reads the unit. */
   readonly writes: string;
+  /** What of this computer's devices a system unit lets it open. */
+  readonly devices: readonly string[];
+  /** What a system unit starts after and wants, besides the owner. */
+  readonly after: readonly string[];
 }
 
 export const BESIDE = {
@@ -42,6 +46,8 @@ export const BESIDE = {
     command: ["ui", "--service"],
     logFiles: ["tavi-ui.log", "tavi-ui.err"],
     writes: "It writes nothing: what a page changes, the owner does.",
+    devices: ["PrivateDevices=yes"],
+    after: [],
   },
   door: {
     label: "dev.tavi.door",
@@ -51,6 +57,17 @@ export const BESIDE = {
     command: ["door", "serve"],
     logFiles: ["tavi-door.log", "tavi-door.err"],
     writes: "It writes nothing: what a board says, the owner keeps.",
+    devices: [
+      "# The serial ports that boards are plugged into, which its account reads as a member of their group (dialout, or uucp).",
+      "DevicePolicy=closed",
+      "DeviceAllow=char-ttyACM rw",
+      "DeviceAllow=char-ttyUSB rw",
+      "DeviceAllow=char-ttyS rw",
+      "DeviceAllow=char-ttyAMA rw",
+    ],
+    // A kind of device whose driver is not loaded as the unit starts is left out of what it allows, and the first board
+    // plugged in would load it too late.
+    after: ["modprobe@cdc_acm.service", "modprobe@usbserial.service"],
   },
 } as const satisfies Record<string, Beside>;
 export type BesideKind = keyof typeof BESIDE;
@@ -70,7 +87,7 @@ export interface BesideUnitInput extends Omit<RenderServiceUnitInput, "serveArgs
 
 export function renderBesideUnit(input: BesideUnitInput): string {
   const { which, kind, label, nodePath, executablePath, dataDirectory, logDirectory, ownerLabel, port, lowMemory } = input;
-  const { flag, name, description, command, logFiles, writes } = BESIDE[which];
+  const { flag, name, description, command, logFiles, writes, devices, after } = BESIDE[which];
   assertUnitText({ nodePath, executablePath, dataDirectory, label, ownerLabel, logDirectory });
   const args = [...command, "--data-dir", dataDirectory, ...(port === undefined ? [] : ["--port", String(port)])];
   if (kind === "task" && logDirectory !== undefined) throw new TaviError("INVALID_INPUT", noTaskLogs(which));
@@ -109,7 +126,7 @@ export function renderBesideUnit(input: BesideUnitInput): string {
   const confined = system
     ? [
         "PrivateTmp=yes",
-        "PrivateDevices=yes",
+        ...devices,
         `# ${writes}`,
         "ProtectSystem=strict",
         "ProtectHome=read-only",
@@ -123,8 +140,8 @@ export function renderBesideUnit(input: BesideUnitInput): string {
     header,
     "[Unit]",
     `Description=${description}`,
-    `After=${system ? "network-online.target " : ""}${ownerLabel}.service`,
-    `Wants=${ownerLabel}.service`,
+    `After=${[...(system ? ["network-online.target", ...after] : []), `${ownerLabel}.service`].join(" ")}`,
+    `Wants=${[...(system ? after : []), `${ownerLabel}.service`].join(" ")}`,
     "# Stopped and restarted with the owner, so an upgrade reaches both.",
     `PartOf=${ownerLabel}.service`,
     "# Tried again for as long as it takes: its port may be another program's for a while.",

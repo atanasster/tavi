@@ -77,13 +77,13 @@ describe("the door's settings", () => {
       open: [],
       running: false,
     });
-    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0 });
+    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables: [] });
     await ask({ action: "on", listen: ["192.168.1.20"], port: 9500 });
     await ask({ action: "off" });
     expect(await ask<DoorStatus>({ action: "on" })).toMatchObject({ on: true, port: 9500, listen: ["192.168.1.20"] });
     // An owner that starts again finds it as it was left.
     const again = await (await open()).command({ action: "state" }, HOST);
-    expect(again).toEqual({ ok: true, result: { revision: 0, reach: { port: 9500, addresses: ["192.168.1.20"] } } });
+    expect(again).toEqual({ ok: true, result: { revision: 0, reach: { port: 9500, addresses: ["192.168.1.20"] }, cables: [] } });
   });
 
   it("is off when what was stored cannot be read", async () => {
@@ -131,7 +131,7 @@ describe("the door's settings", () => {
     // This computer moved to another network.
     net.address = "10.0.0.7";
     await waitFor(() => told.changed === 2);
-    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 2, reach: { port: 9443, addresses: ["10.0.0.7"] } });
+    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 2, reach: { port: 9443, addresses: ["10.0.0.7"] }, cables: [] });
     expect(await ask<DoorStatus>({ action: "status" })).toMatchObject({ open: [] });
     net.listable = false;
     await waitFor(() => told.changed === 3);
@@ -152,6 +152,8 @@ describe("a board that pairs", () => {
         return { id } as never;
       },
       recognise: async () => undefined,
+      list: () => [],
+      arrived: async () => false,
       onChange: () => () => {},
     };
     return { state, devices };
@@ -188,6 +190,45 @@ describe("a board that pairs", () => {
   });
 });
 
+describe("a board on a cable", () => {
+  it("is named to the door by its port, whether the door is on or off, and let in while it is one", async () => {
+    const cable = { port: "/dev/ttyACM0", baud: 115_200 };
+    const hall = {
+      id: "hall",
+      parts: [
+        { part: "uno", cable },
+        { part: "ear", cable: null },
+      ],
+    };
+    const { ask } = await owner({
+      get: () => hall as never,
+      list: () => [hall as never],
+      admit: async () => hall as never,
+      recognise: async () => undefined,
+      arrived: async (_id, part) => part === "uno",
+      onChange: () => () => {},
+    });
+    const cables = [{ ...cable, deviceId: "hall", part: "uno" }];
+    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables });
+    await ask({ action: "on" });
+    expect(await ask<DoorState>({ action: "state" })).toMatchObject({ reach: { port: 9443 }, cables });
+    expect(await ask({ action: "plugged", deviceId: "hall", part: "uno" })).toEqual({
+      admitted: { deviceId: "hall", part: "uno", folder: "/devices/hall" },
+    });
+    expect(await ask({ action: "plugged", deviceId: "hall", part: "ear" })).toEqual({});
+    // Of two doors one reads the ports: each would get a part of what a board says. The other does once that one is gone.
+    const told: Parameters<typeof watcher>[0][] = [{ changed: 0 }, { changed: 0 }];
+    const [first, second] = told.map((one) => watcher(one));
+    if (first === undefined || second === undefined) return expect.fail();
+    for (const from of [first, second]) await ask({ action: "watch" }, from);
+    expect(await ask<DoorState>({ action: "state" }, first)).toMatchObject({ cables });
+    expect(await ask<DoorState>({ action: "state" }, second)).toMatchObject({ cables: [] });
+    told[0]?.leave?.();
+    expect(told.map(({ changed }) => changed)).toEqual([0, 1]);
+    expect(await ask<DoorState>({ action: "state" }, second)).toMatchObject({ cables });
+  });
+});
+
 describe("how a board is", () => {
   it("is shown while it says so, and no longer once it left or was taken out", async () => {
     const hall = { id: "hall", parts: [{ part: "ear" }, { part: "eye" }] };
@@ -196,6 +237,8 @@ describe("how a board is", () => {
       get: (id) => (id === "hall" ? (hall as never) : undefined),
       admit: async () => hall as never,
       recognise: async () => undefined,
+      list: () => [],
+      arrived: async () => false,
       onChange: (listener) => {
         changed = listener as never;
         return () => {};

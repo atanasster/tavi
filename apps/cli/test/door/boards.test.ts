@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { DoorAdmission, LinkErrorCode, LinkServerMessage } from "@tavi/contracts";
+import type { DoorAdmission, DoorCable, LinkErrorCode, LinkServerMessage } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
@@ -12,7 +12,7 @@ function door(options: { helloMs?: number } = {}) {
   const known = new Map<string, NonNullable<DoorAdmission["admitted"]>>();
   const asked: string[] = [];
   const log: string[] = [];
-  const owner = { away: false, code: "123456", hold: Promise.resolve() };
+  const owner = { away: false, unplugged: false, code: "123456", hold: Promise.resolve() };
   const ask: AskAdmission = async (payload) => {
     asked.push(payload.action);
     await owner.hold;
@@ -21,6 +21,7 @@ function door(options: { helloMs?: number } = {}) {
       for (const [digest, { part }] of known) if (part === payload.client) known.delete(digest);
       known.set(payload.tokenSha256, { deviceId: "greenhouse", part: payload.client, folder: "/devices/greenhouse" });
     }
+    if (payload.action === "plugged") return owner.unplugged ? {} : { admitted: { ...payload, folder: "/devices/greenhouse" } };
     const admitted = known.get(payload.tokenSha256);
     return admitted === undefined ? {} : { admitted };
   };
@@ -36,7 +37,7 @@ function door(options: { helloMs?: number } = {}) {
     },
   };
   const boards = openBoards({ ask, rooms, log: (line) => log.push(line), ...options });
-  const dial = () => {
+  const dial = (cable?: DoorCable) => {
     let reader: LinkReader | undefined;
     const got: LinkServerMessage[] = [];
     const board = { got, closed: undefined as LinkErrorCode | "silently" | undefined };
@@ -52,7 +53,7 @@ function door(options: { helloMs?: number } = {}) {
         reader?.closed();
       },
     };
-    boards.take(connection);
+    boards.take(connection, cable);
     const say = (message: object): void => reader?.message(message as Parameters<LinkReader["message"]>[0]);
     const hello = (proof: object, client = "ear", caps = 0): void =>
       say({ type: "hello", link: 1, client, class: "W", board: "test", caps, ...proof });
@@ -165,6 +166,34 @@ describe("a board at the door", () => {
     hasty.say({ type: "say", id: 1, text: "hello" });
     expect(hasty.closed).toBe("order");
     expect(asked).toEqual(["credential"]);
+  });
+
+  it("is known on a cable by its port, whatever it calls itself, and by nothing it could show", async () => {
+    const { boards, dial, owner, asked, inside } = door();
+    const cable: DoorCable = { deviceId: "greenhouse", part: "cable", port: "/dev/ttyACM0", baud: 115_200 };
+    const hello = { type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 1 };
+    const board = dial(cable);
+    // It was running before anybody listened: told so, it begins again.
+    board.garbled();
+    expect([board.got, board.closed]).toEqual([[{ type: "error", error: "malformed", fatal: false }], undefined]);
+    board.say(hello);
+    board.say({ type: "cap", cap: "input", id: "b1", control: "button" });
+    // It reads its welcome when it comes to it.
+    board.say({ type: "health", uptime: 1 });
+    await waitFor(() => board.got.length === 2);
+    expect(board.got[1]).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
+    expect([board.closed, inside]).toEqual([undefined, ["greenhouse"]]);
+    const proved = dial({ ...cable, part: "other" });
+    proved.say({ ...hello, token: "0".repeat(64) });
+    expect(proved.closed).toBeDefined();
+    owner.unplugged = true;
+    await boards.check();
+    expect(board.closed).toBe("token");
+    expect(asked).toEqual(["plugged", "plugged"]);
+    // One of the network is no serial board.
+    const networked = dial();
+    networked.say(hello);
+    expect(networked.closed).toBeDefined();
   });
 
   it("is let go when it takes too long, whoever it waits for", async () => {

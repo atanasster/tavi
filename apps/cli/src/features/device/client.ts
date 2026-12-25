@@ -16,6 +16,10 @@ import {
   type HardwareReport,
   type HardwareShown,
   type HardwarePairing,
+  type HardwarePlugged,
+  canonicalJson,
+  DEFAULT_CABLE_BAUD,
+  MANIFEST_MAX_BYTES,
   type HardwarePayload,
   type ServedDeviceInfo,
   doorLink,
@@ -174,9 +178,13 @@ export async function deviceCliCommand(
           io,
           host,
           { action: "forget", id, board },
-          () => `${board} is no longer a board of ${id}: pair it again to let it back\n`,
+          () => `${board} is no longer a board of ${id}: pair it again, or plug it in, to let it back\n`,
         );
       }
+      case "plug":
+        return await plugBoard(options, io, host, id);
+      case "describe":
+        return await describeBoard(options, io, host, id);
       case "approvals":
         return await changeDevice(options, io, host, { action: "approvals", id, on: options.deviceApprovals === true }, (device) =>
           device.approves
@@ -239,6 +247,7 @@ async function changeHardware(
           reports: async () => [],
           unproven: async () => undefined,
           door: async () => undefined,
+          doorRuns: async () => false,
           pair: undefined,
         },
         payload,
@@ -255,7 +264,7 @@ async function changeDevice(
   options: ResolvedDataDirectory<DeviceCliOptions>,
   io: CliIo,
   host: DeviceCliHost,
-  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" | "show" }>,
+  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" | "plug" | "show" }>,
   say: (device: ServedDeviceInfo, atOwner: boolean) => string,
 ): Promise<number> {
   return await changeHardware(options, io, host, payload, (result, atOwner) => {
@@ -285,6 +294,61 @@ async function pairDevice(
         places.length === 0 ? "this computer is on no home network now" : `the board dials ${places.join(" or ")}`
       }\n  it trusts the certificate \`tavi door root\` prints, and no other\n${running ? "" : "  nothing listens there yet: run `tavi door serve`\n"}`,
     );
+  });
+}
+
+/** A better name for a port than the one given, by its form alone: it may be on another computer than this terminal is. */
+function portAdvice(port: string): string {
+  if (/^\/dev\/tty(ACM|USB)\d+$/.test(port))
+    return `  ${port} may be another board after a restart: its link in /dev/serial/by-id/ stays the same\n`;
+  const waits = /^\/dev\/tty\.(.+)$/.exec(port)?.[1];
+  return waits === undefined ? "" : `  ${port} waits for a modem's carrier: use /dev/cu.${waits}\n`;
+}
+
+/** `tavi device plug`: which port one of its boards is on. */
+async function plugBoard(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
+  const cable = { port: options.port ?? "", baud: options.baud ?? DEFAULT_CABLE_BAUD };
+  return await changeHardware(
+    options,
+    io,
+    host,
+    { action: "plug", id, cable, ...definedOnly({ board: options.deviceBoard }) },
+    (result) => {
+      const plugged = result as HardwarePlugged;
+      const { board, running, device } = plugged;
+      print(
+        io,
+        options,
+        plugged,
+        `${board} of ${device.id} is the board on ${cable.port}, at ${String(cable.baud)} baud\n${
+          running ? "" : "  nothing reads that port yet: run `tavi door serve`\n"
+        }${portAdvice(cable.port)}`,
+      );
+    },
+  );
+}
+
+/** `tavi device describe`: what a board that cannot send its description says it is, from the file its sketch was built with. */
+async function describeBoard(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  id: string,
+): Promise<number> {
+  const board = options.deviceBoard ?? "";
+  const path = resolve(options.manifestFile ?? "");
+  let text: string;
+  try {
+    // Laid out for a person or not: what a board names is the digest of its one canonical form.
+    text = canonicalJson(JSON.parse(readFileSync(path, "utf8")));
+  } catch (error) {
+    throw new TaviError("INVALID_INPUT", `cannot read ${path}: ${errorMessage(error)}`);
+  }
+  if (Buffer.byteLength(text) > MANIFEST_MAX_BYTES)
+    throw new TaviError("INVALID_INPUT", `${path} is longer than ${String(MANIFEST_MAX_BYTES)} bytes: it is no description of a board`);
+  return await changeDevice(options, io, host, { action: "describe", id, board, text }, (device) => {
+    const waits = device.manifests.some((one) => one.board === board && one.state !== "approved");
+    return `${board} of ${id} is described${waits ? `: look at it with tavi device show ${id}, and approve it there` : ", and approved"}\n`;
   });
 }
 
@@ -357,9 +421,18 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       `${device.id}, called ${device.name}${device.area === null ? "" : `, in ${device.area}`}`,
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
-      ...device.parts.map(({ part, seenAt }) => {
-        const now = nowText(device.reports.find(({ board }) => board === part));
-        return `  board ${part}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}${now === "" ? "" : `\n    ${now}`}`;
+      ...device.parts.flatMap(({ part, seenAt, cable }) => {
+        const report = device.reports.find(({ board }) => board === part);
+        const now = nowText(report);
+        return [
+          `  board ${part}${cable === null ? "" : `, on ${cable.port} at ${String(cable.baud)} baud`}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}`,
+          ...(now === "" ? [] : [`    ${now}`]),
+          ...(report?.names === undefined
+            ? []
+            : [
+                `    names a description nobody has given yet, ${report.names.slice(0, DIGEST_SHOWN)}: tavi device describe ${device.id} ${part} <its manifest.json>`,
+              ]),
+        ];
       }),
       ...device.reports.filter(({ board }) => board === null).map((report) => `  ${nowText(report)}`),
       ...device.buttons.map((button) => `  ${buttonLine(button)}`),

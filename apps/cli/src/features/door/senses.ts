@@ -74,6 +74,8 @@ export interface BoardSensesOptions {
   readonly questionOf: (id: string) => DeviceButton | undefined;
   /** A button went down, whatever it is for: what is being said ends. */
   readonly pressed: () => void;
+  /** What a press of button `id`, made `ageMs` ago, says yes to, when it is one that may: a card its person could read by then. */
+  readonly confirms?: ((id: string, ageMs: number) => (() => void) | undefined) | undefined;
   /** Asks it, until the owner has answered what becomes of it. */
   readonly ask: (question: DeviceButton) => Promise<unknown>;
   /** On a clock that never goes back. */
@@ -116,7 +118,7 @@ export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
   }
 }
 
-export function boardSenses({ slots, tell, mute, questionOf, pressed: wentDown, ask, nowMs }: BoardSensesOptions): BoardSenses {
+export function boardSenses({ slots, tell, mute, questionOf, pressed: wentDown, confirms, ask, nowMs }: BoardSensesOptions): BoardSenses {
   const capabilities = slots.map(({ capability }) => capability);
   const battery = capabilities.some(({ cap }) => cap === "battery");
   /** What was last said under each name, and when; or until when nothing more is, since it was not taken. */
@@ -220,10 +222,18 @@ export function boardSenses({ slots, tell, mute, questionOf, pressed: wentDown, 
       }
       const question = questionOf(id);
       if (message.event === "press") {
+        const ageMs = age(message.ageMs, halfTripMs);
+        const confirm = confirms?.(id, ageMs);
+        if (confirm !== undefined) {
+          // As a question is asked: by a press the owner takes, from a board approved to have that button.
+          void press(id, ageMs).then((taken) => {
+            if (taken) confirm();
+          });
+          return;
+        }
         down.set(id, true);
         wentDown();
-        // Never an answer to what waits for a yes: whoever is on the network could press it.
-        if (question === undefined) void press(id, age(message.ageMs, halfTripMs));
+        if (question === undefined) void press(id, ageMs);
       } else if (message.event === "release") {
         const pressed = down.get(id) === true;
         down.set(id, false);

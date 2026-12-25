@@ -38,8 +38,12 @@ change behaviour or stored data.
 - "What do you see?" to a device whose camera you approved takes one picture with that
   camera, shown only to a local model, and never uses another
   ([DEVICE.md](docs/DEVICE.md#what-a-named-device-sees)).
+- `tavi device plug` reads a board on a cable of Tavi's own computer, such as an Arduino
+  Uno, on macOS and Linux, and `tavi device describe` hands over what it is. A button of
+  it that you approved for that can say yes to the card on the device's screen
+  ([DEVICE.md](docs/DEVICE.md#a-board-on-a-cable)).
 - `tavi device button` gives a board's button a question to ask in its device's chat.
-  A press never approves anything ([CLI](docs/CLI.md#tavi-device)).
+  Such a press approves nothing ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device area` says where a device stands, `replace` gives a new board the
   place of an old one, and `forget` takes one board out
   ([CLI](docs/CLI.md#tavi-device)).

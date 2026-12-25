@@ -1115,6 +1115,12 @@
             "lang": "en",
             "on": "hold"
           }
+        ],
+        "confirms": [
+          {
+            "part": "cable",
+            "button": "b1"
+          }
         ]
       },
       "valid": true

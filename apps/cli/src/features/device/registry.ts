@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 
 import {
@@ -8,6 +9,7 @@ import {
   deviceKey,
   freeDeviceHandle,
   keyedError,
+  LinkNameSchema,
   NamedDeviceIdSchema,
   NamedDeviceNameSchema,
   type DeviceButton,
@@ -17,6 +19,7 @@ import {
   type DeviceRecord,
   type DeviceRegistryPort,
   TaviError,
+  type BoardCable,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { serialLock, sha256Hex } from "@tavi/node-kit";
@@ -51,6 +54,11 @@ export interface DeviceRegistry {
    * this digest.
    */
   readonly admit: (id: string, part: string, tokenSha256: string, replaces?: string) => Promise<DeviceRecord>;
+  /**
+   * Says that part `part` of a device is the board on this cable: one of that name that is on another moves here. With no
+   * name, it is the one that is on the port already, or the first name that is free. Answers which it is.
+   */
+  readonly plug: (id: string, cable: BoardCable, part?: string) => Promise<{ readonly device: DeviceRecord; readonly part: string }>;
   /** Takes one board out of a device, with what was approved of it. */
   readonly removeBoard: (id: string, part: string) => Promise<DeviceRecord>;
   /** Gives one of its buttons a question to ask in its chat. */
@@ -62,10 +70,14 @@ export interface DeviceRegistry {
   readonly describe: (id: string, part: string | null, text: string) => Promise<DeviceRecord>;
   /** Puts the manifest that waits in force, when it is the one of this digest. */
   readonly approve: (id: string, part: string | null, digest: string) => Promise<DeviceRecord>;
+  /** The manifests a device says it has whose text nobody has given, as it last said. */
+  readonly named: (id: string) => readonly DeviceManifestClaim[];
   /** Its manifests as they were sent. */
   readonly manifests: (id: string) => Promise<readonly DeviceManifestTexts[]>;
   /** The board whose token has this digest, which is connected now. */
   readonly recognise: (tokenSha256: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
+  /** Notes that the board on a cable is here; false when that board is on no cable, or gone. */
+  readonly arrived: (id: string, part: string) => Promise<boolean>;
   /** Hears of every change once it is kept, in the order they began to listen, and is waited for before the change is answered. */
   readonly onChange: (listener: (event: DeviceRegistryEvent) => void | Promise<void>) => () => void;
 }
@@ -87,6 +99,8 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
   const alone = serialLock();
   const listeners: ((event: DeviceRegistryEvent) => void | Promise<void>)[] = [];
   let devices = await repository.list();
+  /** By device, the manifests it named that nobody has given. */
+  const unknown = new Map<string, readonly DeviceManifestClaim[]>();
   /** How many devices were taken out under each id: which of them one that is followed was. */
   const removals = new Map<string, number>();
 
@@ -133,6 +147,15 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
   const board = (id: string, part: string): void => {
     if (!existing(id).parts.some((one) => one.part === part)) throw keyedError("NOT_FOUND", "error.hardware.noBoard", { id, board: part });
   };
+  /** The board called `part` is another now, or gone: what it named is no more to be waited for. */
+  const unnamed = (id: string, part: string): void => {
+    const claims = unknown.get(id);
+    if (claims !== undefined)
+      unknown.set(
+        id,
+        claims.filter((claim) => claim.part !== part),
+      );
+  };
   /** Undefined when the text is nobody's yet, and no event when the device had named this one before. */
   const taken = async (id: string, part: string | null, digest: string, text?: string): Promise<DeviceRecord | undefined> => {
     const before = existing(id);
@@ -140,6 +163,12 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     if (known !== undefined && (known.waiting ?? known.approved)?.digest === digest) return before;
     const device = await repository.takeManifest({ deviceId: id, part, digest, text, now: now() });
     return device === undefined ? undefined : await kept("changed", device);
+  };
+
+  const came = async (id: string, part: string): Promise<void> => {
+    await repository.seen(id, part, now());
+    // Nobody is told: that a board is here is no change to its device.
+    devices = await repository.list();
   };
 
   /** Once: the file is left as it is, for the release before this one to find if it is put back. */
@@ -199,6 +228,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       await alone(async () => {
         existing(id);
         const removed = await repository.remove(id);
+        unknown.delete(id);
         removals.set(id, (removals.get(id) ?? 0) + 1);
         const device = await kept("removed", removed);
         rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
@@ -207,12 +237,42 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     admit: async (id, part, tokenSha256, replaces) =>
       await alone(async () => {
         existing(id);
-        return await kept("changed", await repository.putPart({ deviceId: id, part, tokenSha256, unitId: null, replaces, now: now() }));
+        const device = await repository.putPart({ deviceId: id, part, tokenSha256, unitId: null, replaces, now: now() });
+        unnamed(id, part);
+        if (replaces !== undefined) unnamed(id, replaces);
+        return await kept("changed", device);
+      }),
+    plug: async (id, cable, name) =>
+      await alone(async () => {
+        const { parts } = existing(id);
+        const holder = devices.flatMap((device) =>
+          device.parts.filter((one) => one.cable?.port === cable.port).map(({ part }) => ({ id: device.id, part })),
+        )[0];
+        const part =
+          name ??
+          (holder?.id === id
+            ? holder.part
+            : freeDeviceHandle(
+                "cable",
+                parts.map((one) => one.part),
+              ));
+        if (!LinkNameSchema.safeParse(part).success) throw keyedError("INVALID_INPUT", "error.hardware.badBoard");
+        if (holder !== undefined && (holder.id !== id || holder.part !== part))
+          throw keyedError("CONFLICT", "error.hardware.portTaken", { port: cable.port, board: `${holder.id}/${holder.part}` });
+        const before = parts.find((one) => one.part === part);
+        // One that dials in would lose its token: it is taken out first, by whoever means that.
+        if (before?.cable === null) throw keyedError("CONFLICT", "error.hardware.boardDials", { id, board: part });
+        // A port is all it is known by: nobody is given what this digest is of.
+        const tokenSha256 = sha256Hex(randomBytes(32).toString("hex"));
+        const device = await repository.putPart({ deviceId: id, part, tokenSha256, unitId: null, cable, now: now() });
+        return { device: await kept("changed", device), part };
       }),
     removeBoard: async (id, part) =>
       await alone(async () => {
         board(id, part);
-        return await kept("changed", await repository.removePart(id, part));
+        const device = await repository.removePart(id, part);
+        unnamed(id, part);
+        return await kept("changed", device);
       }),
     ask: async (id, button) =>
       await alone(async () => {
@@ -232,12 +292,28 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       await alone(async () => {
         const seen: boolean[] = [];
         for (const { part = null, digest } of claims) seen.push((await taken(id, part, digest)) !== undefined);
+        unknown.set(
+          id,
+          claims.filter((_, index) => seen[index] === false),
+        );
         return seen;
       }),
     describe: async (id, part, text) =>
       await alone(async () => {
         if (part !== null) board(id, part);
-        return (await taken(id, part, sha256Hex(text), text)) ?? existing(id);
+        const digest = sha256Hex(text);
+        await taken(id, part, digest, text);
+        // One model's is the same on every unit: any other that named it has it now too.
+        for (const [other, claims] of [...unknown]) {
+          const boards = devices.find((device) => device.id === other)?.parts.map((board) => board.part) ?? [];
+          for (const claim of claims)
+            if (claim.digest === digest && claim.part !== undefined && boards.includes(claim.part)) await taken(other, claim.part, digest);
+          unknown.set(
+            other,
+            claims.filter((claim) => claim.digest !== digest),
+          );
+        }
+        return existing(id);
       }),
     approve: async (id, part, digest) =>
       await alone(async () => {
@@ -246,15 +322,18 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         if (waiting.digest !== digest) throw keyedError("CONFLICT", "error.hardware.anotherWaits", { id });
         return await kept("changed", await repository.approveManifest({ deviceId: id, part, digest, now: now() }));
       }),
+    named: (id) => unknown.get(id) ?? [],
     manifests: async (id) => await repository.manifests(id),
     recognise: async (tokenSha256) => {
       const found = await repository.partByToken(tokenSha256);
-      if (found !== undefined) {
-        await repository.seen(found.deviceId, found.part, now());
-        // Nobody is told: that a board is here is no change to its device.
-        devices = await repository.list();
-      }
+      if (found !== undefined) await came(found.deviceId, found.part);
       return found;
+    },
+    arrived: async (id, part) => {
+      const board = devices.find((device) => device.id === id)?.parts.find((one) => one.part === part);
+      if (board === undefined || board.cable === null) return false;
+      await came(id, part);
+      return true;
     },
     onChange: (listener) => {
       listeners.push(listener);

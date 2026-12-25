@@ -181,7 +181,9 @@ for you come first.
   read it first.
 - An opened device also shows what each of its boards measured last, its battery and
   signal while it is connected, and what its buttons ask. That is set at Tavi's
-  computer, with `tavi device button`.
+  computer, with `tavi device button`. A board on a cable says which port it is on; it is
+  plugged in there too, with `tavi device plug`
+  ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
 - **Manage** also changes its name and where it stands, gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
   stays.

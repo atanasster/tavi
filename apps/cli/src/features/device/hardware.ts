@@ -16,7 +16,7 @@ import { socketPathTooLong } from "../../server/device-endpoint.js";
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { Door } from "../door/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
-import { manifestReviews, manifestsOf } from "./manifests.js";
+import { manifestReviews, manifestsOf, takeHandedManifest } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
 import type { DeviceRegistry } from "./registry.js";
 
@@ -32,6 +32,8 @@ export interface HardwareDependencies {
   readonly reports: (device: DeviceRecord) => Promise<ServedDeviceInfo["reports"]>;
   /** Whether boards can dial in; undefined with no owner. */
   readonly door: () => Promise<HardwareList["door"]>;
+  /** A `tavi door serve` is running. */
+  readonly doorRuns: () => Promise<boolean>;
   /** Device `id` has a sidecar of its own, connected now. */
   readonly hasSidecar: (id: string) => boolean;
   /** A code for a board of device `id`, or for one in the place of `replaces`; undefined with no owner, when nobody could take the board in. */
@@ -43,6 +45,8 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
   const { registry } = deps;
   // Who may approve at all is the host's to say: whoever holds a page's sign-in could then approve on a device.
   if (payload.action === "approvals" && isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.terminalOnly");
+  // A port is a file of this computer's, and what is on it is trusted for being there.
+  if (payload.action === "plug" && isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.plugAtTerminal");
   const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => ({
     ...device,
     manifests: await manifestsOf(registry, device),
@@ -54,6 +58,12 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     ok: true,
     result: { device: await shown(await device) },
   });
+  /** Why device `id` takes no boards: one watch each, and a board's would take the reminders and cards from its sidecar. */
+  const takesNoBoards = (id: string): IpcRefusal | undefined => {
+    const device = registry.get(id);
+    if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+    return device.parts.length === 0 && deps.hasSidecar(id) ? refuseKeyed("CONFLICT", "error.hardware.hasSidecar", { id }) : undefined;
+  };
   try {
     switch (payload.action) {
       case "list":
@@ -103,6 +113,15 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return (await deps.unproven(payload.password)) ?? (await changed(registry.remove(payload.id)));
       case "forget":
         return (await deps.unproven(payload.password)) ?? (await changed(registry.removeBoard(payload.id, payload.board)));
+      case "plug": {
+        if (deps.platform === "win32") return refuseKeyed("UNSUPPORTED", "error.hardware.noCables");
+        const taken = takesNoBoards(payload.id);
+        if (taken !== undefined) return taken;
+        const { device, part } = await registry.plug(payload.id, payload.cable, payload.board);
+        return { ok: true, result: { device: await shown(device), board: part, running: await deps.doorRuns() } };
+      }
+      case "describe":
+        return await changed(takeHandedManifest(registry, payload.id, payload.board, payload.text));
       case "approve": {
         const { id, board = null, digest } = payload;
         const device = registry.get(id);
@@ -119,9 +138,8 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const device = registry.get(payload.id);
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id: payload.id });
         if (deps.pair === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
-        // One watch each: a board's would take the reminders and cards from it.
-        if (device.parts.length === 0 && deps.hasSidecar(device.id))
-          return refuseKeyed("CONFLICT", "error.hardware.hasSidecar", { id: device.id });
+        const taken = takesNoBoards(device.id);
+        if (taken !== undefined) return taken;
         const { replaces } = payload;
         if (replaces !== undefined && !device.parts.some(({ part }) => part === replaces))
           return refuseKeyed("NOT_FOUND", "error.hardware.noBoard", { id: device.id, board: replaces });

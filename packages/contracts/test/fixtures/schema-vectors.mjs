@@ -298,7 +298,7 @@ export const SCHEMA_VECTORS = {
     {
       name: "what the household calls it",
       schema: "DeviceEvent",
-      value: { ...envelope, ...hall, buttons: [{ button: "top", say: "What is next today?", lang: "en", on: "hold" }] },
+      value: { ...envelope, ...hall, buttons: [{ button: "top", say: "What is next today?", lang: "en", on: "hold" }], confirms: [{ part: "cable", button: "b1" }] },
       valid: true,
     },
     {

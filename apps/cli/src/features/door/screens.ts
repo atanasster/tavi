@@ -26,6 +26,8 @@ const CLOCK_MOVED_MS = 2_000;
 const REMIND_MAX_CHARS = 80;
 /** The most reminders kept for a screen, and answers for the owner. */
 const KEPT_MAX = 16;
+/** A card takes no press this soon after it came: a person cannot have read it. */
+const CARD_READ_MS = 300;
 
 /** A board, as far as its screen goes. */
 export interface Screen {
@@ -46,6 +48,8 @@ export interface BoardScreensOptions {
   readonly screens: () => readonly Screen[];
   readonly ask: DeviceSession["ask"];
   readonly log: (line: string) => void;
+  /** Whether a press on the confirm button would be a yes now is another than it was. */
+  readonly onAsks: () => void;
   /** On a clock that never goes back. */
   readonly nowMs: () => number;
   /** The time of day, in milliseconds since 1970. */
@@ -63,13 +67,20 @@ export interface BoardScreens {
   readonly joined: (screen: Screen) => void;
   /** What a person answered on a board; false when that board shows nothing of the kind. */
   readonly answer: (screen: Screen, answer: Answer) => boolean;
+  /** A card is up that a press on the confirm button says yes to: never one of what cannot be undone. */
+  readonly asks: () => boolean;
+  /**
+   * What a press made at `atMs` says yes to: the card that is up now, and no other that takes its place before the yes is
+   * said. Undefined for a press with nothing to say yes to, or made before the card came; one made too soon after says none.
+   */
+  readonly confirmAt: (atMs: number) => (() => void) | undefined;
   /** Tells the time to each board that shows it, where that is news to it. */
   readonly tellTime: () => void;
   /** Whether the owner is still to be told what came of a reminder. */
   readonly owes: () => boolean;
 }
 
-export function boardScreens({ screens, ask, log, nowMs, wallMs }: BoardScreensOptions): BoardScreens {
+export function boardScreens({ screens, ask, log, onAsks, nowMs, wallMs }: BoardScreensOptions): BoardScreens {
   /** Whether any board was sent it. */
   const show = (kind: LinkCapabilityKind, message: LinkServerMessage): boolean =>
     screens().filter((screen) => screen.shows(kind) && screen.send(message)).length > 0;
@@ -98,13 +109,25 @@ export function boardScreens({ screens, ask, log, nowMs, wallMs }: BoardScreensO
     for (const screen of screens()) tellTimeTo(screen);
   };
 
-  let card: { readonly message: CardUp; readonly untilMs: number } | undefined;
+  let card: { readonly message: CardUp; readonly sinceMs: number; readonly untilMs: number } | undefined;
   /** Takes the card off, or only the one called `id`. */
   const cardOver = (id?: string): void => {
     if (card === undefined || (id !== undefined && id !== card.message.id)) return;
     const over: LinkServerMessage = { type: "card", id: card.message.id, card: "gone" };
     card = undefined;
     show("card", over);
+    onAsks();
+  };
+  /** The card that a press may say yes to, while a board shows it. */
+  const asked = (): string | undefined => {
+    if (card === undefined || card.message.card !== "ask" || nowMs() >= card.untilMs) return undefined;
+    return screens().some((screen) => screen.shows("card")) ? card.message.id : undefined;
+  };
+  const settleCard = (cardId: string, answer: "yes" | "no"): void => {
+    cardOver();
+    void ask({ action: "card", cardId, answer }).then((taken) => {
+      if (taken?.recorded === false) log("a card was over before it was answered");
+    });
   };
 
   let live: Live | undefined;
@@ -174,8 +197,9 @@ export function boardScreens({ screens, ask, log, nowMs, wallMs }: BoardScreensO
             cardOver();
             return log("a card came that no board can show whole; what it asks waits in the app");
           }
-          card = { message, untilMs: nowMs() + message.seconds * 1_000 };
+          card = { message, sinceMs: nowMs(), untilMs: nowMs() + message.seconds * 1_000 };
           show("card", message);
+          onAsks();
         }
       }
     },
@@ -197,7 +221,12 @@ export function boardScreens({ screens, ask, log, nowMs, wallMs }: BoardScreensO
       tellTimeTo(screen);
       if (live !== undefined && live.numbers.length > 0 && screen.shows("live")) screen.send(live);
       const seconds = card === undefined ? 0 : Math.floor((card.untilMs - nowMs()) / 1_000);
-      if (card !== undefined && seconds > 0 && screen.shows("card")) screen.send({ ...card.message, seconds });
+      if (card !== undefined && seconds > 0 && screen.shows("card")) {
+        screen.send({ ...card.message, seconds });
+        // Nobody could read it until now.
+        if (!screens().some((other) => other !== screen && other.shows("card"))) card = { ...card, sinceMs: nowMs() };
+        onAsks();
+      }
       if (!screen.shows("remind")) return;
       for (const message of [...unshown.values()]) {
         if (wallMs() - message.due * 1_000 > REMINDER_LATE_GRACE_MS) unshown.delete(message.id);
@@ -214,11 +243,17 @@ export function boardScreens({ screens, ask, log, nowMs, wallMs }: BoardScreensO
       if (!screen.shows("card")) return false;
       // Only the card that is up, and once: with the owner away there is none.
       if (card?.message.id !== id) return true;
-      cardOver();
-      void ask({ action: "card", cardId: id, answer }).then((taken) => {
-        if (taken?.recorded === false) log("a card was over before it was answered");
-      });
+      settleCard(id, answer);
       return true;
+    },
+    asks: () => asked() !== undefined,
+    confirmAt: (atMs) => {
+      const id = asked();
+      if (id === undefined || card === undefined || atMs < card.sinceMs) return undefined;
+      const soon = atMs - card.sinceMs < CARD_READ_MS;
+      return () => {
+        if (!soon && asked() === id) settleCard(id, "yes");
+      };
     },
     tellTime,
     owes: () => owed.size > 0,

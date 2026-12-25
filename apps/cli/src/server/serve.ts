@@ -1533,8 +1533,11 @@ function watchNamedDevice(
           ...(protocolVersion < MANIFESTS_SINCE
             ? []
             : [
-                watchName(runtime.devices, deviceId, (named) =>
-                  connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.named", ...named }),
+                watchName(
+                  runtime.devices,
+                  deviceId,
+                  (named) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.named", ...named }),
+                  (error) => runtime.logger.warn("a device could not be told what it is called", { deviceId, error: errorMessage(error) }),
                 ),
               ]),
         ];
@@ -4563,10 +4566,12 @@ async function dispatchCommand(
               device,
               served === undefined ? undefined : loadedSensorHub(served),
               (await doorOf(runtime, state)).healthOf(device.id),
+              runtime.devices.named(device.id),
               runtime.clock.now(),
             );
           },
           door: async () => (await doorOf(runtime, state)).state(),
+          doorRuns: async () => (await doorOf(runtime, state)).running(),
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
         },
         value,

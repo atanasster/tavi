@@ -81,6 +81,31 @@ describe("the registry of devices", () => {
     });
   });
 
+  it("knows a board on a cable by its port, which no two have", async () => {
+    const devices = registry();
+    await devices.add(device("greenhouse"), AT);
+    await devices.add(device("hall"), AT);
+    const [first, second] = ["/dev/ttyACM0", "/dev/ttyACM1"].map((port) => ({ port, baud: 115_200 }));
+    const uno = { deviceId: "greenhouse", part: "uno", unitId: null, now: AT, cable: first };
+    const { parts } = await devices.putPart({ ...uno, tokenSha256: digest("a") });
+    expect(parts).toEqual([{ part: "uno", unitId: null, addedAt: AT, seenAt: null, cable: first }]);
+    await expect(async () => await devices.putPart({ ...uno, deviceId: "hall", tokenSha256: digest("b") })).rejects.toThrow(
+      "greenhouse/uno is on /dev/ttyACM0 already",
+    );
+    // It moves, and what it was on is free.
+    await devices.putPart({ ...uno, cable: second, tokenSha256: digest("c") });
+    await devices.putPart({ ...uno, deviceId: "hall", tokenSha256: digest("d") });
+    expect((await devices.list()).map((one) => one.parts[0]?.cable)).toEqual([second, first]);
+    // One that dials in has no port, whatever was called so before.
+    const dials = await devices.putPart({ ...uno, cable: undefined, tokenSha256: digest("e") });
+    expect(dials.parts[0]?.cable).toBeNull();
+    for (const port of ["/etc/passwd", "/dev/../etc/passwd", "/dev/tty\nACM0", "ttyACM0"])
+      await expect(
+        async () => await devices.putPart({ ...uno, cable: { port, baud: 9_600 }, tokenSha256: digest("f") }),
+        port,
+      ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
+
   it("keeps the approved manifest in force while a changed one waits, and forgets that one when the old one is back", async () => {
     const devices = registry();
     await devices.add(device("greenhouse"), AT);

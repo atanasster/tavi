@@ -47,7 +47,7 @@ export interface DoorOptions {
   /** Where the household's root is kept (`createDoorSecretStore`): every board that joined trusts it alone. */
   readonly secrets: Pick<WritableCredentialStore, "getSecret" | "setSecret">;
   /** Whose boards dial in. Absent for a command run with no owner, when none does. */
-  readonly devices?: Pick<DeviceRegistry, "get" | "admit" | "recognise" | "onChange">;
+  readonly devices?: Pick<DeviceRegistry, "list" | "get" | "admit" | "recognise" | "arrived" | "onChange">;
   /** The folder device `id`'s endpoint is in, where the door speaks for its boards. */
   readonly folderOf: (id: string) => string;
   readonly now: () => Date;
@@ -67,6 +67,8 @@ export interface DoorAsker {
 
 export interface Door {
   readonly command: (payload: DoorPayload, from: DoorAsker) => Promise<IpcAnswer<unknown>>;
+  /** Whether a `tavi door serve` is there, to listen or to read a port. */
+  readonly running: () => boolean;
   /** Whether a board can dial in: `unheard` while no `tavi door serve` answers. */
   readonly state: () => "on" | "off" | "unheard";
   /** A code for one board of device `id`, and where it dials; refused while the door is off. */
@@ -99,6 +101,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const alone = serialLock();
   const doors = createFollowers();
   const served = new WeakMap<IpcConnection, Follower>();
+  /** The doors there are, the longest there first: that one reads the ports, since of two each would get a part of what comes. */
+  const reading: Follower[] = [];
   const { devices } = options;
   /** By the device a board is let into. */
   const pairing = createPairingCodes(() => options.now().getTime());
@@ -201,17 +205,28 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       if (!connection.sendDoorChanged(subscriptionId)) stop();
     });
     served.set(connection, door);
+    reading.push(door);
     stop = () => {
       door.gone();
+      const at = reading.indexOf(door);
+      if (at >= 0) reading.splice(at, 1);
+      // The next one reads them now.
+      if (at === 0 && reading.length > 0) doors.changed();
       // Nobody is left to say that a board has gone. A door that comes back says how each is within a minute or so.
       if (!doors.any()) health.clear();
     };
     connection.onClose(() => stop());
     return { ok: true, result: { subscriptionId } };
   };
-  const state = (): DoorState => ({
+  const state = (asker: IpcConnection | undefined): DoorState => ({
     revision: doors.revision(),
     ...(settings.on ? { reach: { port: settings.port, addresses: [...addresses] } } : {}),
+    cables:
+      asker !== undefined && reading.length > 0 && served.get(asker) !== reading[0]
+        ? []
+        : (devices?.list() ?? []).flatMap(({ id, parts }) =>
+            parts.flatMap(({ part, cable }) => (cable === null ? [] : [{ ...cable, deviceId: id, part }])),
+          ),
   });
 
   return {
@@ -232,7 +247,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           if (connection === undefined || requestId === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
           return watch(connection, requestId);
         case "state":
-          return { ok: true, result: state() };
+          return { ok: true, result: state(connection) };
         case "health": {
           const { deviceId, part, health: said } = payload;
           if (devices?.get(deviceId)?.parts.some((board) => board.part === part) !== true)
@@ -271,8 +286,14 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
             result: admitted?.part === payload.client ? { admitted: { ...admitted, folder: options.folderOf(admitted.deviceId) } } : {},
           };
         }
+        case "plugged": {
+          const { deviceId, part } = payload;
+          const known = await devices?.arrived(deviceId, part);
+          return { ok: true, result: known === true ? { admitted: { deviceId, part, folder: options.folderOf(deviceId) } } : {} };
+        }
       }
     },
+    running: () => doors.any(),
     state: () => (!settings.on ? "off" : doors.any() ? "on" : "unheard"),
     healthOf: (id) => {
       const now = options.now().getTime();

@@ -74,6 +74,13 @@ export const errors = {
   "error.hardware.nameTaken": "{id} вече се казва {name}: разговорът му не би се различавал от този",
   "error.hardware.hasSidecar": "{id} има собствен придружаващ процес, който е свързан сега: платките са за устройство без такъв",
   "error.hardware.noBoard": "{id} няма платка {board}: виж `tavi device show {id}`",
+  "error.hardware.badBoard": "Името на платка е от 1 до 32 латински букви, цифри, точки, тирета или долни черти",
+  "error.hardware.portTaken": "На {port} е {board}: първо премахни онази платка с `tavi device forget`",
+  "error.hardware.boardDials": "{board} на {id} се свързва по мрежата: дай на тази друго име или първо премахни онази",
+  "error.hardware.noCables": "Под Windows Tavi не чете платки по кабел: само такива, които се свързват по мрежата",
+  "error.hardware.plugAtTerminal": "На кой порт е платка, се казва на компютъра, на който работи Tavi, с `tavi device plug`",
+  "error.hardware.otherManifest":
+    "Това не е описанието на {board}: платката посочва онова, чийто отпечатък започва с {names}, а този започва с {given}",
   "error.hardware.badButton": "Въпросът на бутон е текст на един ред до 512 байта, а идентификаторът му е този, с който го нарича платката",
   "error.hardware.tooManyButtons": "Най-много {most} бутона на едно устройство питат нещо: първо изчисти някой",
   "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",

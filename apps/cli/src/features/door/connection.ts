@@ -11,12 +11,7 @@ import {
 } from "@tavi/contracts";
 import type { WebSocket } from "ws";
 
-/** How often a client is pinged, and how long a silent one is taken to be there. */
-export interface LinkTimes {
-  readonly pingMs: number;
-  readonly silentMs: number;
-}
-export const LINK_TIMES: LinkTimes = { pingMs: 5_000, silentMs: 30_000 };
+import { LINK_TIMES, openPulse, type LinkTimes } from "./pulse.js";
 
 /**
  * The most that waits to be sent to one client: more than half a minute of sound, and a screen's largest line many times
@@ -35,7 +30,7 @@ export interface LinkReader {
 
 /** One client's connection, its messages checked both ways. */
 export interface LinkConnection {
-  /** The address it dialled from. */
+  /** The address it dialled from, or the port it is plugged into. */
   readonly from: string;
   /** False once it is closed, or was closed for being too far behind. */
   readonly send: (message: LinkServerMessage) => boolean;
@@ -48,22 +43,17 @@ export interface LinkConnection {
   readonly close: (error?: LinkErrorCode) => void;
 }
 
-const NOBODY: LinkReader = { message: () => {}, frame: () => {}, refused: () => {}, closed: () => {} };
+export const NOBODY: LinkReader = { message: () => {}, frame: () => {}, refused: () => {}, closed: () => {} };
 
 /** Speaks the link on `socket`: pings it, and lets go of it once it is silent. */
 export function openLinkConnection(socket: WebSocket, from: string, times: LinkTimes = LINK_TIMES): LinkConnection {
   let reader = NOBODY;
   let open = true;
-  let heard = performance.now();
-  let n = 0;
-  let halfTripMs = 0;
-  /** When each ping not answered yet was sent: no more than a silent client can owe. */
-  const pinged = new Map<number, number>();
 
   const ended = (): void => {
     if (!open) return;
     open = false;
-    clearInterval(pinging);
+    pulse.stop();
     reader.closed();
   };
   const drop = (): void => {
@@ -80,26 +70,13 @@ export function openLinkConnection(socket: WebSocket, from: string, times: LinkT
     return true;
   };
   const send = (message: LinkServerMessage): boolean => put(JSON.stringify(message));
-  const pinging = setInterval(() => {
-    const now = performance.now();
-    if (now - heard > times.silentMs) return drop();
-    for (const [sent, at] of pinged) if (now - at > times.silentMs) pinged.delete(sent);
-    n = n >= 0xffff_ffff ? 1 : n + 1;
-    pinged.set(n, now);
-    send({ type: "ping", n });
-  }, times.pingMs);
-  pinging.unref();
+  const pulse = openPulse(times, send, drop);
 
   const text = (data: Buffer): void => {
     const read = readLinkMessage(data.toString("utf8"), LinkClientMessageSchema);
     if (!read.ok) return reader.refused(read.error);
     const { message } = read;
-    if (message.type === "pong") {
-      const at = pinged.get(message.n);
-      if (at !== undefined) halfTripMs = (performance.now() - at) / 2;
-      pinged.delete(message.n);
-      return;
-    }
+    if (message.type === "pong") return pulse.pong(message.n);
     reader.message(message);
   };
   const binary = (data: Buffer): void => {
@@ -109,7 +86,7 @@ export function openLinkConnection(socket: WebSocket, from: string, times: LinkT
   };
   socket.on("message", (data: Buffer, isBinary) => {
     if (!open) return;
-    heard = performance.now();
+    pulse.heard();
     if (isBinary) binary(data);
     else text(data);
   });
@@ -124,7 +101,7 @@ export function openLinkConnection(socket: WebSocket, from: string, times: LinkT
     read: (next) => {
       reader = next;
     },
-    halfTripMs: () => halfTripMs,
+    halfTripMs: pulse.halfTripMs,
     close: (error) => {
       if (error !== undefined) send({ type: "error", error, fatal: true });
       if (!open) return;

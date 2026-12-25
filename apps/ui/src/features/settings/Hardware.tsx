@@ -37,7 +37,7 @@ type Open =
   /** A code for a board of `device`, as it was when the code was made. */
   | { readonly what: "code"; readonly device: ServedDeviceInfo; readonly code: HardwarePairing; readonly replaces?: string }
   | { readonly what: "remove"; readonly device: ServedDeviceInfo }
-  | { readonly what: "forget"; readonly device: ServedDeviceInfo; readonly board: string };
+  | { readonly what: "forget"; readonly device: ServedDeviceInfo; readonly board: string; readonly cable: boolean };
 
 /** The longest name of a device, and of where it stands. */
 const NAME_MAX = 40;
@@ -169,7 +169,7 @@ export function Hardware() {
                   />
                   {parts.length === 0 ? null : (
                     <ul className="rows" aria-label={t("settings.hardware.boardsOf", { name })}>
-                      {parts.map(({ part, seenAt }) => {
+                      {parts.map(({ part, seenAt, cable }) => {
                         const report = reports.find(({ board }) => board === part);
                         return (
                           <li key={part} className="row">
@@ -182,23 +182,28 @@ export function Hardware() {
                                     : seenAt === null
                                       ? t("settings.hardware.neverSeen")
                                       : t("settings.hardware.seen", { when: when(seenAt, timeZone) }),
+                                  ...(cable === null ? [] : [t("settings.hardware.onCable", { port: cable.port })]),
                                   ...(report === undefined ? [] : nowWords(t, report)),
+                                  ...(report?.names === undefined ? [] : [t("settings.hardware.undescribed")]),
                                 ].join(" · ")}
                               </span>
                             </span>
                             <span className="actions">
-                              <RowAction
-                                aria-label={t("settings.hardware.replaceLabel", { board: part })}
-                                disabled={busy !== undefined}
-                                onClick={() => void letIn(device, part)}
-                              >
-                                {t("settings.hardware.replace")}
-                              </RowAction>
+                              {/* What is on a cable is replaced by plugging another in. */}
+                              {cable !== null ? null : (
+                                <RowAction
+                                  aria-label={t("settings.hardware.replaceLabel", { board: part })}
+                                  disabled={busy !== undefined}
+                                  onClick={() => void letIn(device, part)}
+                                >
+                                  {t("settings.hardware.replace")}
+                                </RowAction>
+                              )}
                               <RowAction
                                 tone="danger"
                                 aria-label={t("settings.hardware.forgetLabel", { board: part })}
                                 disabled={busy !== undefined}
-                                onClick={() => setOpen({ what: "forget", device, board: part })}
+                                onClick={() => setOpen({ what: "forget", device, board: part, cable: cable !== null })}
                               >
                                 {t("settings.hardware.forget")}
                               </RowAction>
@@ -260,7 +265,7 @@ export function Hardware() {
       {open?.what === "forget" ? (
         <Confirm
           title={t("settings.hardware.forgetTitle", { board: open.board, name: open.device.name })}
-          message={t("settings.hardware.forgetAbout")}
+          message={t(open.cable ? "settings.hardware.forgetCable" : "settings.hardware.forgetAbout")}
           action={t("settings.hardware.forgetYes")}
           onClose={close}
           onConfirm={async () =>

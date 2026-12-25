@@ -1,5 +1,7 @@
 import {
+  keyedError,
   manifestBodies,
+  TaviError,
   manifestState,
   readDeviceManifest,
   type DeviceManifest,
@@ -17,8 +19,10 @@ import { sha256Hex } from "@tavi/node-kit";
 import { cleanUntrustedText, cleanUntrustedValue, manifestFlags, manifestTexts, untrustedLine } from "@tavi/runtime";
 
 import { definitionDiff } from "../../shared/definition-diff.js";
+import { confirmsInForce } from "./declared.js";
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
+import { confirmButtons } from "./manifest-text.js";
 
 /**
  * The manifests of the devices served by name: taken from a device as it sends them, and shown to the person who
@@ -28,14 +32,18 @@ import type { DeviceRegistry } from "./registry.js";
 /** Device protocol 14: a device names its manifests, and is told what it is called. */
 export const MANIFESTS_SINCE = 14;
 
-const namedAs = ({ handle, name, area, buttons }: DeviceRecord): DeviceNamed => ({ handle, name, area, buttons });
+async function namedAs(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<DeviceNamed> {
+  const { handle, name, area, buttons } = device;
+  const confirms = await confirmsInForce(registry, device);
+  return { handle, name, area, buttons, ...(confirms.length === 0 ? {} : { confirms }) };
+}
 
 const recordOf = (device: DeviceRecord, part: string | null): DeviceManifestRecord | undefined =>
   device.manifests.find((one) => one.part === part);
 
 /** What `device settings` tells device `id`: its name here, and how each manifest it named stands. */
 export async function standingOf(
-  registry: Pick<DeviceRegistry, "claim" | "get">,
+  registry: Pick<DeviceRegistry, "claim" | "get" | "manifests">,
   id: string,
   named: readonly DeviceManifestClaim[] = [],
 ): Promise<Omit<NonNullable<DeviceSettingsResult["device"]>, "timezone"> | undefined> {
@@ -46,7 +54,7 @@ export async function standingOf(
   const device = registry.get(id);
   if (device === undefined) return undefined;
   return {
-    ...namedAs(device),
+    ...(await namedAs(registry, device)),
     manifests: claims.map(({ part, digest }, index) => {
       const kept = recordOf(device, part ?? null);
       return {
@@ -60,6 +68,33 @@ export async function standingOf(
 
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
+/** Why `text` is no manifest, if it is none, in a line for whoever sent it. */
+function manifestRefusal(text: string): string | undefined {
+  const read = readDeviceManifest(bytesOf(text));
+  if (read.ok) return undefined;
+  const at = read.at === undefined || read.at === "" ? "" : ` at ${untrustedLine(read.at, 160)}`;
+  return `the manifest is refused: ${read.error}${at}; tavi device check-manifest says why`;
+}
+
+/**
+ * Takes the manifest of a board that cannot send its own, from the person who has it: the one the board names, when it
+ * has said which that is.
+ */
+export async function takeHandedManifest(
+  registry: Pick<DeviceRegistry, "describe" | "named">,
+  id: string,
+  board: string,
+  text: string,
+): Promise<DeviceRecord> {
+  const refusal = manifestRefusal(text);
+  if (refusal !== undefined) throw new TaviError("INVALID_INPUT", refusal);
+  const names = registry.named(id).find(({ part }) => part === board)?.digest;
+  const given = sha256Hex(text);
+  if (names !== undefined && names !== given)
+    throw keyedError("CONFLICT", "error.hardware.otherManifest", { board, names: names.slice(0, 12), given: given.slice(0, 12) });
+  return await registry.describe(id, board, text);
+}
+
 /** `device manifest`: keeps what device `id` sent, when it is a manifest. */
 export async function takeManifest(
   registry: Pick<DeviceRegistry, "describe">,
@@ -71,14 +106,8 @@ export async function takeManifest(
     readonly part?: string | null | undefined;
   },
 ): Promise<DeviceAnswer> {
-  const read = readDeviceManifest(bytesOf(text));
-  if (!read.ok) {
-    const at = read.at === undefined || read.at === "" ? "" : ` at ${untrustedLine(read.at, 160)}`;
-    return {
-      ok: false,
-      error: { code: "INVALID_INPUT", message: `the manifest is refused: ${read.error}${at}; tavi device check-manifest says why` },
-    };
-  }
+  const refusal = manifestRefusal(text);
+  if (refusal !== undefined) return { ok: false, error: { code: "INVALID_INPUT", message: refusal } };
   const kept = recordOf(await registry.describe(id, part, text), part);
   return { ok: true, result: { state: kept === undefined ? "pending" : manifestState(kept) } };
 }
@@ -105,6 +134,7 @@ function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["decla
     readings: bodies.flatMap(({ readings }) => (readings ?? []).map(({ id }) => id)),
     events: bodies.flatMap(({ events }) => (events ?? []).map(({ id }) => id)),
     tools: bodies.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name)),
+    confirms: bodies.flatMap(({ capabilities }) => confirmButtons(capabilities)),
   };
 }
 
@@ -190,22 +220,40 @@ export async function manifestReviews(
 
 /**
  * Tells `send` what device `id` is called and where it stands, and again when either is another: what it was told before
- * it watched may be old. Answers how to stop.
+ * it watched may be old. Where it stands could not be read: `failed`, and it is told with the next change. Answers how
+ * to stop.
  */
-export function watchName(registry: Pick<DeviceRegistry, "get" | "onChange">, id: string, send: (named: DeviceNamed) => void): () => void {
-  const words = (device: DeviceRecord): string => JSON.stringify(namedAs(device));
+export function watchName(
+  registry: Pick<DeviceRegistry, "get" | "manifests" | "onChange">,
+  id: string,
+  send: (named: DeviceNamed) => void,
+  failed: (error: unknown) => void,
+): () => void {
   let last: string | undefined;
-  const tell = (device: DeviceRecord | undefined): void => {
-    if (device === undefined || words(device) === last) return;
-    last = words(device);
-    send(namedAs(device));
+  let stopped = false;
+  let told = Promise.resolve();
+  /** One after another, each as the device then is: a change that came meanwhile is told with it. */
+  const tell = (): Promise<void> => {
+    told = told
+      .then(async () => {
+        const device = registry.get(id);
+        if (device === undefined) return;
+        const named = await namedAs(registry, device);
+        const words = JSON.stringify(named);
+        if (stopped || words === last) return;
+        last = words;
+        send(named);
+      })
+      .catch(failed);
+    return told;
   };
   // After the watch's own answer, as what else it brings.
-  const first = setImmediate(() => tell(registry.get(id)));
-  const stop = registry.onChange(({ kind, device }) => {
-    if (kind === "changed" && device.id === id) tell(device);
+  const first = setImmediate(() => void tell());
+  const stop = registry.onChange(async ({ kind, device }) => {
+    if (kind === "changed" && device.id === id) await tell();
   });
   return () => {
+    stopped = true;
     clearImmediate(first);
     stop();
   };

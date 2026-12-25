@@ -71,6 +71,13 @@ export const errors = {
   "error.hardware.nameTaken": "{id} is already called {name}: its chat could not be told from this one's",
   "error.hardware.hasSidecar": "{id} has a sidecar of its own, connected now: boards are for a device without one",
   "error.hardware.noBoard": "{id} has no board {board}: see `tavi device show {id}`",
+  "error.hardware.badBoard": "A board's name is 1 to 32 letters, digits, dots, hyphens or underscores",
+  "error.hardware.portTaken": "{port} is {board}'s: take that board out first, with `tavi device forget`",
+  "error.hardware.boardDials": "{board} of {id} dials in over the network: give this one another name, or take that one out first",
+  "error.hardware.noCables": "On Windows, Tavi reads no board on a cable: only one that dials in over the network",
+  "error.hardware.plugAtTerminal": "Which port a board is on is said at the computer Tavi runs on, with `tavi device plug`",
+  "error.hardware.otherManifest":
+    "That is not {board}'s description: it names the one whose digest begins {names}, and this one's begins {given}",
   "error.hardware.badButton": "A button's question is words on one line, at most 512 bytes, and its id is as the board names it",
   "error.hardware.tooManyButtons": "At most {most} buttons of one device ask something: clear one first",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",

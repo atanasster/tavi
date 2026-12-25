@@ -5,7 +5,7 @@ import type { Connection } from "@tavi/client/node";
 import { canonicalJson, encodeLinkFrame, TODO_ALLOW_RULE_ID, type DoorStatus, type ModelPort } from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
-import { capture, freePort, waitFor } from "@tavi/test-support";
+import { capture, delay, freePort, needsPosix, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
@@ -27,6 +27,7 @@ import { declares, deviceCommand, directories, door, greenhouse, joined, rootOf,
 import { hubOwner } from "../support/hub-owner.js";
 import { dialDoor, listens } from "../support/link-client.js";
 import { localVision, lookingModel } from "../support/looking-model.js";
+import { hasPython, ptyBoard } from "../support/pty-board.js";
 
 /** A board of the greenhouse with keys and a button, once the owner answers what is typed on it. */
 async function typing(home: Awaited<ReturnType<typeof greenhouse>>, client: string, shows: readonly object[] = []) {
@@ -429,6 +430,78 @@ describe("tavi door", () => {
     board.send({ type: "answer", id: remind?.["id"], answer: "done" });
     await waitFor(async () => (await unseen()).length === 0);
   });
+
+  it.skipIf(needsPosix(import.meta.url) || !hasPython)(
+    "takes a board on a cable by its port, with the door off, and a yes from the one button that is for it",
+    async () => {
+      const manifest = {
+        manifest: 1,
+        device: { model: "uno-room", title: "Uno room" },
+        capabilities: { inputs: [{ id: "b1", kind: "button", approves: true }], lights: { confirm: true } },
+      } as const;
+      const text = canonicalJson(manifest);
+      const milk = { id: "t1", name: "todos.add", input: { text: "milk", operationKey: "milk" } };
+      const home = await greenhouse(createFixtureModel({ turns: [{ text: "", toolCalls: [milk] }, { text: "Milk is on it." }] }), {
+        approvalRequiredFor: ["mutating"],
+      });
+      const { directory, runtime, device } = home;
+      const { reminders, toolPolicy } = runtime.store.asPort().repositories;
+      await toolPolicy.deleteRule("default", TODO_ALLOW_RULE_ID);
+      await device("approvals", "greenhouse", "on");
+      await door(directory, "off");
+      const uno = await ptyBoard([
+        { type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 3, maxLine: 128 },
+        { type: "cap", cap: "input", id: "b1", control: "button" },
+        { type: "cap", cap: "cue", confirm: true },
+        { type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
+      ]);
+      running.push(uno.unplug);
+      const got = (type: string) => uno.messages.filter((message) => message.type === type);
+      expect((await device("plug", "greenhouse", uno.path)).out).toBe(`cable of greenhouse is the board on ${uno.path}, at 115200 baud\n`);
+      await waitFor(() => got("welcome").length > 0);
+      expect(got("welcome")[0]).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
+
+      const shown = async () => (await device("show", "greenhouse")).out;
+      const digest = sha256Hex(text).slice(0, 12);
+      await waitFor(async () => (await shown()).includes("names a description nobody has given yet"));
+      expect(await shown()).toContain(`\n  board cable, on ${uno.path} at 115200 baud, last connected `);
+      expect(await shown()).toContain(`nobody has given yet, ${digest}: tavi device describe greenhouse cable `);
+      const file = join(directory, "manifest.json");
+      writeFileSync(file, JSON.stringify({ ...manifest, about: "Another." }));
+      expect((await device("describe", "greenhouse", "cable", file)).err).toContain(`it names the one whose digest begins ${digest}`);
+      // As a person would lay it out.
+      writeFileSync(file, `${JSON.stringify(manifest, null, 2)}\n`);
+      expect((await device("describe", "greenhouse", "cable", file)).out).toContain("cable of greenhouse is described: look at it");
+      expect(await shown()).not.toContain("nobody has given");
+      expect((await device("approve", "greenhouse", "cable")).out).toContain("cable: Uno room (uno-room), approved\n");
+      uno.send({ type: "health", uptime: 7 });
+      await waitFor(async () => (await shown()).includes("\n    up 7 s\n"));
+
+      await door(directory, "on");
+      await waitFor(async () => await listens(home.port));
+      const { board, reply, over } = await typing(home, "mini", [{ cap: "card" }]);
+      board.send({ type: "say", id: 100, text: "Add milk to my list" });
+      await waitFor(() => got("cue").at(-1)?.["confirm" as never] === true);
+      // It could not have been read sooner.
+      await delay(400);
+      uno.send({ type: "input", id: "b1", event: "press", ageMs: 0 });
+      await over(100);
+      expect(reply(100)).toContain("Milk is on it.");
+      expect(got("cue").at(-1)).toMatchObject({ confirm: false });
+      const { todos } = await reminders.listTodos({ workspaceId: "default", principalId: "operator", statuses: ["open"], limit: 10 });
+      expect(todos).toHaveLength(1);
+
+      // It stayed as the door opened to the network, and goes with its record.
+      expect(got("welcome")).toHaveLength(1);
+      expect((await device("forget", "greenhouse", "cable")).code).toBe(EXIT.ok);
+      expect(await shown()).not.toContain("board cable");
+      // Its port is read no more.
+      const before = uno.messages.length;
+      uno.send({ type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 0 });
+      await delay(200);
+      expect(uno.messages).toHaveLength(before);
+    },
+  );
 
   it("voids a code after five wrong ones", async () => {
     const directory = directories.create();

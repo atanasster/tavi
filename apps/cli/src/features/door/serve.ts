@@ -21,8 +21,9 @@ import { every, startServiceOutputTrim } from "../../server/service-output.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 import { connectToDevice } from "../device/endpoint-client.js";
 import { openBoards } from "./boards.js";
-import type { LinkTimes } from "./connection.js";
+import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
+import type { LinkTimes } from "./pulse.js";
 import { openRooms } from "./rooms.js";
 
 /** A certificate that runs out sooner than this is asked for again. */
@@ -37,6 +38,8 @@ export interface DoorHooks {
   readonly stopped?: Promise<void>;
   readonly dial?: OwnerDialer;
   readonly times?: LinkTimes;
+  /** Opens a serial port. */
+  readonly openLine?: DoorCablesOptions["open"];
   readonly helloMs?: number;
   readonly retryMs?: number;
   readonly ownerAwayMs?: number;
@@ -61,6 +64,12 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   const listener = openDoorListener({
     onConnection: (connection) => boards.take(connection),
     log,
+    times: hooks.times,
+  });
+  const cables = openDoorCables({
+    take: (connection, cable) => boards.take(connection, cable),
+    log,
+    open: hooks.openLine,
     times: hooks.times,
   });
   // Made anew with each start and kept nowhere: only its public half leaves this process.
@@ -138,10 +147,12 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     }
     return undefined;
   };
-  const act = async ({ revision, reach }: DoorState): Promise<boolean> => {
+  const act = async ({ revision, reach, cables: plugged }: DoorState): Promise<boolean> => {
     const connection = owner;
     if (connection === undefined) return false;
     let missed: readonly string[] = [];
+    // A board on a cable is not on the network, and is there whether the door is on or not.
+    if (!stopping) cables.follow(plugged);
     if (reach === undefined) listener.stop();
     else {
       if (expiresAt - Date.now() < RENEW_MS) {
@@ -152,8 +163,8 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
       }
       if (stopping) return true;
       missed = await listener.listen(reach.port, reach.addresses);
-      await boards.check();
     }
+    await boards.check();
     const addresses = reach?.addresses.filter((address) => !missed.includes(address)) ?? [];
     await connection.request("door", { action: "serving", revision, addresses }, prefixedId("door"));
     return missed.length === 0;
@@ -171,7 +182,10 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
         throw error;
       }
     },
-    away: async () => listener.stop(),
+    away: async () => {
+      listener.stop();
+      cables.follow([]);
+    },
     retryMs: hooks.retryMs,
     ownerAwayMs: hooks.ownerAwayMs,
   });
@@ -196,6 +210,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     follower.close();
     owner?.close();
     listener.stop();
+    cables.follow([]);
     rooms.close();
   }
 }

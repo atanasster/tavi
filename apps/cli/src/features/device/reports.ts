@@ -1,4 +1,5 @@
-import type { DeviceRecord, HardwareReport } from "@tavi/contracts";
+import type { DeviceManifestClaim, DeviceRecord, HardwareReport } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import type { SensorHub } from "@tavi/sensors";
 
 import type { BoardHealth } from "../door/owner.js";
@@ -8,6 +9,7 @@ export function deviceReports(
   { handle, parts }: Pick<DeviceRecord, "handle" | "parts">,
   hub: SensorHub | undefined,
   health: readonly BoardHealth[],
+  named: readonly DeviceManifestClaim[],
   now: string,
 ): readonly HardwareReport[] {
   const readings = hub?.world.readings() ?? [];
@@ -20,7 +22,10 @@ export function deviceReports(
       )
       .map(({ quantity, value, ageMs }) => ({ quantity, value, at: new Date(Date.parse(now) - ageMs).toISOString() }));
     const well = health.find(({ part }) => part === board)?.health;
-    return taken.length === 0 && well === undefined ? [] : [{ board, readings: taken, ...(well === undefined ? {} : { health: well }) }];
+    const names = named.find(({ part }) => (part ?? null) === board)?.digest;
+    return taken.length === 0 && well === undefined && names === undefined
+      ? []
+      : [{ board, readings: taken, ...definedOnly({ health: well, names }) }];
   });
 }
 

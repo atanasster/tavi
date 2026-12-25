@@ -204,7 +204,8 @@ until you turn it on ([`tavi door`](CLI.md#tavi-door)): encrypted, and only
 those you let in with a code. What passes there is what is said above, the
 replies to words typed on a board, the prices you keep in view, the device's
 name and place, what the board says it is and how it is, and a picture when you
-ask a board with a camera what it sees. No sound does: the door takes none.
+ask a board with a camera what it sees. No sound does: the door takes none. A
+board plugged into Tavi's own computer sends nothing over the network.
 
 On a [spoken device](DEVICE.md) that runs Tavi itself, the microphone belongs
 to its sidecar (a separate program, not shipped with Tavi yet). Its unit, from

@@ -27,6 +27,19 @@ export const deviceKey = (text: string): string => text.normalize("NFC").toLower
 /** Where it stands, as people call the place. */
 export const DeviceAreaSchema = NamedDeviceNameSchema;
 
+/** The rate a board on a cable speaks at, unless the household says another. */
+export const DEFAULT_CABLE_BAUD = 115_200;
+/** A serial port of the computer the owner runs on, and the rate of its line. */
+export const BoardCableSchema = z.strictObject({
+  port: z
+    .string()
+    .max(256)
+    .regex(/^\/dev\/[^\p{Cc}]+$/u, "a port is a path under /dev")
+    .refine((path) => !path.split("/").includes(".."), "a port is a path under /dev"),
+  baud: z.number().int().min(1_200).max(4_000_000),
+});
+export type BoardCable = Readonly<z.infer<typeof BoardCableSchema>>;
+
 /** A board of a device. */
 export const DevicePartSchema = z.strictObject({
   /** What the board calls itself on the link; it stays through a rename. */
@@ -36,6 +49,8 @@ export const DevicePartSchema = z.strictObject({
   addedAt: z.string(),
   /** When it was last connected. */
   seenAt: z.string().nullable(),
+  /** The port it is plugged into, which is all it is known by; null for one that dials in. */
+  cable: BoardCableSchema.nullable(),
 });
 export type DevicePart = z.infer<typeof DevicePartSchema>;
 
@@ -78,6 +93,8 @@ export interface NewDevicePart {
   readonly unitId: string | null;
   /** The board whose place it takes, with what was approved of that one. */
   readonly replaces?: string | undefined;
+  /** For a board on a cable, whose token is then nobody's. */
+  readonly cable?: BoardCable | undefined;
   readonly now: string;
 }
 
@@ -106,7 +123,7 @@ interface DeviceRegistryPortDefinition {
   change(id: string, change: DeviceChange): DeviceRecord;
   /** Takes it out with its boards, whose tokens are good for nothing at once. */
   remove(id: string): DeviceRecord;
-  /** Lets a board in; one of that name that is there already is replaced, and its token no longer good. */
+  /** Lets a board in; one of that name that is there already is replaced, and its token or its port no longer good. Refuses a port that another board has. */
   putPart(part: NewDevicePart): DeviceRecord;
   removePart(deviceId: string, part: string): DeviceRecord;
   /** Gives a button its question, in place of the one it had. */

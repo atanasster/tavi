@@ -239,6 +239,8 @@ export type DeviceManifestClaim = z.infer<typeof DeviceManifestClaimSchema>;
 export const DEVICE_MANIFEST_STATES = ["pending", "changed", "approved"] as const;
 const DeviceManifestStateSchema = z.enum(DEVICE_MANIFEST_STATES);
 export type DeviceManifestState = z.infer<typeof DeviceManifestStateSchema>;
+/** The most buttons of one device that say yes to a card. */
+export const DEVICE_CONFIRMS_MAX = 16;
 /** The most buttons of one device that ask something. */
 export const DEVICE_BUTTONS_MAX = 16;
 /** The longest a button's question is, in bytes: what a person may type into a board. */
@@ -265,6 +267,15 @@ export const DeviceNamedSchema = z.object({
   area: z.string().min(1).max(40).nullable(),
   /** The buttons that ask something, and what: any other only says that it was pressed. */
   buttons: z.array(DeviceButtonSchema).max(DEVICE_BUTTONS_MAX).readonly(),
+  /**
+   * The buttons whose press says yes to a card of the device's: each declared so in the approved manifest of a board
+   * that is plugged into the server's own computer.
+   */
+  confirms: z
+    .array(z.object({ part: LinkNameSchema, button: LinkNameSchema }))
+    .max(DEVICE_CONFIRMS_MAX)
+    .readonly()
+    .optional(),
 });
 export type DeviceNamed = z.infer<typeof DeviceNamedSchema>;
 

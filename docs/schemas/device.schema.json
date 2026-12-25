@@ -2361,6 +2361,27 @@
                 ]
               }
             },
+            "confirms": {
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  },
+                  "button": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  }
+                },
+                "required": [
+                  "part",
+                  "button"
+                ]
+              }
+            },
             "timezone": {
               "type": "string",
               "minLength": 1,
@@ -3840,6 +3861,27 @@
                   "say",
                   "lang",
                   "on"
+                ]
+              }
+            },
+            "confirms": {
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  },
+                  "button": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  }
+                },
+                "required": [
+                  "part",
+                  "button"
                 ]
               }
             }

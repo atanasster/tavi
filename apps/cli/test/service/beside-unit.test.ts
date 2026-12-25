@@ -43,6 +43,7 @@ describe("the web UI's unit", () => {
       'Environment="TAVI_SERVICE=1"',
       "Restart=always",
       "ProtectSystem=strict",
+      "PrivateDevices=yes",
       // Started with the owner again after a stop, which PartOf= alone does not do.
       "WantedBy=multi-user.target dev.tavi.serve.service",
     ])
@@ -96,6 +97,12 @@ describe("tavi service unit --door", () => {
     expect(systemd.out).toContain("PartOf=dev.tavi.serve.service");
     expect(systemd.out).toContain("Description=Tavi door for the home's boards");
     expect(systemd.out).toContain('"/opt/tavi/executable.mjs" "door" "serve" "--data-dir" "/var/lib/tavi/data"\n');
+    // The ports boards are plugged into are there for it, and no other device of the computer's.
+    expect(systemd.out).toContain("\nDevicePolicy=closed\nDeviceAllow=char-ttyACM rw\nDeviceAllow=char-ttyUSB rw\n");
+    expect(systemd.out).not.toContain("PrivateDevices");
+    // Their drivers are loaded first: systemd leaves out a kind it does not know as the unit starts.
+    const drivers = "modprobe@cdc_acm.service modprobe@usbserial.service dev.tavi.serve.service\n";
+    expect(systemd.out).toContain(`\nAfter=network-online.target ${drivers}Wants=${drivers}`);
     expect(systemd.err).toContain("save it as dev.tavi.door.service, then install it:");
     const logs = join(directories.create(), "logs");
     const launchd = await doorUnit("--kind", "launchd", "--log-dir", logs);

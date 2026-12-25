@@ -1214,6 +1214,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_device_parts_port",
+      "tbl_name": "tavi_device_parts",
+      "sql": "CREATE UNIQUE INDEX tavi_device_parts_port ON tavi_device_parts (port)"
+    },
+    {
+      "type": "index",
       "name": "tavi_effects_state_idx",
       "tbl_name": "tavi_effects",
       "sql": "CREATE INDEX tavi_effects_state_idx ON tavi_effects (state, updated_at)"
@@ -2110,7 +2116,7 @@
       "type": "table",
       "name": "tavi_device_parts",
       "tbl_name": "tavi_device_parts",
-      "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT,\n  PRIMARY KEY (device_id, part)\n)"
+      "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT, port TEXT, baud INTEGER,\n  PRIMARY KEY (device_id, part)\n)"
     },
     {
       "type": "table",
@@ -3423,6 +3429,10 @@
       },
       {
         "migration_id": "0043_device_buttons",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0044_device_cables",
         "applied_at": "<timestamp>"
       }
     ]

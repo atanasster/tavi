@@ -12,10 +12,21 @@ export const madeAs = ({ model, title, maker, firmware }: DeviceManifest["device
     ...(firmware === undefined ? [] : [`firmware ${firmware}`]),
   ].join(", ");
 
-/** What it offers, by name: `speaks, shows; 1 reading (air.temp); 1 tool (pose)`. */
-export function offersText({ capabilities, readings, events, tools }: Omit<NonNullable<HardwareManifest["declares"]>, "device">): string {
+/** The buttons that may say yes to a card, by what a manifest or a part of it declares. */
+export const confirmButtons = (capabilities: DeviceManifest["capabilities"]): readonly string[] =>
+  (capabilities?.inputs ?? []).flatMap(({ id, kind, approves }) => (kind === "button" && approves === true ? [id] : []));
+
+/** What it offers, by name: `speaks, shows; 1 reading (air.temp); 1 tool (pose); b1 may say yes to a card, on a cable`. */
+export function offersText({
+  capabilities,
+  readings,
+  events,
+  tools,
+  confirms,
+}: Omit<NonNullable<HardwareManifest["declares"]>, "device">): string {
   const listed = (names: readonly string[], one: string): string[] =>
     names.length === 0 ? [] : [`${String(names.length)} ${one}${names.length === 1 ? "" : "s"} (${names.join(", ")})`];
   const kinds = capabilities.length === 0 ? [] : [capabilities.join(", ")];
-  return [...kinds, ...listed(readings, "reading"), ...listed(events, "event"), ...listed(tools, "tool")].join("; ") || "nothing";
+  const yes = confirms.length === 0 ? [] : [`${confirms.join(", ")} may say yes to a card, on a cable`];
+  return [...kinds, ...listed(readings, "reading"), ...listed(events, "event"), ...listed(tools, "tool"), ...yes].join("; ") || "nothing";
 }

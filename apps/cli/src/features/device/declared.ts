@@ -1,9 +1,11 @@
 import {
+  DEVICE_CONFIRMS_MAX,
   isRoomQuantity,
   manifestBodies,
   readDeviceManifest,
   SENSOR_EVENT_KINDS,
   type DeviceManifest,
+  type DeviceNamed,
   type DevicePayload,
   type DeviceWatchedCamera,
   type DeviceRecord,
@@ -12,6 +14,7 @@ import {
 
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
+import { confirmButtons } from "./manifest-text.js";
 
 /**
  * What a device served by name may report: its mute switch, and what a person approved it to. Its board's approved
@@ -87,6 +90,27 @@ export async function cameraInForce(
       manifest !== undefined && manifestBodies(manifest).some(({ capabilities }) => capabilities?.sees?.some((sees) => sees.id === id))
     );
   });
+}
+
+/**
+ * The buttons of `device` whose press may say yes to a card: declared to be for that in the manifest in force of a board
+ * on a cable. Whoever is on the network could press one of any other board.
+ */
+export async function confirmsInForce(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+): Promise<NonNullable<DeviceNamed["confirms"]>> {
+  const wired = device.parts.filter(({ cable }) => cable !== null);
+  if (wired.length === 0) return [];
+  const manifests = await approvedOf(registry, device);
+  return wired
+    .flatMap(({ part }) => {
+      const manifest = manifests.get(part);
+      return manifest === undefined
+        ? []
+        : manifestBodies(manifest).flatMap(({ capabilities }) => confirmButtons(capabilities).map((button) => ({ part, button })));
+    })
+    .slice(0, DEVICE_CONFIRMS_MAX);
 }
 
 /** Why `device` may not report this, if it may not. */

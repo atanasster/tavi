@@ -17,6 +17,7 @@ const NOON = Date.parse("2026-07-01T09:00:00.000Z");
 function device() {
   const asked: DevicePayload[] = [];
   const log: string[] = [];
+  const changes = { asks: 0 };
   const owner = { away: false, recorded: true };
   const wire = { open: true };
   const clock = { ms: 0, wall: NOON };
@@ -28,6 +29,7 @@ function device() {
       return owner.away ? undefined : { recorded: owner.recorded };
     }) as never,
     log: (line) => log.push(line),
+    onAsks: () => void changes.asks++,
     nowMs: () => clock.ms,
     wallMs: () => clock.wall,
   });
@@ -49,11 +51,13 @@ function device() {
   const event = (kind: string, more: object): void => screens.event({ kind, ...more } as unknown as ClientEvent);
   const settings = (timezone = "Europe/Sofia", language = "bg"): void =>
     screens.settings({ language, device: { timezone } } as unknown as DeviceSettingsResult);
+  /** What a press of the confirm button `agoMs` ago says yes to. */
+  const press = (agoMs = 0) => screens.confirmAt(clock.ms - agoMs);
   const pass = (ms: number): void => {
     clock.ms += ms;
     clock.wall += ms;
   };
-  return { screens, asked, log, owner, wire, clock, join, event, settings, pass };
+  return { screens, asked, log, changes, owner, wire, clock, join, event, settings, pass, press };
 }
 
 const NOTICE = {
@@ -163,6 +167,65 @@ describe("a reminder on a board", () => {
     settings();
     await new Promise((resolve) => setImmediate(resolve));
     expect(asked).toHaveLength(3);
+  });
+});
+
+describe("a yes from the confirm button", () => {
+  it("is to a card that asks, once a person can have read it, and to none of what cannot be undone", async () => {
+    const { screens, asked, changes, join, event, pass, press } = device();
+    event("device.card", ASK);
+    // Nobody was shown it.
+    expect(screens.asks()).toBe(false);
+    join("card");
+    event("device.card", { ...ASK, cardId: "card-0002", card: "careful" });
+    pass(1_000);
+    expect([screens.asks(), press()]).toEqual([false, undefined]);
+    event("device.card", { ...ASK, cardId: "card-0003" });
+    expect(screens.asks()).toBe(true);
+    pass(299);
+    press()?.();
+    expect(asked).toEqual([]);
+    pass(1);
+    // One made while there was no card to say yes to is an ordinary press, and one that was too soon stays that.
+    expect(press(301)).toBeUndefined();
+    press(1)?.();
+    expect(asked).toEqual([]);
+    const [first, second] = [press(), press()];
+    first?.();
+    second?.();
+    expect(asked).toEqual([{ action: "card", cardId: "card-0003", answer: "yes" }]);
+    // Three came, one was answered, and a screen came to the first: each was another card than the last.
+    expect([screens.asks(), changes.asks]).toEqual([false, 5]);
+    event("device.card", { ...ASK, cardId: "card-0004", seconds: 5 });
+    pass(5_000);
+    expect([screens.asks(), press(), asked.length]).toEqual([false, undefined, 1]);
+  });
+
+  it("is to the card that was up as the button was pressed, and to none that took its place", () => {
+    const { asked, join, event, pass, press } = device();
+    join("card");
+    event("device.card", ASK);
+    pass(1_000);
+    const yes = press();
+    event("device.card", { ...ASK, cardId: "card-0002" });
+    pass(1_000);
+    yes?.();
+    expect(asked).toEqual([]);
+  });
+
+  it("waits until a card that came with no screen there has been on one for long enough", () => {
+    const { asked, join, event, pass, press } = device();
+    event("device.card", ASK);
+    pass(10_000);
+    join("card");
+    press()?.();
+    pass(200);
+    // It is on a screen already: another one changes nothing.
+    join("card");
+    pass(100);
+    expect(asked).toEqual([]);
+    press()?.();
+    expect(asked).toHaveLength(1);
   });
 });
 

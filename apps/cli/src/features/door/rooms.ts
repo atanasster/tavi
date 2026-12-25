@@ -172,14 +172,17 @@ export function openRooms({
     const boards = new Set<Member>();
     const offersNow = (): Offered => offersOf(boards);
     const welcomed = (): readonly Member[] => [...boards].filter((board) => board.welcomed);
-    const lights = boardLights((cue) => {
-      for (const board of welcomed()) if (board.shows("cue")) board.send({ type: "cue", cue, confirm: false });
+    const lights = boardLights(() => {
+      for (const board of welcomed()) light(room, board);
     });
     const replies = boardReplies(async () => await room.session.ask({ action: "interrupt", speechMs: PRESS_SPEECH_MS }), lights.saw);
     const screens = boardScreens({
       screens: welcomed,
       ask: async (payload) => await room.session.ask(payload),
       log: (line) => log(`door: ${deviceId}: ${line}`),
+      onAsks: () => {
+        relight(room);
+      },
       nowMs,
       wallMs,
     });
@@ -226,9 +229,11 @@ export function openRooms({
           screens.event(event);
           if (event.kind === "camera.capture") looks.asked(event);
           if (event.kind !== "device.named" || room.known === undefined) return;
-          const { handle, name, area, buttons } = event;
-          room.known = { ...room.known, handle, name, area, buttons };
+          const { handle, name, area, buttons, confirms } = event;
+          room.known = { ...room.known, handle, name, area, buttons, confirms };
           tell(room);
+          // Each of them, since a button that may no longer say yes has its light on still.
+          if (screens.asks()) for (const board of room.boards) if (board.welcomed) light(room, board);
         },
         log: (line) => log(`door: ${deviceId}: ${line}`),
         retryMs,
@@ -259,6 +264,20 @@ export function openRooms({
     if (room.boards.size > 0 && !isDeepStrictEqual(room.offers, offersOf(room.boards))) room.session.offersChanged();
   };
 
+  /** Shows `board`'s lights how things stand. */
+  const light = (room: Room, board: Member): void => {
+    if (board.shows("cue"))
+      board.send({ type: "cue", cue: room.lights.now(), confirm: confirmsOf(room, board).length > 0 && room.screens.asks() });
+  };
+  /** The buttons of `board` that a yes may come from. One that asks a question of its own says that, and no yes. */
+  const confirmsOf = ({ known }: Room, { part }: RoomBoard): readonly string[] =>
+    (known?.confirms ?? []).flatMap((one) =>
+      one.part === part && known?.buttons.every(({ button }) => button !== one.button) === true ? [one.button] : [],
+    );
+  /** Shows the boards that a yes may come from whether one is waited for. */
+  const relight = (room: Room): void => {
+    for (const board of room.boards) if (board.welcomed && confirmsOf(room, board).length > 0) light(room, board);
+  };
   /** Tells each board what the household calls its device, and asks for a manifest the owner has not seen. */
   const tell = ({ boards, known }: Room): void => {
     if (known === undefined) return;
@@ -343,6 +362,7 @@ export function openRooms({
           await askOwner(room, mine, { id: ASKED_FROM + asked, text: say, lang: lang ?? undefined });
         },
         pressed: room.replies.cut,
+        confirms: (id, ageMs) => (confirmsOf(room, mine).includes(id) ? room.screens.confirmAt(nowMs() - ageMs) : undefined),
       });
       const mine: Member = {
         ...board,
@@ -412,6 +432,8 @@ export function openRooms({
           refused: refuse,
           closed: () => {
             room.boards.delete(mine);
+            // The card may have been on its screen alone.
+            relight(room);
             // Where it left the switch stays with the owner; another board's may move it from there.
             room.switches.delete(mine);
             if (healthAt !== undefined && ![...room.boards].some(({ part }) => part === board.part))
@@ -423,7 +445,7 @@ export function openRooms({
         welcomed: () => {
           mine.welcomed = true;
           tell(room);
-          if (mine.shows("cue")) mine.send({ type: "cue", cue: room.lights.now(), confirm: false });
+          light(room, mine);
           room.screens.joined(mine);
         },
       };

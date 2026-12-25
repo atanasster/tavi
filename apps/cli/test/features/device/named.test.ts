@@ -105,6 +105,25 @@ describe("the devices served by name", () => {
     expect(() => parseDevice(["approvals", "mini-tavi"])).toThrow("on or off");
     expect(() => parseDevice(["remove", "a", "b"])).toThrow("takes the device's id only");
     expect(() => parseDevice(["list", "a"])).toThrow("takes no positional arguments");
+    expect(() => parseDevice(["plug", "a"])).toThrow("needs the port its board is on");
+    expect(() => parseDevice(["plug", "a", "COM3"])).toThrow("needs a serial port, such as /dev/ttyACM0");
+    expect(() => parseDevice(["plug", "a", "/dev/ttyACM0", "--baud", "fast"])).toThrow(/--baud/);
+    expect(() => parseDevice(["describe", "a", "uno"])).toThrow("needs its description's file");
+  });
+
+  it("says of a port whether another name of it is better", async () => {
+    const directory = directories.create();
+    await run(directory, "add", "hall");
+    const plugged = async (...args: string[]) => (await run(directory, "plug", "hall", ...args)).out;
+    if (process.platform === "win32") return;
+    expect(await plugged("/dev/ttyACM0", "--baud", "57600")).toBe(
+      "cable of hall is the board on /dev/ttyACM0, at 57600 baud\n  nothing reads that port yet: run `tavi door serve`\n" +
+        "  /dev/ttyACM0 may be another board after a restart: its link in /dev/serial/by-id/ stays the same\n",
+    );
+    expect(await plugged("/dev/tty.usbmodem11")).toContain("use /dev/cu.usbmodem11\n");
+    expect(await plugged("/dev/serial/by-id/usb-Uno-if00", "--board", "uno")).toBe(
+      "uno of hall is the board on /dev/serial/by-id/usb-Uno-if00, at 115200 baud\n  nothing reads that port yet: run `tavi door serve`\n",
+    );
   });
 
   it("refuses an id or a name that could be taken for another's, and a name no chat could show", async () => {

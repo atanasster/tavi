@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { HubListenSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
+import { BoardCableSchema } from "./device-registry.js";
 import { IdSchema } from "./ids.js";
 import { LINK_HEALTH } from "./link-health.js";
 import { LinkNameSchema } from "./link-manifest.js";
@@ -51,6 +52,8 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** Whose token has this digest. */
   z.strictObject({ action: z.literal("credential"), client: LinkNameSchema, tokenSha256: TokenDigestSchema }),
+  /** The board on the cable of part `part` says who it is: a port is all it is known by. Answered as the two above. */
+  z.strictObject({ action: z.literal("plugged"), deviceId: NamedDeviceIdSchema, part: LinkNameSchema }),
   /** How a board that is connected is: said as it joins, and again while it stays. */
   z.strictObject({
     action: z.literal("health"),
@@ -65,10 +68,15 @@ export type DoorPayload = z.infer<typeof DoorPayloadSchema>;
 
 export const DoorWatchResultSchema = z.strictObject({ subscriptionId: IdSchema });
 
-/** What the door goes by. `revision` moves with every change; `reach` is there while it is on. */
+/** A port the door reads a board on, and which board that is. */
+export const DoorCableSchema = BoardCableSchema.extend({ deviceId: NamedDeviceIdSchema, part: LinkNameSchema });
+export type DoorCable = Readonly<z.infer<typeof DoorCableSchema>>;
+
+/** What the door goes by. `revision` moves with every change; `reach` is there while it is on, and `cables` whether it is or not. */
 export const DoorStateSchema = z.strictObject({
   revision: z.number().int().nonnegative(),
   reach: z.strictObject({ port: HubPortSchema, addresses: z.array(IpAddressSchema).readonly() }).optional(),
+  cables: z.array(DoorCableSchema).readonly(),
 });
 export type DoorState = Readonly<z.infer<typeof DoorStateSchema>>;
 
@@ -82,7 +90,7 @@ export const DoorCertificateSchema = z.strictObject({
 export type DoorCertificate = Readonly<z.infer<typeof DoorCertificateSchema>>;
 
 /**
- * What `pair` and `credential` answer: the board's device, which part of it it is, the folder the device's endpoint is in,
+ * What `pair`, `credential` and `plugged` answer: the board's device, which part of it it is, the folder the device's endpoint is in,
  * and the part whose place a board just paired took; or nothing when it is not known.
  */
 export const DoorAdmissionSchema = z.strictObject({

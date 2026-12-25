@@ -20,6 +20,7 @@ const declares = {
   readings: ["air.temp"],
   events: [],
   tools: ["pose"],
+  confirms: [],
 };
 const pending: HardwareManifestReview = {
   board: "ear",
@@ -50,7 +51,7 @@ const device = (id: string, name: string, over: Partial<ServedDeviceInfo> = {}):
   answers: true,
   ...over,
 });
-const ear = { part: "ear", unitId: null, addedAt: AT, seenAt: AT };
+const ear = { part: "ear", unitId: null, addedAt: AT, seenAt: AT, cable: null };
 const { texts: _texts, manifest: _manifest, alsoOn: _alsoOn, ...listed } = pending;
 const HALL = device("hall", "Hall");
 const GREENHOUSE = device("greenhouse", "Greenhouse", { area: "Garden", parts: [ear], manifests: [listed] });
@@ -265,6 +266,9 @@ describe("Settings → Hardware", () => {
     const two = await hardware({ review: { ...pending, alsoOn: ["hall"] } });
     await two.press("Look at it: Greenhouse");
     expect(two.view.querySelector(".hardware-review")?.textContent).toContain("Approved forHall");
+    const three = await hardware({ review: { ...pending, declares: { ...declares, confirms: ["b1"] } } });
+    await three.press("Look at it: Greenhouse");
+    expect(three.view.querySelector(".hardware-review")?.textContent).toContain("May say yes to a cardb1, while the board is on a cable");
   });
 
   it("says that nothing listens while the door is on and unheard", async () => {
@@ -274,12 +278,13 @@ describe("Settings → Hardware", () => {
 
   it("shows what its boards measure, how each is, and what its buttons ask", async () => {
     const eye = { ...ear, part: "eye" };
-    const { view, press } = await hardware({
+    const { view, press, dialog } = await hardware({
       devices: [
         {
           ...GREENHOUSE,
-          parts: [ear, eye],
+          parts: [ear, eye, { ...eye, part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } }],
           reports: [
+            { board: "uno", readings: [], names: DIGEST },
             {
               board: "ear",
               readings: [
@@ -297,6 +302,12 @@ describe("Settings → Hardware", () => {
     const rows = [...view.querySelectorAll(".household-detail .rows > li .credential-name")].map((row) => row.textContent);
     expect(rows[0]).toBe("earConnected now · 21.5\u00a0°C · battery 80%, charging · signal -61\u00a0dBm");
     expect(rows[1]).toMatch(/^eyeLast connected /);
+    // One on a cable says where, and is replaced by plugging another in.
+    expect(rows[2]).toContain(" · On the cable at /dev/ttyACM0 · Its description is not here yet");
+    expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();
+    expect(view.querySelector('[aria-label="Replace uno with a new board"]')).toBeNull();
+    await press("Take out uno");
+    expect(dialog().textContent).toContain("once its port is given again");
     expect(view.textContent).toContain("The button top asks “What is next?” when it is held.");
   });
 });

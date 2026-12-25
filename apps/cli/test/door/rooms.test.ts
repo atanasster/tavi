@@ -2,6 +2,7 @@ import {
   DEVICE_FILLER_NAMES,
   DEVICE_PHRASE_NAMES,
   type DeviceButton,
+  type DeviceNamed,
   type DevicePayload,
   type DeviceUtteranceResult,
   type LinkCapability,
@@ -54,6 +55,7 @@ function door(options: { heldMs?: number; retryMs?: number; clockCheckMs?: numbe
     held: undefined as Promise<void> | undefined,
     knows: false,
     buttons: [] as DeviceButton[],
+    confirms: undefined as DeviceNamed["confirms"],
     flooded: false,
     answers: undefined as DeviceUtteranceResult | undefined,
   };
@@ -91,7 +93,15 @@ function door(options: { heldMs?: number; retryMs?: number; clockCheckMs?: numbe
           ok: true,
           result: {
             ...SETTINGS,
-            device: { handle: "hall", name: "Hall", area: null, timezone: "Europe/Sofia", manifests, buttons: owner.buttons },
+            device: {
+              handle: "hall",
+              name: "Hall",
+              area: null,
+              timezone: "Europe/Sofia",
+              manifests,
+              buttons: owner.buttons,
+              confirms: owner.confirms,
+            },
           },
         };
       },
@@ -520,6 +530,69 @@ describe("a board's small screen and lights", () => {
     sessions[0]?.push({ kind: "speech.chunk", text: "Once." }, "turn-1");
     sessions[0]?.push({ kind: "approval.required", summary: "Go on?" }, "turn-1");
     expect(lamp.got.map((message) => message.type === "cue" && message.cue)).toEqual(["idle", "thinking", "speaking", "idle"]);
+  });
+
+  it("light up for a yes that a button on a cable may give, which then answers the card and is no other press", async () => {
+    const { join, owner, sessions, clock } = door();
+    owner.confirms = [{ part: "uno", button: "b1" }];
+    owner.answers = { kind: "turn", taskId: "t1", subscriptionId: "turn-1", created: true, replay: false };
+    const desk = join(face, "hall", "desk");
+    const lit: LinkCapability = { type: "cap", cap: "cue", confirm: true };
+    const [uno, other] = [join([button("b1"), button("b2"), lit], "hall", "uno"), join([button("b3"), lit], "hall", "other")];
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    for (const { welcomed } of [desk, uno, other]) welcomed();
+    const press = ({ reader }: typeof uno, id: string) => reader.message({ type: "input", id, event: "press", ageMs: 0 });
+    const asked = (action: string) => sessions[0]?.asked.filter((one) => one.action === action) ?? [];
+    const confirms = (of: typeof uno) => of.got.map((message) => message.type === "cue" && message.confirm);
+    desk.reader.message({ type: "say", id: 1, text: "Add milk" });
+    await waitFor(() => asked("utterance").length === 1);
+    sessions[0]?.push(card);
+    clock.ms += 1_000;
+    await waitFor(() => confirms(uno).at(-1) === true);
+    expect(confirms(other)).not.toContain(true);
+    // Neither one that is not for that, nor one on the network.
+    press(uno, "b2");
+    press(other, "b3");
+    await waitFor(() => asked("sensor").length === 2);
+    expect(asked("card")).toEqual([]);
+    press(uno, "b1");
+    await waitFor(() => asked("card").length === 1);
+    expect(asked("card")).toEqual([{ action: "card", cardId: "card-0001", answer: "yes" }]);
+    expect(desk.got.at(-1)).toMatchObject({ type: "card", card: "gone" });
+    expect(confirms(uno).at(-1)).toBe(false);
+    // A press the owner does not take says no yes; and a button that asks something asks that.
+    owner.refuses = ({ action }) => action === "sensor";
+    sessions[0]?.push({ ...card, cardId: "card-0002" });
+    clock.ms += 1_000;
+    press(uno, "b1");
+    await waitFor(() => asked("sensor").length === 4);
+    await delay(5);
+    owner.refuses = () => false;
+    expect(confirms(uno).at(-1)).toBe(true);
+    const buttons = [{ button: "b1", say: "What is next?", lang: null, on: "hold" }];
+    sessions[0]?.push({ kind: "device.named", handle: "hall", name: "Hall", area: null, buttons, confirms: owner.confirms });
+    expect(confirms(uno).at(-1)).toBe(false);
+    clock.ms += 5_000;
+    press(uno, "b1");
+    uno.reader.message({ type: "input", id: "b1", event: "release", ageMs: 0, heldMs: 400 });
+    await waitFor(() => asked("utterance").length === 2);
+    expect(asked("card")).toHaveLength(1);
+    // The light follows the screen that shows the card.
+    sessions[0]?.push({ kind: "device.named", handle: "hall", name: "Hall", area: null, buttons: [], confirms: owner.confirms });
+    expect(confirms(uno).at(-1)).toBe(true);
+    desk.reader.closed();
+    expect(confirms(uno).at(-1)).toBe(false);
+    const again = join(face, "hall", "desk");
+    again.welcomed();
+    expect(again.got.at(-1)).toMatchObject({ type: "card", id: "card-0002" });
+    expect(confirms(uno).at(-1)).toBe(true);
+    // Pressed before that screen showed it.
+    const presses = asked("sensor").length;
+    clock.ms += 1_000;
+    uno.reader.message({ type: "input", id: "b1", event: "press", ageMs: 900 });
+    await waitFor(() => asked("sensor").length === presses + 1);
+    await delay(5);
+    expect(asked("card")).toHaveLength(1);
   });
 
   it("refuse an answer from a board that shows nothing to answer", () => {

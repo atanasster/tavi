@@ -928,6 +928,15 @@ END`);
 )`);
     },
   },
+  {
+    // The port of a board that is plugged into the owner's computer, and its line's rate; NULL for one that dials in.
+    id: "0044_device_cables",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_device_parts ADD COLUMN port TEXT");
+      db.exec("ALTER TABLE tavi_device_parts ADD COLUMN baud INTEGER");
+      db.exec("CREATE UNIQUE INDEX tavi_device_parts_port ON tavi_device_parts (port)");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

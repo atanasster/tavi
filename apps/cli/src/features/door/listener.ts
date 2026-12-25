@@ -7,7 +7,8 @@ import { LINK_HEADER_BYTES, LINK_JPEG_MAX_BYTES } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { WebSocketServer, type WebSocket } from "ws";
 
-import { LINK_TIMES, openLinkConnection, type LinkConnection, type LinkTimes } from "./connection.js";
+import { openLinkConnection, type LinkConnection } from "./connection.js";
+import { LINK_TIMES, type LinkTimes } from "./pulse.js";
 
 /** Where a client dials. */
 const LINK_PATH = "/link";

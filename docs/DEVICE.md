@@ -285,7 +285,7 @@ Until you approve it, and for anything else, the owner refuses what it reports; 
 - A pad is reported as it goes down, and a battery as its level or charging changes and every 5 minutes.
 - Distances, movement, floor sensors and radars that track people are not used yet.
 
-**Buttons.** A press is only that. It never approves anything, since whoever is on your network could press it. You can give a button something to ask, as if you had typed it in the device's chat:
+**Buttons.** A press is only that. It approves nothing, since whoever is on your network could press it; only a [board on a cable](#a-board-on-a-cable) can have a button that does. You can give a button something to ask, as if you had typed it in the device's chat:
 
 ```bash
 tavi device button greenhouse top "What is next today?"          # held for 0.3 s and let go
@@ -294,6 +294,26 @@ tavi device button greenhouse top                                # asks nothing 
 ```
 
 Only a button of a board you approved asks, and only one its manifest declares: the same press is reported too. It asks once in two seconds at most, and while the device is muted it asks nothing. Up to 16 buttons of a device can ask something. `--lang bg` or `--lang en` says which language the question is in.
+
+### A board on a cable
+
+A board too small for Wi-Fi, such as an Arduino Uno, can be plugged into the computer Tavi runs on. Say which device it is part of, and on which port it is:
+
+```bash
+tavi device add greenhouse
+tavi device plug greenhouse /dev/serial/by-id/usb-Arduino_Uno_7573-if00 --board uno
+tavi device describe greenhouse uno manifest.json    # what it is, from its maker
+tavi device show greenhouse                          # prints the command that approves it
+```
+
+`tavi door serve` reads it from then on, whether the door is on or off: a cable needs no code and no network. The board is known by its port, not by a name in its sketch, so whatever is plugged in there is that board. Unplugged, it is waited for, and is back within about 2 seconds of being plugged in.
+
+- **The port.** On Linux take the link in `/dev/serial/by-id/`, which stays the same whichever socket the board is in; `/dev/ttyACM0` may be another board after a restart. On a Mac it is `/dev/cu.usbmodem…` or `/dev/cu.usbserial…`. On Linux the account that runs the door must be in the port's group (`dialout`, or `uucp` on some systems), and ModemManager, where it is installed, should leave the port alone. A port holds one board. Name each by one path only: Tavi does not see that two paths are the same port. If two `tavi door serve` run, the one that was there first reads the ports.
+- **What it is.** Such a board cannot send its [manifest](#what-a-device-says-it-is), only the digest of it. `describe` hands over the text, which must be the one the board names, and it waits for your approval as any other does. A text one board of a model was given is known for the rest.
+- **What it does** is what a board at the door does with [sensors, buttons, a battery and lights](#what-a-named-device-senses). It takes no words and shows none.
+- **A button that says yes.** On a device you let [approve](#approving-on-a-named-devices-screen), a button that the manifest you approved marks `approves` says yes to the card that is up on the device's screen when you press it, and the board's confirm light is lit while it may. It needs another board of the device that shows the card, takes no press in the card's first 0.3 s on it, and never answers a card for what cannot be undone: that is decided on the screen or in the app. `tavi device show` and Settings → **Hardware** name such buttons before you approve the manifest. If you gave the button a question to ask, it asks that and approves nothing.
+
+On Windows Tavi reads no board on a cable. WSL2 sees one only if you pass its USB device through.
 
 ### What a named device sees
 

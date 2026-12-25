@@ -1,4 +1,4 @@
-import { canonicalJson, type HardwarePayload, type HardwareShown } from "@tavi/contracts";
+import { canonicalJson, type DeviceNamed, type HardwarePayload, type HardwareShown } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -33,10 +33,13 @@ async function served(
       reports: async () => [],
       unproven: async () => undefined,
       door: async () => undefined,
+      doorRuns: async () => false,
     };
     await work(registry, async (payload) => await hardwareCommand({ ...deps, pair: undefined }, payload, hostCaller(false)));
   });
 }
+
+const unread = (error: unknown): never => expect.fail(String(error));
 
 describe("a device's manifest", () => {
   it("is asked for once, waits for a person, and is in force once they approved that very one", async () => {
@@ -180,7 +183,7 @@ describe("a device's manifest", () => {
   it("is told what the household calls it, and only when that is another", async () => {
     await served(async (devices, ask) => {
       const heard: object[] = [];
-      const stop = watchName(devices, "hall", (named) => heard.push(named));
+      const stop = watchName(devices, "hall", (named) => heard.push(named), unread);
       await waitFor(() => heard.length === 1);
       await ask({ action: "approvals", id: "hall", on: true });
       await ask({ action: "rename", id: "hall", name: "Антре" });
@@ -197,6 +200,55 @@ describe("a device's manifest", () => {
       stop();
       await ask({ action: "area", id: "hall", area: null });
       expect(heard).toHaveLength(3);
+    });
+  });
+
+  it("names the buttons a yes may come from: those meant for it, of an approved board on a cable", async () => {
+    await served(async (devices) => {
+      const inputs = [
+        { id: "b1", kind: "button", approves: true },
+        { id: "b2", kind: "button" },
+        { id: "s1", kind: "switch", approves: true },
+      ];
+      const text = canonicalJson({ manifest: 1, device: { model: "uno-room" }, capabilities: { inputs } });
+      await devices.plug("hall", { port: "/dev/ttyACM0", baud: 115_200 }, "uno");
+      await devices.admit("hall", "ear", "a".repeat(64));
+      const heard: DeviceNamed[] = [];
+      const stop = watchName(devices, "hall", (named) => heard.push(named), unread);
+      for (const part of ["uno", "ear"]) await devices.describe("hall", part, text);
+      expect((await standingOf(devices, "hall"))?.confirms).toBeUndefined();
+      for (const part of ["uno", "ear"]) await devices.approve("hall", part, sha256Hex(text));
+      const confirms = [{ part: "uno", button: "b1" }];
+      expect((await standingOf(devices, "hall"))?.confirms).toEqual(confirms);
+      expect(heard.map((named) => named.confirms)).toEqual([undefined, confirms]);
+      stop();
+      // Whoever approves it is told which they are.
+      const hall = devices.get("hall") ?? expect.fail();
+      expect((await manifestReviews(devices, hall)).map(({ declares }) => declares?.confirms)).toEqual([["b1"], ["b1"]]);
+    });
+  });
+
+  it("is told again with the next change when where it stands could not be read", async () => {
+    await served(async (devices, ask) => {
+      await devices.plug("hall", { port: "/dev/ttyACM0", baud: 115_200 }, "uno");
+      let broken = true;
+      const failed: unknown[] = [];
+      const heard: DeviceNamed[] = [];
+      const manifests: typeof devices.manifests = async (id) => {
+        if (broken) throw new Error("the database is away");
+        return await devices.manifests(id);
+      };
+      const stop = watchName(
+        { get: devices.get, onChange: devices.onChange, manifests },
+        "hall",
+        (named) => heard.push(named),
+        (error) => failed.push(error),
+      );
+      await waitFor(() => failed.length === 1);
+      broken = false;
+      await ask({ action: "rename", id: "hall", name: "Porch" });
+      expect(heard.map(({ name }) => name)).toEqual(["Porch"]);
+      stop();
     });
   });
 });

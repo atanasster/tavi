@@ -1,4 +1,5 @@
 import {
+  BoardCableSchema,
   DEVICE_BUTTONS_MAX,
   DEVICE_PARTS_MAX,
   deviceKey,
@@ -33,6 +34,8 @@ interface PartRow {
   readonly unit_id: string | null;
   readonly added_at: string;
   readonly seen_at: string | null;
+  readonly port: string | null;
+  readonly baud: number | null;
 }
 
 interface ManifestRow {
@@ -88,7 +91,13 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         addedAt: row.added_at,
         parts: parts
           .filter((part) => part.device_id === row.id)
-          .map((part) => ({ part: part.part, unitId: part.unit_id, addedAt: part.added_at, seenAt: part.seen_at })),
+          .map(({ part, unit_id, added_at, seen_at, port, baud }) => ({
+            part,
+            unitId: unit_id,
+            addedAt: added_at,
+            seenAt: seen_at,
+            cable: port === null ? null : { port, baud },
+          })),
         manifests: manifests
           .filter((manifest) => manifest.device_id === row.id)
           .map((manifest) => ({
@@ -143,9 +152,11 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     });
   }
 
-  putPart({ deviceId, part, tokenSha256, unitId, replaces = part, now }: NewDevicePart): DeviceRecord {
+  putPart({ deviceId, part, tokenSha256, unitId, replaces = part, cable, now }: NewDevicePart): DeviceRecord {
     if (!LinkNameSchema.safeParse(part).success || !isTokenDigest(tokenSha256))
       throw new TaviError("INVALID_INPUT", "a board has a name and the digest of its token");
+    if (cable !== undefined && !BoardCableSchema.safeParse(cable).success)
+      throw new TaviError("INVALID_INPUT", "a board on a cable has a port under /dev and a rate");
     return this.#transaction(() => {
       this.#existing(deviceId);
       if (replaces !== part) {
@@ -157,13 +168,21 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       const { parts } = this.#existing(deviceId);
       if (parts.length >= DEVICE_PARTS_MAX && !parts.some((one) => one.part === part))
         throw new TaviError("CONFLICT", `a device is made of at most ${String(DEVICE_PARTS_MAX)} boards`);
+      const other =
+        cable === undefined
+          ? undefined
+          : (this.#db()
+              .prepare("SELECT device_id, part FROM tavi_device_parts WHERE port = ? AND NOT (device_id = ? AND part = ?)")
+              .get(cable.port, deviceId, part) as Pick<PartRow, "device_id" | "part"> | undefined);
+      if (other !== undefined)
+        throw new TaviError("CONFLICT", `${other.device_id}/${other.part} is on ${cable?.port ?? ""} already: take that board out first`);
       this.#db()
         .prepare(
-          `INSERT INTO tavi_device_parts (device_id, part, token_sha256, unit_id, added_at) VALUES (?, ?, ?, ?, ?)
+          `INSERT INTO tavi_device_parts (device_id, part, token_sha256, unit_id, added_at, port, baud) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (device_id, part) DO UPDATE SET token_sha256 = excluded.token_sha256, unit_id = excluded.unit_id,
-             added_at = excluded.added_at, seen_at = NULL`,
+             added_at = excluded.added_at, seen_at = NULL, port = excluded.port, baud = excluded.baud`,
         )
-        .run(deviceId, part, tokenSha256, unitId, now);
+        .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
       return this.#existing(deviceId);
     });
   }

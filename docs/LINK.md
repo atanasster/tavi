@@ -9,7 +9,7 @@ The messages are fixed by schemas and test vectors, which are generated from Tav
 - [`link.schema.json`](schemas/link.schema.json): every message, each way.
 - [`vectors/link-messages.json`](schemas/vectors/link-messages.json), [`link-lines.json`](schemas/vectors/link-lines.json) and [`link-headers.json`](schemas/vectors/link-headers.json): what each side must accept and refuse. [The schemas' own page](schemas/README.md) says how a reader uses them.
 
-**What works today.** The door serves version 1 of the link over the network (3). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the time, reminders, prices, cards and lights. It takes no sound yet and plays none, and carries no other board's lines, no screen's and no motion controller's: a capability for one of these is taken, and nothing is asked of it, but for `wake`, which is refused (`later`). It serves no board on a cable (4) yet. Each message below that the door does not send or use yet is marked **later**.
+**What works today.** The door serves version 1 of the link over the network (3) and, on macOS and Linux, on a serial cable to its own computer (4). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the time, reminders, prices, cards and lights. It takes no sound yet and plays none, and carries no other board's lines, no screen's and no motion controller's: a capability for one of these is taken, and nothing is asked of it, but for `wake`, which is refused (`later`). Each message below that the door does not send or use yet is marked **later**.
 
 ## 1. Classes
 
@@ -64,7 +64,7 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 | `welcome` | `room`, `hub` (1) | The client is taken, with every capability not refused. `room` is the handle of the device it is part of |
 | `error` | `error`, `fatal`, and the line's `seq` on serial | A message refused. `fatal`: the connection is closed after it |
 | `ping` | `n` | Every 5 s; `n` counts up from 1 |
-| `cue` | `cue` (`idle`, `listening`, `thinking`, `speaking`, `muted`, `asleep`, `error`), `confirm` (whether the confirm light is lit) | What the client's lights show. `listening` and `asleep` are not sent yet, and `confirm` is always `false`: **later** |
+| `cue` | `cue` (`idle`, `listening`, `thinking`, `speaking`, `muted`, `asleep`, `error`), `confirm` (whether the confirm light is lit) | What the client's lights show. `confirm` is `true` only on a serial board, while a press of its button would say yes (5). `listening` and `asleep` are not sent yet: **later** |
 | `look` | `camera`, `look` | Send one full still from `camera`, tagged `look` |
 | `said` | `id`, `result` (`turn`: a reply follows; `answered`: it was answered at once, and that reply follows; `ignored`; `muted`; `failed`: nobody took it, or too many came: five at once and then one a second from a board, and four under way for a device) | What became of `say` `id` |
 | `reply` | `id`, `n` (from 0), `text` (at most 512 bytes of UTF-8, no control character; empty only in the last), `last` | A piece of the reply to `say` `id`, in order. The reply is its pieces joined as they are |
@@ -103,7 +103,7 @@ The error codes:
 | :--- | :--- | :--- |
 | `sensor` | `id`, `family` (`presence`, `range`, `floor`, `motion`, `air`, `light`, `touch`), `rateHz` (above 0, at most 100), and, if it says, where it looks: `bearingDeg`, `pitchDeg` (-180 to 180, else 0), `fieldDeg` (0 to 360) | A sensor part. What a `range`, `floor` or `motion` part reads is not used yet: **later** |
 | `input` | `id`, `control` (`button`, `talk`, `mute`) | A button, a button that is held to talk, or a mute switch |
-| `cue` | `confirm` (whether it has the confirm light, which is not lit yet: **later**) | Lights that show what the agent is doing |
+| `cue` | `confirm` (whether it has a light that says a yes is waited for, which is lit on a serial board alone) | Lights that show what the agent is doing |
 | `battery` | none | The board runs on a battery of its own and says its level in `health` (6) |
 | `camera` | `id`, `width`, `height` (its full still, 16 to 4096), `fps` (the small stream's most, 1 to 30) | A JPEG camera |
 | `text` | none | It sends a person's typed words and shows the reply (5) |
@@ -124,7 +124,7 @@ A client names each `id` once. A capability a client has at most one of (`wake`,
 
 The boards of one device name each camera, sensor part, button, microphone and speaker once among them: a second board's with an `id` the device has is refused (`room`), as is a fifth camera. Each board has its own mute switch.
 
-Send `manifest` last, so that a server from before it, which refuses it as malformed, takes the rest with every slot where it was. A serial board says its digest alone: the text does not fit its lines, and the server is given it another way.
+Send `manifest` last, so that a server from before it, which refuses it as malformed, takes the rest with every slot where it was. A serial board says its digest alone: the text does not fit its lines, so a person hands it over ([`tavi device describe`](DEVICE.md#a-board-on-a-cable)). A `want` it is sent can be passed over.
 
 A sensor part sends raw readings, never conclusions: that somebody arrived or left is worked out on the server, so a board that cannot afford to never has to.
 
@@ -154,18 +154,21 @@ A still or a stream's frame is a JPEG (it starts `FF D8`), at most 512 KiB; one 
 
 ## 4. On a serial line (class S)
 
-**The door does not serve this transport yet.** Each message is one line, `<version> <seq> <type> <fields>*<crc>` and a newline, with the CRC-16/CCITT-FALSE of the UTF-8 bytes before the `*` as four upper-case hex digits. It is the framing of the [motion controller's line](DEVICE.md#moving) with the link's own types and a version of its own, 1. Neither side can take one for the other: the link's `hello` names itself (`link`), which a controller's never does.
+The door reads a board plugged into its own computer, on macOS and Linux, once a person said which port it is on ([`tavi device plug`](DEVICE.md#a-board-on-a-cable)). On Windows it does not. Each message is one line, `<version> <seq> <type> <fields>*<crc>` and a newline, with the CRC-16/CCITT-FALSE of the UTF-8 bytes before the `*` as four upper-case hex digits. It is the framing of the [motion controller's line](DEVICE.md#moving) with the link's own types and a version of its own, 1. Neither side can take one for the other: the link's `hello` names itself (`link`), which a controller's never does.
 
 - Each side numbers its lines from 1, to 4294967295 at most. An `error` names the `seq` of the line it refuses where that line had one in that range.
-- `maxLine` (128 to 1024, else 512) bounds the lines both ways, the newline left out. A longer line is dropped whole, to its newline, unanswered, so a small board parses into a fixed buffer with no heap. The server never writes a client a line longer than its `maxLine`.
+- `maxLine` (128 to 1024, else 512) bounds the lines both ways, the newline left out. A longer line is dropped whole, to its newline, unanswered, so a small board parses into a fixed buffer with no heap. Only a `hello` is read whatever its length, up to 1024: another sketch may be on the board since. The server never writes a client a line longer than its `maxLine`.
 - 115200 baud, unless the server is told another.
-- Before a client's `hello`, a line the server cannot read (a board that resets as its port opens says its bootloader's bytes first) is answered with an `error` that is not fatal, and the `hello` is still waited for.
-- No pairing: a cable is its own proof.
+- Before a client's `hello`, a line the server cannot read (a board that resets as its port opens says its bootloader's bytes first) is answered with an `error` that is not fatal, and the `hello` is still waited for. Lines that cannot be read are answered five at once and then one a second; the rest are dropped, so a port that echoes does not keep the server answering itself.
+- No pairing: a cable is its own proof. A board is known by its port, so the name in its `hello` decides nothing, and a sketch needs none of its own.
+- A port that is not there, or whose board was unplugged, is opened again every 2 seconds.
+- A `hello` that comes again is a board that started again, and begins the conversation anew. After an `error` that is fatal the door does not close the port: it waits there for the next `hello`.
 
 ## 5. Rules
 
-- **A press over the network approves nothing.** Whoever is on the network could press it. A press is an ordinary press: it may ask the question the household gave that button ([Buttons](DEVICE.md#what-a-named-device-senses)), stop a reply, and be reported.
+- **A press over the network approves nothing.** Whoever is on the network could press it. Such a press is an ordinary press: it may ask the question the household gave that button ([Buttons](DEVICE.md#what-a-named-device-senses)), stop a reply, and be reported.
 - **A board approves only what it is asked on a card.** What waits is shown whole on the board's screen (`card`), and `answer` names that card by its `id`. A card that can be answered goes only to a device its person let approve ([`tavi device approvals`](DEVICE.md#approving-on-a-named-devices-screen)), only for the kinds of call Tavi marks as fit for it, and its answer is taken once, while it is up. Anything else is an `app` card. An answer is never kept for a server that is away: with it gone, the card is taken off.
+- **A button on a cable may say yes.** It is one that the board's approved [manifest](DEVICE-MANIFEST.md) marks `approves`, on a board plugged into the server's own computer. It answers the `ask` card that was up on the device's screens when it was pressed, for at least 0.3 s by then, never a `careful` one, and only on a device its person let approve. While it may, the board's `cue` has `confirm: true`; at any other time it is an ordinary button. It has no way to say no.
 - **A stray press never allows what cannot be undone.** A board with two buttons moves between the answers with one and confirms with the other, starting on yes for an `ask` and on no for a `careful`. A card takes no press in its first 0.3 s on the screen.
 - **Typed words are trusted as speech in the room is, and no further.** A `say` can ask, and stop a reply; it never approves, and is refused while the device is muted. The reply goes as text to the client that asked and to no other. When its turn waits for an approval, the reply says what for. A client that drops is sent no more of its replies: with no `said` before the drop it cannot tell whether its words were taken, and saying them again may ask twice. Words nobody was there to take are `failed` at once, never kept to be answered later.
 - **A button may ask a question of its own.** Its words are the household's and stay on the server: the board only says it was pressed and let go. The question is asked on `release`, by its `heldMs`, so a button that sends no `release` asks nothing. `said` and `reply` come back to a client with `text`, under an `id` from 2147483648 up, which no client counts to.
