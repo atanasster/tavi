@@ -59,6 +59,7 @@ export function People({ account, origin }: { readonly account: AccountActions; 
   const known = everyone.filter(({ person }) => !person.primary && person.state !== "active");
   const invites = data?.invites ?? [];
   const waits = (person: Person): boolean => invites.some((invite) => invite.principalId === person.principalId);
+  const mainAdmin = accounts.find(({ person }) => person.primary)?.person;
   const admins = accounts.filter(({ person }) => person.role === "admin");
   return (
     <section className="settings">
@@ -210,6 +211,9 @@ export function People({ account, origin }: { readonly account: AccountActions; 
           </li>
         ))}
       </ul>
+      {mainAdmin === undefined ? null : (
+        <p className="settings-description">{t("settings.household.sharedDevice", { name: mainAdmin.name })}</p>
+      )}
       <dl className="summary-grid household-about">
         {(
           [

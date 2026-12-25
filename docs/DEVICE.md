@@ -261,6 +261,16 @@ A device whose sidecar says it has a screen for cards (device protocol 13) then 
 - The card stays for a minute. After that, or when you say "stop", it goes, and the request waits in the app until your next message to the device. Anything else you say to the model declines the request, a spoken "no" included. What Tavi answers without the model, such as the time, leaves the card up. A yes is refused once the reminder or to-do it is about has changed.
 - Whoever is in the room can press it. The setting is read at each press, so `off` takes effect at once.
 
+## In a household
+
+With the hub on ([FAMILY-HUB.md](FAMILY-HUB.md)), a device, a named one and its
+screen included, has no person of its own: it is the main admin's. Whoever speaks
+to it speaks as them: it answers from what Tavi remembers of them, their files and
+their connected apps, sets reminders and to-dos of theirs, and says aloud, or shows on its screen, what it answers,
+what comes due there and what it asks, to everybody in the room. Put one in a
+shared room only if that is all right; turning memory off in its chat keeps their
+memory out of it, and `tools.voiceCore` limits the rest. Nobody else's chats, memory or reminders reach it.
+
 ## A spoken turn
 
 The sidecar sends each final transcript as an `utterance`, with the language it heard it in when its recogniser knows (the wake phrase heard, or the recogniser that answered). The owner matches it against the [fast intents](#fast-intents) first, then the [command model](#commands-without-the-model), in that language and then the workspace's:

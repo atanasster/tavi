@@ -15,6 +15,7 @@ with the [README](../README.md) to install and run Tavi, then
 | [USECASES](USECASES.md) | What Tavi is for, surface by surface, and the 65 everyday ideas |
 | [ONBOARDING](ONBOARDING.md) | First run: `tavi onboard`, `tavi setup` and the canvas's Welcome |
 | [WEB-UI](WEB-UI.md) | The web canvas (`tavi ui`): chats, the Command Center, Ideas and Settings |
+| [FAMILY-HUB](FAMILY-HUB.md) | Tavi for everyone at home: turning it on, inviting people, an encrypted address, sharing chats |
 | [TERMINAL-UI](TERMINAL-UI.md) | The terminal chat (`tavi chat`): panes, slash commands and approvals |
 | [CHANNELS](CHANNELS.md) | Telegram, Gmail, Mailgun email and Discord, and who may reach the agent |
 | [APPS](APPS.md) | Connected apps: MCP servers, channel accounts and plugins in one place |

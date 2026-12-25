@@ -1,8 +1,12 @@
+import { join } from "node:path";
+
+import { HUB_MODE_KEY } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
 import { capture } from "../support/attached-owner.js";
+import { SqliteStore } from "../support/database-fixture.js";
 
 /** `tavi doctor` composed as a real invocation is: no suite opt-ins, unlike cli.test.ts. */
 const directories = temporaryDirectories({ prefix: "tavi-doctor-" });
@@ -49,6 +53,20 @@ describe("tavi doctor", () => {
     // Without a model connection the workflow plugin is simply absent.
     expect(report.plugins.map((plugin) => plugin.id)).not.toContain("tavi.workflow");
     expect(report.admissionOpen).toBe(true);
+  });
+
+  it("times a password check once the hub is on, and not before", async () => {
+    const directory = directories.create();
+    const signIn = async () => {
+      const captured = capture();
+      expect(await main(["doctor", "--data-dir", directory], { io: captured.io })).toBe(EXIT.ok);
+      return (JSON.parse(captured.stdout()) as { signIn?: { passwordCheckMs: number } }).signIn;
+    };
+    expect(await signIn()).toBeUndefined();
+    const store = await SqliteStore.open({ databasePath: join(directory, "tavi.sqlite") });
+    await store.setMeta(HUB_MODE_KEY, "hub", new Date().toISOString());
+    store.close();
+    expect((await signIn())?.passwordCheckMs).toBeGreaterThan(0);
   });
 
   it("shows whether the seeded web_search allow rule is still in force", async () => {

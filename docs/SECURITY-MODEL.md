@@ -247,6 +247,35 @@ Everybody in the chat writes into what the model reads, so share one only with
 people you trust to ask Tavi for things there. If somebody leaves, or is taken
 out, what they asked and is not finished is stopped.
 
+#### Who may open it
+
+- **Off by default.** Until the hub is turned on, the web UI listens on this
+  computer only, unless you start it with `tavi device ui --listen <address>`, and
+  opens from a terminal's link.
+- **A person signs in** with a name and a password of at least 8 characters, none
+  of the commonest. Only an Argon2id hash is stored, and only a SHA-256 of a
+  sign-in's token. Ten wrong passwords, links or codes from one network address make
+  it wait ten minutes, and wrong passwords for a name slow that name down, up to five
+  minutes a try. An invite, a password link and a pairing
+  code work once and end by themselves.
+- **The owner decides who asks**, from the sign-in, for every request. A page
+  never says whose it is, and a network address proves nothing about anybody.
+  What a role may ask is a list; anything not on it is refused.
+- **An old sign-in proves less.** Removing somebody, changing a role, making a
+  password link, inviting another admin, allowing a channel sender as somebody else,
+  and turning Tailscale on or off or the hub off ask an admin for their password
+  again, once 15 minutes have passed since they signed in on that device or last gave
+  it there. A sign-in by QR code counts as fresh, though nobody typed a password.
+- **A plain HTTP address is not private.** Whoever can watch the home network
+  reads everything sent there, a password typed to sign in or chosen from a link and
+  the cookie included, and can then act as that person. Pair a device by its QR code
+  to type no password, or use an HTTPS address: Tailscale's, or your own reverse
+  proxy's ([FAMILY-HUB.md](FAMILY-HUB.md#4-an-encrypted-address-away-from-home-too)).
+  It is answered only through a proxy Tavi trusts.
+- **Accounts do not protect anyone from whoever has the computer.** A terminal
+  there acts as the main admin, and the data directory and its backups hold
+  everyone's chats.
+
 ### The messaging profile
 
 A task started from a chat (Telegram, Mailgun, Discord) gets no `sandbox.run`,

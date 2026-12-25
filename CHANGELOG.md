@@ -23,6 +23,8 @@ change behaviour or stored data.
   at and whether it answers now, a QR code of it, what a plain HTTP address
   gives away, and switches for Tailscale and the home network. A sign-in older
   than 15 minutes asks for the password again.
+- A guide to Tavi for the whole home ([FAMILY-HUB](docs/FAMILY-HUB.md)), and in
+  `tavi doctor`, while the hub is on, how long a password check takes.
 - Tavi on a phone's home screen: at an HTTPS address (Tailscale's, or your
   proxy's) the browser offers to install the web UI, with an icon and a window
   of its own.

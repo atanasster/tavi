@@ -12,6 +12,9 @@ import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
 import { readableLogLine } from "../../server/log-file.js";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 
+/** A password check longer than this is felt by whoever signs in. */
+const PASSWORD_CHECK_SLOW_MS = 300;
+
 /**
  * Report composition and capability status.
  *
@@ -263,6 +266,7 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
   const onboarding = recordOf(report["onboarding"]);
   const sandbox = recordOf(report["sandbox"]);
   const vcRuntime = recordOf(report["vcRuntime"]);
+  const signIn = recordOf(report["signIn"]);
   const limits = recordOf(sandbox["limits"]);
   const workloads = recordOf(limits["workloads"]);
   const sandboxOptions = recordOf(sandbox["options"]);
@@ -335,6 +339,14 @@ export function doctorSummary(report: DoctorDocument, fromOwner = false, t: Core
             `✗ ${t("cli.doctor.vcRuntimeMissing", { missing: Array.isArray(vcRuntime["missing"]) ? vcRuntime["missing"].join(", ") : "?" })}`,
             fix(vcRuntime["fix"]),
           ]),
+    // While the hub is on. Slow is no failure: whoever signs in waits this long.
+    ...(typeof signIn["passwordCheckMs"] === "number"
+      ? [
+          `✓ ${t(signIn["passwordCheckMs"] > PASSWORD_CHECK_SLOW_MS ? "cli.doctor.passwordCheckSlow" : "cli.doctor.passwordCheck", {
+            ms: String(signIn["passwordCheckMs"]),
+          })}`,
+        ]
+      : []),
     // A database the owner holds is not checked here: not a failure, so no ✗.
     integrity["checked"] === true
       ? `${mark(integrity["ok"] === true)} ${t("cli.doctor.database", {

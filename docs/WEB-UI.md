@@ -41,6 +41,8 @@ its memory back to the voice loop once you close the tab
 
 ### From the rest of your home
 
+[FAMILY-HUB.md](FAMILY-HUB.md) sets all of this up, start to end.
+
 `tavi hub on` lets other people, and your own other devices, use this Tavi: it
 asks for your name and a password, and a running `tavi ui` then answers at this
 computer's addresses on the home network too, where each person signs in.
@@ -120,6 +122,8 @@ signs in, on how many devices, and the invites nobody answered yet.
   password link, an invite of another admin and a channel sender allowed as
   somebody else's account ask for your password again. So does turning Tailscale on or
   off, and the home network off, in [Access](#access).
+- A speaker or a screen beside Tavi is the main admin's, whoever talks to it
+  ([DEVICE.md](DEVICE.md#in-a-household)); the page says so under the list.
 - With one admin only, the page suggests naming a second, who can help when the
   first is away or has lost their phone.
 

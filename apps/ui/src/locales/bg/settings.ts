@@ -338,6 +338,8 @@ export const settings = {
     "Само ти си администратор. Избери и втори, за да има кой да помогне, когато те няма или си загубиш телефона.",
   "settings.household.you": "(ти)",
   "settings.household.mainAdmin": "Главен администратор",
+  "settings.household.sharedDevice":
+    "Колонка или екран към Tavi говори от името на {name}, който и да му говори: отговаря с това, което Tavi помни за {name}, и казва на глас напомнянията, зададени през устройството.",
   "settings.household.admin": "Администратор",
   "settings.household.member": "Член",
   "settings.household.noDevice": "Няма устройство с достъп",

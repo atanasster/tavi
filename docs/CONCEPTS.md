@@ -46,11 +46,13 @@ The terms `tavi --help` and these docs use.
 | **run** | One fire of a schedule, routine or reminder. |
 | **task** | The runtime's and the operator's word for any of the above (`tavi tasks`, task ids). |
 | **session** | Only a browser session. |
-| **sign-in** | The credential a `tavi ui` link gives a browser tab. |
+| **sign-in** | What lets a browser in: the credential a `tavi ui` link gives a tab, or, with the hub on, a person's, given for a name and a password, a link, or a code allowed on another of their devices, and listed under **My devices**. |
+| **hub** | Tavi opened to the home network, where each person signs in (`tavi hub`, off by default). The guide is [FAMILY-HUB.md](FAMILY-HUB.md). |
+| **admin**, **member** | A person's role while the hub is on. A member has a Tavi of their own; an admin also looks after what the home shares: models, apps, channels, people. The **main admin** made the first account, and is who a terminal acts as. |
 | **owner** | The `tavi serve` process that owns a data directory. While it runs, other `tavi` commands are its clients and run on it ([The owner](#the-owner)). |
 | **workspace** | A separate set of settings, rules, agents and chats; the one you get is `default` (`--workspace`). |
-| **principal** | The user an action runs as, in a workspace: you are `operator` (`--principal`). A bound channel sender acts as the principal they are bound to. |
-| **operator** | You: the person who runs Tavi and the default principal. Configuring Tavi and writing credentials are the operator's alone. |
+| **principal** | The user an action runs as, in a workspace: you are `operator` (`--principal`), and with the hub on each person who signs in is a principal of their own. A bound channel sender acts as the principal they are bound to. |
+| **operator** | You: the person who runs Tavi and the default principal. Configuring Tavi and writing credentials are the operator's alone; with the hub on, the operator is the main admin, and other admins may too. |
 | **binding** | A link from a sender on a channel (a chat user id, an email address) to a principal (`tavi bindings`). Messages from an unbound sender are held in `tavi inbox`. |
 | **artifact** | A file Tavi stores for a task: a tool's large output, a screenshot or download, a report. |
 | **grant** | What an approval with scope `session` allows for the rest of a chat (`tavi permissions grants`). |

@@ -1038,6 +1038,8 @@ export const terminal = {
   "cli.doctor.runtimeHeap": " (heap {heapUsedMb} of {heapTotalMb} MB, external {externalMb} MB)",
   "cli.doctor.vcRuntime": "Visual C++ runtime",
   "cli.doctor.vcRuntimeMissing": "Visual C++ runtime: {missing} missing",
+  "cli.doctor.passwordCheck": "Signing in: a password check takes {ms} ms",
+  "cli.doctor.passwordCheckSlow": "Signing in: a password check takes {ms} ms, which is slow; whoever signs in waits that long",
   "cli.doctor.database": "Database: {mode} check, {problems}",
   "cli.doctor.noProblems": "no problems",
   "cli.doctor.problems": { one: "{n} problem(s)", other: "{n} problem(s)" },

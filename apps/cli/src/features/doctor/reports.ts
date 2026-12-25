@@ -40,6 +40,7 @@ import {
   type TaintMode,
   BUILTIN_MEMORY_PROVIDER_ID,
   DEFAULT_WORKSPACE_ID,
+  HUB_MODE_KEY,
   effectiveMemorySettings,
   memorySettingsDoctor,
   hostTimeZone,
@@ -287,6 +288,8 @@ export interface DoctorDocument {
   };
   /** On Windows only: whether the Visual C++ runtime the native modules need is installed. */
   readonly vcRuntime?: VcRuntimeReport;
+  /** While the hub is on: how long this computer takes to check a password. */
+  readonly signIn?: { readonly passwordCheckMs: number };
   readonly admissionOpen: boolean;
   readonly integrity: {
     /** False when the check was skipped: an attached run must not read every page of a live database. */
@@ -999,6 +1002,8 @@ export async function buildDoctorDocument(
   const bindings = await repository.listRoleBindings(DEFAULT_WORKSPACE_ID);
   const workspaceDefault = await repository.getWorkspaceDefault(DEFAULT_WORKSPACE_ID);
   const vcRuntime = vcRuntimeReport();
+  const passwordCheckMs =
+    (await runtime.store.getMeta(HUB_MODE_KEY)) === "hub" ? await (await import("../people/passwords.js")).passwordCheckMs() : undefined;
   const bunVersion = (process.versions as Record<string, string | undefined>)["bun"];
   const defaultWorkspaceSettings = await runtime.store.asPort().repositories.workspaceSettings.get(DEFAULT_WORKSPACE_ID);
   const toolProfile = runtime.memoryProfile.toolProfileOverride ?? toolProfileOf(defaultWorkspaceSettings.settings);
@@ -1038,6 +1043,7 @@ export async function buildDoctorDocument(
       ...(runtime.modelScheduler === undefined ? {} : { modelScheduler: runtime.modelScheduler.status() }),
     },
     ...(vcRuntime === undefined ? {} : { vcRuntime }),
+    ...(passwordCheckMs === undefined ? {} : { signIn: { passwordCheckMs } }),
     admissionOpen: runtime.host.admissionOpen,
     plugins: runtime.host.status(),
     // Open browser sessions: in use, and inactive — kept for a chat's next turn, each holding a browser context until closed.

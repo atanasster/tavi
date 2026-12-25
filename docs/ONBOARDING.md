@@ -16,7 +16,7 @@ Ctrl-C keeps what was set up. `tavi onboard status` prints the checklist and exi
 
 ### Who will use Tavi here?
 
-**Just me**, the default, leaves Tavi as it is: it opens on this computer only, and nobody signs in. **My household** turns the hub on ([`tavi hub`](CLI.md#tavi-hub)): it asks for your name and a password, makes the first account from them, and prints the addresses the other devices of your home open. That account is the main admin's, and holds the chats, memory and reminders already here. An admin who has a password already is not asked for another. Asked once; `tavi setup` asks again with your answer picked, and wants a yes before it turns a running hub off. `tavi hub on` and `tavi hub off` change it any time, and nothing is lost either way.
+**Just me**, the default, leaves Tavi as it is: it opens on this computer only, and nobody signs in. **My household** turns the hub on ([`tavi hub`](CLI.md#tavi-hub)): it asks for your name and a password, makes the first account from them, and prints the addresses the other devices of your home open. That account is the main admin's, and holds the chats, memory and reminders already here. An admin who has a password already is not asked for another. Asked once; `tavi setup` asks again with your answer picked, and wants a yes before it turns a running hub off. `tavi hub on` and `tavi hub off` change it any time, and nothing is lost either way. [FAMILY-HUB.md](FAMILY-HUB.md) goes on from there: other devices, inviting people, an encrypted address.
 
 ### Where do you keep tasks?
 

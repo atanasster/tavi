@@ -215,6 +215,7 @@ describe("Settings → People", () => {
     const { press, view } = await household();
     await press("Manage Maya");
     expect(view.textContent).toContain("Chrome on macOS");
+    expect(view.textContent).toContain("A speaker or a screen beside Tavi speaks as Maya");
     for (const label of ["Remove Maya", "Send a password reset link"]) expect(button(view, label)).toBeUndefined();
   });
 

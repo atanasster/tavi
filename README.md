@@ -56,7 +56,7 @@ fresh install, with the model's waits sped up.
 - **Connect your apps.** Google Calendar and Gmail, Todoist, Linear, Notion and
   any [MCP](docs/MCP.md) server, each with tools you review before a chat can
   use them.
-- **At home, on every device.** `tavi hub on` opens the web canvas to the
+- **At home, on every device** ([the guide](docs/FAMILY-HUB.md)). `tavi hub on` opens the web canvas to the
   computers, phones and tablets of your home network, where you sign in with a
   name and a password ([CLI](docs/CLI.md#tavi-hub)), and `tavi hub tailscale on` adds an HTTPS address that works away from home and lets a phone keep Tavi on its home screen and use its microphone and camera (or put [a reverse proxy of your own](docs/CLI.md#behind-a-reverse-proxy) in front). Add another device by scanning a QR code, see your devices, and sign one
   out from another. Settings → Access shows where Tavi can be opened from, and turns Tailscale on. Settings → People invites each person of the home with a link or
@@ -406,6 +406,7 @@ Every guide, grouped by what you came to do, is in
 | :--- | :--- |
 | [How-to guides](docs/use-cases/README.md) | Short, illustrated guides, one task each |
 | [CONCEPTS](docs/CONCEPTS.md) | The owner, chats, workspaces, memory, tools and the glossary |
+| [FAMILY-HUB](docs/FAMILY-HUB.md) | Tavi for everyone at home: accounts, invites, an encrypted address, shared chats |
 | [WEB-UI](docs/WEB-UI.md) / [TERMINAL-UI](docs/TERMINAL-UI.md) | The web canvas and the terminal chat |
 | [CHANNELS](docs/CHANNELS.md) | Telegram, Gmail, Mailgun email and Discord |
 | [LANGUAGES](docs/LANGUAGES.md) | Tavi in English or Bulgarian, and adding a language |

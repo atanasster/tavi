@@ -137,6 +137,12 @@ describe("doctor's text summary", () => {
     );
   });
 
+  it("says how long a password check takes, only where people sign in", () => {
+    expect(doctorSummary(report({}))).not.toMatch(/Signing in/);
+    expect(doctorSummary(report({ signIn: { passwordCheckMs: 21 } }))).toMatch(/^✓ Signing in: a password check takes 21 ms$/m);
+    expect(doctorSummary(report({ signIn: { passwordCheckMs: 900 } }))).toMatch(/^✓ Signing in: .* 900 ms, which is slow/m);
+  });
+
   it("says the owner pinned the sandbox off, and names the opt-ins it was started with", () => {
     const sandbox = (options: Record<string, unknown>) =>
       doctorSummary(report({ sandbox: { tier: "full", mechanism: "seatbelt", options } }));

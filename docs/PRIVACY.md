@@ -14,7 +14,8 @@ the features listed below, and only when you use them.
   Tavi never enables Microsoft MXC SDK telemetry (`setTelemetryConsent` is
   never called, and `tavi sandbox check` reports the SDK's telemetry consent
   state so you can verify it stays `undetermined` / off).
-- **No account.** Tavi has no service of its own to sign in to.
+- **No account with us.** Tavi has no service of its own to sign in to. The
+  accounts of a [household](FAMILY-HUB.md) are made and kept on your computer.
 
 ## What reaches the network, and when
 
@@ -127,6 +128,19 @@ shared with everyone at home and nobody by name, to the main admin, with what it
 person wrote in it. What they wrote in somebody else's chat stays there too, and
 `tavi people export` copies neither. A backup you took before
 still holds them; restoring it brings them back until you remove them again.
+
+## Several people at home
+
+With the hub on ([FAMILY-HUB.md](FAMILY-HUB.md)), the app shows each person's
+chats, memory, files and reminders to that person alone, and not to admins. An
+admin who reviews a skill Tavi learned in somebody's chat sees the start of each
+tool call it came from.
+Whoever runs Tavi's computer can still read them all, in a terminal or in the data
+directory. The home network's addresses are plain HTTP: anyone who can watch your
+Wi-Fi can read the pages, and a password typed or chosen there. Over Tailscale the
+connection is encrypted between your devices; Tailscale's own service knows which
+devices are in your network and helps them find each other, and the certificate
+puts the computer's Tailscale name in public certificate logs.
 
 A chat you share with others at home is read whole by everyone in it, what it
 held before included. Its answers draw on nobody's memory, Personal accounts or

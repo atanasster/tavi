@@ -6,6 +6,7 @@ import {
   hashPassword,
   needsRehash,
   PASSWORD_MAX,
+  passwordCheckMs,
   passwordProblem,
   PASSWORDS_AT_ONCE,
   verifyPassword,
@@ -107,6 +108,26 @@ describe("many at once", () => {
     expect(refused).toHaveLength(70 - 64 - PASSWORDS_AT_ONCE);
     expect(refused[0]?.reason).toMatchObject({ code: "UNAVAILABLE" });
     expect(await verifyPassword("password", REFERENCE)).toBe(true);
+  });
+});
+
+describe("how long a check takes", () => {
+  it("is timed as a real one, once it has its turn", async () => {
+    const waited = Promise.all(Array.from({ length: 12 }, async () => await verifyPassword("x", undefined)));
+    const from = performance.now();
+    const ms = await passwordCheckMs();
+    const whole = performance.now() - from;
+    await waited;
+    expect(ms).toBeGreaterThan(0);
+    expect(ms).toBeLessThan(whole);
+    expect(load.most).toBe(PASSWORDS_AT_ONCE);
+  });
+
+  it("is not said while too many wait to time one, and nobody who waits is turned away for it", async () => {
+    const asked = Promise.all(Array.from({ length: 64 + PASSWORDS_AT_ONCE }, async () => await verifyPassword("x", undefined)));
+    expect(await passwordCheckMs()).toBeUndefined();
+    await asked;
+    expect(await passwordCheckMs()).toBeGreaterThan(0);
   });
 });
 

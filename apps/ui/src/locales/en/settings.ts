@@ -333,6 +333,8 @@ export const settings = {
     "You are the only admin. Name a second one, so somebody can help when you are away or have lost your phone.",
   "settings.household.you": "(you)",
   "settings.household.mainAdmin": "Main admin",
+  "settings.household.sharedDevice":
+    "A speaker or a screen beside Tavi speaks as {name}, whoever talks to it: it answers from {name}'s memory, and says aloud the reminders set on it.",
   "settings.household.admin": "Admin",
   "settings.household.member": "Member",
   "settings.household.noDevice": "Signed in on no device",

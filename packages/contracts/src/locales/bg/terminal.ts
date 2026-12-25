@@ -1060,6 +1060,8 @@ export const terminal = {
   "cli.doctor.runtimeHeap": " (heap {heapUsedMb} от {heapTotalMb} MB, външна {externalMb} MB)",
   "cli.doctor.vcRuntime": "Visual C++ runtime",
   "cli.doctor.vcRuntimeMissing": "Visual C++ runtime: липсва {missing}",
+  "cli.doctor.passwordCheck": "Влизане: проверката на парола отнема {ms} мс",
+  "cli.doctor.passwordCheckSlow": "Влизане: проверката на парола отнема {ms} мс, което е бавно; толкова чака всеки, който влиза",
   "cli.doctor.database": "База данни: проверка {mode}, {problems}",
   "cli.doctor.noProblems": "без проблеми",
   "cli.doctor.problems": { one: "{n} проблем", other: "{n} проблема" },

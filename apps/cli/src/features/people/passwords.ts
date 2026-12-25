@@ -54,16 +54,14 @@ async function inTurn<T>(work: () => Promise<T>): Promise<T> {
 }
 
 /** The key Argon2id makes of a password: one spelling for the same letters, however a keyboard composed them. */
-const derive = async (password: string, salt: Uint8Array, cost: Cost, tagLength: number): Promise<Buffer> =>
-  await inTurn(
-    async () =>
-      await new Promise<Buffer>((resolve, reject) => {
-        argon2("argon2id", { message: password.normalize("NFC"), nonce: salt, tagLength, ...cost }, (error, key) => {
-          if (error === null) resolve(key);
-          else reject(error);
-        });
-      }),
-  );
+const hashed = async (password: string, salt: Uint8Array, cost: Cost, tagLength: number): Promise<Buffer> =>
+  await new Promise<Buffer>((resolve, reject) => {
+    argon2("argon2id", { message: password.normalize("NFC"), nonce: salt, tagLength, ...cost }, (error, key) => {
+      if (error === null) resolve(key);
+      else reject(error);
+    });
+  });
+const derive = async (...asked: Parameters<typeof hashed>): Promise<Buffer> => await inTurn(async () => await hashed(...asked));
 
 /** Base64 as PHC writes it: no padding. */
 const encoded = (bytes: Uint8Array): string => Buffer.from(bytes).toString("base64").replaceAll("=", "");
@@ -111,6 +109,19 @@ export async function verifyPassword(password: string, stored: string | undefine
   const against = known ?? NOBODY;
   const tried = await derive(password, against.salt, against.cost, against.hash.length);
   return timingSafeEqual(tried, against.hash) && known !== undefined;
+}
+
+/**
+ * How long a check takes on this computer, in milliseconds, the wait behind others left out: what everybody who signs
+ * in waits. Nothing while too many wait to time one.
+ */
+export async function passwordCheckMs(): Promise<number | undefined> {
+  if (waiting.length >= WAITING_MAX) return undefined;
+  return await inTurn(async () => {
+    const from = performance.now();
+    await hashed("a password nobody has", NOBODY.salt, NOBODY.cost, NOBODY.hash.length);
+    return Math.round(performance.now() - from);
+  });
 }
 
 /** Whether a stored hash was made at a lower cost than today's: it is made again when its password is next typed. */
