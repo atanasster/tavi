@@ -80,6 +80,7 @@ export * from "./canonical-json.js";
 export * from "./device-manifest.js";
 export * from "./device-messages.js";
 export * from "./link.js";
+export * from "./link-handshake.js";
 export * from "./local-endpoint.js";
 export * from "./memory-capture-span.js";
 export * from "./projects.js";
