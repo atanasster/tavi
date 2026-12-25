@@ -1,0 +1,156 @@
+import type { DoorPayload, DoorState, DoorStatus } from "@tavi/contracts";
+import { waitFor } from "@tavi/test-support";
+import type { IpcConnection } from "@tavi/runtime";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { openDoor, type DoorAsker, type DoorOptions } from "../../src/features/door/owner.js";
+import { hostCaller } from "../../src/features/people/caller.js";
+import { household } from "../support/link-client.js";
+
+const running: (() => void)[] = [];
+afterEach(() => {
+  for (const stop of running.splice(0)) stop();
+});
+
+const HOST: DoorAsker = { caller: hostCaller(false) };
+
+/** An owner's door over settings and a store a test can look into. */
+async function owner() {
+  const settings = new Map<string, string>();
+  const secrets = new Map<string, string>();
+  const net = { address: "192.168.1.20", listable: true };
+  const errors: string[] = [];
+  const options: DoorOptions = {
+    settings: { get: async (key) => settings.get(key), set: async (key, value) => void settings.set(key, value) },
+    secrets: { getSecret: async (ref) => secrets.get(ref) ?? null, setSecret: async (ref, secret) => void secrets.set(ref, secret) },
+    now: () => new Date("2027-01-01T00:00:00Z"),
+    newId: (prefix) => `${prefix}-1`,
+    onError: (message) => errors.push(message),
+    host: {
+      interfaces: () => {
+        if (!net.listable) throw new Error("no interfaces");
+        return { en0: [{ address: net.address, internal: false } as never] };
+      },
+      hostname: () => "study",
+    },
+    lookEveryMs: 5,
+  };
+  const open = async () => {
+    const door = await openDoor(options);
+    running.push(door.close);
+    return door;
+  };
+  const door = await open();
+  const ask = async <T>(payload: DoorPayload, from = HOST): Promise<T> => {
+    const answer = await door.command(payload, from);
+    if (!answer.ok) throw new Error(answer.error.message);
+    return answer.result as T;
+  };
+  return { settings, secrets, net, errors, open, door, ask };
+}
+
+/** A `tavi door serve`'s connection, and how often it was told that something changed. */
+function watcher(told: { changed: number; heard?: boolean }): DoorAsker {
+  const connection = {
+    createSubscription: () => undefined,
+    sendDoorChanged: () => {
+      told.changed += 1;
+      return told.heard !== false;
+    },
+    onClose: () => undefined,
+  } as unknown as IpcConnection;
+  return { ...HOST, connection, requestId: "r1" };
+}
+
+const publicKey = household().publicKey.toString("base64");
+
+describe("the door's settings", () => {
+  it("is off until it is turned on, and keeps where it is to listen", async () => {
+    const { ask, open } = await owner();
+    expect(await ask<DoorStatus>({ action: "status" })).toEqual({
+      on: false,
+      port: 9443,
+      listen: "auto",
+      addresses: [],
+      open: [],
+      running: false,
+    });
+    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0 });
+    await ask({ action: "on", listen: ["192.168.1.20"], port: 9500 });
+    await ask({ action: "off" });
+    expect(await ask<DoorStatus>({ action: "on" })).toMatchObject({ on: true, port: 9500, listen: ["192.168.1.20"] });
+    // An owner that starts again finds it as it was left.
+    const again = await (await open()).command({ action: "state" }, HOST);
+    expect(again).toEqual({ ok: true, result: { revision: 0, reach: { port: 9500, addresses: ["192.168.1.20"] } } });
+  });
+
+  it("is off when what was stored cannot be read", async () => {
+    const { settings, open } = await owner();
+    settings.set("door.on", "maybe").set("door.listen", "{").set("door.port", "99999");
+    const answer = await (await open()).command({ action: "status" }, HOST);
+    expect(answer).toMatchObject({ result: { on: false, listen: "auto", port: 9443 } });
+  });
+
+  it("listens at no address the internet reaches, and at no every-address", async () => {
+    const { ask, door } = await owner();
+    for (const address of ["0.0.0.0", "::", "203.0.113.7"])
+      expect(await door.command({ action: "on", listen: ["192.168.1.20", address] }, HOST)).toMatchObject({
+        error: { code: "INVALID_INPUT", i18n: { key: "error.door.notPrivate", params: { address } } },
+      });
+    expect(await ask<DoorStatus>({ action: "status" })).toMatchObject({ on: false });
+    // A board simulated on this computer.
+    expect(await ask<DoorStatus>({ action: "on", listen: ["127.0.0.1"] })).toMatchObject({ addresses: ["127.0.0.1"] });
+  });
+
+  it("is no page's to turn on, to watch or to have a certificate from", async () => {
+    const { door } = await owner();
+    for (const payload of [{ action: "on" }, { action: "watch" }, { action: "certificate", publicKey }] as const)
+      expect(await door.command(payload, { caller: hostCaller(true) })).toMatchObject({ error: { code: "NOT_AUTHORIZED" } });
+  });
+
+  it("tells whoever listens for it of every change, waits for them, and says where they listen", async () => {
+    const { ask, door, net, errors } = await owner();
+    const told = { changed: 0 };
+    const serving = watcher(told);
+    expect(await ask({ action: "watch" }, serving)).toEqual({ subscriptionId: "door-watch-1" });
+    await ask({ action: "serving", revision: 0, addresses: [] }, serving);
+    const turnedOn = ask<DoorStatus>({ action: "on" });
+    await waitFor(() => told.changed === 1);
+    await ask({ action: "serving", revision: 1, addresses: ["192.168.1.20"] }, serving);
+    expect(await turnedOn).toMatchObject({ running: true, addresses: ["192.168.1.20"], open: ["192.168.1.20"] });
+    // This computer moved to another network.
+    net.address = "10.0.0.7";
+    await waitFor(() => told.changed === 2);
+    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 2, reach: { port: 9443, addresses: ["10.0.0.7"] } });
+    expect(await ask<DoorStatus>({ action: "status" })).toMatchObject({ open: [] });
+    net.listable = false;
+    await waitFor(() => told.changed === 3);
+    expect(errors).toEqual(["could not list this computer's network addresses"]);
+    expect(await door.command({ action: "watch" }, HOST)).toMatchObject({ error: { code: "UNAVAILABLE" } });
+  });
+});
+
+describe("the household's root", () => {
+  it("is made once, stays with the owner, and signs while the door is on", async () => {
+    const { ask, door, secrets } = await owner();
+    expect(await door.command({ action: "certificate", publicKey }, HOST)).toMatchObject({ error: { code: "CONFLICT" } });
+    expect(secrets.size).toBe(0);
+    await ask({ action: "on" });
+    const [first, second] = await Promise.all([
+      ask<{ root: string; certificate: string }>({ action: "certificate", publicKey }),
+      ask<{ root: string; certificate: string }>({ action: "certificate", publicKey }),
+    ]);
+    expect(first.root).toBe(second.root);
+    expect(first.certificate).not.toBe(second.certificate);
+    expect(JSON.stringify(first)).not.toContain("PRIVATE KEY");
+    expect(await door.command({ action: "certificate", publicKey: "AAAA" }, HOST)).toMatchObject({ error: { code: "INVALID_INPUT" } });
+  });
+
+  it("is never replaced when it cannot be read", async () => {
+    const { ask, secrets } = await owner();
+    await ask({ action: "on" });
+    secrets.set("household-root", "damaged");
+    await expect(ask({ action: "certificate", publicKey })).rejects.toThrow();
+    expect(secrets.get("household-root")).toBe("damaged");
+  });
+});

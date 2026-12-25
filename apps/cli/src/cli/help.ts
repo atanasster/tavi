@@ -20,6 +20,7 @@ import { ABORT_USAGE, RUN_USAGE } from "../features/run/parse.js";
 import { SCHEDULES_USAGE } from "../features/schedules/parse.js";
 import { SEARCH_USAGE } from "../features/search/parse.js";
 import { SERVICE_USAGE } from "../features/service/parse.js";
+import { DOOR_USAGE } from "../features/door/parse.js";
 import { HUB_USAGE } from "../features/hub/parse.js";
 import { PEOPLE_USAGE } from "../features/people/parse.js";
 import { REMOTE_USAGE } from "../features/remote/parse.js";
@@ -71,6 +72,7 @@ Usage:
   tavi agents <action>          Manage named agent personas
   tavi service <action>         Generate a launchd/systemd unit that keeps serve alive
   tavi hub <action>             Let your household use Tavi from their own devices (on, off, status, url)
+  tavi door <action>            Let your home's own boards and sensors reach Tavi (on, off, status, serve)
   tavi people <action>          Invite people, and manage who signs in
   tavi remote connect <target>  Use the owner on another computer from this one, over SSH
   tavi sandbox <action>         Check the sandbox on this host, and set it up where it needs root once
@@ -128,6 +130,7 @@ ${SYSTEM_PROMPT_USAGE}
 ${CONFIG_USAGE}
 ${SERVICE_USAGE}
 ${HUB_USAGE}
+${DOOR_USAGE}
 ${PEOPLE_USAGE}
 ${REMOTE_USAGE}
 ${CREDENTIALS_USAGE}

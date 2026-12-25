@@ -14,37 +14,73 @@ import {
 } from "./unit.js";
 
 /**
- * The unit that keeps the web UI running (`tavi ui --service`), beside the owner's and as the same account: it is a
- * client of the owner, reads the owner's token in the data directory, and writes nothing.
+ * The units of what runs beside the owner, as the same account: the web UI (`tavi ui --service`) and the door for the
+ * home's boards (`tavi door serve`). Each is a client of the owner, reads the owner's token in the data directory, and
+ * writes nothing.
  */
 
-export const DEFAULT_UI_LABEL = "dev.tavi.ui";
-/** The files a unit with a log directory sends the web UI's stdout and stderr to. */
-export const UI_LOG_FILES = ["tavi-ui.log", "tavi-ui.err"] as const;
+interface Beside {
+  readonly label: string;
+  /** What `tavi service unit` was asked for it with. */
+  readonly flag: string;
+  /** What a person calls it, and its unit's description. */
+  readonly name: string;
+  readonly description: string;
+  readonly command: readonly string[];
+  /** The files a unit with a log directory sends its stdout and stderr to. */
+  readonly logFiles: readonly [string, string];
+  /** What it writes, for whoever reads the unit. */
+  readonly writes: string;
+}
 
-/** Why the web UI's task takes no `--log-dir`. */
-export const NO_UI_TASK_LOGS = "a Windows task has no output to send to --log-dir: what the web UI says there is not kept";
+export const BESIDE = {
+  ui: {
+    label: "dev.tavi.ui",
+    flag: "--ui",
+    name: "web UI",
+    description: "Tavi web UI",
+    command: ["ui", "--service"],
+    logFiles: ["tavi-ui.log", "tavi-ui.err"],
+    writes: "It writes nothing: what a page changes, the owner does.",
+  },
+  door: {
+    label: "dev.tavi.door",
+    flag: "--door",
+    name: "door",
+    description: "Tavi door for the home's boards",
+    command: ["door", "serve"],
+    logFiles: ["tavi-door.log", "tavi-door.err"],
+    writes: "It writes nothing: what a board says, the owner keeps.",
+  },
+} as const satisfies Record<string, Beside>;
+export type BesideKind = keyof typeof BESIDE;
 
-export interface UiUnitInput extends Omit<RenderServiceUnitInput, "serveArgs" | "systemd"> {
+/** Why the task of one of these takes no `--log-dir`. */
+export const noTaskLogs = (which: BesideKind): string =>
+  `a Windows task has no output to send to --log-dir: what the ${BESIDE[which].name} says there is not kept`;
+
+export interface BesideUnitInput extends Omit<RenderServiceUnitInput, "serveArgs" | "systemd"> {
+  readonly which: BesideKind;
   /** The owner's unit, which this one starts after, wants and is restarted with. */
   readonly ownerLabel: string;
-  /** The port on this computer; without it the hub's, 8790 unless another is chosen. */
+  /** The web UI's port on this computer; without it the hub's, 8790 unless another is chosen. */
   readonly port?: number;
   readonly systemd?: Pick<SystemdServiceOptions, "scope" | "user" | "group" | "allowRoot" | "memoryHigh" | "memoryMax">;
 }
 
-export function renderUiUnit(input: UiUnitInput): string {
-  const { kind, label, nodePath, executablePath, dataDirectory, logDirectory, ownerLabel, port, lowMemory } = input;
+export function renderBesideUnit(input: BesideUnitInput): string {
+  const { which, kind, label, nodePath, executablePath, dataDirectory, logDirectory, ownerLabel, port, lowMemory } = input;
+  const { flag, name, description, command, logFiles, writes } = BESIDE[which];
   assertUnitText({ nodePath, executablePath, dataDirectory, label, ownerLabel, logDirectory });
-  const args = ["ui", "--service", "--data-dir", dataDirectory, ...(port === undefined ? [] : ["--port", String(port)])];
-  if (kind === "task" && logDirectory !== undefined) throw new TaviError("INVALID_INPUT", NO_UI_TASK_LOGS);
-  if (kind === "task") return renderLogonTask(input, args, "Tavi web UI");
+  const args = [...command, "--data-dir", dataDirectory, ...(port === undefined ? [] : ["--port", String(port)])];
+  if (kind === "task" && logDirectory !== undefined) throw new TaviError("INVALID_INPUT", noTaskLogs(which));
+  if (kind === "task") return renderLogonTask(input, args, description);
   const environment = {
     TAVI_SERVICE: "1",
     ...(lowMemory === true ? { NODE_OPTIONS: LOW_MEMORY_NODE_OPTIONS.join(" "), UV_THREADPOOL_SIZE: "2" } : {}),
   };
   if (kind === "launchd")
-    return renderLaunchAgent({ label, command: [nodePath, executablePath, ...args], environment, logDirectory, logFiles: UI_LOG_FILES });
+    return renderLaunchAgent({ label, command: [nodePath, executablePath, ...args], environment, logDirectory, logFiles });
 
   const { scope = "system", user, group, allowRoot, ...limits } = input.systemd ?? {};
   const system = scope === "system";
@@ -52,14 +88,14 @@ export function renderUiUnit(input: UiUnitInput): string {
   if (root && allowRoot !== true)
     throw new TaviError(
       "INVALID_INPUT",
-      "a root web UI is refused: pass --user <name> (the account the owner's unit runs as), or --scope user for a systemctl --user unit; --allow-root renders it anyway",
+      `a root ${name} is refused: pass --user <name> (the account the owner's unit runs as), or --scope user for a systemctl --user unit; --allow-root renders it anyway`,
     );
   const header = system
-    ? `# Generated by \`tavi service unit --ui\`. Review before installing:
+    ? `# Generated by \`tavi service unit ${flag}\`. Review before installing:
 #   sudo cp ${label}.service /etc/systemd/system/${label}.service
 #   sudo systemctl daemon-reload && sudo systemctl enable --now ${label}
 # It runs as the account of the owner's unit (${ownerLabel}): the data directory is that account's alone.`
-    : `# Generated by \`tavi service unit --ui --scope user\`. Review before installing:
+    : `# Generated by \`tavi service unit ${flag} --scope user\`. Review before installing:
 #   mkdir -p ~/.config/systemd/user && cp ${label}.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload && systemctl --user enable --now ${label}
 #   loginctl enable-linger "$USER"   # so it runs without a login, and after a reboot`;
@@ -74,7 +110,7 @@ export function renderUiUnit(input: UiUnitInput): string {
     ? [
         "PrivateTmp=yes",
         "PrivateDevices=yes",
-        "# It writes nothing: what a page changes, the owner does.",
+        `# ${writes}`,
         "ProtectSystem=strict",
         "ProtectHome=read-only",
         "ProtectKernelModules=yes",
@@ -86,7 +122,7 @@ export function renderUiUnit(input: UiUnitInput): string {
   return `${[
     header,
     "[Unit]",
-    "Description=Tavi web UI",
+    `Description=${description}`,
     `After=${system ? "network-online.target " : ""}${ownerLabel}.service`,
     `Wants=${ownerLabel}.service`,
     "# Stopped and restarted with the owner, so an upgrade reaches both.",
@@ -102,7 +138,7 @@ export function renderUiUnit(input: UiUnitInput): string {
     ...systemdLimits(limits),
     "Restart=always",
     "RestartSec=10",
-    ...systemdLogs(logDirectory, UI_LOG_FILES),
+    ...systemdLogs(logDirectory, logFiles),
     "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
     "NoNewPrivileges=yes",
     "LockPersonality=yes",

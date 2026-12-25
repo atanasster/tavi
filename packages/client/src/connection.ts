@@ -125,6 +125,8 @@ export interface Connection {
   onSignInEnded(listener: (ended: SignInEnded) => void): () => void;
   /** Hear that the hub, or where it is reached, changed. Returns the unsubscribe. */
   onHubChanged(listener: () => void): () => void;
+  /** Hear that the door, or where it is to listen, changed. Returns the unsubscribe. */
+  onDoorChanged(listener: () => void): () => void;
   /** Observe error responses that matched no pending request. Returns the unsubscribe. */
   onOrphanResponse(listener: (response: OrphanResponse) => void): () => void;
   /**
@@ -250,6 +252,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
   const inspectListeners = new Set<(frame: InspectFrame) => void>();
   const signInListeners = new Set<(ended: SignInEnded) => void>();
   const hubListeners = new Set<() => void>();
+  const doorListeners = new Set<() => void>();
   const orphanListeners = new Set<(response: OrphanResponse) => void>();
   const disconnected: ClientResponse = {
     ok: false,
@@ -279,6 +282,10 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     }
     if (frame.type === "hub-changed") {
       for (const listener of [...hubListeners]) contain(() => listener());
+      return;
+    }
+    if (frame.type === "door-changed") {
+      for (const listener of [...doorListeners]) contain(() => listener());
       return;
     }
     if (frame.type !== "response") {
@@ -325,6 +332,7 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
     inspectListeners.clear();
     signInListeners.clear();
     hubListeners.clear();
+    doorListeners.clear();
     orphanListeners.clear();
   });
 
@@ -408,6 +416,13 @@ function authenticated(transport: FrameTransport, sessionId: string, features: r
       hubListeners.add(listener);
       return () => {
         hubListeners.delete(listener);
+      };
+    },
+    onDoorChanged(listener) {
+      if (transport.closed) return () => undefined;
+      doorListeners.add(listener);
+      return () => {
+        doorListeners.delete(listener);
       };
     },
     onOrphanResponse(listener) {

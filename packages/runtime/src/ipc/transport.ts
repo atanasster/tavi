@@ -101,6 +101,8 @@ export interface IpcConnection {
   readonly sendSignInEnded: (subscriptionId: string, signInId: string) => boolean;
   /** Tell a `sign-in watch` that the hub changed; false as for `sendEvent`. */
   readonly sendHubChanged: (subscriptionId: string) => boolean;
+  /** Tell a `door watch` that the door changed; false as for `sendEvent`. */
+  readonly sendDoorChanged: (subscriptionId: string) => boolean;
   /** The bytes this connection holds for its peer now: unflushed and held. */
   readonly backlogBytes: () => number;
   readonly subscriptions: () => readonly string[];
@@ -643,6 +645,7 @@ export function createIpcServer(options: IpcServerOptions): IpcServer {
       },
       sendSignInEnded: (subscriptionId, signInId) => sendOn(subscriptionId, { type: "sign-in-ended", subscriptionId, signInId }),
       sendHubChanged: (subscriptionId) => sendOn(subscriptionId, { type: "hub-changed", subscriptionId }),
+      sendDoorChanged: (subscriptionId) => sendOn(subscriptionId, { type: "door-changed", subscriptionId }),
       backlogBytes: () => (socket.destroyed ? 0 : socket.writableLength + heldBytes),
       subscriptions: () => [...subscriptions.keys()],
       onClose: (listener) => closeSignal.onClose(listener),

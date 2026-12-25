@@ -336,6 +336,15 @@ sequenceDiagram
   Br-->>B: routed to the tab that opened it
 ```
 
+**`tavi door serve`** is a second process beside the owner, and no bridge: it
+carries none of the owner's commands to whoever dials it. It follows the owner as
+the bridge does (`server/follow-owner.ts`, `server/owner-dialer.ts`), and listens
+where the owner's settings say (`features/door/owner.ts`) for the home's own
+boards, over a WebSocket in TLS at `/link` (`features/door/listener.ts`). The owner
+opens no socket for them. It keeps the household's root key and signs a certificate
+for the key the door makes at each start (`features/door/certificates.ts`), so only
+that key's public half ever crosses.
+
 **The inspector feed.** `inspect` (`packages/contracts/src/inspect.ts`) shows
 what the owner is doing as ids and numbers, beside the task streams rather
 than on them: a frame type of its own (`{ type: "inspect" }`), on a

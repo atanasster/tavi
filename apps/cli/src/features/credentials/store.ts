@@ -74,10 +74,12 @@ export function credentialsEncrypted(dataDirectory: string): boolean {
  */
 export async function plainCredentialStoreWarning(dataDirectory: string): Promise<string | undefined> {
   if (credentialsEncrypted(dataDirectory)) return undefined;
-  const count = await listCredentialRefs(dataDirectory).then(
+  const named = await listCredentialRefs(dataDirectory).then(
     (listing) => listing.valid.length,
     () => 0,
   );
+  // The household's root is a secret like them, though none of them by name.
+  const count = named + (existsSync(join(doorDirectory(dataDirectory), HOUSEHOLD_ROOT_REF)) ? 1 : 0);
   if (count === 0) return undefined;
   return `the credential store is not encrypted at rest: ${count} ${count === 1 ? "credential is" : "credentials are"} kept as plain 0600 files in ${credentialsDirectory(dataDirectory)}, readable by anything that can read the data directory; tavi credentials encrypt`;
 }
@@ -258,25 +260,27 @@ export async function encryptCredentialDirectory(
   // Orphaned in-progress writes carry a whole plain value: gone, before anything else.
   let removedTemporaries = 0;
   const hidden: string[] = [];
-  for (const name of await readdir(directory).catch(() => [] as string[])) {
-    if (SECRET_TEMP_FILE_PATTERN.test(name)) {
-      // Best effort: cleanup of something that may already be closed or gone; nothing waits on it.
-      await unlink(join(directory, name)).catch(() => undefined);
-      removedTemporaries += 1;
-    } else if (name.startsWith(".")) {
-      // A dotfile is no reference (`list` hides it), but a copy of the directory carries it.
-      hidden.push(name);
+  const sweep = async (folder: string, isHidden: (name: string) => boolean, shown = ""): Promise<void> => {
+    for (const name of await readdir(folder).catch(() => [] as string[])) {
+      if (SECRET_TEMP_FILE_PATTERN.test(name)) {
+        // Best effort: cleanup of something that may already be closed or gone; nothing waits on it.
+        await unlink(join(folder, name)).catch(() => undefined);
+        removedTemporaries += 1;
+      } else if (isHidden(name)) hidden.push(`${shown}${name}`);
     }
-  }
+  };
+  // A dotfile is no reference (`list` hides it), but a copy of the directory carries it.
+  await sweep(directory, (name) => name.startsWith(".") && name !== DOOR_FOLDER);
+  await sweep(doorDirectory(dataDirectory), (name) => name !== HOUSEHOLD_ROOT_REF, `${DOOR_FOLDER}/`);
   const listing = await listCredentialRefs(dataDirectory);
   // The raw file store: it reads a value as stored, encrypted or not.
   const raw = createFileSecretStore({ directory, access: "read-write", missingDirectory: "absent" }) as WritableCredentialStore;
   const encrypted: string[] = [];
   const alreadyEncrypted: string[] = [];
   const undecryptable: string[] = [];
-  for (const reference of listing.valid) {
-    const stored = await raw.getSecret(reference);
-    if (stored === null) continue;
+  const encryptIn = async (store: WritableCredentialStore, reference: string): Promise<void> => {
+    const stored = await store.getSecret(reference);
+    if (stored === null) return;
     if (stored.startsWith(ENCRYPTED_SECRET_FAMILY)) {
       // Checked, not assumed: a file copied from another directory, or altered, is said to be unreadable.
       const readable = await decryptSecret(stored, key, reference, keyFile).then(
@@ -284,11 +288,20 @@ export async function encryptCredentialDirectory(
         () => false,
       );
       (readable ? alreadyEncrypted : undecryptable).push(reference);
-      continue;
+      return;
     }
-    await raw.setSecret(reference, await encryptSecret(stored, key, reference));
+    await store.setSecret(reference, await encryptSecret(stored, key, reference));
     encrypted.push(reference);
-  }
+  };
+  for (const reference of listing.valid) await encryptIn(raw, reference);
+  await encryptIn(
+    createFileSecretStore({
+      directory: doorDirectory(dataDirectory),
+      access: "read-write",
+      missingDirectory: "absent",
+    }) as WritableCredentialStore,
+    HOUSEHOLD_ROOT_REF,
+  );
   const kept = (await credentialKeyReference(keyFile))?.kind;
   return {
     keyFile,
@@ -330,12 +343,13 @@ function credentialsDirectory(dataDirectory: string): string {
 }
 
 /**
- * The secret store's in-progress write: `<ref>.tmp-<12 hex>`
- * (`packages/runtime/src/access/secrets.ts`). Only this shape is hidden from
- * `list`; a reference that merely contains `.tmp-` is a real, resolvable
- * credential and is listed.
+ * The secret store's in-progress write: `<ref>.<12 hex>.tmp`
+ * (`writeFileAtomicAsync`), or `<ref>.tmp-<12 hex>` as earlier releases wrote
+ * it and may have left it. Only these shapes are hidden from `list`; a
+ * reference that merely contains `.tmp` is a real, resolvable credential and
+ * is listed.
  */
-const SECRET_TEMP_FILE_PATTERN = /\.tmp-[0-9a-f]{12}$/;
+const SECRET_TEMP_FILE_PATTERN = /\.(?:[0-9a-f]{12}\.tmp|tmp-[0-9a-f]{12})$/;
 
 /** A credential store that is definitely writable, not the read-only half of the port's union. */
 export type WritableCredentialStore = SecretReaderPort & {
@@ -356,9 +370,28 @@ export type WritableCredentialStore = SecretReaderPort & {
  * folder, and that is "no credential here", not an error. Writes create it 0700.
  */
 export function createLocalCredentialStore(dataDirectory: string): WritableCredentialStore {
+  return writableStoreIn(dataDirectory, credentialsDirectory(dataDirectory));
+}
+
+/** The name the household's root has in the door's store. */
+export const HOUSEHOLD_ROOT_REF = "household-root";
+
+/** In the credentials' folder, so whatever protects, copies or erases that one has it too; no reference starts with a dot. */
+const DOOR_FOLDER = ".door";
+const doorDirectory = (dataDirectory: string): string => join(credentialsDirectory(dataDirectory), DOOR_FOLDER);
+
+/**
+ * What the door keeps, under the same key and apart from the credentials: one of those is named by whoever may set up a
+ * connection, which then sends it where they say, and no name leads here.
+ */
+export function createDoorSecretStore(dataDirectory: string): WritableCredentialStore {
+  return writableStoreIn(dataDirectory, doorDirectory(dataDirectory));
+}
+
+function writableStoreIn(dataDirectory: string, directory: string): WritableCredentialStore {
   // Encrypted at rest once `credentials.key` exists; plain until then.
   const store = createEncryptedFileSecretStore({
-    directory: credentialsDirectory(dataDirectory),
+    directory,
     keyFile: credentialKeyFile(dataDirectory),
     access: "read-write",
     missingDirectory: "absent",
@@ -406,10 +439,10 @@ export async function listCredentialRefs(dataDirectory: string): Promise<Credent
       `the credential directory is accessible to other users (${shared}); ${privateExpectation("700")}`,
     );
   }
-  // Dotfiles, plus the one temporary-file shape the secret store writes:
-  // `<ref>.tmp-<12 hex>` (`packages/runtime/src/access/secrets.ts`), which is
-  // created before the rename and must not be reported as a credential.
-  // Excluding every name *containing* `.tmp-` would also hide legitimate
+  // Dotfiles, plus the secret store's own temporary files
+  // (`SECRET_TEMP_FILE_PATTERN`), which are created before the rename and must
+  // not be reported as credentials.
+  // Excluding every name *containing* `.tmp` would also hide legitimate
   // references the pattern accepts and the store resolves — `list` would then
   // disagree with what a task can actually use.
   const entries = (await readdir(directory)).filter((name) => !name.startsWith(".") && !SECRET_TEMP_FILE_PATTERN.test(name));
@@ -462,7 +495,7 @@ export function assertSecretReference(reference: string): string {
   if (SECRET_TEMP_FILE_PATTERN.test(reference)) {
     throw new TaviError(
       "INVALID_INPUT",
-      `${reference} has the shape of the store's temporary files (\`<ref>.tmp-<12 hex>\`); choose another name`,
+      `${reference} has the shape of the store's temporary files (\`<ref>.<12 hex>.tmp\`); choose another name`,
       {
         details: { credentialRef: reference },
       },

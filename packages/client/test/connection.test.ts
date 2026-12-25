@@ -177,14 +177,17 @@ describe("a connection's requests", () => {
     expect(ended).toEqual(["w1:s1"]);
   });
 
-  it("hears that the hub changed, until it stops listening", async () => {
+  it.each([
+    ["hub-changed", "onHubChanged"],
+    ["door-changed", "onDoorChanged"],
+  ] as const)("hears %s, until it stops listening", async (type, listen) => {
     const { owner, connection } = await ready();
     let heard = 0;
-    const stop = connection.onHubChanged(() => (heard += 1));
-    owner.latest.burst([{ type: "hub-changed", subscriptionId: "w1" }]);
+    const stop = connection[listen](() => (heard += 1));
+    owner.latest.burst([{ type, subscriptionId: "w1" }]);
     await settle();
     stop();
-    owner.latest.burst([{ type: "hub-changed", subscriptionId: "w1" }]);
+    owner.latest.burst([{ type, subscriptionId: "w1" }]);
     await settle();
     expect(heard).toBe(1);
   });

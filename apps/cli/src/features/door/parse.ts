@@ -1,0 +1,89 @@
+import { DEFAULT_DOOR_PORT, HubListenSchema, type HubListen } from "@tavi/contracts";
+import { csvList, definedOnly } from "@tavi/contracts/util";
+
+import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
+import type { ParsedCommand } from "../../cli/parse.js";
+import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
+
+const DOOR_ACTIONS = ["on", "off", "status", "serve"] as const;
+type DoorAction = (typeof DOOR_ACTIONS)[number];
+
+export const DOOR_USAGE = `tavi door <action> [options]
+
+Let the home's own boards and sensors reach Tavi over your network. Off, which
+is how Tavi starts, nothing listens for them. On, \`tavi door serve\`, a process
+beside \`tavi serve\`, listens at this computer's addresses on the home network
+over TLS, with a certificate made on this computer.
+
+Actions:
+  on                    Turn it on, here at the computer Tavi runs on
+  off                   Stop listening, and let every board go
+  status                Whether it is on, and where it listens now
+  serve                 Listen while it is on, until stopped (its unit:
+                        \`tavi service unit --door\`)
+
+Options:
+  --listen <list>       on: "auto" for every address this computer has on a
+                        home network (default), or the ones named, separated
+                        by commas
+  --port <n>            on: the port there, 1024-65535 (default: ${String(DEFAULT_DOOR_PORT)})
+  --windowless          serve, Windows only: run with no console window, as the
+                        logon task does
+  --format <text|json>  on, off, status: output format (default: text)
+  --data-dir <path>     Data directory (${DATA_DIR_DEFAULT_HELP})
+  -h, --help            Show this help
+`;
+
+export interface DoorCommandOptions {
+  readonly action: DoorAction;
+  readonly listen?: HubListen;
+  readonly port?: number;
+  readonly windowless?: boolean;
+  readonly format: "text" | "json";
+  /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
+  readonly dataDirectory?: string;
+}
+
+export function parseDoor(argv: readonly string[]): ParsedCommand {
+  const [typed, ...rest] = argv;
+  if (typed === "-h" || typed === "--help") return { command: "help", usage: DOOR_USAGE };
+  const action = DOOR_ACTIONS.find((one) => one === typed);
+  if (action === undefined) {
+    const said = typed === undefined ? "door needs an action" : `Unknown door action ${JSON.stringify(typed)}`;
+    throw new UsageError(`${said}; expected one of ${DOOR_ACTIONS.join(", ")}`, DOOR_USAGE);
+  }
+  const args = parseFlags(rest, {
+    usage: DOOR_USAGE,
+    valued: [...(action === "on" ? ["--listen", "--port"] : []), ...(action === "serve" ? [] : ["--format"]), "--data-dir"],
+    switches: action === "serve" ? ["--windowless"] : [],
+    unknown: (name) => `door ${action} does not accept ${name}`,
+    positional: (token) => `door ${action} takes no arguments; got ${token}`,
+  });
+  if (args === "help") return { command: "help", usage: DOOR_USAGE };
+  const { flags } = args;
+  const listen = flags.get("--listen");
+  const port = flags.get("--port");
+  return {
+    command: "door",
+    door: {
+      action,
+      format: flags.get("--format") === "json" ? "json" : "text",
+      ...definedOnly({
+        listen: listen === undefined ? undefined : listenOf(listen),
+        // Below 1024 an ordinary account may not listen.
+        port:
+          port === undefined
+            ? undefined
+            : integerFlag(port, { min: 1024, max: 65_535 }, "--port must be a port number from 1024 to 65535", DOOR_USAGE),
+        windowless: args.switches.has("--windowless") || undefined,
+      }),
+      ...dataDirectoryFlag(flags),
+    },
+  };
+}
+
+function listenOf(given: string): HubListen {
+  const listen = HubListenSchema.safeParse(given === "auto" ? given : csvList(given));
+  if (!listen.success) throw new UsageError("--listen must be auto, or addresses of this computer separated by commas", DOOR_USAGE);
+  return listen.data;
+}

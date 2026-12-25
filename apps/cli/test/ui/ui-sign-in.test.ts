@@ -21,7 +21,8 @@ import { WebSocket } from "ws";
 
 import { PASSWORDS_AT_ONCE, verifyPassword } from "../../src/features/people/passwords.js";
 import { countedAs, deviceLabel, viaOf } from "../../src/server/peer.js";
-import { discoveryDialer, startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
+import { discoveryDialer } from "../../src/server/owner-dialer.js";
+import { startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { SqliteStore } from "../support/database-fixture.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
 import { openUiTab } from "../support/ui-tab.js";

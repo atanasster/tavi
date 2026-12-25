@@ -24,7 +24,7 @@ export const PASSWORD_MIN = 8;
 /** The port the web UI is served at on the network, unless another is chosen. */
 export const DEFAULT_HUB_PORT = 8790;
 
-const IpAddressSchema = z.union([z.ipv4(), z.ipv6()]);
+export const IpAddressSchema = z.union([z.ipv4(), z.ipv6()]);
 /** The most addresses a person names. */
 const LISTEN_MAX = 16;
 export const HubPortSchema = z.number().int().min(1).max(65_535);

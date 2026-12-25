@@ -64,6 +64,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi device`](#tavi-device)
   - [`tavi sensor`](#tavi-sensor)
   - [`tavi hub`](#tavi-hub)
+  - [`tavi door`](#tavi-door)
   - [`tavi people`](#tavi-people)
   - [`tavi remote`](#tavi-remote)
   - [`tavi prune`](#tavi-prune)
@@ -113,6 +114,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi plugins` / `mcp` / `apps` | Plugins: list, install, review, enable, configure ([PLUGINS.md](PLUGINS.md)) / MCP servers ([MCP.md](MCP.md)) / Connected apps ([APPS.md](APPS.md)) |
 | `tavi schedules` / `agents` / `projects` / `reports` / `service` | Unattended work (`tavi schedules agenda` lists every upcoming reminder, routine and schedule fire); `service` writes a launchd or systemd unit, or a Windows logon task, that keeps `serve` alive |
 | `tavi hub` / `people` | Let your household use Tavi from their own devices: `on`, `off`, `status`, `url`, `tailscale` / give someone who signs in a new password |
+| `tavi door` | Let the home's own boards and sensors reach Tavi over your network: `on`, `off`, `status`, `serve` |
 | `tavi remote connect` | Use the owner on another computer from this one, over SSH ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)) |
 | `tavi reminders` | Reminders: list, add (once, event, repeat), show, snooze, pause, resume, cancel |
 | `tavi todos` | To-dos: list, add, done, reopen, remove, export ([AUTOMATION.md](AUTOMATION.md#to-dos)) |
@@ -1954,7 +1956,7 @@ tavi credentials <action> [options]
 
 #### Actions
 - `set <ref> --file <path>`: Store the value read from a `0600` file (not a symlink).
-- `list`: List configured references (names only). A file whose name is not a valid reference is reported as unusable rather than presented as configured; the store's in-progress write (`<ref>.tmp-<12 hex>`) is hidden.
+- `list`: List configured references (names only). A file whose name is not a valid reference is reported as unusable rather than presented as configured; the store's in-progress write (`<ref>.<12 hex>.tmp`) is hidden.
 - `delete <ref>` (alias `rm`, `remove`): Remove a reference. When model connections still name it, stderr lists them, with the way back (`tavi credentials set <ref>`, or `tavi models rebind`); over IPC the answer carries them as `namedBy`.
 - `key [--to-file | --to-keychain | --to-systemd | --export]`: Say where the at-rest key is kept: in `credentials.key` itself, in the OS keychain it refers to (with the item's service and account), or in the systemd credential it refers to. `--to-file` moves the key out of the keychain into `credentials.key`: the same key, so nothing is re-encrypted; it is read from the keychain, written `0600` and flushed with a rename over the reference, read back, and only then is the keychain item deleted (an item that cannot be deleted is named on stderr, and the file is used either way). Use it before a backup that must restore on another machine, or for a service that cannot read the keychain (a system unit, a launchd daemon, a lingering user unit with a locked keyring). `--to-keychain` is the reverse: the key goes to a new keychain item, is read back, and `credentials.key` then refers to it; a keychain that refuses or is absent leaves the file as it was. A key already where it is asked to go is left alone. The key is never printed. It runs in this process, never on the owner (a service may be the process that cannot reach the keychain), and needs no stop: only `credentials.key` changes, replaced whole after checking it is unchanged, and either form yields the same key. `--format json` prints the result. It takes no reference.
   `--export` writes the key itself (hex) to standard output, for `systemd-creds encrypt` to take on its standard input; it refuses when standard output is a terminal (exit 2). `--to-systemd` makes the systemd credential `tavi-credential-key` the key's home on a headless Linux service (see [CONFIGURATION.md](CONFIGURATION.md#credentials)): it runs on the running owner, which alone reads `$CREDENTIALS_DIRECTORY`, and changes `credentials.key` into a reference only once the credential holds the same key (`CONFLICT` otherwise), reading the key back through it before a keychain item it left is deleted. `--to-file` from a systemd-kept key also runs on the owner. With no owner running both are refused (exit 69); a page is refused (`NOT_AUTHORIZED`). `--to-keychain` refuses a systemd-kept key: move it into the file first.
@@ -3262,8 +3264,11 @@ tavi service unit --model-server llama --model-file /var/lib/models/model.gguf -
 - `--user`, `--group`, `--scope` and `--data-dir` must be the owner's unit's: only that account may read the data directory. `--allow-root`, `--node`, `--executable`, `--log-dir` (`tavi-ui.log`, `tavi-ui.err`), `--out`, `--memory-high` and `--memory-max` are as for the owner's unit. `--low-memory` caps Node's memory only; it sets no systemd limit.
 - `--serve-arg`, `--credential`, `--after-unit`, `--device-dir` and `--device-group` are the owner's, and refused.
 
+`--door` renders the one that keeps the door for the home's boards running ([`tavi door serve`](#tavi-door)), the same way but with no `--port`: `tavi door on` chooses that. Default label `dev.tavi.door`; any `--kind`.
+
 ```bash
 tavi service unit --ui --scope user --out ~/.config/systemd/user/dev.tavi.ui.service
+tavi service unit --door --scope user --out ~/.config/systemd/user/dev.tavi.door.service
 ```
 
 #### Windows: a logon task
@@ -3520,6 +3525,46 @@ passwords included, as on the rest of your home network. Keep the proxy inside
 your home network or a VPN: Tavi is not made to be opened to the whole internet.
 
 ---
+
+### `tavi door`
+
+Lets the home's own boards and sensors, small devices that run no Tavi of their
+own, reach Tavi over your network. Off is how Tavi starts: nothing listens for
+them. On, `tavi door serve`, a process beside `tavi serve`, listens at this
+computer's addresses on the home network, over TLS. No board can join yet:
+whoever connects is told that it is not known, and let go.
+
+```bash
+tavi door on [--listen auto|<address>[,<address>…]] [--port <n>] [--format text|json]
+tavi door off|status [--format text|json]
+tavi door serve [--windowless]
+```
+
+#### Actions
+- `on`: Turns the door on, and prints the addresses. Given again it keeps what was chosen before, and changes only what you name. A running `tavi door serve` opens them within a moment.
+- `off`: Stops listening, and lets every board go. With no `tavi serve` running, a `tavi door serve` that is still up closes within a minute.
+- `status`: Whether the door is on, its addresses, and which of them answer now.
+- `serve`: Listens while the door is on, until it is stopped. It waits for a `tavi serve` that is not up yet, and stays open for half a minute while one restarts. To keep it running, install its unit: [`tavi service unit --door`](#tavi-service). It exits `4` when `tavi serve` was upgraded under it, for the service manager to start it again.
+
+#### Options
+- `--listen <list>` (`on`): `auto`, the default, is every IPv4 address a router gave this computer (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`), looked at again every 30 seconds; addresses of the containers, virtual machines and VPNs it knows by name are left out. Or name up to 16 addresses of this computer, separated by commas; `127.0.0.1` is for a board simulated here. One the internet reaches is refused, and so are `0.0.0.0` and `::`.
+- `--port <n>` (`on`): The port there, 1024–65535 (default `9443`).
+- `--windowless` (`serve`, Windows only): Run with no console window, as the logon task does.
+- `--format <text|json>` (`on`, `off`, `status`): Output format.
+- `--data-dir <path>`: Data directory.
+
+The first time the door opens Tavi makes your household's own certificate
+authority, and keeps its private key with your credentials: encrypted as they
+are, and in a backup only with `--include-credentials`. The door shows a
+certificate under it, good for the one name `tavi-door` whatever this
+computer's address is, and has a new one with each start; its own private key
+is written nowhere. Losing the authority means setting up every board again,
+since each trusts it alone.
+
+A terminal turns the door on and off, on this computer or attached with
+`tavi remote connect`; a page in the web UI is refused `NOT_AUTHORIZED`. The
+settings are kept in the database, so the door is on again after a restart.
+A firewall on this computer has to let the port in.
 
 ### `tavi people`
 

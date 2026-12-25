@@ -137,7 +137,9 @@ describe("IPC v2 constants", () => {
     expect(IPC_COMMANDS).toContain("inspect");
     // A household's accounts, and the web bridge's own way to sign one in.
     expect(IPC_COMMANDS).toEqual(expect.arrayContaining(["people", "sign-in", "hub"]));
-    expect(IPC_COMMANDS).toHaveLength(51);
+    // The listener for the home's boards, turned on at the terminal.
+    expect(IPC_COMMANDS).toContain("door");
+    expect(IPC_COMMANDS).toHaveLength(52);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {

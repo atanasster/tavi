@@ -276,7 +276,8 @@ type OwnerFamily =
   | "chat-context"
   | "reset-instance"
   | "people"
-  | "hub";
+  | "hub"
+  | "door";
 
 /**
  * An action with no IPC counterpart, under a live owner: refused with the

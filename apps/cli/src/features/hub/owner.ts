@@ -21,6 +21,8 @@ import { definedOnly } from "@tavi/contracts/util";
 import { serialLock } from "@tavi/node-kit";
 import { isTrustedProxyEntry } from "@tavi/runtime";
 
+import { createFollowers, type Follower } from "../../shared/followers.js";
+import { jsonOf } from "../../shared/json-of.js";
 import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { passwordRefusal } from "../people/passwords.js";
@@ -53,9 +55,6 @@ const TAILSCALE_PORT_SETTING = "hub.tailscalePort";
 
 /** How often this computer's own addresses are looked at again: a laptop changes networks, a router its leases. */
 const LOOK_EVERY_MS = 30_000;
-/** How long turning the hub on or off waits for the bridge to have opened or closed its addresses. */
-const SETTLE_MS = 3_000;
-
 export interface HubOptions {
   readonly settings: {
     readonly get: (key: string) => Promise<string | undefined>;
@@ -72,12 +71,6 @@ export interface HubOptions {
   readonly lookEveryMs?: number;
 }
 
-/** What one bridge last said of where it answers. */
-export interface HubServer {
-  readonly served: (revision: number, origins: readonly string[]) => void;
-  readonly gone: () => void;
-}
-
 export interface Hub {
   readonly mode: () => HubMode;
   /** What a bridge goes by. */
@@ -85,7 +78,7 @@ export interface Hub {
   /** The web UI's addresses on the network, any over https first: those that answer now, or all while none does; none while the hub is off. */
   readonly urls: () => readonly string[];
   /** A bridge that is told of changes from now on, until it is `gone`. */
-  readonly attach: (onChanged: () => void) => HubServer;
+  readonly attach: (onChanged: () => void) => Follower;
   readonly command: (payload: HubPayload, caller: Caller) => Promise<IpcAnswer<HubStatus>>;
   readonly close: () => void;
 }
@@ -104,21 +97,12 @@ interface Settings {
   readonly chosen: boolean;
 }
 
-interface Bridge {
-  readonly onChanged: () => void;
-  /** The revision of the state it last acted on, once it has. */
-  revision: number | undefined;
-  origins: readonly string[];
-}
-
 export async function openHub(options: HubOptions): Promise<Hub> {
   const { people, workspaceId, signIns } = options;
   const host = options.host ?? HOST_ADDRESSES;
   const alone = serialLock();
-  const bridges = new Set<Bridge>();
-  const settling = new Set<() => void>();
+  const bridges = createFollowers();
   let settings = await readSettings(options.settings.get);
-  let revision = 0;
 
   /** This computer's addresses could not be listed at the last look, and that was said. */
   let unlisted = false;
@@ -159,37 +143,12 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     return [...urls, ...plain];
   };
 
-  /** Where a bridge answers now. */
-  const answeringNow = (): ReadonlySet<string> => new Set([...bridges].flatMap((bridge) => bridge.origins));
-
-  const changed = (): void => {
-    revision += 1;
-    for (const bridge of [...bridges]) bridge.onChanged();
-  };
-  const settled = async (): Promise<void> => {
-    // One that never said where it answers opens nothing here (`tavi device ui`, or a page of another computer's).
-    const waits = (): boolean => [...bridges].some((bridge) => bridge.revision !== undefined && bridge.revision !== revision);
-    if (!waits()) return;
-    await new Promise<void>((resolve) => {
-      const done = (): void => {
-        clearTimeout(timer);
-        settling.delete(look);
-        resolve();
-      };
-      const look = (): void => {
-        if (!waits()) done();
-      };
-      const timer = setTimeout(done, SETTLE_MS);
-      settling.add(look);
-    });
-  };
-
   const look = async (): Promise<void> => {
     if (settings.mode === "solo") return;
     const now = await reachOf(settings);
     if (JSON.stringify(now) === JSON.stringify(reach)) return;
     reach = now;
-    changed();
+    bridges.changed();
   };
   const looking = setInterval(() => {
     alone(look).catch((error: unknown) => options.onError("could not look at this computer's network addresses", error));
@@ -220,7 +179,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     const admin = await mainAdmin();
     if (admin === undefined) return refuseKeyed("NOT_FOUND", "error.people.noAccounts");
     const urls = urlsOf();
-    const answering = answeringNow();
+    const answering = bridges.open();
     const hasPassword = (await people.passwordOf({ workspaceId, principalId: admin.principalId })) !== undefined;
     return {
       ok: true,
@@ -231,7 +190,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
         listen: settings.listen,
         urls,
         open: urls.filter((url) => answering.has(url)),
-        followed: [...bridges].some((bridge) => bridge.revision !== undefined),
+        followed: bridges.any(),
         ...definedOnly({
           // Kept while the hub is off, but nothing answers there then.
           ...(settings.mode === "hub"
@@ -286,8 +245,8 @@ export async function openHub(options: HubOptions): Promise<Hub> {
       chosen: true,
     });
     await options.onMode?.();
-    changed();
-    await settled();
+    bridges.changed();
+    await bridges.settled();
     // The hub is on all the same: only its Tailscale address is not.
     return left ? refuseKeyed("UNAVAILABLE", "error.hub.tailscaleLeft", { port: String(port) }) : await status();
   };
@@ -324,19 +283,19 @@ export async function openHub(options: HubOptions): Promise<Hub> {
       if (settings.tailscale === undefined) return await status();
       await save({ ...settings, tailscale: undefined });
     }
-    changed();
-    await settled();
+    bridges.changed();
+    await bridges.settled();
     return await status();
   };
 
   const turnOff = async (): Promise<IpcAnswer<HubStatus>> => {
     const was = settings;
     if (was.mode === "hub" || !was.chosen) await save({ ...was, mode: "solo", tailscale: undefined, chosen: true });
-    if (was.mode === "hub") changed();
+    if (was.mode === "hub") bridges.changed();
     // Off already or not: one that failed half way is made good by asking again.
     await options.onMode?.();
     await signEverybodyOut();
-    await settled();
+    await bridges.settled();
     // Last, and whatever comes of it: one that stays leads to a page that is not served.
     const left = await takeDown().catch((error: unknown) => error);
     if (left !== undefined) options.onError("could not take Tavi's address down from Tailscale", left);
@@ -345,27 +304,17 @@ export async function openHub(options: HubOptions): Promise<Hub> {
 
   return {
     mode: () => settings.mode,
-    state: () => ({ mode: settings.mode, revision, ...(settings.mode === "hub" ? definedOnly({ reach, home: settings.home }) : {}) }),
+    state: () => ({
+      mode: settings.mode,
+      revision: bridges.revision(),
+      ...(settings.mode === "hub" ? definedOnly({ reach, home: settings.home }) : {}),
+    }),
     urls: () => {
-      const [urls, answering] = [urlsOf(), answeringNow()];
+      const [urls, answering] = [urlsOf(), bridges.open()];
       const open = urls.filter((url) => answering.has(url));
       return open.length > 0 ? open : urls;
     },
-    attach: (onChanged) => {
-      const bridge: Bridge = { onChanged, revision: undefined, origins: [] };
-      bridges.add(bridge);
-      return {
-        served: (at, origins) => {
-          bridge.revision = at;
-          bridge.origins = origins;
-          for (const look of [...settling]) look();
-        },
-        gone: () => {
-          bridges.delete(bridge);
-          for (const look of [...settling]) look();
-        },
-      };
-    },
+    attach: bridges.attach,
     command: async (payload, caller) => {
       // Turned on it is by a terminal, or a page opened from its link. The rest an admin may ask, once proven (`people/owner.ts`).
       if (caller.via === "sign-in" && (payload.action === "on" || caller.role !== "admin"))
@@ -390,7 +339,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     },
     close: () => {
       clearInterval(looking);
-      bridges.clear();
+      bridges.close();
     },
   };
 }
@@ -445,12 +394,4 @@ async function readSettings(get: HubOptions["settings"]["get"]): Promise<Setting
     tailscalePort: HubPortSchema.safeParse(Number(tailscalePort)).data,
     chosen: mode !== undefined,
   };
-}
-
-function jsonOf(text: string | undefined): unknown {
-  try {
-    return text === undefined ? undefined : JSON.parse(text);
-  } catch {
-    return undefined;
-  }
 }

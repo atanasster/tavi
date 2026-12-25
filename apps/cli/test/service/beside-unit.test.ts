@@ -5,15 +5,16 @@ import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
-import { renderUiUnit, type UiUnitInput } from "../../src/features/service/ui-unit.js";
+import { renderBesideUnit, type BesideUnitInput } from "../../src/features/service/beside-unit.js";
 import { installStepsOf } from "../../src/features/service/unit.js";
 
-/** The unit that keeps the web UI running beside the owner's, so it answers after a reboot. */
+/** The units that keep the web UI and the door running beside the owner's, so they answer after a reboot. */
 
 const directories = temporaryDirectories({ prefix: "tavi-ui-unit-" });
 afterEach(() => directories.cleanup());
 
-const BASE: UiUnitInput = {
+const BASE: BesideUnitInput = {
+  which: "ui",
   kind: "systemd",
   nodePath: "/usr/local/bin/node",
   executablePath: "/opt/tavi/dist/executable.mjs",
@@ -31,7 +32,7 @@ async function unitOf(...args: string[]): Promise<{ code: number; out: string; e
 
 describe("the web UI's unit", () => {
   it("runs `tavi ui --service` after the owner's unit, with it, for as long as it takes", () => {
-    const lines = renderUiUnit(BASE).split("\n");
+    const lines = renderBesideUnit(BASE).split("\n");
     for (const line of [
       "User=tavi",
       "After=network-online.target dev.tavi.serve.service",
@@ -51,7 +52,7 @@ describe("the web UI's unit", () => {
   });
 
   it("is a user unit without the directives a user manager cannot give", () => {
-    const unit = renderUiUnit({ ...BASE, systemd: { scope: "user" } });
+    const unit = renderBesideUnit({ ...BASE, systemd: { scope: "user" } });
     expect(unit).toContain("After=dev.tavi.serve.service\n");
     expect(unit).toContain("WantedBy=default.target dev.tavi.serve.service\n");
     expect(unit).not.toMatch(/^(User|ProtectSystem|PrivateTmp|PrivateDevices)=/m);
@@ -59,7 +60,7 @@ describe("the web UI's unit", () => {
   });
 
   it("starts at login on a Mac and is kept running", () => {
-    const unit = renderUiUnit({ ...BASE, kind: "launchd", port: 9000, logDirectory: "/var/log/tavi" });
+    const unit = renderBesideUnit({ ...BASE, kind: "launchd", port: 9000, logDirectory: "/var/log/tavi" });
     expect(unit.replace(/\s+/g, "")).toContain(
       "<string>ui</string><string>--service</string><string>--data-dir</string><string>/var/lib/tavi/data</string><string>--port</string><string>9000</string>",
     );
@@ -68,17 +69,52 @@ describe("the web UI's unit", () => {
   });
 
   it("is a Windows logon task with no window", () => {
-    const unit = renderUiUnit({ ...BASE, kind: "task", windowsUser: "STUDY\\ana" });
+    const unit = renderBesideUnit({ ...BASE, kind: "task", windowsUser: "STUDY\\ana" });
     expect(unit).toContain("ui --service --data-dir /var/lib/tavi/data --windowless</Arguments>");
     expect(unit).toContain("<Description>Tavi web UI</Description>");
   });
 
   it("refuses root, and a value that would add a line of its own", () => {
-    expect(() => renderUiUnit({ ...BASE, systemd: {} })).toThrow(/root/);
-    expect(() => renderUiUnit({ ...BASE, systemd: { user: "root" } })).toThrow(/root/);
-    expect(renderUiUnit({ ...BASE, systemd: { user: "root", allowRoot: true } })).not.toMatch(/^User=/m);
+    expect(() => renderBesideUnit({ ...BASE, systemd: {} })).toThrow(/root/);
+    expect(() => renderBesideUnit({ ...BASE, systemd: { user: "root" } })).toThrow(/root/);
+    expect(renderBesideUnit({ ...BASE, systemd: { user: "root", allowRoot: true } })).not.toMatch(/^User=/m);
     for (const field of ["nodePath", "executablePath", "dataDirectory", "label", "ownerLabel", "logDirectory"] as const)
-      expect(() => renderUiUnit({ ...BASE, [field]: "/x\nExecStartPre=/bin/evil" }), field).toThrow(/unsafe/);
+      expect(() => renderBesideUnit({ ...BASE, [field]: "/x\nExecStartPre=/bin/evil" }), field).toThrow(/unsafe/);
+  });
+});
+
+describe("tavi service unit --door", () => {
+  const doorUnit = async (...args: string[]) => {
+    const io = capture();
+    const code = await main(["service", "unit", "--door", "--data-dir", "/var/lib/tavi/data", ...args], { io: io.io });
+    return { code, out: io.out(), err: io.err() };
+  };
+
+  it("runs `tavi door serve` beside the owner, on each system", async () => {
+    const systemd = await doorUnit("--kind", "systemd", "--user", "ana", "--executable", "/opt/tavi/executable.mjs");
+    expect(systemd.code).toBe(EXIT.ok);
+    expect(systemd.out).toContain("PartOf=dev.tavi.serve.service");
+    expect(systemd.out).toContain("Description=Tavi door for the home's boards");
+    expect(systemd.out).toContain('"/opt/tavi/executable.mjs" "door" "serve" "--data-dir" "/var/lib/tavi/data"\n');
+    expect(systemd.err).toContain("save it as dev.tavi.door.service, then install it:");
+    const logs = join(directories.create(), "logs");
+    const launchd = await doorUnit("--kind", "launchd", "--log-dir", logs);
+    expect(launchd.out.replace(/\s+/g, "")).toContain("<string>door</string><string>serve</string>");
+    expect(statSync(join(logs, "tavi-door.err")).isFile()).toBe(true);
+    const task = await doorUnit("--kind", "task");
+    expect(task.out).toContain("door serve --data-dir /var/lib/tavi/data --windowless</Arguments>");
+  });
+
+  it("refuses another unit's flags, and a port, which `tavi door on` chooses", async () => {
+    for (const args of [
+      ["--ui"],
+      ["--display"],
+      ["--port", "9443"],
+      ["--serve-arg", "--profile"],
+      ["--credential", "key=/etc/key", "--kind", "systemd"],
+    ])
+      expect((await doorUnit(...args)).code, args.join(" ")).toBe(EXIT.usage);
+    expect((await doorUnit("--kind", "task", "--log-dir", directories.create())).err).toMatch(/what the door says there is not kept/);
   });
 });
 

@@ -8,9 +8,10 @@ import { openerShowsUrl, openUrl, prefixedId, privacyProblem, sleep } from "@tav
 
 import { builtCanvasDirectory } from "../../canvas-directory.js";
 import { EXIT } from "../../cli/exit.js";
-import { discoveryDialer, startUiBridge, type UiBridge } from "../../server/ui-bridge.js";
+import { discoveryDialer } from "../../server/owner-dialer.js";
+import { startUiBridge, type UiBridge } from "../../server/ui-bridge.js";
 import { deviceProfileOf } from "../../server/device-profile.js";
-import { startServiceOutputTrim } from "../../server/service-output.js";
+import { every, startServiceOutputTrim } from "../../server/service-output.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "./parse.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 
@@ -79,13 +80,6 @@ export async function runUi(
   } finally {
     ended.abort();
   }
-}
-
-/** Calls `tick` every `ms`, without keeping the process running for it, until the answer is called. */
-function every(tick: () => void, ms: number): () => void {
-  const timer = setInterval(tick, ms);
-  timer.unref();
-  return () => clearInterval(timer);
 }
 
 async function serveUi(

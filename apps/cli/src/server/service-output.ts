@@ -58,6 +58,13 @@ export function trimServiceOutput(
   return emptied;
 }
 
+/** Calls `tick` every `ms`, without keeping the process running for it, until the answer is called. */
+export function every(tick: () => void, ms: number): () => void {
+  const timer = setInterval(tick, ms);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 /** Under a service, trims the output files now and every `SERVICE_OUTPUT_CHECK_MS` until `signal` ends. */
 export function startServiceOutputTrim(
   options: {

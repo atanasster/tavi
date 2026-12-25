@@ -36,11 +36,11 @@ import {
   UI_MAX_BODY_BYTES,
   UI_MAX_MESSAGE_BYTES,
   UI_MAX_TAB_SUBSCRIPTIONS,
-  discoveryDialer,
   startUiBridge,
   type UiBridge,
   type UiBridgeOptions,
 } from "../../src/server/ui-bridge.js";
+import { discoveryDialer } from "../../src/server/owner-dialer.js";
 import { LAN_NOTE, SHARED_HOST_NOTE, builtCanvasDirectory, runUi } from "../../src/features/ui/client.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 import { sessionlessConnection } from "../support/fake-client.js";

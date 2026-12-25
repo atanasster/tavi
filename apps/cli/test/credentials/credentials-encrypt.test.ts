@@ -82,7 +82,7 @@ describe("tavi credentials encrypt", () => {
       expect(statSync(join(data, "credentials", reference)).mode & 0o777).toBe(0o600);
     }
     // No temporary file is left behind by the per-file rewrite.
-    expect(readdirSync(join(data, "credentials")).filter((name) => name.includes(".tmp-"))).toEqual([]);
+    expect(readdirSync(join(data, "credentials")).filter((name) => name.includes(".tmp"))).toEqual([]);
 
     // Idempotent: the key found, nothing rewritten.
     const key = readFileSync(join(data, "credentials.key"), "utf8");
@@ -146,7 +146,8 @@ describe("tavi credentials encrypt", () => {
     await tavi("credentials", "set", "first.key", "--file", file, "--data-dir", data);
     const credentials = join(data, "credentials");
     // An interrupted write's temporary, a dotfile and a file that is no reference: each holds plain text.
-    writeFileSync(join(credentials, "first.key.tmp-0123456789ab"), "sk-live-orphan", { mode: 0o600 });
+    const orphans = ["first.key.0123456789ab.tmp", "first.key.tmp-0123456789ab"].map((name) => join(credentials, name));
+    for (const orphan of orphans) writeFileSync(orphan, "sk-live-orphan", { mode: 0o600 });
     writeFileSync(join(credentials, ".notes"), "sk-live-dotfile", { mode: 0o600 });
     writeFileSync(join(credentials, "Not A Ref"), "sk-live-invalid", { mode: 0o600 });
     // A value another directory's key encrypted.
@@ -161,9 +162,9 @@ describe("tavi credentials encrypt", () => {
       alreadyEncrypted: [],
       undecryptable: ["foreign.key"],
       unencrypted: expect.arrayContaining(["Not A Ref", ".notes"]),
-      removedTemporaries: 1,
+      removedTemporaries: 2,
     });
-    expect(existsSync(join(credentials, "first.key.tmp-0123456789ab"))).toBe(false);
+    expect(orphans.filter((orphan) => existsSync(orphan))).toEqual([]);
     const text = await tavi("credentials", "encrypt", "--data-dir", data);
     expect(text.err).toContain("not readable with this key");
     expect(text.err).toContain("left as they are, not encrypted");

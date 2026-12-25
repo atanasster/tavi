@@ -30,7 +30,8 @@ import type { Invites } from "./invites.js";
 import type { PairingMaker, Pairings } from "./pairing.js";
 import { passwordRefusal } from "./passwords.js";
 import type { SignIns } from "./sign-ins.js";
-import type { Hub, HubServer } from "../hub/owner.js";
+import type { Follower } from "../../shared/followers.js";
+import type { Hub } from "../hub/owner.js";
 
 /** The code of a try that has to wait; its `details.retryAfterMs` says how long. */
 const RATE_LIMITED = "RATE_LIMITED";
@@ -80,7 +81,7 @@ export function createPeopleOwner({
   onError,
   newId,
 }: PeopleOwnerOptions): PeopleOwner {
-  const servers = new WeakMap<IpcConnection, HubServer>();
+  const servers = new WeakMap<IpcConnection, Follower>();
   const hubOff = (): IpcRefusal => refuseKeyed("CONFLICT", "error.people.hubOff");
   /** A sign-in just begun, unless the hub was turned off meanwhile: then it ends with the rest. */
   const begun = async (result: SignInEnterResult): Promise<IpcAnswer<unknown>> => {

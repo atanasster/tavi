@@ -23,7 +23,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
 import { runUi, type UiCommandOptions } from "../../src/features/ui/client.js";
-import { discoveryDialer, startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
+import { discoveryDialer } from "../../src/server/owner-dialer.js";
+import { startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
 import { openUiTab } from "../support/ui-tab.js";
 

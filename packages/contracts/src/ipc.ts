@@ -44,6 +44,7 @@ import { RemindersPayloadSchema } from "./reminders-ipc.js";
 import { HeartbeatPayloadSchema } from "./heartbeat-ipc.js";
 import { IdeasPayloadSchema } from "./ideas-ipc.js";
 import { OnboardingPayloadSchema } from "./onboarding-ipc.js";
+import { DoorPayloadSchema } from "./door-ipc.js";
 import { HubPayloadSchema } from "./hub-ipc.js";
 import { PeoplePayloadSchema, SignInPayloadSchema } from "./people-ipc.js";
 import {
@@ -381,6 +382,9 @@ export type IpcSignInEnded = z.infer<typeof IpcSignInEndedSchema>;
 /** The hub was turned on or off, or what it is reached at changed: pushed on the same watch, which then asks for the state. */
 export const IpcHubChangedSchema = z.object({ type: z.literal("hub-changed"), subscriptionId: IdSchema });
 
+/** The door was turned on or off, or where it is to listen changed: pushed on a `door watch`, which then asks for the state. */
+export const IpcDoorChangedSchema = z.object({ type: z.literal("door-changed"), subscriptionId: IdSchema });
+
 export const IpcFrameSchema = z.discriminatedUnion("type", [
   IpcHelloSchema,
   IpcReadySchema,
@@ -391,6 +395,7 @@ export const IpcFrameSchema = z.discriminatedUnion("type", [
   IpcInspectSchema,
   IpcSignInEndedSchema,
   IpcHubChangedSchema,
+  IpcDoorChangedSchema,
 ]);
 export type IpcFrame = z.infer<typeof IpcFrameSchema>;
 
@@ -455,6 +460,7 @@ export const IPC_COMMANDS = [
   "people",
   "sign-in",
   "hub",
+  "door",
 ] as const;
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
 
@@ -1386,6 +1392,7 @@ export const IpcCommandPayloadSchemas = {
   people: PeoplePayloadSchema,
   "sign-in": SignInPayloadSchema,
   hub: HubPayloadSchema,
+  door: DoorPayloadSchema,
 } as const satisfies Record<IpcCommand, z.ZodType>;
 
 /** A payload as a sender may hold it: arrays it only reads may be `readonly`. */

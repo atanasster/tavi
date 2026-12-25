@@ -26,6 +26,7 @@ import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
+import type { Door } from "../features/door/owner.js";
 import type { Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
 import { connectionOf, holderOf } from "../features/people/connection.js";
@@ -38,7 +39,7 @@ import { SITE_NOTES_DIRECTORY } from "../features/browser/site-notes.js";
 import { chatContextCommand } from "../features/tasks/history-owner.js";
 import { FolderPicks, browseCommand, folderCommand } from "../features/folders/owner.js";
 import { AttachmentUploads, artifactsUploadCommand } from "../features/artifacts/upload-owner.js";
-import { plainCredentialStoreWarning } from "../features/credentials/store.js";
+import { createDoorSecretStore, plainCredentialStoreWarning } from "../features/credentials/store.js";
 import { weakerSandboxServersOf } from "../features/mcp/sandbox-nudge.js";
 import { SkillService, measureFolder, SERVE_SESSION_PREFIX, type OwnershipProof } from "@tavi/runtime";
 import { centerCommand } from "./center.js";
@@ -1320,6 +1321,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "people",
   "sign-in",
   "hub",
+  "door",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -1340,6 +1342,8 @@ interface DispatchState {
   saveSwitches?: (switches: DeviceSwitches) => Promise<void>;
   /** Who is signed in, whether the household reaches Tavi, and the commands about both: open from the start while the hub is on. */
   accounts?: Accounts;
+  /** The door for the home's boards, opened by the first command about it: `tavi door serve` asks as it starts. */
+  door?: Promise<Door>;
   /** Opens them once, for the first command about them: set before the endpoint takes a request. */
   openAccounts?: () => Promise<Accounts>;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
@@ -2370,6 +2374,7 @@ function standInScreenConnection(what: string): IpcConnection {
     sendInspect: () => false,
     sendSignInEnded: () => false,
     sendHubChanged: () => false,
+    sendDoorChanged: () => false,
     backlogBytes: () => 0,
     subscriptions: () => [],
     onClose: () => () => {},
@@ -3390,6 +3395,30 @@ const reachesOwnOnly = (state: DispatchState, caller: Caller): boolean =>
 async function accountsOf(state: DispatchState): Promise<Accounts> {
   if (state.openAccounts === undefined) throw new TaviError("UNAVAILABLE", "the owner is still starting");
   return state.accounts ?? (await state.openAccounts());
+}
+
+async function doorOf(runtime: TaviRuntime, state: DispatchState): Promise<Door> {
+  const open = async (): Promise<Door> => {
+    const { openDoor } = await import("../features/door/owner.js");
+    const door = await openDoor({
+      settings: {
+        get: async (key) => await runtime.store.getMeta(key),
+        set: async (key, value) => await runtime.store.setMeta(key, value, runtime.clock.now()),
+      },
+      secrets: createDoorSecretStore(runtime.dataDirectory),
+      now: () => new Date(runtime.clock.now()),
+      newId: (prefix) => runtime.clock.newId(prefix),
+      onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
+    });
+    if (state.shutdown.signal.aborted) door.close();
+    else state.shutdown.signal.addEventListener("abort", door.close, { once: true });
+    return door;
+  };
+  state.door ??= open().catch((error: unknown) => {
+    delete state.door;
+    throw error;
+  });
+  return await state.door;
 }
 
 /** What a request comes with beside its payload, from the owner itself: nothing here is ever a client's word. */
@@ -4441,6 +4470,7 @@ async function dispatchCommand(
     people: async (value) => await (await accountsOf(state)).people.people(value, caller),
     "sign-in": async (value) => await (await accountsOf(state)).people.signIn(value, { connection, requestId }),
     hub: async (value) => await (await accountsOf(state)).people.reach(value, caller),
+    door: async (value) => await (await doorOf(runtime, state)).command(value, { caller, connection, requestId }),
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
       if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");

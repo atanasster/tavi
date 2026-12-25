@@ -142,6 +142,13 @@ tavi service unit --ui --kind systemd --scope user --out ~/.config/systemd/user/
 - On a Mac a LaunchAgent starts when you log in. For one that restarts with
   nobody logged in, see [the unit's scope](CLI.md#scope-the-default-unit-is-login-scoped).
 
+**The door as a service.** `tavi service unit --door` renders a third unit,
+`dev.tavi.door`, that keeps [`tavi door serve`](CLI.md#tavi-door) running, the
+listener for the home's own boards. Install it as the web UI's is, with
+`--door` in place of `--ui`: all of the above holds for it but the port, which
+`tavi door on --port` chooses and which it follows without a restart. Its log
+files are `tavi-door.log` and `tavi-door.err`.
+
 **Shutdown.** `tavi serve` shuts down on Ctrl-C or `SIGTERM`: it stops
 admitting, lets running turns finish within `--drain-deadline` (10000 ms), then
 exits. It exits non-zero if the drain does not finish.

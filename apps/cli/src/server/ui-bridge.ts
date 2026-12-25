@@ -31,25 +31,23 @@ import {
   navPath,
 } from "@tavi/contracts";
 import { isLocale } from "@tavi/contracts/i18n";
-import { clip, errorMessage } from "@tavi/contracts/util";
+import { clip, definedOnly, errorMessage } from "@tavi/contracts/util";
 import {
   CLIENT_TIMEOUT,
-  nodeScheduler,
-  openConnection,
-  openSocket,
-  readOwner,
   type ClientResponse,
   type Connection,
   type LiveFrame,
   type OrphanResponse,
   type SubscriptionEvent,
 } from "@tavi/client/node";
-import { assertPipeOwnedHere, privacyProblem, securityHeaders, serialLock, sha256Hex } from "@tavi/node-kit";
+import { securityHeaders, serialLock, sha256Hex } from "@tavi/node-kit";
 import { createTrustedProxies } from "@tavi/runtime";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { z } from "zod";
 
-import { followHub, type HubFollower } from "./ui-hub.js";
+import type { OwnerFollower } from "./follow-owner.js";
+import { discoveryDialer, type OwnerDialer } from "./owner-dialer.js";
+import { followHub } from "./ui-hub.js";
 import { relayDisplayScreen } from "./display-relay.js";
 import { cookiesNamed, createUiAuth, UNREACHABLE, type PageSession } from "./ui-auth.js";
 
@@ -167,9 +165,6 @@ const EVERY_ADDRESS: ReadonlySet<string> = new Set(["0.0.0.0", "[::]", "[::ffff:
 /** Why a page or a screen is closed when its host is no longer served. */
 const GIVEN_UP = "this address is no longer served";
 
-/** The owner a bridge reaches, as it dials one; a test substitutes its own. */
-export type OwnerDialer = () => Promise<Connection | undefined>;
-
 export interface UiBridgeOptions {
   readonly dataDirectory: string;
   /** The built canvas; a placeholder page is served when it is absent. */
@@ -283,36 +278,12 @@ const PLACEHOLDER = Buffer.from(
     "<body><p>The tavi web canvas is not built in this install.</p></body></html>",
 );
 
-/** The owner of `dataDirectory`, read from discovery afresh, over its socket; `log` says why there is none. */
-export function discoveryDialer(
-  dataDirectory: string,
-  log: (line: string) => void = () => undefined,
-  onOtherProtocol: () => void = () => undefined,
-): OwnerDialer {
-  /** The owner last said to speak another protocol: said once, however often it is dialled. */
-  let said: string | undefined;
-  return async () => {
-    const address = readOwner(dataDirectory, { privacyProblem });
-    if (address === undefined) return undefined;
-    if (address.protocolVersion !== IPC_PROTOCOL_VERSION) {
-      if (said !== address.sessionId)
-        log(`ui: the owner speaks IPC protocol ${address.protocolVersion}, this bridge ${IPC_PROTOCOL_VERSION}: restart one of them`);
-      said = address.sessionId;
-      onOtherProtocol();
-      return undefined;
-    }
-    // On Windows: the pipe must be this account's before the cookie goes to it.
-    const transport = await openSocket(address.endpoint, { verify: assertPipeOwnedHere });
-    // Said so in the hello: the owner holds what a page asks of it to a stricter rule.
-    return openConnection(transport, address, { scheduler: nodeScheduler, client: "bridge" });
-  };
-}
-
 /** Start the bridge; resolves once it listens on the loopback address, and says so. */
 export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge> {
   const log = options.log ?? (() => undefined);
   const now = options.now ?? Date.now;
-  const dial = options.dial ?? discoveryDialer(options.dataDirectory, log, options.onOtherProtocol);
+  const dial =
+    options.dial ?? discoveryDialer(options.dataDirectory, { log, ...definedOnly({ onOtherProtocol: options.onOtherProtocol }) });
   const tokenTtlMs = options.tokenTtlMs ?? UI_TOKEN_TTL_MS;
   const sessionTtlMs = options.sessionTtlMs ?? UI_SESSION_TTL_MS;
   const tabBufferBytes = options.tabBufferBytes ?? UI_TAB_BUFFER_BYTES;
@@ -335,7 +306,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   let owner: Connection | undefined;
   let dialing: Promise<Connection | undefined> | undefined;
   let closing = false;
-  let hub: HubFollower | undefined;
+  let hub: OwnerFollower | undefined;
   /** Screens on the LAN connected now (`/display/socket`), attached or not: the origin each came by, and whether it answered the last ping. */
   const screens = new Set<{ readonly socket: WebSocket; readonly origin: string; readonly peer: string; alive: boolean }>();
 

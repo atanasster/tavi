@@ -21,7 +21,7 @@ import {
   NO_TASK_LOGS,
   type SystemdServiceOptions,
 } from "./unit.js";
-import { NO_UI_TASK_LOGS, renderUiUnit, UI_LOG_FILES } from "./ui-unit.js";
+import { BESIDE, noTaskLogs, renderBesideUnit } from "./beside-unit.js";
 import { chmodSync, closeSync, fchmodSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { connect } from "node:net";
 import { hostname, userInfo } from "node:os";
@@ -438,12 +438,12 @@ export async function serviceCommand(
       io.stderr("could not determine tavi's executable path; pass --executable <path>\n");
       return EXIT.usage;
     }
-    const { ui } = options;
+    const { beside } = options;
     if (options.kind === "task" && options.logDirectory !== undefined) {
-      io.stderr(`${ui === undefined ? NO_TASK_LOGS : NO_UI_TASK_LOGS}\n`);
+      io.stderr(`${beside === undefined ? NO_TASK_LOGS : noTaskLogs(beside.which)}\n`);
       return EXIT.usage;
     }
-    const logDirectory = preparedLogs(options, ui === undefined ? SERVICE_LOG_FILES : UI_LOG_FILES);
+    const logDirectory = preparedLogs(options, beside === undefined ? SERVICE_LOG_FILES : BESIDE[beside.which].logFiles);
     const program = {
       kind: options.kind,
       // Resolved like `executablePath`: both are exec targets and both formats
@@ -454,10 +454,10 @@ export async function serviceCommand(
       label: options.label,
       ...definedOnly({ logDirectory, windowsUser: options.kind === "task" ? host.windowsUser : undefined }),
     };
-    if (ui !== undefined) {
-      const unit = renderUiUnit({
+    if (beside !== undefined) {
+      const unit = renderBesideUnit({
         ...program,
-        ...ui,
+        ...beside,
         ...definedOnly({ lowMemory: options.lowMemory }),
         ...(options.kind === "systemd" ? { systemd: systemdOptionsOf(options) } : {}),
       });

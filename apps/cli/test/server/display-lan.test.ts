@@ -191,7 +191,7 @@ describe("a screen on the LAN", () => {
 
   it("is not paired, listed or set from a page through the web bridge", async () => {
     const { directory } = await owner();
-    const { discoveryDialer } = await import("../../src/server/ui-bridge.js");
+    const { discoveryDialer } = await import("../../src/server/owner-dialer.js");
     const page = await discoveryDialer(directory)();
     if (page === undefined) throw new Error("no owner");
     running.push(() => page.close());

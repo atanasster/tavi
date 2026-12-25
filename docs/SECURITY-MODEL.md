@@ -276,6 +276,19 @@ out, what they asked and is not finished is stopped.
   there acts as the main admin, and the data directory and its backups hold
   everyone's chats.
 
+### The door for the home's boards
+
+- **Off by default**, and a process of its own (`tavi door serve`). `tavi door on`
+  is a terminal's: no page can turn it on, not even the main admin's.
+- **It listens on the home network only**: this computer's private and Tailscale
+  addresses, or its own loopback. A public address is refused.
+- **Always TLS**, under a root made for this household alone. A board trusts that
+  root and nothing else, so another computer at the same address is no door to it.
+  The root's private key stays with the owner, in `credentials/.door/`, `0600` and
+  encrypted as the credentials are; the door process never has it.
+- **Nobody is let in yet.** Whoever connects has ten seconds to say who it is, and
+  is then refused and let go. Nothing it sends reaches the owner.
+
 ### The messaging profile
 
 A task started from a chat (Telegram, Mailgun, Discord) gets no `sandbox.run`,
