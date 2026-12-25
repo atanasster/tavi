@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import {
   personNameKey,
-  TaviError,
+  keyedError,
   type IpcCaller,
   type PeopleRepositoryPort,
   type Person,
@@ -204,7 +204,7 @@ export async function openSignIns(options: SignInsOptions): Promise<SignIns> {
     // Signed out everywhere while this was being written: this one with the rest.
     if (signOutsOf(person.principalId) !== signOuts) {
       await people.endSignIn(signIn.id, stamp());
-      throw new TaviError("CONFLICT", "signed out while signing in");
+      throw keyedError("CONFLICT", "error.people.signedOutMeanwhile");
     }
     const one = liveOf({ ...signIn, endedAt: null });
     live.set(signIn.id, one);

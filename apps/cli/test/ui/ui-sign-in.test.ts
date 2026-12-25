@@ -15,10 +15,11 @@ import {
   type UiSignedInAnswer,
 } from "@tavi/contracts";
 import type { ClientResponse, Connection, RequestOptions } from "@tavi/client/node";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 
+import { PASSWORDS_AT_ONCE, verifyPassword } from "../../src/features/people/passwords.js";
 import { countedAs, deviceLabel, viaOf } from "../../src/server/peer.js";
 import { discoveryDialer, startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { SqliteStore } from "../support/database-fixture.js";
@@ -355,6 +356,28 @@ describe("a sign-in that ends", () => {
     expect(asked.filter((action) => action === "watch")).toHaveLength(1);
   });
 
+  it("adds under a millisecond to a request with a cookie it knows", async () => {
+    const { directory } = await hub();
+    const bridge = await bridgeOf(directory);
+    const { cookie } = await signIn(bridge);
+    const took = async (headers: Record<string, string>, status: number): Promise<number> => {
+      const from = performance.now();
+      const answer = await post(bridge, UI_TAB_PATH, {}, headers);
+      await answer.arrayBuffer();
+      expect(answer.status).toBe(status);
+      return performance.now() - from;
+    };
+    const median = (times: readonly number[]): number => times.toSorted((a, b) => a - b)[Math.floor(times.length / 2)] ?? 0;
+    const known: number[] = [];
+    const none: number[] = [];
+    // In turn, so that whatever else the computer does weighs on both.
+    for (let round = 0; round < 200; round += 1) {
+      none.push(await took({}, 401));
+      known.push(await took({ cookie }, 200));
+    }
+    expect(median(known) - median(none)).toBeLessThan(1);
+  });
+
   it("asks the owner nothing for a page that has no such cookie", async () => {
     const { directory, sessionId } = await hub();
     const { dial, asked } = watchedDialer(directory);
@@ -399,11 +422,9 @@ describe("a bridge anyone on the network can reach", () => {
   it("keeps the owner's own failures to its log, and listens again once it can", async () => {
     const { directory } = await hub();
     const failing = new Set(["enter", "watch"]);
+    let out = { code: "INTERNAL", message: "SQLITE_IOERR at /srv/tavi/tavi.sqlite" };
     const { dial, asked } = watchedDialer(directory, {
-      instead: (action) =>
-        failing.has(action)
-          ? Promise.resolve({ ok: false, error: { code: "INTERNAL", message: "SQLITE_IOERR at /srv/tavi/tavi.sqlite" } })
-          : undefined,
+      instead: (action) => (failing.has(action) ? Promise.resolve({ ok: false, error: out }) : undefined),
     });
     const log: string[] = [];
     const bridge = await bridgeOf(directory, { dial, log: (line) => log.push(line) });
@@ -419,6 +440,11 @@ describe("a bridge anyone on the network can reach", () => {
     expect(log.join("\n")).not.toContain(PASSWORD);
     failing.clear();
     await signIn(bridge);
+    // The owner is out of something else than its turns at a password.
+    out = { code: "BUDGET_EXCEEDED", message: "SQLITE queue is full" };
+    failing.add("enter");
+    await refused();
+    expect(log.at(-1)).toContain("could not answer enter: BUDGET_EXCEEDED: SQLITE queue is full");
     expect(asked.filter((action) => action === "watch")).toHaveLength(2);
   });
 });
@@ -437,6 +463,25 @@ describe("wrong passwords", () => {
     expect(soon.status).toBe(429);
     expect(soon.headers.get("retry-after")).toBe("1");
     expect(((await soon.json()) as UiRefusal).retryAfterMs).toBeGreaterThan(0);
+  });
+
+  it("are not said of too many at once, which counts against nobody", async () => {
+    const { directory } = await hub();
+    const bridge = await bridgeOf(directory);
+    let full = true;
+    const others = Array.from({ length: 64 + PASSWORDS_AT_ONCE }, async () => {
+      while (full) await verifyPassword("x", undefined).catch(async () => await delay(1));
+    });
+    // One more than the wrong ones an address may have.
+    const answers: Response[] = [];
+    for (let time = 0; time < 11; time += 1) answers.push(await tryIn(bridge));
+    full = false;
+    await Promise.all(others);
+    for (const answer of answers) {
+      expect(answer.status).toBe(429);
+      expect(await answer.text()).toContain("error.people.busy");
+    }
+    await signIn(bridge);
   });
 
   it("make their address wait ten minutes after ten, whatever the names and however fast", async () => {

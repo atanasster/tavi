@@ -472,6 +472,8 @@ export const settings = {
   "settings.devices.via.lan": "on the home network",
   "settings.devices.via.tailscale": "over Tailscale",
   "settings.devices.via.public": "over the internet",
+  "settings.devices.name": "{browser} on {system}",
+  "settings.devices.browser": "Browser",
   "settings.devices.end": "Sign out",
   "settings.devices.endLabel": "Sign out {device}",
   "settings.devices.ended": "{device} is signed out.",

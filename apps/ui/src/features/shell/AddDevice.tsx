@@ -10,6 +10,7 @@ import { Button } from "../../ui/Button.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure, Notice, Pending } from "../../ui/Parts.js";
 import { QrCode, shownPairingCode } from "../../ui/QrCode.js";
+import { deviceName } from "../settings/device-name.js";
 import { LinkAddressChoice, useLinkAddress } from "../settings/LinkAddress.js";
 import { useWorkspace } from "./Workspace.js";
 
@@ -100,15 +101,15 @@ export function AddDevice({
       ) : pairing?.state === "claimed" ? (
         <div role="alert">
           <h3 ref={question} tabIndex={-1}>
-            {t("shell.addDevice.asks", { device: pairing.device.label })}
+            {t("shell.addDevice.asks", { device: deviceName(t, pairing.device.label) })}
           </h3>
           <p className="muted">{t("shell.addDevice.from", { via: t(`settings.devices.via.${pairing.device.via}`) })}</p>
           <p>{t("shell.addDevice.check")}</p>
         </div>
       ) : pairing?.state === "allowed" ? (
-        <Notice>{t("shell.addDevice.allowed", { device: pairing.device.label })}</Notice>
+        <Notice>{t("shell.addDevice.allowed", { device: deviceName(t, pairing.device.label) })}</Notice>
       ) : pairing?.state === "refused" ? (
-        <Notice>{t("shell.addDevice.refused", { device: pairing.device.label })}</Notice>
+        <Notice>{t("shell.addDevice.refused", { device: deviceName(t, pairing.device.label) })}</Notice>
       ) : (
         <Notice>{t("shell.addDevice.over")}</Notice>
       )}

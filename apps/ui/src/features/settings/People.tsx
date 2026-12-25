@@ -15,6 +15,7 @@ import { RowAction } from "../../ui/RowAction.js";
 import type { AccountActions } from "../shell/account.js";
 import { usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { DeviceRows } from "./DeviceRows.js";
+import { deviceName } from "./device-name.js";
 import { useHousehold } from "./household-api.js";
 import { InviteDialog, LinkDialog, RoleSelect } from "./InviteDialog.js";
 
@@ -44,7 +45,7 @@ export function People({ account, origin }: { readonly account: AccountActions; 
       device.id === data?.current
         ? await account.signOut()
         : mapOutcome(await askHousehold({ action: "end-sign-in", signInId: device.id }), () =>
-            translateNow("settings.household.deviceEnded", { device: device.label, name: person.name }),
+            translateNow("settings.household.deviceEnded", { device: deviceName(translateNow, device.label), name: person.name }),
           ),
     );
   /** A link is said only when it is made: for one that was lost, another takes its place. */

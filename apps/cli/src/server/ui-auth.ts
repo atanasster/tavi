@@ -349,7 +349,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
       return;
     }
     if (!answer.ok) {
-      const status = STATUS_OF[answer.error?.code ?? ""];
+      const status = statusOf(answer.error);
       if (status === undefined) {
         noOwner(response);
         return;
@@ -525,8 +525,12 @@ const STATUS_OF: Readonly<Record<string, number>> = {
   CONFLICT: 409,
 };
 
+/** A refusal's status, or nothing for a failure of the owner's own. Of what it is out of, only its turns at a password are the page's. */
+const statusOf = (error: ClientResponse["error"]): number | undefined =>
+  error?.i18n?.key === "error.people.busy" ? 429 : STATUS_OF[error?.code ?? ""];
+
 /** Whether a refusal is about what the person asked, and so theirs to read. */
-const isForPage = (error: ClientResponse["error"]): boolean => STATUS_OF[error?.code ?? ""] !== undefined;
+const isForPage = (error: ClientResponse["error"]): boolean => statusOf(error) !== undefined;
 
 /** Every value a `Cookie` header gives `name`: cookies are not isolated by port, so another server may have set one too. */
 export function cookiesNamed(header: string | undefined, name: string): readonly string[] {

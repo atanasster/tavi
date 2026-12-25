@@ -51,7 +51,7 @@ export function useHousehold(): { readonly askHousehold: AskHousehold; readonly 
 }
 
 /** The codes a wrong password is refused with, or one of too many: the dialog stays for another. */
-const TRY_AGAIN: ReadonlySet<string | undefined> = new Set(["NOT_AUTHORIZED", "RATE_LIMITED", IPC_PASSWORD_NEEDED]);
+const TRY_AGAIN: ReadonlySet<string | undefined> = new Set(["NOT_AUTHORIZED", "RATE_LIMITED", "BUDGET_EXCEEDED", IPC_PASSWORD_NEEDED]);
 
 function PasswordAgain({ send, onSettled }: { readonly send: Send<unknown>; readonly onSettled: Asking["settle"] }) {
   const t = useT();

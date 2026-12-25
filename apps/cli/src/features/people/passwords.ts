@@ -1,6 +1,6 @@
 import { argon2, randomBytes, timingSafeEqual } from "node:crypto";
 
-import { PASSWORD_MIN, TaviError } from "@tavi/contracts";
+import { PASSWORD_MIN, keyedError } from "@tavi/contracts";
 
 import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isCommonPassword } from "./blocklist.js";
@@ -37,8 +37,7 @@ const waiting: (() => void)[] = [];
 
 async function inTurn<T>(work: () => Promise<T>): Promise<T> {
   if (working >= PASSWORDS_AT_ONCE) {
-    if (waiting.length >= WAITING_MAX)
-      throw new TaviError("UNAVAILABLE", "too many passwords are being checked at once: try again shortly");
+    if (waiting.length >= WAITING_MAX) throw keyedError("BUDGET_EXCEEDED", "error.people.busy");
     // Whoever finishes hands its place on, so the count stays as it is.
     await new Promise<void>((resolve) => waiting.push(resolve));
   } else {

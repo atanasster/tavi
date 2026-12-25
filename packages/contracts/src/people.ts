@@ -23,10 +23,10 @@ export const ACCESS_LEVELS = ["member", "admin", "terminal"] as const;
 export type AccessLevel = (typeof ACCESS_LEVELS)[number];
 
 /**
- * Where a person stands: `active` can sign in; `invited` has a link not used yet; `no-sign-in` is known from a
+ * Where a person stands: `active` can sign in; `no-sign-in` is known from a
  * messaging channel only; `removed` was taken out, and their data waits to be purged.
  */
-export const PERSON_STATES = ["active", "invited", "no-sign-in", "removed"] as const;
+export const PERSON_STATES = ["active", "no-sign-in", "removed"] as const;
 export const PersonStateSchema = z.enum(PERSON_STATES);
 export type PersonState = z.infer<typeof PersonStateSchema>;
 

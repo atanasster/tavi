@@ -1,4 +1,4 @@
-import { IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION, TaviError } from "@tavi/contracts";
+import { IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION, keyedError } from "@tavi/contracts";
 import type { IpcConnection } from "@tavi/runtime";
 
 /** Each connection's shares, by the person signed in. */
@@ -30,10 +30,7 @@ function shareOf(connection: IpcConnection): IpcConnection {
     ...connection,
     createSubscription: (input) => {
       if (own.size >= IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION) {
-        throw new TaviError(
-          "BUDGET_EXCEEDED",
-          `you already hold ${String(IPC_MAX_SUBSCRIPTIONS_PER_CONNECTION)} subscriptions; close a tab first`,
-        );
+        throw keyedError("BUDGET_EXCEEDED", "error.people.tooManyTabs");
       }
       connection.createSubscription({
         ...input,

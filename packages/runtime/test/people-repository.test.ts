@@ -48,10 +48,10 @@ const invite = (id: string, expires: number) => ({
 describe("people", () => {
   it("has the main admin from the start, and lists them first", () => {
     const repository = people();
-    repository.add({ ...SAM, name: "Sam", role: "member", state: "invited", now: "2020-01-01T00:00:00.000Z" });
+    repository.add({ ...SAM, name: "Sam", role: "member", state: "no-sign-in", now: "2020-01-01T00:00:00.000Z" });
     expect(repository.list("default").map((person) => [person.name, person.primary, person.state])).toEqual([
       ["Admin", true, "no-sign-in"],
-      ["Sam", false, "invited"],
+      ["Sam", false, "no-sign-in"],
     ]);
     expect(repository.list("elsewhere")).toEqual([]);
   });

@@ -9,6 +9,7 @@ import { LoadState, PageHead, PageNote } from "../../ui/Parts.js";
 import type { AccountActions } from "../shell/account.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { DeviceRows } from "./DeviceRows.js";
+import { deviceName } from "./device-name.js";
 
 /** Settings → My devices: where this person is signed in, each ended from here at once. */
 export function MyDevices({ account }: { readonly account: AccountActions }) {
@@ -21,7 +22,7 @@ export function MyDevices({ account }: { readonly account: AccountActions }) {
       device.id === data?.current
         ? await account.signOut()
         : mapOutcome(await ask(client, "people", { action: "end-sign-in", signInId: device.id }), () =>
-            translateNow("settings.devices.ended", { device: device.label }),
+            translateNow("settings.devices.ended", { device: deviceName(translateNow, device.label) }),
           ),
     );
   return (

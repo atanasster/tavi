@@ -7,7 +7,7 @@ import { delay, temporaryDirectories } from "@tavi/test-support";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import { builtCanvasDirectory } from "../../src/canvas-directory.js";
-import { startUiBridge, type UiBridge } from "../../src/server/ui-bridge.js";
+import { startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { householdOf, withSam } from "../support/household.js";
 import { hubOwner, PASSWORD, type HubOwner } from "../support/hub-owner.js";
 
@@ -31,7 +31,8 @@ beforeAll(async () => {
     return;
   }
   try {
-    chromium = await launchChromium({ headless: true });
+    // A second computer reaches this one by its name on the home network.
+    chromium = await launchChromium({ headless: true, args: ["--host-resolver-rules=MAP study.local 127.0.0.1"] });
   } catch (error) {
     if (!(error instanceof TaviError) || error.code !== "CAPABILITY_MISSING") throw error;
     skip = error.message;
@@ -88,7 +89,7 @@ const greeting: ModelPort = {
 };
 
 /** The bridge at the page of a home Sam lives in, as an admin or a member. */
-async function homeOfTwo(role: "admin" | "member"): Promise<UiBridge> {
+async function homeOfTwo(role: "admin" | "member", options: Partial<UiBridgeOptions> = {}): Promise<UiBridge> {
   const directory = directories.create();
   const { join: joinHome } = await householdOf(directory, running, {
     prepare: async (people) => await withSam(people, role),
@@ -96,7 +97,7 @@ async function homeOfTwo(role: "admin" | "member"): Promise<UiBridge> {
   });
   await joinHome("Sam");
   if (canvas === undefined) throw new Error("no canvas");
-  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: canvas });
+  const bridge = await startUiBridge({ dataDirectory: directory, staticDirectory: canvas, ...options });
   running.push(() => bridge.close());
   return bridge;
 }
@@ -364,6 +365,22 @@ describe("signing in to the web UI in a browser", () => {
     await heading(second, "Sign in");
     expect(refused).toEqual([]);
   }, 120_000);
+
+  it("takes somebody at another computer from its name on the home network to a chat, with no terminal", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const bridge = await homeOfTwo("member", { network: { addresses: [], names: ["study.local"], urls: [] } });
+    const page = await (await browser()).newPage();
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(`http://study.local:${String(bridge.port)}`);
+    // Plain http at a name of the network: what a browser keeps for secure pages is missing here.
+    expect(await page.evaluate("window.isSecureContext")).toBe(false);
+    await signIn(page, "Sam");
+    await page.getByRole("textbox", { name: /message/i }).fill("hello");
+    await page.keyboard.press("Enter");
+    await page.getByText("hello from the model").first().waitFor();
+    expect(errors).toEqual([]);
+  }, 90_000);
 
   it("gives another admin the household's settings", async ({ skip: skipTest }) => {
     if (skip !== undefined) skipTest(skip);

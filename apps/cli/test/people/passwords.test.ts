@@ -106,7 +106,7 @@ describe("many at once", () => {
     const asked = await Promise.allSettled(Array.from({ length: 70 }, async () => await verifyPassword("x", undefined)));
     const refused = asked.filter((one) => one.status === "rejected");
     expect(refused).toHaveLength(70 - 64 - PASSWORDS_AT_ONCE);
-    expect(refused[0]?.reason).toMatchObject({ code: "UNAVAILABLE" });
+    expect(refused[0]?.reason).toMatchObject({ code: "BUDGET_EXCEEDED" });
     expect(await verifyPassword("password", REFERENCE)).toBe(true);
   });
 });
@@ -159,6 +159,10 @@ describe("a new password", () => {
       "I love you!",
       "sunshine1",
       "football7",
+      "Maverick1",
+      "swordfish",
+      "Veronica!",
+      "159753456",
       "abcabcabc",
       "monkeymonkey",
       "17081985",

@@ -3,6 +3,7 @@ import type { SignIn, SignInVia } from "@tavi/contracts";
 import { useT } from "../../lib/i18n.js";
 import { when } from "../../lib/time.js";
 import type { UiKey } from "../../locales/en.js";
+import { deviceName } from "./device-name.js";
 import { RowAction } from "../../ui/RowAction.js";
 import { useTimeZone } from "../shell/Workspace.js";
 
@@ -33,7 +34,7 @@ export function DeviceRows({
       {signIns.map((device) => (
         <li key={device.id} className="row">
           <span className="credential-name">
-            <strong>{device.label}</strong>
+            <strong>{deviceName(t, device.label)}</strong>
             <span className="meta-sm">
               {device.id === current
                 ? t("settings.devices.current", { via: t(VIA_WORDS[device.via]) })
@@ -43,7 +44,7 @@ export function DeviceRows({
           <span className="actions">
             <RowAction
               tone="danger"
-              aria-label={t("settings.devices.endLabel", { device: device.label })}
+              aria-label={t("settings.devices.endLabel", { device: deviceName(t, device.label) })}
               disabled={busy}
               onClick={() => onEnd(device)}
             >

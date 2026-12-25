@@ -482,6 +482,8 @@ export const settings = {
   "settings.devices.via.lan": "в домашната мрежа",
   "settings.devices.via.tailscale": "през Tailscale",
   "settings.devices.via.public": "през интернет",
+  "settings.devices.name": "{browser} на {system}",
+  "settings.devices.browser": "Браузър",
   "settings.devices.end": "Изход",
   "settings.devices.endLabel": "Изход от {device}",
   "settings.devices.ended": "{device} вече няма достъп.",

@@ -224,6 +224,7 @@ describe("Settings → People", () => {
       remove: (payload) => {
         const { password } = payload as { password?: string };
         if (password === undefined) return { code: "PASSWORD_NEEDED", message: "type it again" };
+        if (password === "busy") return { code: "BUDGET_EXCEEDED", message: "Try again in a moment" };
         return password === "right" ? undefined : { code: "NOT_AUTHORIZED", message: "That is not your present password" };
       },
     };
@@ -235,6 +236,9 @@ describe("Settings → People", () => {
     await fill(dialog().querySelector('input[type="password"]'), "wrong");
     await inDialog("Go on");
     expect(dialog().querySelector('[role="alert"]')?.textContent).toBe("That is not your present password");
+    await fill(dialog().querySelector('input[type="password"]'), "busy");
+    await inDialog("Go on");
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toBe("Try again in a moment");
     await fill(dialog().querySelector('input[type="password"]'), "right");
     await inDialog("Go on");
     expect(asked.at(-1)).toEqual({ action: "remove", personId: "p-sam", password: "right" });
