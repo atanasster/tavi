@@ -54,7 +54,11 @@ describe("a bridge that follows the hub", () => {
     const url = "https://study.example-tailnet.ts.net";
     const { follower, opened, reported, say, miss } = following();
     await waitFor(() => reported.length === 1);
-    say({ mode: "hub", revision: 2, reach: { port: 8790, addresses: [ADDRESS], names: ["study.local"], urls: [url] } });
+    say({
+      mode: "hub",
+      revision: 2,
+      reach: { port: 8790, addresses: [ADDRESS], names: ["study.local"], urls: [url], proxies: ["127.0.0.1"] },
+    });
     follower.look();
     await waitFor(() => reported.length === 2);
     expect(opened.at(-1)).toEqual([ADDRESS, "127.0.0.1"]);
@@ -63,6 +67,40 @@ describe("a bridge that follows the hub", () => {
     follower.look();
     await waitFor(() => reported.length > 2);
     expect(reported.at(-1)?.origins).toEqual(URLS);
+  });
+
+  it("opens nothing more for a proxy on another computer, which finds it at its addresses", async () => {
+    const url = "https://tavi.example.com";
+    const { follower, opened, reported, say, miss } = following();
+    await waitFor(() => reported.length === 1);
+    say({ mode: "hub", revision: 2, reach: { port: 8790, addresses: [ADDRESS], names: [], urls: [url], proxies: ["192.168.1.5"] } });
+    follower.look();
+    await waitFor(() => reported.length === 2);
+    expect(opened.at(-1)).toEqual([ADDRESS]);
+    expect(reported.at(-1)?.origins).toEqual([URLS[0], url]);
+    miss([ADDRESS]);
+    follower.look();
+    await waitFor(() => reported.length > 2);
+    expect(reported.at(-1)?.origins).toEqual([]);
+  });
+
+  it("says each https address is open by where what is in front of it finds this computer", async () => {
+    const [own, tailnet] = ["https://tavi.example.com", "https://study.example-tailnet.ts.net"];
+    const proxies = ["127.0.0.1", "::1", "192.168.1.5"];
+    const { follower, reported, say, miss } = following();
+    await waitFor(() => reported.length === 1);
+    say({ mode: "hub", revision: 2, reach: { port: 8790, addresses: [ADDRESS], names: [], urls: [own, tailnet], proxies } });
+    for (const [missing, open] of [
+      [[], [URLS[0], own, tailnet]],
+      [["127.0.0.1"], [URLS[0], own]],
+      [[ADDRESS], [tailnet]],
+    ] as const) {
+      miss(missing);
+      const before = reported.length;
+      follower.look();
+      await waitFor(() => reported.length > before + 1 || (missing.length === 0 && reported.length > before));
+      expect(reported.at(-1)?.origins).toEqual(open);
+    }
   });
 
   it("opens where the owner says, and tells it where that came to", async () => {

@@ -42,7 +42,7 @@ import { sha256Hex } from "@tavi/node-kit";
 import { z } from "zod";
 
 import { refuseKeyed } from "../shared/ipc-decisions.js";
-import { countedAs, deviceOf } from "./peer.js";
+import { countedAs, deviceOf, type Peer } from "./peer.js";
 
 /**
  * People signed in to the web UI: `/auth/sign-in`, `/auth/sign-out`, `/auth/state` and `/auth/tab`, and the links
@@ -98,6 +98,7 @@ export interface UiAuthOptions<Tab> {
   readonly cookieNameOf: (request: IncomingMessage) => string;
   /** Whether a request's page was loaded over https, where a cookie is held to it. */
   readonly isSecure: (request: IncomingMessage) => boolean;
+  readonly peerOf: (request: IncomingMessage) => Peer;
   /** Read a page's own POST, or answer why not; `undefined` once answered. */
   readonly readPagePost: <T>(
     request: IncomingMessage,
@@ -325,8 +326,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
     schema: z.ZodType<T>,
     wrongCode: string,
   ): Promise<T | undefined> {
-    const address = request.socket.remoteAddress ?? "";
-    const attempt = wrong.begin(countedAs(address));
+    const attempt = wrong.begin(countedAs(options.peerOf(request).address));
     if ("waitMs" in attempt) {
       refuse(
         response,
@@ -362,7 +362,7 @@ export function createUiAuth<Tab>(options: UiAuthOptions<Tab>): UiAuth<Tab> {
   }
 
   const askedFrom = (request: IncomingMessage) => ({
-    device: deviceOf(request.headers["user-agent"], request.socket.remoteAddress ?? ""),
+    device: deviceOf(request.headers["user-agent"], options.peerOf(request).via),
   });
 
   async function signIn(request: IncomingMessage, response: ServerResponse): Promise<void> {

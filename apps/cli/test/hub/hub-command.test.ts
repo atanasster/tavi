@@ -48,6 +48,18 @@ async function typing(
 }
 
 describe("tavi hub", () => {
+  it("takes the address of a reverse proxy as a browser says it, and where that proxy is", () => {
+    const on = (...flags: string[]) => parseArgs(["hub", "on", ...flags]);
+    expect(on("--public-url", "HTTPS://Tavi.Example.com:443/", "--trusted-proxies", "192.168.1.5, fd00::/8")).toMatchObject({
+      hub: { publicUrl: "https://tavi.example.com", trustedProxies: ["192.168.1.5", "fd00::/8"] },
+    });
+    expect(on("--public-url", "", "--trusted-proxies", "")).toMatchObject({ hub: { publicUrl: "", trustedProxies: [] } });
+    for (const url of ["http://tavi.example.com", "https://tavi.example.com/home", "https://ana@tavi.example.com", "tavi.example.com"])
+      expect(() => on("--public-url", url), url).toThrow("--public-url must be an https address");
+    expect(() => on("--trusted-proxies", "nas.local")).toThrow("--trusted-proxies must be addresses");
+    expect(() => parseArgs(["hub", "off", "--public-url", ""])).toThrow("hub off does not accept --public-url");
+  });
+
   it("names the home, for the sign-in page", async () => {
     const parsed = parseArgs(["hub", "on", "--home", "The Hill"]);
     expect(parsed).toMatchObject({ command: "hub", hub: { home: "The Hill" } });

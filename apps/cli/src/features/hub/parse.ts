@@ -1,5 +1,13 @@
-import { DEFAULT_HUB_PORT, HubListenSchema, OPERATOR_NAME_MAX, PersonNameSchema, type HubListen } from "@tavi/contracts";
-import { definedOnly } from "@tavi/contracts/util";
+import {
+  DEFAULT_HUB_PORT,
+  HttpsOriginSchema,
+  HubListenSchema,
+  HubProxiesSchema,
+  OPERATOR_NAME_MAX,
+  PersonNameSchema,
+  type HubListen,
+} from "@tavi/contracts";
+import { csvList, definedOnly } from "@tavi/contracts/util";
 
 import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
@@ -37,6 +45,12 @@ Options:
                         home network (default), or the ones named, separated
                         by commas
   --port <n>            on: the port there (default: ${String(DEFAULT_HUB_PORT)})
+  --public-url <url>    on: the https address of your own reverse proxy in front
+                        of Tavi; "" for none
+  --trusted-proxies <list>
+                        on: where that proxy is, as addresses and CIDR ranges
+                        separated by commas, when it is not on this computer;
+                        "" for none
   --format <text|json>  Output format (default: text)
   --data-dir <path>     Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help            Show this help
@@ -51,6 +65,8 @@ export interface HubCommandOptions {
   readonly passwordStdin: boolean;
   readonly listen?: HubListen;
   readonly port?: number;
+  readonly publicUrl?: string;
+  readonly trustedProxies?: readonly string[];
   readonly format: "text" | "json";
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
   readonly dataDirectory?: string;
@@ -73,7 +89,7 @@ export function parseHub(argv: readonly string[]): ParsedCommand {
   }
   const args = parseFlags(tailscale === undefined ? rest : afterSwitch, {
     usage: HUB_USAGE,
-    valued: [...(turnsOn ? ["--name", "--home", "--listen", "--port"] : []), "--format", "--data-dir"],
+    valued: [...(turnsOn ? ["--name", "--home", "--listen", "--port", "--public-url", "--trusted-proxies"] : []), "--format", "--data-dir"],
     switches: turnsOn ? ["--password-stdin"] : [],
     unknown: (name) => `hub ${action} does not accept ${name}`,
     positional: (token) => `hub ${action} takes no arguments; got ${token}`,
@@ -83,6 +99,7 @@ export function parseHub(argv: readonly string[]): ParsedCommand {
   const name = nameOf("--name", flags);
   const home = nameOf("--home", flags);
   const port = flags.get("--port");
+  const proxies = flags.get("--trusted-proxies");
   return {
     command: "hub",
     hub: {
@@ -94,6 +111,8 @@ export function parseHub(argv: readonly string[]): ParsedCommand {
         name,
         home,
         listen: listenOf(flags.get("--listen")),
+        publicUrl: publicUrlOf(flags.get("--public-url")),
+        trustedProxies: proxies === undefined ? undefined : proxiesOf(proxies),
         port: port === undefined ? undefined : integerFlag(port, { min: 1, max: 65_535 }, "--port must be a port number", HUB_USAGE),
       }),
       ...dataDirectoryFlag(flags),
@@ -106,6 +125,22 @@ function nameOf(flag: string, flags: ReadonlyMap<string, string>): string | unde
   if (name !== undefined && !PersonNameSchema.safeParse(name).success)
     throw new UsageError(`${flag} must be a name of up to ${String(OPERATOR_NAME_MAX)} characters, on one line`, HUB_USAGE);
   return name;
+}
+
+/** The address as a browser says it: typed with a capital, port 443 or a slash at its end, it is the same one. */
+function publicUrlOf(given: string | undefined): string | undefined {
+  if (given === undefined || given === "") return given;
+  const url = URL.canParse(given) ? new URL(given) : undefined;
+  const origin = HttpsOriginSchema.safeParse(url?.href === `${url?.origin ?? ""}/` ? url?.origin : undefined);
+  if (!origin.success)
+    throw new UsageError("--public-url must be an https address with no path, such as https://tavi.example.com", HUB_USAGE);
+  return origin.data;
+}
+
+function proxiesOf(given: string): readonly string[] {
+  const proxies = HubProxiesSchema.safeParse(csvList(given));
+  if (!proxies.success) throw new UsageError("--trusted-proxies must be addresses or CIDR ranges separated by commas", HUB_USAGE);
+  return proxies.data;
 }
 
 function listenOf(given: string | undefined): HubListen | undefined {

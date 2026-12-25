@@ -79,7 +79,14 @@ async function turnOnPayload(
   typed: TypedAt,
   t: CoreT,
 ): Promise<Extract<HubPayload, { action: "on" }> | number> {
-  const given = definedOnly({ name: options.name, home: options.home, listen: options.listen, port: options.port });
+  const given = definedOnly({
+    name: options.name,
+    home: options.home,
+    listen: options.listen,
+    port: options.port,
+    publicUrl: options.publicUrl,
+    trustedProxies: options.trustedProxies,
+  });
   if (options.passwordStdin) return { action: "on", ...given, password: passwordFromStdin((typed.readStdin ?? readStdin)()) };
   if (admin.hasPassword) return { action: "on", ...given };
   if (!io.isTty) throw passwordNeedsTerminal("tavi hub on");

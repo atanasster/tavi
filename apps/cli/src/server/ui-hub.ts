@@ -1,7 +1,9 @@
 import type { SignInStateResult } from "@tavi/contracts";
-import { serialLock } from "@tavi/node-kit";
+import { isLoopbackHostname, serialLock } from "@tavi/node-kit";
+import { createTrustedProxies } from "@tavi/runtime";
 
 import { servedHosts, type HubNetwork } from "../features/hub/hosts.js";
+import { isTailnetUrl } from "../shared/address-ranges.js";
 
 /**
  * The bridge at the addresses the owner says: opened when the hub is turned on, closed when it is turned off, changed
@@ -71,12 +73,16 @@ export function followHub({
     }
     unanswered = 0;
     awayMs = 0;
-    const { port = 0, addresses = [], names = [], urls = [] } = now.reach ?? {};
+    const { port = 0, addresses = [], names = [], urls = [], proxies = [] } = now.reach ?? {};
+    // What is in front of it on this computer finds it at the loopback address; from elsewhere it finds the others.
+    const fromHere = createTrustedProxies(proxies).trusts(LOOPBACK);
+    const fromElsewhere = proxies.some((proxy) => !isLoopbackHostname(proxy));
     const network: HubNetwork = {
       // At the hub's port, whichever this bridge has for itself.
-      addresses: urls.length === 0 ? addresses : [...addresses, LOOPBACK],
+      addresses: fromHere ? [...addresses, LOOPBACK] : addresses,
       names,
       urls,
+      proxies,
       ...(now.reach === undefined ? {} : { port }),
     };
     const missed = await serveOn(network);
@@ -86,7 +92,8 @@ export function followHub({
       port,
       addresses: open,
       names: open.length === 0 ? [] : names,
-      urls: missed.includes(LOOPBACK) ? [] : urls,
+      // Tailscale is on this computer; the household's own proxy where it was said to be.
+      urls: urls.filter((url) => (fromElsewhere && !isTailnetUrl(url) ? open.length > 0 : !missed.includes(LOOPBACK))),
     }).origins;
     await report(
       now.revision,

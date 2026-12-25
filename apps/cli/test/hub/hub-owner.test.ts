@@ -1,4 +1,4 @@
-import type { HubPayload, HubStatus } from "@tavi/contracts";
+import { HubReachSchema, type HubPayload, type HubStatus } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -329,6 +329,48 @@ describe("the hub over Tailscale", () => {
     await statusOf({ action: "tailscale", on: true });
     tailnet.refusal = { why: "missing" };
     expect((await statusOf({ action: "tailscale", on: false })).tailscale).toBeUndefined();
+  });
+});
+
+describe("the hub behind the household's own proxy", () => {
+  const PUBLIC_URL = "https://tavi.example.com";
+  const HERE = ["127.0.0.1", "::1"];
+
+  it("answers at its address first, believing the proxy named or one on this computer", async () => {
+    const { hub, open, statusOf } = await household();
+    const on = await statusOf({ action: "on", password: PASSWORD, publicUrl: PUBLIC_URL });
+    expect(on).toMatchObject({ publicUrl: PUBLIC_URL });
+    expect(on.trustedProxies).toBeUndefined();
+    expect(on.urls).toEqual([PUBLIC_URL, "http://192.168.1.20:8790", "http://study.local:8790"]);
+    expect(hub.state().reach).toMatchObject({ urls: [PUBLIC_URL], proxies: HERE });
+    const trustedProxies = ["192.168.1.5", "10.1.0.0/16"];
+    expect(await statusOf({ action: "on", trustedProxies })).toMatchObject({ publicUrl: PUBLIC_URL, trustedProxies });
+    expect(hub.state().reach?.proxies).toEqual(trustedProxies);
+    expect((await open()).state().reach).toMatchObject({ urls: [PUBLIC_URL], proxies: trustedProxies });
+    // Tailscale is on this computer.
+    await statusOf({ action: "tailscale", on: true });
+    expect(hub.state().reach).toMatchObject({ urls: [PUBLIC_URL, TAILNET_URL], proxies: [...HERE, ...trustedProxies] });
+    const many = Array.from({ length: 64 }, (_, index) => `10.0.0.${String(index)}`);
+    await statusOf({ action: "on", trustedProxies: many });
+    expect(HubReachSchema.safeParse(hub.state().reach).success).toBe(true);
+    await statusOf({ action: "tailscale", on: false });
+    // Off, nothing answers there; on again it is where it was.
+    expect((await statusOf({ action: "off" })).publicUrl).toBeUndefined();
+    expect(await statusOf({ action: "on" })).toMatchObject({ publicUrl: PUBLIC_URL, trustedProxies: many });
+    // With no address in front of it nobody's word is taken.
+    const off = await statusOf({ action: "on", publicUrl: "" });
+    expect(off.publicUrl).toBeUndefined();
+    expect(hub.state().reach).toEqual({ port: 8790, addresses: ["192.168.1.20"], names: ["study.local"] });
+  });
+
+  it("takes no proxy that is no address", async () => {
+    const { ask, hub } = await household();
+    for (const value of ["10.0.0.0/99", "::ffff:192.168.1.0/120"])
+      expect(await ask({ action: "on", password: PASSWORD, publicUrl: PUBLIC_URL, trustedProxies: [value] })).toMatchObject({
+        ok: false,
+        error: { code: "INVALID_INPUT", i18n: { key: "error.channels.notAnAddress", params: { value } } },
+      });
+    expect(hub.mode()).toBe("solo");
   });
 });
 

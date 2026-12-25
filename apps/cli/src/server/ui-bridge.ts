@@ -45,6 +45,7 @@ import {
   type SubscriptionEvent,
 } from "@tavi/client/node";
 import { assertPipeOwnedHere, privacyProblem, securityHeaders, serialLock, sha256Hex } from "@tavi/node-kit";
+import { createTrustedProxies } from "@tavi/runtime";
 import { WebSocketServer, type WebSocket } from "ws";
 import type { z } from "zod";
 
@@ -52,6 +53,7 @@ import { followHub, type HubFollower } from "./ui-hub.js";
 import { relayDisplayScreen } from "./display-relay.js";
 import { cookiesNamed, createUiAuth, UNREACHABLE, type PageSession } from "./ui-auth.js";
 
+import { isForwarded, peerOf } from "./peer.js";
 import { createPluginUiRoute, isPlainNetwork, pluginFrameSource } from "./plugin-ui-route.js";
 import { servedHosts, type HubNetwork } from "../features/hub/hosts.js";
 import { oauthCallbackPage } from "../features/oauth/flow.js";
@@ -237,6 +239,8 @@ interface Tab {
   readonly id: number;
   /** The origin its page was loaded from. */
   readonly origin: string;
+  /** The address it came in from: its own, or that of what passed it on. */
+  readonly peer: string;
   readonly prefix: string;
   readonly socket: WebSocket;
   /** The sessions its cookies are, and from its `hello` on the one whose secret it said alone. */
@@ -332,7 +336,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   let closing = false;
   let hub: HubFollower | undefined;
   /** Screens on the LAN connected now (`/display/socket`), attached or not: the origin each came by, and whether it answered the last ping. */
-  const screens = new Set<{ readonly socket: WebSocket; readonly origin: string; alive: boolean }>();
+  const screens = new Set<{ readonly socket: WebSocket; readonly origin: string; readonly peer: string; alive: boolean }>();
 
   const answer = (request: IncomingMessage, response: ServerResponse): void => {
     handle(request, response).catch(() => {
@@ -364,6 +368,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
   const origin = new URL(`http://${host}`).origin;
   const cookieName = `${UI_SESSION_COOKIE}_${port}`;
   let hosts = servedHosts(origin, port);
+  const proxies = createTrustedProxies();
   /** The network's listeners by their address, each with the connections that came in on it. */
   const listeners = new Map<string, { readonly server: Server; readonly port: number; readonly sockets: Set<Duplex> }>();
   const auth = createUiAuth<Tab>({
@@ -379,6 +384,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       return `${UI_SIGN_IN_COOKIE}_${at === "" ? (protocol === "https:" ? "443" : "80") : at}`;
     },
     isSecure: (request) => originOf(request)?.startsWith("https://") === true,
+    peerOf: (request) => peerOf(request, proxies, originOf(request)),
     readPagePost,
     fromPage,
     respond,
@@ -397,9 +403,19 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
    * as the request arrives: an https one whose address is given up while the owner is asked is no less an https one.
    */
   const originOf = (request: IncomingMessage): string | undefined => {
-    const known = settled.get(request) ?? { origin: hosts.originOf(request.headers.host, onNetwork(request)) };
+    const known = settled.get(request) ?? { origin: askedAt(request) };
     settled.set(request, known);
     return known.origin;
+  };
+  /** Whether what is open at an origin may stay so: the origin is still served, and what passed it on still trusted. */
+  const isServed = ({ origin: at, peer }: { readonly origin: string; readonly peer: string }): boolean =>
+    hosts.origins.has(at) && (!at.startsWith("https://") || proxies.trusts(peer));
+  const askedAt = (request: IncomingMessage): string | undefined => {
+    const { host } = request.headers;
+    const proxied = proxies.trusts(request.socket.remoteAddress ?? "") ? hosts.originOf(host, "proxy") : undefined;
+    // One passed on is asked at an https origin or at none: whoever is behind it is not on this computer, whatever host they name.
+    if (proxied !== undefined || isForwarded(request, proxies)) return proxied;
+    return hosts.originOf(host, onNetwork(request) ? "network" : "here");
   };
   // UI plugins' documents and files.
   const pluginUi = createPluginUiRoute({
@@ -487,7 +503,8 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     const link = linkSession(request);
     const held = link === undefined ? signedIn : [link, ...signedIn];
     const pageOrigin = originOf(request);
-    if (held.length === 0 || pageOrigin === undefined || !hosts.origins.has(pageOrigin)) {
+    const peer = request.socket.remoteAddress ?? "";
+    if (held.length === 0 || pageOrigin === undefined || !isServed({ origin: pageOrigin, peer })) {
       refuseUpgrade(socket, "401 Unauthorized");
       return;
     }
@@ -496,7 +513,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       refuseUpgrade(socket, "503 Service Unavailable");
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (ws) => openTab(ws, held, pageOrigin));
+    sockets.handleUpgrade(request, socket, head, (ws) => openTab(ws, held, pageOrigin, peer));
   }
 
   const heartbeat = setInterval(() => {
@@ -545,7 +562,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     }
     // Counted once it opened: a handshake that fails never calls back.
     sockets.handleUpgrade(request, socket, head, (ws) => {
-      const screen = { socket: ws, origin: pageOrigin, alive: true };
+      const screen = { socket: ws, origin: pageOrigin, peer: request.socket.remoteAddress ?? "", alive: true };
       screens.add(screen);
       ws.on("pong", () => {
         screen.alive = true;
@@ -579,7 +596,11 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     const pageOrigin = originOf(request);
     if (pageOrigin === undefined) {
       // One canonical origin here: a navigation to `localhost` is sent to it, fragment kept by the browser.
-      const here = options.lanAddress === undefined && request.headers.host === `localhost:${port}` && !onNetwork(request);
+      const here =
+        options.lanAddress === undefined &&
+        request.headers.host === `localhost:${port}` &&
+        !onNetwork(request) &&
+        !isForwarded(request, proxies);
       if (here && request.method === "GET" && isShell(request, path)) {
         response.writeHead(308, { location: `${origin}${request.url ?? "/"}`, "cache-control": "no-store" });
         response.end();
@@ -955,11 +976,12 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
 
   // ---- Tabs -------------------------------------------------------------
 
-  function openTab(socket: WebSocket, held: readonly PageSession<Tab>[], pageOrigin: string): void {
+  function openTab(socket: WebSocket, held: readonly PageSession<Tab>[], pageOrigin: string, peer: string): void {
     tabCounter += 1;
     const tab: Tab = {
       id: tabCounter,
       origin: pageOrigin,
+      peer,
       prefix: `ui${tabCounter}.`,
       socket,
       sessions: held,
@@ -1284,11 +1306,10 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       const networkPort = network.port ?? port;
       const wanted = new Set(network.addresses.filter((address) => address !== expected || networkPort !== port));
       // The hosts first: a request on its way in finds only what is served from now on.
-      const said = hosts.replaced;
       hosts = servedHosts(origin, port, network);
-      for (const replaced of hosts.replaced) if (!said.includes(replaced)) log(`ui: ${replaced} is served over https only`);
-      for (const tab of [...tabs]) if (!hosts.origins.has(tab.origin)) closeTab(tab, 1001, GIVEN_UP);
-      for (const screen of screens) if (!hosts.origins.has(screen.origin)) screen.socket.close(1001, GIVEN_UP);
+      proxies.set(network.proxies ?? []);
+      for (const tab of [...tabs]) if (!isServed(tab)) closeTab(tab, 1001, GIVEN_UP);
+      for (const screen of screens) if (!isServed(screen)) screen.socket.close(1001, GIVEN_UP);
       for (const [address, listener] of [...listeners]) if (!wanted.has(address) || listener.port !== networkPort) await leave(address);
       const failed = new Set<string>();
       for (const address of wanted) {

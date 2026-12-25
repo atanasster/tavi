@@ -30,7 +30,7 @@ basics for you ([ONBOARDING.md](ONBOARDING.md)).
 | Base system prompt | the database, per workspace | `tavi system-prompt`, Settings → System prompt |
 | Workspace settings | the database, per workspace | `tavi config`, Settings → General |
 | Web search providers | the database; provider selection in `<data-dir>/web-providers.json` | `tavi search`, the **Web search** view |
-| Use from other devices (the hub): on or off, its port and addresses | the database | `tavi hub`; see [CLI.md](CLI.md#tavi-hub) |
+| Use from other devices (the hub): on or off, its port and addresses, its Tailscale address, a reverse proxy in front of it (`hub.publicUrl`, `hub.trustedProxies`) | the database | `tavi hub`; see [CLI.md](CLI.md#tavi-hub) |
 | Video analysers | `<data-dir>/video/analyzers.json` (read when `serve` starts) | edit the file; see [VIDEO.md](VIDEO.md) |
 | What tools may reach | `tavi serve` flags | restart the owner with new flags |
 | Permission rules | the database, per workspace | Settings → Permissions; see [SECURITY-MODEL.md](SECURITY-MODEL.md) |

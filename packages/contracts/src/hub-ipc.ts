@@ -31,6 +31,18 @@ export const HubPortSchema = z.number().int().min(1).max(65_535);
 export const HubListenSchema = z.union([z.literal("auto"), z.array(IpAddressSchema).min(1).max(LISTEN_MAX).readonly()]);
 export type HubListen = z.infer<typeof HubListenSchema>;
 
+/** An https origin, as a browser says it: no path, and no port where it is 443. */
+export const HttpsOriginSchema = z
+  .string()
+  .max(262)
+  .regex(/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::(?!443$)[1-9]\d{0,4})?$/u);
+
+/** Addresses and ranges of what may stand in front of the web UI; the owner checks each. */
+const ProxyEntrySchema = z.string().regex(/^[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?$/u);
+/** The most proxies a person names. */
+const PROXIES_MAX = 64;
+export const HubProxiesSchema = z.array(ProxyEntrySchema).max(PROXIES_MAX).readonly();
+
 export const HubPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
   /** Accounts and network addresses on. The main admin needs a password: theirs, or the one given here. */
@@ -43,6 +55,10 @@ export const HubPayloadSchema = z.discriminatedUnion("action", [
     home: PersonNameSchema.optional(),
     listen: HubListenSchema.optional(),
     port: HubPortSchema.optional(),
+    /** The https address of a reverse proxy of the household's own in front of the web UI; empty for none. */
+    publicUrl: z.union([HttpsOriginSchema, z.literal("")]).optional(),
+    /** Where that proxy is: with none named, on this computer. */
+    trustedProxies: HubProxiesSchema.optional(),
   }),
   /** `tailscale serve` in front of the web UI, on this computer's tailnet; `on: false` takes it down. */
   z.strictObject({ action: z.literal("tailscale"), on: z.boolean() }),
@@ -51,12 +67,6 @@ export const HubPayloadSchema = z.discriminatedUnion("action", [
 ]);
 export type HubPayload = z.infer<typeof HubPayloadSchema>;
 
-/** An https origin, as a browser says it: no path, and no port where it is 443. */
-export const HttpsOriginSchema = z
-  .string()
-  .max(262)
-  .regex(/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*(?::(?!443$)[1-9]\d{0,4})?$/u);
-
 /** Where the web UI is to be served on the network. */
 export const HubReachSchema = z.strictObject({
   port: HubPortSchema,
@@ -64,8 +74,15 @@ export const HubReachSchema = z.strictObject({
   addresses: z.array(IpAddressSchema),
   /** Names it is reached by at that port. */
   names: z.array(z.string().max(253)),
-  /** The https origins something in front of it answers on, and passes on to the port of this computer's loopback address. */
+  /** The https origins something in front of it answers on, and passes on to that port. */
   urls: z.array(HttpsOriginSchema).optional(),
+  /** Where that is: addresses and ranges, whose word is taken for who asks. */
+  proxies: z
+    .array(ProxyEntrySchema)
+    // Those named, and this computer's two loopback addresses, where Tailscale is.
+    .max(PROXIES_MAX + 2)
+    .readonly()
+    .optional(),
 });
 export type HubReach = z.infer<typeof HubReachSchema>;
 
@@ -84,6 +101,9 @@ export const HubStatusSchema = z.strictObject({
   followed: z.boolean(),
   /** The one of them that Tailscale serves, once that is on. */
   tailscale: HttpsOriginSchema.optional(),
+  /** The one of them that a proxy of the household's own answers at, and the proxies named. */
+  publicUrl: HttpsOriginSchema.optional(),
+  trustedProxies: HubProxiesSchema.optional(),
   /** What the home is called, once it was named. */
   home: PersonNameSchema.optional(),
   admin: z.strictObject({ name: PersonNameSchema, hasPassword: z.boolean() }).readonly(),

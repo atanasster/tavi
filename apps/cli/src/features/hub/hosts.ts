@@ -10,7 +10,14 @@ export interface HubNetwork {
   readonly names: readonly string[];
   /** The https origins something in front of it answers on, and passes on with their `Host`. */
   readonly urls: readonly string[];
+  /** Where that is, as addresses and ranges: only a request from there is asked at one of `urls`. */
+  readonly proxies?: readonly string[];
 }
+
+/**
+ * How a request came in: from this computer, on one of the network's addresses, or from what is in front of the web UI.
+ */
+export type Arrival = "here" | "network" | "proxy";
 
 /** The web UI's own address alone. */
 const NO_NETWORK: HubNetwork = { addresses: [], names: [], urls: [] };
@@ -18,14 +25,12 @@ const NO_NETWORK: HubNetwork = { addresses: [], names: [], urls: [] };
 export interface ServedHosts {
   /** Every origin a page may be loaded from. */
   readonly origins: ReadonlySet<string>;
-  /** Hosts whose plain origin gave way to an https one at the same port: a `Host` cannot tell the two apart. */
-  readonly replaced: readonly string[];
   /**
    * The origin of a page asked for with this `Host` header, or nothing for a host that is not served: a name somebody
-   * else points at this computer is such a one, however it resolves. `onNetwork`, the request came in on one of the
-   * network's addresses, where the address only this computer can reach is no answer.
+   * else points at this computer is such a one, however it resolves. The address only this computer can reach is no
+   * answer on the network, and an https origin is one only for what is in front of it: anybody can name its host.
    */
-  readonly originOf: (host: string | undefined, onNetwork: boolean) => string | undefined;
+  readonly originOf: (host: string | undefined, arrival: Arrival) => string | undefined;
 }
 
 /** An origin as a browser says it, or nothing for what is not one. */
@@ -39,26 +44,21 @@ function originFrom(url: string): URL | undefined {
 export function servedHosts(own: string, ownPort: number, network: HubNetwork = NO_NETWORK): ServedHosts {
   const port = network.port ?? ownPort;
   const ownHost = new URL(own).host;
-  const byHost = new Map<string, string>();
-  const replaced: string[] = [];
   const onPort = (host: string): string => `http://${host}:${String(port)}`;
-  for (const url of [
+  const byHost = (urls: readonly string[]): ReadonlyMap<string, string> =>
+    new Map(urls.flatMap((url) => originFrom(url) ?? []).map(({ host, origin }) => [host, origin]));
+  const plain = byHost([
     ...network.addresses.map((address) => onPort(isIPv6(address) ? `[${address}]` : address)),
     ...network.names.map(onPort),
-    ...network.urls.filter((given) => given.startsWith("https://")),
-  ]) {
-    const parsed = originFrom(url);
-    if (parsed === undefined || parsed.host === ownHost) continue;
-    if ((byHost.get(parsed.host) ?? parsed.origin) !== parsed.origin) replaced.push(parsed.host);
-    byHost.set(parsed.host, parsed.origin);
-  }
+  ]);
+  const proxied = byHost(network.urls.filter((url) => url.startsWith("https://")));
   return {
-    origins: new Set([own, ...byHost.values()]),
-    replaced,
-    originOf: (host, onNetwork) => {
+    origins: new Set([own, ...plain.values(), ...proxied.values()]),
+    originOf: (host, arrival) => {
       const asked = host?.toLowerCase();
       if (asked === undefined) return undefined;
-      return asked === ownHost ? (onNetwork ? undefined : own) : byHost.get(asked);
+      if (arrival === "proxy") return proxied.get(asked);
+      return asked === ownHost ? (arrival === "here" ? own : undefined) : plain.get(asked);
     },
   };
 }

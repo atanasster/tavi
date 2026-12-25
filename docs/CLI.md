@@ -3439,6 +3439,7 @@ password.
 
 ```bash
 tavi hub on [--name <name>] [--home <name>] [--listen auto|<address>[,<address>…]] [--port <n>] [--password-stdin]
+    [--public-url <url>] [--trusted-proxies <list>]
 tavi hub off|status|url [--format text|json]
 tavi hub tailscale on|off [--format text|json]
 ```
@@ -3457,6 +3458,8 @@ tavi hub tailscale on|off [--format text|json]
 - `--password-stdin` (`on`): Read your password from the first line of standard input, for a script. Without a terminal and without this, `on` is refused (exit `2`) when you have no password yet.
 - `--listen <list>` (`on`): `auto`, the default, is every IPv4 address a router gave this computer (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`), looked at again every 30 seconds, so it follows a change of network; addresses of the containers, virtual machines and VPNs it knows by name are left out (`tavi hub status` shows what is served). Or name up to 16 addresses, separated by commas: of a home network, or of Tailscale. One the internet reaches is refused, and so are `0.0.0.0` and `::`.
 - `--port <n>` (`on`): The port on the network (default `8790`). `tavi ui` started without a `--port` of its own then takes the same one on this computer.
+- `--public-url <url>` (`on`): The https address of a reverse proxy of your own that passes requests on to the hub's port, such as `https://tavi.example.com`; no path, and `""` for none. Tavi answers there too, and it comes first where a link or `url` needs one address. See [below](#behind-a-reverse-proxy).
+- `--trusted-proxies <list>` (`on`): Where that proxy is, when it is not on this computer: up to 64 addresses and CIDR ranges, separated by commas; `""` for none. It counts only together with `--public-url`.
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 
@@ -3468,6 +3471,49 @@ on a page opened from a `tavi ui` link. A page somebody signed in on is refused
 `NOT_AUTHORIZED`, and no page changes a password this way. A web UI opened with `tavi remote connect` or `tavi device ui
 --listen` does not serve the hub's addresses. The settings are kept in the
 database, so the hub is on again after a restart.
+
+#### Behind a reverse proxy
+
+A home that has a reverse proxy with a certificate can put it in front of the
+hub instead of Tailscale:
+
+```bash
+tavi hub on --public-url https://tavi.example.com                                   # the proxy runs on this computer
+tavi hub on --public-url https://tavi.example.com --trusted-proxies 192.168.1.5     # it runs on another one
+```
+
+The proxy passes everything on to `http://127.0.0.1:8790`, or from another
+computer to this one's address, with:
+
+- the `Host` it was asked at, with its port when that is not 443;
+- WebSocket upgrades, on `/ipc` and `/display/socket`;
+- `X-Forwarded-For`, which the proxy sets or adds the browser's address to, last.
+  Wrong passwords are counted against that address, and Settings shows by it how
+  a device came in. A proxy that passes on what a browser wrote there itself
+  lets a stranger name any address, and never be made to wait.
+
+Caddy does all three with a plain `reverse_proxy 127.0.0.1:8790`. nginx needs:
+
+```nginx
+location / {
+  proxy_pass http://127.0.0.1:8790;
+  proxy_http_version 1.1;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Forwarded-For $remote_addr;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection "upgrade";
+  proxy_read_timeout 5m;
+}
+```
+
+Tavi answers at the https address only to the proxies you name, or to this
+computer when you name none (and always to this computer while
+`tavi hub tailscale` is on), and reads `X-Forwarded-For` from them alone. What
+`X-Forwarded-Proto` and `X-Forwarded-Host` say is never used. A request that one of
+these proxies passes on is answered at the https address only, never at a plain
+one. Between a proxy on another computer and this one the pages are plain HTTP,
+passwords included, as on the rest of your home network. Keep the proxy inside
+your home network or a VPN: Tavi is not made to be opened to the whole internet.
 
 ---
 

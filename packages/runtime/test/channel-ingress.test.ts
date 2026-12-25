@@ -319,6 +319,9 @@ describe("createChannelIngress", () => {
     proxies.set([]);
     expect(at("203.0.113.5", "198.51.100.7")).toBe("203.0.113.5");
     expect(["192.0.2.1", "10.0.0.0/8", "::1", "2001:db8::/32"].every(isTrustedProxyEntry)).toBe(true);
+    // One that passes the check is one the list can hold.
+    expect(["::ffff:192.168.1.0/120", "::ffff:192.168.1.0/24"].map(isTrustedProxyEntry)).toEqual([false, true]);
+    expect(createTrustedProxies(["::ffff:192.168.1.0/24"]).trusts("192.168.1.9")).toBe(true);
     expect(["", "10.0.0.0/33", "2001:db8::/129", "10.0.0.0/8/1", "proxy.example.com", "10.0.0.0/x"].some(isTrustedProxyEntry)).toBe(false);
   });
 

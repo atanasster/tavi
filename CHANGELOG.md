@@ -16,6 +16,9 @@ change behaviour or stored data.
 - `tavi hub tailscale on`: the web UI at this computer's Tailscale name, over
   HTTPS, for the devices in your tailnet: away from home too, and with the
   microphone and the camera, which browsers switch off on a plain HTTP address.
+- `tavi hub on --public-url` and `--trusted-proxies`: the hub behind an HTTPS
+  reverse proxy of your own. Only that proxy is believed about whose request it
+  passes on, and wrong passwords count against that device alone.
 - `tavi people list`, `invite`, `cancel-invite`, `role`, `reset-link` and `remove`:
   who uses this Tavi. An invite is a link that makes an account, once, within
   7 days, and its person chooses their own password. `reset-link` makes a link to

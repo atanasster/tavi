@@ -1,8 +1,10 @@
+import type { IncomingMessage } from "node:http";
+
 import type { SignInDevice, SignInVia } from "@tavi/contracts";
 import { isLoopbackHostname, plainAddress } from "@tavi/node-kit";
-import { failureKeyOf } from "@tavi/runtime";
+import { clientAddressOf, failureKeyOf, type TrustedProxies } from "@tavi/runtime";
 
-import { isHomeNetwork, isLinkLocal, isTailnet, isUniqueLocal } from "../shared/address-ranges.js";
+import { isHomeNetwork, isLinkLocal, isTailnet, isTailnetUrl, isUniqueLocal } from "../shared/address-ranges.js";
 
 /** What the bridge can say of a browser it has not met: how it reached Tavi, and what it calls itself. None of it is proof of anything. */
 
@@ -14,8 +16,39 @@ export function viaOf(address: string): SignInVia {
   return isHomeNetwork(plain) || isUniqueLocal(plain) || isLinkLocal(plain) ? "lan" : "public";
 }
 
-/** Whom an address is counted as: one household on IPv6 holds a /64 of them, and could use a new one for every try. */
-export const countedAs = (address: string): string => failureKeyOf(plainAddress(address));
+/**
+ * Whom an address is counted as: one household on IPv6 holds a /64 of them, and could use a new one for every try. A
+ * tailnet's devices have one each, all in the same /64.
+ */
+export function countedAs(address: string): string {
+  const plain = plainAddress(address);
+  return isTailnet(plain) ? plain : failureKeyOf(plain);
+}
+
+/** Who is at the other end of a request. */
+export interface Peer {
+  /** The browser's own, where what passed the request on named it; else whoever connected. */
+  readonly address: string;
+  readonly via: SignInVia;
+}
+
+/** What says that a request was passed on. */
+const FORWARDED = ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded"] as const;
+
+/** Whether something trusted in front of the web UI passed a request on; from anybody else the headers say nothing. */
+export const isForwarded = (request: IncomingMessage, proxies: TrustedProxies): boolean =>
+  proxies.trusts(request.socket.remoteAddress ?? "") && FORWARDED.some((header) => request.headers[header] !== undefined);
+
+/** Who made a request for a page of `origin`. */
+export function peerOf(request: IncomingMessage, proxies: TrustedProxies, origin: string | undefined): Peer {
+  const connected = request.socket.remoteAddress ?? "";
+  if (!proxies.trusts(connected)) return { address: connected, via: viaOf(connected) };
+  const address = clientAddressOf(request, proxies.trusts);
+  const said = [request.headers["x-forwarded-for"] ?? []].flat().join(",").split(",").at(-1)?.trim();
+  // Passed on by something that did not say for whom: the address asked at tells as much as can be told.
+  if (said !== address && origin?.startsWith("https://") === true) return { address, via: isTailnetUrl(origin) ? "tailscale" : "public" };
+  return { address, via: viaOf(address) };
+}
 
 /** Each browser by what only it, or the ones listed after it, puts in its user agent. */
 const BROWSERS: readonly (readonly [RegExp, string])[] = [
@@ -47,7 +80,4 @@ export function deviceLabel(userAgent: string | undefined): string {
   return system === undefined ? browser : `${browser} on ${system}`;
 }
 
-export const deviceOf = (userAgent: string | undefined, address: string): SignInDevice => ({
-  label: deviceLabel(userAgent),
-  via: viaOf(address),
-});
+export const deviceOf = (userAgent: string | undefined, via: SignInVia): SignInDevice => ({ label: deviceLabel(userAgent), via });

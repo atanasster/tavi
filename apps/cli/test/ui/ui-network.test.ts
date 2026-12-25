@@ -12,6 +12,7 @@ import {
   UI_TAB_PATH,
   type HubPayload,
   type HubStatus,
+  type PeopleListResult,
   type SignInStateResult,
 } from "@tavi/contracts";
 import type { ClientResponse, Connection } from "@tavi/client/node";
@@ -35,7 +36,12 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-const NETWORK = { addresses: [], names: ["study.local", "study.example.ts.net"], urls: ["https://study.example.ts.net"] };
+const NETWORK = {
+  addresses: [],
+  names: ["study.local", "study.example.ts.net"],
+  urls: ["https://study.example.ts.net", "https://tavi.example.com"],
+  proxies: ["127.0.0.1"],
+};
 
 async function bridgeOf(directory: string, options: Partial<UiBridgeOptions> = {}): Promise<UiBridge> {
   const bridge = await startUiBridge({ dataDirectory: directory, network: NETWORK, ...options });
@@ -48,7 +54,7 @@ async function hub(options: Partial<UiBridgeOptions> = {}) {
   const directory = directories.create();
   const owner = await hubOwner(directory, running);
   await owner.setPassword(PASSWORD);
-  return { bridge: await bridgeOf(directory, options), directory, sessionId: owner.sessionId };
+  return { bridge: await bridgeOf(directory, options), directory, sessionId: owner.sessionId, terminal: owner.terminal };
 }
 
 /** A dialer whose requests pass `each` first: what it answers is the owner's answer, and nothing lets the owner answer. */
@@ -167,6 +173,130 @@ describe("the web UI on the network", () => {
     expect(await tab(https, secure.cookie)).toBe(200);
     // One a plain page of the host set is no sign-in over https, nor the other way about.
     expect([await tab(https, open.cookie), await tab(plain, secure.cookie)]).toEqual([401, 401]);
+  });
+
+  it("answers at its https address only what a trusted proxy passes on", async () => {
+    const { bridge } = await hub({ network: { ...NETWORK, proxies: [] } });
+    const [host, lan] = ["study.example.ts.net", `study.local:${String(bridge.port)}`];
+    const says = { "x-forwarded-proto": "https", "x-forwarded-host": host, "x-forwarded-for": "100.64.0.9" };
+    expect((await ask(bridge, "GET", "/", { host })).status).toBe(403);
+    expect((await ask(bridge, "GET", "/", { host, ...says })).status).toBe(403);
+    // What a stranger forwards changes nothing about a plain page either: it is the one it would be without.
+    const { cookie } = await signInAt(bridge, `http://${lan}`);
+    const page = await ask(bridge, "GET", "/", { host: lan, ...says });
+    expect(page.status).toBe(200);
+    expect(String(page.headers["content-security-policy"])).toContain(`connect-src 'self' ws://${lan};`);
+    const out = await ask(
+      bridge,
+      "POST",
+      UI_SIGN_IN_PATH,
+      { ...pageAt(`http://${lan}`), cookie, ...says },
+      {
+        body: { name: "Admin", password: PASSWORD, keep: true },
+      },
+    );
+    expect(String(out.headers["set-cookie"])).not.toContain("Secure");
+  });
+
+  it("answers what a proxy passes on at its https address alone", async () => {
+    const { bridge } = await hub();
+    const from = { "x-forwarded-for": "100.64.0.9", "x-forwarded-proto": "https" };
+    expect((await ask(bridge, "GET", "/", { host: "study.example.ts.net", ...from })).status).toBe(200);
+    for (const host of [
+      new URL(bridge.origin).host,
+      `localhost:${String(bridge.port)}`,
+      `study.local:${String(bridge.port)}`,
+      "evil.example",
+    ])
+      expect((await ask(bridge, "GET", "/", { host, ...from })).status, host).toBe(403);
+  });
+
+  it("counts wrong passwords against the device a proxy names", async () => {
+    const { bridge } = await hub();
+    const at = pageAt("https://study.example.ts.net");
+    const tryAt = async (device: string, password: string) =>
+      (
+        await ask(
+          bridge,
+          "POST",
+          UI_SIGN_IN_PATH,
+          { ...at, "x-forwarded-for": device },
+          { body: { name: `Nobody ${password}`, password, keep: true } },
+        )
+      ).status;
+    for (const one of Array.from({ length: 10 }, (_, index) => index))
+      expect(await tryAt("fd7a:115c:a1e0::9", `wrong ${String(one)}`)).toBe(401);
+    expect(await tryAt("fd7a:115c:a1e0::9", "wrong again")).toBe(429);
+    // A client's own claim comes before what the proxy adds.
+    expect(await tryAt("100.64.0.7, fd7a:115c:a1e0::9", "wrong again")).toBe(429);
+    expect(await tryAt("fd7a:115c:a1e0::7", "wrong")).toBe(401);
+  });
+
+  it("counts every try against whoever connected when nothing trusted passed it on, whatever they say", async () => {
+    for (const proxies of [[], ["192.0.2.1"]]) {
+      const { bridge } = await hub({ network: { ...NETWORK, proxies } });
+      const tryAs = async (one: number): Promise<number> =>
+        (
+          await ask(
+            bridge,
+            "POST",
+            UI_SIGN_IN_PATH,
+            { ...pageAt(`http://study.local:${String(bridge.port)}`), "x-forwarded-for": `100.64.0.${String(one)}` },
+            { body: { name: `Nobody ${String(one)}`, password: "wrong", keep: true } },
+          )
+        ).status;
+      const answers: number[] = [];
+      for (let one = 1; one <= 11; one += 1) answers.push(await tryAs(one));
+      expect(answers).toEqual([...Array.from({ length: 10 }, () => 401), 429]);
+    }
+  });
+
+  it("says how a device came in by the address its proxy names, or by the address asked at when it names none", async () => {
+    const { bridge, terminal } = await hub();
+    const vias: string[] = [];
+    for (const [origin, device] of [
+      ["https://tavi.example.com", "192.168.1.30"],
+      ["https://tavi.example.com", "100.64.0.9"],
+      ["https://tavi.example.com", "127.0.0.1"],
+      ["https://tavi.example.com", undefined],
+      ["https://study.example.ts.net", undefined],
+    ] as const) {
+      const entered = await ask(
+        bridge,
+        "POST",
+        UI_SIGN_IN_PATH,
+        { ...pageAt(origin), ...(device === undefined ? { "x-forwarded-proto": "https" } : { "x-forwarded-for": device }) },
+        { body: { name: "Admin", password: PASSWORD, keep: true } },
+      );
+      expect(entered.status, entered.body).toBe(200);
+      const { result } = await terminal.request("people", { action: "list" }, `list-${String(vias.length)}`);
+      const signIns = (result as PeopleListResult).people.flatMap((one) => one.signIns);
+      vias.push(signIns.toSorted((one, other) => one.createdAt.localeCompare(other.createdAt)).at(-1)?.via ?? "none");
+    }
+    expect(vias).toEqual(["lan", "tailscale", "loopback", "public", "tailscale"]);
+  });
+
+  it("opens no socket at an https address but for a trusted proxy, and closes those of one trusted no more", async () => {
+    const { bridge, sessionId } = await hub();
+    const https = "https://study.example.ts.net";
+    const auth = await signInAt(bridge, https);
+    const tab = await tabAt(bridge, https, auth, sessionId);
+    const at = (path: string): string => `ws://127.0.0.1:${String(bridge.port)}${path}`;
+    const opened = async (path: string): Promise<{ readonly status: number | "open"; readonly closedWith: () => number | undefined }> =>
+      await new Promise((resolve) => {
+        const socket = new WebSocket(at(path), { headers: { ...pageAt(https), cookie: auth.cookie } });
+        running.push(() => socket.terminate());
+        let code: number | undefined;
+        socket.on("close", (given) => (code = given));
+        socket.on("open", () => resolve({ status: "open", closedWith: () => code }));
+        socket.on("unexpected-response", (_request, response) => resolve({ status: response.statusCode ?? 0, closedWith: () => code }));
+        socket.on("error", () => undefined);
+      });
+    const screen = await opened(DISPLAY_LAN_PATH);
+    expect(screen.status).toBe("open");
+    await bridge.serveOn({ ...NETWORK, proxies: ["192.0.2.1"] });
+    await waitFor(() => tab.closedWith() !== undefined && screen.closedWith() !== undefined);
+    expect([(await opened(UI_IPC_PATH)).status, (await opened(DISPLAY_LAN_PATH)).status]).toEqual([401, 403]);
   });
 
   it("takes a terminal link at the bridge's own address only", async () => {

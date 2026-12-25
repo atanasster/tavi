@@ -6,6 +6,7 @@ import {
   HubListenSchema,
   HttpsOriginSchema,
   HubPortSchema,
+  HubProxiesSchema,
   PersonNameSchema,
   type HubListen,
   type HubMode,
@@ -17,6 +18,7 @@ import {
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { serialLock } from "@tavi/node-kit";
+import { isTrustedProxyEntry } from "@tavi/runtime";
 
 import { refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import { isPage, type Caller } from "../people/caller.js";
@@ -39,6 +41,12 @@ const PORT_SETTING = "hub.port";
 const HOME_SETTING = "hub.home";
 /** The https origin Tailscale serves; empty once that is off again. */
 const TAILSCALE_SETTING = "hub.tailscale";
+/** The https origin of the household's own reverse proxy; empty for none. */
+const PUBLIC_URL_SETTING = "hub.publicUrl";
+/** A JSON array of the addresses and ranges that proxy is at. */
+const PROXIES_SETTING = "hub.trustedProxies";
+/** Where Tailscale serves from, and a proxy nobody said the place of. */
+const THIS_COMPUTER = ["127.0.0.1", "::1"];
 /** The port Tailscale was last told to pass on to, until it is known to have stopped: empty then. */
 const TAILSCALE_PORT_SETTING = "hub.tailscalePort";
 
@@ -89,6 +97,8 @@ interface Settings {
   readonly tailscale: string | undefined;
   /** Where Tailscale passes requests on to, which may outlast `tailscale`: it could not always be told to stop. */
   readonly tailscalePort: number | undefined;
+  readonly publicUrl: string | undefined;
+  readonly trustedProxies: readonly string[];
   /** Somebody said which mode it is to be. */
   readonly chosen: boolean;
 }
@@ -124,12 +134,15 @@ export async function openHub(options: HubOptions): Promise<Hub> {
   };
   // Loaded once asked for: most homes never do.
   const tailscale = async (): Promise<Tailscale> => options.tailscale ?? (await import("./tailscale.js")).openTailscale();
-  const reachOf = async ({ mode, listen, port, tailscale: served }: Settings): Promise<HubReach> => {
+  const reachOf = async ({ mode, listen, port, tailscale: served, publicUrl, trustedProxies }: Settings): Promise<HubReach> => {
     const addresses = mode === "solo" ? [] : listen === "auto" ? listed() : [...listen];
     // A name leads to an address: with none it leads nowhere.
     const name = addresses.length === 0 ? undefined : await homeName(host);
-    const urls = mode === "solo" || served === undefined ? [] : [served];
-    return { port, addresses, names: name === undefined ? [] : [name], ...(urls.length === 0 ? {} : { urls }) };
+    const plain = { port, addresses, names: name === undefined ? [] : [name] };
+    const urls = mode === "solo" ? [] : [...new Set([publicUrl, served].filter((url) => url !== undefined))];
+    if (urls.length === 0) return plain;
+    const here = served !== undefined || trustedProxies.length === 0 ? THIS_COMPUTER : [];
+    return { ...plain, urls, proxies: [...new Set([...here, ...(publicUrl === undefined ? [] : trustedProxies)])] };
   };
   let reach = await reachOf(settings);
 
@@ -139,7 +152,9 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     // where a name needs the other device to look names up on the network.
     const own = `http://127.0.0.1:${String(reach.port)}`;
     const urls = reach.urls ?? [];
-    const plain = [...servedHosts(own, reach.port, { ...reach, urls: [] }).origins].filter((origin) => origin !== own);
+    const plain = [...servedHosts(own, reach.port, { addresses: reach.addresses, names: reach.names, urls: [] }).origins].filter(
+      (origin) => origin !== own,
+    );
     return [...urls, ...plain];
   };
 
@@ -186,6 +201,8 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     await options.settings.set(PORT_SETTING, String(next.port));
     if (next.home !== undefined) await options.settings.set(HOME_SETTING, next.home);
     if (next.tailscale !== settings.tailscale) await options.settings.set(TAILSCALE_SETTING, next.tailscale ?? "");
+    if (next.publicUrl !== settings.publicUrl) await options.settings.set(PUBLIC_URL_SETTING, next.publicUrl ?? "");
+    if (next.trustedProxies !== settings.trustedProxies) await options.settings.set(PROXIES_SETTING, JSON.stringify(next.trustedProxies));
     if (next.tailscalePort !== settings.tailscalePort)
       await options.settings.set(TAILSCALE_PORT_SETTING, next.tailscalePort === undefined ? "" : String(next.tailscalePort));
     await options.settings.set(HUB_MODE_KEY, next.mode);
@@ -214,7 +231,17 @@ export async function openHub(options: HubOptions): Promise<Hub> {
         urls,
         open: urls.filter((url) => answering.has(url)),
         followed: [...bridges].some((bridge) => bridge.revision !== undefined),
-        ...definedOnly({ tailscale: settings.mode === "hub" ? settings.tailscale : undefined, home: settings.home }),
+        ...definedOnly({
+          // Kept while the hub is off, but nothing answers there then.
+          ...(settings.mode === "hub"
+            ? {
+                tailscale: settings.tailscale,
+                publicUrl: settings.publicUrl,
+                trustedProxies: settings.trustedProxies.length === 0 ? undefined : settings.trustedProxies,
+              }
+            : {}),
+          home: settings.home,
+        }),
         admin: { name: admin.name, hasPassword },
       },
     };
@@ -226,6 +253,8 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     const listen = payload.listen ?? settings.listen;
     const open = listen === "auto" ? undefined : listen.find((address) => !isPrivateAddress(address));
     if (open !== undefined) return refuseKeyed("INVALID_INPUT", "error.hub.notPrivate", { address: open });
+    const stranger = payload.trustedProxies?.find((entry) => !isTrustedProxyEntry(entry));
+    if (stranger !== undefined) return refuseKeyed("INVALID_INPUT", "error.channels.notAnAddress", { value: stranger });
     const ref = { workspaceId, principalId: admin.principalId };
     const hasPassword = (await people.passwordOf(ref)) !== undefined;
     if (payload.password === undefined && !hasPassword)
@@ -245,7 +274,16 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     const port = payload.port ?? settings.port;
     const moved = await atPort(port);
     const left = moved.tailscale !== settings.tailscale && moved.tailscale === undefined;
-    await save({ mode: "hub", listen, port, home: payload.home ?? settings.home, ...moved, chosen: true });
+    await save({
+      mode: "hub",
+      listen,
+      port,
+      home: payload.home ?? settings.home,
+      ...moved,
+      publicUrl: payload.publicUrl === undefined ? settings.publicUrl : payload.publicUrl === "" ? undefined : payload.publicUrl,
+      trustedProxies: payload.trustedProxies === undefined ? settings.trustedProxies : [...new Set(payload.trustedProxies)],
+      chosen: true,
+    });
     await options.onMode?.();
     changed();
     await settled();
@@ -371,10 +409,17 @@ function refusedBy(refusal: TailscaleRefusal): IpcRefusal {
 
 /** The settings as stored; one that cannot be read is its default, and a mode that cannot is the closed one. */
 async function readSettings(get: HubOptions["settings"]["get"]): Promise<Settings> {
-  const [mode, listen, port, home, tailscale, tailscalePort] = await Promise.all(
-    [HUB_MODE_KEY, LISTEN_SETTING, PORT_SETTING, HOME_SETTING, TAILSCALE_SETTING, TAILSCALE_PORT_SETTING].map(
-      async (key) => await get(key),
-    ),
+  const [mode, listen, port, home, tailscale, tailscalePort, publicUrl, trustedProxies] = await Promise.all(
+    [
+      HUB_MODE_KEY,
+      LISTEN_SETTING,
+      PORT_SETTING,
+      HOME_SETTING,
+      TAILSCALE_SETTING,
+      TAILSCALE_PORT_SETTING,
+      PUBLIC_URL_SETTING,
+      PROXIES_SETTING,
+    ].map(async (key) => await get(key)),
   );
   const parsedListen = HubListenSchema.safeParse(jsonOf(listen));
   const parsedPort = HubPortSchema.safeParse(Number(port));
@@ -384,6 +429,8 @@ async function readSettings(get: HubOptions["settings"]["get"]): Promise<Setting
     port: parsedPort.success ? parsedPort.data : DEFAULT_HUB_PORT,
     home: PersonNameSchema.safeParse(home).data,
     tailscale: HttpsOriginSchema.safeParse(tailscale).data,
+    publicUrl: HttpsOriginSchema.safeParse(publicUrl).data,
+    trustedProxies: (HubProxiesSchema.safeParse(jsonOf(trustedProxies)).data ?? []).filter(isTrustedProxyEntry),
     tailscalePort: HubPortSchema.safeParse(Number(tailscalePort)).data,
     chosen: mode !== undefined,
   };

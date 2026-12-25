@@ -245,7 +245,8 @@ function isLoopback(address: string): boolean {
  */
 export function isTrustedProxyEntry(entry: string): boolean {
   const [address = "", prefix, extra] = entry.split("/");
-  const family = isIP(address);
+  // As the list will hold it: an IPv4 address written as an IPv6 one is IPv4, and so is its range.
+  const family = isIP(plainAddress(address));
   if (family === 0 || extra !== undefined) return false;
   if (prefix === undefined) return true;
   return /^\d{1,3}$/.test(prefix) && Number(prefix) <= (family === 4 ? 32 : 128);

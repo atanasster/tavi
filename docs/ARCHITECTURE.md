@@ -305,8 +305,12 @@ owner decides (`features/hub/owner.ts`): it keeps the mode, the port and what to
 listen on in its database, works out this computer's addresses, and tells the
 bridge of each change. The bridge follows (`server/ui-hub.ts`): a listener for
 each address (`serveOn`), and a list of the hosts it answers there
-(`features/hub/hosts.ts`); any other `Host` is refused. A page's origin is
-the host it was asked at, and `Origin`, the page's policy, its cookie and the
+(`features/hub/hosts.ts`); any other `Host` is refused. An https origin is
+Tailscale's or the household's own reverse proxy's: it is answered only to a
+request whose connection comes from a trusted proxy, what such a proxy passes on
+is answered at no other, and `X-Forwarded-For` is read from it alone
+(`server/peer.ts`), for how wrong passwords are counted and how a device is said to
+have come in. A page's origin is the host it was asked at, and `Origin`, the page's policy, its cookie and the
 address an app's sign-in comes back to all follow from it, never from what the
 page says. A terminal link and its session are good at the bridge's own address
 only. A UI plugin's documents, and the icons the page shows, need a person
