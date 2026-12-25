@@ -54,6 +54,7 @@ import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
 import { checkController, controllerReportText } from "./controller-check.js";
 import { checkDisplay, displayReportText } from "./display-check.js";
+import { checkManifest, manifestReportText } from "./manifest-check.js";
 import { checkSidecar, sidecarReportText } from "./sidecar-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SIMULATED_SCREEN_CAPABILITIES, touchOf } from "./display-sim.js";
@@ -111,6 +112,8 @@ export async function deviceCliCommand(
         return await checkDisplayCommand(options, io);
       case "check-sidecar":
         return await checkSidecarCommand(options, io);
+      case "check-manifest":
+        return checkManifestCommand(options, io);
       case "add":
         return addDevice(options, io, host);
       case "list":
@@ -812,6 +815,20 @@ async function checkDisplayCommand(options: DeviceCliOptions, io: CliIo): Promis
     say: (line, ask) => io.stderr(`${ask === undefined ? line : `> ${line}`}\n`),
   });
   print(io, options, report, `${displayReportText(report)}\n`);
+  return report.ok ? EXIT.ok : EXIT.unavailable;
+}
+
+/** `tavi device check-manifest <file>`: a manifest as a server would read it; exit 4 when it would be refused. */
+function checkManifestCommand(options: DeviceCliOptions, io: CliIo): number {
+  const path = resolve(options.manifestFile ?? "");
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(path);
+  } catch (error) {
+    throw new TaviError("INVALID_INPUT", `cannot read ${path}: ${errorMessage(error)}`);
+  }
+  const report = checkManifest(path, bytes);
+  print(io, options, report, `${manifestReportText(report)}\n`);
   return report.ok ? EXIT.ok : EXIT.unavailable;
 }
 

@@ -33,10 +33,22 @@ import { DeviceClientEventSchema } from "./events.js";
 import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { LinkClientMessageSchema, LinkServerMessageSchema } from "./link.js";
+import {
+  DeviceManifestSchema,
+  DraftManifestCatalogSchema,
+  DraftManifestQuestionSchema,
+  DraftManifestSettingSchema,
+  DraftManifestStateSchema,
+  MANIFEST_HOUSEHOLD_FIELDS,
+  MANIFEST_HOUSEHOLD_WORDS,
+  MANIFEST_RULES,
+} from "./device-manifest.js";
+import { DEVICE_MESSAGES } from "./device-messages.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
 import { InviteSchema, PairingSchema, PersonSchema, SignInSchema } from "./people.js";
 import { HintMishearing, HintPhrase, RECOGNITION_HINTS_BYTES_MESSAGE, RECOGNITION_HINTS_MAX_BYTES } from "./recognition-hints.js";
+import { HALF_CHARACTER_MESSAGE } from "./shown-text.js";
 import { RANGE_DISTANCE_MESSAGE, SENSOR_KINDS, SensorDataSchema, VISUAL_OBJECTS_MAX } from "./sensor-kinds.js";
 import { TEXT_REF_DEPTH_MAX, TEXT_REF_PARAMS_MAX, TextRefSchema } from "./text-ref.js";
 import { STALE_WEB_PATTERN_MESSAGE } from "./tool-policy.js";
@@ -111,7 +123,7 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
   {
     rule: "text.whole",
     text: "The string holds no half of a surrogate pair.",
-    message: "no half of a surrogate pair",
+    message: HALF_CHARACTER_MESSAGE,
   },
   {
     rule: "link.hello.proof",
@@ -128,6 +140,19 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     text: "A number's change and up come together, or neither does.",
     message: "change and up come together",
   },
+  {
+    rule: "manifest.unique",
+    text: "Ids, names and values are unique within their list: every list of ids, names, values, answers, stages, faults, goals, gestures and required inputs. A reading's id, an event's and a tool's name are each unique in the whole manifest, its parts included.",
+    message: MANIFEST_RULES.unique,
+  },
+  {
+    rule: "manifest.range",
+    text: "A least value is not above its greatest (a pattern's {least,most} included), and a default is one of the values allowed.",
+    message: MANIFEST_RULES.range,
+  },
+  { rule: "manifest.tool.required", text: "A tool requires only properties it has.", message: MANIFEST_RULES.required },
+  { rule: "manifest.tool.from", text: "A property's from names one of the manifest's catalogs.", message: MANIFEST_RULES.catalog },
+  { rule: "manifest.tool.read-only", text: "A tool whose readOnlyHint is true is of class read.", message: MANIFEST_RULES.readOnly },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
   { rule: "display.text.sizes-order", text: "Text sizes are smallest first, each once.", message: "sizes are smallest first, each once" },
   {
@@ -293,6 +318,27 @@ export const SCHEMA_FILES: readonly SchemaFile[] = [
     description:
       "Version 1 of the link's messages, each way, as a WebSocket text frame holds them, with their type. A serial line carries the same fields without it, the type being the line's.",
     defs: { LinkClientMessage: LinkClientMessageSchema, LinkServerMessage: LinkServerMessageSchema },
+  },
+  {
+    file: "device-manifest.schema.json",
+    title: "Tavi device manifest: what a model of device declares of itself",
+    description:
+      "Version 1 of the manifest a device is built with, the same on every unit of a model. It is sent, hashed and pinned as its RFC 8785 canonical bytes, at most 8,192 of them, and one that holds a household's field anywhere is refused: a key that is one of x-tavi-household-fields, or holds one of x-tavi-household-words, once it is in lower case and every character but a to z and 0 to 9 is out of it. The name and the inputSchema of a tool of the manifest's, or of a part's, are the maker's and are not looked at. A key __proto__ is refused anywhere, as invalid. A definition whose name begins Draft may still change.",
+    defs: {
+      DeviceManifest: DeviceManifestSchema,
+      DraftManifestState: DraftManifestStateSchema,
+      DraftManifestCatalog: DraftManifestCatalogSchema,
+      DraftManifestSetting: DraftManifestSettingSchema,
+      DraftManifestQuestion: DraftManifestQuestionSchema,
+    },
+    extra: { "x-tavi-household-fields": MANIFEST_HOUSEHOLD_FIELDS, "x-tavi-household-words": MANIFEST_HOUSEHOLD_WORDS },
+  },
+  {
+    file: "device-messages.schema.json",
+    title: "Tavi device messages: a manifest, a name, calls, readings and a join",
+    description:
+      "What a device with a manifest and its server say to each other, and what is said while a device joins a household. A definition whose name begins Draft may still change.",
+    defs: Object.fromEntries(DEVICE_MESSAGES.map(({ schemaName, schema }) => [schemaName, schema])),
   },
   {
     file: "motion.schema.json",

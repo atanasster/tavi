@@ -1,0 +1,1187 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/atanasster/tavi/blob/main/docs/schemas/device-messages.schema.json",
+  "title": "Tavi device messages: a manifest, a name, calls, readings and a join",
+  "description": "What a device with a manifest and its server say to each other, and what is said while a device joins a household. A definition whose name begins Draft may still change.",
+  "$defs": {
+    "ManifestCapability": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "cap"
+        },
+        "cap": {
+          "type": "string",
+          "const": "manifest"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 8192
+        }
+      },
+      "required": [
+        "type",
+        "cap",
+        "digest",
+        "bytes"
+      ],
+      "additionalProperties": false
+    },
+    "ManifestWantMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "want"
+        },
+        "digest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "type",
+        "digest"
+      ],
+      "additionalProperties": false
+    },
+    "ManifestPieceMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "manifest"
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8192
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-tavi-rules": [
+            {
+              "rule": "text.whole",
+              "text": "The string holds no half of a surrogate pair."
+            }
+          ]
+        },
+        "last": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "n",
+        "text",
+        "last"
+      ],
+      "additionalProperties": false
+    },
+    "NamedMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "named"
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+          "x-tavi-rules": [
+            {
+              "rule": "text.whole",
+              "text": "The string holds no half of a surrogate pair."
+            }
+          ]
+        },
+        "area": {
+          "type": "string",
+          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+          "x-tavi-rules": [
+            {
+              "rule": "text.whole",
+              "text": "The string holds no half of a surrogate pair."
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "handle"
+      ],
+      "additionalProperties": false
+    },
+    "ReadingMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "reading"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+        },
+        "value": {
+          "type": "number"
+        },
+        "ageMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "value",
+        "ageMs"
+      ],
+      "additionalProperties": false
+    },
+    "EventMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "event"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+        },
+        "ageMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "data": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+              }
+            ]
+          },
+          "maxProperties": 8,
+          "x-tavi-rules": [
+            {
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
+            }
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "ageMs"
+      ],
+      "additionalProperties": false
+    },
+    "CallMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "call"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "tool": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "input": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{0,128}$"
+              },
+              {
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                }
+              }
+            ]
+          },
+          "maxProperties": 8,
+          "x-tavi-rules": [
+            {
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
+            },
+            {
+              "rule": "text.whole",
+              "text": "The string holds no half of a surrogate pair."
+            }
+          ]
+        },
+        "ttlMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 600000
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "n",
+        "tool",
+        "input",
+        "ttlMs"
+      ],
+      "additionalProperties": false
+    },
+    "CancelMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "cancel"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "AcceptMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "accept"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "refused": {
+          "type": "string",
+          "enum": [
+            "busy",
+            "refused",
+            "invalid",
+            "unknown",
+            "limit",
+            "not_ready",
+            "wrong_mode",
+            "not_in_control",
+            "stale"
+          ]
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ProgressMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "progress"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "stage": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "of": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "leftS": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "pct": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "type",
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "ResultMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "result"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "done",
+            "started",
+            "failed",
+            "cancelled",
+            "expired",
+            "blocked",
+            "limit",
+            "stopped",
+            "replaced",
+            "interrupted"
+          ]
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "obstacle",
+            "edge",
+            "lifted",
+            "stall",
+            "fault",
+            "deadman",
+            "timeout",
+            "unreachable",
+            "battery",
+            "safety",
+            "person",
+            "app",
+            "schedule",
+            "newer",
+            "link"
+          ]
+        },
+        "output": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+              }
+            ]
+          },
+          "maxProperties": 8,
+          "x-tavi-rules": [
+            {
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
+            }
+          ]
+        },
+        "applied": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+              }
+            ]
+          },
+          "maxProperties": 8,
+          "x-tavi-rules": [
+            {
+              "rule": "max-keys",
+              "text": "At most the stated number of keys."
+            }
+          ]
+        },
+        "verified": {
+          "type": "string",
+          "enum": [
+            "measured",
+            "judged",
+            "none"
+          ]
+        },
+        "latched": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "outcome"
+      ],
+      "additionalProperties": false
+    },
+    "ReleasedMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "released"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "JoinWho": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "who"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "JoinUnit": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "unit"
+        },
+        "join": {
+          "type": "number",
+          "const": 1
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "device": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "title": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "maker": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "board": {
+              "type": "string",
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
+            },
+            "firmware": {
+              "type": "string",
+              "pattern": "^[0-9A-Za-z][0-9A-Za-z.+-]{0,31}$"
+            },
+            "support": {
+              "type": "object",
+              "properties": {
+                "until": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$"
+                }
+              },
+              "required": [
+                "until"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "manifest": {
+          "type": "object",
+          "properties": {
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 2,
+              "maximum": 8192
+            }
+          },
+          "required": [
+            "digest",
+            "bytes"
+          ],
+          "additionalProperties": false
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "bench",
+            "sealed"
+          ]
+        },
+        "store": {
+          "type": "string",
+          "enum": [
+            "open",
+            "encrypted"
+          ]
+        },
+        "channels": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "console",
+              "http",
+              "access-point",
+              "bluetooth"
+            ]
+          }
+        },
+        "suites": {
+          "minItems": 1,
+          "maxItems": 1,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "esp-security2"
+            ]
+          }
+        },
+        "proof": {
+          "type": "string",
+          "enum": [
+            "code",
+            "button"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "new",
+            "joined"
+          ]
+        },
+        "network": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "type",
+        "join",
+        "unit",
+        "device",
+        "kind",
+        "store",
+        "channels",
+        "suites",
+        "proof",
+        "state",
+        "network"
+      ],
+      "additionalProperties": false
+    },
+    "JoinTicket": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "ticket"
+        },
+        "server": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{16}$"
+        },
+        "hint": {
+          "type": "string",
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9.:[\\]-]+$"
+        },
+        "root": {
+          "type": "string",
+          "maxLength": 2048,
+          "pattern": "^[A-Za-z0-9+/]+={0,2}$"
+        },
+        "client": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+        },
+        "token": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "type",
+        "server",
+        "root",
+        "client",
+        "token"
+      ],
+      "additionalProperties": false
+    },
+    "JoinKept": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "kept"
+        },
+        "refused": {
+          "type": "string",
+          "enum": [
+            "joined",
+            "proof",
+            "ticket",
+            "store",
+            "later"
+          ]
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "DraftConditionMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "condition"
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "idle",
+            "working",
+            "paused",
+            "waiting",
+            "returning",
+            "docked",
+            "error"
+          ]
+        },
+        "control": {
+          "type": "string",
+          "enum": [
+            "server",
+            "local",
+            "app",
+            "schedule",
+            "self"
+          ]
+        },
+        "epoch": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "halt": {
+          "type": "string",
+          "enum": [
+            "protective",
+            "emergency",
+            "fault"
+          ]
+        },
+        "task": {
+          "type": "object",
+          "properties": {
+            "ref": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            },
+            "tool": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "running",
+                "paused",
+                "waiting",
+                "done",
+                "failed",
+                "cancelled",
+                "stopped",
+                "expired",
+                "replaced",
+                "interrupted"
+              ]
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "leftS": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "targets": {
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "pending",
+                      "working",
+                      "skipped",
+                      "done"
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "status"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "by": {
+              "type": "string",
+              "maxLength": 24,
+              "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "obstacle",
+                "edge",
+                "lifted",
+                "stall",
+                "fault",
+                "deadman",
+                "timeout",
+                "unreachable",
+                "battery",
+                "safety",
+                "person",
+                "app",
+                "schedule",
+                "newer",
+                "link"
+              ]
+            }
+          },
+          "required": [
+            "ref",
+            "tool",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        "faults": {
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warn",
+                  "critical"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "level"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "area": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+        },
+        "states": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]{0,31}$"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "mode"
+      ],
+      "additionalProperties": false
+    },
+    "DraftCatalogMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "catalog"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "version": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "last": {
+          "type": "boolean"
+        },
+        "entries": {
+          "maxItems": 64,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+                "x-tavi-rules": [
+                  {
+                    "rule": "text.whole",
+                    "text": "The string holds no half of a surrogate pair."
+                  }
+                ]
+              },
+              "version": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 4294967295
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "version",
+        "n",
+        "last",
+        "entries"
+      ],
+      "additionalProperties": false
+    },
+    "DraftQuestionMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "question"
+        },
+        "ref": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        },
+        "question": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "task": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,32}$"
+        }
+      },
+      "required": [
+        "type",
+        "ref",
+        "question"
+      ],
+      "additionalProperties": false
+    },
+    "DraftSetMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "set"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            }
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "value",
+        "n"
+      ],
+      "additionalProperties": false
+    },
+    "DraftAppliedMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "applied"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            }
+          ]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "applied",
+            "pending",
+            "clamped",
+            "refused",
+            "local"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "read_only",
+            "out_of_range",
+            "not_now",
+            "level"
+          ]
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      },
+      "required": [
+        "type",
+        "id",
+        "value",
+        "status"
+      ],
+      "additionalProperties": false
+    },
+    "DraftPeersMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "peers"
+        },
+        "peers": {
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "handle": {
+                "type": "string",
+                "maxLength": 24,
+                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+              },
+              "kind": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "takes": {
+                "maxItems": 16,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                }
+              }
+            },
+            "required": [
+              "handle",
+              "kind",
+              "takes"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "type",
+        "peers"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

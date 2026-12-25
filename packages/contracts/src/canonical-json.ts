@@ -1,13 +1,8 @@
-import { sha256Hex } from "@tavi/node-kit";
-
 /**
- * RFC 8785 (JSON Canonicalization Scheme) for the values a tool definition
- * holds, so a definition's hash never changes with key order or spacing:
- * object keys sorted by UTF-16 code
- * units, no whitespace, strings as `JSON.stringify` writes them (which is
- * RFC 8785's escaping), and numbers in ECMAScript's shortest form, which is
- * RFC 8785's. A value JSON cannot hold (a non-finite number, a function) is
- * refused rather than dropped.
+ * RFC 8785 (JSON Canonicalization Scheme): one spelling for a JSON value, so a digest of it never changes with key
+ * order or spacing. Object keys sorted by UTF-16 code units, no whitespace, strings as `JSON.stringify` writes them
+ * (which is RFC 8785's escaping), and numbers in ECMAScript's shortest form, which is RFC 8785's. A value JSON cannot
+ * hold (a non-finite number, a function) is refused rather than dropped.
  */
 export function canonicalJson(value: unknown): string {
   if (value === null) return "null";
@@ -29,9 +24,4 @@ export function canonicalJson(value: unknown): string {
     default:
       throw new TypeError(`JSON cannot hold a ${typeof value}`);
   }
-}
-
-/** The SHA-256 of a value's canonical JSON, in hex. */
-export function canonicalHash(value: unknown): string {
-  return sha256Hex(canonicalJson(value));
 }

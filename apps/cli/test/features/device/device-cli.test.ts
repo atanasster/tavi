@@ -148,7 +148,11 @@ describe("tavi device", () => {
       controllerPath: "/run/screen.sock",
       format: "json",
     });
+    expect(parseArgs(["device", "check-manifest", "coach.json"]).device).toEqual({ action: "check-manifest", manifestFile: "coach.json" });
     for (const bad of [
+      ["device", "check-manifest"],
+      ["device", "check-manifest", "a", "b"],
+      ["device", "check-manifest", "a", "--baud", "115200"],
       ["device", "check-display"],
       ["device", "check-display", "a", "b"],
       ["device", "check-display", "/dev/ttyACM1", "--reboot"],

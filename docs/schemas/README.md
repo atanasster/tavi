@@ -6,6 +6,8 @@ These files describe what crosses the lines between the owner and the things a d
 | --- | --- |
 | `device.schema.json` | What a sidecar sends on `device.sock` (`DevicePayload`, the `device` command's payload), what the owner answers each action with (`x-tavi-answers` maps an action to its answer's schema), the events the owner sends a device (`DeviceEvent`), and the discovery file (`DeviceDiscovery`). |
 | `device-wire.schema.json` | The frames on `device.sock`: `Hello`, `Ready`, `Request`, `Response` and `EventFrame`, and the `TextRef` an error's `i18n` carries. |
+| `device-manifest.schema.json` | What a model of device declares of itself (`DeviceManifest`): what it is, can do and measures, and the tools it offers ([DEVICE-MANIFEST.md](../DEVICE-MANIFEST.md)). |
+| `device-messages.schema.json` | The messages about a manifest, a device's name, calls to its tools, its readings and events, and those of joining a household. A definition whose name begins `Draft` may still change. |
 | `link.schema.json` | The messages between a thin client (a board that senses, shows, plays and moves for a room) and the server it dials, each way (`LinkClientMessage`, `LinkServerMessage`). |
 | `motion.schema.json` | The frames on a motion controller's line, each way (`OwnerMotionFrame`, `ControllerMotionFrame`), and the limits and envelope a controller names (`MotionLimits`, `MotionEnvelope`). |
 | `display.schema.json` | The frames a screen is sent, what it says it can show, and what a person did on it. |

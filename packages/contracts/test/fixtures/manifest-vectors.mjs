@@ -1,0 +1,345 @@
+/**
+ * The accept and reject vectors for a device's manifest and the messages about it. `scripts/export-schemas.mjs` writes
+ * `docs/schemas/vectors/device-manifest-bytes.json` from `manifestByteVectors` (a manifest as it is sent, read whole:
+ * its size, its canonical form, its version, a household's fields, its schema), and the schema-only cases go into
+ * `device-manifest.json` and `device-messages.json` with the rest of `SCHEMA_VECTORS`.
+ *
+ * Plain data, so the export script reads it without a build.
+ */
+
+/** A coach for a room's air: four readings, a button, no words of its own. */
+const COACH = {
+  manifest: 1,
+  device: {
+    model: "comfort-coach",
+    title: "Comfort coach",
+    maker: "Example Works",
+    board: "seeed.xiao-esp32s3",
+    firmware: "1.2.0",
+    support: { until: "2029-12" },
+  },
+  about: "Measures the temperature and humidity of the air around it.",
+  style: { channel: "none" },
+  capabilities: { inputs: [{ id: "b1", kind: "button", gestures: ["tap", "hold"] }], lights: { confirm: false } },
+  readings: [
+    { id: "air.temp", quantity: "temperatureC", unit: "Cel", min: -10, max: 60, step: 0.3, everyS: { min: 5, max: 600 } },
+    { id: "air.rh", quantity: "humidityPct", unit: "%", min: 0, max: 100, step: 2 },
+    { id: "air.co2", quantity: "co2Ppm", unit: "[ppm]" },
+    { id: "light", quantity: "illuminanceLux", unit: "lx" },
+  ],
+  events: [{ id: "b1", kind: "button.pressed" }],
+};
+
+/** A small speaker with a screen, a battery and a camera, whose volume may be set. */
+const SPEAKER = {
+  manifest: 1,
+  device: { model: "desk-speaker", title: "Говорител за бюро" },
+  style: { channel: "speech" },
+  capabilities: {
+    hears: { mics: 1, rateHz: 16_000, trigger: "push", echo: "none" },
+    speaks: { rateHz: 16_000, duplex: "half", volume: { min: 0, max: 10 } },
+    shows: {
+      catalog: ["caption"],
+      face: "none",
+      width: 128,
+      height: 128,
+      shape: "rect",
+      color: "rgb565",
+      update: "fast",
+      pointer: "none",
+      buttons: 2,
+      text: { scripts: ["latin", "cyrillic"], lines: 6, columns: 22 },
+      overflow: "page",
+    },
+    sees: [{ id: "cam0", facing: "front", maxEdge: 1_600 }],
+    power: { source: "battery", gauge: true },
+    reach: { mode: "sleeps", wakes: { everyS: 900 } },
+  },
+  settings: [
+    { id: "volume", title: "Volume", type: "integer", min: 0, max: 10, default: 5, level: "preference", keeps: true, applies: "now" },
+    { id: "night_light", type: "boolean", default: false, level: "behaviour" },
+    { id: "wake_with", type: "string", values: ["press", "word"], default: "press", level: "private" },
+  ],
+};
+
+const pose = {
+  name: "pose",
+  title: "Go to a pose",
+  description: "Moves the arm to one of its stored poses.",
+  inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string", from: "poses" } } },
+  annotations: { readOnlyHint: false, idempotentHint: true },
+  exec: { class: "move", part: "arm", maxMs: 8_000, cancel: true, audience: "model" },
+};
+/** An arm on a stand of two boards, with tools of its own. */
+const ARM = {
+  manifest: 1,
+  device: { model: "desk-arm" },
+  capabilities: { moves: { kind: "arm", goals: [], stopMs: 300, onStop: "hold", onLinkLoss: "stop", control: "server", reachMm: 420 } },
+  states: [{ id: "gripper", values: ["open", "closed", "holding"] }],
+  faults: ["overheated"],
+  catalogs: [{ id: "poses", title: "Poses", max: 32 }],
+  questions: [
+    { id: "drop_it", title: "Let go of what it holds", answers: ["wait", "let_go"], default: "wait", waitS: 120, audience: "person" },
+  ],
+  tools: [
+    pose,
+    {
+      name: "grip",
+      description: "Closes the gripper to a width.",
+      inputSchema: {
+        type: "object",
+        required: ["width_mm"],
+        properties: {
+          width_mm: { type: "integer", minimum: 0, maximum: 80, unit: "mm" },
+          speed: { type: "number", minimum: 0.1, maximum: 1, default: 0.5 },
+          gently: { type: "boolean", default: true },
+          mode: { type: "string", enum: ["soft", "firm"], default: "soft" },
+          label: { type: "string", maxLength: 16, pattern: "^[a-z0-9_-]{1,16}$" },
+          then: { type: "array", items: { type: "string", from: "poses" }, maxItems: 4 },
+        },
+      },
+      exec: { class: "gesture", part: "arm" },
+    },
+    {
+      name: "sort_tray",
+      description: "Sorts the tray in front of it.",
+      inputSchema: { type: "object", properties: {} },
+      exec: {
+        class: "move",
+        part: "arm",
+        stages: ["looking", "sorting"],
+        task: { maxS: 1_800, replaces: false, onQuiet: { does: "stop", afterS: 30 } },
+      },
+    },
+  ],
+  parts: [
+    {
+      id: "stand",
+      device: { model: "arm-stand", title: "Stand" },
+      readings: [{ id: "load", quantity: "loadG", unit: "g" }],
+      tools: [
+        {
+          name: "tare",
+          description: "Sets the scale to zero.",
+          inputSchema: { type: "object", properties: {} },
+          exec: { class: "write" },
+        },
+      ],
+    },
+  ],
+};
+const LEAST = { manifest: 1, device: { model: "x" } };
+const lines = (value) => ({ ...ARM, tools: [{ ...pose, ...value }] });
+const input = (properties, required) =>
+  lines({ inputSchema: { type: "object", properties, ...(required === undefined ? {} : { required }) } });
+
+/** The schema-only cases of `device-manifest.schema.json`. */
+export const MANIFEST_VECTORS = [
+  { name: "a coach for a room's air", value: COACH, valid: true },
+  { name: "a speaker with a screen", value: SPEAKER, valid: true },
+  { name: "an arm with tools of its own, on a stand", value: ARM, valid: true },
+  { name: "the least a manifest is", value: LEAST, valid: true },
+  { name: "a capability this version does not know", value: { ...LEAST, capabilities: { smells: { gases: 4 } } }, valid: true },
+  { name: "anything under ext", value: { ...LEAST, ext: { "works.example": { calibration: [1, 2] } } }, valid: true },
+  { name: "no model", value: { manifest: 1, device: { title: "A thing" } }, valid: false },
+  { name: "a field no manifest has", value: { ...LEAST, firmware: "1.0" }, valid: false },
+  { name: "a known capability with a field it has not", value: { ...LEAST, capabilities: { lights: { confirm: true, colour: "red" } } }, valid: false },
+  { name: "a title of 41 characters", value: { ...LEAST, device: { model: "x", title: "ж".repeat(41) } }, valid: false },
+  { name: "a title of 40, counted as characters", value: { ...LEAST, device: { model: "x", title: "😀".repeat(40) } }, valid: true },
+  { name: "a line break in about", value: { ...LEAST, about: "One.\nTwo." }, valid: false },
+  { name: "seventeen readings", value: { ...LEAST, readings: Array.from({ length: 17 }, (_, n) => ({ id: `r${String(n)}`, quantity: "co2Ppm", unit: "1" })) }, valid: false },
+  { name: "an event that is no kind", value: { ...LEAST, events: [{ id: "b1", kind: "Pressed!" }] }, valid: false },
+  { name: "a tool with no description", value: { ...LEAST, tools: [{ name: "tare", inputSchema: { type: "object", properties: {} }, exec: { class: "write" } }] }, valid: false },
+  { name: "an input that is an object", value: input({ at: { type: "object", properties: {} } }), valid: false },
+  { name: "an input that is a list of strings from nowhere", value: input({ rooms: { type: "array", items: { type: "string" }, maxItems: 4 } }), valid: false },
+  { name: "words with no limit", value: input({ note: { type: "string" } }), valid: false },
+  { name: "a pattern with a group", value: input({ note: { type: "string", maxLength: 32, pattern: "^(a+)+$" } }), valid: false },
+  { name: "nine inputs", value: input(Object.fromEntries(Array.from({ length: 9 }, (_, n) => [`p${String(n)}`, { type: "boolean" }]))), valid: false, rule: "max-keys", bounded: true },
+  { name: "two readings of one id", value: { ...LEAST, readings: [COACH.readings[0], COACH.readings[0]] }, valid: false, rule: "manifest.unique" },
+  { name: "two tools of one name", value: { ...ARM, tools: [pose, pose] }, valid: false, rule: "manifest.unique" },
+  { name: "two parts of one id", value: { ...ARM, parts: [ARM.parts[0], ARM.parts[0]] }, valid: false, rule: "manifest.unique" },
+  { name: "a least above the greatest", value: { ...LEAST, readings: [{ id: "t", quantity: "temperatureC", unit: "Cel", min: 60, max: -10 }] }, valid: false, rule: "manifest.range" },
+  { name: "a setting's default outside its range", value: { ...LEAST, settings: [{ ...SPEAKER.settings[0], default: 11 }] }, valid: false, rule: "manifest.range" },
+  { name: "a question's default that is no answer", value: { ...LEAST, questions: [{ ...ARM.questions[0], default: "run" }] }, valid: false, rule: "manifest.range" },
+  { name: "an input's default that is not in its list", value: input({ mode: { type: "string", enum: ["soft"], default: "firm" } }), valid: false, rule: "manifest.range" },
+  { name: "a tool that requires what it does not take", value: input({ a: { type: "boolean" } }, ["b"]), valid: false, rule: "manifest.tool.required" },
+  { name: "an id from a catalog there is not", value: input({ room: { type: "string", from: "rooms" } }), valid: false, rule: "manifest.tool.from" },
+  { name: "units as UCUM writes them", value: { ...LEAST, readings: ["[degF]", "m/s2", "{beat}/min", "10*3/uL", "%"].map((unit, n) => ({ id: `u${String(n)}`, quantity: "other", unit })) }, valid: true },
+  { name: "a unit that is a chat template's token", value: { ...LEAST, readings: [{ id: "t", quantity: "temperatureC", unit: "<|im_start|>" }] }, valid: false },
+  { name: "a pattern of a hyphen alone", value: input({ note: { type: "string", maxLength: 4, pattern: "^[-]+$" } }), valid: true },
+  { name: "a pattern of no characters", value: input({ note: { type: "string", maxLength: 4, pattern: "^[]+$" } }), valid: false },
+  { name: "a pattern whose least is above its most", value: input({ note: { type: "string", maxLength: 9, pattern: "^[a-z]{9,1}$" } }), valid: false, rule: "manifest.range" },
+  { name: "an input required twice", value: input({ a: { type: "boolean" } }, ["a", "a"]), valid: false, rule: "manifest.unique" },
+  { name: "a value twice in an input's list", value: input({ a: { type: "string", enum: ["x", "x"] } }), valid: false, rule: "manifest.unique" },
+  { name: "a stage twice", value: lines({ exec: { class: "move", stages: ["a", "a"] } }), valid: false, rule: "manifest.unique" },
+  { name: "a setting's value twice", value: { ...LEAST, settings: [{ ...SPEAKER.settings[2], values: ["press", "press"] }] }, valid: false, rule: "manifest.unique" },
+  { name: "a gesture twice", value: { ...LEAST, capabilities: { inputs: [{ id: "b1", kind: "button", gestures: ["tap", "tap"] }] } }, valid: false, rule: "manifest.unique" },
+  { name: "a goal twice", value: { ...LEAST, capabilities: { moves: { kind: "head", goals: ["turn", "turn"] } } }, valid: false, rule: "manifest.unique" },
+  { name: "a tool of the device's and of a part's under one name", value: { ...ARM, parts: [{ ...ARM.parts[0], tools: [{ ...ARM.parts[0].tools[0], name: "pose" }] }] }, valid: false, rule: "manifest.unique" },
+  { name: "a reading of two parts under one id", value: { ...LEAST, parts: [{ id: "a", readings: ARM.parts[0].readings }, { id: "b", readings: ARM.parts[0].readings }] }, valid: false, rule: "manifest.unique" },
+  { name: "a move that says it only reads", value: lines({ annotations: { readOnlyHint: true } }), valid: false, rule: "manifest.tool.read-only" },
+].map((vector) => ({ ...vector, schema: "DeviceManifest" }));
+
+const digest = "3f".repeat(32);
+const unit = {
+  type: "unit",
+  join: 1,
+  unit: "0123456789abcdef0123456789abcdef",
+  device: { model: "comfort-coach", title: "Comfort coach", firmware: "1.2.0" },
+  manifest: { digest, bytes: 812 },
+  kind: "bench",
+  store: "open",
+  channels: ["console", "http"],
+  suites: ["esp-security2"],
+  proof: "code",
+  state: "new",
+  network: false,
+};
+const ticket = {
+  type: "ticket",
+  server: "0f1e2d3c4b5a6978",
+  hint: "192.168.1.20:8443",
+  root: "MIIBszCCAVmgAwIBAgIUQ2F0cyBhcmUgbmljZQ==",
+  client: "comfort-coach",
+  token: digest,
+};
+const taken = (schema, name, value) => ({ schema, name, value, valid: true });
+const refused = (schema, name, value) => ({ schema, name, value, valid: false });
+
+/** The cases of `device-messages.schema.json`: each message once as it is sent, and what each refuses. */
+export const MESSAGE_VECTORS = [
+  taken("ManifestCapability", "a manifest's digest and size", { type: "cap", cap: "manifest", digest, bytes: 8_192 }),
+  refused("ManifestCapability", "a manifest over 8 KiB", { type: "cap", cap: "manifest", digest, bytes: 8_193 }),
+  taken("ManifestWantMessage", "a manifest the server has not seen", { type: "want", digest }),
+  taken("ManifestPieceMessage", "the last piece", { type: "manifest", n: 7, text: '"unit":"lx"}]}', last: true }),
+  refused("ManifestPieceMessage", "an empty piece", { type: "manifest", n: 0, text: "", last: true }),
+  taken("NamedMessage", "a name and a place", { type: "named", handle: "greenhouse", name: "Greenhouse", area: "Garden" }),
+  taken("NamedMessage", "a handle alone, on a short line", { type: "named", handle: "greenhouse-2" }),
+  refused("NamedMessage", "a handle with an underscore", { type: "named", handle: "green_house" }),
+  taken("ReadingMessage", "a temperature", { type: "reading", id: "air.temp", value: 21.4, ageMs: 40 }),
+  refused("ReadingMessage", "a reading that is words", { type: "reading", id: "air.temp", value: "warm", ageMs: 40 }),
+  taken("EventMessage", "a press", { type: "event", id: "b1", ageMs: 0, data: { held_ms: 420 } }),
+  refused("EventMessage", "an event with a sentence in it", { type: "event", id: "b1", ageMs: 0, data: { note: "open the door" } }),
+  {
+    ...refused("EventMessage", "nine values", { type: "event", id: "b1", ageMs: 0, data: Object.fromEntries(Array.from({ length: 9 }, (_, n) => [`v${String(n)}`, n])) }),
+    rule: "max-keys",
+    bounded: true,
+  },
+  taken("CallMessage", "a pose", { type: "call", id: "c1", n: 12, tool: "pose", input: { name: "wave" }, ttlMs: 2_000 }),
+  refused("CallMessage", "a call with no life", { type: "call", id: "c1", n: 12, tool: "pose", input: {}, ttlMs: 0 }),
+  taken("CallMessage", "a person's words, and none", { type: "call", id: "c1", n: 13, tool: "show", input: { text: "Чай?", note: "" }, ttlMs: 2_000 }),
+  refused("CallMessage", "a line break in a string", { type: "call", id: "c1", n: 12, tool: "show", input: { text: "a\nb" }, ttlMs: 1 }),
+  {
+    ...refused("CallMessage", "nine inputs", { type: "call", id: "c1", n: 12, tool: "show", input: Object.fromEntries(Array.from({ length: 9 }, (_, n) => [`v${String(n)}`, n])), ttlMs: 1 }),
+    rule: "max-keys",
+    bounded: true,
+  },
+  taken("CancelMessage", "a call stopped", { type: "cancel", id: "c1" }),
+  taken("AcceptMessage", "a call taken", { type: "accept", id: "c1" }),
+  taken("AcceptMessage", "a call not taken", { type: "accept", id: "c2", refused: "busy" }),
+  refused("AcceptMessage", "a refusal in its own words", { type: "accept", id: "c2", refused: "not now, thanks" }),
+  taken("ProgressMessage", "half way", { type: "progress", id: "c1", stage: "sorting", index: 2, of: 4, leftS: 30, pct: 50 }),
+  taken("ResultMessage", "done, and measured", { type: "result", id: "c1", outcome: "done", verified: "measured", applied: { width_mm: 41 } }),
+  taken("ResultMessage", "a task begun", { type: "result", id: "c3", outcome: "started", ref: "t1" }),
+  refused("ResultMessage", "an end that is not one", { type: "result", id: "c1", outcome: "probably" }),
+  taken("ReleasedMessage", "removed from the household", { type: "released" }),
+  taken("JoinWho", "asked what it is", { type: "who" }),
+  taken("JoinUnit", "a new unit off the bench", unit),
+  refused("JoinUnit", "an id that is a network address", { ...unit, unit: "24:6f:28:aa:bb:cc" }),
+  refused("JoinUnit", "a unit that says its setup code", { ...unit, code: "12345678" }),
+  taken("JoinTicket", "a household's ticket", ticket),
+  refused("JoinTicket", "a ticket with the network's password", { ...ticket, psk: "hunter2" }),
+  taken("JoinKept", "a ticket kept", { type: "kept" }),
+  taken("JoinKept", "a unit that has a household", { type: "kept", refused: "joined" }),
+  taken("DraftConditionMessage", "a vacuum at work", {
+    type: "condition",
+    mode: "working",
+    control: "server",
+    epoch: 4,
+    task: { ref: "t1", tool: "clean", status: "running", stage: "sweeping", targets: [{ id: "kitchen", status: "working" }], by: "home" },
+  }),
+  taken("DraftCatalogMessage", "two poses", {
+    type: "catalog",
+    id: "poses",
+    version: 3,
+    n: 0,
+    last: true,
+    entries: [{ id: "wave", title: "Wave" }, { id: "rest" }],
+  }),
+  taken("DraftQuestionMessage", "a question of its own", { type: "question", ref: "q1", question: "drop_it", task: "t1" }),
+  taken("DraftSetMessage", "a volume wanted", { type: "set", id: "volume", value: 3, n: 9 }),
+  taken("DraftAppliedMessage", "a volume in force", { type: "applied", id: "volume", value: 3, status: "applied", n: 9 }),
+  taken("DraftPeersMessage", "one neighbour", { type: "peers", peers: [{ handle: "rover", kind: "base", takes: ["stop"] }] }),
+];
+
+const deep = (levels) => `${"[".repeat(levels)}${"]".repeat(levels)}`;
+
+/**
+ * Manifests as they are sent. `canonicalJson` writes the accepted ones, and `sha256` their digests. A refused one is
+ * its `text`, or its bytes in `hex` where they are no UTF-8; `at` is where a household's field is.
+ */
+export function manifestByteVectors({ canonicalJson, sha256, MANIFEST_MAX_BYTES }) {
+  const text = (value) => canonicalJson(value);
+  const accepted = (name, value) => ({ name, text: text(value), digest: sha256(text(value)) });
+  const household = (name, value, at) => ({ name, text: text(value), error: "household", at });
+  const padded = (bytes) => {
+    const least = text({ ...LEAST, ext: { pad: "" } });
+    return text({ ...LEAST, ext: { pad: "x".repeat(bytes - least.length) } });
+  };
+  return {
+    accept: [
+      accepted("a coach for a room's air", COACH),
+      accepted("a speaker with a screen", SPEAKER),
+      accepted("an arm with tools of its own, on a stand", ARM),
+      accepted("the least a manifest is", LEAST),
+      accepted("a capability this version does not know", { ...LEAST, capabilities: { smells: { gases: 4 } } }),
+      accepted("exactly 8 KiB", JSON.parse(padded(MANIFEST_MAX_BYTES))),
+      accepted("an input a tool calls area, which is the maker's word", input({ area: { type: "string", from: "poses" } })),
+      accepted("numbers in their shortest form", {
+        ...LEAST,
+        readings: [{ id: "n", quantity: "co2Ppm", unit: "1", min: 1e-7, max: 1e21, step: 0.1 }],
+      }),
+      accepted("keys in the order of UTF-16 code units, not of code points", { ...LEAST, ext: { "\ufb33": 2, "😀": 1 } }),
+      accepted("whole numbers as far as a double holds them", { ...LEAST, ext: { a: 2 ** 53, b: 1e20 } }),
+      accepted("strings with controls escaped, and other characters as they are", { ...LEAST, ext: { a: '\b\t\n\f\r\u0001\u001f"\\/', b: "\u007f\u2028\u2029" } }),
+      accepted("a backslash and the letters ud83d, which are no half of a character", { ...LEAST, ext: { a: "\\ud83d" } }),
+      accepted("nested 32 deep", { ...LEAST, ext: { a: JSON.parse(deep(30)) } }),
+      accepted("a key that only has a household's word in it", { ...LEAST, ext: { serverside: 1, curly: 2 } }),
+    ],
+    refuse: [
+      { name: "a byte over 8 KiB", text: padded(MANIFEST_MAX_BYTES + 1), error: "too-large" },
+      { name: "no JSON", text: '{"manifest":1', error: "malformed" },
+      { name: "a list", text: "[]", error: "malformed" },
+      { name: "bytes that are no UTF-8", hex: "7b22ff223a317d", error: "malformed" },
+      { name: "half a character, written as an escape", text: '{"device":{"model":"x","title":"\\ud83d"},"manifest":1}', error: "malformed" },
+      { name: "nested 40 deep", text: `{"device":{"model":"x"},"ext":{"a":${deep(38)}},"manifest":1}`, error: "malformed" },
+      { name: "nested 33 deep", text: `{"device":{"model":"x"},"ext":{"a":${deep(31)}},"manifest":1}`, error: "malformed" },
+      { name: "a number no double holds", text: '{"device":{"model":"x"},"ext":{"a":1e400},"manifest":1}', error: "malformed" },
+      { name: "a whole number past what a double holds", text: '{"device":{"model":"x"},"ext":{"a":9007199254740993},"manifest":1}', error: "not-canonical" },
+      { name: "a zero with a sign", text: '{"device":{"model":"x"},"ext":{"a":-0},"manifest":1}', error: "not-canonical" },
+      { name: "a space", text: '{"device":{"model":"x"}, "manifest":1}', error: "not-canonical" },
+      { name: "a newline at the end", text: `${text(LEAST)}\n`, error: "not-canonical" },
+      { name: "a byte order mark", text: `\ufeff${text(LEAST)}`, error: "malformed" },
+      { name: "keys out of order", text: '{"manifest":1,"device":{"model":"x"}}', error: "not-canonical" },
+      { name: "a key twice", text: '{"device":{"model":"x"},"manifest":1,"manifest":1}', error: "not-canonical" },
+      { name: "a number written long", text: '{"device":{"model":"x"},"manifest":1.0}', error: "not-canonical" },
+      { name: "a letter written as an escape", text: '{"device":{"model":"\\u0078"},"manifest":1}', error: "not-canonical" },
+      { name: "version 2", text: text({ ...LEAST, manifest: 2 }), error: "version" },
+      { name: "no version", text: text({ device: { model: "x" } }), error: "version" },
+      household("a place", { ...LEAST, area: "kitchen" }, "/area"),
+      household("the name a person gave it", { ...LEAST, device: { model: "x", name: "Ada's lamp" } }, "/device/name"),
+      household("a network, under ext", { ...LEAST, ext: { boot: { "Wi-Fi": { on: true } } } }, "/ext/boot/Wi-Fi"),
+      household("a server, in a capability of an unknown kind", { ...LEAST, capabilities: { talks: { server: "x" } } }, "/capabilities/talks/server"),
+      household("a server's address, whatever is between its words", { ...LEAST, ext: { "server url": "x" } }, "/ext/server url"),
+      household("a password, in a longer key", { ...LEAST, ext: { wifiPassword: "x" } }, "/ext/wifiPassword"),
+      household("a password in what only looks like a tool", { ...LEAST, ext: { tools: [{ inputSchema: { password: "x" } }] } }, "/ext/tools/0/inputSchema/password"),
+      household("the first in the order of the bytes", { ...LEAST, ext: { 9: { ssid: 1 }, 10: { ssid: 1 } } }, "/ext/10/ssid"),
+      household("a time zone, on a part", { ...LEAST, parts: [{ id: "a", timeZone: "x" }] }, "/parts/0/timeZone"),
+      { name: "a key __proto__", text: '{"device":{"model":"x"},"ext":{"__proto__":1},"manifest":1}', error: "invalid" },
+      { name: "an input named __proto__", text: text(input({ a: { type: "boolean" } })).replace('"a":{"type"', '"__proto__":{"type"'), error: "invalid" },
+      { name: "a field no manifest has", text: text({ ...LEAST, firmware: "1.0" }), error: "invalid" },
+      { name: "two readings of one id", text: text({ ...LEAST, readings: [COACH.readings[0], COACH.readings[0]] }), error: "invalid" },
+      { name: "an id from a catalog there is not", text: text(input({ room: { type: "string", from: "rooms" } })), error: "invalid" },
+    ],
+  };
+}

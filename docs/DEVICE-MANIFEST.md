@@ -1,0 +1,95 @@
+# A device's manifest
+
+A manifest is what a model of device declares of itself: what it is, what it can hear, say, show, see and do, what it measures, and the tools a model may call on it. Its maker writes it, or a build tool does, and builds it into the firmware, so it is the same on every unit of that model at one firmware version.
+
+**What works today.** The contract is fixed and exported, and `tavi device check-manifest <file>` checks a manifest against it. Tavi does not take a manifest from a device yet: a device [served by name](DEVICE.md#devices-by-name) works as it did, with none.
+
+## Checking one
+
+```bash
+tavi device check-manifest room-coach.json
+```
+
+It reads the file as a server reads what a board sends, prints what the device declares and the manifest's digest, and exits 4 when a server would refuse it. `--format json` prints the report as JSON. The checks, in order, the first that fails being the answer:
+
+| Refused as | When |
+| :--- | :--- |
+| `too-large` | It is over 8,192 bytes. |
+| `malformed` | It is not a JSON object in UTF-8 (a byte order mark, half of a character and more than 32 levels of nesting included). |
+| `not-canonical` | It is not in the canonical form of RFC 8785: keys sorted, no spaces, numbers in their shortest form, no newline at the end. |
+| `version` | Its `manifest` is not 1. |
+| `household` | It holds something a household gives a device. The report says where. |
+| `invalid` | It does not fit the schema or one of its rules, or has a key `__proto__`. The report says where and why. |
+
+The digest is the SHA-256 of the bytes. A build tool writes the canonical form and computes the digest; a board sends the bytes it was built with and works neither out.
+
+A text that reads like an instruction to a model, or that hides characters, refuses nothing: the report names its place, and the person who approves the device is to be shown it marked.
+
+## What is in it
+
+The least a manifest is:
+
+```json
+{"device":{"model":"room-coach"},"manifest":1}
+```
+
+One for a sensor board, spread over lines here to be read:
+
+```json
+{
+  "manifest": 1,
+  "device": { "model": "room-coach", "title": "Room coach", "maker": "Example Works", "firmware": "1.2.0" },
+  "about": "Measures the temperature of the air around it.",
+  "style": { "channel": "none" },
+  "capabilities": { "inputs": [{ "id": "b1", "kind": "button", "gestures": ["tap"] }] },
+  "readings": [{ "id": "air.temp", "quantity": "temperatureC", "unit": "Cel", "min": -10, "max": 60, "step": 0.3 }],
+  "events": [{ "id": "b1", "kind": "button.pressed" }]
+}
+```
+
+- **`device`**: the design's id (`model`, the one field it must have), what its maker calls it, the board, the firmware's version, and until when its maker updates it. None of it gives the device an ability, and none of it is trusted.
+- **`about`**: one sentence, at most 240 characters, on what the thing is or does. Never where it is.
+- **`style`**: how it answers a person: `speech`, `screen`, `text` or `none`.
+- **`capabilities`**: one object a feature: `hears`, `speaks`, `shows` (a [screen's own declaration](DEVICE.md#writing-a-display)), `sees`, `moves`, `inputs`, `lights`, `power`, `reach`. List what the device uses, not all its parts could do. A kind this version does not know is passed over.
+- **`readings`** and **`events`**: what it measures, with its unit and range, and what it reports as having happened. A reading's `quantity` is one of Tavi's own (`temperatureC`, `humidityPct`, `co2Ppm` and the rest) where one fits.
+- **`tools`**: at most 16. A tool has a name, a description of at most 200 characters, an input that is a flat object of at most 8 typed values, and `exec`, which says how it runs: whether it only reads, writes, makes a gesture or moves, which part it moves, how long it may take, and whether it can be cancelled. A tool with no annotations is taken for a write that may not be repeated safely, and `readOnlyHint` may be true only on one whose class is `read`. A string is a value from a list, an id from a catalog, or text with a `maxLength`; its `pattern` may be only one set of characters, repeated (`^[a-z0-9]{1,16}$`).
+- **`parts`**: for a device made of several boards, each one's own hardware, readings, events and tools. A message names a reading, an event or a tool alone, so no two parts may use one name.
+- **`states`, `faults`, `catalogs`, `settings`, `questions`**, and a tool's `exec.task`, are **drafts**: they are read and checked, nothing runs them yet, and a later version may change their shape.
+- **`ext`**: anything else, under names of the maker's own. Passed over.
+
+**Nothing of a household is ever in it**: no name or place a person gave the device, no network, no server, no credential, no language and no time zone. A device is told those when it joins a household and keeps them apart. A field with such a name (`area`, `ssid`, `server`, `token`, `timeZone` and the rest of the list in the schema's `x-tavi-household-fields`) is refused wherever it is, inside `ext` too, but for a tool's own `name` and the names of its inputs. Case and punctuation make no difference (`Wi-Fi` is `wifi`), and a key with `password`, `token`, `secret` or another of `x-tavi-household-words` anywhere in it is refused too.
+
+The schema is [schemas/device-manifest.schema.json](schemas/device-manifest.schema.json), and [schemas/vectors/device-manifest-bytes.json](schemas/vectors/device-manifest-bytes.json) holds manifests as they are sent, each with its digest or why it is refused.
+
+## The messages about it
+
+What a device and its server say to each other about a manifest, and while a device joins a household. `link` is the [link](schemas/README.md) between a thin client and the server; `endpoint` is a sidecar's own socket, where the same fields are an action's or an event's; `join` is the exchange that adds a device. The shapes are in [schemas/device-messages.schema.json](schemas/device-messages.schema.json). None of them is served yet, and those marked as drafts may still change.
+
+| Message | From | Carried by | Fields | For |
+| :--- | :--- | :--- | :--- | :--- |
+| `cap manifest` | device | link, endpoint | `digest`, `bytes` | it has a manifest, and which |
+| `want` | server | link, endpoint | `digest` | the server has not seen that manifest |
+| `manifest` | device | link, endpoint | `n`, `text`, `last` | the manifest, in pieces |
+| `named` | server | link, endpoint | `handle`, `name`, `area` | its handle, name and place |
+| `reading` | device | link, endpoint | `id`, `value`, `ageMs` | a declared number |
+| `event` | device | link, endpoint | `id`, `ageMs`, `data` | a declared event |
+| `call` | server | link, endpoint | `id`, `n`, `tool`, `input`, `ttlMs`, `epoch` | run one of its tools |
+| `cancel` | server | link, endpoint | `id` | stop a call |
+| `accept` | device | link, endpoint | `id`, `refused` | a call is taken, or why not |
+| `progress` | device | link, endpoint | `id`, `stage`, `index`, `of`, `leftS`, `pct` | how far a call is |
+| `result` | device | link, endpoint | `id`, `outcome`, `ref`, `reason`, `output`, `applied`, `verified`, `latched` | how a call ended |
+| `released` | server | link | none | the household removed it |
+| `who` | server | join | none | ask a unit what it is |
+| `unit` | device | join | `join`, `unit`, `device`, `manifest`, `kind`, `store`, `channels`, `suites`, `proof`, `state`, `network` | what a unit says of itself |
+| `ticket` | server | join | `server`, `hint`, `root`, `client`, `token` | what the household gives it |
+| `kept` | device | join | `refused` | the ticket is kept, or why not |
+| `condition` (draft) | device | link, endpoint | `mode`, `control`, `epoch`, `halt`, `task`, `faults`, `area`, `states` | what it is doing |
+| `catalog` (draft) | device | link, endpoint | `id`, `version`, `n`, `last`, `entries` | what a list of its own holds |
+| `question` (draft) | device | link, endpoint | `ref`, `question`, `task` | it asks a person |
+| `set` (draft) | server | link, endpoint | `id`, `value`, `n` | the value wanted for a setting |
+| `applied` (draft) | device | link, endpoint | `id`, `value`, `status`, `reason`, `n` | the value in force |
+| `peers` (draft) | server | link, endpoint | `peers` | the devices it may reach |
+
+- **A manifest** is announced by its digest. A server that has seen the digest asks for nothing; one that has not says `want`, and the device sends the bytes in pieces that fit its line, each cut between two characters.
+- **A call** is answered at once by `accept`, which says why when the call is not taken. A call that is taken ends in exactly one `result`, with any number of `progress` before it. Nothing is sent again after a reconnect.
+- **A join** opens with `who`, which any unit answers and which proves nothing. A key exchange keyed by the unit's setup code follows: Espressif's provisioning session, its security 2, as it is. The `ticket` and `kept` travel inside it. The ticket's token is good once, for ten minutes, and the first connection exchanges it for one that lasts.

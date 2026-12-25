@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -18,6 +19,7 @@ import {
   motionChecksum,
   motionLineReader,
   OwnerMotionFrameSchema,
+  readDeviceManifest,
   readLinkMessage,
 } from "@tavi/contracts";
 import { contractJsonSchemas, SCHEMA_FILES, SCHEMA_RULES } from "@tavi/contracts/schema-rules";
@@ -31,6 +33,7 @@ import {
   type LinkPayloadVector,
   type LinkSide,
 } from "../packages/contracts/test/fixtures/link-vectors.mjs";
+import { manifestByteVectors } from "../packages/contracts/test/fixtures/manifest-vectors.mjs";
 import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
 import { deviceWireVectors, motionLineVectors } from "../packages/contracts/test/fixtures/wire-vectors.mjs";
 import { exportedFilesIn, SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/export-schemas.mjs";
@@ -42,7 +45,15 @@ import { exportedFilesIn, SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/expo
  */
 function ajv(): Ajv2020 {
   const validator = new Ajv2020({ strict: true, strictRequired: false, allErrors: true });
-  for (const keyword of ["x-tavi-rules", "x-tavi-answers", "x-tavi-kinds", "x-tavi-since"]) validator.addKeyword(keyword);
+  for (const keyword of [
+    "x-tavi-rules",
+    "x-tavi-answers",
+    "x-tavi-kinds",
+    "x-tavi-since",
+    "x-tavi-household-fields",
+    "x-tavi-household-words",
+  ])
+    validator.addKeyword(keyword);
   validator.addFormat("date-time", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/);
   validator.addFormat("date", /^\d{4}-\d{2}-\d{2}$/);
   return validator;
@@ -265,6 +276,86 @@ describe("the wire vectors", () => {
       expect(version < contracts.DEVICE_PROTOCOL_MIN_VERSION || version > contracts.DEVICE_PROTOCOL_VERSION, String(version)).toBe(true);
     }
     expect(new FrameReader().push(new Uint8Array(tooLong.bytes).fill(0x20)).error).toBe(tooLong.error);
+  });
+});
+
+describe("the manifests as they are sent", () => {
+  const sha256 = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
+  const { accept, refuse } = manifestByteVectors({ ...contracts, sha256 });
+
+  it("are taken in their canonical form alone, under the digest of their bytes", () => {
+    for (const { name, text, digest } of accept) {
+      const bytes = Buffer.from(text);
+      expect(readDeviceManifest(bytes), name).toMatchObject({ ok: true });
+      expect(sha256(bytes), name).toBe(digest);
+    }
+  });
+
+  it("are refused for the first check they fail, a household's field by name", () => {
+    for (const { name, text, hex, error, at } of refuse) {
+      const read = readDeviceManifest(hex === undefined ? Buffer.from(text ?? "") : Buffer.from(hex, "hex"));
+      expect(read, name).toMatchObject({ ok: false, error, ...(at === undefined ? {} : { at }) });
+    }
+    expect(new Set(refuse.map(({ error }) => error))).toEqual(new Set(contracts.MANIFEST_ERRORS));
+  });
+
+  it("are refused as the schema refuses them, and the place is said", () => {
+    for (const { name, value, valid } of SCHEMA_VECTORS["device-manifest"] ?? []) {
+      const read = readDeviceManifest(Buffer.from(contracts.canonicalJson(value)));
+      // A field that is a household's is refused before the schema sees it.
+      expect(read.ok, `${name}: ${JSON.stringify(read)}`).toBe(valid);
+      if (!read.ok && read.error === "invalid") expect(read.why, name).not.toBe("");
+    }
+    const refusedAt = (part: object) =>
+      readDeviceManifest(Buffer.from(contracts.canonicalJson({ manifest: 1, device: { model: "x" }, ...part })));
+    const reading = { id: "t", quantity: "temperatureC", unit: "Cel" };
+    expect(refusedAt({ readings: [reading], parts: [{ id: "a", readings: [reading] }] })).toMatchObject({
+      at: "/parts/0/readings/0",
+      why: contracts.MANIFEST_RULES.unique,
+    });
+    const tool = {
+      name: "t",
+      description: "It does.",
+      inputSchema: { type: "object", properties: { a: { type: "string", maxLength: 900 } } },
+      exec: { class: "read" },
+    };
+    expect(refusedAt({ tools: [tool] })).toMatchObject({ at: "/tools/0/inputSchema/properties/a/maxLength" });
+  });
+
+  it("take no half of a character in a piece or in a call, which no vector can hold", () => {
+    const half = "\ud83d";
+    const piece = contracts.ManifestPieceMessageSchema.safeParse({ type: "manifest", n: 0, text: half, last: true });
+    const call = contracts.CallMessageSchema.safeParse({ type: "call", id: "c", n: 1, tool: "show", input: { text: half }, ttlMs: 1 });
+    for (const read of [piece, call]) expect(read.error?.issues.map(({ message }) => message)).toEqual(["no half of a surrogate pair"]);
+  });
+});
+
+describe("the device messages", () => {
+  const defs = contractJsonSchemas().files["device-messages.schema.json"]?.["$defs"] as Record<
+    string,
+    { readonly properties: Record<string, { readonly const?: unknown }> }
+  >;
+
+  it("are each listed once, have a case, and are named a draft exactly when they are one", () => {
+    const cased = new Set(SCHEMA_VECTORS["device-messages"]?.flatMap(({ schema, valid }) => (valid ? [schema] : [])));
+    for (const { schemaName, message, draft } of contracts.DEVICE_MESSAGES) {
+      expect(cased.has(schemaName), `a case for ${schemaName}`).toBe(true);
+      expect(schemaName.startsWith("Draft"), schemaName).toBe(draft);
+      const shape = defs[schemaName]?.properties ?? {};
+      expect([shape["type"]?.const, ...(shape["cap"] === undefined ? [] : [shape["cap"].const])].join(" "), schemaName).toBe(message);
+    }
+    expect(new Set(contracts.DEVICE_MESSAGES.map(({ message }) => message)).size).toBe(contracts.DEVICE_MESSAGES.length);
+  });
+
+  it("are the table the docs show", () => {
+    const row = ({ message, from, carriers, draft, use, schemaName }: contracts.DeviceMessageEntry) => {
+      const fields = Object.keys(defs[schemaName]?.properties ?? {}).filter((field) => field !== "type" && field !== "cap");
+      const shown = fields.map((field) => `\`${field}\``).join(", ");
+      return `| \`${message}\`${draft ? " (draft)" : ""} | ${from} | ${carriers.join(", ")} | ${shown || "none"} | ${use} |`;
+    };
+    const doc = readFileSync(join(import.meta.dirname, "..", "docs", "DEVICE-MANIFEST.md"), "utf8");
+    const table = contracts.DEVICE_MESSAGES.map(row).join("\n");
+    expect(doc.includes(table), `docs/DEVICE-MANIFEST.md holds:\n${table}`).toBe(true);
   });
 });
 

@@ -8,6 +8,9 @@ change behaviour or stored data.
 
 ### Added
 
+- `tavi device check-manifest <file>` checks a device's manifest, what a model of
+  device declares of itself, as a server reads it, and prints its digest
+  ([DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)).
 - `tavi hub on`, `off`, `status` and `url`: use the web UI from the other
   devices of your home. While it is on, `tavi ui` also answers at this computer's
   addresses on the home network, and people sign in there with a name and a
@@ -117,7 +120,6 @@ change behaviour or stored data.
 - `TAVI_SOCKET_DIR`: the folder an owner's socket is bound in, for a data
   directory on a drive that holds no sockets (exFAT) or with too long a path.
   `tavi remote connect` follows the owner's socket wherever it is.
-
 ### Changed
 
 - The agent works with the things of the person whose chat it is in, also for the

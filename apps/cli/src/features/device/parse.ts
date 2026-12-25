@@ -17,7 +17,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|ui`: a spoken device's own checks, run on the device. `add|list|rename|approvals|remove`: the devices an ordinary owner serves by name. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|check-manifest|ui`: a spoken device's own checks, run on the device. `add|list|rename|approvals|remove`: the devices an ordinary owner serves by name. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -30,6 +30,7 @@ const DEVICE_ACTIONS = [
   "check-controller",
   "check-display",
   "check-sidecar",
+  "check-manifest",
   "add",
   "list",
   "rename",
@@ -42,6 +43,9 @@ type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
 const SIMULATED_QOS_CHOICES = [...DEVICE_QOS_LEVELS, "board"] as const;
 /** The actions `tavi device` runs itself: `ui` is `tavi ui`'s. */
 type DeviceAction = Exclude<DeviceActionName, "ui">;
+
+/** The checks that take one path: a board's line, or a manifest's file. */
+const ONE_PATH_ACTIONS: ReadonlySet<string> = new Set<DeviceActionName>(["check-controller", "check-display", "check-manifest"]);
 
 /** What each command on the devices served by name takes, in order. */
 const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefined>> = {
@@ -121,6 +125,12 @@ Actions:
                              and its spoken reports, the board's load, a cue, a
                              capture, a reconnect and an approval. It asks you
                              to speak to the device as it goes
+  check-manifest <file>      Check a device's manifest (what it declares of
+                             itself, which its maker builds into it) as a
+                             server reads it: its size, its canonical form,
+                             its schema, and that it holds nothing a household
+                             gives a device. It prints what the device
+                             declares and the manifest's digest
   simulate-qos <level>       Force the board's load the sidecar is told:
                              normal, conserve or minimal, or board to go back
                              to the board's own reading. Only an owner started
@@ -315,6 +325,8 @@ export interface DeviceCliOptions {
   readonly controllerPath?: string;
   readonly baud?: number;
   readonly reboot?: true;
+  /** (check-manifest) The file it is in. */
+  readonly manifestFile?: string;
   /** (status) The owner's last sensor decisions in words, from `decisions.jsonl`. */
   readonly decisions?: true;
   /** (simulate) Send partial transcripts before each utterance. */
@@ -406,6 +418,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "check-controller": ["--baud", "--format"],
     "check-display": ["--baud", "--format"],
     "check-sidecar": ["--device-dir", "--within", "--format", "--data-dir"],
+    "check-manifest": ["--format"],
     add: ["--name", "--format", "--data-dir"],
     list: ["--format", "--data-dir"],
     rename: ["--format", "--data-dir"],
@@ -436,7 +449,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         ? taken.length < NAMED_DEVICE_ARGUMENTS[action].length
           ? undefined
           : `device ${action} takes ${NAMED_DEVICE_ARGUMENTS[action].join(" and ")} only`
-        : action === "check-controller" || action === "check-display"
+        : ONE_PATH_ACTIONS.has(action)
           ? taken.length === 0
             ? undefined
             : `device ${action} takes one path`
@@ -538,6 +551,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--protocol 4 is a board with a screen: name it with --display", DEVICE_USAGE);
   if (action === "check-controller" && positionals.length === 0)
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
+  if (action === "check-manifest" && positionals.length === 0)
+    throw new UsageError("device check-manifest needs the manifest's file", DEVICE_USAGE);
   if (action === "check-display" && positionals.length === 0)
     throw new UsageError("device check-display needs the screen's path, such as /dev/ttyACM1", DEVICE_USAGE);
   const clockSet = flags.get("--set");
@@ -588,6 +603,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
+        manifestFile: action === "check-manifest" ? positionals[0] : undefined,
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         clockSet: action === "simulate-clock" ? clockSet : undefined,
         clockAdvanceMs: action === "simulate-clock" ? clockAdvanceMs : undefined,

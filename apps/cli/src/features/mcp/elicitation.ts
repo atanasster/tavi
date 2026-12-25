@@ -2,9 +2,9 @@ import type { ElicitResult } from "@modelcontextprotocol/client";
 import { ASK_USER_QUESTION_MAX_CHARS, type AgentWaitOutcome, type AskUserChoices, type ToolQuestion } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { csvList } from "@tavi/contracts/util";
+import { canonicalHash } from "@tavi/runtime";
 
 import type { McpElicitation } from "./client.js";
-import { canonicalHash } from "./jcs.js";
 import { cleanServerText } from "./results.js";
 
 /**

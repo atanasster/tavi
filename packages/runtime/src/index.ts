@@ -392,3 +392,14 @@ export * from "./models/provider.js";
 
 export { SiteSkillRegistry } from "./site-skills.js";
 export { SERVE_SESSION_PREFIX, liveOwnerProcess } from "./persistence/owner-process.js";
+export {
+  canonicalHash,
+  cleanUntrustedText,
+  cleanUntrustedValue,
+  escapedPattern,
+  instructionLike,
+  manifestFlags,
+  manifestTexts,
+  poisoningLike,
+  untrustedLine,
+} from "./untrusted-definition.js";

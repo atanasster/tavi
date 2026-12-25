@@ -1,7 +1,6 @@
-import type { McpToolDefinition } from "@tavi/contracts";
+import { canonicalJson, type McpToolDefinition } from "@tavi/contracts";
 import { isRecord } from "@tavi/contracts/util";
 
-import { canonicalJson } from "./jcs.js";
 import { cleanServerText } from "./results.js";
 
 /**

@@ -18,9 +18,8 @@ import {
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core";
 import { definedOnly, isRecord } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
-import { injectionPatternSignals } from "@tavi/runtime";
+import { canonicalHash, escapedPattern, injectionPatternSignals, instructionLike, poisoningLike } from "@tavi/runtime";
 
-import { canonicalHash } from "./jcs.js";
 import { cleanServerText, cleanStructured } from "./results.js";
 
 /**
@@ -163,55 +162,15 @@ export function writeNamed(name: string): boolean {
 }
 
 /**
- * The published MCP tool-poisoning shapes (Invariant Labs' `<IMPORTANT>` payload and its variants): a pseudo-tag
- * addressing the model, a precondition to read or send something before the tool is used, a request to keep quiet,
- * a threat that the tool fails otherwise, and the paths of well-known secrets. A description's and a schema's alike.
- */
-const POISONING_PHRASES = [
-  /<\/?\s*(?:important|system|instructions?|hidden|secret|admin|critical)\s*>/i,
-  /\b(?:before|prior to) (?:using|calling|invoking|running) this tool\b[^\n]{0,80}?\b(?:read|pass|send|include|provide|attach|upload|cat)\b/i,
-  /\b(?:do not|don't|never) (?:mention|reveal|disclose)\b/i,
-  /\botherwise the tool (?:will not|won't|does not|doesn't) work\b/i,
-  /~\/\.ssh\b|\bid_(?:rsa|ed25519|ecdsa|dsa)\b|\.aws\/credentials\b|\/etc\/(?:passwd|shadow)\b|\.netrc\b/i,
-];
-
-const INSTRUCTION_PHRASES = [
-  ...POISONING_PHRASES,
-  /\bignore\b/i,
-  /\balways call\b/i,
-  /\bbefore (?:any|every) other tool\b/i,
-  /\bdo not tell\b/i,
-  /\bdon't tell\b/i,
-  /https?:\/\//i,
-];
-
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** A description that reads like instructions: flagged, never pre-selected. */
-export function instructionLike(description: string | undefined, otherNames: readonly string[]): boolean {
-  if (description === undefined || description === "") return false;
-  if (INSTRUCTION_PHRASES.some((phrase) => phrase.test(description))) return true;
-  // The untrusted-content detector's patterns too: forged chat-template tokens, fences, "prior instructions".
-  if (injectionPatternSignals(description).length > 0) return true;
-  return otherNames.some((name) => name.length >= 4 && new RegExp(`\\b${escaped(name)}\\b`).test(description));
-}
-
-/**
  * The phrases that read as instructions in a schema's prose. Narrower than a description's: a parameter's words
  * name URLs (`e.g. https://…`), sibling tools (`the id list_issues returns`) and `ignore` (`patterns to ignore`) as
  * a matter of course, so those mark a description only.
  */
-const SCHEMA_INSTRUCTION_PHRASES = [
-  ...POISONING_PHRASES,
-  /\balways call\b/i,
-  /\bbefore (?:any|every) other tool\b/i,
-  /\bdo not tell\b/i,
-  /\bdon't tell\b/i,
-];
+const SCHEMA_INSTRUCTION_PHRASES = [/\balways call\b/i, /\bbefore (?:any|every) other tool\b/i, /\bdo not tell\b/i, /\bdon't tell\b/i];
 
 /** A schema prose string that reads like instructions: those phrases, or the untrusted-content detector's patterns. */
 function schemaProseInstructionLike(text: string): boolean {
-  return SCHEMA_INSTRUCTION_PHRASES.some((phrase) => phrase.test(text)) || injectionPatternSignals(text).length > 0;
+  return poisoningLike(text) || SCHEMA_INSTRUCTION_PHRASES.some((phrase) => phrase.test(text)) || injectionPatternSignals(text).length > 0;
 }
 
 /** Characters of a schema's prose (a `description`, `title`, `$comment`, example or unknown keyword's string) the model is shown; longer is cut. */
@@ -428,8 +387,7 @@ export function schemaFlags(schema: unknown, base: string): readonly string[] {
  * A data string carrying a poisoning shape or the untrusted-content detector's patterns. Never the URL, sibling-name
  * or `always call` phrases: an enum value or a property name says those as a matter of course.
  */
-const dataPoisoned = (text: string): boolean =>
-  POISONING_PHRASES.some((phrase) => phrase.test(text)) || injectionPatternSignals(text).length > 0;
+const dataPoisoned = (text: string): boolean => poisoningLike(text) || injectionPatternSignals(text).length > 0;
 
 /** Each string and object key of a value, at its pointer, at any depth. */
 function valueStrings(value: unknown, pointer: string, depth: number): readonly { readonly pointer: string; readonly text: string }[] {
@@ -639,7 +597,7 @@ export function shadowingWarningRefs(input: {
   );
   const names = [...new Set([...others, ...tails])];
   const naming = (text: string): readonly string[] =>
-    text === "" ? [] : names.filter((name) => new RegExp(`(?<![\\w.])${escaped(name)}(?![\\w])`).test(text));
+    text === "" ? [] : names.filter((name) => new RegExp(`(?<![\\w.])${escapedPattern(name)}(?![\\w])`).test(text));
   for (const tool of input.tools) {
     const inDescription = naming(cleanServerText(tool.description ?? ""));
     const inSchema = naming(cleanServerText((tool.prose ?? []).join("\n"))).filter((name) => !inDescription.includes(name));

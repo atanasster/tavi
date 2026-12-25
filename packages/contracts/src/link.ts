@@ -13,6 +13,7 @@ import {
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { lineFields, motionChecksum, splitLine } from "./motion-protocol.js";
+import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
 
 /**
  * The link: what a thin client (a board that senses, shows, plays and moves, and runs none of the thinking) and the
@@ -56,21 +57,12 @@ export const LinkNameSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,32}$/);
 const printable = z.string().regex(/^[ -~]{1,32}$/);
 const token = z.string().regex(/^[0-9a-f]{64}$/);
 const lang = z.enum(SUPPORTED_LOCALES);
-/** Half of a surrogate pair is no character: text cut in the middle of one, which a reader in another language refuses. */
-const whole = (text: string): boolean => !/\p{Surrogate}/u.test(text);
-const HALF_CHARACTER = "no half of a surrogate pair";
-/** 1 to `most` characters, counted as code points, with no control character. */
-const shown = (most: number) =>
-  z
-    .string()
-    .regex(new RegExp(`^[^\\u0000-\\u001f\\u007f-\\u009f]{1,${String(most)}}$`, "u"))
-    .refine(whole, HALF_CHARACTER);
 const bounded = (pattern: RegExp, most: number) =>
   z
     .string()
     .regex(pattern)
     .refine((text) => utf8Bytes(text) <= most, `at most ${String(most)} bytes`)
-    .refine(whole, HALF_CHARACTER);
+    .refine(isWholeText, HALF_CHARACTER_MESSAGE);
 const words = (least: 0 | 1) =>
   bounded(least === 0 ? /^[^\u0000-\u001f\u007f-\u009f]*$/u : /^[^\u0000-\u001f\u007f-\u009f]+$/u, LINK_WORDS_MAX_BYTES);
 /** One of the owner's own lines, carried as it is: never empty, never two in one. */
@@ -198,12 +190,12 @@ const card = <Kind extends z.ZodType, Shape extends z.ZodRawShape>(kind: Kind, s
     type: z.literal("card"),
     id: LinkNameSchema,
     card: kind,
-    note: shown(DEVICE_CARD_NOTE_MAX).optional(),
+    note: shownText(DEVICE_CARD_NOTE_MAX).optional(),
     /** How long it is up. */
     seconds: z.number().int().min(1).max(600),
     ...shape,
   });
-const cardTitle = shown(DEVICE_CARD_TITLE_MAX);
+const cardTitle = shownText(DEVICE_CARD_TITLE_MAX);
 const piece = { type: z.literal("reply"), id: u32, n: u32 };
 
 /** What the server says. */
@@ -241,8 +233,8 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
     lang: lang.optional(),
   }),
   /** The one thing of a spoken reply worth keeping in view. `private`: held back until the person asks for it. */
-  z.strictObject({ type: z.literal("brief"), brief: deviceBriefForms(shown), private: z.boolean().optional() }),
-  z.strictObject({ type: z.literal("remind"), id: LinkNameSchema, text: shown(80), due: u32 }),
+  z.strictObject({ type: z.literal("brief"), brief: deviceBriefForms(shownText), private: z.boolean().optional() }),
+  z.strictObject({ type: z.literal("remind"), id: LinkNameSchema, text: shownText(80), due: u32 }),
   /** Every number kept in view, in place of those before; none takes them off. */
   z.strictObject({
     type: z.literal("live"),
@@ -250,9 +242,9 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
       .array(
         z
           .strictObject({
-            title: shown(16),
-            value: shown(12),
-            change: shown(8).optional(),
+            title: shownText(16),
+            value: shownText(12),
+            change: shownText(8).optional(),
             up: z.boolean().optional(),
             state: z.enum(DEVICE_LIVE_STATES),
             at: u32,

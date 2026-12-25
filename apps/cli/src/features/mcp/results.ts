@@ -1,4 +1,5 @@
-import { TaviError, normaliseUntrustedText, withoutControls } from "@tavi/contracts";
+import { TaviError } from "@tavi/contracts";
+import { cleanUntrustedText as cleanServerText, cleanUntrustedValue as cleanStructured } from "@tavi/runtime";
 
 /**
  * What an MCP server says, made safe to store, show and pass on.
@@ -9,33 +10,14 @@ const MAX_ERROR_TEXT = 500;
 /** Characters kept of each embedded resource's text. */
 const MAX_EMBEDDED_TEXT = 16 * 1024;
 
-/** U+2028 and U+2029, which end a line wherever they are read. */
-const LINE_SEPARATORS = /[\u2028\u2029]/g;
-
-/**
- * Server text as Tavi stores and shows it: no escape sequences, no C0/C1
- * controls (newline and tab kept), no format characters (bidirectional
- * overrides, zero-width characters, Unicode tags), line and paragraph
- * separators as newlines, and every forged envelope fence or chat-template
- * token rewritten as its quoted form (`normaliseUntrustedText`).
- */
-export function cleanServerText(text: string): string {
-  const plain = withoutControls(text)
-    .replace(LINE_SEPARATORS, "\n")
-    .replace(/\p{Cf}/gu, "");
-  return normaliseUntrustedText(plain);
-}
-
-/** A server's words as a person or the model is shown them on one line: cleaned, its whitespace runs one space, cut at `max`. */
-export function serverLine(text: string, max: number): string {
-  return cleanServerText(text).replace(/\s+/g, " ").trim().slice(0, max);
-}
-
 /** A server's name as the model and the review show it: the operator's manifest name, cleaned, on one line, at most 60 characters. */
 export function mcpServerDisplayName(name: string): string {
   return cleanServerText(name).replace(/\s+/g, " ").slice(0, 60);
 }
 
+// The cleaning every untrusted text has, under the names it has here.
+export { cleanServerText, cleanStructured };
+export { untrustedLine as serverLine } from "@tavi/runtime";
 // What an MCP tool's result is labelled: contracts', shared with tool plugins.
 export { mcpResultLabel } from "@tavi/contracts";
 
@@ -66,19 +48,6 @@ interface ContentItem {
   readonly uri?: unknown;
   readonly name?: unknown;
   readonly resource?: { readonly uri?: unknown; readonly text?: unknown; readonly mimeType?: unknown };
-}
-
-/**
- * Deep-cleans every string in a structured value (keys included), so no server string escapes cleaning: a result's
- * structured content, and a tool's input and output schemas (`cleanDefinition`).
- */
-export function cleanStructured(value: unknown, depth = 0): unknown {
-  // Past the limit the subtree is replaced, never passed on uncleaned.
-  if (depth > 64) return "[nested too deep]";
-  if (typeof value === "string") return cleanServerText(value);
-  if (value === null || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value.map((item) => cleanStructured(item, depth + 1));
-  return Object.fromEntries(Object.entries(value).map(([key, item]) => [cleanServerText(key), cleanStructured(item, depth + 1)]));
 }
 
 /**

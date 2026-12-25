@@ -11,6 +11,8 @@
  * is listed in `LENIENT_RULES`).
  */
 
+import { MANIFEST_VECTORS, MESSAGE_VECTORS } from "./manifest-vectors.mjs";
+
 const card = { rev: 1, cardId: "c1", slot: "main", kind: "message", title: "Lunch is ready", confirm: "tap", armMs: 0, ttlMs: 30_000, tainted: false };
 const approval = { ...card, cardId: "a1", slot: "approval", kind: "approval", title: "Open the door?", confirm: "hold", armMs: 300 };
 const capabilities = {
@@ -100,6 +102,8 @@ export const LENIENT_RULES = {
 };
 
 export const SCHEMA_VECTORS = {
+  "device-manifest": MANIFEST_VECTORS,
+  "device-messages": MESSAGE_VECTORS,
   device: [
     { name: "an utterance", schema: "DevicePayload", value: { action: "utterance", text: "What time is it?", utteranceId: "u1" }, valid: true },
     {
