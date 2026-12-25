@@ -5,6 +5,7 @@ import {
   SENSOR_EVENT_KINDS,
   type DeviceManifest,
   type DevicePayload,
+  type DeviceWatchedCamera,
   type DeviceRecord,
   type SensorKind,
 } from "@tavi/contracts";
@@ -71,6 +72,21 @@ async function approvedOf(
     known.catch(() => inForce.delete(device));
   }
   return await known;
+}
+
+/** The first of `cameras` that `device` may look through for its chat: one that the manifest in force of its own board declares. */
+export async function cameraInForce(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+  cameras: readonly DeviceWatchedCamera[],
+): Promise<DeviceWatchedCamera | undefined> {
+  const manifests = await approvedOf(registry, device);
+  return cameras.find(({ id, source }) => {
+    const manifest = manifests.get(device.parts.length === 0 ? null : (source ?? ""));
+    return (
+      manifest !== undefined && manifestBodies(manifest).some(({ capabilities }) => capabilities?.sees?.some((sees) => sees.id === id))
+    );
+  });
 }
 
 /** Why `device` may not report this, if it may not. */

@@ -331,9 +331,10 @@ export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
   "prices.quote",
 ]);
 
-/** `tools` with every non-core tool marked `deferred` for `tools.profile: "compact"`. */
-export function deferForCompactProfile(tools: readonly ToolDefinition[]): ToolDefinition[] {
-  return tools.map((tool) => (tool.deferred !== true && !COMPACT_CORE_TOOL_IDS.has(tool.id) ? { ...tool, deferred: true } : tool));
+/** `tools` with every tool marked `deferred` that is neither core nor in `also`, for `tools.profile: "compact"`. */
+export function deferForCompactProfile(tools: readonly ToolDefinition[], also: ReadonlySet<string> = new Set()): ToolDefinition[] {
+  const upFront = (id: string): boolean => COMPACT_CORE_TOOL_IDS.has(id) || also.has(id);
+  return tools.map((tool) => (tool.deferred !== true && !upFront(tool.id) ? { ...tool, deferred: true } : tool));
 }
 
 /** `tools` with the built-in families an attended chat defers (`ATTENDED_DEFERRED_FAMILIES`) marked `deferred`. */

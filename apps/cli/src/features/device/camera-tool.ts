@@ -23,7 +23,24 @@ export const CAMERA_LOOK_TOOL_ID = "camera.look";
 /** How long the sidecar has to answer with a frame. */
 const CAMERA_CAPTURE_TIMEOUT_MS = 5_000;
 
+/** The camera a look is taken through, and whether the mute switch of its device is on, asked just before a picture is. */
+interface Eyes {
+  readonly camera: DeviceCamera;
+  /** Which of its cameras; absent, the first. */
+  readonly cameraId?: string;
+  readonly muted: () => boolean;
+}
+
 export interface CameraToolDependencies {
+  /**
+   * The camera of the named device whose own chat task `taskId` is: `none` when that has no camera a person approved,
+   * and undefined in any other chat.
+   */
+  readonly deviceEyes?: (taskId: string) => Promise<Eyes | "none" | undefined>;
+  /** Whether the tool is offered in a named device's own chat (`deviceId`): it has such a camera now. */
+  readonly offeredOn?: (deviceId: string) => Promise<boolean>;
+  /** Whether a named device holds a camera: its chat is told, beside the listed cameras, that they are not for it. */
+  readonly named?: boolean;
   /** The device's own camera, under the device profile; absent on an owner with no device. */
   readonly camera?: DeviceCamera;
   /** Whether the device's mute switch is on: then its camera is off too. */
@@ -78,7 +95,7 @@ export function cameraLookRegistration(deps: CameraToolDependencies): ToolRegist
   const description =
     listed.length === 0
       ? "Look through the device's camera when asked what you see or to look at something. closer: a larger picture; zone: that part only; read: its text or a code instead. Not saved."
-      : `Take one picture and look at it, when asked what you see or to look at something: with ${own === "" ? "camera" : `${own}, or camera`}: one of the home's cameras, ${names}. closer: a larger picture; zone: only that part; read: its text or a code instead. Not saved.`;
+      : `Take one picture and look at it, when asked what you see or to look at something: with ${own === "" ? "camera" : `${own}, or camera`}: one of the home's cameras, ${names}. closer: a larger picture; zone: only that part; read: its text or a code instead. Not saved.${deps.named === true ? " In a device's own chat it is that device's camera: leave camera out." : ""}`;
   return {
     id: CAMERA_LOOK_TOOL_ID,
     sink: "none",
@@ -89,8 +106,16 @@ export function cameraLookRegistration(deps: CameraToolDependencies): ToolRegist
     voiceFiller: "looking",
     requiredPermissions: ["tools.invoke"],
     inputSchema,
-    handler: async ({ input: raw }) => {
+    offered: async ({ deviceId }) =>
+      deviceId === undefined ? deps.camera !== undefined || listed.length > 0 : (await deps.offeredOn?.(deviceId)) === true,
+    handler: async ({ input: raw, taskId }) => {
       const input = CameraLookInputSchema.parse(inputSchema.parse(raw));
+      const own = taskId === undefined ? undefined : await deps.deviceEyes?.(taskId);
+      if (own === "none") throw new TaviError("UNAVAILABLE", "this device has no camera that is connected and approved");
+      if (own !== undefined && input.camera !== undefined)
+        throw new TaviError("NOT_AUTHORIZED", "a device's chat looks through its own camera only: leave camera out");
+      if (own !== undefined && input.read === "code") throw new TaviError("CAPABILITY_MISSING", "this device's camera reads no codes");
+      const eyes: Eyes | undefined = own ?? (deps.camera === undefined ? undefined : { camera: deps.camera, muted: deps.muted });
       if (input.read === "code") return await readCodes(deps, input.camera);
       const glance = await deps.glanceEdge();
       // Text is read at a closer look's size, where the board allows one.
@@ -100,16 +125,15 @@ export function cameraLookRegistration(deps: CameraToolDependencies): ToolRegist
       const named = input.camera?.trim().toLowerCase();
       if (input.read === "text" && deps.readText === undefined)
         throw new TaviError("CAPABILITY_MISSING", "this owner cannot read text in a picture");
-      if (named !== undefined || deps.camera === undefined) {
+      if (named !== undefined || eyes === undefined) {
         const looked = await lookThrough(deps, listed, named, maxEdge, input.zone, notCloser);
         return input.read === "text" ? await readTextOf(deps, looked.frame, notCloser, looked.label) : looked.result;
       }
-      if (deps.muted()) throw new TaviError("UNAVAILABLE", "the device's camera is off: its mute switch is on");
-      const { reference, frame, zone, cameraId } = await deps.camera.capture(
-        CAMERA_CAPTURE_TIMEOUT_MS,
-        maxEdge,
-        input.zone === undefined ? {} : { zone: input.zone },
-      );
+      if (eyes.muted()) throw new TaviError("UNAVAILABLE", "the device's camera is off: its mute switch is on");
+      const { reference, frame, zone, cameraId } = await eyes.camera.capture(CAMERA_CAPTURE_TIMEOUT_MS, maxEdge, {
+        ...(eyes.cameraId === undefined ? {} : { cameraId: eyes.cameraId }),
+        ...(input.zone === undefined ? {} : { zone: input.zone }),
+      });
       if (input.read === "text") return await readTextOf(deps, frame, notCloser, READ_LABEL);
       const notes = [
         `A picture from the device's camera, taken by this look. ${NOT_SAVED} ${NEWEST_SHOWN}`,
@@ -118,7 +142,8 @@ export function cameraLookRegistration(deps: CameraToolDependencies): ToolRegist
           ? [`The camera does not crop the ${input.zone}: this is the whole picture.`]
           : []),
       ];
-      const seen = deps.seen?.(cameraId, zone);
+      // The owner's own detector says nothing of what a named device's camera sees.
+      const seen = own === undefined ? deps.seen?.(cameraId, zone) : undefined;
       return {
         note: notes.join(" "),
         ...(seen === undefined ? {} : { seen }),

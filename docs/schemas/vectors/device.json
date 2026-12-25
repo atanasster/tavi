@@ -141,6 +141,34 @@
       "valid": true
     },
     {
+      "name": "a watch of a board's camera",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "watch",
+        "cameras": [
+          {
+            "id": "door",
+            "source": "eye"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a watch of a camera of no board's name",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "watch",
+        "cameras": [
+          {
+            "id": "door",
+            "source": ""
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
       "name": "a watch naming one camera twice",
       "definition": "DevicePayload",
       "value": {

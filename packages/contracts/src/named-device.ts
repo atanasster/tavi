@@ -48,6 +48,12 @@ export function deviceOfChat(chat: Pick<TaskRecord, "chatKind" | "creationOperat
 /** Tools of the hardware attached to the owner itself: its camera, its motors, its screens and its sensors. */
 const OWNERS_HARDWARE = ["camera.", "motion.", "display.", "sensors."] as const;
 
+/**
+ * The tools of those that mean a named device's own body in its own chat: each is offered there only while the device
+ * has the part it needs (`ToolOfferContext.deviceId`), and never reaches the owner's from there.
+ */
+export const OWN_BODY_TOOLS: ReadonlySet<string> = new Set(["camera.look"]);
+
 /** Whether a tool acts on, or looks through, the owner's own hardware: a named device's chat never uses another body than its own. */
 export function isOwnersHardwareTool(id: string): boolean {
   return OWNERS_HARDWARE.some((family) => id.startsWith(family));

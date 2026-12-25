@@ -3,6 +3,8 @@ import {
   DEFAULT_VOICE_CORE,
   isDeviceChat,
   isOwnersHardwareTool,
+  OWN_BODY_TOOLS,
+  deviceOfChat,
   MAX_MODEL_TOOLS,
   type FailoverCode,
   type ModelError,
@@ -50,13 +52,16 @@ import type { HookScope } from "./hooks.js";
 const DISCLOSURE_SCHEMA_MAX_CHARS = 2_000;
 
 /**
- * The tools a named device goes without: the owner's own hardware, in its chat and in a worker of that chat, and in the
- * chat the question that waits for an answer, since the next thing said to a device is a message of its own and closes
- * the wait. It asks in its reply.
+ * The tools a named device goes without: the owner's own hardware, in its chat and in a worker of that chat, but for
+ * those that mean its own body in its chat (`OWN_BODY_TOOLS`, offered while it has the part); and in the chat the
+ * question that waits for an answer, since the next thing said to a device is a message of its own and closes the
+ * wait. It asks in its reply.
  */
 async function deviceWithholding(facts: Pick<StepFacts, "deviceChat" | "forDevice">): Promise<(toolId: string) => boolean> {
   const [deviceChat, forDevice] = [await facts.deviceChat(), await facts.forDevice()];
-  return (toolId) => (forDevice && isOwnersHardwareTool(toolId)) || (deviceChat && toolId === ASK_USER_TOOL_ID);
+  return (toolId) =>
+    (forDevice && isOwnersHardwareTool(toolId) && !(deviceChat && OWN_BODY_TOOLS.has(toolId))) ||
+    (deviceChat && toolId === ASK_USER_TOOL_ID);
 }
 
 /** A turn's models and tools: its baseline chain and failover, the tools it is offered and the steers it takes. */
@@ -206,7 +211,10 @@ export function createOfferScope(scope: HookScope) {
     const voiceCore = once(async () => {
       // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
       if ((await toolProfile()) !== "voice" || !((await deviceChat()) || (await attended()))) return undefined;
-      const core = (await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE;
+      const listed = (await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE;
+      // A list the person set is never widened.
+      const widened = (await deviceChat()) && (await options.voiceCoreSet?.(invocation.workspaceId)) !== true;
+      const core = widened ? [...listed, ...OWN_BODY_TOOLS] : listed;
       const withheld = await deviceWithholding({ deviceChat, forDevice });
       return new Set(core.filter((id) => !withheld(id)));
     });
@@ -231,7 +239,13 @@ export function createOfferScope(scope: HookScope) {
       // A spoken turn's list is its voice core alone: no other tool's offer check runs (the browser's loads Playwright).
       offered: once(async () => {
         const core = await voiceCore();
-        return await options.tools.listOffered({ ...offerContextOf(invocation), ...(core === undefined ? {} : { only: core }) });
+        const chat = await task();
+        const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
+        return await options.tools.listOffered({
+          ...offerContextOf(invocation),
+          ...(deviceId === undefined ? {} : { deviceId }),
+          ...(core === undefined ? {} : { only: core }),
+        });
       }),
     };
   };
@@ -332,7 +346,7 @@ export function createOfferScope(scope: HookScope) {
     // `tools.profile: "compact"` keeps only the small everyday core up front for attended chats
     // (including local models), putting every other authorized tool behind `tools.search`.
     if ((await facts.toolProfile()) === "compact" && (await facts.attended())) {
-      return deferForCompactProfile(unspoken);
+      return deferForCompactProfile(unspoken, (await facts.deviceChat()) ? OWN_BODY_TOOLS : undefined);
     }
     // On any surface — a channel's turn, a worker's, an unattended run's — a list whose tools that are not a server's
     // are past one request's limit defers the families too: only MCP tools give way when a list is fitted.

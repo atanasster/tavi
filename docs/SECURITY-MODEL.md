@@ -1258,7 +1258,10 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   your memory, files and connected apps, and your **always allow** rules; only
   what would end a reminder or a to-do is asked about each time on a device that
   may approve. It is
-  never offered the camera, motion, device display or sensor tools.
+  never offered the motion, device display or sensor tools, nor a camera other
+  than the device's own, which an admin approved by its manifest; whoever is in
+  the room or writes in that chat can have it take a picture, which only a local
+  model is shown.
   `tools.voiceCore` limits its tools, and turning memory off in its chat keeps
   your memory out ([DEVICE.md](DEVICE.md#devices-by-name)).
 - **The inspector feed is the owner's own.** `inspect` (what the owner is

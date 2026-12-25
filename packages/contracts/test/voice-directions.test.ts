@@ -80,5 +80,8 @@ describe("device protocol fields by version", () => {
     });
     const sensed = { action: "sensor", source: "cam0" };
     expect(newerDeviceFieldOf(sensed, DEVICE_PROTOCOL_MIN_VERSION)).toBeUndefined();
+    const watch = { action: "watch", cameras: [{ id: "cam0" }, { id: "door", source: "eye" }] };
+    expect(newerDeviceFieldOf(watch, 13)).toEqual({ field: "cameras.source", since: 14 });
+    expect(newerDeviceFieldOf({ ...watch, cameras: [{ id: "cam0" }] } as never, 13)).toBeUndefined();
   });
 });

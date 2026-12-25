@@ -505,7 +505,11 @@ describe("devices served by name", () => {
       (await mini.request("device", payload as never, id)).error?.code ?? "taken";
     expect(await code({ action: "settings" }, "a")).toBe("taken");
     expect(await code({ action: "watch", camera: false }, "b")).toBe("taken");
-    expect(await code({ action: "watch", camera: true }, "c")).toBe("UNSUPPORTED");
+    // It may hold cameras: none is looked through before a person approved it, and no picture is taken unasked.
+    expect(await code({ action: "watch", camera: true }, "c")).toBe("taken");
+    const unasked = { action: "frame", captureId: "capture-1", mediaType: "image/jpeg", data: "/9j/2Q==" };
+    expect((await mini.request("device", unasked as never, "h")).result).toEqual({ accepted: false });
+    expect(await code({ action: "codes", captureId: "capture-1", codes: [] }, "i")).toBe("UNSUPPORTED");
     expect(await code({ action: "sensor", kind: "person.appeared", eventId: "e1" }, "d")).toBe("UNSUPPORTED");
     expect(await code({ action: "wake" }, "e")).toBe("UNSUPPORTED");
     expect(await code({ action: "decide", approvalId: "approval_1", approved: true, by: "button" }, "f")).toBe("NOT_AUTHORIZED");
@@ -517,6 +521,56 @@ describe("devices served by name", () => {
     await handle.runtime.devices.remove("mini-tavi");
     await waitFor(() => closed);
     expect(existsSync(join(namedDeviceFolder(directory, "mini-tavi"), DEVICE_TOKEN_FILE))).toBe(false);
+  });
+
+  it("looks through the first camera a device names that is approved for its own board, and lets go of one it names no more", async () => {
+    const directory = directories.create();
+    const door = { id: "door", maxEdge: 640 };
+    await withDevices(directory, async (registry) => {
+      await registry.add("hall", "Hall");
+      await registry.add("plain", "Plain");
+      const text = canonicalJson({ manifest: 1, device: { model: "eye" }, capabilities: { sees: [door, { id: "yard" }] } });
+      for (const [index, part] of ["eye", "new"].entries()) {
+        await registry.admit("hall", part, String(index).repeat(64));
+        await registry.describe("hall", part, text);
+      }
+      await registry.approve("hall", "eye", sha256Hex(text));
+      const own = canonicalJson({ manifest: 1, device: { model: "one" }, capabilities: { sees: [{ id: "cam0" }] } });
+      await registry.describe("plain", null, own);
+      await registry.approve("plain", null, sha256Hex(own));
+    });
+    const handle = await start(directory);
+    /** Which camera `id` is asked to look through, once it watches so. */
+    const looking = async (id: string) => {
+      const device = await named(directory, id);
+      const taskId = turnOf(await device.say("Tell me something", "u1"));
+      device.onEvent(({ event }) => {
+        if (event.kind !== "camera.capture") return;
+        const frame = { action: "frame", captureId: event.captureId, mediaType: "image/jpeg", data: "/9j/2Q==" };
+        void device.request("device", frame as never, `frame-${event.captureId}`);
+      });
+      return async (cameras?: object[]) => {
+        const watch = { action: "watch", camera: true, ...(cameras === undefined ? {} : { cameras }) };
+        expect((await device.request("device", watch as never, `watch-${String(device.events.length)}`)).ok).toBe(true);
+        await waitFor(() => handle.runtime.tools.has("camera.look"));
+        await handle.runtime.tools.get("camera.look")?.handler({ input: {}, taskId } as never);
+        const asked = device.events.findLast(({ kind }) => kind === "camera.capture");
+        return asked?.kind === "camera.capture" ? asked.cameraId : undefined;
+      };
+    };
+    const hall = await looking("hall");
+    // The other board says it has the same camera, and nobody has approved that board.
+    await expect(hall([{ ...door, source: "new" }])).rejects.toThrow("no camera that is connected and approved");
+    await expect(hall([door])).rejects.toThrow("no camera that is connected and approved");
+    expect(
+      await hall([
+        { ...door, source: "new" },
+        { id: "yard", source: "eye" },
+      ]),
+    ).toBe("yard");
+    expect(await hall([{ ...door, source: "eye" }])).toBe("door");
+    // A device that names none has the one with no name of its own.
+    expect(await (await looking("plain"))()).toBe("cam0");
   });
 
   it("believes each board about what a person approved for it, and nobody about anything else", async () => {

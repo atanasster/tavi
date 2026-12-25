@@ -375,3 +375,57 @@ describe("camera.look through the home's listed cameras", () => {
     await expect(run({ camera: "front door", read: "code" })).rejects.toThrow("only the device's own camera reads codes");
   });
 });
+
+describe("camera.look in a named device's own chat", () => {
+  it("looks through that device's camera and no other, and is offered while it has one", async () => {
+    const owners = answering();
+    const own = createDeviceCamera();
+    const asks: CaptureAsk[] = [];
+    own.attach(
+      (captureId, ask) => {
+        asks.push(ask);
+        own.deliver(captureId, jpeg);
+        return true;
+      },
+      [
+        { id: "yard", maxEdge: 640 },
+        { id: "door", maxEdge: 640 },
+      ],
+    );
+    let muted = false;
+    let turned = false;
+    const tool = cameraLookRegistration({
+      camera: owners.camera,
+      muted: () => false,
+      // The switch is turned while the look begins.
+      glanceEdge: async () => {
+        muted = turned;
+        return 448;
+      },
+      qosLevel: () => "normal",
+      seen: () => "a person",
+      listed: [{ source: "home-assistant", entity: "camera.front_door", name: "front door" }],
+      named: true,
+      offeredOn: async (deviceId) => deviceId === "hall",
+      deviceEyes: async (taskId) =>
+        taskId === "home" ? undefined : taskId === "blind" ? "none" : { camera: own, cameraId: "door", muted: () => muted },
+    });
+    const offered = async (deviceId?: string) =>
+      await tool.offered?.({ workspaceId: "default", ...(deviceId === undefined ? {} : { deviceId }) });
+    expect([await offered("hall"), await offered("blind"), await offered()]).toEqual([true, false, true]);
+    const look = async (taskId: string, input: Record<string, unknown> = {}) =>
+      await tool.handler({ input, taskId, context, signal: new AbortController().signal });
+    const seen = await look("hall");
+    expect(asks.map(({ cameraId }) => cameraId)).toEqual(["door"]);
+    // What the owner's own detector made out is of another camera.
+    expect(seen).not.toHaveProperty("seen");
+    expect(await look("home")).toMatchObject({ seen: "a person" });
+    await expect(look("blind")).rejects.toThrow("no camera that is connected and approved");
+    await expect(look("hall", { read: "code" })).rejects.toThrow("reads no codes");
+    await expect(look("hall", { camera: "front door" })).rejects.toThrow("leave camera out");
+    expect(tool.description).toContain("In a device's own chat it is that device's camera: leave camera out.");
+    turned = true;
+    await expect(look("hall")).rejects.toThrow("mute switch is on");
+    expect([owners.asked.length, asks.length]).toEqual([1, 1]);
+  });
+});

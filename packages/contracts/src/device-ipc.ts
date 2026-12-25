@@ -60,6 +60,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   notice: { noticeId: 12 },
   card: { cardId: 13 },
   manifest: { text: 14 },
+  watch: { "cameras.source": 14 },
 };
 
 /** A payload field a later device protocol added: its name and the version. */
@@ -71,10 +72,11 @@ export interface NewerDeviceField {
 /** The first field of a device payload that a device protocol after `version` added, if any. */
 export function newerDeviceFieldOf(payload: { readonly action: string }, version: number): NewerDeviceField | undefined {
   for (const [field, since] of Object.entries(DEVICE_PAYLOAD_FIELDS_SINCE[payload.action] ?? {})) {
-    // A dotted field is one inside another (`capabilities.hints`).
-    const value = field
-      .split(".")
-      .reduce<unknown>((at, key) => (typeof at === "object" && at !== null ? (at as Record<string, unknown>)[key] : undefined), payload);
+    // A dotted field is one inside another (`capabilities.hints`), or inside any of a list (`cameras.source`).
+    const value = field.split(".").reduce<unknown>((at, key) => {
+      const inside = (Array.isArray(at) ? at : [at]).find((one) => typeof one === "object" && one !== null && one[key] !== undefined);
+      return (inside as Record<string, unknown> | undefined)?.[key];
+    }, payload);
     if (since > version && value !== undefined) return { field, since };
   }
   return undefined;
@@ -506,6 +508,12 @@ export const DeviceCameraSpecSchema = z.strictObject({
 });
 export type DeviceCameraSpec = z.infer<typeof DeviceCameraSpecSchema>;
 
+/** A camera as `device watch` names it: `source` is the board that has it, of a device made of boards. */
+export const DeviceWatchedCameraSchema = DeviceCameraSpecSchema.extend({
+  source: sinceDeviceProtocol(14, LinkNameSchema.optional()),
+});
+export type DeviceWatchedCamera = z.infer<typeof DeviceWatchedCameraSchema>;
+
 /** What `device watch` answers: the subscription `camera.capture` and `device.qos` events arrive on. */
 export const DeviceWatchResultSchema = z.object({ subscriptionId: z.string().min(1) });
 export type DeviceWatchResult = z.infer<typeof DeviceWatchResultSchema>;
@@ -876,7 +884,7 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     action: z.literal("watch"),
     camera: z.boolean().optional(),
     cameras: z
-      .array(DeviceCameraSpecSchema)
+      .array(DeviceWatchedCameraSchema)
       .min(1)
       .max(DEVICE_MAX_CAMERAS)
       .refine((cameras) => new Set(cameras.map((camera) => camera.id)).size === cameras.length, "camera ids are unique")
@@ -1120,7 +1128,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   event on its watch, what the person made of it (`device card`), and that it has such a screen
  *   (`capabilities.cards`). An `approval.required` whose words come on a card says so (`onCard`).
  * - 14: a device served by name says which manifests it has (`capabilities.manifests`) and sends one the owner has not
- *   seen (`device manifest`); it is told what the household calls it, and the time zone it keeps, in the settings answer (`device`) and, when that
+ *   seen (`device manifest`), and which of its boards has a camera (`source` in `device watch`'s `cameras`); it is told
+ *   what the household calls it, and the time zone it keeps, in the settings answer (`device`) and, when its name
  *   changes, by the `device.named` event on its watch.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.

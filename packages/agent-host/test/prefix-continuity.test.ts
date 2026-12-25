@@ -1023,6 +1023,7 @@ describe("prefix continuity across a chat's model calls", () => {
         tool("memory.search"),
         tool("reminders.spoken", { voiceOnly: true }),
         tool("camera.look"),
+        tool("motion.move"),
         tool("operator.ask_user"),
         definition,
       ];
@@ -1081,7 +1082,7 @@ describe("prefix continuity across a chat's model calls", () => {
         const { bodies, status } = await said(["web_search", "notes.read", "memory_search"]);
         expect(status).toBe("completed");
         // The rest wait behind the search: the whole list is long for a local model to read.
-        expect(names(bodies[0]!)).toEqual(["memory_search", "tools_search", "web_search"]);
+        expect(names(bodies[0]!)).toEqual(["camera_look", "memory_search", "tools_search", "web_search"]);
         expect(bodies).toHaveLength(4);
         for (const ran of ["web_search", "notes.read", "memory.search"]) expect(bodies[3]).toContain(`ran\\":\\"${ran}`);
         // Its reply is read aloud, whatever it may use.
@@ -1090,7 +1091,7 @@ describe("prefix continuity across a chat's model calls", () => {
       });
 
       it("uses none of the owner's own hardware, and no question that waits, by name or not", async () => {
-        const { bodies } = await said(["camera.look", "operator.ask_user", "reminders.spoken"]);
+        const { bodies } = await said(["motion.move", "operator.ask_user", "reminders.spoken"]);
         expect(names(bodies[0]!)).not.toContain("operator_ask_user");
         expect(bodies[1]).toContain("A device's chat cannot use this tool");
         expect(bodies[2]?.split("A device's chat cannot use this tool")).toHaveLength(3);
@@ -1098,12 +1099,40 @@ describe("prefix continuity across a chat's model calls", () => {
         expect(bodies.join("")).not.toContain('ran\\":');
       });
 
+      it("looks through its own camera, on an owner whose every chat is held to the voice tools too, unless the person set them", async () => {
+        const spoken = { toolProfile: async () => "voice", voiceCore: async () => ["memory.search"] };
+        for (const extra of [{}, spoken]) {
+          const { bodies } = await said(["camera.look"], extra);
+          expect(names(bodies[0]!)).toContain("camera_look");
+          expect(bodies[1]).toContain('ran\\":\\"camera.look');
+        }
+        const { bodies } = await said([], { ...spoken, voiceCoreSet: async () => true });
+        expect(names(bodies[0]!)).toEqual(["memory_search"]);
+      });
+
+      it("is offered what its device has", async () => {
+        const asked: (string | undefined)[] = [];
+        const registry = registryWith(offered);
+        const tools = {
+          ...registry,
+          listOffered: async (offer: Parameters<typeof registry.listOffered>[0]) => {
+            asked.push(offer.deviceId);
+            return await registry.listOffered(offer);
+          },
+        };
+        await said([], { tools });
+        expect(new Set(asked)).toEqual(new Set(["mini-tavi"]));
+        asked.length = 0;
+        await said([], { tools }, true);
+        expect(asked).toContain(undefined);
+      });
+
       it("finds none of that hardware by searching, nor is told of its family", async () => {
-        const search = { name: "tools_search", arguments: { query: "select:camera.look,notes.read" } };
+        const search = { name: "tools_search", arguments: { query: "select:motion.move,notes.read" } };
         const { bodies } = await said([search]);
-        expect(bodies[0]).not.toContain("camera.*");
+        expect(bodies[0]).not.toContain("motion.*");
         expect(names(bodies[1]!)).toContain("notes_read");
-        expect(names(bodies[1]!)).not.toContain("camera_look");
+        expect(names(bodies[1]!)).not.toContain("motion_move");
       });
 
       it("lends none of it to a worker of the chat, which is otherwise a worker like any other", async () => {
@@ -1117,7 +1146,8 @@ describe("prefix continuity across a chat's model calls", () => {
       it("is held to the voice tools the person set, and on an owner whose every chat is", async () => {
         for (const extra of [{ voiceCoreSet: async () => true }, { toolProfile: async () => "voice" }]) {
           const { bodies } = await said(["web_search"], extra);
-          expect(names(bodies[0]!)).toEqual(["memory_search"]);
+          expect(names(bodies[0]!)).toContain("memory_search");
+          expect(names(bodies[0]!)).not.toContain("web_search");
           expect(bodies[1]).toContain("A spoken chat can use only its voice tools");
           expect(bodies[0]).toMatch(/"max_(completion_)?tokens":512\b/);
         }

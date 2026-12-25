@@ -20,7 +20,7 @@ import {
   type DeviceManifestResult,
   type DeviceNoticeResult,
   type DeviceClockResult,
-  type DeviceCameraSpec,
+  type DeviceWatchedCamera,
   type DisplayCapabilities,
   type DisplayTrust,
   type DeviceWatchResult,
@@ -298,7 +298,7 @@ export interface DeviceCommandDependencies {
    * Opens this connection's watch subscription (`device watch`): it is told the board's load (`device.qos`), and,
    * when `camera` is true, given its cameras (`cameras`; none named: the one, `DEFAULT_CAMERA_ID`).
    */
-  readonly watchCamera: (camera: boolean, cameras?: readonly DeviceCameraSpec[]) => DeviceWatchResult;
+  readonly watchCamera: (camera: boolean, cameras?: readonly DeviceWatchedCamera[]) => DeviceWatchResult;
   /**
    * Attaches this connection as a screen (`device display`): a subscription carrying the scene, fitted to
    * `capabilities`. Refused when the owner holds as many screens as it may. Absent: the owner holds no screens.

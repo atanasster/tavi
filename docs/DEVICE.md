@@ -223,7 +223,7 @@ Once it has been quiet for [`voice.sessionIdleMs`](CONFIGURATION.md) (10 minutes
 
 **What it may do.** What is said to it can do what a typed message can. Its chat has the everyday tools up front (reminders, to-dos, memory, web search) and finds the rest with `tools.search`, as under [`tools.profile compact`](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice), so a local model does not read the whole list first. A turn has as many steps as a typed one, and at most 4,096 output tokens a step. Its replies are written to be read aloud, whoever writes in the chat: it starts on the voice prompt, unless you set a [prompt of your own](CONFIGURATION.md#system-prompt). Four things differ from a typed chat:
 
-- **The owner's own hardware.** It never uses the camera, motion, device display or sensor tools (`camera.*`, `motion.*`, `display.*`, `sensors.*`), and neither does an agent it starts. Desktop control (`desktop.*`) is not one of these: it works as in any chat, for the apps you granted it. The limit does not follow a task that a reminder, a schedule or a routine made from it starts later: that task runs in a chat of its own.
+- **The owner's own hardware.** It never uses the motion, device display or sensor tools (`motion.*`, `display.*`, `sensors.*`), nor any camera but [its own](#what-a-named-device-sees), and an agent it starts uses none of them. Desktop control (`desktop.*`) is not one of these: it works as in any chat, for the apps you granted it. The limit does not follow a task that a reminder, a schedule or a routine made from it starts later: that task runs in a chat of its own.
 - **Questions.** It asks in its reply, not with `operator.ask_user`: the next thing said to a device is a new message.
 - **Approvals.** What waits for an approval is decided in the web UI, unless the device has a screen and you let it approve ([below](#approving-on-a-named-devices-screen)). A spoken "yes" approves nothing.
 - **Reminders.** A reminder set by speaking to it is shown in the app when it is due, and the device says it too, in quiet hours as well, since you chose the time. If the device can take an answer, done there takes it off the app's list and later brings it back in 10 minutes. One that fell due while the device was off is said when it is back, with the time it was for, for up to six hours. A sidecar from before device protocol 12 is sent none.
@@ -242,7 +242,7 @@ Every device's chat is then held to that list, with the limits of a [voice chat]
 
 The list limits tools, not memory: your preferences and the memories that match what was said are still given to the model each turn. To keep your memory out of the room, turn memory off in the device's chat, with the memory icon in its header ([MEMORY.md](MEMORY.md)). It stays off in the chats that follow it. If you erase the chat, the next one begins with memory on.
 
-**What it may send.** It may send `settings`, `watch` without a camera, `utterance`, `interrupt`, `spoken`, `timing`, `brief`, `notice`, `card`, `manifest`, its mute switch (`sensor` with `mute.on` or `mute.off`) and [what it senses](#what-a-named-device-senses), once you approved it to; the rest is refused.
+**What it may send.** It may send `settings`, `watch`, `utterance`, `interrupt`, `spoken`, `timing`, `brief`, `notice`, `card`, `manifest`, its mute switch (`sensor` with `mute.on` or `mute.off`), a `frame` it was asked for and [what it senses](#what-a-named-device-senses), once you approved it to; the rest is refused.
 
 **Its mute switch** is its own, and a device muted before a restart is still muted after it.
 
@@ -257,7 +257,7 @@ tavi device show kitchen       # what it declares, and what changed since you ap
 tavi device approve kitchen --digest 5e5e5e5e5e5e    # as show printed it
 ```
 
-Settings → **Hardware** shows the same and approves it with a button. `show` prints the command that approves what it showed; the digest in it keeps a description that came since from being approved unseen. Home tells you once when one waits, by the name you gave the device and with none of its own words. Nothing in a manifest is told to a model, and nothing it declares is used while it waits. Of what you approved, its [readings, presence, buttons and battery](#what-a-named-device-senses) are used so far. When new firmware declares something else, the manifest you approved stays in force and the changed one waits, with the changed fields listed. A text in it that reads like an instruction, or hides characters, is marked, and then `approve` needs `--marked`. A manifest is approved for each device: `show` says which of your others already has the same one approved.
+Settings → **Hardware** shows the same and approves it with a button. `show` prints the command that approves what it showed; the digest in it keeps a description that came since from being approved unseen. Home tells you once when one waits, by the name you gave the device and with none of its own words. Nothing in a manifest is told to a model, and nothing it declares is used while it waits. Of what you approved, its [readings, presence, buttons and battery](#what-a-named-device-senses) and its [cameras](#what-a-named-device-sees) are used so far. When new firmware declares something else, the manifest you approved stays in force and the changed one waits, with the changed fields listed. A text in it that reads like an instruction, or hides characters, is marked, and then `approve` needs `--marked`. A manifest is approved for each device: `show` says which of your others already has the same one approved.
 
 **Its name and place** are yours, never the maker's: `tavi device rename kitchen "The kitchen"` and `tavi device area kitchen "Ground floor"`. A connected device that sent a manifest is told both at once.
 
@@ -294,6 +294,14 @@ tavi device button greenhouse top                                # asks nothing 
 ```
 
 Only a button of a board you approved asks, and only one its manifest declares: the same press is reported too. It asks once in two seconds at most, and while the device is muted it asks nothing. Up to 16 buttons of a device can ask something. `--lang bg` or `--lang en` says which language the question is in.
+
+### What a named device sees
+
+Ask a device that has a camera "What do you see?", and its chat looks through that camera (`camera.look`) and through no other: not the computer's own, nor one of the home's you listed. The device, or the board of it that has the camera, needs a [manifest](#what-a-device-says-it-is) you approved that names the camera under `sees`; until then the chat has no such tool and nothing is asked of the camera. Nobody else's chat looks through it, and neither does an agent the chat starts. Whoever writes in that chat, in the app too, can ask for a look.
+
+One picture is taken for each look, and none otherwise. A board at the door is asked for one still, has 1.5 seconds to send it, and is never asked for its stream. The picture goes on as the board sent it, at most 512 KiB; the door keeps, writes and opens none. One more than 2 seconds old is not shown. While the [mute switch](#devices-by-name) is on, no picture is asked for or passed on. What happens to a picture then is as [for the device's own camera](#looking-through-the-camera): ten minutes in the owner's memory at most, and shown only to a model on a local connection. It reads no codes, and a board's picture is not cropped to a part of the view.
+
+A device with several cameras looks through the first it names of those you approved. A camera's name must be lower-case letters, digits, `-` and `_`, at most 32.
 
 ### Words typed on a board
 

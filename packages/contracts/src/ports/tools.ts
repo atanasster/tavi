@@ -22,6 +22,8 @@ export interface ToolOfferContext {
   readonly workspaceId: string;
   /** The person the tools are offered to, when a turn's list is assembled; absent outside a turn. */
   readonly principalId?: string;
+  /** The named device whose own chat the tools are offered in; absent anywhere else, a worker of that chat included. */
+  readonly deviceId?: string;
   /** Whether that person is the workspace's operator (its grant's principal); absent when not known. */
   readonly operator?: boolean;
   /**

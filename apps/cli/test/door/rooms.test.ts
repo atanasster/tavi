@@ -7,6 +7,7 @@ import {
   type LinkCapability,
   type LinkClientMessage,
   type LinkErrorCode,
+  type LinkHeader,
   type LinkServerMessage,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
@@ -155,7 +156,7 @@ describe("a device made of boards", () => {
     expect(sessions.map(({ folder }) => folder)).toEqual(["/devices/hall", "/devices/kitchen"]);
     expect(sessions[0]?.asked).toEqual([
       { action: "settings", capabilities: { kinds: ["button.pressed"], cards: false, manifests: [] } },
-      { action: "watch", camera: false },
+      { action: "watch", camera: true, cameras: [{ id: "door", maxEdge: 640, source: "ear" }] },
     ]);
   });
 
@@ -783,5 +784,115 @@ describe("what a device's boards sense", () => {
     says(reads("air", { type: "pad", pressed: true }), reads("none", { type: "quantity" }));
     expect(ear.got).toHaveLength(1);
     expect(told()).toEqual([]);
+  });
+});
+
+describe("the cameras of a device's boards", () => {
+  const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  const still = (ref: number, slot = 0, more: Partial<LinkHeader> = {}): LinkHeader => ({
+    channel: "still",
+    slot,
+    last: true,
+    tick: 1,
+    ageMs: 40,
+    ref,
+    ...more,
+  });
+  const capture = (captureId: string, cameraId = "door") => ({ kind: "camera.capture", captureId, cameraId, maxEdge: 640 });
+  /** A device whose boards have a button and two cameras, once its owner watches. */
+  const eyes = async () => {
+    const at = door();
+    const [ear, eye] = [at.join([button("top")]), at.join([button("side"), camera("door"), camera("Path")], "hall", "eye")];
+    await waitFor(() => at.sessions[0]?.asked.some((one) => one.action === "watch" && one.camera === true) === true);
+    const frames = () => at.sessions[0]?.asked.filter(({ action }) => action === "frame") ?? [];
+    const looks = () => eye.got.filter(({ type }) => type === "look");
+    return { ...at, ear, eye, frames, looks };
+  };
+
+  it("are the ones its owner watches, and again as a board brings one or takes it", async () => {
+    const { sessions, join, eye } = await eyes();
+    const watched = () => sessions[0]?.asked.flatMap((one) => (one.action === "watch" ? [(one.cameras ?? []).map(({ id }) => id)] : []));
+    // The owner names no camera with a capital letter.
+    expect(sessions[0]?.asked.findLast(({ action }) => action === "watch")).toEqual({
+      action: "watch",
+      camera: true,
+      cameras: [{ id: "door", maxEdge: 640, source: "eye" }],
+    });
+    const before = watched()?.length ?? 0;
+    join([card]);
+    join([camera("yard")], "hall", "far");
+    await waitFor(() => watched()?.at(-1)?.length === 2);
+    eye.reader.closed();
+    await waitFor(() => watched()?.at(-1)?.length === 1);
+    expect(watched()?.slice(before)).toEqual([["door", "yard"], ["yard"]]);
+  });
+
+  it("send one picture for each the owner asks, as it came, and none that was not asked for", async () => {
+    const { sessions, ear, eye, frames, looks } = await eyes();
+    ear.welcomed();
+    // Nothing is asked of a board before its welcome.
+    sessions[0]?.push(capture("early"));
+    expect(looks()).toEqual([]);
+    eye.welcomed();
+    eye.reader.frame(still(1, 1), JPEG);
+    sessions[0]?.push(capture("one"));
+    expect(looks()).toEqual([{ type: "look", camera: "door", look: 1 }]);
+    eye.reader.frame(still(1, 0), JPEG);
+    eye.reader.frame(still(2, 1), JPEG);
+    eye.reader.frame(still(1, 1, { channel: "stream" }), JPEG);
+    ear.reader.frame(still(1, 1), JPEG);
+    await delay(1);
+    expect(frames()).toEqual([]);
+    eye.reader.frame(still(1, 1), JPEG);
+    eye.reader.frame(still(1, 1), JPEG);
+    await delay(1);
+    expect(frames()).toEqual([
+      {
+        action: "frame",
+        captureId: "one",
+        cameraId: "door",
+        ageMs: 40,
+        mediaType: "image/jpeg",
+        data: Buffer.from(JPEG).toString("base64"),
+      },
+    ]);
+    expect(ear.got.filter(({ type }) => type === "look")).toEqual([]);
+  });
+
+  it("send no old picture, and none while the mute switch is on", async () => {
+    const { sessions, join, owner, eye, frames, looks, log } = await eyes();
+    eye.welcomed();
+    const quiet = join([{ ...button("quiet"), control: "mute" } as LinkCapability], "hall", "switch");
+    sessions[0]?.push(capture("old"));
+    eye.reader.frame(still(1, 1, { ageMs: 2_001 }), JPEG);
+    sessions[0]?.push(capture("late"));
+    quiet.reader.message({ type: "input", id: "quiet", event: "on", ageMs: 0 });
+    eye.reader.frame(still(2, 1), JPEG);
+    sessions[0]?.push(capture("muted"));
+    sessions[0]?.push(capture("gone", "yard"));
+    await delay(1);
+    expect(frames()).toEqual([]);
+    expect(looks()).toHaveLength(2);
+    // The owner did not take it: the switch's board gone, it is on for all the door knows.
+    owner.refuses = ({ action }) => action === "sensor";
+    quiet.reader.message({ type: "input", id: "quiet", event: "on", ageMs: 0 });
+    quiet.reader.closed();
+    sessions[0]?.push(capture("switchless"));
+    expect(looks()).toHaveLength(2);
+    owner.refuses = () => false;
+    join([{ ...button("quiet"), control: "mute" } as LinkCapability], "hall", "switch").reader.message({
+      type: "input",
+      id: "quiet",
+      event: "off",
+      ageMs: 0,
+    });
+    await delay(1);
+    sessions[0]?.push(capture("gone", "yard"));
+    expect(log).toEqual([
+      "door: hall: a camera sent an old picture: it is not shown",
+      ...Array.from({ length: 3 }, () => "door: hall: a picture was asked for while the mute switch is on: none is taken"),
+      "door: hall: sensor: no sensor now",
+      "door: hall: a picture was asked of a camera that is not here",
+    ]);
   });
 });

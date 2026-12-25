@@ -6,7 +6,6 @@ import { errorMessage } from "@tavi/contracts/util";
 import { makePrivateDirectory, writeFileAtomicAsync } from "@tavi/node-kit";
 import { z } from "zod";
 
-import { createDeviceCamera } from "./camera.js";
 import { reportRefusal } from "./declared.js";
 import { namedDeviceStateFolder } from "./named.js";
 import type { DeviceAnswer, DeviceCommandDependencies } from "./owner.js";
@@ -16,8 +15,8 @@ import { readSwitches, saveSwitches, sensorHubOf, sensorStateOf } from "./sensor
 
 /**
  * The owner's side of a named device (`named.ts`): what it may send, the chat that is its own, and the state no other
- * device shares. It has a voice, and reports what a person approved it to (`declared.ts`); of the owner's own camera,
- * screen, motors and sensors it has nothing.
+ * device shares. It has a voice, reports what a person approved it to and looks through the cameras they
+ * approved (`declared.ts`); of the owner's own camera, screen, motors and sensors it has nothing.
  */
 
 /** A named device the owner serves. It is also what the device's own state is kept under (`sensorStateOf`, `sensorHubOf`). */
@@ -28,7 +27,10 @@ export interface ServedDevice {
   readonly record: () => DeviceRecord | undefined;
 }
 
-/** What a named device may send: of `sensor`, its mute switch and what it was approved to report. */
+/**
+ * What a named device may send: of `sensor`, its mute switch and what it was approved to report; of its cameras, a
+ * picture it was asked for, which it is only of one it was approved to have.
+ */
 const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "settings",
   "watch",
@@ -41,6 +43,7 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "card",
   "manifest",
   "sensor",
+  "frame",
 ];
 
 /** Takes up device `id`, muted when it was muted before the owner stopped. */
@@ -74,8 +77,7 @@ export async function namedDeviceRefusal(
   if (value.action === "sensor") return await reportRefusal(registry, record, value);
   if (value.action === "decide")
     return refused("NOT_AUTHORIZED", "a named device answers what it is asked on its screen (device card): decide the rest in the web UI");
-  if (!NAMED_DEVICE_ACTIONS.includes(value.action) || (value.action === "watch" && value.camera === true))
-    return refused("UNSUPPORTED", `a named device cannot send device ${value.action}${value.action === "watch" ? " with a camera" : ""}`);
+  if (!NAMED_DEVICE_ACTIONS.includes(value.action)) return refused("UNSUPPORTED", `a named device cannot send device ${value.action}`);
   return undefined;
 }
 
@@ -210,7 +212,10 @@ export async function startDeviceTurn(
 export function namedDeviceDependencies(
   base: DeviceCommandDependencies,
   device: ServedDevice,
-  own: Pick<DeviceCommandDependencies, "homeOf" | "startTurn" | "stopTurn" | "watchCamera" | "answerNotice" | "answerCard"> & {
+  own: Pick<
+    DeviceCommandDependencies,
+    "homeOf" | "startTurn" | "stopTurn" | "camera" | "watchCamera" | "homeSeesFrames" | "answerNotice" | "answerCard"
+  > & {
     readonly warn: DeviceChatDependencies["warn"];
   },
 ): DeviceCommandDependencies {
@@ -249,7 +254,8 @@ export function namedDeviceDependencies(
         own.warn("a device's mute switch could not be saved", { device: device.id, reason: errorMessage(error) });
       }
     },
-    camera: createDeviceCamera(),
+    camera: own.camera,
+    ...(own.homeSeesFrames === undefined ? {} : { homeSeesFrames: own.homeSeesFrames }),
     // The owner's motors, and what it asks when a sensor of its own speaks, are not this device's.
     stopMotion: () => false,
     sensorPromptOf: async () => undefined,

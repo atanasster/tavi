@@ -48,6 +48,7 @@ import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch }
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
+import { cameraInForce } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
@@ -184,7 +185,9 @@ import {
   toolResultRedactionOn,
   type ScheduleRecord,
   type ClientEvent,
+  type DeviceWatchedCamera,
   type DeviceDisplayResult,
+  deviceOfChat,
   type DeviceQosLevel,
   DISPLAY_LIVENESS_MS,
   DISPLAY_MAX_SINKS,
@@ -1474,7 +1477,10 @@ async function openNamedDevices(
 /** The device protocol a named device is asked on its own screen from (`device.card`). */
 const CARDS_SINCE = 13;
 
-/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`), and no camera for the owner. */
+/** What lets go of all that a named device's watch on a connection holds. */
+const namedWatchOf = new WeakMap<object, () => void>();
+
+/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`), and the pictures its own chat asks for. */
 function watchNamedDevice(
   runtime: TaviRuntime,
   connection: IpcConnection,
@@ -1484,11 +1490,16 @@ function watchNamedDevice(
   protocolVersion: number,
   /** Whether the device said it has a screen for cards. */
   screen: () => boolean,
+  camera: DeviceCamera,
+  /** The cameras it holds: undefined, the one that has no name of its own (`DEFAULT_CAMERA_ID`). */
+  cameras: readonly DeviceWatchedCamera[] | undefined,
 ): { readonly subscriptionId: string } {
   const subscriptionId = prefixedId("sub");
   // A connection watches once, as the owner's own device does.
   const earlier = cameraWatchOf.get(connection);
   if (earlier !== undefined) connection.dropSubscription(earlier);
+  // Dropped so, it is not told that it was.
+  namedWatchOf.get(connection)?.();
   let sequence = 0;
   const envelope = () => {
     sequence += 1;
@@ -1527,13 +1538,18 @@ function watchNamedDevice(
                 ),
               ]),
         ];
+  const ask: CaptureRequest = (captureId, capture) =>
+    connection.sendEvent(subscriptionId, { ...envelope(), kind: "camera.capture", captureId, ...capture });
   const release = (): void => {
     for (const stop of releases) stop();
+    camera.detach(ask);
   };
   connection.createSubscription({ subscriptionId, requestId, onDropped: release });
   // A closed connection drops its subscriptions without `onDropped`.
   connection.onClose(release);
+  if (cameras?.length !== 0) camera.attach(ask, cameras);
   cameraWatchOf.set(connection, subscriptionId);
+  namedWatchOf.set(connection, release);
   return { subscriptionId };
 }
 
@@ -2048,14 +2064,30 @@ async function refreshOsProbes(runtime: TaviRuntime, state: DispatchState): Prom
 
 /** The owners whose device camera `camera.look` looks through: a device's, under the device profile. */
 const deviceCameraOffered = new WeakSet<object>();
+/** The camera a named device looks through for its own chat: the first it names of those a person approved. */
+async function namedCameraOf(runtime: TaviRuntime, deviceId: string): Promise<{ device: ServedDevice; cameraId: string } | undefined> {
+  const device = servedDevices.get(runtime)?.get(deviceId);
+  const record = device?.record();
+  if (device === undefined || record === undefined) return undefined;
+  const camera = await cameraInForce(runtime.devices, record, deviceCameraOf(device).cameras());
+  return camera === undefined ? undefined : { device, cameraId: camera.id };
+}
+
+/** Whether any named device holds a camera, approved or not. */
+const aNamedCamera = (runtime: TaviRuntime): boolean =>
+  [...(servedDevices.get(runtime)?.values() ?? [])].some((device) => deviceCameraOf(device).attached);
+
+/** The owners whose `camera.look` knows that a named device has a camera. */
+const namedCameraOffered = new WeakSet<object>();
+
 /** How many home cameras each owner's `camera.look` lists now. */
 const listedCamerasOf = new WeakMap<object, number>();
 /** Takes back each owner's `camera.look`, to offer it again with the cameras listed now. */
 const cameraToolWithdrawals = new WeakMap<object, () => void>();
 
 /**
- * Offers `camera.look`, again, with the cameras it looks through now: the device's own, under the device profile,
- * and the home's cameras the workspace lists (`camera.listed`), on any owner, while `tavi.sensors` is on (`sensorsOn`). Neither:
+ * Offers `camera.look`, again, with the cameras it looks through now: the device's own, under the device profile, a
+ * named device's in its own chat, and the home's cameras the workspace lists (`camera.listed`), on any owner, while `tavi.sensors` is on (`sensorsOn`). Neither:
  * not offered.
  */
 async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Promise<void> {
@@ -2066,9 +2098,21 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
   cameraToolWithdrawals.delete(runtime);
   listedCamerasOf.set(runtime, listed.length);
   const device = deviceCameraOffered.has(runtime);
-  if (!device && listed.length === 0) return;
+  const named = aNamedCamera(runtime);
+  if (named) namedCameraOffered.add(runtime);
+  if (!device && listed.length === 0 && !named) return;
   const registration = cameraLookRegistration({
     ...(device ? { camera: deviceCameraOf(runtime) } : {}),
+    named,
+    offeredOn: async (deviceId) => (await namedCameraOf(runtime, deviceId)) !== undefined,
+    deviceEyes: async (taskId) => {
+      const chat = await runtime.store.asPort().repositories.tasks.get(taskId);
+      const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
+      if (deviceId === undefined) return undefined;
+      const found = await namedCameraOf(runtime, deviceId);
+      if (found === undefined) return "none";
+      return { camera: deviceCameraOf(found.device), cameraId: found.cameraId, muted: () => sensorStateOf(found.device).muted };
+    },
     muted: () => sensorStateOf(runtime).muted,
     glanceEdge: async () => await cameraGlanceEdge(runtime, workspaceId),
     qosLevel: () => deviceQosOf(runtime).current.level,
@@ -4657,6 +4701,15 @@ async function dispatchCommand(
       };
       const motionLink = motionLinks.get(runtime);
       const protocolVersion = deviceProtocolVersionOf(connection);
+      // A frame is shown only to a local model that reads images: the chat's own, else the default it starts on.
+      const seesFrames = async (workspace: string, chat: string | undefined): Promise<boolean> => {
+        const model = await runtime.localChats.chatModelOf(workspace, chat);
+        return (
+          model !== undefined &&
+          (await runtime.localChats.readsImages(workspace, chat)) &&
+          (await runtime.localChats.locality(model.connectionId)) === "local"
+        );
+      };
       const deps: DeviceCommandDependencies = {
         workspaceId,
         protocolVersion,
@@ -4737,16 +4790,7 @@ async function dispatchCommand(
         },
         homeOf: async (workspace, principal) => await repositories.tasks.homeOf(workspace, principal),
         transcripts: repositories.transcripts,
-        // A frame is shown only to a local model that reads images: Home's own, else the default it starts on.
-        homeSeesFrames: async (workspace, principal) => {
-          const home = await repositories.tasks.homeOf(workspace, principal);
-          const model = await runtime.localChats.chatModelOf(workspace, home);
-          return (
-            model !== undefined &&
-            (await runtime.localChats.readsImages(workspace, home)) &&
-            (await runtime.localChats.locality(model.connectionId)) === "local"
-          );
-        },
+        homeSeesFrames: async (workspace, principal) => await seesFrames(workspace, await repositories.tasks.homeOf(workspace, principal)),
         startTurn: async (turn) => {
           const admit = async (into: Partial<IpcPayload<"run">>, intoChat?: string) => {
             const answer = await dispatchCommand(
@@ -5118,12 +5162,12 @@ async function dispatchCommand(
               runtime.deviceCards.talked(named.id);
               return await deps.stopTurn(home);
             },
-            watchCamera: () => {
+            watchCamera: (withCamera, cameras) => {
               watchedOn.set(named, connection);
               connection.onClose(() => {
                 if (watchedOn.get(named) === connection) letGoOfSources(named, []);
               });
-              return watchNamedDevice(
+              const watch = watchNamedDevice(
                 runtime,
                 connection,
                 requestId,
@@ -5131,8 +5175,20 @@ async function dispatchCommand(
                 workspaceId,
                 protocolVersion,
                 () => sensorStateOf(named).cardsTaken,
+                deviceCameraOf(named),
+                withCamera ? cameras : [],
               );
+              // Offered in this device's own chat alone, once a person approved the camera (`offeredOn`).
+              if (aNamedCamera(runtime) && !namedCameraOffered.has(runtime))
+                offerCameraTool(runtime, state).catch((error: unknown) =>
+                  runtime.logger.warn("a device's camera could not be offered to its chat", { error: errorMessage(error) }),
+                );
+              return watch;
             },
+            camera: deviceCameraOf(named),
+            homeSeesFrames: async (workspace, principal) =>
+              (await namedCameraOf(runtime, named.id)) !== undefined &&
+              (await seesFrames(workspace, await deviceChatOf(deviceChats, named, workspace, principal))),
             answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
             answerCard: async (cardId, answer) =>
               await runtime.deviceCards.answer(named.id, workspaceId, cardId, answer, async ({ taskId, steps, approved }) => {

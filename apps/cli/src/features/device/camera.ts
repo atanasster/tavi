@@ -7,7 +7,7 @@ import {
   TaviError,
   type CameraCode,
   type CameraZone,
-  type DeviceCameraSpec,
+  type DeviceWatchedCamera,
 } from "@tavi/contracts";
 import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
@@ -71,13 +71,13 @@ export interface DeviceCamera {
    * The sidecar that watches, by its subscription, holds `cameras` (none named: one, `DEFAULT_CAMERA_ID`); a camera
    * another watch held is taken over.
    */
-  attach(request: CaptureRequest, cameras?: readonly DeviceCameraSpec[]): void;
+  attach(request: CaptureRequest, cameras?: readonly DeviceWatchedCamera[]): void;
   /** Lets go of every camera `request` holds; true when it held one. A closing connection lets go only of its own. */
   detach(request: CaptureRequest): boolean;
   /** Whether any camera is held. */
   readonly attached: boolean;
   /** The cameras held now, in the order they were first watched. */
-  cameras(): readonly DeviceCameraSpec[];
+  cameras(): readonly DeviceWatchedCamera[];
   /**
    * One frame at `maxEdge` (at most what the camera can send), from `cameraId` (absent: the first held), cropped to
    * `zone` when the camera crops one; kept under a fresh reference. Refused when no camera answers in time, or when
@@ -135,7 +135,7 @@ export function createDeviceCamera(
   now: () => number = () => REAL_DEVICE_TIME.monotonicMs(),
   time: DeviceTime = REAL_DEVICE_TIME,
 ): DeviceCamera {
-  const held = new Map<string, { readonly spec: DeviceCameraSpec; readonly request: CaptureRequest }>();
+  const held = new Map<string, { readonly spec: DeviceWatchedCamera; readonly request: CaptureRequest }>();
   const waiting = new Map<string, { readonly kind: CameraAnswer["kind"]; readonly resolve: (answer: CameraAnswer) => void }>();
   const unattached = () => new TaviError("UNAVAILABLE", "no camera is attached: the device's sidecar is not watching");
   const detach = (request: CaptureRequest): boolean => {

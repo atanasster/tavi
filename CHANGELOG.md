@@ -16,7 +16,7 @@ change behaviour or stored data.
 - `tavi device pair <id>` gives a six-digit code, good for ten minutes and one
   board, and a board that gives it at the door joins that device. It is known by a
   token from then on. `tavi door root` prints the certificate a board trusts.
-  What a board hears and sees is not used yet
+  What a board hears is not used yet
   ([CLI](docs/CLI.md#tavi-device)).
 - A device served by name, or a board of it, can say what it is with a manifest.
   It waits until you approve it: `tavi device show` prints what it declares and
@@ -33,6 +33,9 @@ change behaviour or stored data.
 - A board with a small screen shows the time, a reminder that is due, prices kept in view and
   the cards you approve on, and its lights follow a turn
   ([DEVICE.md](docs/DEVICE.md#a-boards-small-screen-and-lights)).
+- "What do you see?" to a device whose camera you approved takes one picture with that
+  camera, shown only to a local model, and never uses another
+  ([DEVICE.md](docs/DEVICE.md#what-a-named-device-sees)).
 - `tavi device button` gives a board's button a question to ask in its device's chat.
   A press never approves anything ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device area` says where a device stands, `replace` gives a new board the

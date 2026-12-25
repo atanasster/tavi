@@ -51,6 +51,11 @@ describe("compact tool profile & prompt preset", () => {
     expect(deferred.map((t) => t.id)).toContain("pdf.read");
   });
 
+  it("keeps up front what else it is told to", () => {
+    const kept = deferForCompactProfile(catalog, new Set(["pdf.read"])).find(({ id }) => id === "pdf.read");
+    expect(kept?.deferred).not.toBe(true);
+  });
+
   it("summarizes both known and extra compact-deferred families for tools.search", () => {
     const deferred = deferForCompactProfile(catalog).filter((t) => t.deferred === true);
     const lines = deferredFamilyLines(deferred);

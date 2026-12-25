@@ -144,6 +144,8 @@ export const SCHEMA_VECTORS = {
     { name: "a forced load of no level", schema: "DevicePayload", value: { action: "simulate", qos: "high" }, valid: false },
     { name: "a field the owner does not know", schema: "DevicePayload", value: { action: "wake", volume: 3 }, valid: false },
     { name: "a watch of two cameras", schema: "DevicePayload", value: { action: "watch", cameras: [{ id: "cam0" }, { id: "cam1", facing: "back" }] }, valid: true },
+    { name: "a watch of a board's camera", schema: "DevicePayload", value: { action: "watch", cameras: [{ id: "door", source: "eye" }] }, valid: true },
+    { name: "a watch of a camera of no board's name", schema: "DevicePayload", value: { action: "watch", cameras: [{ id: "door", source: "" }] }, valid: false },
     {
       name: "a watch naming one camera twice",
       schema: "DevicePayload",

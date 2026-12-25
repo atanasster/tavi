@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   DEVICE_MAX_CAMERAS,
   linkCapabilityName,
+  type DeviceWatchedCamera,
   type DeviceHealth,
   type DeviceNamed,
   type DeviceSettingsResult,
@@ -21,6 +22,7 @@ import { allowance } from "./allowance.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardLights, type BoardLights } from "./lights.js";
 import { manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
+import { boardLooks, camerasOf, type BoardLooks, type Eyes } from "./looks.js";
 import { boardReplies, type Replies } from "./replies.js";
 import { boardScreens, type BoardScreens, type Screen } from "./screens.js";
 import { boardSenses, kindsOf, type BoardSenses } from "./senses.js";
@@ -102,12 +104,18 @@ export interface Rooms {
 }
 
 /** A board of a device, and how far it has been told what there is to tell. */
-interface Member extends RoomBoard, Screen {
+interface Member extends RoomBoard, Screen, Eyes {
   /** Its manifest, when it has one. A board that has none knows nothing of names either: its firmware is older. */
   readonly pieces: ManifestPieces | undefined;
   readonly senses: BoardSenses;
   welcomed: boolean;
   named: Pick<DeviceNamed, "handle" | "name" | "area"> | undefined;
+}
+
+/** What a device's boards have between them. */
+interface Offered {
+  readonly device: DeviceOffers;
+  readonly cameras: readonly DeviceWatchedCamera[];
 }
 
 interface Room {
@@ -116,9 +124,10 @@ interface Room {
   readonly replies: Replies;
   readonly lights: BoardLights;
   readonly screens: BoardScreens;
+  readonly looks: BoardLooks;
   /** When the owner last said what the household keeps. */
   settledAtMs: number;
-  offers: DeviceOffers;
+  offers: Offered;
   leaving: NodeJS.Timeout | undefined;
   /** What the owner last said of the device. */
   known: DeviceSettingsResult["device"];
@@ -160,7 +169,7 @@ export function openRooms({
       return known;
     }
     const boards = new Set<Member>();
-    const offersNow = (): DeviceOffers => offersOf(boards);
+    const offersNow = (): Offered => offersOf(boards);
     const welcomed = (): readonly Member[] => [...boards].filter((board) => board.welcomed);
     const lights = boardLights((cue) => {
       for (const board of welcomed()) if (board.shows("cue")) board.send({ type: "cue", cue, confirm: false });
@@ -173,11 +182,19 @@ export function openRooms({
       nowMs,
       wallMs,
     });
+    const looks = boardLooks({
+      boards: welcomed,
+      // A switch that is gone since still counts until the owner has heard of it.
+      muted: () => muted(room) || room.muting?.on === true,
+      answer: (frame) => void room.session.ask({ action: "frame", ...frame }),
+      log: (line) => log(`door: ${deviceId}: ${line}`),
+    });
     const room: Room = {
       boards,
       replies,
       lights,
       screens,
+      looks,
       settledAtMs: nowMs(),
       offers: offersNow(),
       leaving: undefined,
@@ -187,7 +204,8 @@ export function openRooms({
       timerSaid: false,
       session: openDeviceSession({
         connect: async () => await connect(folder).catch(awayError),
-        offers: () => (room.offers = offersNow()),
+        offers: () => (room.offers = offersNow()).device,
+        cameras: () => offersNow().cameras,
         onSettings: (settings, begins) => {
           room.known = settings.device;
           room.settledAtMs = nowMs();
@@ -195,7 +213,7 @@ export function openRooms({
           screens.settings(settings);
           for (const { senses } of boards) senses.again();
           // A switch that is on is on to an owner that begins anew, whatever that one kept.
-          if (begins && [...room.switches.values()].includes(true)) room.muting ??= { on: true };
+          if (begins && muted(room)) room.muting ??= { on: true };
           void mute(room);
         },
         onLost: () => {
@@ -205,6 +223,7 @@ export function openRooms({
         onEvent: (event, subscriptionId) => {
           replies.event(event, subscriptionId);
           screens.event(event);
+          if (event.kind === "camera.capture") looks.asked(event);
           if (event.kind !== "device.named" || room.known === undefined) return;
           const { handle, name, area, buttons } = event;
           room.known = { ...room.known, handle, name, area, buttons };
@@ -217,10 +236,11 @@ export function openRooms({
     rooms.set(deviceId, room);
     return room;
   };
-  const end = ({ leaving, session, lights }: Room): void => {
+  const end = ({ leaving, session, lights, looks }: Room): void => {
     clearTimeout(leaving);
     session.close();
     lights.close();
+    looks.close();
   };
   const leave = (deviceId: string, room: Room, times = 1): void => {
     clearTimeout(room.leaving);
@@ -313,7 +333,7 @@ export function openRooms({
         },
         mute: (on) => {
           room.switches.set(mine, on);
-          room.muting = { on: [...room.switches.values()].includes(true) };
+          room.muting = { on: muted(room) };
           void mute(room);
         },
         questionOf: (id) => room.known?.buttons.find(({ button }) => button === id),
@@ -376,7 +396,7 @@ export function openRooms({
               }
             }
           },
-          frame: () => {},
+          frame: (header, payload) => room.looks.frame(mine, header, payload, halfTripMs()),
           refused: refuse,
           closed: () => {
             room.boards.delete(mine);
@@ -414,8 +434,11 @@ function awayError(error: unknown): never {
 const claimOf = ({ slots }: Pick<RoomBoard, "slots">) =>
   slots.map(({ capability }) => capability).find((capability) => capability.cap === "manifest");
 
+/** Whether the mute switch of any of its boards is on. */
+const muted = ({ switches }: Pick<Room, "switches">): boolean => [...switches.values()].includes(true);
+
 /** What the device can do, by what its boards have between them. */
-function offersOf(boards: ReadonlySet<RoomBoard>): DeviceOffers {
+function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
   const manifests = [...boards]
     .flatMap((board) => {
       const claim = claimOf(board);
@@ -423,7 +446,7 @@ function offersOf(boards: ReadonlySet<RoomBoard>): DeviceOffers {
     })
     .sort((left, right) => (left.part < right.part ? -1 : 1));
   const kinds = [...new Set([...boards].flatMap(({ slots }) => slots.flatMap(({ capability }) => kindsOf(capability))))].sort();
-  return { kinds, cards: has(boards, "card"), manifests };
+  return { device: { kinds, cards: has(boards, "card"), manifests }, cameras: [...boards].flatMap(camerasOf) };
 }
 
 const has = (boards: ReadonlySet<RoomBoard>, kind: LinkCapabilityKind): boolean =>

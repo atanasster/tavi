@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Connection } from "@tavi/client/node";
-import { canonicalJson, TODO_ALLOW_RULE_ID, type DoorStatus, type ModelPort } from "@tavi/contracts";
+import { canonicalJson, encodeLinkFrame, TODO_ALLOW_RULE_ID, type DoorStatus, type ModelPort } from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
 import { capture, freePort, temporaryDirectories, waitFor } from "@tavi/test-support";
@@ -19,6 +19,7 @@ import {
   listCredentialRefs,
   plainCredentialStoreWarning,
 } from "../../src/features/credentials/store.js";
+import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import type { HouseholdRoot } from "../../src/features/door/certificates.js";
@@ -26,6 +27,7 @@ import { discoveryDialer } from "../../src/server/owner-dialer.js";
 import { addDevices } from "../support/named-devices.js";
 import { hubOwner } from "../support/hub-owner.js";
 import { dialDoor, listens } from "../support/link-client.js";
+import { localVision, lookingModel } from "../support/looking-model.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-door-" });
 const running: (() => unknown)[] = [];
@@ -394,6 +396,42 @@ describe("tavi door", () => {
     await Promise.all([desk.over(100), shelf.over(100)]);
     expect(shelf.reply(100)).toBe("For the shelf.");
     expect(desk.reply(100)).not.toContain("shelf");
+  });
+
+  it("answers what it sees with a picture its board took for that, once a person approved the camera", async () => {
+    const { model, requests } = lookingModel("A row of tomatoes.");
+    const home = await greenhouse(model, localVision);
+    const text = canonicalJson({
+      manifest: 1,
+      device: { model: "eye-one" },
+      capabilities: { sees: [{ id: "door", maxEdge: 640 }] },
+    });
+    const { board, reply, over } = await typing(home, "eye", [
+      { cap: "camera", id: "door", width: 640, height: 480, fps: 5 },
+      { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
+    ]);
+    await waitFor(() => board.messages.some(({ type }) => type === "want"));
+    board.send({ type: "manifest", n: 0, text, last: true });
+    await waitFor(async () => (await home.device("show", "greenhouse")).out.includes("waits for you"));
+    const looks = () => board.messages.filter(({ type }) => type === "look");
+    board.send({ type: "say", id: 100, text: "What do you see?", lang: "en" });
+    await over(100);
+    expect(looks()).toEqual([]);
+    expect(requests.join("")).not.toContain("camera-frame:");
+
+    expect((await home.device("approve", "greenhouse", "eye")).out).toContain("eye: eye-one, approved");
+    const before = requests.length;
+    board.send({ type: "say", id: 101, text: "What do you see?", lang: "en" });
+    await waitFor(() => looks().length === 1);
+    const picture = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xfe]), Buffer.from("tomatoes"), Buffer.from([0xff, 0xd9])]);
+    const ref = Number(looks()[0]?.["look"]);
+    board.socket.send(encodeLinkFrame({ channel: "still", slot: 0, last: true, tick: 1, ageMs: 20, ref }, picture));
+    await over(101);
+    expect(reply(101)).toBe("A row of tomatoes.");
+    // The look came first: the model was asked once, with the picture.
+    expect(requests).toHaveLength(before + 1);
+    const shown = /camera-frame:[0-9a-f-]{36}/.exec(requests.at(-1) ?? "")?.[0] ?? "";
+    expect(Buffer.from(cameraFrameOf(shown)?.data ?? []).toString("latin1")).toBe(picture.toString("latin1"));
   });
 
   it("shows the time, a reminder and a card on a board's screen, follows a turn with its light, and does what is answered there", async () => {

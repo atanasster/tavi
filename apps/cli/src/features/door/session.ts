@@ -1,4 +1,12 @@
-import { DEVICE_ANSWER_SCHEMAS, type ClientEvent, type DevicePayload, type DeviceSettingsResult } from "@tavi/contracts";
+import { isDeepStrictEqual } from "node:util";
+
+import {
+  DEVICE_ANSWER_SCHEMAS,
+  type ClientEvent,
+  type DeviceWatchedCamera,
+  type DevicePayload,
+  type DeviceSettingsResult,
+} from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
@@ -16,6 +24,8 @@ export interface DeviceSessionOptions {
   /** Connects to the device's endpoint, with its cookie as it is now. */
   readonly connect: () => Promise<IpcClient>;
   readonly offers: () => DeviceOffers;
+  /** The cameras its boards have now. */
+  readonly cameras: () => readonly DeviceWatchedCamera[];
   /** An event of a turn this session began, or of its watch. */
   readonly onEvent: (event: ClientEvent, subscriptionId: string | undefined) => void;
   /** The connection ended: nothing more comes of what was asked on it. */
@@ -42,6 +52,7 @@ export interface DeviceSession {
 export function openDeviceSession({
   connect,
   offers,
+  cameras,
   onEvent,
   onLost,
   onSettings,
@@ -73,6 +84,14 @@ export function openDeviceSession({
     onSettings(await askOf(to, { action: "settings", capabilities: offers() }), begins);
   };
 
+  /** The cameras the owner was last told of. */
+  let watched: readonly DeviceWatchedCamera[] = [];
+  /** Begins the watch, or begins it again with the cameras there are now: the last one takes the place of any before. */
+  const watch = async (to: IpcClient): Promise<void> => {
+    watched = cameras();
+    await askOf(to, { action: "watch", ...(watched.length === 0 ? { camera: false } : { camera: true, cameras: [...watched] }) });
+  };
+
   const again = (): void => {
     if (closed) return;
     clearTimeout(timer);
@@ -102,7 +121,7 @@ export function openDeviceSession({
       client = mine;
       refusals.clear();
       await introduce(mine, true);
-      await askOf(mine, { action: "watch", camera: false });
+      await watch(mine);
       if (closed) return;
       failures = 0;
       said = "";
@@ -141,7 +160,11 @@ export function openDeviceSession({
     offersChanged: () => {
       const to = client;
       if (to === undefined) return;
-      introduce(to, false).catch((error: unknown) => {
+      const said = async (): Promise<void> => {
+        await introduce(to, false);
+        if (!isDeepStrictEqual(watched, cameras())) await watch(to);
+      };
+      said().catch((error: unknown) => {
         if (closed || client !== to) return;
         sayOnce(errorMessage(error));
         // What the owner did not take is said again as the session begins again.
