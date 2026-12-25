@@ -1576,6 +1576,8 @@ describe("Home", () => {
       const account = { signOut: async () => ({ ok: true as const, value: undefined }) };
       const page = await mount(<App store={store} client={client} workspaceId="default" principal="operator" account={account} />);
       await settle();
+      // The panel is a chunk of its own: here before the click asks for it.
+      await import("../../../src/features/chat/SharePanel.js");
       await click(page.querySelector(".share-chat"));
       await settle();
       const before = fake.opened.length;

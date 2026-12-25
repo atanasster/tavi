@@ -164,7 +164,7 @@ export function briefForm(kinds: readonly Kind[], things = 2): Record<string, un
 const isBulgarian = (words: string): boolean => (words.match(/[а-я]/giu)?.length ?? 0) > (words.match(/[a-z]/giu)?.length ?? 0);
 
 /** What the model is asked, after the reply it wrote. */
-export function briefPrompt(kinds: readonly Kind[], reply: string): string {
+function briefPrompt(kinds: readonly Kind[], reply: string): string {
   return [
     `Now fill in the small screen that stands beside the voice. It shows the one thing from your reply worth keeping in view. Do not think it over. ${kinds.length > 1 ? "Pick the first kind that fits:" : "Fill in this:"}`,
     ...kinds.map((kind) => `${kind}: ${MEANINGS[kind]}`),

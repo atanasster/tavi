@@ -34,7 +34,7 @@ import { namedDeviceStateFolder } from "./named.js";
  */
 
 /** A notice as the watch carries it, but for the event's envelope. */
-export type DeviceNotice = Omit<
+type DeviceNotice = Omit<
   Extract<DeviceClientEvent, { kind: "device.notice" }>,
   "protocolVersion" | "epoch" | "sequence" | "runId" | "attemptId" | "at" | "kind"
 >;

@@ -19,7 +19,7 @@ export interface Currency extends Counted {
 }
 
 /** A word that scales an amount ("$2.5 billion"): how it is written, how it is said, and its gender. */
-export interface Magnitude {
+interface Magnitude {
   readonly written: RegExp;
   readonly said: string;
   readonly gender: Gender;

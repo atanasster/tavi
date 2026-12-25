@@ -3,12 +3,12 @@ import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import { REAL_DEVICE_TIME } from "../../../src/features/device/device-time.js";
-import { homeIdleFold } from "../../../src/features/device/idle-fold.js";
-import { composeTaviRuntime } from "../../../src/runtime/composition.js";
-import type { TaviRuntime } from "../../../src/runtime/types.js";
-import { homeIdleFoldDependencies } from "../../../src/server/serve.js";
-import { fixtureRuntimeOptions } from "../../support/serve-fixture.js";
+import { REAL_DEVICE_TIME } from "../../src/features/device/device-time.js";
+import { homeIdleFold } from "../../src/features/device/idle-fold.js";
+import { composeTaviRuntime } from "../../src/runtime/composition.js";
+import type { TaviRuntime } from "../../src/runtime/types.js";
+import { homeIdleFoldDependencies } from "../../src/server/serve.js";
+import { fixtureRuntimeOptions } from "../support/serve-fixture.js";
 
 /** Home's idle fold as a device's owner runs it: its composed workflow over its own checkpoint store, a clock moved on by hand. */
 
