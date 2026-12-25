@@ -106,9 +106,9 @@ export interface WireObservation {
   /**
    * Sent `chat_template_kwargs` that turn thinking off, or down where it has no off (`withThinkingOff`): set only on `llama-server`, for a spoken
    * call or one that asks for little reasoning (`reasoningEffort: "low"`), where a thinking model could spend the whole
-   * cap on it.
+   * cap on it. `model` is the one asked: a template that refuses the switches together is remembered by it.
    */
-  readonly thinkingOff?: boolean;
+  readonly thinkingOff?: { readonly model: string };
   /** Sent as `response_format` (`ModelRequest.answerForm`): set only on `llama-server`. */
   readonly answerForm?: { readonly name: string; readonly schema: Readonly<Record<string, unknown>> };
   /** Sent as OpenRouter's `reasoning` object (an effort, or thinking off): set only on OpenRouter. */
@@ -608,6 +608,20 @@ function patchOutgoingToolCallExtras(body: unknown, extras: ToolCallExtraStore, 
 }
 
 /**
+ * Whether `response` is a chat template's refusal of its thinking switches, which its error names: Qwen4's raises
+ * "Conflicting thinking settings: enable_thinking=false with reasoning_effort=low", and `llama-server` answers 500
+ * before any token. The response is left unread for the caller.
+ */
+async function refusesThinkingSwitches(response: Response): Promise<boolean> {
+  if (response.ok) return false;
+  const words = await response
+    .clone()
+    .text()
+    .catch(() => "");
+  return /enable_thinking|reasoning_effort/u.test(words);
+}
+
+/**
  * Wrap a `fetch` with both compatibility fixes.
  *
  * Create this **once per adapter**, not per request: the signature store is the
@@ -625,6 +639,8 @@ export function createOpenAiCompatibleTransport(
   const maxAgeMs = options.toolCallExtraMaxAgeMs ?? DEFAULT_TOOL_CALL_EXTRA_MAX_AGE_MS;
   const now = options.now ?? ((): number => Date.now());
   const extras = new ToolCallExtraStore(max, maxAgeMs, now);
+  /** The models whose template refused the two thinking switches together and took `enable_thinking` alone. */
+  const oneSwitchModels = new Set<string>();
   return async function compatibleFetch(
     input: Parameters<typeof globalThis.fetch>[0],
     init?: Parameters<typeof globalThis.fetch>[1],
@@ -641,13 +657,21 @@ export function createOpenAiCompatibleTransport(
     const cachedBody =
       observation?.sessionId === undefined ? markedBody : (withSessionId(markedBody ?? body, observation.sessionId) ?? markedBody);
     const sessionBody = observation?.cachePrompt === true ? (withCachePrompt(cachedBody ?? body) ?? cachedBody) : cachedBody;
-    const thinkingBody = observation?.thinkingOff === true ? (withThinkingOff(sessionBody ?? body) ?? sessionBody) : sessionBody;
-    const formBody =
-      observation?.answerForm === undefined ? thinkingBody : (withAnswerForm(thinkingBody ?? body, observation.answerForm) ?? thinkingBody);
-    const effortBody =
-      observation?.reasoning === undefined ? formBody : (withReasoning(formBody ?? body, observation.reasoning) ?? formBody);
-    const parserBody = withPdfFileParser(effortBody ?? body, options.pdfEngine);
-    const finalBody = parserBody ?? effortBody ?? (body === init?.body ? undefined : body);
+    const thinkingOff = observation?.thinkingOff;
+    /** The body as it goes out, `undefined` when nothing changed it; `effort`: with both thinking switches, not one. */
+    const bodyWith = (effort: boolean): string | undefined => {
+      const thinkingBody = thinkingOff === undefined ? sessionBody : (withThinkingOff(sessionBody ?? body, effort) ?? sessionBody);
+      const formBody =
+        observation?.answerForm === undefined
+          ? thinkingBody
+          : (withAnswerForm(thinkingBody ?? body, observation.answerForm) ?? thinkingBody);
+      const effortBody =
+        observation?.reasoning === undefined ? formBody : (withReasoning(formBody ?? body, observation.reasoning) ?? formBody);
+      const parserBody = withPdfFileParser(effortBody ?? body, options.pdfEngine);
+      return parserBody ?? effortBody ?? (typeof body !== "string" || body === init?.body ? undefined : body);
+    };
+    const bothSwitches = thinkingOff !== undefined && !oneSwitchModels.has(thinkingOff.model);
+    const finalBody = bodyWith(bothSwitches);
     if (observation !== undefined) {
       // Before the markers are turned into a provider's own or dropped: the loop's choice of where the prefix ends.
       const prefixHash = wirePrefixHash(hasPartBreakpoints(body) ? body : (cachedBody ?? body));
@@ -659,7 +683,16 @@ export function createOpenAiCompatibleTransport(
       readonly [WIRE_OBSERVATION]?: WireObservation;
     };
     const outgoing = finalBody === undefined ? (init === undefined ? undefined : plainInit) : { ...plainInit, body: finalBody };
-    const response = await inner(input, outgoing);
+    let response = await inner(input, outgoing);
+    if (thinkingOff !== undefined && bothSwitches && (await refusesThinkingSwitches(response))) {
+      const oneSwitchBody = bodyWith(false);
+      // The same body: the request named a switch of its own, and the refusal is of that.
+      if (oneSwitchBody !== undefined && oneSwitchBody !== finalBody) {
+        await response.body?.cancel();
+        response = await inner(input, { ...plainInit, body: oneSwitchBody });
+        if (response.ok) oneSwitchModels.add(thinkingOff.model);
+      }
+    }
     // A model call's successful answer that is no event stream (an HTML page at a wrong address) is read as one all the
     // same, so its first line is observed: the SDK finds no events in it and would report the model as declining.
     if (response.body === null || (!isEventStream(response) && (observation === undefined || !response.ok))) return response;

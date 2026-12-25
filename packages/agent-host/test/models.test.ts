@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fakeFetch } from "@tavi/test-support";
 import { z } from "zod";
 
-import { sse, textChunk } from "@tavi/test-support/openai-stub";
+import { sse, startOpenAiStub, textChunk } from "@tavi/test-support/openai-stub";
 
 import type { ModelEvent, ModelMessage, ModelRequest } from "@tavi/contracts";
 import { APICallError } from "@ai-sdk/provider";
@@ -536,6 +536,84 @@ describe("prompt-cache routing by preset", () => {
       expect(elsewhere[0]).not.toHaveProperty("reasoning");
       expect(elsewhere[0]).not.toHaveProperty("reasoning_effort");
     }
+  });
+
+  describe("on a llama-server whose chat template", () => {
+    interface Switches {
+      readonly enable_thinking?: boolean;
+      readonly reasoning_effort?: string;
+    }
+    /** What a template does with its switches: whether the model thinks and how hard, or the error it raises. */
+    type Template = (switches: Switches) => { readonly thinks: string } | { readonly raises: string };
+    const qwen3: Template = ({ enable_thinking }) => ({ thinks: enable_thinking === false ? "off" : "high" });
+    const gptOss: Template = ({ reasoning_effort }) => ({ thinks: reasoning_effort ?? "medium" });
+    const qwen4: Template = ({ enable_thinking, reasoning_effort }) =>
+      enable_thinking === false && reasoning_effort !== undefined
+        ? { raises: `Conflicting thinking settings: enable_thinking=false with reasoning_effort=${reasoning_effort}` }
+        : { thinks: enable_thinking === false ? "off" : (reasoning_effort ?? "high") };
+
+    /** A server rendering each model's template as `llama-server` does (500 when it raises), and an adapter on it. */
+    const serving = async (templates: Readonly<Record<string, Template>>) => {
+      const stub = await startOpenAiStub({
+        reply: ({ body }) => {
+          const { model, chat_template_kwargs } = body as { readonly model: string; readonly chat_template_kwargs?: Switches };
+          const rendered = templates[model]?.(chat_template_kwargs ?? {}) ?? { raises: "no such model" };
+          return "raises" in rendered
+            ? { status: 500, body: { error: { code: 500, message: rendered.raises, type: "server_error" } } }
+            : { says: `thinks ${rendered.thinks}` };
+        },
+      });
+      const adapter = createAiSdkModelAdapter({
+        connections: [{ connectionId: "fixture", kind: "openai-compatible", baseUrl: stub.baseUrl, credentialRef: "k" }],
+        readSecret: async () => "k",
+      });
+      return {
+        ask: (extra: Partial<ModelRequest>) => adapter.stream(request(extra), { signal: new AbortController().signal, onEvent: () => {} }),
+        /** The switches of every request the server was sent so far, in order. */
+        sent: () => stub.requests.map((asked) => (asked.body as { readonly chat_template_kwargs?: Switches }).chat_template_kwargs),
+        [Symbol.asyncDispose]: () => stub.close(),
+      };
+    };
+    const both = { enable_thinking: false, reasoning_effort: "low" };
+    const one = { enable_thinking: false };
+
+    it("refuses the two thinking switches together (Qwen4), sends enable_thinking alone, and does so from then on for that model", async () => {
+      await using server = await serving({ qwen4, "gpt-oss": gptOss });
+      expect(await server.ask({ model: "qwen4", spoken: true })).toMatchObject({ status: "completed", text: "thinks off" });
+      expect(server.sent()).toEqual([both, one]);
+      expect(await server.ask({ model: "qwen4", reasoningEffort: "low" })).toMatchObject({ status: "completed", text: "thinks off" });
+      expect(server.sent()).toEqual([both, one, one]);
+      // Another model behind the same address (llama-swap) keeps both.
+      expect(await server.ask({ model: "gpt-oss", spoken: true })).toMatchObject({ status: "completed", text: "thinks low" });
+      expect(server.sent()).toEqual([both, one, one, both]);
+    });
+
+    it("reads enable_thinking alone (Qwen3), is asked once and does not think", async () => {
+      await using server = await serving({ qwen3 });
+      expect(await server.ask({ model: "qwen3", spoken: true })).toMatchObject({ status: "completed", text: "thinks off" });
+      expect(server.sent()).toEqual([both]);
+    });
+
+    it("reads reasoning_effort alone (gpt-oss), is asked once and thinks briefly", async () => {
+      await using server = await serving({ "gpt-oss": gptOss });
+      expect(await server.ask({ model: "gpt-oss", spoken: true })).toMatchObject({ status: "completed", text: "thinks low" });
+      expect(server.sent()).toEqual([both]);
+    });
+
+    it("fails for another reason, is not asked again, and one that refuses the lone switch too is not remembered", async () => {
+      await using server = await serving({
+        broken: () => ({ raises: "Conversation roles must alternate" }),
+        strict: ({ enable_thinking }) =>
+          enable_thinking === undefined ? { thinks: "high" } : { raises: "enable_thinking is not supported" },
+      });
+      const failed = await server.ask({ model: "broken", spoken: true });
+      expect(failed).toMatchObject({ status: "failed" });
+      expect(JSON.stringify(failed)).toContain("Conversation roles must alternate");
+      expect(server.sent()).toEqual([both]);
+      for (let call = 0; call < 2; call += 1)
+        expect(await server.ask({ model: "strict", spoken: true })).toMatchObject({ status: "failed" });
+      expect(server.sent()).toEqual([both, both, one, both, one]);
+    });
   });
 });
 

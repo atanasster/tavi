@@ -278,10 +278,11 @@ export function withSessionId(body: unknown, sessionId: string): string | undefi
 
 /**
  * `body` asking `llama-server`'s chat template not to think, beside any template arguments it already has, unless it
- * names either switch itself; `undefined` when it is not a JSON request. Two switches, since a template reads only its
- * own and ignores the other: Qwen's `enable_thinking: false`, and gpt-oss's `reasoning_effort`, which has no off.
+ * names either switch itself; `undefined` when it is not a JSON request. Two switches, since most templates read only
+ * their own and ignore the other: Qwen3's `enable_thinking: false`, and gpt-oss's `reasoning_effort`, which has no off.
+ * Qwen4's reads both and refuses the pair as contradictory: `effort` false sends `enable_thinking` alone.
  */
-export function withThinkingOff(body: unknown): string | undefined {
+export function withThinkingOff(body: unknown, effort = true): string | undefined {
   if (typeof body !== "string") return undefined;
   let parsed: unknown;
   try {
@@ -294,7 +295,10 @@ export function withThinkingOff(body: unknown): string | undefined {
   if (parsed["reasoning_effort"] !== undefined) return undefined;
   if (kwargs !== undefined && (!isRecord(kwargs) || kwargs["enable_thinking"] !== undefined || kwargs["reasoning_effort"] !== undefined))
     return undefined;
-  return JSON.stringify({ ...parsed, chat_template_kwargs: { ...kwargs, enable_thinking: false, reasoning_effort: "low" } });
+  return JSON.stringify({
+    ...parsed,
+    chat_template_kwargs: { ...kwargs, enable_thinking: false, ...(effort ? { reasoning_effort: "low" } : {}) },
+  });
 }
 
 /** `body` holding the answer to `form` (`response_format`), unless it says; `undefined` when it is not a JSON request. */

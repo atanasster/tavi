@@ -357,7 +357,10 @@ describe("a call's cache policy, Gemini on OpenRouter and the session id", () =>
     expect(withSessionId(JSON.stringify({ model: "m", session_id: "theirs" }), "task-1")).toBeUndefined();
     expect(JSON.parse(withCachePrompt(JSON.stringify({ model: "m" })) ?? "{}").cache_prompt).toBe(true);
     expect(withCachePrompt(JSON.stringify({ model: "m", cache_prompt: false }))).toBeUndefined();
-    // Qwen's switch and gpt-oss's: a template reads its own and ignores the other.
+    // Qwen3's switch and gpt-oss's: most templates read their own and ignore the other. Qwen4's takes one alone.
+    expect(JSON.parse(withThinkingOff(JSON.stringify({ model: "m" }), false) ?? "{}").chat_template_kwargs).toEqual({
+      enable_thinking: false,
+    });
     expect(JSON.parse(withThinkingOff(JSON.stringify({ model: "m" })) ?? "{}").chat_template_kwargs).toEqual({
       enable_thinking: false,
       reasoning_effort: "low",

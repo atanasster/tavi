@@ -578,7 +578,7 @@ export function createAiSdkModelAdapter(options: AiSdkModelAdapterOptions): Mode
       ...((capabilities.cachePrompt === true ||
         (local && connection.kind === "openai-compatible" && presetOf(connection.baseUrl) === undefined)) &&
       (request.spoken === true || request.reasoningEffort === "low")
-        ? { thinkingOff: true }
+        ? { thinkingOff: { model: request.model } }
         : {}),
       ...(capabilities.cachePrompt === true && request.answerForm !== undefined ? { answerForm: request.answerForm } : {}),
       ...openrouterReasoning(connection.baseUrl, request),

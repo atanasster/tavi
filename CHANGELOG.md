@@ -211,6 +211,10 @@ change behaviour or stored data.
 - A spoken answer from gpt-oss on `llama-server` is thought about briefly. The
   model was asked not to think by a switch it does not have; it is now sent
   its own (`reasoning_effort: low`) as well. So are its short background calls.
+- A spoken turn and a short background call work with Qwen4 on `llama-server`.
+  Its chat template refuses the two switches sent together, so every such call
+  failed with an error 500. It is asked again with `enable_thinking: false`
+  alone, and sent only that from then on.
 - A chat goes on from what a local model has already read after a turn is
   stopped or talked over. The note that says so changed the start of the
   request, so the model read the whole chat again.
