@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { PairingCodeSchema } from "./pairing.js";
+
 import type { DeviceInputResult } from "./device-ipc.js";
 import { DisplayCapabilitiesSchema, type DisplayFrame, DisplayFrameSchema, DisplayInputSchema } from "./display.js";
 import type { ClientEvent } from "./events.js";
@@ -17,16 +19,9 @@ export const DisplayScreenNameSchema = z
   .regex(/^[a-z0-9][a-z0-9-]{0,31}$/, "a screen's name is lowercase letters, digits and dashes, at most 32");
 export type DisplayScreenName = z.infer<typeof DisplayScreenNameSchema>;
 
-/** How long a pairing code may be used, once. */
-export const DISPLAY_PAIRING_TTL_MS = 10 * 60_000;
-/** A pairing code's digits. */
-export const DISPLAY_PAIRING_CODE_DIGITS = 6;
-/** Wrong codes, in all, before every code waiting is void: a code is not to be guessed. */
-export const DISPLAY_PAIRING_TRIES = 5;
 /** At most this many screens are paired. */
 export const DISPLAY_PAIRED_MAX = 16;
 
-const PairingCodeSchema = z.string().regex(new RegExp(`^\\d{${String(DISPLAY_PAIRING_CODE_DIGITS)}}$`));
 const ScreenTokenSchema = z.string().min(32).max(128);
 
 /** `display`: the person pairs, lists, removes and sets screens (`tavi display`); a screen redeems a code and attaches. */

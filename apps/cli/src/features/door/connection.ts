@@ -25,10 +25,11 @@ export const LINK_TIMES: LinkTimes = { pingMs: 5_000, silentMs: 30_000 };
 const WAITING_MAX_BYTES = 1024 * 1024;
 
 export interface LinkReader {
-  readonly message: (message: LinkClientMessage) => void;
+  /** Every message but a `pong`, which is the connection's own, and may come before a client said who it is. */
+  readonly message: (message: Exclude<LinkClientMessage, { readonly type: "pong" }>) => void;
   readonly frame: (header: LinkHeader, payload: Uint8Array) => void;
   /** What could not be read. The client is told by whoever holds the connection: before its `hello` it is the end of it. */
-  readonly refused: (error: LinkErrorCode) => void;
+  readonly refused: (error: Extract<LinkErrorCode, "malformed" | "version">) => void;
   readonly closed: () => void;
 }
 
@@ -97,6 +98,7 @@ export function openLinkConnection(socket: WebSocket, from: string, times: LinkT
       const at = pinged.get(message.n);
       if (at !== undefined) halfTripMs = (performance.now() - at) / 2;
       pinged.delete(message.n);
+      return;
     }
     reader.message(message);
   };

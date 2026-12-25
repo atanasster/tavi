@@ -123,6 +123,15 @@ describe("the devices served by name", () => {
     });
   });
 
+  it("gives no code for a board while no owner runs to take it in", async () => {
+    const directory = directories.create();
+    await run(directory, "add", "mini-tavi");
+    expect(await run(directory, "pair", "mini-tavi")).toMatchObject({
+      code: 4,
+      err: expect.stringContaining("only while `tavi serve` runs"),
+    });
+  });
+
   it("says that an earlier release's list cannot be read, and holds a bounded number of devices", async () => {
     const directory = directories.create();
     const path = join(directory, LISTED_DEVICES_FILE);

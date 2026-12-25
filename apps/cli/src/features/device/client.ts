@@ -16,6 +16,7 @@ import {
   type DeviceSensorStatus,
   type HardwareChange,
   type HardwareList,
+  type HardwarePairing,
   type HardwarePayload,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
@@ -125,6 +126,8 @@ export async function deviceCliCommand(
                   : "  start tavi serve to open it\n"
             }`,
         );
+      case "pair":
+        return await pairDevice(options, io, host, id);
       case "list":
         return await listDevices(options, io, host);
       case "rename":
@@ -188,7 +191,7 @@ async function changeHardware(
         warn: (message, fields) => io.stderr(`tavi device: ${message}: ${JSON.stringify(fields)}\n`),
       });
       const answer = await hardwareCommand(
-        { registry, dataDirectory, platform: host.platform, answers: async () => false },
+        { registry, dataDirectory, platform: host.platform, answers: async () => false, pair: undefined },
         payload,
         hostCaller(false),
       );
@@ -203,12 +206,30 @@ async function changeDevice(
   options: ResolvedDataDirectory<DeviceCliOptions>,
   io: CliIo,
   host: DeviceCliHost,
-  payload: Exclude<HardwarePayload, { readonly action: "list" }>,
+  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" }>,
   say: (device: ServedDeviceInfo, atOwner: boolean) => string,
 ): Promise<number> {
   return await changeHardware(options, io, host, payload, (result, atOwner) => {
     const { device } = result as HardwareChange;
     print(io, options, { device }, say(device, atOwner));
+  });
+}
+
+/** `tavi device pair`: the code to type into the board, and where it dials. */
+async function pairDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
+  return await changeHardware(options, io, host, { action: "pair", id }, (result) => {
+    const pairing = result as HardwarePairing;
+    const { device, code, expiresAt, port, addresses, running } = pairing;
+    const until = new Date(expiresAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const places = addresses.map((address) => `wss://${address.includes(":") ? `[${address}]` : address}:${String(port)}/link`);
+    print(
+      io,
+      options,
+      pairing,
+      `the code ${code} lets one board into ${device.id}, until ${until}\n  ${
+        places.length === 0 ? "this computer is on no home network now" : `the board dials ${places.join(" or ")}`
+      }\n  it trusts the certificate \`tavi door root\` prints, and no other\n${running ? "" : "  nothing listens there yet: run `tavi door serve`\n"}`,
+    );
   });
 }
 
@@ -225,8 +246,10 @@ async function listDevices(options: ResolvedDataDirectory<DeviceCliOptions>, io:
         ? "no device is served by name: add one with tavi device add <id>\n"
         : devices
             .map(
-              ({ id, name, approves, folder, answers }) =>
-                `${id}\t${name}\t${state(answers)}\t${approves ? "approves on its screen" : "approves nothing"}\t${folder}\n`,
+              ({ id, name, approves, folder, answers, parts }) =>
+                `${id}\t${name}\t${state(answers)}\t${approves ? "approves on its screen" : "approves nothing"}\t${folder}${
+                  parts.length === 0 ? "" : `\tboards: ${parts.map(({ part }) => part).join(", ")}`
+                }\n`,
             )
             .join(""),
     );

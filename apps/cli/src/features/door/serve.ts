@@ -2,12 +2,12 @@ import { generateKeyPairSync } from "node:crypto";
 
 import type { Connection } from "@tavi/client/node";
 import {
+  DoorAdmissionSchema,
   DoorCertificateSchema,
   DoorStateSchema,
   DoorWatchResultSchema,
   type DoorPayload,
   type DoorState,
-  type LinkClientMessage,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -18,11 +18,10 @@ import { followOwner } from "../../server/follow-owner.js";
 import { discoveryDialer, type OwnerDialer } from "../../server/owner-dialer.js";
 import { every, startServiceOutputTrim } from "../../server/service-output.js";
 import { onInterrupt } from "../../shared/interrupt.js";
-import type { LinkConnection, LinkTimes } from "./connection.js";
+import { openBoards } from "./boards.js";
+import type { LinkTimes } from "./connection.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 
-/** How long a client has to say who it is, once it is connected. */
-const HELLO_MS = 10_000;
 /** A certificate that runs out sooner than this is asked for again. */
 const RENEW_MS = 30 * 24 * 60 * 60 * 1_000;
 
@@ -57,7 +56,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   const ownerMoved = new Promise<"outdated">((resolve) => (outdated = () => resolve("outdated")));
   const dial = hooks.dial ?? discoveryDialer(dataDirectory, { as: "door", log, onOtherProtocol: outdated });
   const listener = openDoorListener({
-    onConnection: (connection) => turnAway(connection, hooks.helloMs ?? HELLO_MS),
+    onConnection: (connection) => boards.take(connection),
     log,
     times: hooks.times,
   });
@@ -82,6 +81,14 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     if (!answer.ok) throw new Error(answer.error?.message ?? "the owner did not answer");
     return schema.parse(answer.result);
   };
+  const boards = openBoards({
+    ask: async (payload) => {
+      if (owner === undefined) throw new Error("the owner is away");
+      return await ask(owner, payload, DoorAdmissionSchema);
+    },
+    log,
+    helloMs: hooks.helloMs,
+  });
   const connected = async (): Promise<Connection | undefined> => {
     if (owner !== undefined) return owner;
     const connection = await dial();
@@ -132,6 +139,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
       }
       if (stopping) return true;
       missed = await listener.listen(reach.port, reach.addresses);
+      await boards.check();
     }
     const addresses = reach?.addresses.filter((address) => !missed.includes(address)) ?? [];
     await connection.request("door", { action: "serving", revision, addresses }, prefixedId("door"));
@@ -176,26 +184,6 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     owner?.close();
     listener.stop();
   }
-}
-
-/** Nobody has joined this Tavi yet: whoever dials says who it is, in time, and is told that it is not known. */
-function turnAway(connection: LinkConnection, helloMs: number): void {
-  const late = setTimeout(() => connection.close(), helloMs);
-  const refuse = (error: Parameters<LinkConnection["close"]>[0]): void => {
-    clearTimeout(late);
-    connection.close(error);
-  };
-  connection.read({
-    message: (message: LinkClientMessage) => {
-      // The door pings from the start: whoever answers before it says who it is does as it should.
-      if (message.type === "pong") return;
-      if (message.type !== "hello") refuse("order");
-      else refuse(message.pair === undefined ? "token" : "pair");
-    },
-    frame: () => refuse("order"),
-    refused: refuse,
-    closed: () => clearTimeout(late),
-  });
 }
 
 /** `--windowless`: a Windows logon task's door, started again after any exit but a clean stop or a wrong command line. */

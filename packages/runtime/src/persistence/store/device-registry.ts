@@ -110,7 +110,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return this.#transaction(() => {
       const { parts } = this.#existing(deviceId);
       if (parts.length >= DEVICE_PARTS_MAX && !parts.some((one) => one.part === part))
-        throw new TaviError("CONFLICT", `a device is made of at most ${String(DEVICE_PARTS_MAX)} boards: remove one first`);
+        throw new TaviError("CONFLICT", `a device is made of at most ${String(DEVICE_PARTS_MAX)} boards`);
       this.#db()
         .prepare(
           `INSERT INTO tavi_device_parts (device_id, part, token_sha256, unit_id, added_at) VALUES (?, ?, ?, ?, ?)

@@ -1,19 +1,19 @@
-import { randomBytes, randomInt } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
   DISPLAY_PAIRED_MAX,
-  DISPLAY_PAIRING_CODE_DIGITS,
-  DISPLAY_PAIRING_TRIES,
-  DISPLAY_PAIRING_TTL_MS,
   type DisplayCapabilities,
   type DisplayCatalogEntry,
   DisplayScreenNameSchema,
   type DisplayScreenName,
+  PAIRING_CODE_MS,
 } from "@tavi/contracts";
 import { sha256Hex, writeJsonAtomic } from "@tavi/node-kit";
 import { z } from "zod";
+
+import { createPairingCodes } from "../../shared/pairing-codes.js";
 
 /**
  * The screens paired on the LAN (`tavi display pair`), kept in `display/paired.json` under the data directory: each
@@ -72,45 +72,21 @@ export function createDisplayPairings(options: DisplayPairingsOptions): DisplayP
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") options.onUnreadable?.(`the paired screens in ${path} could not be read`);
   }
-  /** Codes waiting, each for one name, until it expires. */
-  const codes = new Map<string, { readonly name: DisplayScreenName; readonly expiresAt: number }>();
-  let wrongTries = 0;
+  const codes = createPairingCodes<DisplayScreenName>(now);
 
   const save = () => {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     writeJsonAtomic(path, { version: 1, screens: [...screens.values()] }, { mode: 0o600, indent: 2, trailingNewline: true });
   };
-  const forgetExpired = () => {
-    const at = now();
-    for (const [code, waiting] of codes) if (waiting.expiresAt <= at) codes.delete(code);
-  };
 
   return {
     pair(name) {
       if (!screens.has(name) && screens.size >= DISPLAY_PAIRED_MAX) return undefined;
-      forgetExpired();
-      // The person asked for a code: the wrong tries count afresh.
-      wrongTries = 0;
-      // One code a name: a code asked for again replaces the one before it.
-      for (const [code, waiting] of codes) if (waiting.name === name) codes.delete(code);
-      let code: string;
-      do code = String(randomInt(0, 10 ** DISPLAY_PAIRING_CODE_DIGITS)).padStart(DISPLAY_PAIRING_CODE_DIGITS, "0");
-      while (codes.has(code));
-      codes.set(code, { name, expiresAt: now() + DISPLAY_PAIRING_TTL_MS });
-      return { code, expiresInMs: DISPLAY_PAIRING_TTL_MS };
+      return { code: codes.begin(name).code, expiresInMs: PAIRING_CODE_MS };
     },
     redeem(code) {
-      forgetExpired();
-      const waiting = codes.get(code);
-      if (waiting === undefined) {
-        wrongTries += 1;
-        if (wrongTries >= DISPLAY_PAIRING_TRIES) {
-          codes.clear();
-          wrongTries = 0;
-        }
-        return undefined;
-      }
-      codes.delete(code);
+      const waiting = codes.take(code);
+      if (waiting === undefined) return undefined;
       // Others were paired while the code waited: a new name waits for a place.
       if (!screens.has(waiting.name) && screens.size >= DISPLAY_PAIRED_MAX) return undefined;
       const token = randomBytes(32).toString("base64url");
@@ -133,12 +109,11 @@ export function createDisplayPairings(options: DisplayPairingsOptions): DisplayP
     },
     list: () => [...screens.values()],
     waiting() {
-      forgetExpired();
       const at = now();
-      return [...codes.values()].map((waiting) => ({ name: waiting.name, expiresInMs: waiting.expiresAt - at }));
+      return codes.waiting().map((waiting) => ({ name: waiting.name, expiresInMs: waiting.expiresAt - at }));
     },
     remove(name) {
-      for (const [code, waiting] of codes) if (waiting.name === name) codes.delete(code);
+      codes.forget(name);
       if (!screens.delete(name)) return false;
       save();
       return true;

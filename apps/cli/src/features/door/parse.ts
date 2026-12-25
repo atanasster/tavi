@@ -5,7 +5,7 @@ import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cl
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 
-const DOOR_ACTIONS = ["on", "off", "status", "serve"] as const;
+const DOOR_ACTIONS = ["on", "off", "status", "root", "serve"] as const;
 type DoorAction = (typeof DOOR_ACTIONS)[number];
 
 export const DOOR_USAGE = `tavi door <action> [options]
@@ -19,6 +19,8 @@ Actions:
   on                    Turn it on, here at the computer Tavi runs on
   off                   Stop listening, and let every board go
   status                Whether it is on, and where it listens now
+  root                  Print the certificate a board is given at setup, the
+                        only one it trusts (PEM)
   serve                 Listen while it is on, until stopped (its unit:
                         \`tavi service unit --door\`)
 
@@ -29,7 +31,7 @@ Options:
   --port <n>            on: the port there, 1024-65535 (default: ${String(DEFAULT_DOOR_PORT)})
   --windowless          serve, Windows only: run with no console window, as the
                         logon task does
-  --format <text|json>  on, off, status: output format (default: text)
+  --format <text|json>  on, off, status, root: output format (default: text)
   --data-dir <path>     Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help            Show this help
 `;

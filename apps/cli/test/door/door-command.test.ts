@@ -20,6 +20,7 @@ import {
 } from "../../src/features/credentials/store.js";
 import type { HouseholdRoot } from "../../src/features/door/certificates.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
+import { addDevices } from "../support/named-devices.js";
 import { hubOwner } from "../support/hub-owner.js";
 import { dialDoor, listens } from "../support/link-client.js";
 
@@ -116,6 +117,74 @@ describe("tavi door", () => {
     expect(await listens(port)).toBe(false);
     listener.stop();
     expect(await listener.exit).toBe(EXIT.ok);
+  });
+
+  it("lets a board in with a code, knows it by its token, and lets it go with its device", async () => {
+    const directory = directories.create();
+    await addDevices(directory, ["greenhouse"]);
+    await hubOwner(directory, running);
+    const port = await freePort();
+    const device = async (...args: string[]) => {
+      const io = capture();
+      const code = await main(["device", ...args, "--data-dir", directory], { io: io.io });
+      return { code, out: io.out(), err: io.err() };
+    };
+    expect((await device("pair", "greenhouse")).err).toContain("The door is off");
+    await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
+    expect((await device("pair", "greenhouse")).out).toContain("nothing listens there yet: run `tavi door serve`");
+    serving(directory);
+    await waitFor(async () => await listens(port));
+    expect((await device("pair", "attic")).err).toContain("No device has the id attic");
+
+    const said = await device("pair", "greenhouse");
+    expect(said.out).toContain(`the board dials wss://127.0.0.1:${String(port)}/link`);
+    const pair = /the code (\d{6})/.exec(said.out)?.[1];
+    // What a person gives the board is what the door shows itself under.
+    const root = (await door(directory, "root")).out;
+    const hello = { type: "hello", link: 1, client: "ear", class: "W", board: "test", caps: 0 };
+    const board = await dialDoor(port, root);
+    board.send({ ...hello, pair });
+    const said1 = (type: string, from = board) => from.messages.find((message) => message.type === type);
+    await waitFor(() => said1("welcome") !== undefined);
+    expect(said1("welcome")).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
+    const token = said1("paired")?.["token"];
+    expect((await device("list")).out).toContain("\tboards: ear");
+    board.socket.close();
+    await board.closed;
+
+    // The code was for one board; the token is for this one alone.
+    for (const [proof, error] of [
+      [{ pair }, "pair"],
+      [{ client: "eye", token }, "token"],
+    ] as const) {
+      const other = await dialDoor(port, root);
+      other.send({ ...hello, ...proof });
+      await other.closed;
+      expect(other.messages).toContainEqual({ type: "error", error, fatal: true });
+    }
+    const back = await dialDoor(port, root);
+    back.send({ ...hello, token });
+    await waitFor(() => said1("welcome", back) !== undefined);
+    expect(JSON.parse((await device("list", "--format", "json")).out)).toMatchObject({
+      devices: [{ parts: [{ part: "ear", seenAt: expect.any(String) }] }],
+    });
+    expect((await device("remove", "greenhouse")).code).toBe(EXIT.ok);
+    await back.closed;
+    expect(back.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+  });
+
+  it("voids a code after five wrong ones", async () => {
+    const directory = directories.create();
+    await addDevices(directory, ["greenhouse"]);
+    const owner = await hubOwner(directory, running);
+    await door(directory, "on", "--listen", "127.0.0.1");
+    const { result } = await owner.terminal.request("hardware", { action: "pair", id: "greenhouse" }, "p1");
+    const { code } = result as { code: string };
+    const wrong = code === "000000" ? "000001" : "000000";
+    const tried = async (given: string, id: string) =>
+      (await owner.terminal.request("door", { action: "pair", client: "ear", code: given, tokenSha256: "0".repeat(64) }, id)).result;
+    for (let n = 0; n < 5; n += 1) expect(await tried(wrong, `w${String(n)}`)).toEqual({});
+    expect(await tried(code, "right")).toEqual({});
   });
 
   it("lets go of a client that says nothing", async () => {

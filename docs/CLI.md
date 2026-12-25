@@ -3289,7 +3289,7 @@ generated, never installed or reboot-tested, so that check is the operator's.
 
 ### `tavi device`
 
-Set up and check a spoken device: a small board running `tavi serve --profile device`, with a sidecar (`tavi-device`) that hears and speaks ([DEVICE.md](DEVICE.md)). Run these on the device, as the owner's user. `add`, `list`, `rename`, `approvals` and `remove` are for any Tavi: the devices it serves by name.
+Set up and check a spoken device: a small board running `tavi serve --profile device`, with a sidecar (`tavi-device`) that hears and speaks ([DEVICE.md](DEVICE.md)). Run these on the device, as the owner's user. `add`, `pair`, `list`, `rename`, `approvals` and `remove` are for any Tavi: the devices it serves by name.
 
 ```bash
 tavi device <action> [options]
@@ -3310,10 +3310,11 @@ tavi device <action> [options]
 - `check-manifest <file>`: Check a device's manifest, what a model of device declares of itself and its maker builds into it ([DEVICE-MANIFEST.md](DEVICE-MANIFEST.md)), as a server reads what a board sends: at most 8,192 bytes, in the canonical form of RFC 8785, of a version this Tavi reads, holding nothing a household gives a device (a name, a place, a network, a server, a credential, a language), and against the schema. It prints what the device declares, the manifest's digest, and the place of each text that reads like an instruction to a model or hides characters, which refuses nothing. It exits 4 when a server would refuse the manifest, and says why and where. It needs no owner and no data directory; `--format json` prints the report.
 - `check-display <path>`: Check a screen on its line, at a serial device or a simulated board's socket, with no owner attached to it, against the rules every screen keeps: its hello names a screen (version 4), a scene is taken, a card at a rev already seen is dropped, a card is not answered before it is armed, a hold card is not accepted on a tap, each touch names the rev its card was shown at, a card that ran out is gone, silence is shown, and after the line is opened again a new start's scene is taken from rev 1 within 300 ms of the hello. A screen says what it shows only through what you do on it, so the check asks you (on stderr, each ask marked `>`) to accept a card, tap at once, tap then hold, or tap if something is still shown, and reads the touches that come back: a check no one answered within 20 s is `skip`, never `ok`, unless you answered the others, when a screen that never showed it lost the owner fails. A screen with no approval card or nothing to touch it with skips those checks ([DEVICE.md](DEVICE.md#writing-a-display) says what a screen must do). Exit `4` when it does not conform.
 - `add <id>`: Serve a device by name, on any `tavi serve`, in an ordinary chat of its own ([DEVICE.md](DEVICE.md#devices-by-name)). Its sidecar connects through `<data-dir>/devices/<id>`, open at once while `tavi serve` runs.
-- `list`: The devices served by name, their folders, whether the owner answers there, and whether each may approve on its screen.
+- `pair <id>`: A six-digit code for one of your home's own boards to join the device with, and where the board dials. It is good for ten minutes and one board, a new one takes its place, and five wrong codes in a row void every code given out. `tavi serve` must be running and [the door](#tavi-door) on, with `tavi door serve` listening. A device is made of at most eight boards. The board gets a token, of which Tavi keeps only the digest; pairing a board of the same name again replaces it, and the token before is good for nothing. Exits `4` with no `tavi serve`.
+- `list`: The devices served by name, their folders, whether the owner answers there, whether each may approve on its screen, and the boards that joined it.
 - `rename <id> <name>`: Call a device something else. Its id, folder and chat stay.
 - `approvals <id> on|off`: Whether a device with a screen may approve, with its buttons, changes to your own reminders and to-dos, and nothing else ([DEVICE.md](DEVICE.md#approving-on-a-named-devices-screen)). Off until you turn it on; read at each press.
-- `remove <id>`: Serve a device no longer: its endpoint closes at once. Its chat stays.
+- `remove <id>`: Serve a device no longer: its endpoint closes, and the boards that joined it are let go, at once. Its chat stays.
 
 #### Options
 - `--device-dir <path>`: The device folder.
@@ -3531,12 +3532,14 @@ your home network or a VPN: Tavi is not made to be opened to the whole internet.
 Lets the home's own boards and sensors, small devices that run no Tavi of their
 own, reach Tavi over your network. Off is how Tavi starts: nothing listens for
 them. On, `tavi door serve`, a process beside `tavi serve`, listens at this
-computer's addresses on the home network, over TLS. No board can join yet:
-whoever connects is told that it is not known, and let go.
+computer's addresses on the home network, over TLS. A board joins a device you
+added ([`tavi device pair`](#tavi-device)), once, with a code, and is known by a
+token of its own from then on. It connects and stays connected; what it hears,
+sees and senses is not used yet.
 
 ```bash
 tavi door on [--listen auto|<address>[,<address>…]] [--port <n>] [--format text|json]
-tavi door off|status [--format text|json]
+tavi door off|status|root [--format text|json]
 tavi door serve [--windowless]
 ```
 
@@ -3544,16 +3547,17 @@ tavi door serve [--windowless]
 - `on`: Turns the door on, and prints the addresses. Given again it keeps what was chosen before, and changes only what you name. A running `tavi door serve` opens them within a moment.
 - `off`: Stops listening, and lets every board go. With no `tavi serve` running, a `tavi door serve` that is still up closes within a minute.
 - `status`: Whether the door is on, its addresses, and which of them answer now.
+- `root`: Prints the certificate of your household's authority (PEM), which a board is given at setup and trusts alone. It is no secret.
 - `serve`: Listens while the door is on, until it is stopped. It waits for a `tavi serve` that is not up yet, and stays open for half a minute while one restarts. To keep it running, install its unit: [`tavi service unit --door`](#tavi-service). It exits `4` when `tavi serve` was upgraded under it, for the service manager to start it again.
 
 #### Options
 - `--listen <list>` (`on`): `auto`, the default, is every IPv4 address a router gave this computer (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`), looked at again every 30 seconds; addresses of the containers, virtual machines and VPNs it knows by name are left out. Or name up to 16 addresses of this computer, separated by commas; `127.0.0.1` is for a board simulated here. One the internet reaches is refused, and so are `0.0.0.0` and `::`.
 - `--port <n>` (`on`): The port there, 1024–65535 (default `9443`).
 - `--windowless` (`serve`, Windows only): Run with no console window, as the logon task does.
-- `--format <text|json>` (`on`, `off`, `status`): Output format.
+- `--format <text|json>` (`on`, `off`, `status`, `root`): Output format.
 - `--data-dir <path>`: Data directory.
 
-The first time the door opens Tavi makes your household's own certificate
+The first time the door opens, or `root` is asked for, Tavi makes your household's own certificate
 authority, and keeps its private key with your credentials: encrypted as they
 are, and in a backup only with `--include-credentials`. The door shows a
 certificate under it, good for the one name `tavi-door` whatever this

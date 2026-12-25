@@ -71,6 +71,7 @@ export const errors = {
   "error.hardware.badName": "Името на устройство е от 1 до 40 знака на един ред",
   "error.hardware.idTaken": "Вече има устройство {id}",
   "error.hardware.nameTaken": "{id} вече се казва {name}: разговорът му не би се различавал от този",
+  "error.hardware.pairNeedsOwner": "Платка може да се присъедини само докато работи `tavi serve`: пусни го, както и `tavi door serve`",
   "error.hardware.tooMany": "Едно Tavi обслужва най-много {most} устройства: първо премахни някое",
   "error.hub.passwordNeeded": "{name} първо трябва да има парола: с нея се влиза от други устройства",
   "error.hub.hasPassword": "{name} вече има парола: сменя се с `tavi people password`",

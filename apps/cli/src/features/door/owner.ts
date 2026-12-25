@@ -4,9 +4,11 @@ import {
   DEFAULT_DOOR_PORT,
   HubListenSchema,
   HubPortSchema,
+  type DoorAdmission,
   type DoorPayload,
   type DoorState,
   type DoorStatus,
+  type HardwarePairing,
   type HubListen,
 } from "@tavi/contracts";
 import { isLoopbackHostname, serialLock } from "@tavi/node-kit";
@@ -14,10 +16,12 @@ import type { IpcConnection } from "@tavi/runtime";
 
 import { createFollowers, type Follower } from "../../shared/followers.js";
 import { jsonOf } from "../../shared/json-of.js";
-import { refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import { createPairingCodes } from "../../shared/pairing-codes.js";
+import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
 import { HOST_ADDRESSES, homeAddresses, isPrivateAddress, type HostAddresses } from "../hub/addresses.js";
 import { HOUSEHOLD_ROOT_REF, type WritableCredentialStore } from "../credentials/store.js";
 import { isPage, type Caller } from "../people/caller.js";
+import type { DeviceRegistry } from "../device/registry.js";
 import { makeRoot, signDoor, type HouseholdRoot } from "./certificates.js";
 
 /**
@@ -40,6 +44,8 @@ export interface DoorOptions {
   };
   /** Where the household's root is kept (`createDoorSecretStore`): every board that joined trusts it alone. */
   readonly secrets: Pick<WritableCredentialStore, "getSecret" | "setSecret">;
+  /** Whose boards dial in. Absent for a command run with no owner, when none does. */
+  readonly devices?: Pick<DeviceRegistry, "get" | "admit" | "recognise" | "onChange">;
   readonly now: () => Date;
   readonly newId: (prefix: string) => string;
   readonly onError: (message: string, error: unknown) => void;
@@ -57,6 +63,8 @@ export interface DoorAsker {
 
 export interface Door {
   readonly command: (payload: DoorPayload, from: DoorAsker) => Promise<IpcAnswer<unknown>>;
+  /** A code for one board of device `id`, and where it dials; refused while the door is off. */
+  readonly pair: (id: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
   readonly close: () => void;
 }
 
@@ -74,6 +82,9 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const alone = serialLock();
   const doors = createFollowers();
   const served = new WeakMap<IpcConnection, Follower>();
+  const { devices } = options;
+  /** By the device a board is let into. */
+  const pairing = createPairingCodes(() => options.now().getTime());
   let settings = await readSettings(options.settings.get);
 
   /** This computer's addresses could not be listed at the last look, and that was said. */
@@ -133,6 +144,29 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     return made;
   };
 
+  devices?.onChange(async ({ kind, device }) => {
+    if (kind === "added") return;
+    doors.changed();
+    if (kind !== "removed") return;
+    pairing.forget(device.id);
+    // Its boards are let go before whoever took it out is told that it is.
+    await doors.settled();
+  });
+  /** The device a board with this code is let into, by the token of this digest. */
+  const pairBoard = async (code: string, client: string, tokenSha256: string): Promise<DoorAdmission> => {
+    const taken = pairing.take(code);
+    if (taken === undefined || devices === undefined) return {};
+    const deviceId = taken.name;
+    try {
+      await devices.admit(deviceId, client, tokenSha256);
+    } catch (error) {
+      // The board dials again: with its code still good it is let in once what was in the way is gone.
+      if (devices.get(deviceId) !== undefined) pairing.restore(taken);
+      throw error;
+    }
+    return { admitted: { deviceId, part: client } };
+  };
+
   const watch = (connection: IpcConnection, requestId: string): IpcAnswer<unknown> => {
     const subscriptionId = options.newId("door-watch");
     let stop = (): void => {};
@@ -180,7 +214,28 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
             return signed === undefined ? refuseKeyed("INVALID_INPUT", "error.door.badKey") : { ok: true, result: signed };
           });
         }
+        case "root":
+          return await alone(async () => ({ ok: true, result: { root: (await root()).certificate } }));
+        case "pair":
+          if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
+          try {
+            return { ok: true, result: await pairBoard(payload.code, payload.client, payload.tokenSha256) };
+          } catch (error) {
+            return refusalFrom(error);
+          }
+        case "credential": {
+          const admitted = await devices?.recognise(payload.tokenSha256);
+          return { ok: true, result: admitted?.part === payload.client ? { admitted } : {} };
+        }
       }
+    },
+    pair: (id) => {
+      if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
+      const { code, expiresAt } = pairing.begin(id);
+      return {
+        ok: true,
+        result: { code, expiresAt: new Date(expiresAt).toISOString(), port: settings.port, addresses, running: doors.any() },
+      };
     },
     close: () => {
       clearInterval(looking);

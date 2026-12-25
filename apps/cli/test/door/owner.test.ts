@@ -1,4 +1,4 @@
-import type { DoorPayload, DoorState, DoorStatus } from "@tavi/contracts";
+import { TaviError, type DoorPayload, type DoorState, type DoorStatus } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import type { IpcConnection } from "@tavi/runtime";
 import { afterEach, describe, expect, it } from "vitest";
@@ -15,7 +15,7 @@ afterEach(() => {
 const HOST: DoorAsker = { caller: hostCaller(false) };
 
 /** An owner's door over settings and a store a test can look into. */
-async function owner() {
+async function owner(devices?: DoorOptions["devices"]) {
   const settings = new Map<string, string>();
   const secrets = new Map<string, string>();
   const net = { address: "192.168.1.20", listable: true };
@@ -34,6 +34,7 @@ async function owner() {
       hostname: () => "study",
     },
     lookEveryMs: 5,
+    ...(devices === undefined ? {} : { devices }),
   };
   const open = async () => {
     const door = await openDoor(options);
@@ -104,7 +105,15 @@ describe("the door's settings", () => {
 
   it("is no page's to turn on, to watch or to have a certificate from", async () => {
     const { door } = await owner();
-    for (const payload of [{ action: "on" }, { action: "watch" }, { action: "certificate", publicKey }] as const)
+    const board = { client: "ear", tokenSha256: "0".repeat(64) };
+    for (const payload of [
+      { action: "on" },
+      { action: "watch" },
+      { action: "certificate", publicKey },
+      { action: "root" },
+      { action: "pair", code: "123456", ...board },
+      { action: "credential", ...board },
+    ] as const)
       expect(await door.command(payload, { caller: hostCaller(true) })).toMatchObject({ error: { code: "NOT_AUTHORIZED" } });
   });
 
@@ -127,6 +136,54 @@ describe("the door's settings", () => {
     await waitFor(() => told.changed === 3);
     expect(errors).toEqual(["could not list this computer's network addresses"]);
     expect(await door.command({ action: "watch" }, HOST)).toMatchObject({ error: { code: "UNAVAILABLE" } });
+  });
+});
+
+describe("a board that pairs", () => {
+  /** A registry that keeps nothing: `fails` is what stops it from letting a board in. */
+  const registry = () => {
+    const state = { fails: true, listed: true, admitted: [] as string[] };
+    const devices: NonNullable<DoorOptions["devices"]> = {
+      get: () => (state.listed ? ({ id: "hall" } as never) : undefined),
+      admit: async (id, part) => {
+        if (state.fails) throw new TaviError("CONFLICT", "a device is made of at most 8 boards");
+        state.admitted.push(`${id}/${part}`);
+        return { id } as never;
+      },
+      recognise: async () => undefined,
+      onChange: () => {},
+    };
+    return { state, devices };
+  };
+  const tokenSha256 = "a".repeat(64);
+
+  it("may give its code again when it could not be let in, while its device is there", async () => {
+    const { state, devices } = registry();
+    const { door, ask } = await owner(devices);
+    expect(door.pair("hall")).toMatchObject({ error: { code: "CONFLICT" } });
+    await ask({ action: "on" });
+    const given = door.pair("hall");
+    if (!given.ok) throw new Error(given.error.message);
+    expect(given.result).toMatchObject({ port: 9443, addresses: ["192.168.1.20"], running: false });
+    const pair = { action: "pair", client: "ear", code: given.result.code, tokenSha256 } as const;
+    expect(await door.command(pair, HOST)).toMatchObject({ error: { code: "CONFLICT", message: "a device is made of at most 8 boards" } });
+    state.fails = false;
+    expect(await ask(pair)).toEqual({ admitted: { deviceId: "hall", part: "ear" } });
+    expect(await ask(pair)).toEqual({});
+    expect(state.admitted).toEqual(["hall/ear"]);
+  });
+
+  it("is not let in by a code whose device was taken out meanwhile", async () => {
+    const { state, devices } = registry();
+    const { door, ask } = await owner(devices);
+    await ask({ action: "on" });
+    const given = door.pair("hall");
+    if (!given.ok) throw new Error(given.error.message);
+    const pair = { action: "pair", client: "ear", code: given.result.code, tokenSha256 } as const;
+    state.listed = false;
+    expect(await door.command(pair, HOST)).toMatchObject({ ok: false });
+    state.fails = false;
+    expect(await ask(pair)).toEqual({});
   });
 });
 

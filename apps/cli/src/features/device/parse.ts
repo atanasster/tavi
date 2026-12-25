@@ -17,7 +17,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|check-manifest|ui`: a spoken device's own checks, run on the device. `add|list|rename|approvals|remove`: the devices an ordinary owner serves by name. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|check-manifest|ui`: a spoken device's own checks, run on the device. `add|pair|list|rename|approvals|remove`: the devices an ordinary owner serves by name. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -32,6 +32,7 @@ const DEVICE_ACTIONS = [
   "check-sidecar",
   "check-manifest",
   "add",
+  "pair",
   "list",
   "rename",
   "approvals",
@@ -50,6 +51,7 @@ const ONE_PATH_ACTIONS: ReadonlySet<string> = new Set<DeviceActionName>(["check-
 /** What each command on the devices served by name takes, in order. */
 const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefined>> = {
   add: ["the device's id"],
+  pair: ["the device's id"],
   rename: ["the device's id", "its new name"],
   approvals: ["the device's id", "on or off"],
   remove: ["the device's id"],
@@ -150,6 +152,11 @@ Actions:
                              gets a device folder of its
                              own, <data-dir>/devices/<id>, for its sidecar,
                              open at once while tavi serve runs
+  pair <id>                  A code for one of your home's boards to join the
+                             device with, over the network. It is good for ten
+                             minutes and one board; five wrong ones in a row
+                             void it. tavi serve must be running and the door
+                             on (tavi door on)
   list                       The devices served by name, their folders, and
                              whether the owner answers there
   rename <id> <name>         Call a device something else. Its id, folder and
@@ -421,6 +428,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "check-manifest": ["--format"],
     add: ["--name", "--format", "--data-dir"],
     list: ["--format", "--data-dir"],
+    pair: ["--format", "--data-dir"],
     rename: ["--format", "--data-dir"],
     approvals: ["--format", "--data-dir"],
     remove: ["--format", "--data-dir"],

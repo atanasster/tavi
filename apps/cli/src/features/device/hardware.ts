@@ -4,6 +4,7 @@ import { DEVICE_SOCKET_FILE, TaviError, type DeviceRecord, type HardwarePayload,
 
 import { socketPathTooLong } from "../../server/device-endpoint.js";
 import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import type { Door } from "../door/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { namedDeviceFolder } from "./named.js";
 import type { DeviceRegistry } from "./registry.js";
@@ -14,6 +15,8 @@ export interface HardwareDependencies {
   readonly platform: NodeJS.Platform;
   /** Whether device `id`'s endpoint is open; while the owner starts, once that is known. */
   readonly answers: (id: string) => Promise<boolean>;
+  /** A code for a board of device `id`; undefined with no owner, when nobody could take the board in. */
+  readonly pair: ((id: string) => Promise<ReturnType<Door["pair"]>>) | undefined;
 }
 
 /** `hardware`: the devices the owner serves, for whoever runs this computer. */
@@ -46,6 +49,14 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return await changed(registry.setApprovals(payload.id, payload.on));
       case "remove":
         return await changed(registry.remove(payload.id));
+      case "pair": {
+        const device = registry.get(payload.id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id: payload.id });
+        if (deps.pair === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+        const code = await deps.pair(device.id);
+        if (!code.ok) return code;
+        return { ok: true, result: { device: await shown(device), ...code.result } };
+      }
     }
   } catch (error) {
     if (error instanceof TaviError) return refusalFrom(error);

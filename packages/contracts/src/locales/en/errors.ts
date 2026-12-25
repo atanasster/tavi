@@ -69,6 +69,7 @@ export const errors = {
   "error.hardware.badName": "A device's name is 1 to 40 characters on one line",
   "error.hardware.idTaken": "There is a device {id} already",
   "error.hardware.nameTaken": "{id} is already called {name}: its chat could not be told from this one's",
+  "error.hardware.pairNeedsOwner": "A board can join only while `tavi serve` runs: start it, and `tavi door serve`",
   "error.hardware.tooMany": "One Tavi serves at most {most} devices: remove one first",
   "error.hub.passwordNeeded": "{name} needs a password first: other devices sign in with it",
   "error.hub.hasPassword": "{name} has a password already: change it with `tavi people password`",

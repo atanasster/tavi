@@ -10,9 +10,14 @@ change behaviour or stored data.
 
 - `tavi door on`, `off`, `status` and `serve`: a listener for the home's own
   boards and sensors, over TLS with a certificate authority made on this
-  computer. It is off until you turn it on, and no board can join yet.
+  computer. It is off until you turn it on.
   `tavi service unit --door` keeps it running
   ([CLI](docs/CLI.md#tavi-door)).
+- `tavi device pair <id>` gives a six-digit code, good for ten minutes and one
+  board, and a board that gives it at the door joins that device. It is known by a
+  token from then on. `tavi door root` prints the certificate a board trusts.
+  Boards connect; what they hear, see and sense is not used yet
+  ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device check-manifest <file>` checks a device's manifest, what a model of
   device declares of itself, as a server reads it, and prints its digest
   ([DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)).

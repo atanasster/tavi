@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { DISPLAY_PAIRED_MAX, DISPLAY_PAIRING_TRIES, DISPLAY_PAIRING_TTL_MS, type DisplayCapabilities } from "@tavi/contracts";
+import { DISPLAY_PAIRED_MAX, PAIRING_CODE_MS, PAIRING_TRIES, type DisplayCapabilities } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -31,7 +31,7 @@ describe("the screens paired on the LAN", () => {
     const { path, pairings: paired } = pairings();
     const code = paired.pair("kitchen");
     expect(code?.code).toMatch(/^\d{6}$/);
-    expect(code?.expiresInMs).toBe(DISPLAY_PAIRING_TTL_MS);
+    expect(code?.expiresInMs).toBe(PAIRING_CODE_MS);
     const redeemed = paired.redeem(code?.code ?? "");
     expect(redeemed?.name).toBe("kitchen");
     expect(paired.redeem(code?.code ?? "")).toBeUndefined();
@@ -46,21 +46,21 @@ describe("the screens paired on the LAN", () => {
   it("says which names a code waits for until it is typed or runs out (SER8 DEV-18)", () => {
     const { at, pairings: screens } = pairings();
     const { code } = screens.pair("kitchen") ?? { code: "" };
-    expect(screens.waiting()).toEqual([{ name: "kitchen", expiresInMs: DISPLAY_PAIRING_TTL_MS }]);
+    expect(screens.waiting()).toEqual([{ name: "kitchen", expiresInMs: PAIRING_CODE_MS }]);
     screens.redeem(code);
     expect(screens.waiting()).toEqual([]);
     screens.pair("hall");
-    at.now += DISPLAY_PAIRING_TTL_MS;
+    at.now += PAIRING_CODE_MS;
     expect(screens.waiting()).toEqual([]);
   });
 
   it("lets a code run out, and voids every code waiting after too many wrong ones", () => {
     const { at, pairings: paired } = pairings();
     const late = paired.pair("hall");
-    at.now += DISPLAY_PAIRING_TTL_MS;
+    at.now += PAIRING_CODE_MS;
     expect(paired.redeem(late?.code ?? "")).toBeUndefined();
     const waiting = paired.pair("hall");
-    for (let wrong = 0; wrong < DISPLAY_PAIRING_TRIES; wrong += 1) {
+    for (let wrong = 0; wrong < PAIRING_TRIES; wrong += 1) {
       const guess = String((Number(waiting?.code) + 1 + wrong) % 1_000_000).padStart(6, "0");
       expect(paired.redeem(guess)).toBeUndefined();
     }
@@ -68,7 +68,7 @@ describe("the screens paired on the LAN", () => {
     // A code asked for afresh counts its wrong tries afresh.
     paired.redeem("999999");
     const fresh = paired.pair("hall");
-    for (let wrong = 0; wrong < DISPLAY_PAIRING_TRIES - 1; wrong += 1) paired.redeem(fresh?.code === "000000" ? "000001" : "000000");
+    for (let wrong = 0; wrong < PAIRING_TRIES - 1; wrong += 1) paired.redeem(fresh?.code === "000000" ? "000001" : "000000");
     expect(paired.redeem(fresh?.code ?? "")?.name).toBe("hall");
   });
 

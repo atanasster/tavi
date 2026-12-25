@@ -1,4 +1,4 @@
-import type { DoorPayload, DoorStatus } from "@tavi/contracts";
+import type { DoorPayload, DoorRoot, DoorStatus } from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -21,16 +21,22 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
     const { runDoor, runDoorWindowless } = await import("./serve.js");
     return options.windowless === true ? await runDoorWindowless(io) : await runDoor(dataDirectory, io);
   }
-  const print = (status: DoorStatus, t: CoreT, atOwner: boolean): number => {
+  const print = (result: unknown, t: CoreT, atOwner: boolean): number => {
+    if (action === "root") {
+      const answer = result as DoorRoot;
+      emit(io, options.format, answer, () => answer.root.trimEnd());
+      return EXIT.ok;
+    }
+    const status = result as DoorStatus;
     emit(io, options.format, status, () => pageIn(t, statusText(status, t, atOwner), io.columns));
     return EXIT.ok;
   };
   const payload: DoorPayload = action === "on" ? { action, ...definedOnly({ listen: options.listen, port: options.port }) } : { action };
   return await runFamily(dataDirectory, "door", io, {
     label: `tavi door ${action}`,
-    mutates: action !== "status",
+    mutates: action !== "status" && action !== "root",
     build: () => payload,
-    render: async (result, client) => print(result as DoorStatus, await ownerWords(client), true),
+    render: async (result, client) => print(result, await ownerWords(client), true),
     failed: (error) => reportCommandFailure(error, io, "door command failed"),
     offline: async (store) => {
       const door = await openDoor({
@@ -45,7 +51,7 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
       });
       try {
         const answer = await door.command(payload, { caller: hostCaller(false) });
-        return answer.ok ? print(answer.result as DoorStatus, await storeWords(store), false) : refusalExit(io, answer.error);
+        return answer.ok ? print(answer.result, await storeWords(store), false) : refusalExit(io, answer.error);
       } finally {
         door.close();
       }

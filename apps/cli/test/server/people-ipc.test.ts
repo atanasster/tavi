@@ -45,7 +45,7 @@ describe("before anyone has a password", () => {
     const set = { action: "set-password", name: "Admin", next: PASSWORD };
     expect(await bridge.ask("people", set)).toMatchObject(refusedWith("terminalOnly", "NOT_AUTHORIZED"));
     // Which device may approve on its screen is no page's to say.
-    for (const payload of [{ action: "list" }, { action: "approvals", id: "a", on: true }])
+    for (const payload of [{ action: "list" }, { action: "approvals", id: "a", on: true }, { action: "pair", id: "a" }])
       expect(await bridge.ask("hardware", payload)).toMatchObject({
         error: { code: "NOT_AUTHORIZED", i18n: { key: "error.hardware.terminalOnly" } },
       });

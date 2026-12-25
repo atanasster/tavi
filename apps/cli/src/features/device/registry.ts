@@ -21,7 +21,7 @@ import { namedDeviceStateFolder, readListedDevices } from "./named.js";
 /** Set once the list an earlier release kept in a file was read into the database. */
 const IMPORTED_SETTING = "devices.imported";
 
-export type DeviceRegistryEvent = { readonly kind: "added" | "changed" | "removed"; readonly device: DeviceRecord };
+type DeviceRegistryEvent = { readonly kind: "added" | "changed" | "removed"; readonly device: DeviceRecord };
 
 /**
  * The devices the owner serves, as they are now: read at once wherever a request or a turn asks, and kept in the
@@ -38,6 +38,10 @@ export interface DeviceRegistry {
   readonly setApprovals: (id: string, on: boolean) => Promise<DeviceRecord>;
   /** Takes it out, and forgets which chat was its own: the chat stays, and a device added under the same id later begins another. */
   readonly remove: (id: string) => Promise<DeviceRecord>;
+  /** Lets a board in as part `part` of a device, in place of the one of that name: its token is known by this digest. */
+  readonly admit: (id: string, part: string, tokenSha256: string) => Promise<DeviceRecord>;
+  /** The board whose token has this digest, which is connected now. */
+  readonly recognise: (tokenSha256: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
   /** Hears of every change once it is kept, in the order they began to listen, and is waited for before the change is answered. */
   readonly onChange: (listener: (event: DeviceRegistryEvent) => void | Promise<void>) => void;
 }
@@ -157,6 +161,20 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
         return device;
       }),
+    admit: async (id, part, tokenSha256) =>
+      await alone(async () => {
+        existing(id);
+        return await kept("changed", await repository.putPart({ deviceId: id, part, tokenSha256, unitId: null, now: now() }));
+      }),
+    recognise: async (tokenSha256) => {
+      const found = await repository.partByToken(tokenSha256);
+      if (found !== undefined) {
+        await repository.seen(found.deviceId, found.part, now());
+        // Nobody is told: that a board is here is no change to its device.
+        devices = await repository.list();
+      }
+      return found;
+    },
     onChange: (listener) => void listeners.push(listener),
   };
 }

@@ -2,6 +2,9 @@ import { z } from "zod";
 
 import { HubListenSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { IdSchema } from "./ids.js";
+import { LinkNameSchema } from "./link.js";
+import { NamedDeviceIdSchema } from "./named-device.js";
+import { PairingCodeSchema } from "./pairing.js";
 
 /**
  * The door: where the home's own boards and sensors reach Tavi, over the link (`link.ts`).
@@ -15,6 +18,9 @@ import { IdSchema } from "./ids.js";
 export const DEFAULT_DOOR_PORT = 9_443;
 /** The one name in the door's certificate, whatever its address: a board checks it and the household's root, never an address. */
 export const DOOR_TLS_NAME = "tavi-door";
+
+/** The SHA-256 of a board's token, in hex: all the owner ever sees of it. */
+const TokenDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 
 export const DoorPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
@@ -31,6 +37,17 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** A certificate for the key it made: `publicKey` is its P-256 key, DER (`spki`) in base64. */
   z.strictObject({ action: z.literal("certificate"), publicKey: z.base64().max(256) }),
+  /** A board calling itself `client` gave `code`: let in, it proves itself from now on with the token of this digest. */
+  z.strictObject({
+    action: z.literal("pair"),
+    client: LinkNameSchema,
+    code: PairingCodeSchema,
+    tokenSha256: TokenDigestSchema,
+  }),
+  /** Whose token has this digest. */
+  z.strictObject({ action: z.literal("credential"), client: LinkNameSchema, tokenSha256: TokenDigestSchema }),
+  /** The household's root, which a board is given at setup and trusts alone. */
+  z.strictObject({ action: z.literal("root") }),
 ]);
 export type DoorPayload = z.infer<typeof DoorPayloadSchema>;
 
@@ -51,6 +68,15 @@ export const DoorCertificateSchema = z.strictObject({
   expiresAt: z.iso.datetime(),
 });
 export type DoorCertificate = Readonly<z.infer<typeof DoorCertificateSchema>>;
+
+/** What `pair` and `credential` answer: the board's device and which part of it it is, or nothing when it is not known. */
+export const DoorAdmissionSchema = z.strictObject({
+  admitted: z.strictObject({ deviceId: NamedDeviceIdSchema, part: LinkNameSchema }).optional(),
+});
+export type DoorAdmission = Readonly<z.infer<typeof DoorAdmissionSchema>>;
+
+export const DoorRootSchema = z.strictObject({ root: z.string().max(4_096) });
+export type DoorRoot = Readonly<z.infer<typeof DoorRootSchema>>;
 
 /** What `status`, `on` and `off` answer. */
 export const DoorStatusSchema = z.strictObject({
