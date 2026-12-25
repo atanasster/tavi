@@ -164,6 +164,7 @@ export const JoinUnitSchema = z.strictObject({
   /** It has a network already. */
   network: z.boolean(),
 });
+export type JoinUnit = Readonly<z.infer<typeof JoinUnitSchema>>;
 /** What a household gives a unit, inside the session the setup code keyed. The token is good once, for ten minutes. */
 export const JoinTicketSchema = z.strictObject({
   type: z.literal("ticket"),
@@ -183,6 +184,7 @@ export const JoinTicketSchema = z.strictObject({
 });
 export type JoinTicket = Readonly<z.infer<typeof JoinTicketSchema>>;
 export const JOIN_REFUSALS = ["joined", "proof", "ticket", "store", "later"] as const;
+export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 /** The unit's answer to a ticket: kept, or why not. */
 export const JoinKeptSchema = z.strictObject({ type: z.literal("kept"), refused: z.enum(JOIN_REFUSALS).optional() });
 

@@ -33,6 +33,7 @@ import {
   type LinkPayloadVector,
   type LinkSide,
 } from "../packages/contracts/test/fixtures/link-vectors.mjs";
+import { joinSessionVectors } from "../packages/contracts/test/fixtures/join-vectors.mjs";
 import { manifestByteVectors } from "../packages/contracts/test/fixtures/manifest-vectors.mjs";
 import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
 import { deviceWireVectors, motionLineVectors } from "../packages/contracts/test/fixtures/wire-vectors.mjs";
@@ -225,6 +226,15 @@ describe("the wire vectors", () => {
       }
       expect(linesOf(`${line}\n`), name).toEqual([line]);
       expect(decodeMotionLine<unknown>(line, readerOf(from)), name).toMatchObject({ ok: false, error });
+    }
+  });
+
+  it("say in a unit's session what a join's messages may be", () => {
+    for (const { name, code, sealed } of joinSessionVectors(contracts).sessions) {
+      expect(contracts.readSetupCode(code), name).toBe(code);
+      const [who, unit] = sealed.map(({ text }) => JSON.parse(text) as unknown);
+      expect(contracts.JoinWhoSchema.safeParse(who).success, name).toBe(true);
+      expect(contracts.JoinUnitSchema.safeParse(unit).success, name).toBe(true);
     }
   });
 
