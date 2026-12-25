@@ -2,10 +2,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Connection } from "@tavi/client/node";
-import { canonicalJson, type DoorStatus } from "@tavi/contracts";
+import { canonicalJson, TODO_ALLOW_RULE_ID, type DoorStatus, type ModelPort } from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
 import { capture, freePort, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
@@ -60,16 +61,42 @@ const deviceCommand =
     return { code, out: io.out(), err: io.err() };
   };
 
+/** A board of the greenhouse with keys and a button, once the owner answers what is typed on it. */
+async function typing({ port, root, device }: Awaited<ReturnType<typeof greenhouse>>, client: string) {
+  const pair = /the code (\d{6})/.exec((await device("pair", "greenhouse")).out)?.[1];
+  const board = await dialDoor(port, root);
+  board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 2, pair });
+  board.send({ type: "cap", cap: "text" });
+  board.send({ type: "cap", cap: "input", id: client, control: "button" });
+  await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
+  const replies = (id: number) => board.messages.filter((message) => message.type === "reply" && message["id"] === id);
+  const over = async (id: number) => await waitFor(() => replies(id).at(-1)?.["last"] === true);
+  const reply = (id: number) =>
+    replies(id)
+      .map((message) => message["text"])
+      .join("");
+  const said = (id: number) => board.messages.findLast((message) => message.type === "said" && message["id"] === id)?.["result"];
+  // The owner is asked as soon as it has the device's session.
+  await waitFor(async () => {
+    board.messages.length = 0;
+    board.send({ type: "say", id: 1, text: "What time is it?", lang: "en" });
+    await waitFor(() => said(1) !== undefined);
+    return said(1) === "answered";
+  });
+  await over(1);
+  return { board, said, reply, over };
+}
+
 /** An owner with the device `greenhouse`, and its door open. */
-async function greenhouse() {
+async function greenhouse(model?: ModelPort, options?: Parameters<typeof hubOwner>[3]) {
   const directory = directories.create();
   await addDevices(directory, ["greenhouse"]);
-  await hubOwner(directory, running);
+  const { runtime } = await hubOwner(directory, running, model, options);
   const port = await freePort();
   await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
   serving(directory);
   await waitFor(async () => await listens(port));
-  return { port, root: (await door(directory, "root")).out, device: deviceCommand(directory) };
+  return { runtime, port, root: (await door(directory, "root")).out, device: deviceCommand(directory) };
 }
 
 const rootOf = async (directory: string): Promise<string> =>
@@ -312,6 +339,60 @@ describe("tavi door", () => {
     expect((await device("button", "greenhouse", "top")).out).toBe("top asks nothing\n");
     expect(await shown()).not.toContain("Is it raining?");
     expect((await device("button", "greenhouse", "not a name", "Hi")).code).toBe(EXIT.usage);
+  });
+
+  it("answers what is typed on a board, in the chat of its device", async () => {
+    const home = await greenhouse(createFixtureModel({ turns: [{ text: "Sure. All is well." }] }));
+    const { board, said, reply, over } = await typing(home, "desk");
+    expect(reply(1)).toMatch(/\d/);
+    board.send({ type: "say", id: 100, text: "Tell me something nice" });
+    await over(100);
+    expect(said(100)).toBe("turn");
+    expect(reply(100)).toBe("Sure. All is well.");
+    const { tasks, transcripts } = home.runtime.store.asPort().repositories;
+    const chats = await tasks.list(10);
+    expect(chats).toHaveLength(1);
+    const { entries } = await transcripts.page(chats[0]?.taskId ?? "", { limit: 10 });
+    expect(JSON.stringify(entries)).toContain("Tell me something nice");
+  });
+
+  it("ends the reply to what was typed when a button is pressed, however soon", async () => {
+    const story = createFixtureModel({ turns: [{ text: "Never told." }] });
+    const home = await greenhouse({
+      ...story,
+      stream: async ({ attemptId }, { signal }) => {
+        await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+        const error = { code: "aborted", message: "stopped", retryable: false } as const;
+        return { status: "aborted", attemptId, text: "", toolCalls: [], usage: {}, error } as never;
+      },
+    });
+    const { board, over, reply } = await typing(home, "desk");
+    board.send({ type: "say", id: 100, text: "Tell me a long story" });
+    board.send({ type: "input", id: "desk", event: "press", ageMs: 0 });
+    await over(100);
+    expect(reply(100)).toBe("");
+  });
+
+  it("answers each board what that board asked, also when another's question waits for an approval", async () => {
+    const milk = { id: "t1", name: "todos.add", input: { text: "milk", operationKey: "milk" } };
+    const [asks, tells] = [{ text: "", toolCalls: [milk] }, { text: "For the shelf." }].map((turn) =>
+      createFixtureModel({ turns: [turn] }),
+    );
+    let calls = 0;
+    const model = asks as ModelPort;
+    const home = await greenhouse(
+      { ...model, stream: async (...call) => await ((calls += 1) === 1 ? model : (tells as ModelPort)).stream(...call) },
+      { approvalRequiredFor: ["mutating"] },
+    );
+    await home.runtime.store.asPort().repositories.toolPolicy.deleteRule("default", TODO_ALLOW_RULE_ID);
+    const desk = await typing(home, "desk");
+    const shelf = await typing(home, "shelf");
+    desk.board.send({ type: "say", id: 100, text: "Add milk to my list" });
+    await waitFor(() => desk.reply(100).includes("milk"));
+    shelf.board.send({ type: "say", id: 100, text: "Tell me something else" });
+    await Promise.all([desk.over(100), shelf.over(100)]);
+    expect(shelf.reply(100)).toBe("For the shelf.");
+    expect(desk.reply(100)).not.toContain("shelf");
   });
 
   it("voids a code after five wrong ones", async () => {

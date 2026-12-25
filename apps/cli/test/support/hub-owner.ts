@@ -1,3 +1,4 @@
+import type { ModelPort } from "@tavi/contracts";
 import { nodeScheduler, openConnection, openSocket, type Connection } from "@tavi/client/node";
 import { readDiscovery, readToken } from "@tavi/runtime";
 import { capture } from "@tavi/test-support";
@@ -18,9 +19,21 @@ export interface HubOwner {
   readonly stop: () => Promise<unknown>;
 }
 
-/** An owner of `directory` and a terminal's connection to it; `running` stops both, in the reverse order. */
-export async function hubOwner(directory: string, running: (() => unknown)[]): Promise<HubOwner> {
-  const handle = await serve(fixtureRuntimeOptions(directory), { dataDirectory: directory, drainDeadlineMs: 2_000 }, capture().io);
+/** An owner of `directory`, whose turns `model` answers, and a terminal's connection to it; `running` stops both, in the reverse order. */
+export async function hubOwner(
+  directory: string,
+  running: (() => unknown)[],
+  model?: ModelPort,
+  options?: Parameters<typeof fixtureRuntimeOptions>[1],
+): Promise<HubOwner> {
+  const handle = await serve(
+    fixtureRuntimeOptions(directory, options),
+    { dataDirectory: directory, drainDeadlineMs: 2_000 },
+    capture().io,
+    {
+      ...(model === undefined ? {} : { modelOverride: model }),
+    },
+  );
   const stop = async (): Promise<unknown> => await handle.shutdown("test");
   running.push(stop);
   const found = readDiscovery(directory);

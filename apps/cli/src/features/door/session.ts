@@ -17,7 +17,9 @@ export interface DeviceSessionOptions {
   readonly connect: () => Promise<IpcClient>;
   readonly offers: () => DeviceOffers;
   /** An event of a turn this session began, or of its watch. */
-  readonly onEvent: (event: ClientEvent) => void;
+  readonly onEvent: (event: ClientEvent, subscriptionId: string | undefined) => void;
+  /** The connection ended: nothing more comes of what was asked on it. */
+  readonly onLost: () => void;
   /** What the owner answered as the device said what it can do; `begins` as a connection does, not when that changed. */
   readonly onSettings: (settings: DeviceSettingsResult, begins: boolean) => void;
   readonly log: (line: string) => void;
@@ -37,7 +39,15 @@ export interface DeviceSession {
   readonly close: () => void;
 }
 
-export function openDeviceSession({ connect, offers, onEvent, onSettings, log, retryMs = RETRY_MS }: DeviceSessionOptions): DeviceSession {
+export function openDeviceSession({
+  connect,
+  offers,
+  onEvent,
+  onLost,
+  onSettings,
+  log,
+  retryMs = RETRY_MS,
+}: DeviceSessionOptions): DeviceSession {
   let client: IpcClient | undefined;
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
@@ -83,7 +93,11 @@ export function openDeviceSession({ connect, offers, onEvent, onSettings, log, r
       if (closed) return made.close();
       const mine = made;
       mine.onEvent((frame) => {
-        if (client === mine) onEvent(frame.event);
+        if (client === mine) onEvent(frame.event, frame.subscriptionId);
+      });
+      // The owner let go of a subscription that fell too far behind: what was on it ends with the connection.
+      mine.onOrphanResponse(() => {
+        if (client === mine) mine.close();
       });
       client = mine;
       refusals.clear();
@@ -96,12 +110,14 @@ export function openDeviceSession({ connect, offers, onEvent, onSettings, log, r
       mine.onClose(() => {
         if (client !== mine) return;
         client = undefined;
+        onLost();
         again();
       });
     } catch (error) {
       if (client === made) client = undefined;
       made?.close();
       if (closed) return;
+      onLost();
       sayOnce(errorMessage(error));
       again();
     }

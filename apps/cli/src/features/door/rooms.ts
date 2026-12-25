@@ -8,14 +8,19 @@ import {
   type DeviceSettingsResult,
   type LinkCapability,
   type LinkCapabilityKind,
+  type LinkErrorCode,
   type LinkRefused,
   type LinkSlot,
 } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
+import { definedOnly } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
 
+import { allowance } from "./allowance.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
+import { boardReplies, type Replies } from "./replies.js";
 import { boardSenses, kindsOf, type BoardSenses } from "./senses.js";
 import { openDeviceSession, type DeviceOffers, type DeviceSession } from "./session.js";
 
@@ -25,6 +30,14 @@ const HELD_MS = 30_000;
 const MUTING_HELD = 120;
 /** How often the owner is told how a board is, of what the board says every ten seconds. */
 const HEALTH_EVERY_MS = 60_000;
+
+/** From where the door counts what a button asked: a board counts what is typed on it from 0. */
+const ASKED_FROM = 2 ** 31;
+/** What the owner is told of a press that stops a reply: speech as long as that of a person who means it. */
+const PRESS_SPEECH_MS = 1_000;
+/** The most words a board may say at once, and how soon it may say more after. */
+const SAYS_BURST = 5;
+const SAY_EVERY_MS = 1_000;
 
 /** The capabilities a device's boards may not share a name for: each is spoken of by its id alone. */
 const NAMED: ReadonlySet<LinkCapabilityKind> = new Set(["camera", "sensor", "input", "audio.in", "audio.out"]);
@@ -54,6 +67,13 @@ export interface RoomsOptions {
   readonly retryMs?: number | undefined;
 }
 
+/** Words for the owner, as whoever said them counts them. */
+interface Asked {
+  readonly id: number;
+  readonly text: string;
+  readonly lang?: Locale | undefined;
+}
+
 interface Joined {
   /** What its device does not take of it. */
   readonly refused: readonly LinkRefused[];
@@ -81,6 +101,7 @@ interface Member extends RoomBoard {
 interface Room {
   readonly boards: Set<Member>;
   readonly session: DeviceSession;
+  readonly replies: Replies;
   offers: DeviceOffers;
   leaving: NodeJS.Timeout | undefined;
   /** What the owner last said of the device. */
@@ -89,11 +110,15 @@ interface Room {
   readonly switches: Map<Member, boolean>;
   /** What the owner is to be told of them, until it has taken it. */
   muting: { readonly on: boolean } | undefined;
+  /** Its log says that no timer rings here. */
+  timerSaid: boolean;
 }
 
 export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, nowMs = () => performance.now() }: RoomsOptions): Rooms {
   const rooms = new Map<string, Room>();
   let closed = false;
+  /** How many questions the buttons asked. */
+  let asked = 0;
 
   const roomOf = ({ deviceId, folder }: RoomDevice): Room => {
     const known = rooms.get(deviceId);
@@ -103,13 +128,16 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
     }
     const boards = new Set<Member>();
     const offersNow = (): DeviceOffers => offersOf(boards);
+    const replies = boardReplies(async () => await room.session.ask({ action: "interrupt", speechMs: PRESS_SPEECH_MS }));
     const room: Room = {
       boards,
+      replies,
       offers: offersNow(),
       leaving: undefined,
       known: undefined,
       switches: new Map(),
       muting: undefined,
+      timerSaid: false,
       session: openDeviceSession({
         connect: async () => await connect(folder).catch(awayError),
         offers: () => (room.offers = offersNow()),
@@ -121,7 +149,9 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
           if (begins && [...room.switches.values()].includes(true)) room.muting ??= { on: true };
           void mute(room);
         },
-        onEvent: (event) => {
+        onLost: replies.lost,
+        onEvent: (event, subscriptionId) => {
+          replies.event(event, subscriptionId);
           if (event.kind !== "device.named" || room.known === undefined) return;
           const { handle, name, area, buttons } = event;
           room.known = { ...room.known, handle, name, area, buttons };
@@ -168,6 +198,23 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
       connection.send({ type: "want", digest });
     }
   };
+  /** Words of a person at `board`, typed or a button's to ask: the reply goes to that board, when it shows any. */
+  const askOwner = async (room: Room, { connection, slots }: RoomBoard, { id, text, lang }: Asked): Promise<void> => {
+    const shows = slots.some(({ capability }) => capability.cap === "text");
+    await room.replies.asked({
+      id,
+      ask: async () => {
+        const answer = await room.session.ask({ action: "utterance", text, utteranceId: prefixedId("say"), ...definedOnly({ lang }) });
+        // The owner leaves a timer to the device, and no board rings one yet.
+        if (!room.timerSaid && answer?.kind === "intent" && answer.effects.some((effect) => effect.kind === "timer.set")) {
+          room.timerSaid = true;
+          log(`door: ${room.known?.handle ?? "a device"}: a timer was set, and nothing here can ring it`);
+        }
+        return answer;
+      },
+      tell: (told) => void (shows && connection.send(told)),
+    });
+  };
   /** Tells the owner where the mute switch is; one it was not there to hear of is told as it is back. */
   const mute = async (room: Room): Promise<void> => {
     const { muting } = room;
@@ -213,13 +260,17 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
           void mute(room);
         },
         questionOf: (id) => room.known?.buttons.find(({ button }) => button === id),
-        ask: async ({ say, lang }) =>
-          await room.session.ask({ action: "utterance", text: say, utteranceId: prefixedId("button"), ...(lang === null ? {} : { lang }) }),
+        ask: async ({ say, lang }) => {
+          asked = (asked + 1) % ASKED_FROM;
+          await askOwner(room, mine, { id: ASKED_FROM + asked, text: say, lang: lang ?? undefined });
+        },
+        pressed: room.replies.cut,
       });
       const mine: Member = { ...board, slots, pieces, senses, welcomed: false, named: undefined };
       const { halfTripMs } = board.connection;
+      const maySay = allowance(SAYS_BURST, SAY_EVERY_MS, nowMs);
       let healthAt: number | undefined;
-      const refuse = (): void => void board.connection.send({ type: "error", error: "malformed", fatal: false });
+      const refuse = (error: LinkErrorCode): void => void board.connection.send({ type: "error", error, fatal: false });
       room.boards.add(mine);
       leave(device.deviceId, room);
       offer(room);
@@ -230,12 +281,17 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
             switch (message.type) {
               case "manifest": {
                 const taken = pieces?.take(message) ?? "wrong";
-                if (taken === "wrong") refuse();
+                if (taken === "wrong") refuse("malformed");
                 else if (taken !== "more") void describe(room, board.part, taken.text);
                 return;
               }
               case "sensor":
-                if (!senses.reading(message, halfTripMs())) refuse();
+                if (!senses.reading(message, halfTripMs())) refuse("malformed");
+                return;
+              case "say":
+                if (!slots.some(({ capability }) => capability.cap === "text")) refuse("unknown");
+                else if (maySay()) void askOwner(room, mine, message);
+                else board.connection.send({ type: "said", id: message.id, result: "failed" });
                 return;
               case "input":
                 senses.moved(message, halfTripMs());
@@ -251,7 +307,7 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
             }
           },
           frame: () => {},
-          refused: (error) => board.connection.send({ type: "error", error, fatal: false }),
+          refused: refuse,
           closed: () => {
             room.boards.delete(mine);
             // Where it left the switch stays with the owner; another board's may move it from there.

@@ -27,6 +27,9 @@ change behaviour or stored data.
   buttons, touch pads and battery. `tavi device show` and Settings → **Hardware** show
   the last readings, the battery and the signal. No model is told any of it
   ([DEVICE.md](docs/DEVICE.md#what-a-named-device-senses)).
+- Words typed on a board that has keys go to its device's chat, and the reply comes back
+  to that board as text. A press of a button ends it
+  ([DEVICE.md](docs/DEVICE.md#words-typed-on-a-board)).
 - `tavi device button` gives a board's button a question to ask in its device's chat.
   A press never approves anything ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device area` says where a device stands, `replace` gives a new board the

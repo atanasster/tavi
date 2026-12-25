@@ -295,6 +295,14 @@ tavi device button greenhouse top                                # asks nothing 
 
 Only a button of a board you approved asks, and only one its manifest declares: the same press is reported too. It asks once in two seconds at most, and while the device is muted it asks nothing. Up to 16 buttons of a device can ask something. `--lang bg` or `--lang en` says which language the question is in.
 
+### Words typed on a board
+
+A board at the [door](CLI.md#tavi-door) that has keys or choices of its own can send words, at most 512 bytes at a time. They go to the owner as what is said in the room does, in the device's chat, and can do what [that can](#devices-by-name): ask, and stop a reply. They approve nothing, and while the device is muted they are refused. A board needs no approved manifest for it, only to be paired.
+
+The reply is sent as text, in pieces, to the board that asked and to no other, and is not read aloud. When the turn waits for an approval, the reply says what for. A press of any button of the device ends a reply that is under way. One that waits for an approval is not ended by it: it goes on once you decide, and ends when something else is asked. A button's question is answered the same way, on a board that shows words. The door keeps nothing that was typed or answered. A board that drops is sent no more of its replies, and words said while the owner is away are refused at once, not kept. At most four questions of a device are under way at a time, and a board may ask five at once and then one a second.
+
+A timer set this way rings nowhere yet, and the door's log says so once.
+
 ### Approving on a named device's screen
 
 ```bash

@@ -3,6 +3,7 @@ import {
   DEVICE_PHRASE_NAMES,
   type DeviceButton,
   type DevicePayload,
+  type DeviceUtteranceResult,
   type LinkCapability,
   type LinkClientMessage,
   type LinkErrorCode,
@@ -36,7 +37,14 @@ const SETTINGS = {
 
 /** The door's rooms over endpoints that write down what they are asked. */
 function door(options: { heldMs?: number; retryMs?: number } = {}) {
-  const sessions: { folder: string; asked: DevicePayload[]; closed: boolean; drop: () => void; push: (event: object) => void }[] = [];
+  const sessions: {
+    folder: string;
+    asked: DevicePayload[];
+    closed: boolean;
+    drop: () => void;
+    orphan: () => void;
+    push: (event: object, subscriptionId?: string) => void;
+  }[] = [];
   const log: string[] = [];
   /** `refuses` is asked of each payload; `held` keeps a connection from being made until it is let go. */
   const owner = {
@@ -46,13 +54,21 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
     knows: false,
     buttons: [] as DeviceButton[],
     flooded: false,
+    answers: undefined as DeviceUtteranceResult | undefined,
   };
   const connect = async (folder: string): Promise<IpcClient> => {
     if (owner.away) throw new Error("no owner answers");
     await owner.held;
     let gone = (): void => {};
-    let hears = (_event: { event: object }): void => {};
-    const session = { folder, asked: [] as DevicePayload[], closed: false, drop: () => gone(), push: (event: object) => hears({ event }) };
+    let hears = (_frame: { event: object; subscriptionId?: string | undefined }): void => {};
+    const session = {
+      folder,
+      asked: [] as DevicePayload[],
+      closed: false,
+      drop: () => gone(),
+      orphan: () => {},
+      push: (event: object, subscriptionId?: string) => hears({ event, subscriptionId }),
+    };
     sessions.push(session);
     return {
       request: async (_command: string, payload: DevicePayload) => {
@@ -61,7 +77,8 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
         if (payload.action === "manifest") return { ok: true, result: { state: "pending" } };
         if (payload.action === "sensor")
           return { ok: true, result: owner.flooded ? { kind: "ignored", reason: "flooded" } : { kind: "noted", muted: false } };
-        if (payload.action === "utterance") return { ok: true, result: { kind: "muted" } };
+        if (payload.action === "interrupt") return { ok: true, result: { interrupted: true } };
+        if (payload.action === "utterance") return { ok: true, result: owner.answers ?? { kind: "muted" } };
         if (payload.action === "watch") return { ok: true, result: { subscriptionId: "sub-1" } };
         const manifests = (payload.action === "settings" ? (payload.capabilities?.manifests ?? []) : []).map(({ part, digest }) => ({
           part,
@@ -75,6 +92,10 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
       },
       onEvent: (listener: typeof hears) => {
         hears = listener;
+        return () => {};
+      },
+      onOrphanResponse: (listener: () => void) => {
+        session.orphan = listener;
         return () => {};
       },
       onClose: (listener: () => void) => {
@@ -305,6 +326,116 @@ const reads = (part: string, reading: { type: string } & Record<string, unknown>
   reading,
 });
 const air = (value: number, quantity = "temperatureC") => reads("air", { type: "quantity", quantity, value });
+
+describe("words typed on a board", () => {
+  const TURN: DeviceUtteranceResult = { kind: "turn", taskId: "t1", subscriptionId: "turn-1", created: true, replay: false };
+  const text: LinkCapability = { type: "cap", cap: "text" };
+
+  it("go to the owner, and their reply to the board that asked alone, until a press ends it", async () => {
+    const { join, owner, sessions } = door();
+    owner.answers = TURN;
+    const [desk, shelf, knob] = [join([text], "hall", "desk"), join([text], "hall", "shelf"), join([button("top")], "hall", "knob")];
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    desk.reader.message({ type: "say", id: 1, text: "Tell me a story", lang: "en" });
+    await waitFor(() => desk.got.length === 1);
+    expect(sessions[0]?.asked.at(-1)).toEqual({
+      action: "utterance",
+      text: "Tell me a story",
+      lang: "en",
+      utteranceId: expect.stringMatching(/^[\w-]{1,64}$/),
+    });
+    sessions[0]?.push({ kind: "speech.chunk", text: "Once upon a time." }, "turn-1");
+    knob.reader.message({ type: "input", id: "top", event: "press", ageMs: 0 });
+    await delay(1);
+    expect(sessions[0]?.asked.slice(-2)).toMatchObject([
+      { action: "sensor", kind: "button.pressed" },
+      { action: "interrupt", speechMs: 1_000 },
+    ]);
+    sessions[0]?.push({ kind: "task.stopped" }, "turn-1");
+    expect(desk.got).toEqual([
+      { type: "said", id: 1, result: "turn" },
+      { type: "reply", id: 1, n: 0, text: "Once upon a time.", last: false },
+      { type: "reply", id: 1, n: 1, text: "", last: true },
+    ]);
+    expect([shelf.got, knob.got]).toEqual([[], []]);
+    // With nothing under way, a press stops nothing.
+    knob.reader.message({ type: "input", id: "top", event: "press", ageMs: 0 });
+    expect(sessions[0]?.asked.filter(({ action }) => action === "interrupt")).toHaveLength(1);
+  });
+
+  it("are refused of a board that declared none, and failed with no owner to take them", async () => {
+    const { join, owner, sessions } = door();
+    owner.away = true;
+    const [desk, knob] = [join([text], "hall", "desk"), join([button("top")], "hall", "knob")];
+    knob.reader.message({ type: "say", id: 3, text: "Hello" });
+    expect(knob.got).toEqual([{ type: "error", error: "unknown", fatal: false }]);
+    desk.reader.message({ type: "say", id: 3, text: "Hello" });
+    await waitFor(() => desk.got.length === 1);
+    expect(desk.got).toEqual([{ type: "said", id: 3, result: "failed" }]);
+    expect(sessions).toEqual([]);
+  });
+
+  it("are answered though they set a timer, which the log says rings nowhere", async () => {
+    const { join, owner, sessions, log } = door();
+    owner.answers = { kind: "intent", intent: "timer.set", text: "Set.", lang: "en", effects: [{ kind: "timer.set", seconds: 60 }] };
+    const desk = join([text]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    desk.reader.message({ type: "say", id: 1, text: "Set a timer for a minute" });
+    await waitFor(() => desk.got.length === 3);
+    desk.reader.message({ type: "say", id: 2, text: "And another" });
+    await waitFor(() => desk.got.length === 6);
+    expect(log).toEqual(["door: hall: a timer was set, and nothing here can ring it"]);
+  });
+
+  it("end where they are when the owner goes away", async () => {
+    const { join, owner, sessions } = door();
+    owner.answers = TURN;
+    const desk = join([text]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    desk.reader.message({ type: "say", id: 1, text: "Tell me a story" });
+    await waitFor(() => desk.got.length === 1);
+    // It says of a turn it stopped telling of only that it did.
+    sessions[0]?.orphan();
+    expect(desk.got.at(-1)).toEqual({ type: "reply", id: 1, n: 0, text: "", last: true });
+    await waitFor(() => sessions.length === 2);
+  });
+
+  it("are taken a few at a time, however fast a board sends them", async () => {
+    const { join, sessions, clock } = door();
+    const desk = join([text]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    for (let id = 1; id <= 7; id += 1) {
+      desk.reader.message({ type: "say", id, text: "Hello" });
+      await delay(1);
+    }
+    clock.ms += 1_000;
+    desk.reader.message({ type: "say", id: 8, text: "Hello" });
+    await waitFor(() => desk.got.length === 8);
+    const results = desk.got.map((message) => message.type === "said" && message.result);
+    expect(results).toEqual([...Array<string>(5).fill("muted"), "failed", "failed", "muted"]);
+  });
+
+  it("may be a button's to ask, whose reply a board that shows words is given under an id of the door's", async () => {
+    const { join, owner, sessions, clock } = door();
+    owner.answers = { kind: "intent", intent: "time.now", text: "Ten past.", lang: "en", effects: [] };
+    owner.buttons = [{ button: "top", say: "What time is it?", lang: null, on: "hold" }];
+    const face = join([button("top"), text]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    for (const _again of [1, 2]) {
+      clock.ms += 5_000;
+      face.reader.message({ type: "input", id: "top", event: "press", ageMs: 0 });
+      face.reader.message({ type: "input", id: "top", event: "release", ageMs: 0, heldMs: 400 });
+      await delay(5);
+    }
+    const ids = face.got.flatMap((message) => (message.type === "said" ? [message.id] : []));
+    expect(ids).toEqual([2 ** 31 + 1, 2 ** 31 + 2]);
+    expect(face.got.slice(0, 3)).toEqual([
+      { type: "said", id: ids[0], result: "answered" },
+      { type: "reply", id: ids[0], n: 0, text: "Ten past.", last: false },
+      { type: "reply", id: ids[0], n: 1, text: "", last: true },
+    ]);
+  });
+});
 
 describe("what a device's boards sense", () => {
   /** A board that is in, and what its owner is told of its senses, without the ids. */

@@ -8,6 +8,8 @@ import {
 } from "@tavi/contracts";
 import { z } from "zod";
 
+import { allowance } from "./allowance.js";
+
 /**
  * What a board's parts say, as the owner takes it. A board sends what it reads; that somebody came, that a pad was
  * pressed, that the air changed enough to be worth saying is worked out here, so that a board too small for it never
@@ -70,6 +72,8 @@ export interface BoardSensesOptions {
   readonly mute: (on: boolean) => void;
   /** What button `id` asks, when the household gave it something to. */
   readonly questionOf: (id: string) => DeviceButton | undefined;
+  /** A button went down, whatever it is for: what is being said ends. */
+  readonly pressed: () => void;
   /** Asks it, until the owner has answered what becomes of it. */
   readonly ask: (question: DeviceButton) => Promise<unknown>;
   /** On a clock that never goes back. */
@@ -112,7 +116,7 @@ export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
   }
 }
 
-export function boardSenses({ slots, tell, mute, questionOf, ask, nowMs }: BoardSensesOptions): BoardSenses {
+export function boardSenses({ slots, tell, mute, questionOf, pressed: wentDown, ask, nowMs }: BoardSensesOptions): BoardSenses {
   const capabilities = slots.map(({ capability }) => capability);
   const battery = capabilities.some(({ cap }) => cap === "battery");
   /** What was last said under each name, and when; or until when nothing more is, since it was not taken. */
@@ -142,15 +146,10 @@ export function boardSenses({ slots, tell, mute, questionOf, ask, nowMs }: Board
     });
   };
 
-  let presses = PRESSES_BURST;
-  let pressesAtMs = nowMs();
+  const mayPress = allowance(PRESSES_BURST, PRESS_EVERY_MS, nowMs);
   /** Says that a button or a pad was pressed; false when the owner does not take it from this board. */
   const press = async (button: string, ageMs: number): Promise<boolean> => {
-    const now = nowMs();
-    presses = Math.min(PRESSES_BURST, presses + (now - pressesAtMs) / PRESS_EVERY_MS);
-    pressesAtMs = now;
-    if (presses < 1) return false;
-    presses -= 1;
+    if (!mayPress()) return false;
     return await tell({ kind: "button.pressed", data: { button }, ageMs });
   };
   /** When each button last asked; until the owner has answered, it asks nothing more. */
@@ -222,6 +221,7 @@ export function boardSenses({ slots, tell, mute, questionOf, ask, nowMs }: Board
       const question = questionOf(id);
       if (message.event === "press") {
         down.set(id, true);
+        wentDown();
         // Never an answer to what waits for a yes: whoever is on the network could press it.
         if (question === undefined) void press(id, age(message.ageMs, halfTripMs));
       } else if (message.event === "release") {
