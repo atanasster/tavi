@@ -72,6 +72,7 @@ export function PageRoute({
   offersSkills,
   onboardingFrames,
   account,
+  signedIn,
   onAccountChanged,
   unknown,
   onModelsChanged,
@@ -103,6 +104,8 @@ export function PageRoute({
   /** Whether the owner offers the `skills` command. */
   readonly offersSkills: boolean;
   readonly account: AccountActions | undefined;
+  /** Somebody signed in here, rather than opened the page from a terminal link. */
+  readonly signedIn: boolean;
   /** The page's person, or whose language and zone it goes by, may be another now. */
   readonly onAccountChanged: () => void;
   /**
@@ -156,6 +159,7 @@ export function PageRoute({
             key={workspaceId}
             client={client}
             workspaceId={workspaceId}
+            signedIn={signedIn}
             stepId={page.stepId}
             all={page.welcomeAll === true}
             onStep={(stepId, options) => navigate((current) => ({ ...current, route: "welcome", stepId }), options)}

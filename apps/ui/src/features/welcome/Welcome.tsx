@@ -50,7 +50,7 @@ function terminalCommand(kind: OnboardingFlowStep["kind"], status: OnboardingSta
  */
 
 export function Welcome(props: WelcomeProps) {
-  const { client, workspaceId } = props;
+  const { client, workspaceId, signedIn = false } = props;
   const t = useT();
   const [flow, setFlow] = useState<OnboardingFlowAnswer>();
   const [status, setStatus] = useState<OnboardingStatus>();
@@ -77,10 +77,10 @@ export function Welcome(props: WelcomeProps) {
       const [flowRead, statusRead, hubRead] = await Promise.all([
         loadFlow(client, workspaceId),
         loadStatus(client, workspaceId),
-        askHub(client, { action: "status" }),
+        signedIn ? undefined : askHub(client, { action: "status" }),
       ]);
       if (!live) return;
-      if (hubRead.ok) setHub(hubRead.value);
+      if (hubRead?.ok === true) setHub(hubRead.value);
       if (!flowRead.ok) setFailure(flowRead.message);
       else setFlow(flowRead.value);
       if (statusRead.ok) take(statusRead.value);
@@ -88,7 +88,7 @@ export function Welcome(props: WelcomeProps) {
     return () => {
       live = false;
     };
-  }, [client, workspaceId, take]);
+  }, [client, workspaceId, signedIn, take]);
   // Status is read again when the window regains focus: a step done in another tab or a terminal shows.
   useEffect(() => {
     const onFocus = () => void refresh();

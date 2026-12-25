@@ -4440,7 +4440,7 @@ async function dispatchCommand(
     },
     people: async (value) => await (await accountsOf(state)).people.people(value, caller),
     "sign-in": async (value) => await (await accountsOf(state)).people.signIn(value, { connection, requestId }),
-    hub: async (value) => await (await accountsOf(state)).hub.command(value, caller),
+    hub: async (value) => await (await accountsOf(state)).people.reach(value, caller),
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
       if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");

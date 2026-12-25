@@ -295,6 +295,68 @@
   margin-top: var(--space-3);
 }
 
+/* Access: each place Tavi opens from, a card with its number, what it is and its switch, its addresses under them. */
+.access-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.access-step {
+  padding: var(--space-4);
+  border: var(--border-width) solid var(--line-soft);
+  border-radius: var(--radius);
+  background: hsl(var(--card));
+}
+
+.access-step-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.access-step-head > .credential-name {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.access-step-number {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border-radius: var(--radius-round);
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+}
+
+.access-step-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* The gap between them is the step's. */
+.access-step-body > p {
+  margin: 0;
+}
+
+.access-addresses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+/* An address is one long word that must not widen the page. */
+.access-addresses .command-word {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* An invite's link: one long word that must not widen the dialog. */
 .link-shown {
   overflow-wrap: anywhere;

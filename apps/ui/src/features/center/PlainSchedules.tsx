@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { ScheduleRecord, SchedulesPayload } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -6,7 +6,6 @@ import { translateNow, useT } from "../../lib/i18n.js";
 import { attempt, type Outcome, type SettingsClient } from "../../lib/ipc.js";
 import type { UiKey } from "../../locales/en.js";
 import { useAction, type ActionTone } from "../../hooks/use-action.js";
-import { Button } from "../../ui/Button.js";
 import { notStartedText } from "./schedule-model.js";
 import { scheduleRequest, showSchedule } from "./schedules-api.js";
 import { ScheduleForm } from "./ScheduleForm.js";
@@ -163,47 +162,4 @@ function scheduleDraft(record: ScheduleRecord): ScheduleDraft {
     }),
     ...(record.watch === true ? { watch: true as const } : {}),
   };
-}
-
-/** An on/off switch: a button that says what pressing it does, and whether it is on. */
-export function Switch({
-  on,
-  label,
-  warning,
-  hint,
-  disabled,
-  onToggle,
-}: {
-  readonly on: boolean;
-  readonly label: string;
-  /** What is wrong while it is on: the switch is drawn in the warning colour, and says it. */
-  readonly warning?: string | undefined;
-  /** Why it cannot be pressed, said the same way without the warning colour. */
-  readonly hint?: string | undefined;
-  readonly disabled: boolean;
-  readonly onToggle: () => void;
-}) {
-  const t = useT();
-  const describedId = useId();
-  const said = warning ?? hint;
-  return (
-    <>
-      <Button
-        variant="bare"
-        role="switch"
-        className={warning === undefined ? "switch" : "switch switch-warning"}
-        aria-checked={on}
-        aria-label={label}
-        aria-describedby={said === undefined ? undefined : describedId}
-        title={said === undefined ? label : t("center.plainSchedules.switchTitle", { label, said })}
-        disabled={disabled}
-        onClick={onToggle}
-      />
-      {said === undefined ? null : (
-        <span id={describedId} className="visually-hidden">
-          {said}
-        </span>
-      )}
-    </>
-  );
 }

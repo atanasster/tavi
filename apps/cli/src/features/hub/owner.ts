@@ -7,6 +7,7 @@ import {
   HttpsOriginSchema,
   HubPortSchema,
   HubProxiesSchema,
+  IPC_SESSION_ENDED,
   PersonNameSchema,
   type HubListen,
   type HubMode,
@@ -81,7 +82,7 @@ export interface Hub {
   readonly mode: () => HubMode;
   /** What a bridge goes by. */
   readonly state: () => SignInStateResult;
-  /** The web UI's addresses on the network, the ones that answer now first and of them any over https; none while the hub is off. */
+  /** The web UI's addresses on the network, any over https first: those that answer now, or all while none does; none while the hub is off. */
   readonly urls: () => readonly string[];
   /** A bridge that is told of changes from now on, until it is `gone`. */
   readonly attach: (onChanged: () => void) => HubServer;
@@ -346,8 +347,9 @@ export async function openHub(options: HubOptions): Promise<Hub> {
     mode: () => settings.mode,
     state: () => ({ mode: settings.mode, revision, ...(settings.mode === "hub" ? definedOnly({ reach, home: settings.home }) : {}) }),
     urls: () => {
-      const answering = answeringNow();
-      return urlsOf().toSorted((one, other) => Number(answering.has(other)) - Number(answering.has(one)));
+      const [urls, answering] = [urlsOf(), answeringNow()];
+      const open = urls.filter((url) => answering.has(url));
+      return open.length > 0 ? open : urls;
     },
     attach: (onChanged) => {
       const bridge: Bridge = { onChanged, revision: undefined, origins: [] };
@@ -365,17 +367,25 @@ export async function openHub(options: HubOptions): Promise<Hub> {
       };
     },
     command: async (payload, caller) => {
-      // Nobody signed in asks: the terminal does, or a page opened from its link.
-      if (caller.via === "sign-in") return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
+      // Turned on it is by a terminal, or a page opened from its link. The rest an admin may ask, once proven (`people/owner.ts`).
+      if (caller.via === "sign-in" && (payload.action === "on" || caller.role !== "admin"))
+        return refuseKeyed("NOT_AUTHORIZED", "error.people.terminalOnly");
+      /** A sign-in may end while an earlier request holds the turn, with a new role or a removal: asked again then. */
+      const held = async (work: () => Promise<IpcAnswer<HubStatus>>): Promise<IpcAnswer<HubStatus>> =>
+        await alone(async () =>
+          caller.via === "sign-in" && !signIns.isLive({ signInId: caller.signInId, personId: caller.principalId })
+            ? refuseKeyed(IPC_SESSION_ENDED, "error.people.signInEnded")
+            : await work(),
+        );
       switch (payload.action) {
         case "status":
           return await status();
         case "on":
           return await alone(async () => await turnOn(payload, isPage(caller)));
         case "tailscale":
-          return await alone(async () => await turnTailscale(payload.on));
+          return await held(async () => await turnTailscale(payload.on));
         case "off":
-          return await alone(turnOff);
+          return await held(turnOff);
       }
     },
     close: () => {
@@ -394,10 +404,11 @@ function refusedBy(refusal: TailscaleRefusal): IpcRefusal {
       return refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleSignedOut");
     case "noHttps":
       return refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleNoHttps");
+    // Not `NOT_AUTHORIZED`: a page takes that for a wrong password, and asks for it again.
     case "denied":
       return process.platform === "win32"
-        ? refuseKeyed("NOT_AUTHORIZED", "error.hub.tailscaleDeniedWindows")
-        : refuseKeyed("NOT_AUTHORIZED", "error.hub.tailscaleDenied", { user: userInfo().username });
+        ? refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleDeniedWindows")
+        : refuseKeyed("NOT_CONFIGURED", "error.hub.tailscaleDenied", { user: userInfo().username });
     case "taken":
       return refuseKeyed("CONFLICT", "error.hub.tailscaleTaken", { url: refusal.url });
     case "funnel":

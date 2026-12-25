@@ -404,7 +404,9 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
   onboarding: "admin",
   // Everybody's data at once: from the host, never from a page someone signed in on.
   "reset-instance": "terminal",
-  hub: "terminal",
+  // How the household reaches Tavi: an admin's to see and to close, and Tailscale's part to open. What `on` sets, the
+  // main admin's first password among it, is the host's.
+  hub: { status: "admin", tailscale: "admin", off: "admin", on: "terminal" },
 };
 
 /**

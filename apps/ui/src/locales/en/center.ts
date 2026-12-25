@@ -626,7 +626,6 @@ export const center = {
   "center.plainSchedules.taskOpened": "Task opened.",
   "center.plainSchedules.taskNotOpened": "Could not open the task",
   "center.plainSchedules.copyName": "{name} (copy)",
-  "center.plainSchedules.switchTitle": "{label}. {said}",
 
   "center.recurringModel.notRun": "Not run yet.",
   "center.recurringModel.filter.all": "All",

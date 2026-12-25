@@ -69,6 +69,7 @@ export type SettingsView =
   | "permissions"
   | "ideas"
   | "household"
+  | "access"
   | "account"
   | "devices";
 
@@ -87,6 +88,7 @@ export const SETTINGS_VIEWS: readonly { readonly value: SettingsView; readonly l
   saidCoreEntry("ideas", "nav.settings.ideas"),
   // Offered only while people sign in to this Tavi.
   saidCoreEntry("household", "nav.settings.household"),
+  saidCoreEntry("access", "nav.settings.access"),
   saidCoreEntry("account", "nav.settings.account"),
   saidCoreEntry("devices", "nav.settings.devices"),
 ];
@@ -107,7 +109,20 @@ export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
 export const HOUSEHOLD_GROUPS: readonly SettingsGroup[] = [
   said("shell.route.settingsGroup.you", { views: ["account", "devices", "permissions"] }),
   said("shell.route.settingsGroup.home", {
-    views: ["household", "general", "models", "apps", "messaging", "people", "plugins", "search", "credentials", "system-prompt", "ideas"],
+    views: [
+      "household",
+      "access",
+      "general",
+      "models",
+      "apps",
+      "messaging",
+      "people",
+      "plugins",
+      "search",
+      "credentials",
+      "system-prompt",
+      "ideas",
+    ],
   }),
 ];
 

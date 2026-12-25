@@ -206,16 +206,29 @@ describe("the hub's settings", () => {
     expect(await statusOf({ action: "on" })).toMatchObject({ home: "The Hill" });
   });
 
-  it("is the terminal's to change, or a page's opened from its link: nobody signed in may ask", async () => {
-    const { ask } = await household();
-    const signedIn: Caller = { via: "sign-in", signInId: "s1", principalId: "operator", name: "Admin", role: "admin", primary: true };
+  it("is the terminal's to turn on, or a page's opened from its link: an admin signed in sees it, and closes it", async () => {
+    const { ask, signIn } = await household();
+    let signInId = "none";
+    const signedIn = (role: "admin" | "member"): Caller => ({
+      via: "sign-in",
+      signInId,
+      principalId: "operator",
+      name: "Admin",
+      role,
+      primary: role === "admin",
+    });
     const refused = { ok: false, error: { code: "NOT_AUTHORIZED", i18n: { key: "error.people.terminalOnly" } } };
-    for (const action of ["status", "on", "off"] as const) {
-      expect(await ask({ action }, signedIn)).toMatchObject(refused);
-    }
+    expect(await ask({ action: "on", password: PASSWORD }, signedIn("admin"))).toMatchObject(refused);
+    for (const payload of [{ action: "status" }, { action: "on" }, { action: "off" }, { action: "tailscale", on: false }] as const)
+      expect(await ask(payload, signedIn("member"))).toMatchObject(refused);
     const page = hostCaller(true);
     expect(await ask({ action: "status" }, page)).toMatchObject({ ok: true });
     expect(await ask({ action: "on", name: "Ana", password: PASSWORD }, page)).toMatchObject({ ok: true, result: { mode: "hub" } });
+    const entered = await signIn("Ana");
+    if (entered.kind !== "in") throw new Error(entered.kind);
+    signInId = entered.result.signIn.signInId;
+    for (const action of ["status", "off"] as const) expect(await ask({ action }, signedIn("admin"))).toMatchObject({ ok: true });
+    expect(await ask({ action: "on" }, page)).toMatchObject({ ok: true, result: { mode: "hub" } });
     // The first password only: another in its place is the terminal's.
     expect(await ask({ action: "on", password: "four large red trains" }, page)).toMatchObject({
       ok: false,
@@ -296,6 +309,27 @@ describe("the hub over Tailscale", () => {
     expect(tailnet.served).toEqual([]);
   });
 
+  it("carries out nothing for an admin whose sign-in ended while it waited its turn", async () => {
+    const { ask, hub, signIn, signIns, statusOf, tailnet } = await household();
+    await statusOf({ action: "on", password: PASSWORD });
+    await statusOf({ action: "tailscale", on: true });
+    const entered = await signIn();
+    if (entered.kind !== "in") throw new Error(entered.kind);
+    const { signInId, personId } = entered.result.signIn;
+    let answer = (): void => {};
+    tailnet.answers = new Promise<void>((resolve) => (answer = resolve));
+    const earlier = ask({ action: "tailscale", on: false });
+    const waiting = ask(
+      { action: "off" },
+      { via: "sign-in", signInId, principalId: personId, name: "Admin", role: "admin", primary: true },
+    );
+    await signIns.end(signInId);
+    answer();
+    expect(await earlier).toMatchObject({ ok: true });
+    expect(await waiting).toMatchObject({ ok: false, error: { code: "SESSION_ENDED" } });
+    expect(hub.mode()).toBe("hub");
+  });
+
   it("says what to do when Tailscale does not serve it, and changes nothing", async () => {
     const { ask, hub, statusOf, tailnet } = await household();
     expect(await ask({ action: "tailscale", on: true })).toMatchObject({ error: { i18n: { key: "error.hub.tailscaleNeedsHub" } } });
@@ -311,7 +345,8 @@ describe("the hub over Tailscale", () => {
     ] as const) {
       tailnet.refusal = refusal;
       const said = await ask({ action: "tailscale", on: true });
-      expect(said).toMatchObject({ ok: false, error: { i18n: { key: expect.stringContaining(`error.hub.${key}`) } } });
+      const code = { taken: "CONFLICT", funnel: "CONFLICT", failed: "UNAVAILABLE" }[refusal.why as string] ?? "NOT_CONFIGURED";
+      expect(said).toMatchObject({ ok: false, error: { code, i18n: { key: expect.stringContaining(`error.hub.${key}`) } } });
     }
     expect(hub.state().reach?.urls).toBeUndefined();
     // The hub's port changes all the same when only the tailnet's address cannot follow.

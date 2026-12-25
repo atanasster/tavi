@@ -14,7 +14,7 @@ export function Confirm({
   children,
 }: {
   readonly title: string;
-  readonly message: string;
+  readonly message: ReactNode;
   /** A choice the confirm also asks, under its message. */
   readonly children?: ReactNode;
   readonly action: string;

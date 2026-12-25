@@ -19,6 +19,10 @@ change behaviour or stored data.
 - `tavi hub on --public-url` and `--trusted-proxies`: the hub behind an HTTPS
   reverse proxy of your own. Only that proxy is believed about whose request it
   passes on, and wrong passwords count against that device alone.
+- Settings → Access, for an admin while the hub is on: every address Tavi opens
+  at and whether it answers now, a QR code of it, what a plain HTTP address
+  gives away, and switches for Tailscale and the home network. A sign-in older
+  than 15 minutes asks for the password again.
 - `tavi people list`, `invite`, `cancel-invite`, `role`, `reset-link` and `remove`:
   who uses this Tavi. An invite is a link that makes an account, once, within
   7 days, and its person chooses their own password. `reset-link` makes a link to

@@ -8,6 +8,7 @@ import { Select } from "../../ui/Select.js";
 import { linkAddresses, type LinkAddress, type Reach } from "./link-addresses.js";
 
 const REACH_WORDS: Readonly<Record<Reach, { readonly name: UiKey; readonly who: UiKey }>> = {
+  own: { name: "settings.household.reach.own", who: "settings.household.reach.ownWho" },
   home: { name: "settings.household.reach.home", who: "settings.household.reach.homeWho" },
   tailscale: { name: "settings.household.reach.tailscale", who: "settings.household.reach.tailscaleWho" },
   here: { name: "settings.household.reach.here", who: "settings.household.reach.hereWho" },
@@ -15,7 +16,7 @@ const REACH_WORDS: Readonly<Record<Reach, { readonly name: UiKey; readonly who: 
 
 interface ChosenAddress {
   readonly addresses: readonly LinkAddress[];
-  /** The one chosen: the page's own until another is. */
+  /** The one chosen: the first until another is. */
   readonly reach: Reach | undefined;
   readonly url: string;
   readonly choose: (reach: Reach) => void;
@@ -37,7 +38,7 @@ export function LinkAddressChoice({ link, name }: { readonly link: ChosenAddress
   const who =
     reach === "tailscale" && name === undefined
       ? t("settings.household.reach.tailscaleYou")
-      : t(REACH_WORDS[reach].who, { name: name ?? "" });
+      : t(REACH_WORDS[reach].who, { name: name ?? "", url: link.url });
   if (addresses.length < 2) return <Notice>{who}</Notice>;
   return (
     <Field label={t("settings.household.reach")} hint={who}>

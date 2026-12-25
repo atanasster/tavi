@@ -113,6 +113,21 @@ function refusals(page: Page): readonly string[] {
 }
 
 describe("signing in to the web UI in a browser", () => {
+  it("shows an admin where Tavi opens from, and closes the home network once they say so", async ({ skip: skipTest }) => {
+    if (skip !== undefined) skipTest(skip);
+    const { owner, bridge } = await household();
+    const page = await (await browser()).newPage();
+    await page.goto(`${bridge.origin}/settings/access`);
+    await signIn(page);
+    await heading(page, "Access");
+    await page.getByRole("switch", { name: "Tailscale" }).waitFor();
+    await page.getByRole("switch", { name: "Home network" }).click();
+    await page.getByRole("button", { name: "Turn off" }).click();
+    // Signed out with everybody else: what this computer's own page says while nobody signs in.
+    await page.getByRole("button", { name: "Account: Admin" }).waitFor({ state: "detached" });
+    expect((await owner.terminal.request("hub", { action: "status" }, "after")).result).toMatchObject({ mode: "solo" });
+  }, 60_000);
+
   it("signs another device in with the code it shows, once that is allowed on the first", async ({ skip: skipTest }) => {
     if (skip !== undefined) skipTest(skip);
     const { bridge } = await household();

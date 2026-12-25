@@ -248,12 +248,19 @@ describe("Settings → People", () => {
 });
 
 describe("the addresses a link can carry", () => {
-  it("are one for each place it opens, the page's own first", () => {
+  it("are one for each place it opens, https first and then the page's own", () => {
     expect(linkAddresses(HOME, ["http://192.168.1.21:8790", TAILNET, "http://study.local:8790"])).toEqual([
       { reach: "home", url: HOME },
       { reach: "tailscale", url: TAILNET },
     ]);
     expect(linkAddresses("https://study.tail1234.ts.net", [HOME]).map(({ reach }) => reach)).toEqual(["tailscale", "home"]);
+    // Over https it opens in more places, wherever the page itself is.
+    const [ownProxy, serve] = ["https://tavi.example.com", "https://study.tail1234.ts.net"];
+    expect(linkAddresses(HOME, [serve, ownProxy, "http://study.local:8790"])).toEqual([
+      { reach: "own", url: ownProxy },
+      { reach: "tailscale", url: serve },
+      { reach: "home", url: HOME },
+    ]);
     // The computer's own address is no use to another device, unless there is no other.
     expect(linkAddresses("http://127.0.0.1:8787", [HOME])).toEqual([{ reach: "home", url: HOME }]);
     expect(linkAddresses("http://127.0.0.1:8787", [])).toEqual([{ reach: "here", url: "http://127.0.0.1:8787" }]);

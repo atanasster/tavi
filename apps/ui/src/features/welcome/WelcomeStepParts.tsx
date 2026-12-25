@@ -10,6 +10,8 @@ import type { SettingsView } from "../shell/route.js";
 export interface WelcomeProps {
   readonly client: SettingsClient;
   readonly workspaceId: string;
+  /** Somebody signed in on this page: who uses Tavi here is not asked, which a page from a terminal link answers. */
+  readonly signedIn?: boolean;
   /** The step the address names; absent, the first open one. */
   readonly stepId?: string | undefined;
   /** `?all=1`: start at the first step rather than the first still to do (the canvas's `tavi setup`). */

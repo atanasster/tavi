@@ -33,7 +33,8 @@ async function welcome(
     firstRun = true,
     done = false,
     open = ADDRESSES,
-  }: { stepId?: string; all?: boolean; firstRun?: boolean; done?: boolean; open?: string[] } = {},
+    signedIn = false,
+  }: { signedIn?: boolean; stepId?: string; all?: boolean; firstRun?: boolean; done?: boolean; open?: string[] } = {},
 ) {
   let now = hub;
   const sent: Record<string, unknown>[] = [];
@@ -87,6 +88,7 @@ async function welcome(
       <Welcome
         client={client}
         workspaceId="default"
+        signedIn={signedIn}
         stepId={at}
         all={all}
         onStep={(next) => {
@@ -240,10 +242,14 @@ describe("who will use Tavi here", () => {
   });
 
   it("is not asked where the owner does not answer it, once it is answered, or on a later visit", async () => {
-    // Signed in, or anything but a page from the terminal's link: the address of the question leads to the steps.
-    const refused = await welcome(undefined, { stepId: "who" });
-    expect(refused.steps).toEqual(["model"]);
-    expect(button(refused.view, "Who uses Tavi here")).toBeUndefined();
+    // Refused, or of an admin signed in, who may see the hub and not turn it on: the question's address leads to the steps.
+    for (const page of [
+      await welcome(undefined, { stepId: "who" }),
+      await welcome({ ...HUB, mode: "hub" }, { stepId: "who", signedIn: true }),
+    ]) {
+      expect(page.steps).toEqual(["model"]);
+      expect(button(page.view, "Who uses Tavi here")).toBeUndefined();
+    }
     expect((await welcome({ ...HUB, chosen: true })).steps).toEqual(["model"]);
     expect((await welcome(HUB, { firstRun: false })).steps).toEqual(["model"]);
     // Setup walked again from the start asks it again, as the terminal does.

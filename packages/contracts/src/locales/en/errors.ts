@@ -61,8 +61,8 @@ export const errors = {
   "error.hub.notPrivate": "{address} is not an address of a home network or of Tailscale: Tavi is not served on the open internet",
   "error.hub.tailscaleNeedsHub": "Turn the hub on first, with `tavi hub on`",
   "error.hub.tailscaleMissing":
-    "Tailscale is not installed on this computer. Install it from tailscale.com/download, sign in, and try again",
-  "error.hub.tailscaleSignedOut": "Tailscale is not connected on this computer: open it, or run `tailscale up`, and try again",
+    "Tailscale is not installed on the computer Tavi runs on. Install it from tailscale.com/download, sign in, and try again",
+  "error.hub.tailscaleSignedOut": "Tailscale is not connected on the computer Tavi runs on: open it, or run `tailscale up`, and try again",
   "error.hub.tailscaleNoHttps":
     "HTTPS is off in your tailnet. Turn on MagicDNS and HTTPS certificates at login.tailscale.com/admin/dns, and try again",
   "error.hub.tailscaleDenied":

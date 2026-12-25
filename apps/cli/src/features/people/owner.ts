@@ -3,6 +3,8 @@ import {
   IPC_SESSION_ENDED,
   personErasedAt,
   TaviError,
+  type HubPayload,
+  type HubStatus,
   type Invite,
   type IpcCaller,
   type PeopleLinkResult,
@@ -58,6 +60,8 @@ export interface PeopleOwner {
    * with an account reads their chats, so it takes what a link for a new password takes.
    */
   readonly refusedToSpeakFor: (principalId: string, caller: Caller, password: string | undefined) => Promise<IpcRefusal | undefined>;
+  /** A `hub` request; what changes how Tavi is reached, an admin who signed in a while ago gives their password again for. */
+  readonly reach: (payload: HubPayload, caller: Caller) => Promise<IpcAnswer<HubStatus>>;
   readonly signIn: (
     payload: SignInPayload,
     from: { readonly connection: IpcConnection; readonly requestId: string },
@@ -261,6 +265,16 @@ export function createPeopleOwner({
       if (whose.primary) return refuseKeyed("NOT_AUTHORIZED", "error.channels.mainAdminOnly", { name: whose.name });
       const asking = await personOf(caller);
       return asking === undefined ? refuseKeyed("NOT_FOUND", "error.people.noAccounts") : await unproven(caller, asking, password);
+    },
+
+    reach: async (payload, caller) => {
+      if (caller.via === "sign-in" && caller.role === "admin" && (payload.action === "off" || payload.action === "tailscale")) {
+        const asking = await personOf(caller);
+        if (asking === undefined) return refuseKeyed("NOT_FOUND", "error.people.noAccounts");
+        const refused = await unproven(caller, asking, payload.password);
+        if (refused !== undefined) return refused;
+      }
+      return await hub.command(payload, caller);
     },
 
     signIn: async (payload, { connection, requestId }) => {

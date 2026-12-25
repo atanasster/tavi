@@ -4,8 +4,8 @@ import { useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import { Menu, type MenuItem } from "../../ui/Menu.js";
 import { RowAction } from "../../ui/RowAction.js";
+import { Switch } from "../../ui/Switch.js";
 import { AppLink } from "../shell/AppLink.js";
-import { Switch } from "./PlainSchedules.js";
 
 /** What a row in Recurring is. */
 export type RecurringKind = "reminder" | "routine" | "schedule" | "heartbeat";

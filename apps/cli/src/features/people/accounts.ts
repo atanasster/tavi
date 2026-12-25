@@ -3,6 +3,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { DatabaseClient } from "@tavi/runtime";
 
 import { openHub, type Hub } from "../hub/owner.js";
+import type { Tailscale } from "../hub/tailscale.js";
 import { createInvites, type Invites } from "./invites.js";
 import { createPeopleOwner, type PeopleOwner } from "./owner.js";
 import { createPairings } from "./pairing.js";
@@ -19,6 +20,8 @@ export interface AccountsOptions {
   readonly onPeople?: () => Promise<void>;
   /** Told once a person's own time zone is another (`PeopleOwnerOptions.onZone`). */
   readonly onZone?: (person: Person) => Promise<void>;
+  /** This computer's Tailscale; a test passes one of its own. */
+  readonly tailscale?: Tailscale;
 }
 
 export interface Accounts {
@@ -31,7 +34,7 @@ export interface Accounts {
 /** The household's people, their sign-ins and how they reach Tavi, over one database: the owner's, or a command's with no owner running. */
 export async function openAccounts(
   store: DatabaseClient,
-  { now, newId, onError, onMode, onPeople, onZone }: AccountsOptions,
+  { now, newId, onError, onMode, onPeople, onZone, tailscale }: AccountsOptions,
 ): Promise<Accounts> {
   const { people } = store.asPort().repositories;
   const workspaceId = DEFAULT_WORKSPACE_ID;
@@ -47,7 +50,7 @@ export async function openAccounts(
     workspaceId,
     signIns,
     onError,
-    ...definedOnly({ onMode }),
+    ...definedOnly({ onMode, tailscale }),
   });
   return {
     hub,

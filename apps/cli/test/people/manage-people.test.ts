@@ -10,6 +10,7 @@ import { PASSWORD } from "../support/hub-owner.js";
 const MINUTE = 60_000;
 const NEXT = "four wooden garden chairs";
 const HOST = hostCaller(false);
+const TAILNET_URL = "https://study.example-tailnet.ts.net";
 const device = { label: "Safari on iPhone", via: "lan" } as const;
 const bridge = { connection: { viaBridge: () => true } as unknown as IpcConnection, requestId: "r" };
 
@@ -29,6 +30,8 @@ async function home() {
     newId: (prefix) => `${prefix}-${String((ids += 1))}`,
     onError: () => undefined,
     onPeople: async () => void reads.push("read"),
+    // Never this computer's own.
+    tailscale: { serve: async () => ({ url: TAILNET_URL }), stop: async () => undefined },
   });
   opened.push(accounts);
   const on = await accounts.hub.command({ action: "on", name: "Ana", password: PASSWORD, listen: ["10.255.255.254"] }, HOST);
@@ -177,6 +180,28 @@ describe("an admin and the household's people", () => {
     expect(await ask(again, kim)).toMatchObject({ ok: true });
   });
 
+  it("lets an admin change how Tavi is reached once they prove themself; turning it on is the host's", async () => {
+    const { accounts, pageOf, joined, pass } = await home();
+    const [kim, sam] = [await pageOf(await joined("Kim", "admin")), await pageOf(await joined("Sam"))];
+    const reach = accounts.people.reach;
+    // Just signed in: proven.
+    expect(await reach({ action: "tailscale", on: true }, kim)).toMatchObject({ ok: true, result: { tailscale: TAILNET_URL } });
+    expect(await reach({ action: "tailscale", on: false }, kim)).toMatchObject({ ok: true });
+    pass(15 * MINUTE);
+    expect(await reach({ action: "status" }, kim)).toMatchObject({ ok: true, result: { mode: "hub" } });
+    for (const payload of [{ action: "off" }, { action: "tailscale", on: true }] as const) {
+      expect(await reach(payload, kim)).toMatchObject(refusedWith("passwordAgain", "PASSWORD_NEEDED"));
+      expect(await reach({ ...payload, password: NEXT }, kim)).toMatchObject(refusedWith("wrongCurrentPassword", "NOT_AUTHORIZED"));
+      expect(await reach({ ...payload, password: PASSWORD }, sam)).toMatchObject(refusedWith("terminalOnly", "NOT_AUTHORIZED"));
+      pass(5 * MINUTE);
+    }
+    expect(await reach({ action: "on" }, kim)).toMatchObject(refusedWith("terminalOnly", "NOT_AUTHORIZED"));
+    expect(accounts.hub.mode()).toBe("hub");
+    expect(accounts.hub.state().reach?.urls).toBeUndefined();
+    expect(await reach({ action: "tailscale", on: true, password: PASSWORD }, kim)).toMatchObject({ result: { tailscale: TAILNET_URL } });
+    expect(await reach({ action: "off", password: PASSWORD }, kim)).toMatchObject({ ok: true, result: { mode: "solo" } });
+  });
+
   it("lets an admin have a sender speak for another account once they prove themself, and never for the main admin", async () => {
     const { accounts, pageOf, joined, pass, store } = await home();
     const kims = await joined("Kim", "admin");
@@ -256,14 +281,14 @@ describe("an admin and the household's people", () => {
     expect(await signIn({ action: "resolve", token: sam.token })).toEqual({ ok: true, result: {} });
   });
 
-  it("gives the address that answers now first", async () => {
+  it("gives the addresses that answer now, and all of them while none does", async () => {
     const { accounts, done } = await home();
     const named = accounts.hub.urls();
     const answering = "http://10.255.255.253:8790";
     await accounts.hub.command({ action: "on", listen: ["10.255.255.254", "10.255.255.253"] }, HOST);
     accounts.hub.attach(() => undefined).served(1, [answering]);
     expect(named).not.toContain(answering);
-    expect((await done<PeopleLinkResult>({ action: "invite", name: "Leo", role: "member" })).urls[0]).toBe(answering);
+    expect((await done<PeopleLinkResult>({ action: "invite", name: "Leo", role: "member" })).urls).toEqual([answering]);
   });
 
   it("makes no link while nobody can sign in", async () => {

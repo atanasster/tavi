@@ -15,7 +15,7 @@ import { askHub } from "./hub-api.js";
 
 /**
  * "Who will use Tavi here?", before setup's steps: one person on this computer, or the household, whose first account
- * is made here. Only a page opened from a terminal link gets this far: the owner answers `hub` for nobody signed in.
+ * is made here. Only a page opened from a terminal link gets this far: nobody signed in may turn the hub on.
  */
 export function WhoStep({
   client,

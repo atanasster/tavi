@@ -62,8 +62,10 @@ export const errors = {
   "error.hub.hasPassword": "{name} вече има парола: сменя се с `tavi people password`",
   "error.hub.notPrivate": "{address} не е адрес от домашна мрежа или от Tailscale: Tavi не се отваря към интернет",
   "error.hub.tailscaleNeedsHub": "Първо включи достъпа от дома с `tavi hub on`",
-  "error.hub.tailscaleMissing": "На този компютър няма Tailscale. Инсталирай го от tailscale.com/download, влез в него и опитай пак",
-  "error.hub.tailscaleSignedOut": "Tailscale не е свързан на този компютър: отвори го или пусни `tailscale up` и опитай пак",
+  "error.hub.tailscaleMissing":
+    "На компютъра, на който работи Tavi, няма Tailscale. Инсталирай го от tailscale.com/download, влез в него и опитай пак",
+  "error.hub.tailscaleSignedOut":
+    "Tailscale не е свързан на компютъра, на който работи Tavi: отвори го или пусни `tailscale up` и опитай пак",
   "error.hub.tailscaleNoHttps":
     "HTTPS е изключен в твоята мрежа на Tailscale. Включи MagicDNS и HTTPS сертификатите на login.tailscale.com/admin/dns и опитай пак",
   "error.hub.tailscaleDenied":

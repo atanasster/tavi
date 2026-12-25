@@ -3467,8 +3467,10 @@ The pages at the home network's addresses are plain HTTP: anyone who can watch
 your network's traffic can read them, passwords and cookies included. Turn the hub on only on a network you
 trust. A terminal turns it on or off, on this computer or attached with
 `tavi remote connect`, and so does [Welcome](ONBOARDING.md#who-will-use-tavi-here)
-on a page opened from a `tavi ui` link. A page somebody signed in on is refused
-`NOT_AUTHORIZED`, and no page changes a password this way. A web UI opened with `tavi remote connect` or `tavi device ui
+on a page opened from a `tavi ui` link. A page an admin signed in on turns
+Tailscale on or off and the hub off
+([Settings → Access](WEB-UI.md#access)); to turn it on from there, or change a
+port or a proxy, is refused `NOT_AUTHORIZED`. No page changes a password this way. A web UI opened with `tavi remote connect` or `tavi device ui
 --listen` does not serve the hub's addresses. The settings are kept in the
 database, so the hub is on again after a restart.
 

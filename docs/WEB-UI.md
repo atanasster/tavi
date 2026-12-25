@@ -118,13 +118,35 @@ signs in, on how many devices, and the invites nobody answered yet.
   makes a copy for them ([PRIVACY.md](PRIVACY.md#somebody-who-leaves-the-household)).
 - When you signed in more than fifteen minutes ago, a change of role, a removal, a
   password link, an invite of another admin and a channel sender allowed as
-  somebody else's account ask for your password again.
+  somebody else's account ask for your password again. So does turning Tailscale on or
+  off, and the home network off, in [Access](#access).
 - With one admin only, the page suggests naming a second, who can help when the
   first is away or has lost their phone.
 
 `tavi people` does the same in a terminal ([CLI.md](CLI.md#tavi-people)).
 **Allowed people**, further down in Settings, is where a sender on a messaging
 channel is allowed as one of these people, or as somebody new.
+
+### Access
+
+**Settings → Access**, for an admin while the hub is on, shows every place Tavi
+can be opened from, each reaching further than the one before:
+
+1. **This computer**, always.
+2. **Home network**: the addresses other devices of the home open, and which of
+   them answers now. They are plain HTTP: browsers switch the microphone and the
+   camera off there, and anyone who can watch your Wi-Fi can read what is sent,
+   a password typed on the sign-in page included. Turning it off signs everybody
+   out, takes Tailscale down with it, and is undone with `tavi hub on` in a
+   terminal.
+3. **Tailscale**: turns on the HTTPS address at this computer's name in your
+   tailnet, as [`tavi hub tailscale on`](CLI.md#tavi-hub) does. What is missing
+   is said there, and nothing changes until it is mended.
+4. **Your own address**, where a [reverse proxy](CLI.md#behind-a-reverse-proxy)
+   of yours is named in a terminal.
+
+**Show QR code** opens an address on a phone. An invite, a password link and a
+pairing code carry the address that reaches furthest, and let you choose another.
 
 ### On a device
 
@@ -1313,7 +1335,7 @@ Credentials, Channels, Allowed people) and Control (Plugins, Permissions,
 Ideas, listed only when the owner offers it) — and on a phone as a strip of
 tabs above the page. While the hub is on there are two groups instead: **You**
 ([My account, My devices](#signing-in), and Memory, which opens Center →
-Identity) and **Our home**, with [People](#people) and all the views above. A
+Identity) and **Our home**, with [People](#people), [Access](#access) and all the views above. A
 member has the first only: the address of any other view opens My account. It has
 these views:
 

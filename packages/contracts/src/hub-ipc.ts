@@ -6,8 +6,9 @@ import { PersonNameSchema } from "./people.js";
 /**
  * How Tavi is reached: by one person on this computer, or by the household over the network.
  *
- * The `hub` command turns the second on and off, from the host's terminal or a page opened with its link. Where that comes to (the addresses this
- * computer has now) is the owner's to work out and the web bridge's to open: `HubReach` is what one tells the other.
+ * The `hub` command turns the second on and off, from the host's terminal or a page opened with its link. An admin signed
+ * in on a page may see it, turn it off, and turn Tailscale on or off. Where that comes to (the addresses this computer
+ * has now) is the owner's to work out and the web bridge's to open: `HubReach` is what one tells the other.
  */
 
 /** Where the owner's database (`tavi_meta`) keeps whether Tavi is one person's or the household's. */
@@ -43,6 +44,9 @@ const ProxyEntrySchema = z.string().regex(/^[0-9A-Fa-f:.]{2,45}(?:\/\d{1,3})?$/u
 const PROXIES_MAX = 64;
 export const HubProxiesSchema = z.array(ProxyEntrySchema).max(PROXIES_MAX).readonly();
 
+/** The admin's own password, for one who signed in on their device a while ago. */
+const AskedAgainSchema = PasswordInputSchema.optional();
+
 export const HubPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
   /** Accounts and network addresses on. The main admin needs a password: theirs, or the one given here. */
@@ -61,9 +65,9 @@ export const HubPayloadSchema = z.discriminatedUnion("action", [
     trustedProxies: HubProxiesSchema.optional(),
   }),
   /** `tailscale serve` in front of the web UI, on this computer's tailnet; `on: false` takes it down. */
-  z.strictObject({ action: z.literal("tailscale"), on: z.boolean() }),
+  z.strictObject({ action: z.literal("tailscale"), on: z.boolean(), password: AskedAgainSchema }),
   /** Every network address closed and everybody signed out; the accounts stay. Never on, it says that one person uses Tavi. */
-  z.strictObject({ action: z.literal("off") }),
+  z.strictObject({ action: z.literal("off"), password: AskedAgainSchema }),
 ]);
 export type HubPayload = z.infer<typeof HubPayloadSchema>;
 

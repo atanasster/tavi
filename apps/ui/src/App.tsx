@@ -626,6 +626,7 @@ export function App({
                   offersSkills={offersSkills}
                   onboardingFrames={onboardingFrames}
                   account={account}
+                  signedIn={me?.signInId !== undefined}
                   onAccountChanged={meRead.reload}
                   unknown={known && !withheld ? undefined : meRead}
                   onModelsChanged={() => {

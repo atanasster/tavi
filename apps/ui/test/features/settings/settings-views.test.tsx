@@ -33,6 +33,7 @@ const SETTINGS_VIEW_HEADING: Readonly<Record<SettingsView, string>> = {
   permissions: "Permissions",
   ideas: "Ideas",
   household: "People",
+  access: "Access",
   account: "My account",
   devices: "My devices",
 };

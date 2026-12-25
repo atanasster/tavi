@@ -60,6 +60,9 @@ describe("the level each page request needs", () => {
       ["memory", "review-now"],
       ["skills", "trace"],
       ["workspace-settings", "set"],
+      ["hub", "status"],
+      ["hub", "tailscale"],
+      ["hub", "off"],
     ] as const)
       expect(ask(command, action), `${command} ${action ?? ""}`).toBe("admin");
     for (const [command, action] of [["reset-instance"], ["permissions", "add"], ["people", "set-password"], ["hub", "on"]] as const)

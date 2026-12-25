@@ -631,7 +631,6 @@ export const center = {
   "center.plainSchedules.taskOpened": "Задачата е отворена.",
   "center.plainSchedules.taskNotOpened": "Не успях да отворя задачата",
   "center.plainSchedules.copyName": "{name} (копие)",
-  "center.plainSchedules.switchTitle": "{label}. {said}",
 
   "center.recurringModel.notRun": "Още няма пускане.",
   "center.recurringModel.filter.all": "Всички",
