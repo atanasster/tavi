@@ -618,3 +618,18 @@ describe("connecting to the device endpoint", () => {
     await expect(connectToDevice(folder)).rejects.toThrow(`takes protocol ${String(newer)}; this tavi speaks`);
   });
 });
+
+describe("the command line of a unit that waits", () => {
+  it("names it by enough of its id, and says where it goes one way", () => {
+    expect(() => parseArgs(["device", "accept", "0a0"])).toThrow(/at least the first four characters/);
+    expect(() => parseArgs(["device", "decline"])).toThrow(/device decline needs/);
+    expect(() => parseArgs(["device", "accept", "0a0a", "--into", "hall", "--name", "Hall"])).toThrow(/--name is for a device of its own/);
+    expect(() => parseArgs(["device", "accept", "0a0a", "--replace", "ear"])).toThrow(/say which with --into/);
+    expect(parseArgs(["device", "accept", "0a0a", "--into", "hall", "--replace", "ear", "--marked"]).device).toMatchObject({
+      unit: "0a0a",
+      into: "hall",
+      replaces: "ear",
+      marked: true,
+    });
+  });
+});

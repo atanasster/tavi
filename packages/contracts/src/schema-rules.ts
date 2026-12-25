@@ -129,8 +129,13 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
   },
   {
     rule: "link.hello.proof",
-    text: "A client's hello has a token or a pairing code, never both.",
-    message: "a hello has a token or a pairing code, not both",
+    text: "A client's hello has at most one of a token, a pairing code and a ticket.",
+    message: "a hello has one of a token, a pairing code and a ticket",
+  },
+  {
+    rule: "link.hello.unit",
+    text: "A client's hello with a ticket has its unit.",
+    message: "a ticket comes with the unit it lets in",
   },
   {
     rule: "link.health.battery",

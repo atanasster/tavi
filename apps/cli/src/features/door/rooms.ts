@@ -33,7 +33,7 @@ import { boardBells, type BoardBells } from "./bells.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
-import { manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
+import { manifestClaimOf, manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
 import { boardLooks, camerasOf, type BoardLooks, type Eyes } from "./looks.js";
 import { madeAhead } from "./made-ahead.js";
 import { boardMouth, type BoardMouth, type SaidSoFar, type Speaker, type ToSay } from "./mouth.js";
@@ -445,7 +445,7 @@ export function openRooms({
         board.named = { handle, name, area };
         connection.send({ type: "named", handle, name, ...(area === null ? {} : { area }) });
       }
-      const digest = claimOf(board)?.digest;
+      const digest = manifestClaimOf(board.slots)?.digest;
       if (digest === undefined || pieces.waited()) continue;
       if (!known.manifests.some((one) => one.part === part && one.digest === digest && one.state === "want")) continue;
       pieces.ask();
@@ -519,7 +519,7 @@ export function openRooms({
       const room = roomOf(device);
       const refused = refusals([...room.boards], board.slots);
       const slots = board.slots.filter((slot) => !refused.some((one) => one.slot === slot.slot));
-      const claim = claimOf({ slots });
+      const claim = manifestClaimOf(slots);
       const pieces = claim === undefined ? undefined : manifestPieces(claim);
       const senses = boardSenses({
         slots,
@@ -677,9 +677,6 @@ function awayError(error: unknown): never {
   throw error;
 }
 
-const claimOf = ({ slots }: Pick<RoomBoard, "slots">) =>
-  slots.map(({ capability }) => capability).find((capability) => capability.cap === "manifest");
-
 /** Keeps the list that is the newer. */
 const hinted = (room: Room, hints: RecognitionHints | undefined): void => {
   if (hints !== undefined && hints.revision >= (room.hints?.revision ?? 0)) room.hints = hints;
@@ -728,7 +725,7 @@ const SENDS: Readonly<Partial<Record<LinkCapabilityKind, readonly LinkChannel[]>
 function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
   const manifests = [...boards]
     .flatMap((board) => {
-      const claim = claimOf(board);
+      const claim = manifestClaimOf(board.slots);
       return claim === undefined ? [] : [{ part: board.part, digest: claim.digest, bytes: claim.bytes }];
     })
     .sort((left, right) => (left.part < right.part ? -1 : 1));

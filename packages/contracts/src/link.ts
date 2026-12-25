@@ -23,6 +23,7 @@ import {
 } from "./link-manifest.js";
 import { lineFields, motionChecksum, splitLine } from "./motion-protocol.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
+import { JoinTokenSchema, UnitFactsSchema } from "./units.js";
 
 /**
  * The link: what a thin client (a board that senses, shows, plays and moves, and runs none of the thinking) and the
@@ -151,8 +152,16 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
         .string()
         .regex(/^[0-9]{6}$/)
         .optional(),
+      /** What a unit joins its household with: good for one connection. */
+      ticket: JoinTokenSchema.optional(),
+      /** Which unit it is, of a client that has an id of its own. */
+      unit: UnitFactsSchema.optional(),
     })
-    .refine((hello) => hello.token === undefined || hello.pair === undefined, "a hello has a token or a pairing code, not both"),
+    .refine(
+      ({ token: known, pair, ticket }) => [known, pair, ticket].filter((proof) => proof !== undefined).length <= 1,
+      "a hello has one of a token, a pairing code and a ticket",
+    )
+    .refine(({ ticket, unit }) => ticket === undefined || unit !== undefined, "a ticket comes with the unit it lets in"),
   LinkCapabilitySchema,
   /** A sensor part's reading, taken `ageMs` ago by the client's own clock: `reading.type` says which kind. Only that it has a type is checked here: whoever takes the reading checks its fields first. */
   z.strictObject({ type: z.literal("sensor"), part: LinkNameSchema, ageMs: u32, reading: z.looseObject({ type: z.string() }) }),
@@ -204,8 +213,10 @@ const piece = { type: z.literal("reply"), id: u32, n: u32 };
 
 /** What the server says. */
 export const LinkServerMessageSchema = z.discriminatedUnion("type", [
-  /** Pairing worked: the client keeps this token and says it from now on. */
+  /** Pairing worked, or the ticket was good: the client keeps this token and says it from now on. */
   z.strictObject({ type: z.literal("paired"), token }),
+  /** It is known, and a person has not said yet what it is to be: it stays connected, and is welcomed once one has. */
+  z.strictObject({ type: z.literal("waiting") }),
   z.strictObject({ type: z.literal("refuse"), id: LinkNameSchema, reason: z.enum(LINK_REFUSALS) }),
   z.strictObject({ type: z.literal("welcome"), room: LinkNameSchema, hub: z.literal(LINK_VERSION) }),
   ManifestWantMessageSchema,

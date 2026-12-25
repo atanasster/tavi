@@ -295,6 +295,24 @@ tavi device button greenhouse top                                # asks nothing 
 
 Only a button of a board you approved asks, and only one its manifest declares: the same press is reported too. It asks once in two seconds at most, and while the device is muted it asks nothing. Up to 16 buttons of a device can ask something. `--lang bg` or `--lang en` says which language the question is in.
 
+### A unit that joins with a ticket
+
+A board that has an id of its own, a **unit**, can join your home before anybody says what it is part of. Whatever sets it up hands it a ticket, and the unit then waits for you:
+
+```bash
+tavi device ticket                                  # one line for the program that hands it over
+tavi device waiting                                 # what came, and what each says it is
+tavi device accept 0a0a0a0a --digest 5e5e5e5e5e5e   # as waiting printed it: a device of its own
+tavi device accept 0b0b0b0b --digest 6f6f6f6f6f6f --into greenhouse --board eye    # or a board of one you have
+tavi device decline 0c0c0c0c
+```
+
+A ticket is good for one unit and ten minutes, and `tavi serve` and [the door](CLI.md#tavi-door) must be running. Whoever has it can ask to join and no more: until you accept the unit it is part of nothing, no word, reading or picture of it is taken, and `decline` makes its token worthless at once. Eight wait at most, and each stays in the list, through a restart too, until you say.
+
+`accept` approves [what the unit says it is](#what-a-device-says-it-is). With `--digest`, as `waiting` prints it, that is the very description you were shown; without it, what the unit says at that moment, printed as it is approved. With no `--name` the device takes the name its maker gave the model. `waiting` names the devices you approved the same description for, says when a unit was built by hand, so that nobody but its builder vouches for it, and says when it keeps your Wi-Fi's password where whoever holds it can read it. Two units of one model call themselves the same: in one device, give the second another name with `--board`, or let it take the first one's place with `--replace`.
+
+Tavi has no program of its own yet that hands a ticket to a unit: `ticket` is for whoever makes one ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)).
+
 ### A board on a cable
 
 A board too small for Wi-Fi, such as an Arduino Uno, can be plugged into the computer Tavi runs on. Say which device it is part of, and on which port it is:

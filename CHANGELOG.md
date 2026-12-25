@@ -17,6 +17,10 @@ change behaviour or stored data.
   board, and a board that gives it at the door joins that device. It is known by a
   token from then on. `tavi door root` prints the certificate a board trusts.
   ([CLI](docs/CLI.md#tavi-device)).
+- `tavi device ticket` makes a ticket for a board that has an id of its own, for the program
+  that sets it up. With it the board joins your home and waits: `tavi device waiting` shows
+  what came and what each says it is, `accept` makes it a device or a board of one, and
+  `decline` turns it away ([DEVICE.md](docs/DEVICE.md#a-unit-that-joins-with-a-ticket)).
 - The protocol between a board and Tavi is written down for whoever makes one
   ([LINK.md](docs/LINK.md)), with its [schema and test vectors](docs/schemas/README.md).
 - A device served by name, or a board of it, can say what it is with a manifest.

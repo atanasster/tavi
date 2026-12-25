@@ -4573,6 +4573,7 @@ async function dispatchCommand(
           door: async () => (await doorOf(runtime, state)).state(),
           doorRuns: async () => (await doorOf(runtime, state)).running(),
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
+          ticket: async (client) => await (await doorOf(runtime, state)).ticket(client),
         },
         value,
         caller,

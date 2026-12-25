@@ -116,6 +116,80 @@ describe("tavi door", () => {
     expect(await listener.exit).toBe(EXIT.ok);
   });
 
+  it("lets a unit in with a ticket, once a person said what it is to be, on the connection it waits on", async () => {
+    const { port, root, device } = await greenhouse();
+    const given = await device("ticket", "--board", "coach");
+    expect([given.code, given.err]).toEqual([EXIT.ok, expect.stringContaining("good for one unit, until ")]);
+    const { token: ticket, hint, client } = JSON.parse(given.out) as { token: string; hint: string; client: string };
+    expect([hint, client]).toEqual([`127.0.0.1:${String(port)}`, "coach"]);
+    const text = canonicalJson({ manifest: 1, device: { model: "coach-one", title: "Comfort coach" } });
+    const unit = { id: "0a".repeat(16), kind: "bench", store: "open" };
+    const hello = { type: "hello", link: 1, client, class: "W", board: "esp32-s3", caps: 1, unit };
+    const says = async (proof: object) => {
+      const board = await dialDoor(port, root);
+      board.send({ ...hello, ...proof });
+      board.send({ type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: text.length });
+      return board;
+    };
+    const board = await says({ ticket });
+    await waitFor(() => board.messages.some(({ type }) => type === "waiting"));
+    await declares(board, text);
+    const spent = await says({ ticket });
+    await spent.closed;
+    expect(spent.messages).toContainEqual({ type: "error", error: "pair", fatal: true });
+
+    await waitFor(async () => (await device("waiting")).out.includes("Comfort coach"));
+    const { out } = await device("waiting");
+    const digest = sha256Hex(text).slice(0, 12);
+    expect(out).toContain("0a0a0a0a (coach): esp32-s3, built by hand");
+    expect(out).toContain("whoever holds it can read your Wi-Fi's password");
+    expect(out).toContain(`let it in with: tavi device accept 0a0a0a0a --digest ${digest}`);
+    expect((await device("accept", "0b0b")).code).not.toBe(EXIT.ok);
+    expect((await device("accept", "0a0a0a0a", "--digest", "0".repeat(12))).code).not.toBe(EXIT.ok);
+    const accepted = await device("accept", "0a0a0a0a", "--name", "Coach", "--digest", digest);
+    expect([accepted.code, accepted.out]).toEqual([EXIT.ok, expect.stringContaining("coach, called Coach, is a device now")]);
+    await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
+    expect(board.messages.find(({ type }) => type === "welcome")).toMatchObject({ room: "coach" });
+    expect((await device("waiting")).out).toBe("no unit waits for you\n");
+
+    // Its token is good from now on, and until its device is taken out.
+    const token = board.messages.find(({ type }) => type === "paired")?.["token"];
+    board.socket.close();
+    await board.closed;
+    const again = await says({ token });
+    await waitFor(() => again.messages.some(({ type }) => type === "welcome"));
+    await device("remove", "coach");
+    await again.closed;
+    expect(again.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+
+    // Another takes the place of a board, which is let go for it.
+    const join = async (id: string) => {
+      const joining = await says({ ticket: (JSON.parse((await device("ticket")).out) as { token: string }).token, unit: { ...unit, id } });
+      await waitFor(() => joining.messages.some(({ type }) => type === "waiting"));
+      return joining;
+    };
+    const old = await join("1a".repeat(16));
+    expect((await device("accept", "1a1a", "--name", "Hall")).code).toBe(EXIT.ok);
+    await waitFor(() => old.messages.some(({ type }) => type === "welcome"));
+    const [young, twin] = [await join("1b".repeat(16)), await join(`1b1b${"0".repeat(28)}`)];
+    const vague = await device("accept", "1b1b");
+    expect([vague.code, vague.err]).toEqual([EXIT.resumeNotApplicable, expect.stringContaining("more than one unit's id begins 1b1b")]);
+    expect((await device("accept", "1b1b1b", "--into", "hall", "--replace", "coach")).out).toContain("coach is a board of hall now");
+    await old.closed;
+    expect(old.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+    await waitFor(() => young.messages.some(({ type }) => type === "welcome"));
+    await device("decline", "1b1b");
+    await twin.closed;
+
+    // One that is turned away is told so at once.
+    const next = (JSON.parse((await device("ticket")).out) as { token: string }).token;
+    const other = await says({ ticket: next });
+    await waitFor(() => other.messages.some(({ type }) => type === "waiting"));
+    expect((await device("decline", "0a0a")).out).toContain("is turned away");
+    await other.closed;
+    expect(other.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+  });
+
   it("lets a board in with a code, knows it by its token, and lets it go with its device", async () => {
     const directory = directories.create();
     await addDevices(directory, ["greenhouse"]);

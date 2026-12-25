@@ -58,9 +58,9 @@ export type LinkHandshakeStep =
 const MORE: LinkHandshakeStep = { state: "more" };
 const refused = (error: LinkErrorCode): LinkHandshakeStep => ({ state: "refused", error });
 
-/** Its class decides how a client connects: a cable is its own proof, and over a network it has a token or a code. */
+/** Its class decides how a client connects: a cable is its own proof, and over a network it has a token, a code or a ticket. */
 function helloFits(hello: LinkHello, transport: LinkTransport): boolean {
-  const proved = hello.token !== undefined || hello.pair !== undefined;
+  const proved = hello.token !== undefined || hello.pair !== undefined || hello.ticket !== undefined;
   return hello.class === "S" ? transport === "serial" && !proved : transport === "network" && proved && hello.maxLine === undefined;
 }
 

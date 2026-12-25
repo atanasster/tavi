@@ -1,4 +1,4 @@
-import { DEVICE_BUTTONS_MAX, type DeviceRecord, freeDeviceHandle } from "@tavi/contracts";
+import { DEVICE_BUTTONS_MAX, type DeviceRecord, freeDeviceHandle, UNITS_WAITING_MAX } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../src/persistence/store.js";
@@ -178,5 +178,97 @@ describe("the registry of devices", () => {
     expect(freeDeviceHandle("Кухня", [])).toBe("device");
     const long = "a-very-long-name-of-a-thing";
     expect(freeDeviceHandle(long, [freeDeviceHandle(long, [])]).length).toBeLessThanOrEqual(24);
+  });
+});
+
+describe("the units that wait", () => {
+  const unit = (letter: string, token = letter) => ({
+    client: "coach",
+    board: "esp32-s3",
+    unit: { id: letter.repeat(32), kind: "bench" as const, store: "open" as const },
+    tokenSha256: digest(token),
+    now: AT,
+  });
+  const waiting = { id: "a".repeat(32), client: "coach", board: "esp32-s3", kind: "bench", store: "open", cameAt: AT, seenAt: AT };
+
+  it("are kept until a person says what each is to be, once each and no more than a few", async () => {
+    const devices = registry();
+    expect(await devices.putUnit(unit("a"))).toEqual({ ...waiting, manifest: null });
+    expect(await devices.unitByToken(digest("a"), LATER)).toMatchObject({ id: waiting.id, seenAt: LATER });
+    // It joined again: the token it had is good for nothing.
+    await devices.putUnit(unit("a", "b"));
+    expect(await devices.unitByToken(digest("a"), LATER)).toBeUndefined();
+    expect(JSON.stringify(await devices.units())).not.toContain(digest("b"));
+    for (const letter of "1234567".slice(0, UNITS_WAITING_MAX - 1)) await devices.putUnit(unit(letter));
+    expect(await devices.units()).toHaveLength(UNITS_WAITING_MAX);
+    await expect(async () => await devices.putUnit(unit("9"))).rejects.toMatchObject({ code: "CONFLICT" });
+    await devices.putUnit(unit("a", "9"));
+    expect(await devices.removeUnit(waiting.id)).toBe(true);
+    expect(await devices.removeUnit(waiting.id)).toBe(false);
+    expect(await devices.unitByToken(digest("9"), LATER)).toBeUndefined();
+    await expect(async () => await devices.putUnit({ ...unit("a"), tokenSha256: "short" })).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+    });
+  });
+
+  it("say what they are, one of a model for all of them", async () => {
+    const devices = registry();
+    await devices.putUnit(unit("a"));
+    await devices.putUnit(unit("b"));
+    const manifest = { unitId: waiting.id, digest: digest("1"), now: LATER };
+    expect(await devices.takeUnitManifest(manifest)).toBe(false);
+    expect((await devices.units())[0]?.manifest).toEqual({ digest: digest("1"), at: LATER, held: false });
+    expect(await devices.takeUnitManifest({ ...manifest, text: "{}" })).toBe(true);
+    expect(await devices.takeUnitManifest({ ...manifest, unitId: "b".repeat(32) })).toBe(true);
+    expect(await devices.unitManifest("b".repeat(32))).toBe("{}");
+    // A new image: what it said before is no more to be approved.
+    expect(await devices.takeUnitManifest({ ...manifest, digest: digest("2") })).toBe(false);
+    expect(await devices.unitManifest(waiting.id)).toBeUndefined();
+    expect(await devices.takeUnitManifest({ ...manifest, unitId: "c".repeat(32) })).toBeUndefined();
+  });
+
+  it("become a device, or a board of one, with the token they have and what was approved", async () => {
+    const devices = registry();
+    for (const letter of "abc") {
+      await devices.putUnit(unit(letter));
+      await devices.takeUnitManifest({ unitId: letter.repeat(32), digest: digest("1"), text: "{}", now: AT });
+    }
+    const accept = { cameAt: AT, part: "coach", approves: digest("1"), now: LATER };
+    const made = await devices.acceptUnit({ ...accept, unitId: waiting.id, device: { add: device("hall", "Hall") } });
+    expect(made).toMatchObject({
+      id: "hall",
+      name: "Hall",
+      parts: [{ part: "coach", unitId: waiting.id, addedAt: LATER, seenAt: AT, cable: null }],
+      manifests: [{ part: "coach", approved: { digest: digest("1"), at: LATER }, waiting: null }],
+    });
+    expect(await devices.partByToken(digest("a"))).toEqual({ deviceId: "hall", part: "coach" });
+    // Two of one model call themselves the same: neither puts the other out unasked, and nothing is half done.
+    const second = { ...accept, unitId: "b".repeat(32), device: { id: "hall" } };
+    await expect(async () => await devices.acceptUnit(second)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(async () => await devices.acceptUnit({ ...second, part: "eye", approves: digest("2") })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    await expect(async () => await devices.acceptUnit({ ...second, device: { add: device("HALL", "x") } })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    // It joined again since the person looked.
+    await expect(async () => await devices.acceptUnit({ ...second, part: "eye", cameAt: LATER })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    expect((await devices.get("hall"))?.parts).toHaveLength(1);
+    expect(await devices.units()).toHaveLength(2);
+    // Let in with nothing approved, what it says it is waits.
+    const eye = await devices.acceptUnit({ ...second, part: "eye", approves: undefined });
+    expect(eye.manifests.find(({ part }) => part === "eye")).toMatchObject({ approved: null, waiting: { digest: digest("1") } });
+    // One like the board whose place it takes is approved already.
+    const replaced = await devices.acceptUnit({ ...second, unitId: "c".repeat(32), replaces: "coach", approves: undefined });
+    expect(replaced.manifests.find(({ part }) => part === "coach")).toMatchObject({ approved: { digest: digest("1") }, waiting: null });
+    expect(await devices.partByToken(digest("a"))).toBeUndefined();
+    expect(await devices.units()).toEqual([]);
+    await expect(async () => await devices.acceptUnit(second)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    // One that pairs with a code instead waits no more.
+    await devices.putUnit(unit("d"));
+    await devices.putPart({ deviceId: "hall", part: "ear", tokenSha256: digest("e"), unitId: "d".repeat(32), now: LATER });
+    expect(await devices.units()).toEqual([]);
   });
 });

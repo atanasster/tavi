@@ -15,6 +15,7 @@ import {
 const HELLO = { type: "hello", link: 1, client: "ear", class: "W", board: "test", caps: 0 };
 const TOKEN = "0".repeat(64);
 const cap = (kind: string, fields: object = {}) => ({ type: "cap", cap: kind, ...fields });
+const UNIT = { id: "0a".repeat(16), kind: "bench", store: "open" };
 const BUTTON = cap("input", { id: "b1", control: "button" });
 
 /** What a server makes of `said`, message by message: the last step. */
@@ -27,6 +28,7 @@ describe("the link's handshake", () => {
   it("is over once as many capabilities came as the hello said", () => {
     expect(open("network", { ...HELLO, token: TOKEN })).toMatchObject({ state: "said", opening: { slots: [], refused: [] } });
     expect(open("network", { ...HELLO, token: TOKEN, caps: 2 }, BUTTON)).toEqual({ state: "more" });
+    expect(open("network", { ...HELLO, ticket: TOKEN, unit: UNIT })).toMatchObject({ state: "said", opening: { hello: { unit: UNIT } } });
     expect(open("network", { ...HELLO, pair: "123456", caps: 2 }, BUTTON, cap("text"))).toMatchObject({
       state: "said",
       opening: { hello: { client: "ear", pair: "123456" }, slots: [{ slot: 0 }, { slot: 1, capability: { cap: "text" } }], refused: [] },
@@ -75,6 +77,7 @@ describe("the link's handshake", () => {
       ["network", { ...HELLO, class: "S" }],
       ["network", { ...HELLO, class: "S", token: TOKEN }],
       ["network", { ...HELLO, token: TOKEN, maxLine: 512 }],
+      ["serial", { ...HELLO, class: "S", ticket: TOKEN, unit: UNIT }],
       ["serial", { ...HELLO, class: "S", token: TOKEN }],
       ["serial", { ...HELLO, class: "L", token: TOKEN }],
     ] as const)

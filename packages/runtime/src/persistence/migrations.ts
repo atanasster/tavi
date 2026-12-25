@@ -937,6 +937,25 @@ END`);
       db.exec("CREATE UNIQUE INDEX tavi_device_parts_port ON tavi_device_parts (port)");
     },
   },
+  {
+    // The boards that joined with a ticket, until a person says what each is to be.
+    id: "0045_device_units",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_device_units (
+  unit_id          TEXT PRIMARY KEY,
+  client           TEXT NOT NULL,
+  board            TEXT NOT NULL,
+  kind             TEXT NOT NULL,
+  store            TEXT NOT NULL,
+  token_sha256     TEXT NOT NULL UNIQUE,
+  came_at          TEXT NOT NULL,
+  seen_at          TEXT NOT NULL,
+  manifest_digest  TEXT,
+  manifest_text    TEXT,
+  manifest_at      TEXT
+)`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1245,6 +1264,7 @@ export const APPLICATION_TABLES = [
   "tavi_device_parts",
   "tavi_device_manifests",
   "tavi_device_buttons",
+  "tavi_device_units",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

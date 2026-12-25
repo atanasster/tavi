@@ -6,6 +6,7 @@ import {
   DoorCertificateSchema,
   DoorStateSchema,
   DoorToldSchema,
+  DoorUnitManifestSchema,
   DoorWatchResultSchema,
   type DoorPayload,
   type DoorState,
@@ -114,6 +115,10 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     ask: async (payload) => {
       if (owner === undefined) throw new Error("the owner is away");
       return await ask(owner, payload, DoorAdmissionSchema);
+    },
+    describe: async (payload) => {
+      if (owner === undefined) throw new Error("the owner is away");
+      return (await ask(owner, { action: "unit-manifest", ...payload }, DoorUnitManifestSchema)).want;
     },
     log,
     helloMs: hooks.helloMs,

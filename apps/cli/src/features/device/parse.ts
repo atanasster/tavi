@@ -47,6 +47,10 @@ const DEVICE_ACTIONS = [
   "replace",
   "forget",
   "remove",
+  "ticket",
+  "waiting",
+  "accept",
+  "decline",
   "ui",
 ] as const;
 type DeviceActionName = (typeof DEVICE_ACTIONS)[number];
@@ -74,6 +78,8 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   forget: ["the device's id", "the board to forget"],
   remove: ["the device's id"],
 };
+/** Those that take a unit, by the start of its id. */
+const UNIT_ACTIONS: ReadonlySet<string> = new Set<DeviceActionName>(["accept", "decline"]);
 /** Those whose second word is one of the device's boards. */
 const BOARD_SECOND: ReadonlySet<string> = new Set<DeviceActionName>(["approve", "describe", "replace", "forget"]);
 /** The one more that some of them take. */
@@ -224,6 +230,16 @@ Actions:
                              once, and has to be paired again to come back
   remove <id>                Serve a device no longer: its endpoint closes at
                              once. Its chat stays
+  ticket                     What one unit, a board with an id of its own, joins
+                             your home with: this server's id, your home's root
+                             and a token, good once and for ten minutes. For a
+                             program that hands it to the unit
+  waiting                    The units that joined with one and wait for you to
+                             say what each is to be, with what each says it is
+  accept <unit>              Let a unit in as a device of its own, or with
+                             --into as a board of one there is, and approve what
+                             it says it is
+  decline <unit>             Turn a unit away: it has to join again to come back
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15
@@ -237,12 +253,12 @@ Options:
                              any script (default: its id)
   --board <name>             (plug) What to call the board, or the one that is
                              on another port now (default: cable, cable-2, …)
-  --digest <hex>             (approve) Only the one whose digest begins so, as
+  --digest <hex>             (approve, accept) Only the one whose digest begins so, as
                              show prints it: not one that came since
   --lang <en|bg>             (button) The language of the question
   --tap                      (button) A press shorter than a second asks it,
                              and not one held
-  --marked                   (approve) You have looked at the texts that read
+  --marked                   (approve, accept) You have looked at the texts that read
                              like an instruction or hide characters
   --group <name>             (setup) The sidecar's group, given the folder
   --manifest <file>          (setup, status) A JSON list of models:
@@ -328,6 +344,9 @@ Options:
                              the sketch says another
   --reboot                   (check-controller) Also check a reset mid-goal:
                              press the board's reset button when asked
+  --into <id>                (accept) The device the unit is to be a board of
+  --replace <board>          (accept) With --into: the board whose place it
+                             takes, with what you approved of that one
   --protocol <1|2|3|4>       (simulate-controller) The protocol version it
                              speaks (default 3: it shows the agent's cues on
                              its head, 4 with --display); 2 or 1 stands in for
@@ -350,10 +369,14 @@ export interface DeviceCliOptions {
   /** (add, rename, remove) The device served by name, and (add, rename) what it is called. */
   readonly deviceId?: string;
   readonly deviceName?: string;
-  /** (approve, plug, describe, replace, forget) One of its boards. */
+  /** (approve, plug, describe, replace, forget, ticket, accept) One of its boards. */
   readonly deviceBoard?: string;
   /** (plug) The serial port it is on. */
   readonly port?: string;
+  /** (accept, decline) The start of a unit's id; (accept) the device it is to be a board of, and the board whose place it takes. */
+  readonly unit?: string;
+  readonly into?: string;
+  readonly replaces?: string;
   /** (area) Where it stands. */
   readonly deviceArea?: string;
   /** (button) The button, what it asks, in which language, and that a short press asks it. */
@@ -361,9 +384,9 @@ export interface DeviceCliOptions {
   readonly question?: string;
   readonly questionLang?: Locale;
   readonly tap?: true;
-  /** (approve) The start of the digest of the one the person looked at. */
+  /** (approve, accept) The start of the digest of the one the person looked at. */
   readonly digest?: string;
-  /** (approve) The person saw the texts that are marked. */
+  /** (approve, accept) The person saw the texts that are marked. */
   readonly marked?: true;
   /** (approvals) Whether that device may approve on its screen. */
   readonly deviceApprovals?: boolean;
@@ -520,6 +543,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     forget: ["--format", "--data-dir"],
     approvals: ["--format", "--data-dir"],
     remove: ["--format", "--data-dir"],
+    ticket: ["--board", "--format", "--data-dir"],
+    waiting: ["--format", "--data-dir"],
+    accept: ["--name", "--into", "--board", "--replace", "--digest", "--format", "--data-dir"],
+    decline: ["--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
   };
   const args = parseFlags(rest, {
@@ -528,7 +555,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     switches:
       action === "status"
         ? ["--decisions"]
-        : action === "approve"
+        : action === "approve" || action === "accept"
           ? ["--marked"]
           : action === "button"
             ? ["--tap"]
@@ -549,27 +576,40 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         ? taken.length < NAMED_DEVICE_ARGUMENTS[action].length + (NAMED_DEVICE_OPTIONAL[action] === undefined ? 0 : 1)
           ? undefined
           : `device ${action} takes ${[...NAMED_DEVICE_ARGUMENTS[action], ...(NAMED_DEVICE_OPTIONAL[action] === undefined ? [] : [NAMED_DEVICE_OPTIONAL[action]])].join(" and ")} only`
-        : ONE_PATH_ACTIONS.has(action)
+        : UNIT_ACTIONS.has(action)
           ? taken.length === 0
             ? undefined
-            : `device ${action} takes one path`
-          : action === "simulate-qos"
-            ? taken.length === 0 && (SIMULATED_QOS_CHOICES as readonly string[]).includes(token)
+            : `device ${action} takes one unit`
+          : ONE_PATH_ACTIONS.has(action)
+            ? taken.length === 0
               ? undefined
-              : `device simulate-qos takes one of ${SIMULATED_QOS_CHOICES.join(", ")}`
-            : action !== "simulate"
-              ? `device ${action} takes no positional arguments`
-              : taken.length >= MAX_SIMULATED_UTTERANCES
-                ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
-                : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
-                  ? undefined
-                  : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
+              : `device ${action} takes one path`
+            : action === "simulate-qos"
+              ? taken.length === 0 && (SIMULATED_QOS_CHOICES as readonly string[]).includes(token)
+                ? undefined
+                : `device simulate-qos takes one of ${SIMULATED_QOS_CHOICES.join(", ")}`
+              : action !== "simulate"
+                ? `device ${action} takes no positional arguments`
+                : taken.length >= MAX_SIMULATED_UTTERANCES
+                  ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
+                  : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
+                    ? undefined
+                    : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals, switches } = args;
   if (action === "ui") return deviceUi(flags);
   const missing = NAMED_DEVICE_ARGUMENTS[action]?.[positionals.length];
   if (missing !== undefined) throw new UsageError(`device ${action} needs ${missing}`, DEVICE_USAGE);
+  if (UNIT_ACTIONS.has(action) && !/^[0-9a-f]{4,32}$/.test(positionals[0] ?? ""))
+    throw new UsageError(
+      `device ${action} needs a unit: at least the first four characters of its id, as tavi device waiting prints it`,
+      DEVICE_USAGE,
+    );
+  if (action === "accept" && flags.has("--into") && flags.has("--name"))
+    throw new UsageError("--name is for a device of its own: --into makes the unit a board of one there is", DEVICE_USAGE);
+  if (action === "accept" && flags.has("--replace") && !flags.has("--into"))
+    throw new UsageError("--replace names a board of a device: say which with --into", DEVICE_USAGE);
   if (action === "approvals" && positionals[1] !== "on" && positionals[1] !== "off")
     throw new UsageError("device approvals takes on or off", DEVICE_USAGE);
   const format = flags.get("--format");
@@ -707,6 +747,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
         deviceBoard: BOARD_SECOND.has(action) ? positionals[1] : flags.get("--board"),
         port: action === "plug" ? positionals[1] : undefined,
+        unit: UNIT_ACTIONS.has(action) ? positionals[0] : undefined,
+        into: flags.get("--into"),
+        replaces: flags.get("--replace"),
         deviceArea: action === "area" ? positionals[1] : undefined,
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,

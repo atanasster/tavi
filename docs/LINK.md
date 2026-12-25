@@ -31,7 +31,7 @@ A name (a client's, a capability's `id`, a sensor part's) is 1 to 32 of `A-Za-z0
 
 | Type | Fields | Meaning |
 | :--- | :--- | :--- |
-| `hello` | `link` (1), `client` (its name), `class`, `board` (1 to 32 printable ASCII), `caps` (how many `cap` messages follow, 0 to 16); serial: `maxLine` (128 to 1024, else 512); over the network: exactly one of `token` (64 lower-case hex) or `pair` (six digits) | The first message on every connection. `link` names the link, so a board is never mistaken for a motion controller, whose line looks alike |
+| `hello` | `link` (1), `client` (its name), `class`, `board` (1 to 32 printable ASCII), `caps` (how many `cap` messages follow, 0 to 16); serial: `maxLine` (128 to 1024, else 512); over the network: exactly one of `token` (64 lower-case hex), `pair` (six digits) or `ticket` (64 lower-case hex); and of a board that has an id of its own, always with a `ticket`, `unit`: `id` (32 lower-case hex), `kind` (`bench`, `sealed`) and `store` (`open`, `encrypted`) (3) | The first message on every connection. `link` names the link, so a board is never mistaken for a motion controller, whose line looks alike |
 | `cap` | `cap` and that capability's fields (2.3) | One capability; exactly `caps` of them follow `hello`, before anything else |
 | `sensor` | `part`, `ageMs`, `reading` | A sensor part's raw reading, taken `ageMs` ago, in one of the forms below |
 | `input` | `id`, `event` (`press` and `release` for a button; `on` or `off` for a mute switch), `ageMs`; with `release`, and only then, `heldMs` | A control moved. `heldMs` is how long the button was held, by the board's own clock, so a slow network makes no tap a hold. A board that cannot tell a release sends none, and its button cannot be given a question (5) |
@@ -59,7 +59,8 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 
 | Type | Fields | Meaning |
 | :--- | :--- | :--- |
-| `paired` | `token` | Pairing worked: keep this token and send it from now on. Sent once |
+| `paired` | `token` | Pairing worked, or the ticket was good: keep this token and send it from now on. Sent once |
+| `waiting` | none | To a board that joined with a ticket: a person has not said yet what it is to be. The connection stays open, for as long as that takes, and `welcome` follows on it (3) |
 | `refuse` | `id`, `reason` | One capability refused (`class`, `later`, `malformed`, `duplicate`, `room`), before `welcome` |
 | `welcome` | `room`, `hub` (1) | The client is taken, with every capability not refused. `room` is the handle of the device it is part of |
 | `error` | `error`, `fatal`, and the line's `seq` on serial | A message refused. `fatal`: the connection is closed after it |
@@ -88,14 +89,14 @@ The error codes:
 
 | Code | When |
 | :--- | :--- |
-| `malformed` | A message that is not one of these, or a frame its capability does not have. Over the network, fatal, a `hello` of class `S`, with a `maxLine`, or with neither a token nor a code. A piece of a manifest that was not asked for, is out of its order, or does not make up its digest. A `sub` from a client with no `gateway` |
+| `malformed` | A message that is not one of these, or a frame its capability does not have. Over the network, fatal, a `hello` of class `S`, with a `maxLine`, or with no token, code or ticket. A piece of a manifest that was not asked for, is out of its order, or does not make up its digest. A `sub` from a client with no `gateway` |
 | `checksum` | A serial line's checksum is wrong |
 | `version` | A link this side does not speak, said of a `hello` before its other fields are judged |
-| `token` | The token is unknown, or no longer paired |
-| `pair` | A wrong or spent code |
+| `token` | The token is unknown, or no longer paired, or its board was turned away while it waited |
+| `pair` | A wrong or spent code or ticket |
 | `unknown` | A message for a capability the client did not declare: a `say` with no `text`, an `answer` to a reminder with no `remind` or to a card with no `card`, a `line` for an `id` that is no `display` or `motion` of its own |
 | `order` | A message out of its place: before `hello`, other than a `cap` while caps are due, or before `welcome` |
-| `busy` | The client is already connected, or the server cannot say now whether it is let in: Tavi is restarting, or its device has eight boards. It keeps its token or its code and dials again: a client that restarted comes back before the server sees its last connection gone |
+| `busy` | The client is already connected, or the server cannot say now whether it is let in: Tavi is restarting, its device has eight boards, or as many units wait. It keeps its token, its code or its ticket and dials again: a client that restarted comes back before the server sees its last connection gone |
 
 ### 2.3 Capabilities
 
@@ -135,6 +136,10 @@ The client dials `wss://<server>:<port>/link`, on port 9443 unless the household
 The door speaks TLS 1.2 and later, with a P-256 certificate. It answers a request over 4,096 bytes, or one with an `Origin` header (some WebSocket libraries send one of their own accord: leave it out), by closing the connection, and closes one that sends a message longer than a picture and its header.
 
 **Pairing.** `tavi device pair <device>` prints a six-digit code, good for ten minutes and for one connection. The client sends it as `pair` in its `hello`. The server answers `paired` with a token of 32 random bytes in hex and keeps only its SHA-256 digest; the client keeps the token and sends it as `token` from then on. Five wrong codes in a row void every code given out. A token the server does not know is refused (`token`, fatal): the client forgets it, says so, and stops until it is paired again with a new code. It never dials with a refused token again.
+
+**Joining with a ticket.** A board that has an id of its own is a **unit**: 128 bits made at random at its first start, in hex, and never an address or a serial number. Whoever sets it up hands it a ticket (`JoinTicket` in [`device-messages.schema.json`](schemas/device-messages.schema.json)): the household's root (`root`, DER in base64), the id its server is looked up by (`server`), where that was just now (`hint`), the name to say in `hello` (`client`), and a `token` that is good once, for ten minutes. The unit dials and sends that token as `ticket`, with its `unit`. `kind` is `bench` for one a person built and `sealed` for one that takes only its maker's images; `store` says whether what it keeps is `open` to whoever holds it.
+
+The server answers `paired`, with the token that lasts, and `waiting`. The unit is part of nothing yet: a person sees it, with what its manifest says it is, and makes it a device, or a board of one they have. Until then it stays connected, answers each `ping`, sends its manifest when that is wanted, and nothing else: any other message or frame is `order`, `health` too, one that cannot be read is `malformed`, and both are fatal. Then `welcome` comes on the same connection, with a `refuse` before it for each capability that is not taken. A unit that drops meanwhile dials with its token and waits again. One that is turned away is told `token`. `tavi device ticket` prints a ticket; Tavi hands none over itself yet.
 
 **Binary frames** carry pictures and sound, each with a 16-byte header, little-endian:
 
@@ -183,6 +188,6 @@ The door reads a board plugged into its own computer, on macOS and Linux, once a
 
 ## 6. Health
 
-Every client sends `health` every 10 s with what it has; the server sends `ping` every 5 s. A client silent for 30 s, or whose connection closes, has dropped, and each of its capabilities does what it does when its hardware goes away: a camera is a closed shutter, a sensor part is silent, an input is unplugged. `tavi device show` and Settings → Hardware show each board and its health.
+Every client that was welcomed sends `health` every 10 s with what it has; the server sends `ping` every 5 s. A client silent for 30 s, or whose connection closes, has dropped, and each of its capabilities does what it does when its hardware goes away: a camera is a closed shutter, a sensor part is silent, an input is unplugged. `tavi device show` and Settings → Hardware show each board and its health.
 
 A board that declared `battery` has its level reported as a reading too, once its manifest is approved. A level in any board's `health` is shown with the rest of it.

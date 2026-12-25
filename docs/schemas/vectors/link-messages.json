@@ -29,6 +29,60 @@
       }
     },
     {
+      "name": "a unit's hello, joining with a ticket",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "coach",
+        "class": "W",
+        "board": "esp32-s3",
+        "caps": 1,
+        "ticket": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
+        "unit": {
+          "id": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "kind": "bench",
+          "store": "open"
+        }
+      }
+    },
+    {
+      "name": "a unit's hello, joined",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "coach",
+        "class": "L",
+        "board": "pi-zero-2-w",
+        "caps": 0,
+        "token": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+        "unit": {
+          "id": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "kind": "sealed",
+          "store": "encrypted"
+        }
+      }
+    },
+    {
+      "name": "a unit's hello, paired with a code",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "coach",
+        "class": "W",
+        "board": "esp32-s3",
+        "caps": 0,
+        "pair": "042917",
+        "unit": {
+          "id": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "kind": "bench",
+          "store": "open"
+        }
+      }
+    },
+    {
       "name": "a camera",
       "from": "client",
       "message": {
@@ -338,6 +392,13 @@
       "message": {
         "type": "paired",
         "token": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f"
+      }
+    },
+    {
+      "name": "a unit nobody has said yet what it is to be",
+      "from": "hub",
+      "message": {
+        "type": "waiting"
       }
     },
     {
@@ -1039,6 +1100,97 @@
         "caps": 0,
         "token": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
         "pair": "123456"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a ticket and a token",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "x",
+        "class": "W",
+        "board": "x",
+        "caps": 0,
+        "token": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+        "ticket": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
+        "unit": {
+          "id": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "kind": "bench",
+          "store": "open"
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a ticket and a pairing code",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "x",
+        "class": "W",
+        "board": "x",
+        "caps": 0,
+        "pair": "123456",
+        "ticket": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c",
+        "unit": {
+          "id": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "kind": "bench",
+          "store": "open"
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a ticket with no unit",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "x",
+        "class": "W",
+        "board": "x",
+        "caps": 0,
+        "ticket": "7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a unit whose id is an address",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "x",
+        "class": "W",
+        "board": "x",
+        "caps": 0,
+        "token": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+        "unit": {
+          "id": "aabbccddeeff",
+          "kind": "bench",
+          "store": "open"
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a unit that does not say how it keeps things",
+      "from": "client",
+      "message": {
+        "type": "hello",
+        "link": 1,
+        "client": "x",
+        "class": "W",
+        "board": "x",
+        "caps": 0,
+        "token": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+        "unit": {
+          "id": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+          "kind": "bench"
+        }
       },
       "error": "malformed"
     },

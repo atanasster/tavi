@@ -170,6 +170,18 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_units_1",
+      "tbl_name": "tavi_device_units",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_device_units_2",
+      "tbl_name": "tavi_device_units",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_devices_1",
       "tbl_name": "tavi_devices",
       "sql": null
@@ -2120,6 +2132,12 @@
     },
     {
       "type": "table",
+      "name": "tavi_device_units",
+      "tbl_name": "tavi_device_units",
+      "sql": "CREATE TABLE tavi_device_units (\n  unit_id          TEXT PRIMARY KEY,\n  client           TEXT NOT NULL,\n  board            TEXT NOT NULL,\n  kind             TEXT NOT NULL,\n  store            TEXT NOT NULL,\n  token_sha256     TEXT NOT NULL UNIQUE,\n  came_at          TEXT NOT NULL,\n  seen_at          TEXT NOT NULL,\n  manifest_digest  TEXT,\n  manifest_text    TEXT,\n  manifest_at      TEXT\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_devices",
       "tbl_name": "tavi_devices",
       "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n)"
@@ -3433,6 +3451,10 @@
       },
       {
         "migration_id": "0044_device_cables",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0045_device_units",
         "applied_at": "<timestamp>"
       }
     ]

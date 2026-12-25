@@ -4,9 +4,10 @@ import { HubListenSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { BoardCableSchema } from "./device-registry.js";
 import { IdSchema } from "./ids.js";
 import { LINK_HEALTH } from "./link-health.js";
-import { LinkNameSchema } from "./link-manifest.js";
+import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
 import { PairingCodeSchema } from "./pairing.js";
+import { JoinTokenSchema, UnitFactsSchema, UnitIdSchema } from "./units.js";
 
 /**
  * The door: where the home's own boards and sensors reach Tavi, over the link (`link.ts`).
@@ -49,6 +50,24 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
     client: LinkNameSchema,
     code: PairingCodeSchema,
     tokenSha256: TokenDigestSchema,
+    /** Its own id, of a board that has one. */
+    unitId: UnitIdSchema.optional(),
+  }),
+  /** A unit calling itself `client` gave a ticket: it waits for a person, and proves itself from now on with the token of this digest. */
+  z.strictObject({
+    action: z.literal("join"),
+    client: LinkNameSchema,
+    board: z.string().min(1).max(32),
+    unit: UnitFactsSchema,
+    ticket: JoinTokenSchema,
+    tokenSha256: TokenDigestSchema,
+  }),
+  /** The manifest a unit that waits says it has, and its text once it was sent. */
+  z.strictObject({
+    action: z.literal("unit-manifest"),
+    unitId: UnitIdSchema,
+    digest: ManifestDigestSchema,
+    text: z.string().max(MANIFEST_MAX_BYTES).optional(),
   }),
   /** Whose token has this digest. */
   z.strictObject({ action: z.literal("credential"), client: LinkNameSchema, tokenSha256: TokenDigestSchema }),
@@ -90,23 +109,28 @@ export const DoorCertificateSchema = z.strictObject({
 export type DoorCertificate = Readonly<z.infer<typeof DoorCertificateSchema>>;
 
 /**
- * What `pair`, `credential` and `plugged` answer: the board's device, which part of it it is, the folder the device's endpoint is in,
- * and the part whose place a board just paired took; or nothing when it is not known.
+ * What `pair`, `credential`, `plugged` and `join` answer: the board's device, which part of it it is, the folder the device's
+ * endpoint is in, and the part whose place a board just paired took; or the unit it is, while that waits for a person; or nothing
+ * when it is not known.
  */
 export const DoorAdmissionSchema = z.strictObject({
   admitted: z
     .strictObject({ deviceId: NamedDeviceIdSchema, part: LinkNameSchema, folder: z.string().min(1), replaces: LinkNameSchema.optional() })
     .optional(),
+  waits: z.strictObject({ unitId: UnitIdSchema }).optional(),
 });
 export type DoorAdmission = Readonly<z.infer<typeof DoorAdmissionSchema>>;
 
 export const DoorToldSchema = z.strictObject({});
+/** What `unit-manifest` answers: `want` while nobody has given its text. */
+export const DoorUnitManifestSchema = z.strictObject({ want: z.boolean() });
 export const DoorRootSchema = z.strictObject({ root: z.string().max(4_096) });
 export type DoorRoot = Readonly<z.infer<typeof DoorRootSchema>>;
 
+/** An address and a port as a URL holds them. */
+export const hostAndPort = (address: string, port: number): string => `${address.includes(":") ? `[${address}]` : address}:${String(port)}`;
 /** Where a board dials the door at `address`. */
-export const doorLink = (address: string, port: number): string =>
-  `wss://${address.includes(":") ? `[${address}]` : address}:${String(port)}/link`;
+export const doorLink = (address: string, port: number): string => `wss://${hostAndPort(address, port)}/link`;
 
 /** What `status`, `on` and `off` answer. */
 export const DoorStatusSchema = z.strictObject({

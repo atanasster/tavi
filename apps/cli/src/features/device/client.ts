@@ -15,8 +15,12 @@ import {
   type HardwareManifestReview,
   type HardwareReport,
   type HardwareShown,
+  type HardwareAccepted,
   type HardwarePairing,
   type HardwarePlugged,
+  type HardwareTicket,
+  type HardwareUnit,
+  type HardwareUnits,
   canonicalJson,
   DEFAULT_CABLE_BAUD,
   MANIFEST_MAX_BYTES,
@@ -50,6 +54,7 @@ import { hostCaller } from "../people/caller.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
+import { UNIT_SHOWN } from "./unit-id.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
@@ -193,6 +198,14 @@ export async function deviceCliCommand(
         );
       case "remove":
         return await changeDevice(options, io, host, { action: "remove", id }, (device) => `removed ${device.id}: its chat stays\n`);
+      case "ticket":
+        return await makeTicket(options, io, host);
+      case "waiting":
+        return await listUnits(options, io, host);
+      case "accept":
+        return await acceptUnit(options, io, host);
+      case "decline":
+        return await declineUnit(options, io, host);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -206,6 +219,9 @@ export async function deviceCliCommand(
 const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string): void =>
   io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
 
+/** What changes nothing. */
+const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units"]);
+
 /** `tavi device add`, `list` and the rest of what is kept of the devices served by name: at the owner, or on its database. */
 async function changeHardware(
   options: ResolvedDataDirectory<DeviceCliOptions>,
@@ -217,7 +233,7 @@ async function changeHardware(
   const { dataDirectory } = options;
   return await runFamily(dataDirectory, "hardware", io, {
     label: `tavi device ${options.action}`,
-    mutates: payload.action !== "list" && payload.action !== "show",
+    mutates: !LOOKS.has(payload.action),
     build: () => payload,
     render: (result) => {
       render(result, true);
@@ -249,6 +265,7 @@ async function changeHardware(
           door: async () => undefined,
           doorRuns: async () => false,
           pair: undefined,
+          ticket: undefined,
         },
         payload,
         hostCaller(false),
@@ -264,7 +281,7 @@ async function changeDevice(
   options: ResolvedDataDirectory<DeviceCliOptions>,
   io: CliIo,
   host: DeviceCliHost,
-  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" | "plug" | "show" }>,
+  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" | "plug" | "show" | "ticket" | "units" | "accept" | "decline" }>,
   say: (device: ServedDeviceInfo, atOwner: boolean) => string,
 ): Promise<number> {
   return await changeHardware(options, io, host, payload, (result, atOwner) => {
@@ -272,6 +289,8 @@ async function changeDevice(
     print(io, options, { device }, say(device, atOwner));
   });
 }
+
+const clockTime = (at: string): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** `tavi device pair`: the code to type into the board, and where it dials. */
 async function pairDevice(
@@ -284,7 +303,7 @@ async function pairDevice(
   return await changeHardware(options, io, host, { action: "pair", id, ...definedOnly({ replaces }) }, (result) => {
     const pairing = result as HardwarePairing;
     const { device, code, expiresAt, port, addresses, running } = pairing;
-    const until = new Date(expiresAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+    const until = clockTime(expiresAt);
     const places = addresses.map((address) => doorLink(address, port));
     print(
       io,
@@ -295,6 +314,112 @@ async function pairDevice(
       }\n  it trusts the certificate \`tavi door root\` prints, and no other\n${running ? "" : "  nothing listens there yet: run `tavi door serve`\n"}`,
     );
   });
+}
+
+/** `tavi device ticket`: a line for the program that hands it over, and the rest for the person. */
+async function makeTicket(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  return await changeHardware(options, io, host, { action: "ticket", ...definedOnly({ board: options.deviceBoard }) }, (result) => {
+    const made = result as HardwareTicket;
+    print(io, options, made, `${JSON.stringify(made.ticket)}\n`);
+    if (options.format === "json") return;
+    io.stderr(
+      `good for one unit, until ${clockTime(made.expiresAt)}: whoever has it may ask to join your home. The unit waits in tavi device waiting\n${
+        made.running ? "" : "nothing listens for it yet: run `tavi door serve`\n"
+      }`,
+    );
+  });
+}
+
+const unitName = ({ id, client }: Pick<HardwareUnit, "id" | "client">): string => `${id.slice(0, UNIT_SHOWN)} (${client})`;
+
+/** A unit that waits, with what a person is to look at before they let it in. */
+function unitLines({ review, ...unit }: HardwareUnit): string[] {
+  const { id, board, kind, store, cameAt, seenAt, manifest } = unit;
+  const shown = id.slice(0, UNIT_SHOWN);
+  const marked = review?.texts.some((text) => text.marked) === true ? " --marked" : "";
+  return [
+    `${unitName(unit)}: ${board}, ${kind === "bench" ? "built by hand: nobody signs for it" : "sealed by its maker"}`,
+    ...(store === "open" ? ["  whoever holds it can read your Wi-Fi's password from it, and its own token"] : []),
+    `  came ${cameAt}, last connected ${seenAt}`,
+    ...(manifest === null
+      ? ["  it does not say what it is"]
+      : review === undefined
+        ? [`  it names a description that is not here yet, ${manifest.digest.slice(0, DIGEST_SHOWN)}`]
+        : reviewText(review)),
+    `  let it in with: tavi device accept ${shown}${review?.declares === undefined ? "" : ` --digest ${review.digest.slice(0, DIGEST_SHOWN)}${marked}`}`,
+  ];
+}
+
+async function listUnits(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  return await changeHardware(options, io, host, { action: "units" }, (result) => {
+    const { units } = result as HardwareUnits;
+    print(io, options, { units }, units.length === 0 ? "no unit waits for you\n" : `${units.flatMap(unitLines).join("\n")}\n`);
+  });
+}
+
+/** The one unit that waits whose id begins as the person wrote it. */
+async function unitNamed(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  then: (unit: HardwareUnit) => Promise<number>,
+): Promise<number> {
+  const start = options.unit ?? "";
+  let units: readonly HardwareUnit[] = [];
+  const looked = await changeHardware(options, io, host, { action: "units" }, (result) => {
+    ({ units } = result as HardwareUnits);
+  });
+  if (looked !== EXIT.ok) return looked;
+  const [unit, other] = units.filter(({ id }) => id.startsWith(start));
+  if (unit !== undefined && other === undefined) return await then(unit);
+  io.stderr(
+    unit === undefined
+      ? `no unit ${start} waits for you: see tavi device waiting\n`
+      : `more than one unit's id begins ${start}: give more of it, as tavi device waiting prints it\n`,
+  );
+  return EXIT.resumeNotApplicable;
+}
+
+/** `tavi device accept`: with `--digest` it is let in as what the person looked at or not at all; without, what is approved is printed whole. */
+async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  return await unitNamed(options, io, host, async (unit) => {
+    const { review } = unit;
+    if (options.digest !== undefined && review?.digest.startsWith(options.digest) !== true) {
+      io.stderr(`unit ${unitName(unit)} does not say it is what ${options.digest} names: see tavi device waiting\n`);
+      return EXIT.resumeNotApplicable;
+    }
+    const { deviceName: name, deviceBoard: board, into, replaces, marked } = options;
+    const digest = review?.declares === undefined ? undefined : review.digest;
+    return await changeHardware(
+      options,
+      io,
+      host,
+      { action: "accept", unit: unit.id, cameAt: unit.cameAt, ...definedOnly({ name, board, into, replaces, digest, marked }) },
+      (result) => {
+        const accepted = result as HardwareAccepted;
+        const { device } = accepted;
+        print(
+          io,
+          options,
+          accepted,
+          `${[
+            into === undefined
+              ? `${device.id}, called ${device.name}, is a device now`
+              : `${accepted.board} is a board of ${device.id} now`,
+            ...(review === undefined || digest === undefined ? [] : reviewText({ ...review, state: "approved" })),
+          ].join("\n")}\n`,
+        );
+      },
+    );
+  });
+}
+
+async function declineUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  return await unitNamed(options, io, host, async (unit) =>
+    changeHardware(options, io, host, { action: "decline", unit: unit.id }, (result) =>
+      print(io, options, result, `${unitName(unit)} is turned away: it has to join again to come back\n`),
+    ),
+  );
 }
 
 /** A better name for a port than the one given, by its form alone: it may be on another computer than this terminal is. */
@@ -365,9 +490,9 @@ const MARKED = "  <- marked: it reads like an instruction, or hid characters";
 /** As much of a digest as names one manifest. */
 const DIGEST_SHOWN = 12;
 
-/** A review of what a device, or one board of it, says it is. */
-function reviewLines(id: string, review: HardwareManifestReview): string[] {
-  const { board, state, declares, digest, texts, changes, alsoOn } = review;
+/** What a device, a board of one or a unit says it is, as a person looks at it. */
+function reviewText(review: HardwareManifestReview): string[] {
+  const { declares, digest, texts, changes, alsoOn } = review;
   return [
     manifestLine(review),
     ...(declares === undefined ? [] : [`  declares ${offersText(declares)}`]),
@@ -380,6 +505,14 @@ function reviewLines(id: string, review: HardwareManifestReview): string[] {
           ...changes.fields.map((change) => `    ${definitionChangeLine(change)}`),
           ...(changes.more === 0 ? [] : [`    and ${String(changes.more)} more`]),
         ]),
+  ];
+}
+
+/** That of a device, or of one board of it, and how it is approved. */
+function reviewLines(id: string, review: HardwareManifestReview): string[] {
+  const { board, state, digest, texts } = review;
+  return [
+    ...reviewText(review),
     ...(state === "approved"
       ? []
       : [

@@ -1,4 +1,6 @@
-import { TaviError, type DoorPayload, type DoorState, type DoorStatus } from "@tavi/contracts";
+import { X509Certificate } from "node:crypto";
+
+import { JoinTicketSchema, TaviError, type DoorPayload, type DoorState, type DoorStatus } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import type { IpcConnection } from "@tavi/runtime";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,6 +15,20 @@ afterEach(() => {
 });
 
 const HOST: DoorAsker = { caller: hostCaller(false) };
+
+/** The part of a registry that is of no board and no unit. */
+const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
+  get: () => undefined,
+  list: () => [],
+  admit: async () => expect.fail("no board is let in here"),
+  recognise: async () => undefined,
+  arrived: async () => false,
+  awaits: async () => expect.fail("no unit joins here"),
+  waitingUnit: async () => undefined,
+  describeUnit: async () => undefined,
+  onSettled: () => () => {},
+  onChange: () => () => {},
+};
 
 /** An owner's door over settings and a store a test can look into. */
 async function owner(devices?: DoorOptions["devices"]) {
@@ -145,16 +161,13 @@ describe("a board that pairs", () => {
   const registry = () => {
     const state = { fails: true, listed: true, admitted: [] as string[] };
     const devices: NonNullable<DoorOptions["devices"]> = {
+      ...NO_DEVICES,
       get: () => (state.listed ? ({ id: "hall" } as never) : undefined),
       admit: async (id, part) => {
         if (state.fails) throw new TaviError("CONFLICT", "a device is made of at most 8 boards");
         state.admitted.push(`${id}/${part}`);
         return { id } as never;
       },
-      recognise: async () => undefined,
-      list: () => [],
-      arrived: async () => false,
-      onChange: () => () => {},
     };
     return { state, devices };
   };
@@ -190,6 +203,92 @@ describe("a board that pairs", () => {
   });
 });
 
+describe("a unit that joins", () => {
+  const unit = { id: "0a".repeat(16), kind: "bench", store: "open" } as const;
+  const join = { action: "join", client: "coach", board: "esp32-s3", unit, tokenSha256: "b".repeat(64) } as const;
+  const ticketOf = async (door: Awaited<ReturnType<typeof owner>>["door"], client?: string) => {
+    const made = await door.ticket(client);
+    if (!made.ok) throw new Error(made.error.message);
+    return made.result;
+  };
+
+  it("is given whom to trust, whom to look for and one way in, while the door is on", async () => {
+    const { door, ask, settings } = await owner(NO_DEVICES);
+    expect(await door.ticket()).toMatchObject({ error: { code: "CONFLICT" } });
+    await ask({ action: "on" });
+    expect(await door.ticket("a coach")).toMatchObject({ error: { code: "INVALID_INPUT" } });
+    const { ticket, expiresAt, running: serves } = await ticketOf(door, "coach");
+    expect(JoinTicketSchema.parse(ticket)).toEqual(ticket);
+    expect(ticket).toMatchObject({ client: "coach", hint: "192.168.1.20:9443", server: settings.get("door.id") });
+    expect([expiresAt, serves]).toEqual(["2027-01-01T00:10:00.000Z", false]);
+    const { root } = await ask<{ root: string }>({ action: "root" });
+    expect(new X509Certificate(Buffer.from(ticket.root, "base64")).fingerprint256).toBe(new X509Certificate(root).fingerprint256);
+    const other = (await ticketOf(door)).ticket;
+    expect(other).toMatchObject({ server: ticket.server, root: ticket.root, client: expect.stringMatching(/^board-[0-9a-f]{6}$/) });
+    expect(other.token).not.toBe(ticket.token);
+  });
+
+  it("waits once with a ticket, which is still good when it could not be let in", async () => {
+    const state = { full: true, came: [] as string[] };
+    const { door, ask } = await owner({
+      ...NO_DEVICES,
+      awaits: async ({ unit: { id }, tokenSha256 }) => {
+        if (state.full) throw new TaviError("CONFLICT", "at most 8 units wait at once");
+        state.came.push(tokenSha256);
+        return { id } as never;
+      },
+      waitingUnit: async (tokenSha256) => (state.came.includes(tokenSha256) ? ({ id: unit.id } as never) : undefined),
+    });
+    await ask({ action: "on" });
+    const { token: ticket } = (await ticketOf(door)).ticket;
+    expect(await door.command({ ...join, ticket }, HOST)).toMatchObject({ error: { code: "CONFLICT" } });
+    state.full = false;
+    expect(await ask({ ...join, ticket })).toEqual({ waits: { unitId: unit.id } });
+    expect(await ask({ ...join, ticket })).toEqual({});
+    expect(await ask({ action: "credential", client: "coach", tokenSha256: join.tokenSha256 })).toEqual({ waits: { unitId: unit.id } });
+    await ask({ action: "off" });
+    expect(await door.command({ ...join, ticket }, HOST)).toMatchObject({ error: { code: "CONFLICT" } });
+  });
+
+  it("is known though it is let in while it is asked about", async () => {
+    let waits = true;
+    const { ask } = await owner({
+      ...NO_DEVICES,
+      get: () => ({ id: "hall", parts: [{ part: "coach", unitId: unit.id }] }) as never,
+      waitingUnit: async () => {
+        const found = waits ? ({ id: unit.id } as never) : undefined;
+        waits = false;
+        return found;
+      },
+      recognise: async () => {
+        const found = waits ? undefined : { deviceId: "hall", part: "coach" };
+        waits = false;
+        return found;
+      },
+    });
+    const credential = { action: "credential", client: "coach", tokenSha256: join.tokenSha256 } as const;
+    expect(await ask(credential)).toEqual({ waits: { unitId: unit.id } });
+    expect(await ask(credential)).toMatchObject({ admitted: { deviceId: "hall" } });
+  });
+
+  it("is known by its token as a board, whatever its image calls itself; a board with no id of its own only by its name", async () => {
+    const parts = [
+      { part: "bench", unitId: unit.id },
+      { part: "ear", unitId: null },
+    ];
+    let part = "bench";
+    const { ask } = await owner({
+      ...NO_DEVICES,
+      get: () => ({ id: "hall", parts }) as never,
+      recognise: async () => ({ deviceId: "hall", part }),
+    });
+    const credential = { action: "credential", client: "coach", tokenSha256: join.tokenSha256 } as const;
+    expect(await ask(credential)).toEqual({ admitted: { deviceId: "hall", part: "bench", folder: "/devices/hall" } });
+    part = "ear";
+    expect(await ask(credential)).toEqual({});
+  });
+});
+
 describe("a board on a cable", () => {
   it("is named to the door by its port, whether the door is on or off, and let in while it is one", async () => {
     const cable = { port: "/dev/ttyACM0", baud: 115_200 };
@@ -201,12 +300,10 @@ describe("a board on a cable", () => {
       ],
     };
     const { ask } = await owner({
+      ...NO_DEVICES,
       get: () => hall as never,
       list: () => [hall as never],
-      admit: async () => hall as never,
-      recognise: async () => undefined,
       arrived: async (_id, part) => part === "uno",
-      onChange: () => () => {},
     });
     const cables = [{ ...cable, deviceId: "hall", part: "uno" }];
     expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables });
@@ -234,11 +331,8 @@ describe("how a board is", () => {
     const hall = { id: "hall", parts: [{ part: "ear" }, { part: "eye" }] };
     let changed = (_change: object): unknown => undefined;
     const { door, ask } = await owner({
+      ...NO_DEVICES,
       get: (id) => (id === "hall" ? (hall as never) : undefined),
-      admit: async () => hall as never,
-      recognise: async () => undefined,
-      list: () => [],
-      arrived: async () => false,
       onChange: (listener) => {
         changed = listener as never;
         return () => {};

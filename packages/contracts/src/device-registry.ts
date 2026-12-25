@@ -4,6 +4,7 @@ import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceBu
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
 import type { AsyncRepository } from "./persistence-types.js";
+import type { NewWaitingUnit, WaitingUnit } from "./units.js";
 
 /**
  * The devices an owner serves, as it keeps them: one record for each, whatever it is made of. A device that brings its
@@ -107,6 +108,21 @@ export interface TakenManifest {
   readonly now: string;
 }
 
+/** What a unit that waits is to be: a board of this device, or the first of a new one. */
+export interface AcceptedUnit {
+  readonly unitId: string;
+  /** When the unit the person looked at came. */
+  readonly cameAt: string;
+  readonly device: { readonly id: string } | { readonly add: NewDevice };
+  /** What the household calls the board, which need not be what it calls itself. */
+  readonly part: string;
+  /** The board whose place it takes, with what was approved of that one. */
+  readonly replaces?: string | undefined;
+  /** The manifest the person looked at and approved with it. */
+  readonly approves?: string | undefined;
+  readonly now: string;
+}
+
 /** The manifests of one board, or of the device itself, as they were sent. */
 export interface DeviceManifestTexts {
   readonly part: string | null;
@@ -114,12 +130,14 @@ export interface DeviceManifestTexts {
   readonly waiting: string | null;
 }
 
+export type NewDevice = Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "approves">;
+
 interface DeviceRegistryPortDefinition {
   /** In the order they were added. */
   list(): readonly DeviceRecord[];
   get(id: string): DeviceRecord | undefined;
   /** Refuses an id, a handle or a name that another device has, whatever its case, and one device too many. */
-  add(device: Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "approves">, now: string): DeviceRecord;
+  add(device: NewDevice, now: string): DeviceRecord;
   change(id: string, change: DeviceChange): DeviceRecord;
   /** Takes it out with its boards, whose tokens are good for nothing at once. */
   remove(id: string): DeviceRecord;
@@ -138,6 +156,24 @@ interface DeviceRegistryPortDefinition {
   /** Puts the one that waits in force. Refuses a digest that is not its own: the device sent another since. */
   approveManifest(manifest: Omit<TakenManifest, "text">): DeviceRecord;
   manifests(deviceId: string): readonly DeviceManifestTexts[];
+  /** The units that wait for a person, in the order they came. */
+  units(): readonly WaitingUnit[];
+  /** Lets one wait, in place of itself when it came before. Refuses one too many. */
+  putUnit(unit: NewWaitingUnit): WaitingUnit;
+  /** Which of them has the token of this digest: it is connected now. */
+  unitByToken(tokenSha256: string, now: string): WaitingUnit | undefined;
+  /** Notes the manifest it says it has. False while nobody has its text; undefined once it waits no more. */
+  takeUnitManifest(manifest: {
+    readonly unitId: string;
+    readonly digest: string;
+    readonly text?: string | undefined;
+    readonly now: string;
+  }): boolean | undefined;
+  unitManifest(unitId: string): string | undefined;
+  /** Makes it a board of a device, with its token and its manifest. All of it is done, or none. */
+  acceptUnit(accepted: AcceptedUnit): DeviceRecord;
+  /** Its token is good for nothing at once. False when there was none. */
+  removeUnit(unitId: string): boolean;
 }
 
 /** How a manifest stands: approved, or waiting for a person with nothing in force, or with another. */

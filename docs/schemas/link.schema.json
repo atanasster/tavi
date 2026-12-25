@@ -50,6 +50,39 @@
             "pair": {
               "type": "string",
               "pattern": "^[0-9]{6}$"
+            },
+            "ticket": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "unit": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{32}$"
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "bench",
+                    "sealed"
+                  ]
+                },
+                "store": {
+                  "type": "string",
+                  "enum": [
+                    "open",
+                    "encrypted"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "kind",
+                "store"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
@@ -64,7 +97,11 @@
           "x-tavi-rules": [
             {
               "rule": "link.hello.proof",
-              "text": "A client's hello has a token or a pairing code, never both."
+              "text": "A client's hello has at most one of a token, a pairing code and a ticket."
+            },
+            {
+              "rule": "link.hello.unit",
+              "text": "A client's hello with a ticket has its unit."
             }
           ]
         },
@@ -958,6 +995,19 @@
           "required": [
             "type",
             "token"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "waiting"
+            }
+          },
+          "required": [
+            "type"
           ],
           "additionalProperties": false
         },

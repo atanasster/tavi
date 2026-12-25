@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   LINK_HANDSHAKE_MS,
@@ -11,83 +12,102 @@ import {
   type LinkHeard,
   type LinkOpening,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 
 import type { LinkConnection } from "./connection.js";
+import { manifestClaimOf, manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
 import type { Rooms } from "./rooms.js";
 
 /** What the door asks the owner about a board. */
 export type AskAdmission = (
-  payload: Extract<DoorPayload, { readonly action: "pair" | "credential" | "plugged" }>,
+  payload: Extract<DoorPayload, { readonly action: "pair" | "join" | "credential" | "plugged" }>,
 ) => Promise<DoorAdmission>;
 
 export interface BoardsOptions {
   /** Throws when no owner answers. */
   readonly ask: AskAdmission;
+  /** Hands the owner the manifest a unit that waits says it has, and its text once it came: whether the text is wanted. */
+  readonly describe: (manifest: { readonly unitId: string; readonly digest: string; readonly text?: string }) => Promise<boolean>;
   /** The device a board that is let in becomes part of. */
   readonly rooms: Pick<Rooms, "join">;
   readonly log: (line: string) => void;
   readonly helloMs?: number | undefined;
 }
 
-/** The boards that are connected. Each says who it is, the owner says whether it is known, and it stays while that is so. */
+/**
+ * The boards that are connected. Each says who it is, the owner says whether it is known, and it stays while that is so.
+ * A unit that joined with a ticket stays connected too, until a person says what it is to be.
+ */
 export interface Boards {
   /** One that dialled in, or the one on this cable. */
   readonly take: (connection: LinkConnection, cable?: DoorCable) => void;
-  /** Asks about every board here again: one may have been taken out, or its place given to another. */
+  /** Asks about every board here again: one may have been taken out, or its place given to another, and a unit let in or turned away. */
   readonly check: () => Promise<void>;
 }
+
+type Admitted = NonNullable<DoorAdmission["admitted"]>;
 
 interface Board {
   readonly connection: LinkConnection;
   /** Asks the owner whether it is known still. */
   readonly asks: Parameters<AskAdmission>[0];
 }
+interface WaitingBoard extends Board {
+  readonly opening: LinkOpening;
+  /** The manifest it says it has, as that comes. */
+  readonly pieces: ManifestPieces | undefined;
+}
 
-export function openBoards({ ask, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
+export function openBoards({ ask, describe, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
   /** By device and part: one connection each. */
   const here = new Map<string, Board>();
+  /** The units nobody has said yet what they are to be, by their ids. */
+  const units = new Map<string, WaitingBoard>();
 
-  /** Lets it in or says why not. `waiting` is false once it is gone, or was let go for taking too long. */
-  const admit = async (
-    connection: LinkConnection,
-    { hello, slots, refused }: LinkOpening,
-    cable: DoorCable | undefined,
-    waiting: () => boolean,
-    end: (error: LinkErrorCode) => void,
-  ): Promise<void> => {
-    const { client, pair } = hello;
-    // Made here and sent to the board alone: the owner is told, and keeps, only its digest.
-    const made = pair === undefined ? undefined : randomBytes(32).toString("hex");
-    const tokenSha256 = sha256Hex(made ?? hello.token ?? "");
-    const asks: Board["asks"] =
-      cable === undefined
-        ? { action: "credential", client, tokenSha256 }
-        : { action: "plugged", deviceId: cable.deviceId, part: cable.part };
-    let admitted: DoorAdmission["admitted"];
+  const notDescribed = (unitId: string, error: unknown): void =>
+    log(`door: what unit ${unitId.slice(0, 8)} says it is was not taken: ${errorMessage(error)}`);
+  /** Asks a unit that waits for its manifest, when nobody has it yet: a person looks at that before they let it in. */
+  const askWhatItIs = async (unitId: string, { connection, opening, pieces }: WaitingBoard): Promise<void> => {
+    const digest = manifestClaimOf(opening.slots)?.digest;
+    if (digest === undefined || pieces === undefined || pieces.waited()) return;
     try {
-      ({ admitted } = await ask(pair === undefined ? asks : { action: "pair", client, code: pair, tokenSha256 }));
+      if (!(await describe({ unitId, digest })) || pieces.waited()) return;
+      pieces.ask();
+      connection.send({ type: "want", digest });
     } catch (error) {
-      log(`door: ${client} at ${connection.from} was not let in: ${errorMessage(error)}`);
-      // Nobody could say, which is no refusal: a board told `token` forgets its own, and this one dials again.
-      return waiting() ? end("busy") : undefined;
+      notDescribed(unitId, error);
     }
-    if (!waiting()) {
-      if (made !== undefined && admitted !== undefined)
-        log(`door: ${client} at ${connection.from} was gone before it got its token: run \`tavi device pair ${admitted.deviceId}\` again`);
-      return;
-    }
-    if (admitted === undefined) return end(pair === undefined ? "token" : "pair");
-    const place = `${admitted.deviceId}/${admitted.part}`;
-    const before = here.get(place);
-    if (before !== undefined) {
-      if (made === undefined) return end("busy");
-      // Its place was given to the board that just paired.
-      before.connection.close("token");
-    }
-    // The one it was paired to replace goes before it comes: what both declare is this one's.
-    if (admitted.replaces !== undefined) here.get(`${admitted.deviceId}/${admitted.replaces}`)?.connection.close("token");
+  };
+
+  /** Keeps its connection, on which it says what it is and no more. */
+  const wait = (unitId: string, board: Board, opening: LinkOpening): void => {
+    const { connection } = board;
+    const claim = manifestClaimOf(opening.slots);
+    const pieces = claim === undefined ? undefined : manifestPieces(claim);
+    const unit: WaitingBoard = { ...board, opening, pieces };
+    units.set(unitId, unit);
+    connection.read({
+      message: (message) => {
+        if (message.type !== "manifest") return connection.close("order");
+        const taken = pieces?.take(message) ?? "wrong";
+        if (taken === "wrong") connection.send({ type: "error", error: "malformed", fatal: false });
+        else if (taken !== "more" && claim !== undefined)
+          void describe({ unitId, digest: claim.digest, text: taken.text }).catch((error: unknown) => notDescribed(unitId, error));
+      },
+      frame: () => connection.close("order"),
+      refused: (error) => connection.close(error),
+      closed: () => {
+        if (units.get(unitId) === unit) units.delete(unitId);
+      },
+    });
+    connection.send({ type: "waiting" });
+    void askWhatItIs(unitId, unit);
+  };
+
+  /** Gives a board its place in the device it is part of, and says that it is let in. */
+  const settle = (admitted: Admitted, { connection, asks }: Board, { slots, refused }: LinkOpening): void => {
+    const place = placeOf(admitted);
     const board: Board = { connection, asks };
     here.set(place, board);
     const joined = rooms.join(admitted, { part: admitted.part, connection, slots });
@@ -98,10 +118,72 @@ export function openBoards({ ask, rooms, log, helloMs = LINK_HANDSHAKE_MS }: Boa
         joined.reader.closed();
       },
     });
-    if (made !== undefined) connection.send({ type: "paired", token: made });
     for (const refusal of [...refused, ...joined.refused]) connection.send({ type: "refuse", ...refusal });
     connection.send({ type: "welcome", room: admitted.deviceId, hub: LINK_VERSION });
     joined.welcomed();
+  };
+
+  /** Lets it in or says why not. `waiting` is false once it is gone, or was let go for taking too long. */
+  const admit = async (
+    connection: LinkConnection,
+    opening: LinkOpening,
+    cable: DoorCable | undefined,
+    waiting: () => boolean,
+    end: (error: LinkErrorCode) => void,
+  ): Promise<void> => {
+    const { client, board: kind, pair, ticket, unit } = opening.hello;
+    const joins = pair !== undefined || ticket !== undefined;
+    // Made here and sent to the board alone: the owner is told, and keeps, only its digest.
+    const made = joins ? randomBytes(32).toString("hex") : undefined;
+    const tokenSha256 = sha256Hex(made ?? opening.hello.token ?? "");
+    const asks: Board["asks"] =
+      cable === undefined
+        ? { action: "credential", client, tokenSha256 }
+        : { action: "plugged", deviceId: cable.deviceId, part: cable.part };
+    const first: Board["asks"] =
+      pair !== undefined
+        ? { action: "pair", client, code: pair, tokenSha256, ...definedOnly({ unitId: unit?.id }) }
+        : ticket !== undefined && unit !== undefined
+          ? { action: "join", client, board: kind, unit, ticket, tokenSha256 }
+          : asks;
+    let answer: DoorAdmission;
+    try {
+      answer = await ask(first);
+    } catch (error) {
+      log(`door: ${client} at ${connection.from} was not let in: ${errorMessage(error)}`);
+      // Nobody could say, which is no refusal: a board told `token` forgets its own, and this one dials again.
+      return waiting() ? end("busy") : undefined;
+    }
+    const { admitted, waits } = answer;
+    if (!waiting()) {
+      if (made !== undefined && admitted !== undefined)
+        log(`door: ${client} at ${connection.from} was gone before it got its token: run \`tavi device pair ${admitted.deviceId}\` again`);
+      if (made !== undefined && waits !== undefined)
+        log(`door: ${client} at ${connection.from} was gone before it got its token: join it again with a new ticket`);
+      return;
+    }
+    const board: Board = { connection, asks };
+    if (waits !== undefined) {
+      const before = units.get(waits.unitId);
+      if (before !== undefined) {
+        if (made === undefined) return end("busy");
+        // It joined again: whoever holds its last token is not it any more.
+        before.connection.close("token");
+      }
+      if (made !== undefined) connection.send({ type: "paired", token: made });
+      return wait(waits.unitId, board, opening);
+    }
+    if (admitted === undefined) return end(joins ? "pair" : "token");
+    const before = here.get(placeOf(admitted));
+    if (before !== undefined) {
+      if (made === undefined) return end("busy");
+      // Its place was given to the board that just paired.
+      before.connection.close("token");
+    }
+    // The one it was paired to replace goes before it comes: what both declare is this one's.
+    if (admitted.replaces !== undefined) here.get(placeOf({ ...admitted, part: admitted.replaces }))?.connection.close("token");
+    if (made !== undefined) connection.send({ type: "paired", token: made });
+    settle(admitted, board, opening);
   };
 
   return {
@@ -137,8 +219,35 @@ export function openBoards({ ask, rooms, log, helloMs = LINK_HANDSHAKE_MS }: Boa
     check: async () => {
       for (const [place, { connection, asks }] of [...here]) {
         const { admitted } = await ask(asks);
-        if (admitted === undefined || `${admitted.deviceId}/${admitted.part}` !== place) connection.close("token");
+        if (admitted === undefined || placeOf(admitted) !== place) connection.close("token");
+      }
+      // After those: a unit that takes the place of a board comes once that has gone.
+      for (const [unitId, unit] of [...units]) {
+        const { admitted, waits } = await ask(unit.asks);
+        // It may have gone, or joined again, while the owner looked.
+        if (units.get(unitId) !== unit) continue;
+        if (waits !== undefined) {
+          // The owner may have been away when it was asked before.
+          void askWhatItIs(unitId, unit);
+          continue;
+        }
+        units.delete(unitId);
+        if (admitted === undefined) {
+          unit.connection.close("token");
+          continue;
+        }
+        const before = here.get(placeOf(admitted));
+        // It has dialled again since, and has its place on that connection.
+        if (before !== undefined && isDeepStrictEqual(before.asks, unit.asks)) {
+          unit.connection.close("busy");
+          continue;
+        }
+        // Its place was given to this one while the boards were asked about.
+        before?.connection.close("token");
+        settle(admitted, unit, unit.opening);
       }
     },
   };
 }
+
+const placeOf = ({ deviceId, part }: Pick<Admitted, "deviceId" | "part">): string => `${deviceId}/${part}`;

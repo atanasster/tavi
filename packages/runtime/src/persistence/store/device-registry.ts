@@ -8,12 +8,18 @@ import {
   isTokenDigest,
   LinkNameSchema,
   TaviError,
+  UnitFactsSchema,
+  UNITS_WAITING_MAX,
+  WaitingUnitSchema,
+  type AcceptedUnit,
   type DeviceButton,
   type DeviceChange,
   type DeviceManifestTexts,
   type DeviceRecord,
   type NewDevicePart,
+  type NewWaitingUnit,
   type TakenManifest,
+  type WaitingUnit,
 } from "@tavi/contracts";
 
 import type { DeviceRegistryPort } from "../internal-contracts.js";
@@ -57,6 +63,32 @@ interface ButtonRow {
   readonly lang: string | null;
   readonly gesture: string;
 }
+
+interface UnitRow {
+  readonly unit_id: string;
+  readonly client: string;
+  readonly board: string;
+  readonly kind: string;
+  readonly store: string;
+  readonly token_sha256: string;
+  readonly came_at: string;
+  readonly seen_at: string;
+  readonly manifest_digest: string | null;
+  readonly manifest_text: string | null;
+  readonly manifest_at: string | null;
+}
+
+const unitOf = (row: UnitRow): WaitingUnit =>
+  WaitingUnitSchema.parse({
+    id: row.unit_id,
+    client: row.client,
+    board: row.board,
+    kind: row.kind,
+    store: row.store,
+    cameAt: row.came_at,
+    seenAt: row.seen_at,
+    manifest: row.manifest_digest === null ? null : { digest: row.manifest_digest, at: row.manifest_at, held: row.manifest_text !== null },
+  });
 
 const partOf = (row: Pick<ManifestRow, "part">): string | null => (row.part === "" ? null : row.part);
 const sent = (digest: string | null, at: string | null) => (digest === null || at === null ? null : { digest, at });
@@ -183,6 +215,8 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
              added_at = excluded.added_at, seen_at = NULL, port = excluded.port, baud = excluded.baud`,
         )
         .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
+      // It waits no more, with a token that this one took the place of.
+      if (unitId !== null) this.removeUnit(unitId);
       return this.#existing(deviceId);
     });
   }
@@ -278,14 +312,99 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     );
   }
 
-  /** The text of a manifest that any device sent: one model's is the same on every unit. */
+  units(): readonly WaitingUnit[] {
+    return (this.#db().prepare("SELECT * FROM tavi_device_units ORDER BY came_at, rowid").all() as UnitRow[]).map(unitOf);
+  }
+
+  putUnit({ client, board, unit, tokenSha256, now }: NewWaitingUnit): WaitingUnit {
+    if (!isTokenDigest(tokenSha256)) throw new TaviError("INVALID_INPUT", "a unit is known by the digest of its token");
+    const { id, kind, store } = UnitFactsSchema.parse(unit);
+    return this.#transaction(() => {
+      this.removeUnit(id);
+      if (this.units().length >= UNITS_WAITING_MAX)
+        throw new TaviError(
+          "CONFLICT",
+          `at most ${String(UNITS_WAITING_MAX)} units wait at once: say of one what it is to be, or decline it`,
+        );
+      this.#db()
+        .prepare(
+          `INSERT INTO tavi_device_units (unit_id, client, board, kind, store, token_sha256, came_at, seen_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(id, client, board, kind, store, tokenSha256, now, now);
+      // Read back through its schema: what it refuses is not kept.
+      return unitOf(this.#unit(id));
+    });
+  }
+
+  unitByToken(tokenSha256: string, now: string): WaitingUnit | undefined {
+    this.#db().prepare("UPDATE tavi_device_units SET seen_at = ? WHERE token_sha256 = ?").run(now, tokenSha256);
+    const row = this.#db().prepare("SELECT * FROM tavi_device_units WHERE token_sha256 = ?").get(tokenSha256) as UnitRow | undefined;
+    return row === undefined ? undefined : unitOf(row);
+  }
+
+  takeUnitManifest({ unitId, digest, text, now }: Parameters<DeviceRegistryPort["takeUnitManifest"]>[0]): boolean | undefined {
+    return this.#transaction(() => {
+      const unit = this.units().find(({ id }) => id === unitId);
+      if (unit === undefined) return undefined;
+      if (unit.manifest?.digest === digest && unit.manifest.held) return true;
+      const words = text ?? this.#manifestText(digest);
+      this.#db()
+        .prepare("UPDATE tavi_device_units SET manifest_digest = ?, manifest_text = ?, manifest_at = ? WHERE unit_id = ?")
+        .run(digest, words ?? null, now, unitId);
+      return words !== undefined;
+    });
+  }
+
+  unitManifest(unitId: string): string | undefined {
+    const row = this.#db().prepare("SELECT manifest_text FROM tavi_device_units WHERE unit_id = ?").get(unitId) as
+      | Pick<UnitRow, "manifest_text">
+      | undefined;
+    return row?.manifest_text ?? undefined;
+  }
+
+  acceptUnit({ unitId, cameAt, device, part, replaces, approves, now }: AcceptedUnit): DeviceRecord {
+    return this.#transaction(() => {
+      const row = this.#unit(unitId);
+      if (row.came_at !== cameAt || (approves !== undefined && row.manifest_digest !== approves))
+        throw new TaviError("CONFLICT", "the unit joined again or says it is something else since: look at it again");
+      const deviceId = "add" in device ? this.add(device.add, now).id : device.id;
+      // Only by name: a board of the household's is never put out because another calls itself the same.
+      if (replaces !== part && this.#existing(deviceId).parts.some((one) => one.part === part))
+        throw new TaviError("CONFLICT", `${deviceId} has a board ${part} already`);
+      this.putPart({ deviceId, part, tokenSha256: row.token_sha256, unitId, replaces, now });
+      this.#db().prepare("UPDATE tavi_device_parts SET seen_at = ? WHERE device_id = ? AND part = ?").run(row.seen_at, deviceId, part);
+      const { manifest_digest: digest, manifest_text: text } = row;
+      if (digest !== null && text !== null) {
+        const taken = this.takeManifest({ deviceId, part, digest, text, now });
+        // One like the board whose place it takes is approved already.
+        const waits = taken?.manifests.some((one) => one.part === part && one.waiting?.digest === digest) === true;
+        if (waits && approves === digest) this.approveManifest({ deviceId, part, digest, now });
+      }
+      return this.#existing(deviceId);
+    });
+  }
+
+  removeUnit(unitId: string): boolean {
+    return this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(unitId).changes > 0;
+  }
+
+  #unit(unitId: string): UnitRow {
+    const row = this.#db().prepare("SELECT * FROM tavi_device_units WHERE unit_id = ?").get(unitId) as UnitRow | undefined;
+    if (row === undefined) throw new TaviError("NOT_FOUND", `no unit ${unitId} waits: see tavi device waiting`);
+    return row;
+  }
+
+  /** The text of a manifest that any device sent, or a unit that waits: one model's is the same on every unit. */
   #manifestText(digest: string): string | undefined {
     const row = this.#db()
       .prepare(
         `SELECT CASE WHEN approved_digest = ? THEN approved_text ELSE waiting_text END AS text
-         FROM tavi_device_manifests WHERE approved_digest = ? OR waiting_digest = ? LIMIT 1`,
+         FROM tavi_device_manifests WHERE approved_digest = ? OR waiting_digest = ?
+         UNION ALL
+         SELECT manifest_text FROM tavi_device_units WHERE manifest_digest = ? AND manifest_text IS NOT NULL LIMIT 1`,
       )
-      .get(digest, digest, digest) as { readonly text: string } | undefined;
+      .get(digest, digest, digest, digest) as { readonly text: string } | undefined;
     return row?.text;
   }
 

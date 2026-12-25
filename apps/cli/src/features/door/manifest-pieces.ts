@@ -1,4 +1,4 @@
-import type { LinkClientMessage, ManifestClaim } from "@tavi/contracts";
+import type { LinkClientMessage, LinkSlot, ManifestClaim } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 
 type ManifestPiece = Extract<LinkClientMessage, { readonly type: "manifest" }>;
@@ -11,6 +11,10 @@ export interface ManifestPieces {
   /** The whole text with its last piece; `wrong` for a piece nobody asked for, out of its order, or of another manifest. */
   readonly take: (piece: ManifestPiece) => "more" | "wrong" | { readonly text: string };
 }
+
+/** The manifest a board says it has, if it has one. */
+export const manifestClaimOf = (slots: readonly LinkSlot[]) =>
+  slots.map(({ capability }) => capability).find((capability) => capability.cap === "manifest");
 
 /** Joins the pieces of the manifest that `claim` names. A board may begin again, with its first. */
 export function manifestPieces({ digest, bytes }: ManifestClaim): ManifestPieces {

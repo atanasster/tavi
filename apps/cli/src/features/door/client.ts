@@ -1,4 +1,4 @@
-import type { DoorPayload, DoorRoot, DoorStatus } from "@tavi/contracts";
+import { hostAndPort, type DoorPayload, type DoorRoot, type DoorStatus } from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -73,7 +73,7 @@ function statusText({ on, port, addresses, open, running }: DoorStatus, t: CoreT
   if (!on) return t("cli.door.off");
   if (addresses.length === 0) return `${t("cli.door.on")}\n${t("cli.door.noAddress")}`;
   const lines = addresses.map((address) => {
-    const place = address.includes(":") ? `[${address}]:${String(port)}` : `${address}:${String(port)}`;
+    const place = hostAndPort(address, port);
     return `  ${open.length === 0 || open.includes(address) ? place : t("cli.door.closed", { address: place })}`;
   });
   if (open.length === 0)

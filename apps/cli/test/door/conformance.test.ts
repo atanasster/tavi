@@ -52,14 +52,14 @@ describe("the link, as a board that knows only what is published speaks it", () 
     const home = await greenhouse();
     for (const { name, message, error } of ofType(refuse, "hello")) expect(await letGo(home, message), name).toEqual(fatal(error));
     for (const { name, message } of ofType(accept, "hello")) {
-      // Read, and its code or token is nobody's.
+      // Read, and its code, ticket or token is nobody's.
       const caps = Array.from({ length: Number(message["caps"]) }, (_, n) => ({
         type: "cap",
         cap: "input",
         id: `b${String(n)}`,
         control: "button",
       }));
-      expect(await letGo(home, message, ...caps), name).toEqual(fatal(message["pair"] === undefined ? "token" : "pair"));
+      expect(await letGo(home, message, ...caps), name).toEqual(fatal(message["token"] === undefined ? "pair" : "token"));
     }
     const picture = encodeLinkFrame({ channel: "still", slot: 0, last: false, tick: 1, ageMs: 0, ref: 1 }, Buffer.from([0xff, 0xd8, 0xff]));
     expect(await letGo(home, picture)).toEqual(fatal("order"));

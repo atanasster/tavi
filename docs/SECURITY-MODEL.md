@@ -302,6 +302,12 @@ out, what they asked and is not finished is stopped.
   codes in a row void every one given out. From then on the board proves itself
   with a token of its own, of which Tavi keeps only the digest. Whoever connects
   has ten seconds to say who it is, and is let go otherwise.
+- **A unit with a ticket is let in to wait, and no further.** A ticket is asked for as a
+  code is, good for one unit and ten minutes, and kept only as a digest in the owner's
+  memory. What it lets in is part of no device and is listened to for its description
+  alone, until an admin has looked at that and said what the unit is to be. At most eight
+  wait. Tavi shows whether a unit was built by hand and whether whoever holds it can read
+  what it keeps; the unit says both of itself, and nothing proves it.
 - **What a board says it is waits for you.** Its maker wrote its manifest, so it is
   untrusted text: shown to you cleaned, marked where it reads like an instruction,
   never told to a model, and in force only once an admin approves it, there or with

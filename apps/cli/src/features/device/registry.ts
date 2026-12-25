@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import {
   DeviceAreaSchema,
   DEVICE_BUTTONS_MAX,
+  DEVICE_PARTS_MAX,
   DeviceButtonSchema,
   DEVICES_MAX,
   deviceKey,
@@ -19,18 +20,35 @@ import {
   type DeviceRecord,
   type DeviceRegistryPort,
   TaviError,
+  UNITS_WAITING_MAX,
   type BoardCable,
+  type NewDevice,
+  type NewWaitingUnit,
+  type WaitingUnit,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { serialLock, sha256Hex } from "@tavi/node-kit";
 import type { DatabaseClient } from "@tavi/runtime";
 
 import { namedDeviceStateFolder, readListedDevices } from "./named.js";
+import { UNIT_SHOWN } from "./unit-id.js";
 
 /** Set once the list an earlier release kept in a file was read into the database. */
 const IMPORTED_SETTING = "devices.imported";
 
 type DeviceRegistryEvent = { readonly kind: "added" | "changed" | "removed"; readonly device: DeviceRecord };
+
+/** What a unit that waits is to be: a board of `into`, or a device of its own. */
+interface UnitPlace {
+  readonly into: string | { readonly id: string; readonly name: string; readonly area?: string | undefined };
+  /** When it came, as the person saw: one that joined again since is another, for all anybody knows. */
+  readonly cameAt: string;
+  /** What the household calls the board. */
+  readonly board: string;
+  readonly replaces?: string | undefined;
+  /** The digest of the manifest that is approved with it. */
+  readonly approves?: string | undefined;
+}
 
 /**
  * The devices the owner serves, as they are now: read at once wherever a request or a turn asks, and kept in the
@@ -53,7 +71,12 @@ export interface DeviceRegistry {
    * Lets a board in as part `part` of a device, in place of the one of that name, or of `replaces`: its token is known by
    * this digest.
    */
-  readonly admit: (id: string, part: string, tokenSha256: string, replaces?: string) => Promise<DeviceRecord>;
+  readonly admit: (
+    id: string,
+    part: string,
+    tokenSha256: string,
+    more?: { readonly replaces?: string | undefined; readonly unitId?: string | undefined },
+  ) => Promise<DeviceRecord>;
   /**
    * Says that part `part` of a device is the board on this cable: one of that name that is on another moves here. With no
    * name, it is the one that is on the port already, or the first name that is free. Answers which it is.
@@ -78,6 +101,22 @@ export interface DeviceRegistry {
   readonly recognise: (tokenSha256: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
   /** Notes that the board on a cable is here; false when that board is on no cable, or gone. */
   readonly arrived: (id: string, part: string) => Promise<boolean>;
+  /** The units that joined with a ticket and wait for a person, in the order they came. */
+  readonly units: () => Promise<readonly WaitingUnit[]>;
+  /** Lets one wait, in place of itself when it came before. */
+  readonly awaits: (unit: Omit<NewWaitingUnit, "now">) => Promise<WaitingUnit>;
+  /** The unit whose token has this digest, which is connected now. */
+  readonly waitingUnit: (tokenSha256: string) => Promise<WaitingUnit | undefined>;
+  /** Notes the manifest one says it has. False while nobody has its text; undefined once it waits no more. */
+  readonly describeUnit: (unitId: string, digest: string, text?: string) => Promise<boolean | undefined>;
+  /** Its manifest as it was sent. */
+  readonly unitManifest: (unitId: string) => Promise<string | undefined>;
+  /** Makes it what a person says it is to be. */
+  readonly accept: (unitId: string, place: UnitPlace) => Promise<DeviceRecord>;
+  /** Its token is good for nothing from now on. */
+  readonly decline: (unitId: string) => Promise<void>;
+  /** Hears that a unit waits no more, and is waited for as `onChange` is. */
+  readonly onSettled: (listener: () => void | Promise<void>) => () => void;
   /** Hears of every change once it is kept, in the order they began to listen, and is waited for before the change is answered. */
   readonly onChange: (listener: (event: DeviceRegistryEvent) => void | Promise<void>) => () => void;
 }
@@ -92,12 +131,22 @@ export interface DeviceRegistryOptions {
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
 }
 
+/** Adds `listener` to those that hear; answers how to take it out. */
+function hears<Listener>(listeners: Listener[], listener: Listener): () => void {
+  listeners.push(listener);
+  return () => {
+    const at = listeners.indexOf(listener);
+    if (at !== -1) listeners.splice(at, 1);
+  };
+}
+
 const same = (left: string, right: string): boolean => deviceKey(left) === deviceKey(right);
 
 export async function openDeviceRegistry(options: DeviceRegistryOptions): Promise<DeviceRegistry> {
   const { repository, settings, dataDirectory, now } = options;
   const alone = serialLock();
   const listeners: ((event: DeviceRegistryEvent) => void | Promise<void>)[] = [];
+  const settling: (() => void | Promise<void>)[] = [];
   let devices = await repository.list();
   /** By device, the manifests it named that nobody has given. */
   const unknown = new Map<string, readonly DeviceManifestClaim[]>();
@@ -127,20 +176,46 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       }
     return device;
   };
-  const insert = async (id: string, name: string, approves: boolean): Promise<DeviceRecord> =>
-    await repository.add(
-      {
-        id,
-        handle: freeDeviceHandle(
-          id,
-          devices.map((device) => device.handle),
-        ),
-        name,
-        area: null,
-        approves,
-      },
-      now(),
-    );
+  const made = (id: string, name: string, more: { readonly area?: string | null; readonly approves?: boolean } = {}): NewDevice => ({
+    id,
+    handle: freeDeviceHandle(
+      id,
+      devices.map((device) => device.handle),
+    ),
+    name,
+    area: more.area ?? null,
+    approves: more.approves ?? false,
+  });
+  const areaOf = (area: string): string => {
+    const parsed = DeviceAreaSchema.safeParse(area);
+    if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badArea");
+    return parsed.data;
+  };
+  /** A device under an id and a name that are both free, its folder empty of any before it. */
+  const fresh = (id: string, name: string, area?: string): NewDevice => {
+    if (!NamedDeviceIdSchema.safeParse(id).success) throw keyedError("INVALID_INPUT", "error.hardware.badId");
+    const taken = devices.find((device) => same(device.id, id));
+    if (taken !== undefined) throw keyedError("CONFLICT", "error.hardware.idTaken", { id: taken.id });
+    if (devices.length >= DEVICES_MAX) throw keyedError("CONFLICT", "error.hardware.tooMany", { most: String(DEVICES_MAX) });
+    const device = made(id, nameOf(name), area === undefined ? {} : { area: areaOf(area) });
+    // Whatever a removal that was cut short left of the one before it.
+    rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
+    return device;
+  };
+  /** A unit waits no more: whoever holds its connection is told. */
+  const settled = async (unitId: string): Promise<void> => {
+    for (const listener of [...settling])
+      try {
+        await listener();
+      } catch (error) {
+        options.warn("not all that follows a unit heard that it waits no more", { unit: unitId, error: errorMessage(error) });
+      }
+  };
+  const waits = async (unitId: string): Promise<WaitingUnit> => {
+    const unit = (await repository.units()).find(({ id }) => id === unitId);
+    if (unit === undefined) throw keyedError("NOT_FOUND", "error.hardware.noUnit", { unit: unitId.slice(0, UNIT_SHOWN) });
+    return unit;
+  };
   const change = async (id: string, next: (device: DeviceRecord) => DeviceChange): Promise<DeviceRecord> =>
     await alone(async () => await kept("changed", await repository.change(id, next(existing(id)))));
 
@@ -185,7 +260,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       if (devices.some((device) => same(device.id, id))) continue;
       const free = !devices.some((device) => same(device.name, name));
       try {
-        await insert(id, free ? name : id, approves === true);
+        await repository.add(made(id, free ? name : id, { approves: approves === true }), now());
       } catch (error) {
         // One too many, or whose name another took since: it can be added by hand, and holds nothing else up.
         if (!(error instanceof TaviError)) throw error;
@@ -204,25 +279,9 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       const before = removals.get(id);
       return () => (removals.get(id) === before ? devices.find((device) => device.id === id) : undefined);
     },
-    add: async (id, name = id) =>
-      await alone(async () => {
-        if (!NamedDeviceIdSchema.safeParse(id).success) throw keyedError("INVALID_INPUT", "error.hardware.badId");
-        const taken = devices.find((device) => same(device.id, id));
-        if (taken !== undefined) throw keyedError("CONFLICT", "error.hardware.idTaken", { id: taken.id });
-        if (devices.length >= DEVICES_MAX) throw keyedError("CONFLICT", "error.hardware.tooMany", { most: String(DEVICES_MAX) });
-        const called = nameOf(name);
-        // Whatever a removal that was cut short left of the one before it.
-        rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
-        return await kept("added", await insert(id, called, false));
-      }),
+    add: async (id, name = id) => await alone(async () => await kept("added", await repository.add(fresh(id, name), now()))),
     rename: async (id, name) => await change(id, () => ({ name: nameOf(name, id) })),
-    place: async (id, area) =>
-      await change(id, () => {
-        if (area === null) return { area };
-        const parsed = DeviceAreaSchema.safeParse(area);
-        if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badArea");
-        return { area: parsed.data };
-      }),
+    place: async (id, area) => await change(id, () => ({ area: area === null ? null : areaOf(area) })),
     setApprovals: async (id, on) => await change(id, () => ({ approves: on })),
     remove: async (id) =>
       await alone(async () => {
@@ -234,10 +293,10 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
         return device;
       }),
-    admit: async (id, part, tokenSha256, replaces) =>
+    admit: async (id, part, tokenSha256, { replaces, unitId = null } = {}) =>
       await alone(async () => {
         existing(id);
-        const device = await repository.putPart({ deviceId: id, part, tokenSha256, unitId: null, replaces, now: now() });
+        const device = await repository.putPart({ deviceId: id, part, tokenSha256, unitId, replaces, now: now() });
         unnamed(id, part);
         if (replaces !== undefined) unnamed(id, replaces);
         return await kept("changed", device);
@@ -335,12 +394,51 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       await came(id, part);
       return true;
     },
-    onChange: (listener) => {
-      listeners.push(listener);
-      return () => {
-        const at = listeners.indexOf(listener);
-        if (at !== -1) listeners.splice(at, 1);
-      };
-    },
+    units: async () => await repository.units(),
+    awaits: async (unit) =>
+      await alone(async () => {
+        const others = (await repository.units()).filter(({ id }) => id !== unit.unit.id);
+        if (others.length >= UNITS_WAITING_MAX)
+          throw keyedError("CONFLICT", "error.hardware.tooManyUnits", { most: String(UNITS_WAITING_MAX) });
+        return await repository.putUnit({ ...unit, now: now() });
+      }),
+    waitingUnit: async (tokenSha256) => await repository.unitByToken(tokenSha256, now()),
+    describeUnit: async (unitId, digest, text) => await repository.takeUnitManifest({ unitId, digest, text, now: now() }),
+    unitManifest: async (unitId) => await repository.unitManifest(unitId),
+    accept: async (unitId, { into, cameAt, board: part, replaces, approves }) =>
+      await alone(async () => {
+        const unit = await waits(unitId);
+        if (unit.cameAt !== cameAt || (approves !== undefined && unit.manifest?.digest !== approves))
+          throw keyedError("CONFLICT", "error.hardware.unitNotSeen", { unit: unitId.slice(0, UNIT_SHOWN) });
+        if (!LinkNameSchema.safeParse(part).success) throw keyedError("INVALID_INPUT", "error.hardware.badBoard");
+        const joins = { unitId, cameAt, part, replaces, approves, now: now() };
+        let device: DeviceRecord;
+        if (typeof into === "string") {
+          const { parts } = existing(into);
+          if (replaces !== undefined) board(into, replaces);
+          // Two units of one model call themselves the same.
+          if (part !== replaces && parts.some((one) => one.part === part))
+            throw keyedError("CONFLICT", "error.hardware.boardTaken", { id: into, board: part });
+          if (replaces === undefined && parts.length >= DEVICE_PARTS_MAX)
+            throw keyedError("CONFLICT", "error.hardware.tooManyBoards", { id: into, most: String(DEVICE_PARTS_MAX) });
+          device = await repository.acceptUnit({ ...joins, device: { id: into } });
+          unnamed(into, part);
+          if (replaces !== undefined) unnamed(into, replaces);
+          await kept("changed", device);
+        } else {
+          device = await repository.acceptUnit({ ...joins, device: { add: fresh(into.id, into.name, into.area) } });
+          await kept("added", device);
+        }
+        await settled(unitId);
+        return device;
+      }),
+    decline: async (unitId) =>
+      await alone(async () => {
+        await waits(unitId);
+        await repository.removeUnit(unitId);
+        await settled(unitId);
+      }),
+    onSettled: (listener) => hears(settling, listener),
+    onChange: (listener) => hears(listeners, listener),
   };
 }

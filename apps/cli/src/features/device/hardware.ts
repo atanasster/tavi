@@ -8,6 +8,7 @@ import {
   TaviError,
   type DeviceRecord,
   type HardwarePayload,
+  type HardwareUnit,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
@@ -16,9 +17,10 @@ import { socketPathTooLong } from "../../server/device-endpoint.js";
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { Door } from "../door/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
-import { manifestReviews, manifestsOf, takeHandedManifest } from "./manifests.js";
+import { manifestReviews, manifestsOf, takeHandedManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
 import type { DeviceRegistry } from "./registry.js";
+import { UNIT_SHOWN } from "./unit-id.js";
 
 export interface HardwareDependencies {
   readonly registry: DeviceRegistry;
@@ -38,7 +40,20 @@ export interface HardwareDependencies {
   readonly hasSidecar: (id: string) => boolean;
   /** A code for a board of device `id`, or for one in the place of `replaces`; undefined with no owner, when nobody could take the board in. */
   readonly pair: ((id: string, replaces?: string) => Promise<ReturnType<Door["pair"]>>) | undefined;
+  /** What one unit joins with; undefined as `pair` is. */
+  readonly ticket: Door["ticket"] | undefined;
 }
+
+/** `text` as a device's name that none of `taken` is: `Coach`, then `Coach 2`. */
+function freeName(text: string, taken: readonly string[]): string {
+  const base = [...text].slice(0, NAME_FROM_MAKER).join("").trim();
+  for (let n = 1; ; n += 1) {
+    const name = n === 1 ? base : `${base} ${String(n)}`;
+    if (!taken.includes(deviceKey(name))) return name;
+  }
+}
+/** A name is 40 characters at most, a number after it with them. */
+const NAME_FROM_MAKER = 36;
 
 /** `hardware`: the devices the owner serves, for whoever runs this computer. */
 export async function hardwareCommand(deps: HardwareDependencies, payload: HardwarePayload, caller: Caller): Promise<IpcAnswer<unknown>> {
@@ -64,6 +79,51 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
     return device.parts.length === 0 && deps.hasSidecar(id) ? refuseKeyed("CONFLICT", "error.hardware.hasSidecar", { id }) : undefined;
   };
+  // Said now, and not by an owner that then serves without it.
+  const tooLong = (id: string): TaviError | undefined =>
+    deps.platform === "win32"
+      ? undefined
+      : socketPathTooLong(join(namedDeviceFolder(deps.dataDirectory, id), DEVICE_SOCKET_FILE), "The device folder", "id, or --data-dir");
+  /** The id a device is given, or one made of its name. */
+  const idOf = (given: string | undefined, name: string): string => {
+    const taken = registry.list().map((device) => deviceKey(device.id));
+    const id = given ?? freeDeviceHandle(name, taken);
+    const refused = tooLong(id);
+    if (refused === undefined) return id;
+    // Whoever gave the name alone cannot give a shorter id.
+    const short = given === undefined ? freeDeviceHandle("", taken) : undefined;
+    if (short === undefined || tooLong(short) !== undefined) throw refused;
+    return short;
+  };
+  const accept = async (asked: Extract<HardwarePayload, { readonly action: "accept" }>): Promise<IpcAnswer<unknown>> => {
+    const { into, replaces, digest } = asked;
+    const shownId = asked.unit.slice(0, UNIT_SHOWN);
+    const unit = (await registry.units()).find(({ id }) => id === asked.unit);
+    if (unit === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.noUnit", { unit: shownId });
+    const review = await unitReview(registry, unit);
+    // One this release cannot read is approved by nobody, and holds the board up no more than one it has yet to send.
+    const readable = review?.declares === undefined ? undefined : review;
+    if (asked.cameAt !== unit.cameAt || digest !== readable?.digest)
+      return refuseKeyed("CONFLICT", "error.hardware.unitNotSeen", { unit: shownId });
+    if (readable?.texts.some(({ marked }) => marked) === true && asked.marked !== true)
+      return refuseKeyed("CONFLICT", "error.hardware.unitMarked", { unit: shownId });
+    const taken = into === undefined ? undefined : takesNoBoards(into);
+    if (taken !== undefined) return taken;
+    const refused = await deps.unproven(asked.password);
+    if (refused !== undefined) return refused;
+    const board = asked.board ?? replaces ?? unit.client;
+    const place = { cameAt: unit.cameAt, board, replaces, approves: digest };
+    if (into !== undefined) return { ok: true, result: { device: await shown(await registry.accept(unit.id, { ...place, into })), board } };
+    const made = readable?.declares?.device;
+    const name =
+      asked.name ??
+      freeName(
+        made?.title ?? made?.model ?? unit.client,
+        registry.list().map((device) => deviceKey(device.name)),
+      );
+    const device = await registry.accept(unit.id, { ...place, into: { id: idOf(asked.id, name), name, area: asked.area } });
+    return { ok: true, result: { device: await shown(device), board } };
+  };
   try {
     switch (payload.action) {
       case "list":
@@ -77,27 +137,9 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return { ok: true, result: { device: await shown(device), reviews: await manifestReviews(registry, device) } };
       }
       case "add": {
-        // Said now, and not by an owner that then serves without it.
-        const tooLong = (id: string): TaviError | undefined =>
-          deps.platform === "win32"
-            ? undefined
-            : socketPathTooLong(
-                join(namedDeviceFolder(deps.dataDirectory, id), DEVICE_SOCKET_FILE),
-                "The device folder",
-                "id, or --data-dir",
-              );
-        const { name } = payload;
-        let { id } = payload;
-        if (id === undefined) {
-          if (name === undefined) return refuseKeyed("INVALID_INPUT", "error.hardware.badName");
-          const taken = registry.list().map((device) => deviceKey(device.id));
-          id = freeDeviceHandle(name, taken);
-          // Whoever gave the name alone cannot give a shorter id.
-          if (tooLong(id) !== undefined) id = freeDeviceHandle("", taken);
-        }
-        const refused = tooLong(id);
-        if (refused !== undefined) throw refused;
-        return await changed(registry.add(id, name));
+        const { id, name } = payload;
+        if (id === undefined && name === undefined) return refuseKeyed("INVALID_INPUT", "error.hardware.badName");
+        return await changed(registry.add(idOf(id, name ?? ""), name));
       }
       case "rename":
         return await changed(registry.rename(payload.id, payload.name));
@@ -149,6 +191,20 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (!code.ok) return code;
         return { ok: true, result: { device: await shown(device), ...code.result } };
       }
+      case "ticket":
+        if (deps.ticket === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+        return (await deps.unproven(payload.password)) ?? (await deps.ticket(payload.board));
+      case "units": {
+        const units = (await registry.units()).map(
+          async (unit): Promise<HardwareUnit> => ({ ...unit, ...definedOnly({ review: await unitReview(registry, unit) }) }),
+        );
+        return { ok: true, result: { units: await Promise.all(units) } };
+      }
+      case "accept":
+        return await accept(payload);
+      case "decline":
+        await registry.decline(payload.unit);
+        return { ok: true, result: { unit: payload.unit } };
     }
   } catch (error) {
     if (error instanceof TaviError) return refusalFrom(error);

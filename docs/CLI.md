@@ -3338,13 +3338,19 @@ tavi device <action> [options]
 - `replace <id> <board>`: A code, as `pair` gives, for a new board to take the place of that one, whatever the new one is called, with what you approved of it. The old one is let go when the new one joins.
 - `forget <id> <board>`: Take one board out of a device. It is let go at once, and its token is worth nothing after; the port of one on a cable is read no more.
 - `remove <id>`: Serve a device no longer: its endpoint closes, and the boards that joined it are let go, at once. Its chat stays.
+- `ticket`: What one unit, a board with an id of its own, joins your home with, for the program that hands it over ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)): on stdout, one line of JSON with your home's root, the id this server is looked up by, where it is now, the name the unit is to use (`--board`, else one made up) and a token. It is good for one unit and ten minutes, and eight are out at most, a new one making the oldest worthless. `tavi serve` must be running and [the door](#tavi-door) on. Whoever has it can ask to join, and waits for you.
+- `waiting`: The units that joined with a ticket and wait for you, at most eight: which board each is, whether it was built by hand, whether whoever holds it can read what it keeps, when it came, what it says it is as `show` prints that, and the command that lets it in.
+- `accept <unit>`: Let a unit in and approve what it says it is, naming it by at least the first four characters of its id. It becomes a device of its own, called `--name` or what its maker calls it, or with `--into` a board of a device you have, in the place of `--replace` if you name one. Exits `8` when no such unit waits, or when `--digest` is not of what it says it is now.
+- `decline <unit>`: Turn a unit away. It is let go at once, and has to join again to come back.
 
 #### Options
 - `--device-dir <path>`: The device folder.
-- `--name <name>` (`add`): What to call the device and its chat, at most 40 characters in any script (default: its id).
-- `--board <name>` (`plug`): What to call the board, or the one that is on another port now (default: the one on that port, else `cable`, `cable-2` and so on).
-- `--digest <hex>` (`approve`): Approve only the one whose digest begins with this, at least 12 characters, and not one that came since.
-- `--marked` (`approve`): You have looked at the texts that read like an instruction or hide characters; without it such a manifest is not approved.
+- `--name <name>` (`add`, `accept`): What to call the device and its chat, at most 40 characters in any script (default: its id; for `accept`, what its maker calls it).
+- `--board <name>` (`plug`, `ticket`, `accept`): What to call the board; for `plug`, or the one that is on another port now (default: the one on that port, else `cable`, `cable-2` and so on; for `accept`, what it calls itself).
+- `--into <id>` (`accept`): The device the unit is to be a board of.
+- `--replace <board>` (`accept`, with `--into`): The board whose place it takes, with what you approved of that one.
+- `--digest <hex>` (`approve`, `accept`): Approve only the one whose digest begins with this, at least 12 characters, and not one that came since.
+- `--marked` (`approve`, `accept`): You have looked at the texts that read like an instruction or hide characters; without it such a manifest is not approved.
 - `--lang <en|bg>` (`button`): The language the question is in (default: the workspace's).
 - `--tap` (`button`): A press shorter than a second asks it, and not one held.
 - `--group <name>` (`setup`): The sidecar's group.

@@ -2,12 +2,14 @@ import { z } from "zod";
 
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
+import { JoinTicketSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { PairingCodeSchema } from "./pairing.js";
+import { UnitIdSchema, WaitingUnitSchema } from "./units.js";
 
 /**
  * The `hardware` command: the devices the owner serves, added, named and taken out while it runs. What a device itself
@@ -58,6 +60,37 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     marked: z.literal(true).optional(),
     password: AskedAgainSchema,
   }),
+  /** What one unit joins this household with, for whoever hands it over. */
+  z.strictObject({
+    action: z.literal("ticket"),
+    /** What the unit is to call itself; one made at random, else. */
+    board: said.optional(),
+    password: AskedAgainSchema,
+  }),
+  /** The units that joined with one and wait for a person to say what they are to be. */
+  z.strictObject({ action: z.literal("units") }),
+  /**
+   * Makes a unit that waits a board of the device `into`, in the place of `replaces` when that is named; or else a device by
+   * itself, with an id made of its name, or of what its maker calls it. `cameAt` and `digest` are of the unit as the person was
+   * shown it: one that joined again since is not let in unseen, and the description they saw is approved with it.
+   */
+  z.strictObject({
+    action: z.literal("accept"),
+    unit: UnitIdSchema,
+    cameAt: z.iso.datetime(),
+    id: said.optional(),
+    name: said.optional(),
+    area: said.optional(),
+    into: said.optional(),
+    replaces: said.optional(),
+    /** What the household calls the board; what it calls itself, else. */
+    board: said.optional(),
+    digest: ManifestDigestSchema.optional(),
+    marked: z.literal(true).optional(),
+    password: AskedAgainSchema,
+  }),
+  /** Turns one away: the token it was given is good for nothing. */
+  z.strictObject({ action: z.literal("decline"), unit: UnitIdSchema }),
 ]);
 export type HardwarePayload = z.infer<typeof HardwarePayloadSchema>;
 
@@ -148,6 +181,25 @@ export const HardwarePluggedSchema = HardwareChangeSchema.extend({
   running: z.boolean(),
 });
 export type HardwarePlugged = z.infer<typeof HardwarePluggedSchema>;
+
+export const HardwareUnitSchema = WaitingUnitSchema.extend({
+  /** What it says it is, once its description is here. */
+  review: HardwareManifestReviewSchema.optional(),
+});
+export type HardwareUnit = z.infer<typeof HardwareUnitSchema>;
+export const HardwareUnitsSchema = z.strictObject({ units: z.array(HardwareUnitSchema).readonly() });
+export type HardwareUnits = z.infer<typeof HardwareUnitsSchema>;
+export const HardwareAcceptedSchema = HardwareChangeSchema.extend({ board: LinkNameSchema });
+export type HardwareAccepted = z.infer<typeof HardwareAcceptedSchema>;
+export const HardwareDeclinedSchema = z.strictObject({ unit: UnitIdSchema });
+export type HardwareDeclined = z.infer<typeof HardwareDeclinedSchema>;
+export const HardwareTicketSchema = z.strictObject({
+  ticket: JoinTicketSchema,
+  expiresAt: z.iso.datetime(),
+  /** A `tavi door serve` is running, for the unit to dial. */
+  running: z.boolean(),
+});
+export type HardwareTicket = z.infer<typeof HardwareTicketSchema>;
 
 export const HardwarePairingSchema = z.strictObject({
   device: ServedDeviceSchema,

@@ -90,6 +90,14 @@ export const errors = {
   "error.hardware.marked":
     "Текст на {which} звучи като инструкция или крие знаци. Разгледай го с `tavi device show {id}` и го одобри с --marked",
   "error.hardware.pairNeedsOwner": "Платка може да се присъедини само докато работи `tavi serve`: пусни го, както и `tavi door serve`",
+  "error.hardware.noUnit": "Няма чакаща платка {unit}: виж `tavi device waiting`",
+  "error.hardware.tooManyUnits": "Чакат най-много {most} платки наведнъж: кажи каква да бъде някоя от тях или я откажи",
+  "error.hardware.unitNotSeen":
+    "Платка {unit} се присъедини наново или вече казва друго за себе си: погледни я пак с `tavi device waiting`",
+  "error.hardware.tooManyBoards": "{id} вече има {most} платки, а повече не може: първо извади някоя или нека тази заеме нейното място",
+  "error.hardware.unitMarked":
+    "Текст на платка {unit} звучи като нареждане или крие знаци. Погледни я с `tavi device waiting` и я приеми с --marked",
+  "error.hardware.boardTaken": "{id} вече има платка {board}: дай на тази друго име или нека заеме мястото на онази",
   "error.hardware.tooMany": "Едно Tavi обслужва най-много {most} устройства: първо премахни някое",
   "error.hub.passwordNeeded": "{name} първо трябва да има парола: с нея се влиза от други устройства",
   "error.hub.hasPassword": "{name} вече има парола: сменя се с `tavi people password`",

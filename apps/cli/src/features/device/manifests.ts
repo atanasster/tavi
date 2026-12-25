@@ -13,6 +13,7 @@ import {
   type DeviceSettingsResult,
   type HardwareManifest,
   type HardwareManifestReview,
+  type WaitingUnit,
 } from "@tavi/contracts";
 import { isRecord } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
@@ -38,7 +39,7 @@ async function namedAs(registry: Pick<DeviceRegistry, "manifests">, device: Devi
   return { handle, name, area, buttons, ...(confirms.length === 0 ? {} : { confirms }) };
 }
 
-const recordOf = (device: DeviceRecord, part: string | null): DeviceManifestRecord | undefined =>
+const recordOf = (device: Pick<DeviceRecord, "manifests">, part: string | null): DeviceManifestRecord | undefined =>
   device.manifests.find((one) => one.part === part);
 
 /** What `device settings` tells device `id`: its name here, and how each manifest it named stands. */
@@ -95,6 +96,36 @@ export async function takeHandedManifest(
   return await registry.describe(id, board, text);
 }
 
+/** Takes the manifest a unit that waits says it has, and its text once it sent that. False while nobody has the text. */
+export async function takeUnitManifest(
+  registry: Pick<DeviceRegistry, "describeUnit">,
+  unitId: string,
+  digest: string,
+  text: string | undefined,
+): Promise<boolean> {
+  const refusal = text === undefined ? undefined : manifestRefusal(text);
+  if (refusal !== undefined) throw new TaviError("INVALID_INPUT", refusal);
+  if (text !== undefined && sha256Hex(text) !== digest) throw new TaviError("INVALID_INPUT", "the manifest is not the one of its digest");
+  // One that waits no more is asked for nothing.
+  return (await registry.describeUnit(unitId, digest, text)) ?? true;
+}
+
+/** What a unit that waits says it is, as a person looks at it before they say what it is to be. */
+export async function unitReview(
+  registry: Pick<DeviceRegistry, "list" | "unitManifest">,
+  { id, manifest }: WaitingUnit,
+): Promise<HardwareManifestReview | undefined> {
+  if (manifest === null || !manifest.held) return undefined;
+  const text = (await registry.unitManifest(id)) ?? null;
+  const { digest, at } = manifest;
+  // As the first description of a device that is none yet.
+  const [review] = await manifestReviews(
+    { list: registry.list, manifests: async () => [{ part: null, approved: null, waiting: text }] },
+    { id: "", manifests: [{ part: null, approved: null, waiting: { digest, at } }] },
+  );
+  return review;
+}
+
 /** `device manifest`: keeps what device `id` sent, when it is a manifest. */
 export async function takeManifest(
   registry: Pick<DeviceRegistry, "describe">,
@@ -139,7 +170,10 @@ function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["decla
 }
 
 /** How each of a device's manifests stands, for whoever looks after it: what waits, else what is in force. */
-export async function manifestsOf(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<readonly HardwareManifest[]> {
+export async function manifestsOf(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: Pick<DeviceRecord, "id" | "manifests">,
+): Promise<readonly HardwareManifest[]> {
   if (device.manifests.length === 0) return [];
   const texts = await registry.manifests(device.id);
   return device.manifests.flatMap((kept) => {
@@ -195,7 +229,7 @@ function textsOf(manifest: DeviceManifest): HardwareManifestReview["texts"] {
 /** `manifestsOf`, with all that a person looks at before they approve one. */
 export async function manifestReviews(
   registry: Pick<DeviceRegistry, "manifests" | "list">,
-  device: DeviceRecord,
+  device: Pick<DeviceRecord, "id" | "manifests">,
 ): Promise<readonly HardwareManifestReview[]> {
   const texts = await registry.manifests(device.id);
   return (await manifestsOf(registry, device)).map((one) => {

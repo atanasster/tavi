@@ -35,7 +35,10 @@ async function served(
       door: async () => undefined,
       doorRuns: async () => false,
     };
-    await work(registry, async (payload) => await hardwareCommand({ ...deps, pair: undefined }, payload, hostCaller(false)));
+    await work(
+      registry,
+      async (payload) => await hardwareCommand({ ...deps, pair: undefined, ticket: undefined }, payload, hostCaller(false)),
+    );
   });
 }
 

@@ -87,6 +87,15 @@ export const errors = {
   "error.hardware.marked":
     "A text of {which} reads like an instruction, or hides characters. Look at it with `tavi device show {id}`, and approve it with --marked",
   "error.hardware.pairNeedsOwner": "A board can join only while `tavi serve` runs: start it, and `tavi door serve`",
+  "error.hardware.noUnit": "No unit {unit} waits: see `tavi device waiting`",
+  "error.hardware.tooManyUnits": "At most {most} units wait at once: say of one what it is to be, or turn it away",
+  "error.hardware.unitNotSeen":
+    "Unit {unit} joined again or says something else of itself since you looked: look at it again with `tavi device waiting`",
+  "error.hardware.tooManyBoards":
+    "{id} is made of {most} boards, the most there may be: take one out first, or let this one take its place",
+  "error.hardware.unitMarked":
+    "A text of unit {unit} reads like an instruction, or hides characters. Look at it with `tavi device waiting`, and accept it with --marked",
+  "error.hardware.boardTaken": "{id} has a board called {board} already: give this one another name, or let it take that one's place",
   "error.hardware.tooMany": "One Tavi serves at most {most} devices: remove one first",
   "error.hub.passwordNeeded": "{name} needs a password first: other devices sign in with it",
   "error.hub.hasPassword": "{name} has a password already: change it with `tavi people password`",

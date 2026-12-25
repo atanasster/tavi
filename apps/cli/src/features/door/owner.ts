@@ -1,16 +1,21 @@
+import { randomBytes, X509Certificate } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import {
   DEFAULT_DOOR_PORT,
   HubListenSchema,
+  hostAndPort,
   HubPortSchema,
+  LinkNameSchema,
   type DeviceHealth,
   type DoorAdmission,
   type DoorPayload,
   type DoorState,
   type DoorStatus,
   type HardwarePairing,
+  type HardwareTicket,
   type HubListen,
+  ServerIdSchema,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { isLoopbackHostname, serialLock } from "@tavi/node-kit";
@@ -23,8 +28,10 @@ import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decis
 import { HOST_ADDRESSES, homeAddresses, isPrivateAddress, type HostAddresses } from "../hub/addresses.js";
 import { HOUSEHOLD_ROOT_REF, type WritableCredentialStore } from "../credentials/store.js";
 import { isPage, type Caller } from "../people/caller.js";
+import { takeUnitManifest } from "../device/manifests.js";
 import type { DeviceRegistry } from "../device/registry.js";
 import { makeRoot, signDoor, type HouseholdRoot } from "./certificates.js";
+import { createTickets } from "./tickets.js";
 
 /**
  * Whether boards may dial in, and where: the owner's settings, in its database, which outlast both processes. The owner
@@ -35,6 +42,8 @@ const ON_SETTING = "door.on";
 /** A JSON array of addresses; absent or `auto`, whatever this computer has on a home network. */
 const LISTEN_SETTING = "door.listen";
 const PORT_SETTING = "door.port";
+/** What this server is looked up by, made once. */
+const SERVER_ID_SETTING = "door.id";
 
 /** How often this computer's own addresses are looked at again: a laptop changes networks, a router its leases. */
 const LOOK_EVERY_MS = 30_000;
@@ -47,7 +56,10 @@ export interface DoorOptions {
   /** Where the household's root is kept (`createDoorSecretStore`): every board that joined trusts it alone. */
   readonly secrets: Pick<WritableCredentialStore, "getSecret" | "setSecret">;
   /** Whose boards dial in. Absent for a command run with no owner, when none does. */
-  readonly devices?: Pick<DeviceRegistry, "list" | "get" | "admit" | "recognise" | "arrived" | "onChange">;
+  readonly devices?: Pick<
+    DeviceRegistry,
+    "list" | "get" | "admit" | "recognise" | "arrived" | "onChange" | "awaits" | "waitingUnit" | "describeUnit" | "onSettled"
+  >;
   /** The folder device `id`'s endpoint is in, where the door speaks for its boards. */
   readonly folderOf: (id: string) => string;
   readonly now: () => Date;
@@ -73,6 +85,8 @@ export interface Door {
   readonly state: () => "on" | "off" | "unheard";
   /** A code for one board of device `id`, and where it dials; refused while the door is off. */
   readonly pair: (id: string, replaces?: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
+  /** What one unit, which is to call itself `client`, joins the household with; refused while the door is off. */
+  readonly ticket: (client?: string) => Promise<IpcAnswer<HardwareTicket>>;
   /** How each board of device `id` is, of those that are connected. */
   readonly healthOf: (id: string) => readonly BoardHealth[];
   readonly close: () => void;
@@ -106,6 +120,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const { devices } = options;
   /** By the device a board is let into. */
   const pairing = createPairingCodes(() => options.now().getTime());
+  const tickets = createTickets(() => options.now().getTime());
   /** By device and board, as each last said. */
   const health = new Map<string, Map<string, { readonly atMs: number; readonly said: DeviceHealth }>>();
   /** The board whose place a device's code gives, when it gives one. */
@@ -169,6 +184,20 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     return made;
   };
 
+  /** Kept once it is made: every unit that joined looks this server up by it. */
+  const serverId = async (): Promise<string> => {
+    const kept = ServerIdSchema.safeParse(await options.settings.get(SERVER_ID_SETTING));
+    if (kept.success) return kept.data;
+    const made = randomBytes(8).toString("hex");
+    await options.settings.set(SERVER_ID_SETTING, made);
+    return made;
+  };
+
+  devices?.onSettled(async () => {
+    doors.changed();
+    // One that was turned away is let go before whoever did that is told.
+    await doors.settled();
+  });
   devices?.onChange(async ({ kind, device }) => {
     if (kind === "added") return;
     const boards = health.get(device.id);
@@ -181,19 +210,55 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     await doors.settled();
   });
   /** The device a board with this code is let into, by the token of this digest. */
-  const pairBoard = async (code: string, client: string, tokenSha256: string): Promise<DoorAdmission> => {
+  const pairBoard = async ({
+    code,
+    client,
+    tokenSha256,
+    unitId,
+  }: Extract<DoorPayload, { readonly action: "pair" }>): Promise<DoorAdmission> => {
     const taken = pairing.take(code);
     if (taken === undefined || devices === undefined) return {};
     const deviceId = taken.name;
     const replaces = replacing.get(deviceId);
     try {
-      await devices.admit(deviceId, client, tokenSha256, replaces);
+      await devices.admit(deviceId, client, tokenSha256, { replaces, unitId });
     } catch (error) {
       // The board dials again: with its code still good it is let in once what was in the way is gone.
       if (devices.get(deviceId) !== undefined) pairing.restore(taken);
       throw error;
     }
     return { admitted: { deviceId, part: client, folder: options.folderOf(deviceId), ...definedOnly({ replaces }) } };
+  };
+
+  /** Lets a unit with a good ticket wait for a person. */
+  const joinUnit = async ({
+    client,
+    board,
+    unit,
+    ticket,
+    tokenSha256,
+  }: Extract<DoorPayload, { readonly action: "join" }>): Promise<DoorAdmission> => {
+    const taken = tickets.take(ticket);
+    if (taken === undefined || devices === undefined) return {};
+    try {
+      await devices.awaits({ client, board, unit, tokenSha256 });
+    } catch (error) {
+      // It dials again: its ticket is still good once what was in the way is gone.
+      taken.restore();
+      throw error;
+    }
+    return { waits: { unitId: unit.id } };
+  };
+  const recognise = async (tokenSha256: string, client: string): Promise<DoorAdmission> => {
+    // First: one accepted between the two looks is found by the second, and never told that nobody knows it.
+    const unit = await devices?.waitingUnit(tokenSha256);
+    if (unit !== undefined) return { waits: { unitId: unit.id } };
+    const admitted = await devices?.recognise(tokenSha256);
+    if (admitted === undefined) return {};
+    const { deviceId, part } = admitted;
+    // A unit's board is called what a person said, whatever its image calls itself.
+    const isUnit = devices?.get(deviceId)?.parts.some((one) => one.part === part && one.unitId !== null) === true;
+    return part === client || isUnit ? { admitted: { ...admitted, folder: options.folderOf(deviceId) } } : {};
   };
 
   const watch = (connection: IpcConnection, requestId: string): IpcAnswer<unknown> => {
@@ -275,17 +340,26 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         case "pair":
           if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
           try {
-            return { ok: true, result: await pairBoard(payload.code, payload.client, payload.tokenSha256) };
+            return { ok: true, result: await pairBoard(payload) };
           } catch (error) {
             return refusalFrom(error);
           }
-        case "credential": {
-          const admitted = await devices?.recognise(payload.tokenSha256);
-          return {
-            ok: true,
-            result: admitted?.part === payload.client ? { admitted: { ...admitted, folder: options.folderOf(admitted.deviceId) } } : {},
-          };
-        }
+        case "join":
+          if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
+          try {
+            return { ok: true, result: await joinUnit(payload) };
+          } catch (error) {
+            return refusalFrom(error);
+          }
+        case "unit-manifest":
+          if (devices === undefined) return { ok: true, result: { want: false } };
+          try {
+            return { ok: true, result: { want: !(await takeUnitManifest(devices, payload.unitId, payload.digest, payload.text)) } };
+          } catch (error) {
+            return refusalFrom(error);
+          }
+        case "credential":
+          return { ok: true, result: await recognise(payload.tokenSha256, payload.client) };
         case "plugged": {
           const { deviceId, part } = payload;
           const known = await devices?.arrived(deviceId, part);
@@ -313,6 +387,30 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         ok: true,
         result: { code, expiresAt: new Date(expiresAt).toISOString(), port: settings.port, addresses, running: doors.any() },
       };
+    },
+    ticket: async (client = `board-${randomBytes(3).toString("hex")}`) => {
+      if (!LinkNameSchema.safeParse(client).success) return refuseKeyed("INVALID_INPUT", "error.hardware.badBoard");
+      if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
+      return await alone(async (): Promise<IpcAnswer<HardwareTicket>> => {
+        const [{ certificate }, server] = [await root(), await serverId()];
+        const { ticket: token, expiresAt } = tickets.make();
+        const [address] = addresses;
+        return {
+          ok: true,
+          result: {
+            ticket: {
+              type: "ticket",
+              server,
+              root: new X509Certificate(certificate).raw.toString("base64"),
+              client,
+              token,
+              ...(address === undefined ? {} : { hint: hostAndPort(address, settings.port) }),
+            },
+            expiresAt: new Date(expiresAt).toISOString(),
+            running: doors.any(),
+          },
+        };
+      });
     },
     close: () => {
       clearInterval(looking);

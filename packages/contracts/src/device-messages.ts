@@ -11,6 +11,7 @@ import {
   NamedMessageSchema,
 } from "./link-manifest.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
+import { JoinTokenSchema, ServerIdSchema, UNIT_KINDS, UNIT_STORES, UnitIdSchema } from "./units.js";
 
 /**
  * What a device and its server say to each other about a manifest: that it has one, the manifest itself, the name the
@@ -138,8 +139,6 @@ export const EventMessageSchema = z.strictObject({ type: z.literal("event"), id:
 /** The household has removed this device: it erases what the household gave it, and is new again. */
 export const ReleasedMessageSchema = z.strictObject({ type: z.literal("released") });
 
-/** A unit's own id: 128 bits made at random at its first start, in hex. It says which one thing this is, and nothing else. */
-export const UnitIdSchema = z.string().regex(/^[0-9a-f]{32}$/);
 /** The key exchanges a join may run. The first is Espressif's provisioning session, its security 2, unchanged. */
 export const JOIN_SUITES = ["esp-security2"] as const;
 /** What a join may be carried by. */
@@ -154,10 +153,8 @@ export const JoinUnitSchema = z.strictObject({
   unit: UnitIdSchema,
   device: ManifestDeviceSchema,
   manifest: z.strictObject(manifestClaim).optional(),
-  /** `bench`: a person built it, and nobody signs for it. `sealed`: it takes its maker's images alone. */
-  kind: z.enum(["bench", "sealed"]),
-  /** Whether what it keeps can be read by whoever holds it. */
-  store: z.enum(["open", "encrypted"]),
+  kind: z.enum(UNIT_KINDS),
+  store: z.enum(UNIT_STORES),
   channels: z.array(z.enum(JOIN_CHANNELS)).min(1).max(JOIN_CHANNELS.length),
   suites: z.array(z.enum(JOIN_SUITES)).min(1).max(JOIN_SUITES.length),
   /** What proves that a person holds it: its setup code, or, with no label and no screen, a press of its button. */
@@ -170,8 +167,7 @@ export const JoinUnitSchema = z.strictObject({
 /** What a household gives a unit, inside the session the setup code keyed. The token is good once, for ten minutes. */
 export const JoinTicketSchema = z.strictObject({
   type: z.literal("ticket"),
-  /** The id the household's server announces itself under on the local network. */
-  server: z.string().regex(/^[0-9a-f]{16}$/),
+  server: ServerIdSchema,
   /** Where the server was when the ticket was made: a hint, tried when the id is not found. */
   hint: z
     .string()
@@ -185,8 +181,10 @@ export const JoinTicketSchema = z.strictObject({
     .regex(/^[A-Za-z0-9+/]+={0,2}$/),
   /** The name it says in its `hello`. */
   client: LinkNameSchema,
-  token: z.string().regex(/^[0-9a-f]{64}$/),
+  /** Its `ticket` in the first `hello` it says. */
+  token: JoinTokenSchema,
 });
+export type JoinTicket = Readonly<z.infer<typeof JoinTicketSchema>>;
 export const JOIN_REFUSALS = ["joined", "proof", "ticket", "store", "later"] as const;
 /** The unit's answer to a ticket: kept, or why not. */
 export const JoinKeptSchema = z.strictObject({ type: z.literal("kept"), refused: z.enum(JOIN_REFUSALS).optional() });
