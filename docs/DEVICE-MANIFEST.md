@@ -83,6 +83,7 @@ What a device and its server say to each other about a manifest, and while a dev
 | `unit` | device | join | `join`, `unit`, `device`, `manifest`, `kind`, `store`, `channels`, `suites`, `proof`, `state`, `network` | what a unit says of itself |
 | `ticket` | server | join | `server`, `hint`, `root`, `client`, `token` | what the household gives it |
 | `kept` | device | join | `refused` | the ticket is kept, or why not |
+| `label` | device | join | `unit`, `code` | a new setup code, said over the unit's cable alone |
 | `condition` (draft) | device | link, endpoint | `mode`, `control`, `epoch`, `halt`, `task`, `faults`, `area`, `states` | what it is doing |
 | `catalog` (draft) | device | link, endpoint | `id`, `version`, `n`, `last`, `entries` | what a list of its own holds |
 | `question` (draft) | device | link, endpoint | `ref`, `question`, `task` | it asks a person |

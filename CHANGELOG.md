@@ -19,7 +19,8 @@ change behaviour or stored data.
   ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device join`, and **Find a new board** in Settings → **Hardware**, find a board with an
   id of its own on your network, prove the setup code on its label, typed or scanned, and let
-  it join. The command does it over a cable too, and gives the board a network. The page then
+  it join. The command does it over a cable too, gives the board a network, or another when its
+  own is gone, and has it make a new code when the label is lost. The page then
   shows what waits, to make it a device or a board of one, or turn it away
   ([DEVICE.md](docs/DEVICE.md#a-unit-that-joins-with-a-ticket)). The exchange is written down for
   whoever makes a board ([JOIN.md](docs/JOIN.md)).

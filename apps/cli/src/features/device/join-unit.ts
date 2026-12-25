@@ -10,6 +10,7 @@ import {
   type JoinUnit,
   type NearbyUnit,
   UNIT_SHOWN,
+  unitLabel,
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
@@ -122,12 +123,20 @@ export async function joinUnitCommand(
     const join = await openUnitJoin(carrier);
     const { says } = join;
     prompter.say(unitSays(says, sameAs));
-    if (says.state === "joined") return stop(NOT_KEPT.joined);
-    const proved = await prove(join, prompter);
+    // One that lost its network is given another, and stays where it is.
+    if (says.state === "joined" && says.network) return stop(NOT_KEPT.joined);
+    // A sealed unit makes no code but its maker's.
+    const proved = await prove(join, prompter, options.port !== undefined && says.kind === "bench");
     if (typeof proved === "string") return stop(proved);
-    if (!proved.says.network) {
-      const failed = await network(proved, options.networkName, prompter);
-      if (failed !== undefined) return stop(failed);
+    const { state, network: hasNetwork } = proved.says;
+    // Its own network may have come back while the code was typed.
+    if (state === "joined" && hasNetwork) return stop(NOT_KEPT.joined);
+    const on = hasNetwork || (await network(proved, options.networkName, prompter));
+    if (state === "joined") {
+      if (!on) return stop("it is part of a home already: if it does not come back there in a few minutes, run this again");
+      prompter.say("it is part of a home already, and goes back to it over the network you gave it");
+      if (json) io.stdout(`${JSON.stringify({ unit: null, back: says.unit }, null, 2)}\n`);
+      return EXIT.ok;
     }
 
     if (Date.now() - ticketAt > TICKET_FRESH_MS) {
@@ -174,8 +183,11 @@ async function chosen(units: readonly NearbyUnit[], prompter: Prompter): Promise
   return units.find((unit) => unit.at === at);
 }
 
+/** Typed in the place of a code, over a cable: whoever holds that could write the unit anew, so it needs no proof. */
+const NEW_CODE = "new";
+
 /** Asks for the code until it is the unit's; or says why it is over. */
-async function prove(join: UnitJoin, prompter: Prompter): Promise<ProvedUnit | string> {
+async function prove(join: UnitJoin, prompter: Prompter, makesCode: boolean): Promise<ProvedUnit | string> {
   const { says } = join;
   for (;;) {
     let by: Parameters<UnitJoin["prove"]>[0];
@@ -185,14 +197,23 @@ async function prove(join: UnitJoin, prompter: Prompter): Promise<ProvedUnit | s
       by = { button: true };
     } else {
       const typed = await prompter.text({
-        label: "Its setup code, eight digits on its label or its screen",
+        label: `Its setup code, eight digits on its label or its screen${makesCode ? ", or new for another in its place" : ""}`,
         check: (value) => {
+          if (makesCode && value.trim() === NEW_CODE) return undefined;
           const given = readSetupCode(value);
           if (given === undefined) return "a setup code is eight digits";
           return given.unit === undefined || given.unit === says.unit ? undefined : "that is the label of another unit";
         },
       });
-      by = { code: readSetupCode(typed)?.code ?? "" };
+      if (makesCode && typed.trim() === NEW_CODE) {
+        const code = await join.newCode();
+        if (code === undefined) {
+          prompter.say("it makes no other code: type the one it has");
+          continue;
+        }
+        prompter.say(`its new label, which it says this once. Write it down: ${unitLabel(says.unit, code)}`);
+        by = { code };
+      } else by = { code: readSetupCode(typed)?.code ?? "" };
     }
     prompter.say("proving it, which takes a small board some seconds…");
     const proof = await join.prove(by);
@@ -207,8 +228,8 @@ async function prove(join: UnitJoin, prompter: Prompter): Promise<ProvedUnit | s
 
 const ANOTHER = "";
 
-/** Gives the unit a network until it is on one; or says why it is over. A unit that says no more is taken to be on its way. */
-async function network(unit: ProvedUnit, wanted: string | undefined, prompter: Prompter): Promise<string | undefined> {
+/** Gives the unit a network until it says it is on one; false when it says no more, and may be on its way. */
+async function network(unit: ProvedUnit, wanted: string | undefined, prompter: Prompter): Promise<boolean> {
   let name = wanted;
   let known: Awaited<ReturnType<ProvedUnit["networks"]>> = [];
   for (;;) {
@@ -234,10 +255,10 @@ async function network(unit: ProvedUnit, wanted: string | undefined, prompter: P
       : await prompter.text({ label: `The password of ${manifestWords(name)}, for the unit alone`, secret: true, exact: true });
     prompter.say("it joins the network…");
     const outcome = await unit.giveNetwork({ name, password });
-    if (outcome.state === "connected") return undefined;
+    if (outcome.state === "connected") return true;
     if (outcome.state === "unknown") {
       prompter.say("it did not say whether it got on");
-      return undefined;
+      return false;
     }
     prompter.say(outcome.why === "password" ? "the network did not take that password" : "it does not hear that network");
     if (outcome.why === "not-found") name = undefined;

@@ -34,6 +34,8 @@ export function simulatedUnit() {
     odd: undefined as Buffer | undefined,
     /** It did not get on a network, and takes no other until it is made ready. */
     failed: false,
+    /** What it answers when it is asked for a new code; nothing, it refuses. */
+    label: undefined as object | undefined,
     /** What it was told of networks, unsealed. */
     heard: [] as string[],
     asked: [] as string[],
@@ -62,6 +64,7 @@ export function simulatedUnit() {
   const answer = (endpoint: JoinEndpoint, body: Buffer): Buffer | "refused" => {
     unit.asked.push(endpoint);
     if (endpoint === JOIN_ENDPOINTS.about) return Buffer.from(JSON.stringify(unit.about));
+    if (endpoint === JOIN_ENDPOINTS.label) return unit.label === undefined ? "refused" : Buffer.from(JSON.stringify(unit.label));
     if (endpoint !== JOIN_ENDPOINTS.session) {
       if (session === undefined) return "refused";
       const answered = inSession(endpoint, session.open(body));

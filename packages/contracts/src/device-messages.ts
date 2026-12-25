@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { MANIFEST_CALL_MAX_MS, MANIFEST_COUNTS, MANIFEST_STRING_MAX, ManifestDeviceSchema } from "./device-manifest.js";
+import { SetupCodeSchema } from "./join.js";
 import {
   LinkNameSchema,
   ManifestCapabilitySchema,
@@ -185,6 +186,8 @@ export const JOIN_REFUSALS = ["joined", "proof", "ticket", "store", "later"] as 
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 /** The unit's answer to a ticket: kept, or why not. */
 export const JoinKeptSchema = z.strictObject({ type: z.literal("kept"), refused: z.enum(JOIN_REFUSALS).optional() });
+/** The new setup code of a unit that was asked for one over its cable: its last one is then worth nothing. */
+export const JoinLabelSchema = z.strictObject({ type: z.literal("label"), unit: UnitIdSchema, code: SetupCodeSchema });
 
 /** A draft. What a device that acts is doing: on every change, and at least every 30 seconds while it works. */
 export const DraftConditionMessageSchema = z.strictObject({
@@ -295,6 +298,7 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("unit", "JoinUnit", JoinUnitSchema, "device", ["join"], "what a unit says of itself"),
   entry("ticket", "JoinTicket", JoinTicketSchema, "server", ["join"], "what the household gives it"),
   entry("kept", "JoinKept", JoinKeptSchema, "device", ["join"], "the ticket is kept, or why not"),
+  entry("label", "JoinLabel", JoinLabelSchema, "device", ["join"], "a new setup code, said over the unit's cable alone"),
   entry("condition", "DraftConditionMessage", DraftConditionMessageSchema, "device", both, "what it is doing"),
   entry("catalog", "DraftCatalogMessage", DraftCatalogMessageSchema, "device", both, "what a list of its own holds"),
   entry("question", "DraftQuestionMessage", DraftQuestionMessageSchema, "device", both, "it asks a person"),

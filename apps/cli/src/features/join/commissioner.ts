@@ -5,6 +5,7 @@ import {
   JOIN_VERSION,
   JOIN_WRONG_CODES_MAX,
   JoinKeptSchema,
+  JoinLabelSchema,
   JoinUnitSchema,
   SetupCodeSchema,
   keyedError,
@@ -39,6 +40,8 @@ export interface UnitJoin {
   readonly says: JoinUnit;
   /** Tries a setup code, or a unit that proves itself by a press of its button just before. */
   readonly prove: (by: { readonly code: string } | { readonly button: true }) => Promise<Proof>;
+  /** Has the unit make another setup code, which only one on a cable does; its label is worth nothing after it. */
+  readonly newCode: () => Promise<string | undefined>;
   readonly close: () => void;
 }
 
@@ -115,6 +118,17 @@ export async function openUnitJoin(carrier: UnitCarrier): Promise<UnitJoin> {
         return { state: "proved", unit: await proved(session) };
       });
     },
+    newCode: () =>
+      inTurn(async () => {
+        const answered = await carrier.ask(JOIN_ENDPOINTS.label, new Uint8Array(0));
+        if (answered === "refused") return undefined;
+        const label = JoinLabelSchema.safeParse(readJson(answered));
+        if (!label.success || label.data.code === JOIN_BUTTON_CODE) throw new TaviError("UNAVAILABLE", "the unit did not say its new code");
+        if (label.data.unit !== says.unit) throw keyedError("CONFLICT", "error.join.otherUnit");
+        // The wrong ones were tries at the code before.
+        wrong = 0;
+        return label.data.code;
+      }),
     close: carrier.close,
   };
 }

@@ -4,7 +4,7 @@ import { UnitIdSchema } from "./units.js";
 
 /**
  * How a unit is joined, whoever does it: the constants both ends of the exchange hold. What is said is in
- * `device-messages.ts` (`who`, `unit`, `ticket`, `kept`); the session it is said in is Espressif's provisioning
+ * `device-messages.ts` (`who`, `unit`, `ticket`, `kept`, `label`); the session it is said in is Espressif's provisioning
  * session, its security 2, as their own phone libraries speak it.
  */
 
@@ -17,7 +17,7 @@ export const JOIN_BUTTON_CODE = "00000000";
 /** Wrong codes in a row that end a join. */
 export const JOIN_WRONG_CODES_MAX = 5;
 
-/** What a unit answers on, by any carrier. The first answers anyone; the second opens the session; the rest are inside it. */
+/** What a unit answers on. `about` answers anyone, `session` opens the session, `label` is asked outside it; the rest are inside. */
 export const JOIN_ENDPOINTS = {
   /** Espressif's account of the session offered, with ours beside it under `tavi`. */
   about: "proto-ver",
@@ -29,6 +29,8 @@ export const JOIN_ENDPOINTS = {
   control: "prov-ctrl",
   /** Our messages, as JSON. */
   join: "tavi-join",
+  /** On a cable alone, and answers anyone who holds it: a new setup code, for a unit whose label was lost or never made. */
+  label: "tavi-label",
 } as const;
 export type JoinEndpoint = (typeof JOIN_ENDPOINTS)[keyof typeof JOIN_ENDPOINTS];
 

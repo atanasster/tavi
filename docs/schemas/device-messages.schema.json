@@ -751,6 +751,29 @@
       ],
       "additionalProperties": false
     },
+    "JoinLabel": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "label"
+        },
+        "unit": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^[0-9]{8}$"
+        }
+      },
+      "required": [
+        "type",
+        "unit",
+        "code"
+      ],
+      "additionalProperties": false
+    },
     "DraftConditionMessage": {
       "type": "object",
       "properties": {

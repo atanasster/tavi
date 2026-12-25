@@ -484,6 +484,26 @@
       "valid": true
     },
     {
+      "name": "a new setup code",
+      "definition": "JoinLabel",
+      "value": {
+        "type": "label",
+        "unit": "0123456789abcdef0123456789abcdef",
+        "code": "48151623"
+      },
+      "valid": true
+    },
+    {
+      "name": "a code of seven digits",
+      "definition": "JoinLabel",
+      "value": {
+        "type": "label",
+        "unit": "0123456789abcdef0123456789abcdef",
+        "code": "4815162"
+      },
+      "valid": false
+    },
+    {
       "name": "a vacuum at work",
       "definition": "DraftConditionMessage",
       "value": {

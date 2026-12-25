@@ -4,7 +4,7 @@ A **unit** is one made board with an id of its own, 128 bits made at random at i
 
 It is for whoever writes a board's firmware, or another program that joins units. To add a board to your home, read [DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket).
 
-The bytes are fixed by test vectors, which are right where this page is not: [`vectors/join-session.json`](schemas/vectors/join-session.json) holds whole sessions with both ends' secret numbers beside them, and [`device-messages.schema.json`](schemas/device-messages.schema.json) the messages `JoinWho`, `JoinUnit`, `JoinTicket` and `JoinKept`.
+The bytes are fixed by test vectors, which are right where this page is not: [`vectors/join-session.json`](schemas/vectors/join-session.json) holds whole sessions with both ends' secret numbers beside them, and [`device-messages.schema.json`](schemas/device-messages.schema.json) the messages `JoinWho`, `JoinUnit`, `JoinTicket`, `JoinKept` and `JoinLabel`.
 
 **What works today.** Tavi has its own end of all of this, tried against Espressif's session, network list and network settings running on an emulated ESP32. `tavi device join` and Settings → **Hardware** use it ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)). No firmware of Tavi's answers it yet.
 
@@ -15,7 +15,7 @@ The bytes are fixed by test vectors, which are right where this page is not: [`v
 3. **A network**, if it needs one. The unit lists those it hears and is given one. The password goes to the unit and is kept nowhere else.
 4. **The household.** The unit is given a ticket: whom to trust, whom to look for, and a token that is good once, for ten minutes.
 
-A unit takes a session whether or not it is part of a home, since one whose router was replaced needs a new network. One that has a home answers a ticket with `joined` until it is reset or removed.
+A unit takes a session whether or not it is part of a home, since one whose router was replaced needs a new network: it then says `state` `joined` with `network` false. One that has a home answers a ticket with `joined` until it is reset or removed. A new network is kept once the unit has got on it, in place of the one before.
 
 ## 2. What a unit answers on
 
@@ -26,10 +26,11 @@ Each question goes to a named endpoint and has one answer. One question is asked
 | `proto-ver` | no | Anything. Answers JSON: `prov`, the session offered, as Espressif's own provisioning says it (`sec_ver` 2 and `sec_patch_ver` 1), and `tavi`, a `unit` message |
 | `prov-session` | no | The key exchange (3) |
 | `tavi-join` | yes | One JSON message: `who`, answered `unit`, the same as before but now the unit's own word; or `ticket`, answered `kept`, with `refused` where it was not |
+| `tavi-label` | no | On a cable alone, and nothing is asked with it. The unit makes a new setup code, in place of the one it had, and answers `label` with it. For a label that was lost, or a first start nobody was there to read. Whoever holds the cable of a `bench` unit could write it anew, so this gives nothing away; a `sealed` unit has none |
 | `prov-scan`, `prov-config` | yes | Espressif's `WiFiScanPayload` and `WiFiConfigPayload`: the networks heard, and the one to join |
 | `prov-ctrl` | yes | Espressif's `WiFiCtrlPayload`. After a network the unit did not get on, `CmdCtrlReset` makes it ready for another: a mistyped password must not end a join |
 
-A unit with no Wi-Fi has none of the last three. A maker's own may be there and are not used.
+A unit with no Wi-Fi has no `prov-scan`, `prov-config` or `prov-ctrl`. A maker's own may be there and are not used.
 
 **Being found.** While it can be joined and is on a network, a unit announces itself there as a DNS-SD service, `_tavi-unit._tcp`, with the port its HTTP carrier is on (80 where it names none). It puts nothing about itself in the record: whoever finds it asks who it is. It stops announcing itself once it has a home.
 
@@ -41,6 +42,8 @@ It is Espressif's provisioning session, its **security 2**, as ESP-IDF ships it,
 
 - **SRP-6a** with SHA-512 over the 3072-bit group of RFC 5054 (generator 5). The unit keeps a salt and a verifier and never the code itself. `x = H(salt | H(user ":" code))`, `k = H(N | pad(g))`, `u = H(pad(A) | pad(B))`, and the key is `K = H(S)`. Whoever joins proves the code with `M1 = H((H(N) xor H(pad(g))) | H(user) | salt | A | B | K)`, and the unit answers with `M2 = H(A | M1 | K)`.
 - **How numbers are hashed** is where two implementations part. `k` and `u` pad to the group's 384 bytes. `S` is hashed with no zero bytes before it. In the proofs `A`, `B` and the salt are hashed as the bytes that were sent. `A` must be sent in 384 bytes, and a board sends `B` without its leading zeros. One session in some hundred has such a zero: the vectors hold one of each kind.
+- **A public number that is a multiple of the prime** (0, or the prime itself) makes the key one that anybody can reckon. Each end refuses the other's. Espressif's own code, as of ESP-IDF 5.4.2, does not check it: a unit built on that checks `A` itself, before it passes it on, or it can be joined without its code.
+- **The salt is hashed whole**, a zero at its beginning too. The same release's `esp_srp_gen_salt_verifier` drops such a zero and does not say so, so that one unit in 256 would never take its code: make the verifier over all of the salt.
 - **AES-256-GCM** with the key's first 32 bytes seals every message after, in both directions, with its tag after the text. The nonce is the unit's: eight bytes made for the session and a counter of four, big-endian, from 1. Every message, either way, takes the next count. A message that is lost or changed therefore ends the session, and a new one is opened with a new exchange.
 - **A session of patch 0** used one nonce for every message, which gives its key away. Tavi opens none.
 
@@ -48,7 +51,7 @@ It is Espressif's provisioning session, its **security 2**, as ESP-IDF ships it,
 
 Eight digits are safe only because they cannot be tried often.
 
-- **The unit counts** wrong codes in the part of its store that a reset leaves alone, so that neither a restart nor a reset gives new tries. After the first four in a row it begins no session for 2, 4, 8 and 16 seconds. From the fifth it begins none for ten minutes after each, and a restart begins the ten minutes anew. After twenty it begins none until its button is held. A proved code sets the count to nothing.
+- **The unit counts** wrong codes in the part of its store that a reset leaves alone, so that neither a restart nor a reset gives new tries. After the first four in a row it begins no session for 2, 4, 8 and 16 seconds. From the fifth it begins none for ten minutes after each, and a restart begins the ten minutes anew. After twenty it begins none until its button is held. A proved code sets the count to nothing, and so does a new code made with `tavi-label`, which is made even while the unit begins no session: the wrong ones were tries at the code before.
 - **Whoever joins it** stops after five, and counts one as soon as its proof is sent, whatever the answer: something in the unit's place has then had its guess.
 - A unit that begins no session refuses the first message of the exchange, or answers it with Espressif's status 3 (`TooManySessions`). It refuses the second when the code is wrong.
 
@@ -68,4 +71,4 @@ join <number> no
 
 The number is the question's, and its answer says it back. A line is at most 4,096 characters. Whatever else the console says is passed over, and an answer may stand at the end of a line the log had begun. A board that restarts when its port is opened is asked `proto-ver` again each second; no other question is asked twice. Espressif's own console carrier is not used: it reads lines of 256 bytes, and `A` alone is longer.
 
-**Bluetooth** is for a phone's app, over Espressif's characteristics for the same endpoints.
+**Bluetooth** is for a phone's app, over Espressif's characteristics for the same endpoints. One of those carries 512 bytes at most, and a ticket is longer: a unit is given its network over Bluetooth, and its ticket over HTTP on the network it is then on.

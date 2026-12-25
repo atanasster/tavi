@@ -240,7 +240,10 @@ Actions:
                              is new or was reset: it is found on your network, or
                              is at that address, or on a cable (--cable). It asks
                              for the setup code on its label and, when the unit
-                             has none yet, for a network. Then it waits for you
+                             has none, for a network. Then it waits for you. On a
+                             cable, type new for another code when the label is
+                             lost. One that lost its network is given another and
+                             stays in your home
   ticket                     What one unit, a board with an id of its own, joins
                              your home with: this server's id, your home's root
                              and a token, good once and for ten minutes. For a

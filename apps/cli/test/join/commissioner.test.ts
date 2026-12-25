@@ -97,6 +97,19 @@ describe("joining a unit", () => {
     expect(await pressed.prove({ button: true })).toEqual({ state: "wrong", left: JOIN_WRONG_CODES_MAX - 1 });
   });
 
+  it("begins to count anew at a new code, and takes none that is no code", async () => {
+    const unit = simulatedUnit();
+    const join = await openUnitJoin(onCable(unit).carrier);
+    for (let left = JOIN_WRONG_CODES_MAX - 1; left > 0; left -= 1) await join.prove(WRONG);
+    for (const label of [{ type: "kept" }, { type: "label", unit: JOIN_UNIT.unit, code: "00000000" }]) {
+      unit.label = label;
+      await expect(join.newCode()).rejects.toThrow("did not say its new code");
+    }
+    unit.label = { type: "label", unit: JOIN_UNIT.unit, code: CODE };
+    expect(await join.newCode()).toBe(CODE);
+    expect(await join.prove(WRONG)).toEqual({ state: "wrong", left: JOIN_WRONG_CODES_MAX - 1 });
+  });
+
   it("waits for a unit that begins no session just now, which costs no try", async () => {
     const unit = simulatedUnit();
     const join = await openUnitJoin(onCable(unit).carrier);

@@ -89,6 +89,50 @@ describe("tavi device join", () => {
     expect(asked).toEqual(["ticket", "units"]);
   });
 
+  it("has one on a cable make another code when its label is lost, and one that makes none says so", async () => {
+    const unit = simulatedUnit();
+    const none = await joined(unit, ["new", CODE], { cable: true });
+    expect(none).toMatchObject({ exit: 0, out: expect.stringContaining("it makes no other code") });
+    unit.label = { type: "label", unit: JOIN_UNIT.unit, code: CODE };
+    const { exit, out } = await joined(unit, ["new"], { cable: true });
+    expect(exit).toBe(0);
+    expect(out).toContain(`Write it down: tavi-unit:${JOIN_UNIT.unit}:${CODE}`);
+    // Over the network it is no code, and the unit is not asked.
+    unit.asked = [];
+    expect((await joined(unit, ["new", CODE])).out).toContain("a setup code is eight digits");
+    expect(unit.asked).not.toContain("tavi-label");
+    // Nor to one its maker sealed, which has the code it was sold with.
+    const sealed = simulatedUnit();
+    sealed.about = { ...sealed.about, tavi: { ...JOIN_UNIT, kind: "sealed" } };
+    sealed.inside = { ...JOIN_UNIT, kind: "sealed" };
+    expect((await joined(sealed, ["new", CODE], { cable: true })).out).not.toContain("or new for another");
+    expect(sealed.asked).not.toContain("tavi-label");
+    unit.label = { type: "label", unit: "ab".repeat(16), code: CODE };
+    await expect(joined(unit, ["new"], { cable: true })).rejects.toThrow(/Another unit/);
+  });
+
+  it("gives a unit that lost its network another, and leaves it in the home it is in", async () => {
+    const unit = simulatedUnit();
+    const lost = { ...JOIN_UNIT, state: "joined", network: false };
+    unit.about = { ...unit.about, tavi: lost };
+    unit.inside = lost;
+    unit.network = ["connected"];
+    const { exit, out, err } = await joined(unit, [CODE, "2", "open sesame"], { cable: true });
+    expect({ exit, err, given: unit.given }).toEqual({ exit: 0, err: "", given: undefined });
+    expect(out).toContain("goes back to it over the network you gave it");
+    unit.network = ["connected"];
+    const asJson = await joined(unit, [CODE, "2", "open sesame"], { cable: true, format: "json" });
+    expect(JSON.parse(asJson.out)).toEqual({ unit: null, back: JOIN_UNIT.unit });
+    // It says nothing that can be read: it may be on, or not.
+    unit.odd = Buffer.from("ff", "hex");
+    const unsure = await joined(unit, [CODE, "2", "open sesame"], { cable: true });
+    expect(unsure).toMatchObject({ exit: 8, err: expect.stringContaining("run this again") });
+    expect(unsure.out).not.toContain("goes back to it");
+    // Its own network came back while the code was typed.
+    unit.inside = { ...lost, network: true };
+    expect(await joined(unit, [CODE], { cable: true })).toMatchObject({ exit: 8, err: expect.stringContaining("part of a home already") });
+  });
+
   it("takes a unit with no code by its button, once a person says they pressed it", async () => {
     const unit = simulatedUnit();
     unit.about = { ...unit.about, tavi: { ...JOIN_UNIT, proof: "button" } };
