@@ -58,8 +58,12 @@ export const MAX_SOURCE_IDS = 64;
 export const MAX_MEMORY_KEYWORDS = 8;
 export const MAX_MEMORY_KEYWORD_CHARS = 64;
 export const MAX_SEARCH_SNIPPET_CHARS = 2 * 1024;
-/** A search hit's excerpt is the whole body up to this many characters. */
-export const MEMORY_EXCERPT_WHOLE_BODY_CHARS = 300;
+/**
+ * A search hit's excerpt is the whole body up to this many characters: enough for a few sentences with their steps
+ * and figures. A model acts on the excerpt and seldom asks for the rest, so a way of eight moves cut half-way was not
+ * taken at all.
+ */
+export const MEMORY_EXCERPT_WHOLE_BODY_CHARS = 600;
 /** Past it, a window of this many tokens around the match (FTS5 `snippet()`'s last argument). */
 export const MEMORY_EXCERPT_SNIPPET_TOKENS = 40;
 

@@ -67,7 +67,7 @@ export interface ContextEvidence {
   readonly revisionId: string;
   readonly kind: string;
   readonly title?: string;
-  /** The whole body up to 300 characters, else a window around the match (`memoryExcerptOf`). */
+  /** The whole body up to 600 characters, else a window around the match (`memoryExcerptOf`). */
   readonly snippet: string;
   readonly recordedAt: string;
   /** Another current record says otherwise (the same fact topic or preference key): named in `conflictsWith`. */

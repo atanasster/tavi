@@ -1080,9 +1080,9 @@ const CASES: readonly Case[] = [
   },
   {
     group: "contradictory facts",
-    title: "excerpts a hit as its whole body up to 300 characters, else a window around the match, with its title",
+    title: "excerpts a hit as its whole body up to 600 characters, else a window around the match, with its title",
     run: async ({ port }) => {
-      const short = `Alice's Lisbon flat: ${"a".repeat(170)} rent is 900`;
+      const short = `Alice's Lisbon flat: ${"a".repeat(560)} rent is 900`;
       const long = `${"filler words ".repeat(40)}the Lisbon garden ${"more filler ".repeat(40)}`;
       const shortId = (await port.remember({ actor: alice, scope: personal, kind: "fact", title: "Flat", body: short })).recordId;
       const longId = (await port.remember({ actor: alice, scope: personal, kind: "fact", body: long })).recordId;

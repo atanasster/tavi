@@ -265,16 +265,16 @@ describe("dedup and updates", () => {
 });
 
 describe("a search hit's excerpt", () => {
-  it("is the whole body up to 300 characters, counted in code points, window or not", () => {
+  it("is the whole body up to 600 characters, counted in code points, window or not", () => {
     const short = "Based in Lisbon since 2019";
     expect(memoryExcerptOf(short)).toBe(short);
     expect(memoryExcerptOf(short, "…[Lisbon]…")).toBe(short);
-    // 300 emoji are 600 UTF-16 units but 300 characters: still whole.
+    // 600 emoji are 1,200 UTF-16 units but 600 characters: still whole.
     const emoji = "🙂".repeat(MEMORY_EXCERPT_WHOLE_BODY_CHARS);
     expect(memoryExcerptOf(emoji)).toBe(emoji);
   });
 
-  it("past 300 characters is the index's window around the match, bounded, or else the body's start with an ellipsis", () => {
+  it("past 600 characters is the index's window around the match, bounded, or else the body's start with an ellipsis", () => {
     const long = `${"x".repeat(MEMORY_EXCERPT_WHOLE_BODY_CHARS)} the end`;
     expect(memoryExcerptOf(long, "…the [end]")).toBe("…the [end]");
     expect(memoryExcerptOf(long, "w".repeat(MAX_SEARCH_SNIPPET_CHARS + 10))).toHaveLength(MAX_SEARCH_SNIPPET_CHARS);

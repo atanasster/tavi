@@ -231,10 +231,10 @@ describe("search and the canonical invariant", () => {
     store.close();
   });
 
-  it("answers a body of up to 300 characters whole, with its title; a longer one as the window around the match", () => {
+  it("answers a body of up to 600 characters whole, with its title; a longer one as the window around the match", () => {
     const store = fixture();
     const memory = store.asPort().repositories.memory;
-    const whole = `Alice waters the garden ${"daily ".repeat(46)}`.slice(0, 300);
+    const whole = `Alice waters the garden ${"daily ".repeat(96)}`.slice(0, 600);
     const long = `${"Filler words before the match. ".repeat(12)}Alice prunes the orchard in March. ${"More filler afterwards. ".repeat(12)}`;
     memory.insertRecord({
       record: record({ recordId: "short", scope: personal, currentRevisionId: "sr" }),
@@ -245,7 +245,7 @@ describe("search and the canonical invariant", () => {
       revision: revision({ revisionId: "lr", recordId: "long", title: "Orchard", body: long }),
     });
     const [short] = memory.search({ scopeKeys: [memoryScopeKey(personal)], query: "garden", limit: 10, now: AT });
-    expect(Array.from(whole)).toHaveLength(300);
+    expect(Array.from(whole)).toHaveLength(600);
     expect(short).toMatchObject({ record: { recordId: "short" }, revision: { title: "Garden routine" }, snippet: whole });
     const [windowed] = memory.search({ scopeKeys: [memoryScopeKey(personal)], query: "orchard", limit: 10, now: AT });
     expect(windowed?.revision.title).toBe("Orchard");

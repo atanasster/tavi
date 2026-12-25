@@ -139,6 +139,9 @@ change behaviour or stored data.
 
 ### Fixed
 
+- A recalled memory is shown to the model whole up to 600 characters, not 300:
+  a way of eight moves with the reason for it was cut before its first move, so
+  a robot that remembered it could not take it.
 - `memory.propose` files a correction beside a kept fact or lesson, not in its
   place, when replacing it would lose figures no other memory holds: told that
   a way is blocked, a model replaced the memory of that way and its distances

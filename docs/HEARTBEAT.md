@@ -54,7 +54,7 @@ flowchart LR
 5. **Deep looks.** Every few hours (*Look deeper*, default 4 h), even with no new signals, Tavi reads your whole instruction list once. That covers the things signals can't see.
 6. **The provider decides.** It gets the new signals, your instructions, what it told you recently (and your 👍/👎), and what Tavi remembers that matters: your preferences, plus facts related to what it's looking at.
 
-   That memory is one bounded block (at most 10 records and 4 KiB, secrets masked, and each record logged with the check), each record shown as a chat's answer sees it: its title, then its whole text up to 300 characters, or the part around the matching words of a longer one (`[fact] Home city — Alice moved to Lisbon in March`).
+   That memory is one bounded block (at most 10 records and 4 KiB, secrets masked, and each record logged with the check), each record shown as a chat's answer sees it: its title, then its whole text up to 600 characters, or the part around the matching words of a longer one (`[fact] Home city — Alice moved to Lisbon in March`).
    - It is the only memory a check is handed: unlike a chat, a check's turn never gets an ordinary memory section of its own, whose search would be steered by other people's words in its signals.
    - Related facts are found by the words of the instructions or the signals' titles, never by meaning: with hybrid recall on (`tavi memory config retrieval hybrid`), a check's words are still never sent to an embedding model.
    - It can still look something up with memory search.
