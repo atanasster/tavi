@@ -30,6 +30,7 @@ import {
   DeviceEffectSchema,
   DEVICE_LIVE_MAX,
   DeviceLiveNumberSchema,
+  DeviceNamedSchema,
   DeviceNoticeIdSchema,
   DEVICE_CARD_ASK_SECONDS,
   DEVICE_CARD_NOTE_MAX,
@@ -80,6 +81,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.notice",
   "device.live",
   "device.card",
+  "device.named",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
@@ -391,6 +393,11 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
       seconds: z.number().int().min(1).max(DEVICE_CARD_ASK_SECONDS).optional(),
     }),
   ),
+  /**
+   * The household calls the device something else, or put it elsewhere. Device protocol 14, on a named device's watch
+   * subscription only, so no client protocol bump.
+   */
+  sinceDeviceProtocol(14, z.object({ ...envelope, kind: z.literal("device.named"), ...DeviceNamedSchema.shape })),
   /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
    * then where to attend, the speech track, a caption, a card, the marks beside the face, and what to clear, each
@@ -705,6 +712,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.notice",
   "device.live",
   "device.card",
+  "device.named",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
   "approval.settled",

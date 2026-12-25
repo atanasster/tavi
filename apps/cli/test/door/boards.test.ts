@@ -30,6 +30,7 @@ function door(options: { helloMs?: number } = {}) {
       inside.push(deviceId);
       return {
         refused: slots.flatMap(({ capability }) => (capability.cap === "wake" ? [{ id: "wake", reason: "later" as const }] : [])),
+        welcomed: () => {},
         reader: { message: () => {}, frame: () => {}, refused: () => {}, closed: () => void inside.splice(inside.indexOf(deviceId), 1) },
       };
     },

@@ -79,9 +79,11 @@ export function openBoards({ ask, rooms, log, helloMs = LINK_HANDSHAKE_MS }: Boa
       // Its place was given to the board that just paired.
       before.connection.close("token");
     }
+    // The one it was paired to replace goes before it comes: what both declare is this one's.
+    if (admitted.replaces !== undefined) here.get(`${admitted.deviceId}/${admitted.replaces}`)?.connection.close("token");
     const board: Board = { connection, client, tokenSha256 };
     here.set(place, board);
-    const joined = rooms.join(admitted, { connection, slots });
+    const joined = rooms.join(admitted, { part: admitted.part, connection, slots });
     connection.read({
       ...joined.reader,
       closed: () => {
@@ -92,6 +94,7 @@ export function openBoards({ ask, rooms, log, helloMs = LINK_HANDSHAKE_MS }: Boa
     if (made !== undefined) connection.send({ type: "paired", token: made });
     for (const refusal of [...refused, ...joined.refused]) connection.send({ type: "refuse", ...refusal });
     connection.send({ type: "welcome", room: admitted.deviceId, hub: LINK_VERSION });
+    joined.welcomed();
   };
 
   return {

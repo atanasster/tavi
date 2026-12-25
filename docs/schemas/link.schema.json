@@ -504,6 +504,35 @@
                 "cap"
               ],
               "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "manifest"
+                },
+                "digest": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "bytes": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 8192
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "digest",
+                "bytes"
+              ],
+              "additionalProperties": false
             }
           ]
         },
@@ -742,6 +771,41 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "manifest"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 8192
+            },
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1024,
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "last": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "n",
+            "text",
+            "last"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "sub"
             },
             "client": {
@@ -946,6 +1010,63 @@
             "type",
             "room",
             "hub"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "want"
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "type",
+            "digest"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "named"
+            },
+            "handle": {
+              "type": "string",
+              "maxLength": 24,
+              "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "area": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "handle"
           ],
           "additionalProperties": false
         },

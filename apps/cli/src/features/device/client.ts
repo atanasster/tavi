@@ -10,6 +10,9 @@ import {
   type DeviceSensorStatus,
   type HardwareChange,
   type HardwareList,
+  type HardwareManifest,
+  type HardwareManifestReview,
+  type HardwareShown,
   type HardwarePairing,
   type HardwarePayload,
   type ServedDeviceInfo,
@@ -46,10 +49,12 @@ import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
 import { checkController, controllerReportText } from "./controller-check.js";
 import { checkDisplay, displayReportText } from "./display-check.js";
 import { checkManifest, manifestReportText } from "./manifest-check.js";
+import { madeAs, manifestWords, offersText } from "./manifest-text.js";
 import { checkSidecar, sidecarReportText } from "./sidecar-check.js";
 import { SENSOR_PREFIX, sensorOf } from "./sensors.js";
 import { SIMULATED_SCREEN_CAPABILITIES, touchOf } from "./display-sim.js";
 import { readSimulatorScript, simulateDevice, type SimulatedTurn } from "./simulator.js";
+import { definitionChangeLine } from "../../shared/definition-diff.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 
 /** What `tavi device` reaches beyond its options; a test passes its own. */
@@ -133,6 +138,26 @@ export async function deviceCliCommand(
           { action: "rename", id, name: options.deviceName ?? "" },
           (device) => `${device.id} is called ${device.name}: its chat takes the name when it next speaks\n`,
         );
+      case "show":
+        return await showDevice(options, io, host, id);
+      case "approve":
+        return await approveDevice(options, io, host, id);
+      case "area":
+        return await changeDevice(options, io, host, { action: "area", id, area: options.deviceArea ?? null }, (device) =>
+          device.area === null ? `${device.id} stands nowhere in particular\n` : `${device.id} stands in ${device.area}\n`,
+        );
+      case "replace":
+        return await pairDevice(options, io, host, id, options.deviceBoard);
+      case "forget": {
+        const board = options.deviceBoard ?? "";
+        return await changeDevice(
+          options,
+          io,
+          host,
+          { action: "forget", id, board },
+          () => `${board} is no longer a board of ${id}: pair it again to let it back\n`,
+        );
+      }
       case "approvals":
         return await changeDevice(options, io, host, { action: "approvals", id, on: options.deviceApprovals === true }, (device) =>
           device.approves
@@ -165,7 +190,7 @@ async function changeHardware(
   const { dataDirectory } = options;
   return await runFamily(dataDirectory, "hardware", io, {
     label: `tavi device ${options.action}`,
-    mutates: payload.action !== "list",
+    mutates: payload.action !== "list" && payload.action !== "show",
     build: () => payload,
     render: (result) => {
       render(result, true);
@@ -201,7 +226,7 @@ async function changeDevice(
   options: ResolvedDataDirectory<DeviceCliOptions>,
   io: CliIo,
   host: DeviceCliHost,
-  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" }>,
+  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" | "show" }>,
   say: (device: ServedDeviceInfo, atOwner: boolean) => string,
 ): Promise<number> {
   return await changeHardware(options, io, host, payload, (result, atOwner) => {
@@ -211,8 +236,14 @@ async function changeDevice(
 }
 
 /** `tavi device pair`: the code to type into the board, and where it dials. */
-async function pairDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
-  return await changeHardware(options, io, host, { action: "pair", id }, (result) => {
+async function pairDevice(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  id: string,
+  replaces?: string,
+): Promise<number> {
+  return await changeHardware(options, io, host, { action: "pair", id, ...definedOnly({ replaces }) }, (result) => {
     const pairing = result as HardwarePairing;
     const { device, code, expiresAt, port, addresses, running } = pairing;
     const until = new Date(expiresAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -221,18 +252,118 @@ async function pairDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       io,
       options,
       pairing,
-      `the code ${code} lets one board into ${device.id}, until ${until}\n  ${
+      `the code ${code} lets one board into ${device.id}${replaces === undefined ? "" : ` in the place of ${replaces}`}, until ${until}\n  ${
         places.length === 0 ? "this computer is on no home network now" : `the board dials ${places.join(" or ")}`
       }\n  it trusts the certificate \`tavi door root\` prints, and no other\n${running ? "" : "  nothing listens there yet: run `tavi door serve`\n"}`,
     );
   });
 }
 
+const WAITS: Readonly<Record<HardwareManifest["state"], string>> = {
+  approved: "approved",
+  pending: "waits for you",
+  changed: "changed, and waits for you",
+};
+/** `ear: Comfort coach (comfort-coach), by Example, waits for you`. */
+const manifestLine = ({ board, declares, state }: HardwareManifest): string =>
+  `${board === null ? "" : `${board}: `}${declares === undefined ? "a description this tavi cannot read" : madeAs(declares.device)}, ${WAITS[state]}`;
+
+const MARKED = "  <- marked: it reads like an instruction, or hid characters";
+/** As much of a digest as names one manifest. */
+const DIGEST_SHOWN = 12;
+
+/** A review of what a device, or one board of it, says it is. */
+function reviewLines(id: string, review: HardwareManifestReview): string[] {
+  const { board, state, declares, digest, texts, changes, alsoOn } = review;
+  return [
+    manifestLine(review),
+    ...(declares === undefined ? [] : [`  declares ${offersText(declares)}`]),
+    `  digest ${digest}${alsoOn.length === 0 ? "" : `, approved for ${alsoOn.join(", ")} too`}`,
+    ...texts.map(({ at, text, marked }) => `  ${at}: "${manifestWords(text)}"${marked ? MARKED : ""}`),
+    ...(changes === undefined
+      ? []
+      : [
+          "  changed since the one in force:",
+          ...changes.fields.map((change) => `    ${definitionChangeLine(change)}`),
+          ...(changes.more === 0 ? [] : [`    and ${String(changes.more)} more`]),
+        ]),
+    ...(state === "approved"
+      ? []
+      : [
+          `  approve it with: tavi device approve ${id}${board === null ? "" : ` ${board}`} --digest ${digest.slice(0, DIGEST_SHOWN)}${texts.some(({ marked }) => marked) ? " --marked" : ""}`,
+        ]),
+  ];
+}
+
+async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
+  return await changeHardware(options, io, host, { action: "show", id }, (result, atOwner) => {
+    const shown = result as HardwareShown;
+    const { device, reviews } = shown;
+    const lines = [
+      `${device.id}, called ${device.name}${device.area === null ? "" : `, in ${device.area}`}`,
+      `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
+      `  its folder is ${device.folder}`,
+      ...device.parts.map(({ part, seenAt }) => `  board ${part}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}`),
+      ...(reviews.length === 0 ? ["  it has not said what it is"] : reviews.flatMap((review) => reviewLines(device.id, review))),
+    ];
+    print(io, options, shown, `${lines.join("\n")}\n`);
+  });
+}
+
+/**
+ * `tavi device approve`: each description that waits, or the one of that board. With `--digest` it is the one the person
+ * looked at or none; without, what is approved is printed whole.
+ */
+async function approveDevice(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  id: string,
+): Promise<number> {
+  let shown: HardwareShown | undefined;
+  const looked = await changeHardware(options, io, host, { action: "show", id }, (result) => {
+    shown = result as HardwareShown;
+  });
+  if (shown === undefined) return looked;
+  const waiting = shown.reviews.filter(
+    ({ board, state, digest }) =>
+      state !== "approved" &&
+      (options.deviceBoard === undefined || board === options.deviceBoard) &&
+      digest.startsWith(options.digest ?? ""),
+  );
+  if (waiting.length === 0) {
+    const which = `${id}${options.deviceBoard === undefined ? "" : `/${options.deviceBoard}`}`;
+    io.stderr(
+      `nothing of ${which}${options.digest === undefined ? "" : ` with the digest ${options.digest}`} waits for you: see tavi device show ${id}\n`,
+    );
+    return EXIT.resumeNotApplicable;
+  }
+  let device: ServedDeviceInfo | undefined;
+  for (const review of waiting) {
+    const { board, digest } = review;
+    const code = await changeHardware(
+      options,
+      io,
+      host,
+      { action: "approve", id, digest, ...(board === null ? {} : { board }), ...definedOnly({ marked: options.marked }) },
+      (result) => {
+        ({ device } = result as HardwareChange);
+        // As each is, so that a refusal of the next leaves none unsaid.
+        if (options.format !== "json") io.stdout(`${reviewLines(id, { ...review, state: "approved" }).join("\n")}\n`);
+      },
+    );
+    if (code !== EXIT.ok) return code;
+  }
+  if (options.format === "json") print(io, options, { device }, "");
+  return EXIT.ok;
+}
+
+const answersText = (answers: boolean, atOwner: boolean): string =>
+  answers ? "the owner answers" : atOwner ? "its endpoint is not open: see tavi serve's log" : "no owner answers: start tavi serve";
+
 async function listDevices(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
   return await changeHardware(options, io, host, { action: "list" }, (result, atOwner) => {
     const { devices } = result as HardwareList;
-    const state = (answers: boolean): string =>
-      answers ? "the owner answers" : atOwner ? "its endpoint is not open: see tavi serve's log" : "no owner answers: start tavi serve";
     print(
       io,
       options,
@@ -241,10 +372,10 @@ async function listDevices(options: ResolvedDataDirectory<DeviceCliOptions>, io:
         ? "no device is served by name: add one with tavi device add <id>\n"
         : devices
             .map(
-              ({ id, name, approves, folder, answers, parts }) =>
-                `${id}\t${name}\t${state(answers)}\t${approves ? "approves on its screen" : "approves nothing"}\t${folder}${
+              ({ id, name, area, approves, folder, answers, parts, manifests }) =>
+                `${id}\t${name}${area === null ? "" : `, in ${area}`}\t${answersText(answers, atOwner)}\t${approves ? "approves on its screen" : "approves nothing"}\t${folder}${
                   parts.length === 0 ? "" : `\tboards: ${parts.map(({ part }) => part).join(", ")}`
-                }\n`,
+                }${manifests.map((one) => `\t${manifestLine(one)}`).join("")}\n`,
             )
             .join(""),
     );

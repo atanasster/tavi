@@ -295,6 +295,44 @@
       }
     },
     {
+      "name": "a manifest's digest and size",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "manifest",
+        "digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "bytes": 8192
+      }
+    },
+    {
+      "name": "the manifest's last piece",
+      "from": "client",
+      "message": {
+        "type": "manifest",
+        "n": 7,
+        "text": "\"unit\":\"lx\"}]}",
+        "last": true
+      }
+    },
+    {
+      "name": "a manifest the server has not seen",
+      "from": "hub",
+      "message": {
+        "type": "want",
+        "digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+      }
+    },
+    {
+      "name": "what the household calls it",
+      "from": "hub",
+      "message": {
+        "type": "named",
+        "handle": "greenhouse",
+        "name": "Оранжерия",
+        "area": "Garden"
+      }
+    },
+    {
       "name": "paired",
       "from": "hub",
       "message": {
@@ -1865,6 +1903,48 @@
         "type": "cap",
         "cap": "card",
         "id": "c"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a manifest too long to take",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "manifest",
+        "digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "bytes": 8193
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a manifest named by half a digest",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "manifest",
+        "digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+        "bytes": 100
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a manifest's piece with nothing in it",
+      "from": "client",
+      "message": {
+        "type": "manifest",
+        "n": 0,
+        "text": "",
+        "last": true
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a name with no handle",
+      "from": "hub",
+      "message": {
+        "type": "named",
+        "name": "Greenhouse"
       },
       "error": "malformed"
     },

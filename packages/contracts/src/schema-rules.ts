@@ -20,6 +20,7 @@ import {
   DeviceSpokenResultSchema,
   DeviceBriefResultSchema,
   DeviceCardResultSchema,
+  DeviceManifestResultSchema,
   DeviceNoticeResultSchema,
   DeviceTimingResultSchema,
   DeviceUtteranceResultSchema,
@@ -104,6 +105,7 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     text: "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop.",
     schema: HintMishearing,
   },
+  { rule: "device.manifests.unique", text: "No two manifests are of one board.", message: "a board has one manifest" },
   { rule: "device.cameras.unique", text: "No two cameras share an id.", message: "camera ids are unique" },
   {
     rule: "device.sensor.event-or-kind",
@@ -254,6 +256,7 @@ const DEVICE_ANSWERS: Readonly<Record<string, z.ZodType>> = {
   DeviceBriefResult: DeviceBriefResultSchema,
   DeviceNoticeResult: DeviceNoticeResultSchema,
   DeviceCardResult: DeviceCardResultSchema,
+  DeviceManifestResult: DeviceManifestResultSchema,
   DeviceTimingResult: DeviceTimingResultSchema,
   DeviceDecideResult: DeviceDecideResultSchema,
   DeviceSettingsResult: DeviceSettingsResultSchema,

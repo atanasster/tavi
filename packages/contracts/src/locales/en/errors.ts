@@ -70,6 +70,14 @@ export const errors = {
   "error.hardware.idTaken": "There is a device {id} already",
   "error.hardware.nameTaken": "{id} is already called {name}: its chat could not be told from this one's",
   "error.hardware.hasSidecar": "{id} has a sidecar of its own, connected now: boards are for a device without one",
+  "error.hardware.noBoard": "{id} has no board {board}: see `tavi device show {id}`",
+  "error.hardware.badArea": "A place is 1 to 40 characters on one line",
+  "error.hardware.nothingWaits": "Nothing of {id} waits for you: see `tavi device show {id}`",
+  "error.hardware.anotherWaits":
+    "That description of {id} does not wait: it is approved, or another came since. See `tavi device show {id}`",
+  "error.hardware.unreadable": "This Tavi cannot read what {id} says it is, so it cannot be approved",
+  "error.hardware.marked":
+    "A text of {which} reads like an instruction, or hides characters. Look at it with `tavi device show {id}`, and approve it with --marked",
   "error.hardware.pairNeedsOwner": "A board can join only while `tavi serve` runs: start it, and `tavi door serve`",
   "error.hardware.tooMany": "One Tavi serves at most {most} devices: remove one first",
   "error.hub.passwordNeeded": "{name} needs a password first: other devices sign in with it",

@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { LinkNameSchema } from "./link.js";
+import { DEVICE_PARTS_MAX, type DeviceManifestState } from "./device-ipc.js";
+import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
 import type { AsyncRepository } from "./persistence-types.js";
 
@@ -12,8 +13,6 @@ import type { AsyncRepository } from "./persistence-types.js";
 
 /** The most devices one owner serves: each holds a socket and up to three connections. */
 export const DEVICES_MAX = 16;
-/** The most boards one device is made of. */
-export const DEVICE_PARTS_MAX = 8;
 
 export const DEVICE_HANDLE_MAX = 24;
 /** What a device is reached by, made from its id when it is added; `tavi device rename` leaves it. A hyphen becomes an underscore in a tool's id, so it holds none of its own. */
@@ -28,8 +27,6 @@ export const deviceKey = (text: string): string => text.normalize("NFC").toLower
 /** Where it stands, as people call the place. */
 export const DeviceAreaSchema = NamedDeviceNameSchema;
 
-const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
-
 /** A board of a device. */
 export const DevicePartSchema = z.strictObject({
   /** What the board calls itself on the link; it stays through a rename. */
@@ -42,6 +39,18 @@ export const DevicePartSchema = z.strictObject({
 });
 export type DevicePart = z.infer<typeof DevicePartSchema>;
 
+const seenManifest = z.strictObject({ digest: ManifestDigestSchema, at: z.string() });
+/** A manifest a device sent, of a board of its or, with no `part`, of the whole: the approved one is in force while another waits. */
+export const DeviceManifestRecordSchema = z
+  .strictObject({
+    part: LinkNameSchema.nullable(),
+    approved: seenManifest.nullable(),
+    /** The last one it sent, when a person has not approved it. */
+    waiting: seenManifest.nullable(),
+  })
+  .readonly();
+export type DeviceManifestRecord = z.infer<typeof DeviceManifestRecordSchema>;
+
 export const DeviceRecordSchema = z.strictObject({
   /** Its folder's name, and what its chat and all that is kept of it hang from. It never changes. */
   id: NamedDeviceIdSchema,
@@ -52,6 +61,8 @@ export const DeviceRecordSchema = z.strictObject({
   approves: z.boolean(),
   addedAt: z.string(),
   parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
+  /** Of its boards, and of itself when it brings its own sidecar. */
+  manifests: z.array(DeviceManifestRecordSchema).max(DEVICE_PARTS_MAX + 1),
 });
 export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 
@@ -64,7 +75,25 @@ export interface NewDevicePart {
   readonly part: string;
   readonly tokenSha256: string;
   readonly unitId: string | null;
+  /** The board whose place it takes, with what was approved of that one. */
+  readonly replaces?: string | undefined;
   readonly now: string;
+}
+
+/** A manifest a device has. `text` is left out where the device only named it. */
+export interface TakenManifest {
+  readonly deviceId: string;
+  readonly part: string | null;
+  readonly digest: string;
+  readonly text?: string | undefined;
+  readonly now: string;
+}
+
+/** The manifests of one board, or of the device itself, as they were sent. */
+export interface DeviceManifestTexts {
+  readonly part: string | null;
+  readonly approved: string | null;
+  readonly waiting: string | null;
 }
 
 interface DeviceRegistryPortDefinition {
@@ -82,11 +111,20 @@ interface DeviceRegistryPortDefinition {
   /** Whose token has this digest. */
   partByToken(tokenSha256: string): { readonly deviceId: string; readonly part: string } | undefined;
   seen(deviceId: string, part: string, now: string): void;
+  /** Keeps it as the one that waits, or lets nothing wait when it is the approved one. Undefined when nobody has its text. */
+  takeManifest(manifest: TakenManifest): DeviceRecord | undefined;
+  /** Puts the one that waits in force. Refuses a digest that is not its own: the device sent another since. */
+  approveManifest(manifest: Omit<TakenManifest, "text">): DeviceRecord;
+  manifests(deviceId: string): readonly DeviceManifestTexts[];
 }
+
+/** How a manifest stands: approved, or waiting for a person with nothing in force, or with another. */
+export const manifestState = ({ approved, waiting }: DeviceManifestRecord): DeviceManifestState =>
+  waiting === null ? "approved" : approved === null ? "pending" : "changed";
 
 export type DeviceRegistryPort = AsyncRepository<DeviceRegistryPortDefinition>;
 
-export const isTokenDigest = (value: string): boolean => Sha256Schema.safeParse(value).success;
+export const isTokenDigest = (value: string): boolean => ManifestDigestSchema.safeParse(value).success;
 
 /** A handle made from `text`, a device's id or its model's title, that none of `taken` is: `greenhouse`, then `greenhouse-2`. */
 export function freeDeviceHandle(text: string, taken: readonly string[]): string {

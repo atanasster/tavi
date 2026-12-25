@@ -12,6 +12,14 @@ import {
 } from "./device-ipc.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import {
+  LINK_MAX_LINE,
+  LinkNameSchema,
+  ManifestCapabilitySchema,
+  ManifestPieceMessageSchema,
+  ManifestWantMessageSchema,
+  NamedMessageSchema,
+} from "./link-manifest.js";
 import { lineFields, motionChecksum, splitLine } from "./motion-protocol.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
 
@@ -27,9 +35,8 @@ import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js"
 export const LINK_VERSION = 1;
 /** The most capabilities one client declares. */
 export const LINK_MAX_CAPS = 16;
-/** A serial line's length, in bytes with its newline left out: the least a client may name, the most, and what it is when it names none. */
+/** A serial line's length, in bytes with its newline left out: the least a client may name (the most is `LINK_MAX_LINE`), and what it is when it names none. */
 export const LINK_MIN_LINE = 128;
-export const LINK_MAX_LINE = 1_024;
 export const LINK_DEFAULT_LINE = 512;
 /** The most a tunnel carries in one message, in UTF-8 bytes: a screen's or a controller's own line. */
 export const LINK_TUNNEL_MAX_BYTES = 64 * 1_024;
@@ -52,8 +59,6 @@ export const LINK_SAID = ["turn", "answered", "ignored", "muted", "failed"] as c
 
 const U32_MAX = 4_294_967_295;
 const u32 = z.number().int().min(0).max(U32_MAX);
-/** A client's name, a capability's id, a sensor part's. */
-export const LinkNameSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,32}$/);
 const printable = z.string().regex(/^[ -~]{1,32}$/);
 const token = z.string().regex(/^[0-9a-f]{64}$/);
 const lang = z.enum(SUPPORTED_LOCALES);
@@ -117,6 +122,8 @@ export const LinkCapabilitySchema = z.discriminatedUnion("cap", [
   bare("remind"),
   bare("live"),
   bare("card"),
+  /** It has a manifest, which says what it is: declared last. */
+  ManifestCapabilitySchema,
 ]);
 export type LinkCapability = z.infer<typeof LinkCapabilitySchema>;
 export type LinkCapabilityKind = LinkCapability["cap"];
@@ -171,6 +178,7 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   /** It heard the wake word itself: the sound of turn `turn` follows. */
   z.strictObject({ type: z.literal("wake"), turn: u32, ageMs: u32 }),
   z.strictObject({ type: z.literal("turn"), turn: u32, event: z.literal("end") }),
+  ManifestPieceMessageSchema,
   /** A gateway carrying one of its serial clients' lines, as it is. */
   z.strictObject({ type: z.literal("sub"), client: LinkNameSchema, line: subLine }),
   z.strictObject({ type: z.literal("line"), id: LinkNameSchema, text: tunnelled }),
@@ -204,6 +212,8 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("paired"), token }),
   z.strictObject({ type: z.literal("refuse"), id: LinkNameSchema, reason: z.enum(LINK_REFUSALS) }),
   z.strictObject({ type: z.literal("welcome"), room: LinkNameSchema, hub: z.literal(LINK_VERSION) }),
+  ManifestWantMessageSchema,
+  NamedMessageSchema,
   /** `fatal`: the connection is closed after it. `seq`, on a cable: the line it refuses. */
   z.strictObject({ type: z.literal("error"), error: z.enum(LINK_ERRORS), fatal: z.boolean(), seq: u32.optional() }),
   z.strictObject({ type: z.literal("ping"), n: u32 }),

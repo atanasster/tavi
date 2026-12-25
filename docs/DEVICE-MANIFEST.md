@@ -2,7 +2,7 @@
 
 A manifest is what a model of device declares of itself: what it is, what it can hear, say, show, see and do, what it measures, and the tools a model may call on it. Its maker writes it, or a build tool does, and builds it into the firmware, so it is the same on every unit of that model at one firmware version.
 
-**What works today.** The contract is fixed and exported, and `tavi device check-manifest <file>` checks a manifest against it. Tavi does not take a manifest from a device yet: a device [served by name](DEVICE.md#devices-by-name) works as it did, with none.
+**What works today.** The contract is fixed and exported, and `tavi device check-manifest <file>` checks a manifest against it. A device [served by name](DEVICE.md#devices-by-name) sends its manifest, over its own endpoint or, a board, over the link, and you [approve it](DEVICE.md#what-a-device-says-it-is). Nothing it declares is used yet: its readings, events and tools reach neither a model nor a page.
 
 ## Checking one
 
@@ -63,14 +63,14 @@ The schema is [schemas/device-manifest.schema.json](schemas/device-manifest.sche
 
 ## The messages about it
 
-What a device and its server say to each other about a manifest, and while a device joins a household. `link` is the [link](schemas/README.md) between a thin client and the server; `endpoint` is a sidecar's own socket, where the same fields are an action's or an event's; `join` is the exchange that adds a device. The shapes are in [schemas/device-messages.schema.json](schemas/device-messages.schema.json). None of them is served yet, and those marked as drafts may still change.
+What a device and its server say to each other about a manifest, and while a device joins a household. `link` is the [link](schemas/README.md) between a thin client and the server; `endpoint` is a sidecar's own socket, where the same fields are an action's or an event's; `join` is the exchange that adds a device. The shapes are in [schemas/device-messages.schema.json](schemas/device-messages.schema.json). The first four are in use on the link; over the endpoint, `device settings`, `device manifest` and the `device.named` event say the same ([IPC.md](IPC.md)). The rest are not served yet, and those marked as drafts may still change.
 
 | Message | From | Carried by | Fields | For |
 | :--- | :--- | :--- | :--- | :--- |
-| `cap manifest` | device | link, endpoint | `digest`, `bytes` | it has a manifest, and which |
-| `want` | server | link, endpoint | `digest` | the server has not seen that manifest |
-| `manifest` | device | link, endpoint | `n`, `text`, `last` | the manifest, in pieces |
-| `named` | server | link, endpoint | `handle`, `name`, `area` | its handle, name and place |
+| `cap manifest` | device | link | `digest`, `bytes` | it has a manifest, and which |
+| `want` | server | link | `digest` | the server has not seen that manifest |
+| `manifest` | device | link | `n`, `text`, `last` | the manifest, in pieces |
+| `named` | server | link | `handle`, `name`, `area` | its handle, name and place |
 | `reading` | device | link, endpoint | `id`, `value`, `ageMs` | a declared number |
 | `event` | device | link, endpoint | `id`, `ageMs`, `data` | a declared event |
 | `call` | server | link, endpoint | `id`, `n`, `tool`, `input`, `ttlMs`, `epoch` | run one of its tools |

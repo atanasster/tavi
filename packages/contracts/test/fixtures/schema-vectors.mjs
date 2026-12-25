@@ -269,6 +269,35 @@ export const SCHEMA_VECTORS = {
       value: { action: "settings", capabilities: { kinds: [], hints: true } },
       valid: true,
     },
+    {
+      name: "a device that is one thing, and its manifest",
+      schema: "DevicePayload",
+      value: { action: "settings", capabilities: { kinds: [], manifests: [{ digest: "5e".repeat(32), bytes: 640 }] } },
+      valid: true,
+    },
+    {
+      name: "two manifests of one board",
+      schema: "DevicePayload",
+      value: {
+        action: "settings",
+        capabilities: {
+          kinds: [],
+          manifests: [
+            { part: "ear", digest: "5e".repeat(32), bytes: 640 },
+            { part: "ear", digest: "6f".repeat(32), bytes: 640 },
+          ],
+        },
+      },
+      valid: false,
+      rule: "device.manifests.unique",
+    },
+    { name: "a manifest the owner wants", schema: "DevicePayload", value: { action: "manifest", text: "{}" }, valid: true },
+    {
+      name: "what the household calls it",
+      schema: "DeviceEvent",
+      value: { ...envelope, kind: "device.named", handle: "hall", name: "Hall", area: null },
+      valid: true,
+    },
     { name: "an approval asked", schema: "DeviceEvent", value: { ...askedApproval, scopeGroup: "house.*" }, valid: true },
     {
       name: "an approval whose scope is a dotted web pattern",

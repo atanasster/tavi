@@ -83,6 +83,7 @@ export * from "./device-registry.js";
 export * from "./pairing.js";
 export * from "./hardware-ipc.js";
 export * from "./link.js";
+export * from "./link-manifest.js";
 export * from "./link-handshake.js";
 export * from "./local-endpoint.js";
 export * from "./memory-capture-span.js";

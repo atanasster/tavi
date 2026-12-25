@@ -11,6 +11,7 @@ import {
   type HardwarePairing,
   type HubListen,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { isLoopbackHostname, serialLock } from "@tavi/node-kit";
 import type { IpcConnection } from "@tavi/runtime";
 
@@ -66,7 +67,7 @@ export interface DoorAsker {
 export interface Door {
   readonly command: (payload: DoorPayload, from: DoorAsker) => Promise<IpcAnswer<unknown>>;
   /** A code for one board of device `id`, and where it dials; refused while the door is off. */
-  readonly pair: (id: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
+  readonly pair: (id: string, replaces?: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
   readonly close: () => void;
 }
 
@@ -87,6 +88,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const { devices } = options;
   /** By the device a board is let into. */
   const pairing = createPairingCodes(() => options.now().getTime());
+  /** The board whose place a device's code gives, when it gives one. */
+  const replacing = new Map<string, string | undefined>();
   let settings = await readSettings(options.settings.get);
 
   /** This computer's addresses could not be listed at the last look, and that was said. */
@@ -159,14 +162,15 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     const taken = pairing.take(code);
     if (taken === undefined || devices === undefined) return {};
     const deviceId = taken.name;
+    const replaces = replacing.get(deviceId);
     try {
-      await devices.admit(deviceId, client, tokenSha256);
+      await devices.admit(deviceId, client, tokenSha256, replaces);
     } catch (error) {
       // The board dials again: with its code still good it is let in once what was in the way is gone.
       if (devices.get(deviceId) !== undefined) pairing.restore(taken);
       throw error;
     }
-    return { admitted: { deviceId, part: client, folder: options.folderOf(deviceId) } };
+    return { admitted: { deviceId, part: client, folder: options.folderOf(deviceId), ...definedOnly({ replaces }) } };
   };
 
   const watch = (connection: IpcConnection, requestId: string): IpcAnswer<unknown> => {
@@ -234,9 +238,10 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         }
       }
     },
-    pair: (id) => {
+    pair: (id, replaces) => {
       if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
       const { code, expiresAt } = pairing.begin(id);
+      replacing.set(id, replaces);
       return {
         ok: true,
         result: { code, expiresAt: new Date(expiresAt).toISOString(), port: settings.port, addresses, running: doors.any() },

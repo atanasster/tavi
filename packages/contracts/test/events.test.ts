@@ -32,6 +32,10 @@ const IDENTITY_FIELDS = new Set([
   "supersededAttemptId",
   "deadlineAt",
   "waitId",
+  // What a device is called: the registry took each within its bound, and half a name is another name.
+  "handle",
+  "name",
+  "area",
 ]);
 
 /** The string schema under optional/default wrappers, if it is one. */

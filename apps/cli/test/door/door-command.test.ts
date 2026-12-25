@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { Connection } from "@tavi/client/node";
 import type { DoorStatus } from "@tavi/contracts";
-import { REMOTE_MIRROR_FILE } from "@tavi/node-kit";
+import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
 import { capture, freePort, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
@@ -217,6 +217,63 @@ describe("tavi door", () => {
     expect(runtime.deviceCards.watched("greenhouse")).toBe(false);
     listener.stop();
     expect(await listener.exit).toBe(EXIT.ok);
+  });
+
+  it("shows what a board says it is, puts it in force once approved, and keeps that for the board that replaces it", async () => {
+    const directory = directories.create();
+    await addDevices(directory, ["greenhouse"]);
+    await hubOwner(directory, running);
+    const port = await freePort();
+    await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
+    serving(directory);
+    await waitFor(async () => await listens(port));
+    const root = (await door(directory, "root")).out;
+    const device = async (...args: string[]) => {
+      const io = capture();
+      const code = await main(["device", ...args, "--data-dir", directory], { io: io.io });
+      return { code, out: io.out(), err: io.err() };
+    };
+    const text =
+      '{"device":{"model":"ear-one","title":"Ухо"},"manifest":1,"readings":[{"id":"air.temp","quantity":"temperatureC","unit":"Cel"}]}';
+    const join = async (client: string, said: string) => {
+      const board = await dialDoor(port, root);
+      board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 2, pair: /the code (\d{6})/.exec(said)?.[1] });
+      board.send({ type: "cap", cap: "input", id: "talk", control: "button" });
+      board.send({ type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) });
+      return { board, heard: (type: string) => board.messages.filter((message) => message.type === type) };
+    };
+    const ear = await join("ear", (await device("pair", "greenhouse")).out);
+    await waitFor(() => ear.heard("want").length === 1);
+    ear.board.send({ type: "manifest", n: 0, text: text.slice(0, 30), last: false });
+    ear.board.send({ type: "manifest", n: 1, text: text.slice(30), last: true });
+    await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
+    expect((await device("show", "greenhouse")).out).toContain("ear: Ухо (ear-one), waits for you\n  declares 1 reading (air.temp)\n");
+    expect((await device("show", "greenhouse")).out).toContain(
+      `tavi device approve greenhouse ear --digest ${sha256Hex(text).slice(0, 12)}\n`,
+    );
+    expect((await device("approve", "greenhouse", "--digest", "0".repeat(12))).code).toBe(EXIT.resumeNotApplicable);
+    expect((await device("approve", "greenhouse", "eye")).code).toBe(EXIT.resumeNotApplicable);
+    expect((await device("approve", "greenhouse", "--digest", sha256Hex(text).slice(0, 12))).out).toContain(
+      "ear: Ухо (ear-one), approved\n",
+    );
+    expect((await device("list")).out).toContain("ear: Ухо (ear-one), approved");
+
+    expect((await device("rename", "greenhouse", "Оранжерия")).err).toBe("");
+    expect((await device("area", "greenhouse", "Garden")).out).toBe("greenhouse stands in Garden\n");
+    await waitFor(() => ear.heard("named").length === 3);
+    expect(ear.heard("named").at(-1)).toEqual({ type: "named", handle: "greenhouse", name: "Оранжерия", area: "Garden" });
+
+    expect((await device("replace", "greenhouse", "eye")).err).toContain("greenhouse has no board eye");
+    const next = await join("ear-2", (await device("replace", "greenhouse", "ear")).out);
+    await waitFor(() => next.heard("named").length === 1);
+    await ear.board.closed;
+    expect(next.heard("want")).toEqual([]);
+    // What the old one declared under the same name is the new one's, though it was still here.
+    expect(next.heard("refuse")).toEqual([]);
+    expect((await device("list")).out).toContain("\tboards: ear-2\tear-2: Ухо (ear-one), approved");
+    expect((await device("forget", "greenhouse", "ear-2")).code).toBe(EXIT.ok);
+    await next.board.closed;
+    expect((await device("list")).out).not.toContain("boards:");
   });
 
   it("voids a code after five wrong ones", async () => {

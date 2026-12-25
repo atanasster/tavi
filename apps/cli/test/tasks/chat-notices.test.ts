@@ -150,6 +150,15 @@ describe("posting notices", () => {
     expect(await off.notices.postAlert({ ...alert, summary: "Only 1 MiB free." })).toBe(false);
   });
 
+  it("keeps an alert that is only for the person from every turn", async () => {
+    const { repositories, task, notices } = await fixture({ homeOn: true });
+    await task("home-1", { chatKind: "home" });
+    const alert = { workspaceId: "w1", principalId: "alice", sourceKey: "device-manifest:hall", title: "Hall", summary: "Waits for you." };
+    expect(await notices.postAlert({ ...alert, displayOnly: true })).toBe(true);
+    expect(await repositories.transcripts.notices("home-1", { limit: 10 })).toHaveLength(1);
+    expect((await repositories.transcripts.claimNotices("home-1", "turn-1", 10)).notices).toEqual([]);
+  });
+
   it("posts a side chat's settle into its parent, in Tavi's words, once per side chat", async () => {
     const { repositories, task, notices } = await fixture();
     await task("home-1", { chatKind: "home" });

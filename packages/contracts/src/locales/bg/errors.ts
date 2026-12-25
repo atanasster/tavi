@@ -72,6 +72,13 @@ export const errors = {
   "error.hardware.idTaken": "Вече има устройство {id}",
   "error.hardware.nameTaken": "{id} вече се казва {name}: разговорът му не би се различавал от този",
   "error.hardware.hasSidecar": "{id} има собствен придружаващ процес, който е свързан сега: платките са за устройство без такъв",
+  "error.hardware.noBoard": "{id} няма платка {board}: виж `tavi device show {id}`",
+  "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
+  "error.hardware.nothingWaits": "Нищо от {id} не чака одобрение: виж `tavi device show {id}`",
+  "error.hardware.anotherWaits": "Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж `tavi device show {id}`",
+  "error.hardware.unreadable": "Това Tavi не може да прочете какво казва за себе си {id}, затова не можеш да го одобриш",
+  "error.hardware.marked":
+    "Текст на {which} звучи като инструкция или крие знаци. Разгледай го с `tavi device show {id}` и го одобри с --marked",
   "error.hardware.pairNeedsOwner": "Платка може да се присъедини само докато работи `tavi serve`: пусни го, както и `tavi door serve`",
   "error.hardware.tooMany": "Едно Tavi обслужва най-много {most} устройства: първо премахни някое",
   "error.hub.passwordNeeded": "{name} първо трябва да има парола: с нея се влиза от други устройства",

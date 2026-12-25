@@ -17,6 +17,7 @@ import {
   type DeviceBriefResult,
   type DeviceCardAnswer,
   type DeviceNoticeAnswer,
+  type DeviceManifestResult,
   type DeviceNoticeResult,
   type DeviceClockResult,
   type DeviceCameraSpec,
@@ -355,7 +356,8 @@ export type DeviceAnswer =
         | DeviceSimulateResult
         | DeviceClockResult
         | DeviceBriefResult
-        | DeviceNoticeResult;
+        | DeviceNoticeResult
+        | DeviceManifestResult;
     }
   | DeviceRefusal;
 
@@ -516,6 +518,9 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
         }),
       },
     };
+  // A device served by name is taken at its own endpoint (`takeManifest`): what this one can do is in its settings.
+  if (input.action === "manifest")
+    return { ok: false, error: { code: "UNSUPPORTED", message: "only a device served by name has a manifest to approve" } };
   // The microphone is off: whatever reached the owner is not heard, not even "stop".
   if (deps.sensors.muted) return { ok: true, result: { kind: "muted" } };
   const operationKey = deviceOperationKey(input.utteranceId, deps.deviceId);

@@ -17,7 +17,7 @@ import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenN
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
-/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|check-manifest|ui`: a spoken device's own checks, run on the device. `add|pair|list|rename|approvals|remove`: the devices an ordinary owner serves by name. */
+/** `tavi device setup|test-mic|test-speaker|status|simulate|simulate-controller|simulate-qos|simulate-clock|check-controller|check-display|check-sidecar|check-manifest|ui`: a spoken device's own checks, run on the device. `add` to `remove`: the devices an ordinary owner serves by name. */
 const DEVICE_ACTIONS = [
   "setup",
   "test-mic",
@@ -34,8 +34,13 @@ const DEVICE_ACTIONS = [
   "add",
   "pair",
   "list",
+  "show",
+  "approve",
   "rename",
+  "area",
   "approvals",
+  "replace",
+  "forget",
   "remove",
   "ui",
 ] as const;
@@ -54,8 +59,15 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   pair: ["the device's id"],
   rename: ["the device's id", "its new name"],
   approvals: ["the device's id", "on or off"],
+  show: ["the device's id"],
+  approve: ["the device's id"],
+  area: ["the device's id"],
+  replace: ["the device's id", "the board to replace"],
+  forget: ["the device's id", "the board to forget"],
   remove: ["the device's id"],
 };
+/** The one more that some of them take. */
+const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, string | undefined>> = { approve: "one of its boards", area: "the place" };
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
 export const DEFAULT_MIC_TEST_SECONDS = 3;
@@ -157,16 +169,30 @@ Actions:
                              minutes and one board; five wrong ones in a row
                              void it. tavi serve must be running and the door
                              on (tavi door on)
-  list                       The devices served by name, their folders, and
-                             whether the owner answers there
+  list                       The devices served by name, their folders,
+                             whether the owner answers there, and what each
+                             says it is
+  show <id>                  One of them: its boards, and what each says it is,
+                             declares and offers, with what changed since you
+                             approved it
+  approve <id> [<board>]     Approve what a device, or that board of it, says
+                             it is. Until you do, nothing it declares is used;
+                             what you approved stays in force while a change
+                             waits
   rename <id> <name>         Call a device something else. Its id, folder and
                              chat stay; the chat takes the name when the
                              device next speaks, unless you retitled it
+  area <id> [<place>]        Say where a device stands; with no place, that it
+                             stands nowhere in particular
   approvals <id> on|off      Whether a device with a screen may approve what
                              waits for you, with its buttons: changes to your
                              own reminders and to-dos, and nothing else. Off
                              until you turn it on, since anyone in the room
                              can press them
+  replace <id> <board>       A code for a new board to take the place of one,
+                             with what you approved of it
+  forget <id> <board>        Take one board out of a device: it is let go at
+                             once, and has to be paired again to come back
   remove <id>                Serve a device no longer: its endpoint closes at
                              once. Its chat stays
   ui                         The web UI for setup and approvals, as tavi ui
@@ -180,6 +206,10 @@ Options:
                              <data-dir>/device)
   --name <name>              (add) What to call the device, and its chat, in
                              any script (default: its id)
+  --digest <hex>             (approve) Only the one whose digest begins so, as
+                             show prints it: not one that came since
+  --marked                   (approve) You have looked at the texts that read
+                             like an instruction or hide characters
   --group <name>             (setup) The sidecar's group, given the folder
   --manifest <file>          (setup, status) A JSON list of models:
                              {"models":[{"name","url","sha256","file"}]}
@@ -285,6 +315,14 @@ export interface DeviceCliOptions {
   /** (add, rename, remove) The device served by name, and (add, rename) what it is called. */
   readonly deviceId?: string;
   readonly deviceName?: string;
+  /** (approve, replace, forget) One of its boards. */
+  readonly deviceBoard?: string;
+  /** (area) Where it stands. */
+  readonly deviceArea?: string;
+  /** (approve) The start of the digest of the one the person looked at. */
+  readonly digest?: string;
+  /** (approve) The person saw the texts that are marked. */
+  readonly marked?: true;
   /** (approvals) Whether that device may approve on its screen. */
   readonly deviceApprovals?: boolean;
   readonly deviceDirectory?: string;
@@ -430,6 +468,11 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     list: ["--format", "--data-dir"],
     pair: ["--format", "--data-dir"],
     rename: ["--format", "--data-dir"],
+    show: ["--format", "--data-dir"],
+    approve: ["--digest", "--format", "--data-dir"],
+    area: ["--format", "--data-dir"],
+    replace: ["--format", "--data-dir"],
+    forget: ["--format", "--data-dir"],
     approvals: ["--format", "--data-dir"],
     remove: ["--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
@@ -440,23 +483,25 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     switches:
       action === "status"
         ? ["--decisions"]
-        : action === "simulate"
-          ? ["--cues", "--measured-track", "--partials"]
-          : action === "check-controller"
-            ? ["--reboot"]
-            : action === "check-sidecar"
-              ? ["--unattended"]
-              : action === "simulate-controller"
-                ? ["--screen-only", "--touch"]
-                : action === "simulate-clock"
-                  ? ["--reset"]
-                  : [],
+        : action === "approve"
+          ? ["--marked"]
+          : action === "simulate"
+            ? ["--cues", "--measured-track", "--partials"]
+            : action === "check-controller"
+              ? ["--reboot"]
+              : action === "check-sidecar"
+                ? ["--unattended"]
+                : action === "simulate-controller"
+                  ? ["--screen-only", "--touch"]
+                  : action === "simulate-clock"
+                    ? ["--reset"]
+                    : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       NAMED_DEVICE_ARGUMENTS[action] !== undefined
-        ? taken.length < NAMED_DEVICE_ARGUMENTS[action].length
+        ? taken.length < NAMED_DEVICE_ARGUMENTS[action].length + (NAMED_DEVICE_OPTIONAL[action] === undefined ? 0 : 1)
           ? undefined
-          : `device ${action} takes ${NAMED_DEVICE_ARGUMENTS[action].join(" and ")} only`
+          : `device ${action} takes ${[...NAMED_DEVICE_ARGUMENTS[action], ...(NAMED_DEVICE_OPTIONAL[action] === undefined ? [] : [NAMED_DEVICE_OPTIONAL[action]])].join(" and ")} only`
         : ONE_PATH_ACTIONS.has(action)
           ? taken.length === 0
             ? undefined
@@ -609,6 +654,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         utterances: action === "simulate" ? positionals : undefined,
         deviceId: NAMED_DEVICE_ARGUMENTS[action] === undefined ? undefined : positionals[0],
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
+        deviceBoard: action === "approve" || action === "replace" || action === "forget" ? positionals[1] : undefined,
+        deviceArea: action === "area" ? positionals[1] : undefined,
+        digest: digestStart(flags.get("--digest")),
+        marked: switches.has("--marked") ? (true as const) : undefined,
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         manifestFile: action === "check-manifest" ? positionals[0] : undefined,
@@ -646,4 +695,11 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       ...dataDirectoryFlag(flags),
     },
   };
+}
+
+/** The start of a digest, enough of it to name one manifest. */
+function digestStart(value: string | undefined): string | undefined {
+  if (value !== undefined && !/^[0-9a-f]{12,64}$/.test(value))
+    throw new UsageError("--digest takes at least the first 12 characters of a digest, as tavi device show prints it", DEVICE_USAGE);
+  return value;
 }

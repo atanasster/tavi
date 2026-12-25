@@ -36,6 +36,7 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "brief",
   "notice",
   "card",
+  "manifest",
   "sensor",
 ];
 const isMuteSwitch = (name: string | undefined): boolean => name === "mute.on" || name === "mute.off";

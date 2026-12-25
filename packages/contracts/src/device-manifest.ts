@@ -3,7 +3,7 @@ import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { DEVICE_MAX_CAMERAS, DeviceCameraSpecSchema } from "./device-ipc.js";
 import { DisplayCapabilitiesSchema } from "./display.js";
-import { LinkNameSchema } from "./link.js";
+import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestPartIdSchema } from "./link-manifest.js";
 import { MotionLimitsSchema } from "./motion-protocol.js";
 import { ENV_QUANTITIES } from "./sensor-kinds.js";
 import { shownText } from "./shown-text.js";
@@ -27,8 +27,6 @@ import { isRecord } from "./util.js";
  */
 
 export const MANIFEST_VERSION = 1;
-/** The most a manifest is, in UTF-8 bytes. */
-export const MANIFEST_MAX_BYTES = 8 * 1_024;
 /** The lengths of its texts, in characters (code points). */
 export const MANIFEST_TEXT = { about: 240, description: 200, title: 40 } as const;
 /** How many of each thing it lists. */
@@ -65,11 +63,6 @@ const title = shownText(MANIFEST_TEXT.title);
 const id = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/);
 /** A tool's name. With a handle of 24 it still fits the 64 characters a model's tool name has. */
 const toolName = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
-/** A part's name in the manifest, in the form a handle has: `air`, `front-arm`. */
-export const ManifestPartIdSchema = z
-  .string()
-  .max(24)
-  .regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
 const design = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/);
 const listOf = <Item extends z.ZodType>(item: Item, most: number) => z.array(item).min(1).max(most);
 const range = { min: z.number(), max: z.number() };

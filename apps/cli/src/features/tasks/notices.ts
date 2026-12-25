@@ -224,6 +224,8 @@ export interface ChatNotices {
     /** `title` and `summary` by key, where they are Tavi's words. */
     readonly titleRef?: TextRef;
     readonly summaryRef?: TextRef;
+    /** For the person alone: no turn is told of it. */
+    readonly displayOnly?: true;
   }): Promise<boolean>;
   /** A reminder's fire said in its person's Home; false with no Home. */
   postReminder(input: {
@@ -442,7 +444,7 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
       return true;
     },
 
-    async postAlert({ workspaceId, principalId, sourceKey, title, summary, titleRef, summaryRef }) {
+    async postAlert({ workspaceId, principalId, sourceKey, title, summary, titleRef, summaryRef, displayOnly }) {
       const home = await homeFor(workspaceId, principalId);
       if (home === undefined) return false;
       await post({
@@ -452,6 +454,7 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
         title: given(title, titleRef),
         summary: given(summary, summaryRef),
         once: true,
+        ...(displayOnly === undefined ? {} : { displayOnly }),
       });
       return true;
     },

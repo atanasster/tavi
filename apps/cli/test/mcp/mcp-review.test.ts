@@ -8,7 +8,7 @@ import { z } from "zod";
 
 import { addressProblem, guardedAddress, guardedFetch } from "../../src/features/mcp/fetch.js";
 import { mcpToolDescription } from "../../src/features/mcp/bridge.js";
-import { definitionChangeLine, definitionDiff } from "../../src/features/mcp/definition-diff.js";
+import { definitionChangeLine, definitionDiff } from "../../src/shared/definition-diff.js";
 import {
   SCHEMA_PROSE_MAX,
   carriedDecisions,

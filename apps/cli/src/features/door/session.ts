@@ -1,4 +1,4 @@
-import { DEVICE_ANSWER_SCHEMAS, type ClientEvent, type DevicePayload } from "@tavi/contracts";
+import { DEVICE_ANSWER_SCHEMAS, type ClientEvent, type DevicePayload, type DeviceSettingsResult } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
@@ -18,12 +18,18 @@ export interface DeviceSessionOptions {
   readonly offers: () => DeviceOffers;
   /** An event of a turn this session began, or of its watch. */
   readonly onEvent: (event: ClientEvent) => void;
+  /** What the owner answered as the device said what it can do. */
+  readonly onSettings: (settings: DeviceSettingsResult) => void;
   readonly log: (line: string) => void;
   readonly retryMs?: number | undefined;
 }
 
 /** One device's session with the owner, as its sidecar: it says what the device can do, watches, and comes back by itself. */
 export interface DeviceSession {
+  /** What the owner answers; nothing while it is away, or when it refuses. */
+  readonly ask: <Action extends keyof Answers>(
+    payload: Extract<DevicePayload, { readonly action: Action }>,
+  ) => Promise<z.infer<Answers[Action]> | undefined>;
   /** What the device can do is another now. */
   readonly offersChanged: () => void;
   /** Something is here to be served: an owner that was away is tried at once, and no longer ever less often. */
@@ -31,7 +37,7 @@ export interface DeviceSession {
   readonly close: () => void;
 }
 
-export function openDeviceSession({ connect, offers, onEvent, log, retryMs = RETRY_MS }: DeviceSessionOptions): DeviceSession {
+export function openDeviceSession({ connect, offers, onEvent, onSettings, log, retryMs = RETRY_MS }: DeviceSessionOptions): DeviceSession {
   let client: IpcClient | undefined;
   let closed = false;
   let timer: NodeJS.Timeout | undefined;
@@ -52,7 +58,7 @@ export function openDeviceSession({ connect, offers, onEvent, log, retryMs = RET
     return DEVICE_ANSWER_SCHEMAS[payload.action as Action].parse(answer.result) as z.infer<Answers[Action]>;
   };
   const introduce = async (to: IpcClient): Promise<void> => {
-    await askOf(to, { action: "settings", capabilities: offers() });
+    onSettings(await askOf(to, { action: "settings", capabilities: offers() }));
   };
 
   const again = (): void => {
@@ -100,6 +106,16 @@ export function openDeviceSession({ connect, offers, onEvent, log, retryMs = RET
   void open();
 
   return {
+    ask: async (payload) => {
+      const from = client;
+      if (from === undefined) return undefined;
+      try {
+        return await askOf(from, payload);
+      } catch (error) {
+        if (!closed && client === from) log(`${payload.action}: ${errorMessage(error)}`);
+        return undefined;
+      }
+    },
     offersChanged: () => {
       const to = client;
       if (to === undefined) return;

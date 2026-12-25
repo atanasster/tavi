@@ -1,7 +1,10 @@
 import { z } from "zod";
 
+import { DEVICE_MANIFEST_STATES } from "./device-ipc.js";
+import { ManifestDeviceSchema } from "./device-manifest.js";
 import { DeviceRecordSchema } from "./device-registry.js";
 import { HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
+import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { PairingCodeSchema } from "./pairing.js";
 
 /**
@@ -14,17 +17,75 @@ const said = z.string().max(256);
 
 export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
+  /** One of them, with the manifests it sent as a person reviews them. */
+  z.strictObject({ action: z.literal("show"), id: said }),
   z.strictObject({ action: z.literal("add"), id: said, name: said.optional() }),
   z.strictObject({ action: z.literal("rename"), id: said, name: said }),
+  /** Where it stands; null when nobody says. */
+  z.strictObject({ action: z.literal("area"), id: said, area: said.nullable() }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
   z.strictObject({ action: z.literal("remove"), id: said }),
-  /** A code for one board to join it with, at the door. */
-  z.strictObject({ action: z.literal("pair"), id: said }),
+  /** Takes one of its boards out, with what was approved of it. */
+  z.strictObject({ action: z.literal("forget"), id: said, board: said }),
+  /** A code for one board to join it with, at the door: in the place of `replaces`, when that is named. */
+  z.strictObject({ action: z.literal("pair"), id: said, replaces: said.optional() }),
+  /**
+   * Puts a manifest that waits in force: the board's, or the device's own. `digest` is the one the person was shown, so
+   * one that came since is not approved unseen; `marked` says they saw what in it reads like an instruction.
+   */
+  z.strictObject({
+    action: z.literal("approve"),
+    id: said,
+    board: said.optional(),
+    digest: ManifestDigestSchema,
+    marked: z.literal(true).optional(),
+  }),
 ]);
 export type HardwarePayload = z.infer<typeof HardwarePayloadSchema>;
 
+/** One of a device's manifests: what waits for a person, else what is in force. */
+const manifest = {
+  /** Null for a device that is one thing. */
+  board: LinkNameSchema.nullable(),
+  state: z.enum(DEVICE_MANIFEST_STATES),
+  digest: ManifestDigestSchema,
+  sentAt: z.string(),
+  /** When one of this board's was approved last. */
+  approvedAt: z.string().nullable(),
+  /** What its maker says it is and has. Absent for one that this release cannot read. */
+  declares: z
+    .strictObject({
+      device: ManifestDeviceSchema,
+      capabilities: z.array(z.string()).readonly(),
+      readings: z.array(z.string()).readonly(),
+      events: z.array(z.string()).readonly(),
+      tools: z.array(z.string()).readonly(),
+    })
+    .optional(),
+};
+export const HardwareManifestSchema = z.strictObject(manifest);
+export type HardwareManifest = z.infer<typeof HardwareManifestSchema>;
+export const HardwareManifestReviewSchema = z.strictObject({
+  ...manifest,
+  /** Its maker's texts, cleaned, each with where it is; `marked`: it reads like an instruction, or hid characters. */
+  texts: z.array(z.strictObject({ at: z.string(), text: z.string(), marked: z.boolean() })).readonly(),
+  /** All of it, its texts cleaned. */
+  manifest: z.record(z.string(), z.unknown()).optional(),
+  /** What is another than in the one in force, field by field. */
+  changes: z
+    .strictObject({
+      fields: z.array(z.strictObject({ field: z.string(), before: z.string().optional(), after: z.string().optional() })).readonly(),
+      more: z.number().int().nonnegative(),
+    })
+    .optional(),
+  /** The other devices it is approved for: one model's manifest is the same on every unit. */
+  alsoOn: z.array(z.string()).readonly(),
+});
+export type HardwareManifestReview = z.infer<typeof HardwareManifestReviewSchema>;
+
 export const ServedDeviceSchema = DeviceRecordSchema.extend({
+  manifests: z.array(HardwareManifestSchema).readonly(),
   /** The folder its sidecar connects through, on the owner's computer. */
   folder: z.string(),
   /** Its endpoint is open. */
@@ -34,7 +95,12 @@ export type ServedDeviceInfo = z.infer<typeof ServedDeviceSchema>;
 
 export const HardwareListSchema = z.strictObject({ devices: z.array(ServedDeviceSchema).readonly() });
 export type HardwareList = z.infer<typeof HardwareListSchema>;
-/** What `add`, `rename`, `approvals` and `remove` answer: the device as it is now, or as it was when it was taken out. */
+export const HardwareShownSchema = z.strictObject({
+  device: ServedDeviceSchema,
+  reviews: z.array(HardwareManifestReviewSchema).readonly(),
+});
+export type HardwareShown = z.infer<typeof HardwareShownSchema>;
+/** What every action that changes a device answers: the device as it is now, or as it was when it was taken out. */
 export const HardwareChangeSchema = z.strictObject({ device: ServedDeviceSchema });
 export type HardwareChange = z.infer<typeof HardwareChangeSchema>;
 

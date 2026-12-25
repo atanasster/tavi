@@ -896,6 +896,25 @@ END`);
 )`);
     },
   },
+  {
+    // A device's manifests as it sent them: the approved one stays in force while a changed one waits for a person.
+    // `part` is the board's name, or nothing for a device that is one thing.
+    id: "0042_device_manifests",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_device_manifests (
+  device_id        TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  part             TEXT NOT NULL DEFAULT '',
+  approved_digest  TEXT,
+  approved_text    TEXT,
+  approved_at      TEXT,
+  waiting_digest   TEXT,
+  waiting_text     TEXT,
+  waiting_at       TEXT,
+  PRIMARY KEY (device_id, part),
+  CHECK (approved_digest IS NOT NULL OR waiting_digest IS NOT NULL)
+)`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

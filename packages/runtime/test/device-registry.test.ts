@@ -31,8 +31,8 @@ describe("the registry of devices", () => {
     await devices.add(device("kitchen", "Кухня"), LATER);
     await devices.change("Hall_1", { name: "The hall", area: "Hall", handle: "hall", approves: true });
     expect(await devices.list()).toEqual([
-      { id: "Hall_1", handle: "hall", name: "The hall", area: "Hall", approves: true, addedAt: AT, parts: [] },
-      { id: "kitchen", handle: "kitchen", name: "Кухня", area: null, approves: false, addedAt: LATER, parts: [] },
+      { id: "Hall_1", handle: "hall", name: "The hall", area: "Hall", approves: true, addedAt: AT, parts: [], manifests: [] },
+      { id: "kitchen", handle: "kitchen", name: "Кухня", area: null, approves: false, addedAt: LATER, parts: [], manifests: [] },
     ]);
     expect((await devices.remove("Hall_1")).name).toBe("The hall");
     expect(await devices.get("Hall_1")).toBeUndefined();
@@ -69,6 +69,54 @@ describe("the registry of devices", () => {
     await expect(async () => await devices.putPart({ ...part, part: "ear", tokenSha256: "short" })).rejects.toMatchObject({
       code: "INVALID_INPUT",
     });
+  });
+
+  it("keeps the approved manifest in force while a changed one waits, and forgets that one when the old one is back", async () => {
+    const devices = registry();
+    await devices.add(device("greenhouse"), AT);
+    const manifest = { deviceId: "greenhouse", part: null, now: AT };
+    expect(await devices.takeManifest({ ...manifest, digest: digest("a") })).toBeUndefined();
+    expect((await devices.takeManifest({ ...manifest, digest: digest("a"), text: "{a}" }))?.manifests).toEqual([
+      { part: null, approved: null, waiting: { digest: digest("a"), at: AT } },
+    ]);
+    await devices.approveManifest({ ...manifest, digest: digest("a"), now: LATER });
+    const changed = await devices.takeManifest({ ...manifest, digest: digest("b"), text: "{b}" });
+    expect(changed?.manifests).toEqual([
+      { part: null, approved: { digest: digest("a"), at: LATER }, waiting: { digest: digest("b"), at: AT } },
+    ]);
+    expect(await devices.manifests("greenhouse")).toEqual([{ part: null, approved: "{a}", waiting: "{b}" }]);
+    await expect(async () => await devices.approveManifest({ ...manifest, digest: digest("c") })).rejects.toMatchObject({
+      code: "CONFLICT",
+    });
+    // Its firmware was put back.
+    expect((await devices.takeManifest({ ...manifest, digest: digest("a") }))?.manifests).toEqual([
+      { part: null, approved: { digest: digest("a"), at: LATER }, waiting: null },
+    ]);
+  });
+
+  it("knows the manifest of a unit whose model it has seen, and asks a person about each", async () => {
+    const devices = registry();
+    await devices.add(device("hall"), AT);
+    await devices.add(device("attic"), AT);
+    await devices.takeManifest({ deviceId: "hall", part: null, digest: digest("a"), text: "{a}", now: AT });
+    await devices.approveManifest({ deviceId: "hall", part: null, digest: digest("a"), now: AT });
+    const other = await devices.takeManifest({ deviceId: "attic", part: null, digest: digest("a"), now: LATER });
+    expect(other?.manifests).toEqual([{ part: null, approved: null, waiting: { digest: digest("a"), at: LATER } }]);
+    expect(await devices.manifests("attic")).toEqual([{ part: null, approved: null, waiting: "{a}" }]);
+  });
+
+  it("gives a board that takes another's place what was approved of it, and drops both with the board", async () => {
+    const devices = registry();
+    await devices.add(device("greenhouse"), AT);
+    const board = { deviceId: "greenhouse", unitId: null, now: AT };
+    await devices.putPart({ ...board, part: "ear", tokenSha256: digest("a") });
+    await devices.takeManifest({ deviceId: "greenhouse", part: "ear", digest: digest("d"), text: "{d}", now: AT });
+    await devices.approveManifest({ deviceId: "greenhouse", part: "ear", digest: digest("d"), now: AT });
+    const replaced = await devices.putPart({ ...board, part: "ear-2", tokenSha256: digest("b"), replaces: "ear" });
+    expect(replaced.parts.map(({ part }) => part)).toEqual(["ear-2"]);
+    expect(replaced.manifests).toEqual([{ part: "ear-2", approved: { digest: digest("d"), at: AT }, waiting: null }]);
+    expect(await devices.partByToken(digest("a"))).toBeUndefined();
+    expect((await devices.removePart("greenhouse", "ear-2")).manifests).toEqual([]);
   });
 
   it("makes a handle of what a device is called, and never one that is taken", () => {

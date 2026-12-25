@@ -10,6 +10,7 @@
     "device.hints.bytes": "The recognition hints are at most 4096 bytes as JSON.",
     "device.hints.phrase": "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders.",
     "device.hints.mishearing": "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop.",
+    "device.manifests.unique": "No two manifests are of one board.",
     "tool-pattern.web": "A tool pattern is not a dotted \"web.\" one: web_search, web_fetch or web_* name those tools."
   },
   "cases": [
@@ -1011,6 +1012,73 @@
           "kinds": [],
           "hints": true
         }
+      },
+      "valid": true
+    },
+    {
+      "name": "a device that is one thing, and its manifest",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "settings",
+        "capabilities": {
+          "kinds": [],
+          "manifests": [
+            {
+              "digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "bytes": 640
+            }
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "two manifests of one board",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "settings",
+        "capabilities": {
+          "kinds": [],
+          "manifests": [
+            {
+              "part": "ear",
+              "digest": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e",
+              "bytes": 640
+            },
+            {
+              "part": "ear",
+              "digest": "6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f",
+              "bytes": 640
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "rule": "device.manifests.unique"
+    },
+    {
+      "name": "a manifest the owner wants",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "manifest",
+        "text": "{}"
+      },
+      "valid": true
+    },
+    {
+      "name": "what the household calls it",
+      "definition": "DeviceEvent",
+      "value": {
+        "protocolVersion": 9,
+        "epoch": "e1",
+        "sequence": 3,
+        "runId": "r1",
+        "attemptId": "a1",
+        "at": "2026-12-06T08:00:00.000Z",
+        "kind": "device.named",
+        "handle": "hall",
+        "name": "Hall",
+        "area": null
       },
       "valid": true
     },

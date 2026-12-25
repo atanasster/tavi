@@ -21,7 +21,7 @@ export type LinkRefusal = (typeof LINK_REFUSALS)[number];
 export type LinkHello = Extract<LinkClientMessage, { readonly type: "hello" }>;
 
 /** What a serial board may declare: the rest needs more than its line carries. */
-const SERIAL_CAPABILITIES: ReadonlySet<LinkCapabilityKind> = new Set(["sensor", "input", "cue", "battery"]);
+const SERIAL_CAPABILITIES: ReadonlySet<LinkCapabilityKind> = new Set(["sensor", "input", "cue", "battery", "manifest"]);
 
 /** Why a client of this class may not declare a capability, if it may not. */
 export const linkClassRefusal = (clientClass: LinkClass, kind: LinkCapabilityKind): LinkRefusal | undefined =>

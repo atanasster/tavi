@@ -1,0 +1,45 @@
+import { z } from "zod";
+
+import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
+
+/**
+ * How a client says it has a manifest and sends it, and how it is told what the household calls it: the part of the link
+ * (`link.ts`) that the manifest and the owner's own socket share names and limits with.
+ */
+
+/** A client's name, a capability's id, a sensor part's. */
+export const LinkNameSchema = z.string().regex(/^[A-Za-z0-9_.-]{1,32}$/);
+/** The longest line a serial client may name, in bytes with its newline left out. */
+export const LINK_MAX_LINE = 1_024;
+
+/** The most a manifest is, in UTF-8 bytes. */
+export const MANIFEST_MAX_BYTES = 8 * 1_024;
+/** A manifest's digest: the SHA-256 of its bytes, in lower-case hex. */
+export const ManifestDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** A part's name in the manifest, in the form a handle has: `air`, `front-arm`. */
+export const ManifestPartIdSchema = z
+  .string()
+  .max(24)
+  .regex(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
+
+/** Which manifest a device has: its digest and its size, and nothing else, so that it fits the shortest line. */
+export const manifestClaim = { digest: ManifestDigestSchema, bytes: z.number().int().min(2).max(MANIFEST_MAX_BYTES) } as const;
+/** The capability that says a device has a manifest. */
+export const ManifestCapabilitySchema = z.strictObject({ type: z.literal("cap"), cap: z.literal("manifest"), ...manifestClaim });
+export type ManifestClaim = Pick<z.infer<typeof ManifestCapabilitySchema>, "digest" | "bytes">;
+/** The server has not seen this digest: send the manifest. */
+export const ManifestWantMessageSchema = z.strictObject({ type: z.literal("want"), digest: ManifestDigestSchema });
+/** A piece of the manifest's bytes as text, cut between two characters, in order from `n` 0. Joined, they are the bytes the digest is of. */
+export const ManifestPieceMessageSchema = z.strictObject({
+  type: z.literal("manifest"),
+  n: z.number().int().min(0).max(MANIFEST_MAX_BYTES),
+  text: z.string().min(1).max(LINK_MAX_LINE).refine(isWholeText, HALF_CHARACTER_MESSAGE),
+  last: z.boolean(),
+});
+/** What the household calls it, said at each connect and after a rename. A name or a place too long for the line is left out. */
+export const NamedMessageSchema = z.strictObject({
+  type: z.literal("named"),
+  handle: ManifestPartIdSchema,
+  name: shownText(40).optional(),
+  area: shownText(40).optional(),
+});

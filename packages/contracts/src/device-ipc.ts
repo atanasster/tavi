@@ -13,6 +13,7 @@ import {
 } from "./sensor-kinds.js";
 import { DisplayCapabilitiesSchema, DisplayInputSchema } from "./display.js";
 import { MeasuredSpeechSchema } from "./embodiment.js";
+import { LinkNameSchema, MANIFEST_MAX_BYTES, manifestClaim, ManifestDigestSchema } from "./link-manifest.js";
 import { MOTION_TELEMETRY_EVENTS } from "./motion-protocol.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { RecognitionHintsSchema } from "./recognition-hints.js";
@@ -48,7 +49,7 @@ export const sinceDeviceProtocol = <Schema extends z.ZodType>(version: number, s
 
 /** The payload fields a later device protocol version added, by action and the version: refused from a connection below it. */
 export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  settings: { "capabilities.hints": 10, "capabilities.cards": 13 },
+  settings: { "capabilities.hints": 10, "capabilities.cards": 13, "capabilities.manifests": 14 },
   wake: { source: 10 },
   utterance: { source: 10 },
   partial: { source: 10 },
@@ -57,6 +58,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   brief: { taskId: 11 },
   notice: { noticeId: 12 },
   card: { cardId: 13 },
+  manifest: { text: 14 },
 };
 
 /** A payload field a later device protocol added: its name and the version. */
@@ -222,6 +224,26 @@ export const DEVICE_PHRASE_NAMES = [
 export type DevicePhraseName = (typeof DEVICE_PHRASE_NAMES)[number];
 export type DevicePhrases = { readonly [Name in DevicePhraseName]: string };
 
+/** The most boards one device is made of. */
+export const DEVICE_PARTS_MAX = 8;
+/** A manifest a device has: which, and of which of its boards. A device that is one thing names no part. */
+export const DeviceManifestClaimSchema = z.strictObject({ part: LinkNameSchema.optional(), ...manifestClaim });
+export type DeviceManifestClaim = z.infer<typeof DeviceManifestClaimSchema>;
+/**
+ * How a manifest stands with the person who runs the server: `pending`, none of this device's was ever approved;
+ * `changed`, it is another than the approved one, which stays in force; `approved`.
+ */
+export const DEVICE_MANIFEST_STATES = ["pending", "changed", "approved"] as const;
+const DeviceManifestStateSchema = z.enum(DEVICE_MANIFEST_STATES);
+export type DeviceManifestState = z.infer<typeof DeviceManifestStateSchema>;
+/** What the household calls a device: the handle it is reached by, its name, and where it stands. */
+export const DeviceNamedSchema = z.object({
+  handle: z.string().min(1).max(24),
+  name: z.string().min(1).max(40),
+  area: z.string().min(1).max(40).nullable(),
+});
+export type DeviceNamed = z.infer<typeof DeviceNamedSchema>;
+
 /**
  * What `device settings` answers: the language the device speaks and hears,
  * and its turn-taking (`voice.followUpMs`, `voice.endpointMs`): after it has
@@ -285,8 +307,28 @@ export const DeviceSettingsResultSchema = z.object({
   hintsTaken: z.boolean().optional(),
   hintsCut: count.optional(),
   hintsRefused: count.optional(),
+  /** Device protocol 14, and only to a device served by name: what the household calls it, and how each manifest it named stands. */
+  device: sinceDeviceProtocol(
+    14,
+    DeviceNamedSchema.extend({
+      manifests: z
+        .array(
+          z.object({
+            part: LinkNameSchema.optional(),
+            digest: ManifestDigestSchema,
+            /** `want`: the owner has not seen it, and asks for it (`device manifest`). */
+            state: z.enum(["want", ...DEVICE_MANIFEST_STATES]),
+          }),
+        )
+        .readonly(),
+    }).optional(),
+  ),
 });
 export type DeviceSettingsResult = z.infer<typeof DeviceSettingsResultSchema>;
+
+/** What `device manifest` answers: how the manifest it sent stands. */
+export const DeviceManifestResultSchema = z.object({ state: DeviceManifestStateSchema });
+export type DeviceManifestResult = z.infer<typeof DeviceManifestResultSchema>;
 
 /** Where the device endpoint lives, relative to the data directory, when `TAVI_DEVICE_DIR` does not say. */
 export const DEVICE_DIRECTORY = "device";
@@ -740,6 +782,14 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    */
   sinceDeviceProtocol(11, z.strictObject({ action: z.literal("brief"), taskId: IdSchema })),
   /**
+   * A manifest the owner said it wants (`device settings`, device protocol 14), whole: the text whose digest the device
+   * named, and whose it is. A person approves it before anything is made of it.
+   */
+  sinceDeviceProtocol(
+    14,
+    z.strictObject({ action: z.literal("manifest"), part: LinkNameSchema.optional(), text: z.string().min(2).max(MANIFEST_MAX_BYTES) }),
+  ),
+  /**
    * What came of a notice the watch brought (`device.notice`, device protocol 12): `said` once its words were heard,
    * after which it is not sent again; `done` or `later` (`DEVICE_NOTICE_LATER_MINUTES`) as the person answers it.
    */
@@ -780,6 +830,15 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
         hints: sinceDeviceProtocol(10, z.boolean().optional()),
         /** Device protocol 13: it has a screen for cards, and a way to answer one (`device.card`). */
         cards: sinceDeviceProtocol(13, z.boolean().optional()),
+        /** Device protocol 14: the manifests it has, one for each board that has one. The answer says which to send (`device manifest`). */
+        manifests: sinceDeviceProtocol(
+          14,
+          z
+            .array(DeviceManifestClaimSchema)
+            .max(DEVICE_PARTS_MAX)
+            .refine((claims) => new Set(claims.map(({ part }) => part)).size === claims.length, "a board has one manifest")
+            .optional(),
+        ),
       })
       .optional(),
   }),
@@ -1013,6 +1072,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   report: DeviceSensorResultSchema,
   notice: DeviceNoticeResultSchema,
   card: DeviceCardResultSchema,
+  manifest: DeviceManifestResultSchema,
   simulate: DeviceSimulateResultSchema,
   clock: DeviceClockResultSchema,
 } as const satisfies { readonly [Action in DevicePayload["action"]]: z.ZodType };
@@ -1036,10 +1096,13 @@ export const DEVICE_ANSWER_SCHEMAS = {
  * - 13: a named device's small screen asks for an approval, and shows a reminder just made there: the `device.card`
  *   event on its watch, what the person made of it (`device card`), and that it has such a screen
  *   (`capabilities.cards`). An `approval.required` whose words come on a card says so (`onCard`).
+ * - 14: a device served by name says which manifests it has (`capabilities.manifests`) and sends one the owner has not
+ *   seen (`device manifest`); it is told what the household calls it in the settings answer (`device`) and, when that
+ *   changes, by the `device.named` event on its watch.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 13;
+export const DEVICE_PROTOCOL_VERSION = 14;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

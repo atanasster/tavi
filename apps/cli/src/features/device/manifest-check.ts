@@ -2,13 +2,14 @@ import {
   type DeviceManifest,
   MANIFEST_MAX_BYTES,
   MANIFEST_MAX_DEPTH,
-  MANIFEST_TEXT,
   type ManifestErrorCode,
   type ReadDeviceManifest,
   readDeviceManifest,
 } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { manifestFlags, untrustedLine } from "@tavi/runtime";
+
+import { madeAs, manifestWords, offersText } from "./manifest-text.js";
 
 /**
  * `tavi device check-manifest`: what a device would tell a server about itself, read as the server reads it: the bytes
@@ -39,18 +40,18 @@ export function checkManifest(path: string, bytes: Uint8Array): ManifestReport {
   return { ...report, digest: sha256Hex(bytes), manifest: read.manifest, flags: manifestFlags(read.manifest) };
 }
 
-const counted = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`;
-
-/** What a manifest, or one part of it, offers, in a few words. */
-function offers({ capabilities, readings, events, tools }: Pick<DeviceManifest, "capabilities" | "readings" | "events" | "tools">): string {
-  const kinds = Object.entries(capabilities ?? {}).flatMap(([kind, value]) => (value === undefined ? [] : [kind]));
-  const lists = [
-    ...(readings === undefined ? [] : [`${counted(readings.length, "reading", "readings")} (${readings.map((one) => one.id).join(", ")})`]),
-    ...(events === undefined ? [] : [`${counted(events.length, "event", "events")} (${events.map((one) => one.id).join(", ")})`]),
-    ...(tools === undefined ? [] : [`${counted(tools.length, "tool", "tools")} (${tools.map((one) => one.name).join(", ")})`]),
-  ];
-  return [...(kinds.length === 0 ? [] : [kinds.join(", ")]), ...lists].join("; ") || "nothing";
-}
+const offers = ({
+  capabilities,
+  readings,
+  events,
+  tools,
+}: Pick<DeviceManifest, "capabilities" | "readings" | "events" | "tools">): string =>
+  offersText({
+    capabilities: Object.entries(capabilities ?? {}).flatMap(([kind, value]) => (value === undefined ? [] : [kind])),
+    readings: (readings ?? []).map(({ id }) => id),
+    events: (events ?? []).map(({ id }) => id),
+    tools: (tools ?? []).map(({ name }) => name),
+  });
 
 function refusalText({ error, at, why }: ManifestReport): string {
   // The place is a key of the file's own: cleaned, as any text from it is before a terminal shows it.
@@ -77,11 +78,9 @@ export function manifestReportText(report: ManifestReport): string {
   const { manifest } = report;
   if (manifest === undefined) return [...lines, `  ${refusalText(report)}`, "It does not conform."].join("\n");
   const { device, about, parts } = manifest;
-  // The schema has held each text to its length in characters; a line is cut in UTF-16 units, at most two a character.
-  const said = (text: string): string => untrustedLine(text, 2 * MANIFEST_TEXT.about);
   lines.push(
-    `  ${[device.title === undefined ? device.model : `${said(device.title)} (${device.model})`, ...(device.maker === undefined ? [] : [`by ${said(device.maker)}`]), ...(device.firmware === undefined ? [] : [`firmware ${device.firmware}`])].join(", ")}`,
-    ...(about === undefined ? [] : [`  "${said(about)}"`]),
+    `  ${madeAs(device)}`,
+    ...(about === undefined ? [] : [`  "${manifestWords(about)}"`]),
     `  declares ${offers(manifest)}`,
     ...(parts ?? []).map((part) => `  part ${part.id}: ${offers(part)}`),
     `  ${String(report.bytes)} of ${String(MANIFEST_MAX_BYTES)} bytes, digest ${report.digest ?? ""}`,

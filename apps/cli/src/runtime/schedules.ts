@@ -16,6 +16,7 @@ import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
 import { createDeviceCards } from "../features/device/cards.js";
+import { noticeWaitingManifests } from "../features/device/manifest-notice.js";
 import { createDeviceNotices } from "../features/device/notices.js";
 import { finnhubReader } from "../features/prices/finnhub.js";
 import { registerPriceTools } from "../features/prices/tools.js";
@@ -301,7 +302,21 @@ export function composeSchedules(composed: RoutinesContext) {
   });
   registerPriceTools(tools, { prices, live: deviceLive });
   devices.onChange(({ kind, device }) => {
-    if (kind === "changed") return;
+    if (kind === "changed") {
+      void noticeWaitingManifests(
+        {
+          postAlert: (input) => chatNotices.postAlert(input),
+          people: () =>
+            access.workspaceIds().flatMap((workspaceId) => {
+              const principalId = access.resolveWorkspace(workspaceId)?.principalId;
+              return principalId === undefined ? [] : [{ workspaceId, principalId }];
+            }),
+          warn: (message, fields) => logger.warn(message, fields),
+        },
+        device,
+      );
+      return;
+    }
     deviceCards.talked(device.id);
     deviceNotices.forget(device.id);
     deviceLive.forget(device.id);

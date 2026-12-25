@@ -7,8 +7,10 @@ import {
   LinkNameSchema,
   TaviError,
   type DeviceChange,
+  type DeviceManifestTexts,
   type DeviceRecord,
   type NewDevicePart,
+  type TakenManifest,
 } from "@tavi/contracts";
 
 import type { DeviceRegistryPort } from "../internal-contracts.js";
@@ -31,6 +33,21 @@ interface PartRow {
   readonly seen_at: string | null;
 }
 
+interface ManifestRow {
+  readonly device_id: string;
+  /** Nothing for the device itself. */
+  readonly part: string;
+  readonly approved_digest: string | null;
+  readonly approved_text: string | null;
+  readonly approved_at: string | null;
+  readonly waiting_digest: string | null;
+  readonly waiting_text: string | null;
+  readonly waiting_at: string | null;
+}
+
+const partOf = (row: Pick<ManifestRow, "part">): string | null => (row.part === "" ? null : row.part);
+const sent = (digest: string | null, at: string | null) => (digest === null || at === null ? null : { digest, at });
+
 const TAKEN: readonly (readonly [column: string, what: string])[] = [
   ["tavi_devices.id_key", "id"],
   ["tavi_devices.handle", "handle"],
@@ -49,6 +66,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
 
   list(): readonly DeviceRecord[] {
     const parts = this.#db().prepare("SELECT * FROM tavi_device_parts ORDER BY added_at, rowid").all() as PartRow[];
+    const manifests = this.#db().prepare("SELECT * FROM tavi_device_manifests ORDER BY part").all() as ManifestRow[];
     return (this.#db().prepare("SELECT * FROM tavi_devices ORDER BY added_at, rowid").all() as DeviceRow[]).map((row) =>
       DeviceRecordSchema.parse({
         id: row.id,
@@ -60,6 +78,13 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         parts: parts
           .filter((part) => part.device_id === row.id)
           .map((part) => ({ part: part.part, unitId: part.unit_id, addedAt: part.added_at, seenAt: part.seen_at })),
+        manifests: manifests
+          .filter((manifest) => manifest.device_id === row.id)
+          .map((manifest) => ({
+            part: partOf(manifest),
+            approved: sent(manifest.approved_digest, manifest.approved_at),
+            waiting: sent(manifest.waiting_digest, manifest.waiting_at),
+          })),
       }),
     );
   }
@@ -69,7 +94,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   }
 
   add(device: Parameters<DeviceRegistryPort["add"]>[0], now: string): DeviceRecord {
-    const made = DeviceRecordSchema.parse({ ...device, addedAt: now, parts: [] });
+    const made = DeviceRecordSchema.parse({ ...device, addedAt: now, parts: [], manifests: [] });
     return this.#transaction(() => {
       if (this.list().length >= DEVICES_MAX)
         throw new TaviError("CONFLICT", `one tavi serves at most ${String(DEVICES_MAX)} devices: remove one first`);
@@ -104,10 +129,17 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     });
   }
 
-  putPart({ deviceId, part, tokenSha256, unitId, now }: NewDevicePart): DeviceRecord {
+  putPart({ deviceId, part, tokenSha256, unitId, replaces = part, now }: NewDevicePart): DeviceRecord {
     if (!LinkNameSchema.safeParse(part).success || !isTokenDigest(tokenSha256))
       throw new TaviError("INVALID_INPUT", "a board has a name and the digest of its token");
     return this.#transaction(() => {
+      this.#existing(deviceId);
+      if (replaces !== part) {
+        // Under another name, and with what was approved: a board like the one before it is asked about no second time.
+        this.#dropPart(deviceId, part);
+        this.#db().prepare("UPDATE tavi_device_manifests SET part = ? WHERE device_id = ? AND part = ?").run(part, deviceId, replaces);
+        this.#dropPart(deviceId, replaces);
+      }
       const { parts } = this.#existing(deviceId);
       if (parts.length >= DEVICE_PARTS_MAX && !parts.some((one) => one.part === part))
         throw new TaviError("CONFLICT", `a device is made of at most ${String(DEVICE_PARTS_MAX)} boards`);
@@ -125,8 +157,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   removePart(deviceId: string, part: string): DeviceRecord {
     return this.#transaction(() => {
       this.#existing(deviceId);
-      if (this.#db().prepare("DELETE FROM tavi_device_parts WHERE device_id = ? AND part = ?").run(deviceId, part).changes === 0)
-        throw new TaviError("NOT_FOUND", `${deviceId} has no board ${part}`);
+      if (!this.#dropPart(deviceId, part)) throw new TaviError("NOT_FOUND", `${deviceId} has no board ${part}`);
       return this.#existing(deviceId);
     });
   }
@@ -140,6 +171,72 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
 
   seen(deviceId: string, part: string, now: string): void {
     this.#db().prepare("UPDATE tavi_device_parts SET seen_at = ? WHERE device_id = ? AND part = ?").run(now, deviceId, part);
+  }
+
+  takeManifest({ deviceId, part, digest, text, now }: TakenManifest): DeviceRecord | undefined {
+    return this.#transaction(() => {
+      const { manifests, parts } = this.#existing(deviceId);
+      if (part !== null && !parts.some((one) => one.part === part)) throw new TaviError("NOT_FOUND", `${deviceId} has no board ${part}`);
+      const kept = manifests.find((one) => one.part === part);
+      const key = part ?? "";
+      if (kept?.approved?.digest === digest) {
+        this.#db()
+          .prepare(
+            "UPDATE tavi_device_manifests SET waiting_digest = NULL, waiting_text = NULL, waiting_at = NULL WHERE device_id = ? AND part = ?",
+          )
+          .run(deviceId, key);
+        return this.#existing(deviceId);
+      }
+      if (kept?.waiting?.digest === digest) return this.#existing(deviceId);
+      const words = text ?? this.#manifestText(digest);
+      if (words === undefined) return undefined;
+      this.#db()
+        .prepare(
+          `INSERT INTO tavi_device_manifests (device_id, part, waiting_digest, waiting_text, waiting_at) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT (device_id, part) DO UPDATE SET waiting_digest = excluded.waiting_digest,
+             waiting_text = excluded.waiting_text, waiting_at = excluded.waiting_at`,
+        )
+        .run(deviceId, key, digest, words, now);
+      return this.#existing(deviceId);
+    });
+  }
+
+  approveManifest({ deviceId, part, digest, now }: Omit<TakenManifest, "text">): DeviceRecord {
+    return this.#transaction(() => {
+      this.#existing(deviceId);
+      const { changes } = this.#db()
+        .prepare(
+          `UPDATE tavi_device_manifests SET approved_digest = waiting_digest, approved_text = waiting_text, approved_at = ?,
+             waiting_digest = NULL, waiting_text = NULL, waiting_at = NULL
+           WHERE device_id = ? AND part = ? AND waiting_digest = ?`,
+        )
+        .run(now, deviceId, part ?? "", digest);
+      if (changes === 0) throw new TaviError("CONFLICT", `${deviceId} has no such manifest waiting: it sent another since, or none`);
+      return this.#existing(deviceId);
+    });
+  }
+
+  manifests(deviceId: string): readonly DeviceManifestTexts[] {
+    return (this.#db().prepare("SELECT * FROM tavi_device_manifests WHERE device_id = ? ORDER BY part").all(deviceId) as ManifestRow[]).map(
+      (row) => ({ part: partOf(row), approved: row.approved_text, waiting: row.waiting_text }),
+    );
+  }
+
+  /** The text of a manifest that any device sent: one model's is the same on every unit. */
+  #manifestText(digest: string): string | undefined {
+    const row = this.#db()
+      .prepare(
+        `SELECT CASE WHEN approved_digest = ? THEN approved_text ELSE waiting_text END AS text
+         FROM tavi_device_manifests WHERE approved_digest = ? OR waiting_digest = ? LIMIT 1`,
+      )
+      .get(digest, digest, digest) as { readonly text: string } | undefined;
+    return row?.text;
+  }
+
+  /** Takes a board out with its manifest; false when there was none of that name. */
+  #dropPart(deviceId: string, part: string): boolean {
+    this.#db().prepare("DELETE FROM tavi_device_manifests WHERE device_id = ? AND part = ?").run(deviceId, part);
+    return this.#db().prepare("DELETE FROM tavi_device_parts WHERE device_id = ? AND part = ?").run(deviceId, part).changes > 0;
   }
 
   #existing(id: string): DeviceRecord {

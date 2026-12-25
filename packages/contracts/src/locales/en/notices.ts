@@ -60,6 +60,11 @@ export const notices = {
   "notice.routine.delivery.why.failures": { other: "{n} sends failed in a row" },
   "notice.routine.delivery.fix.credentials": "Reconnect the channel and delivery resumes on its own",
   "notice.routine.delivery.fix.failures": "Fix the channel, then resume delivery on the run's deliveries in {path}, or resume the routine",
+  "notice.device.manifest.title": "{name} says what it is",
+  "notice.device.manifest.pending":
+    "Look at it with `tavi device show {id}`, and approve it if it is right. Until then nothing it declares is used",
+  "notice.device.manifest.changed":
+    "It says something else than what you approved, which stays in force. Look at the change with `tavi device show {id}`",
   "notice.scheduledBudget.title": "Scheduled work",
   "notice.scheduledBudget.summary":
     "Your schedules and routines have used {usage} for {month}. Nothing is stopped. Change the budget with `tavi config set scheduled.monthlyTokenBudget <tokens>`, or give a schedule its own ceiling with `tavi schedules update <name> --max-tokens <n>`.",

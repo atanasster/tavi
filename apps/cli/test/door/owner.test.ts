@@ -152,7 +152,7 @@ describe("a board that pairs", () => {
         return { id } as never;
       },
       recognise: async () => undefined,
-      onChange: () => {},
+      onChange: () => () => {},
     };
     return { state, devices };
   };

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  MANIFEST_MAX_BYTES,
   linkCapabilityName,
   LinkCapabilitySchema,
   LinkClientMessageSchema,
@@ -114,9 +115,14 @@ describe("the link's handshake", () => {
 describe("a capability's class", () => {
   it("is every one but a line too short for it", () => {
     const kinds = LinkCapabilitySchema.options.map((option) => option.shape.cap.value);
-    expect(kinds).toHaveLength(17);
-    expect(kinds.filter((kind) => linkClassRefusal("S", kind) === undefined)).toEqual(["sensor", "input", "cue", "battery"]);
+    expect(kinds).toHaveLength(18);
+    expect(kinds.filter((kind) => linkClassRefusal("S", kind) === undefined)).toEqual(["sensor", "input", "cue", "battery", "manifest"]);
     for (const kind of kinds) expect([linkClassRefusal("W", kind), linkClassRefusal("L", kind)]).toEqual([undefined, undefined]);
+  });
+
+  it("tells of a manifest in a line the smallest board can send", () => {
+    const claim = { type: "cap", cap: "manifest", digest: "f".repeat(64), bytes: MANIFEST_MAX_BYTES };
+    expect(`${JSON.stringify(claim)}\n`.length).toBeLessThanOrEqual(128);
   });
 
   it("names itself, or is named by its kind", () => {

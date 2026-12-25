@@ -34,6 +34,7 @@ import { sha256Hex } from "@tavi/node-kit";
 import type { FetchLike } from "@modelcontextprotocol/client";
 import { readPluginManifest, type PluginRegistry } from "@tavi/runtime";
 
+import { definitionChangeLine, definitionDiff, type DefinitionDiff } from "../../shared/definition-diff.js";
 import type { McpConnection, McpEndpoint, McpEraPrior } from "./client.js";
 import { guardedFetch } from "./fetch.js";
 import { createOwnerSandboxHost, offlineOwnerConfinement, ownerDenyRead, readOwnerReadRoots } from "../sandbox/host.js";
@@ -59,7 +60,6 @@ import {
   schemaTokens,
   shadowingWarningRefs,
 } from "./review.js";
-import { definitionChangeLine, definitionDiff, type McpDefinitionDiff } from "./definition-diff.js";
 
 /**
  * The `mcp` actions, shared by the owner's IPC
@@ -164,7 +164,7 @@ export interface McpReviewTool extends McpToolRecord {
    * and what the server lists now; on a tool just approved again after it changed (`approve`'s answer), between
    * the definition approved before and the one approved now.
    */
-  readonly changedFields?: McpDefinitionDiff;
+  readonly changedFields?: DefinitionDiff;
 }
 
 export interface McpReview {

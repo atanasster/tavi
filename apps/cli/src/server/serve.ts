@@ -15,6 +15,7 @@ import type {
   PluginCommandsAnswer,
   RecognitionHints,
   SandboxStatus,
+  DeviceSettingsResult,
 } from "@tavi/contracts";
 import { DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
 import { channelsCommand, newlySpokenFor } from "../features/channels/owner.js";
@@ -48,6 +49,7 @@ import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
+import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import {
   deviceChatOf,
@@ -1494,6 +1496,13 @@ function watchNamedDevice(
             : [
                 runtime.deviceCards.watch(deviceId, workspaceId, screen, (card) =>
                   connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.card", ...card }),
+                ),
+              ]),
+          ...(protocolVersion < MANIFESTS_SINCE
+            ? []
+            : [
+                watchName(runtime.devices, deviceId, (named) =>
+                  connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.named", ...named }),
                 ),
               ]),
         ];
@@ -4480,7 +4489,7 @@ async function dispatchCommand(
           platform: process.platform,
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           hasSidecar: (id) => runtime.deviceCards.watched(id),
-          pair: async (id) => (await doorOf(runtime, state)).pair(id),
+          pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
         },
         value,
         caller,
@@ -5059,8 +5068,10 @@ async function dispatchCommand(
           return { ok: true };
         },
       };
-      if (named !== undefined)
-        return await deviceCommand(
+      if (named !== undefined && value.action === "manifest" && protocolVersion >= MANIFESTS_SINCE)
+        return await takeManifest(runtime.devices, named.id, value);
+      if (named !== undefined) {
+        const answer = await deviceCommand(
           namedDeviceDependencies(deps, named, {
             homeOf: async (workspace, principal) => await deviceChatOf(deviceChats, named, workspace, principal),
             startTurn: async (...turn) => {
@@ -5102,6 +5113,10 @@ async function dispatchCommand(
           }),
           value,
         );
+        if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
+        const device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
+        return { ok: true, result: { ...(answer.result as DeviceSettingsResult), ...(device === undefined ? {} : { device }) } };
+      }
       // The held notices are scored again between requests with what the device's requests are given.
       deviceDepsOf.set(runtime, deps);
       return await deviceCommand(deps, value);

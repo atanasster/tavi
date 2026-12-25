@@ -18,6 +18,14 @@ change behaviour or stored data.
   token from then on. `tavi door root` prints the certificate a board trusts.
   Boards connect; what they hear, see and sense is not used yet
   ([CLI](docs/CLI.md#tavi-device)).
+- A device served by name, or a board of it, can say what it is with a manifest.
+  It waits until you approve it: `tavi device show` prints what it declares and
+  what changed, and `tavi device approve` puts it in force. A changed one waits
+  while the one you approved stays. Nothing a manifest declares is used yet
+  ([DEVICE.md](docs/DEVICE.md#what-a-device-says-it-is)).
+- `tavi device area` says where a device stands, `replace` gives a new board the
+  place of an old one, and `forget` takes one board out
+  ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device check-manifest <file>` checks a device's manifest, what a model of
   device declares of itself, as a server reads it, and prints its digest
   ([DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)).

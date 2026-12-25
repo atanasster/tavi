@@ -291,8 +291,11 @@ out, what they asked and is not finished is stopped.
   codes in a row void every one given out. From then on the board proves itself
   with a token of its own, of which Tavi keeps only the digest. Whoever connects
   has ten seconds to say who it is, and is let go otherwise.
-- **What a board says is not used yet.** The door tells the owner which device has
-  a board here, and nothing the board sends after it is let in.
+- **What a board says it is waits for you.** Its maker wrote its manifest, so it is
+  untrusted text: shown to you cleaned, marked where it reads like an instruction,
+  never told to a model, and in force only once you approve it at the terminal
+  (`tavi device approve`). A changed one waits while the approved one stays.
+  Nothing else a board sends reaches the owner yet.
 
 ### The messaging profile
 

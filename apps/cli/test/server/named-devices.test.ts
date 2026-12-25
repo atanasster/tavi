@@ -16,6 +16,7 @@ import {
   type ModelRequest,
 } from "@tavi/contracts";
 import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
+import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -99,14 +100,14 @@ interface Attached extends IpcClient {
 }
 
 /** A sidecar on the endpoint in `folder`, with what it is sent. */
-async function attach(folder: string): Promise<Attached> {
+async function attach(folder: string, speaks?: number): Promise<Attached> {
   const discovery = DeviceDiscoverySchema.parse(JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")));
   const client = await createIpcClient({
     endpoint: discovery.endpoint,
     sessionId: discovery.sessionId,
     token: readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8"),
-    speaks: discovery.protocolVersion,
-    protocolVersion: discovery.protocolVersion,
+    speaks: speaks ?? discovery.protocolVersion,
+    protocolVersion: speaks ?? discovery.protocolVersion,
     maxAttempts: 1,
   });
   running.push(() => client.close());
@@ -236,6 +237,71 @@ describe("devices served by name", () => {
     handle = await start(directory);
     expect(turnOf(await (await named(directory, "mini-tavi")).say("Tell me the rest", "u3"))).toBe(chat);
     expect(await titled(handle, chat)).toBe("Mine");
+  });
+
+  it("says what it is and is told its name, by a sidecar that knows how, with no word of it in a prompt", async () => {
+    const directory = directories.create();
+    await addDevices(directory, ["mini-tavi"]);
+    const { model, requests } = recording();
+    const handle = await start(directory, model);
+    const { tasks, transcripts } = handle.runtime.store.asPort().repositories;
+    /** The person's words in Home, from this computer. */
+    const inHome = async (operationKey: string, home?: string): Promise<void> => {
+      await handle.runtime.workflow?.admit({
+        context: { workspaceId: "default", principalId: "operator", caller: "ipc", runId: home ?? "pending-admission" },
+        ...(home === undefined
+          ? { kind: "start", chatKind: "home", executionPolicy: ATTENDED_TASK_POLICY, origin: "ipc" }
+          : { kind: "reply", taskId: home }),
+        operationKey,
+        prompt: "hello",
+      });
+    };
+    await inHome("home-1");
+    const home = (await tasks.homeOf("default", "operator")) ?? "";
+    const [sidecar, older] = [await named(directory, "mini-tavi"), await attach(namedDeviceFolder(directory, "mini-tavi"), 13)];
+    const text = '{"about":"A lighthouse for the desk","device":{"model":"mini"},"manifest":1}';
+    const manifests = [{ digest: sha256Hex(text), bytes: text.length }];
+    const settings = async (from: Attached, capabilities: object, id: string) =>
+      await from.request("device", { action: "settings", capabilities: { kinds: [], ...capabilities } }, id);
+    expect(await settings(sidecar, { manifests }, "s1")).toMatchObject({
+      ok: true,
+      result: { device: { handle: "mini-tavi", name: "mini-tavi", area: null, manifests: [{ state: "want" }] } },
+    });
+    expect((await settings(older, {}, "s2")).result).not.toHaveProperty("device");
+    expect(await settings(older, { manifests }, "s3")).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });
+    expect(await older.request("device", { action: "manifest", text }, "m1")).toMatchObject({ ok: false });
+    expect(await sidecar.request("device", { action: "manifest", text }, "m2")).toMatchObject({ ok: true, result: { state: "pending" } });
+
+    expect(await sidecar.request("device", { action: "manifest", part: "ear", text }, "m3")).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+
+    for (const [from, id] of [
+      [sidecar, "w1"],
+      [older, "w2"],
+    ] as const)
+      expect((await from.request("device", { action: "watch", camera: false }, id)).ok).toBe(true);
+    const called = () => sidecar.events.flatMap((event) => (event.kind === "device.named" ? [event.name] : []));
+    await waitFor(() => called().length === 1);
+    await handle.runtime.devices.rename("mini-tavi", "Desk");
+    await waitFor(() => called().length === 2);
+    expect(called()).toEqual(["mini-tavi", "Desk"]);
+
+    const { digest } = manifests[0] as { digest: string };
+    await handle.runtime.devices.approve("mini-tavi", null, digest);
+    await settled(handle, turnOf(await sidecar.say("Tell me something", "u1")));
+    expect(older.events.some(({ kind }) => kind === "device.named")).toBe(false);
+    // Home tells the person that one waited, and no turn there reads it.
+    const notices = async () => await transcripts.notices(home, { limit: 10 });
+    await waitFor(async () => (await notices()).length === 1);
+    const [notice] = await notices();
+    await settled(handle, home);
+    const before = requests.length;
+    await inHome("home-2", home);
+    expect(requests.length).toBeGreaterThan(before);
+    expect(JSON.stringify(requests)).not.toContain(notice?.summary);
+    expect(JSON.stringify(requests)).not.toContain("lighthouse");
   });
 
   describe("once its chat was quiet for long enough", () => {

@@ -1,14 +1,15 @@
 import { z } from "zod";
 
+import { MANIFEST_CALL_MAX_MS, MANIFEST_COUNTS, MANIFEST_STRING_MAX, ManifestDeviceSchema } from "./device-manifest.js";
 import {
-  MANIFEST_CALL_MAX_MS,
-  MANIFEST_COUNTS,
-  MANIFEST_MAX_BYTES,
-  MANIFEST_STRING_MAX,
-  ManifestDeviceSchema,
+  LinkNameSchema,
+  ManifestCapabilitySchema,
+  manifestClaim,
   ManifestPartIdSchema,
-} from "./device-manifest.js";
-import { LINK_MAX_LINE, LinkNameSchema } from "./link.js";
+  ManifestPieceMessageSchema,
+  ManifestWantMessageSchema,
+  NamedMessageSchema,
+} from "./link-manifest.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
 
 /**
@@ -17,43 +18,18 @@ import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js"
  * a device joins a household. `DEVICE_MESSAGES` lists every one, with its sender and what carries it.
  *
  * Each is written so that it fits a line of the link (`link.ts`); one whose content is longer goes in pieces. Over the
- * owner's own socket a sidecar sends the same fields as an action's payload and gets them as an event's.
+ * owner's own socket a sidecar sends the same fields as an action's payload and gets them as an event's, but for the
+ * manifest and the name, which have a form of their own there (`device settings`, `device manifest`, `device.named`).
  *
  * A shape whose name begins `Draft` is not in use yet and may change before it is.
  */
 
 const u32 = z.number().int().min(0).max(4_294_967_295);
-/** A manifest's digest: the SHA-256 of its bytes, in lower-case hex. */
-export const ManifestDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 /** A call's id, a task's reference: the sender's own, unique while it is open. */
 const ref = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 /** A name the manifest declared: a tool, a stage, a state, a setting, a question, an answer, a fault. */
 const declared = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 const scalar = z.union([z.number(), z.boolean(), declared]);
-
-/** The capability that says a device has a manifest: its digest and its size, and nothing else, so that it fits the shortest line. */
-export const ManifestCapabilitySchema = z.strictObject({
-  type: z.literal("cap"),
-  cap: z.literal("manifest"),
-  digest: ManifestDigestSchema,
-  bytes: z.number().int().min(2).max(MANIFEST_MAX_BYTES),
-});
-/** The server has not seen this digest: send the manifest. */
-export const ManifestWantMessageSchema = z.strictObject({ type: z.literal("want"), digest: ManifestDigestSchema });
-/** A piece of the manifest's bytes as text, cut between two characters, in order from `n` 0. Joined, they are the bytes the digest is of. */
-export const ManifestPieceMessageSchema = z.strictObject({
-  type: z.literal("manifest"),
-  n: z.number().int().min(0).max(MANIFEST_MAX_BYTES),
-  text: z.string().min(1).max(LINK_MAX_LINE).refine(isWholeText, HALF_CHARACTER_MESSAGE),
-  last: z.boolean(),
-});
-/** What the household calls it, said at each connect and after a rename. A name or a place too long for the line is left out. */
-export const NamedMessageSchema = z.strictObject({
-  type: z.literal("named"),
-  handle: ManifestPartIdSchema,
-  name: shownText(40).optional(),
-  area: shownText(40).optional(),
-});
 
 const fewKeys = [
   (data: Readonly<Record<string, unknown>>) => Object.keys(data).length <= MANIFEST_COUNTS.properties,
@@ -177,7 +153,7 @@ export const JoinUnitSchema = z.strictObject({
   join: z.literal(JOIN_VERSION),
   unit: UnitIdSchema,
   device: ManifestDeviceSchema,
-  manifest: z.strictObject({ digest: ManifestDigestSchema, bytes: z.number().int().min(2).max(MANIFEST_MAX_BYTES) }).optional(),
+  manifest: z.strictObject(manifestClaim).optional(),
   /** `bench`: a person built it, and nobody signs for it. `sealed`: it takes its maker's images alone. */
   kind: z.enum(["bench", "sealed"]),
   /** Whether what it keeps can be read by whoever holds it. */
@@ -308,10 +284,10 @@ const entry = (
 ): DeviceMessageEntry => ({ message, schemaName, schema, from, carriers, draft: schemaName.startsWith("Draft"), use });
 
 export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
-  entry("cap manifest", "ManifestCapability", ManifestCapabilitySchema, "device", both, "it has a manifest, and which"),
-  entry("want", "ManifestWantMessage", ManifestWantMessageSchema, "server", both, "the server has not seen that manifest"),
-  entry("manifest", "ManifestPieceMessage", ManifestPieceMessageSchema, "device", both, "the manifest, in pieces"),
-  entry("named", "NamedMessage", NamedMessageSchema, "server", both, "its handle, name and place"),
+  entry("cap manifest", "ManifestCapability", ManifestCapabilitySchema, "device", ["link"], "it has a manifest, and which"),
+  entry("want", "ManifestWantMessage", ManifestWantMessageSchema, "server", ["link"], "the server has not seen that manifest"),
+  entry("manifest", "ManifestPieceMessage", ManifestPieceMessageSchema, "device", ["link"], "the manifest, in pieces"),
+  entry("named", "NamedMessage", NamedMessageSchema, "server", ["link"], "its handle, name and place"),
   entry("reading", "ReadingMessage", ReadingMessageSchema, "device", both, "a declared number"),
   entry("event", "EventMessage", EventMessageSchema, "device", both, "a declared event"),
   entry("call", "CallMessage", CallMessageSchema, "server", both, "run one of its tools"),

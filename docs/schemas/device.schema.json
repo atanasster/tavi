@@ -22,6 +22,7 @@
     "report": "#/$defs/DeviceSensorResult",
     "notice": "#/$defs/DeviceNoticeResult",
     "card": "#/$defs/DeviceCardResult",
+    "manifest": "#/$defs/DeviceManifestResult",
     "simulate": "#/$defs/DeviceSimulateResult",
     "clock": "#/$defs/DeviceClockResult"
   },
@@ -429,6 +430,30 @@
           "properties": {
             "action": {
               "type": "string",
+              "const": "manifest"
+            },
+            "part": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "text": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 8192
+            }
+          },
+          "required": [
+            "action",
+            "text"
+          ],
+          "additionalProperties": false,
+          "x-tavi-since": 14
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "type": "string",
               "const": "notice"
             },
             "noticeId": {
@@ -536,6 +561,40 @@
                 "cards": {
                   "type": "boolean",
                   "x-tavi-since": 13
+                },
+                "manifests": {
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "part": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                      },
+                      "digest": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      },
+                      "bytes": {
+                        "type": "integer",
+                        "minimum": 2,
+                        "maximum": 8192
+                      }
+                    },
+                    "required": [
+                      "digest",
+                      "bytes"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "x-tavi-rules": [
+                    {
+                      "rule": "device.manifests.unique",
+                      "text": "No two manifests are of one board."
+                    }
+                  ],
+                  "x-tavi-since": 14
                 }
               },
               "required": [
@@ -1633,6 +1692,22 @@
         "recorded"
       ]
     },
+    "DeviceManifestResult": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "changed",
+            "approved"
+          ]
+        }
+      },
+      "required": [
+        "state"
+      ]
+    },
     "DeviceTimingResult": {
       "type": "object",
       "properties": {
@@ -2204,6 +2279,69 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "device": {
+          "type": "object",
+          "properties": {
+            "handle": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "area": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "manifests": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "part": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "want",
+                      "pending",
+                      "changed",
+                      "approved"
+                    ]
+                  }
+                },
+                "required": [
+                  "digest",
+                  "state"
+                ]
+              }
+            }
+          },
+          "required": [
+            "handle",
+            "name",
+            "area",
+            "manifests"
+          ],
+          "x-tavi-since": 14
         }
       },
       "required": [
@@ -3532,6 +3670,79 @@
             "lang"
           ],
           "x-tavi-since": 13
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocolVersion": {
+              "type": "number",
+              "const": 9
+            },
+            "epoch": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "runId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "attemptId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "device.named"
+            },
+            "handle": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 24
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            },
+            "area": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 40
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "protocolVersion",
+            "epoch",
+            "sequence",
+            "runId",
+            "attemptId",
+            "at",
+            "kind",
+            "handle",
+            "name",
+            "area"
+          ],
+          "x-tavi-since": 14
         },
         {
           "type": "object",
