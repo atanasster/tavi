@@ -6,7 +6,8 @@ import type { ParsedCommand } from "../../cli/parse.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 
 const DOOR_ACTIONS = ["on", "off", "status", "root", "serve"] as const;
-type DoorAction = (typeof DOOR_ACTIONS)[number];
+/** `speech` is `tavi setup speech`: what the door hears and speaks with. */
+type DoorAction = (typeof DOOR_ACTIONS)[number] | "speech";
 
 export const DOOR_USAGE = `tavi door <action> [options]
 
@@ -41,6 +42,9 @@ export interface DoorCommandOptions {
   readonly listen?: HubListen;
   readonly port?: number;
   readonly windowless?: boolean;
+  /** `speech`: a list of models in place of Tavi's own, and whether to fetch them. */
+  readonly list?: string;
+  readonly yes?: boolean;
   readonly format: "text" | "json";
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
   readonly dataDirectory?: string;

@@ -41,6 +41,9 @@ change behaviour or stored data.
 - A board with a speaker says the reply to what was said aloud, and any press stops it at once.
   It rings the timers you set by voice, and says your reminders
   ([DEVICE.md](docs/DEVICE.md#what-a-board-says-aloud)).
+- `tavi setup speech` sets up what boards are heard and answered with: it says each model's
+  size, licence and maker, and with `--yes` fetches and checks them. A list of your own takes
+  the place of Tavi's ([DEVICE.md](docs/DEVICE.md#setting-speech-up)).
 - "What do you see?" to a device whose camera you approved takes one picture with that
   camera, shown only to a local model, and never uses another
   ([DEVICE.md](docs/DEVICE.md#what-a-named-device-sees)).

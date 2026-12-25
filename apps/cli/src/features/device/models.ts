@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
   accessSync,
+  appendFileSync,
   closeSync,
   constants,
   createReadStream,
@@ -120,7 +121,8 @@ function modelsFolderHint(directory: string): string {
 export type ModelFetch = (url: string) => Promise<Response>;
 
 /** How long one model's download may take: a large model over a slow link, not a stalled one forever. */
-const MODEL_FETCH_TIMEOUT_MS = 30 * 60_000;
+export const MODEL_FETCH_TIMEOUT_MS = 30 * 60_000;
+const fetchWithin: ModelFetch = (url) => fetch(url, { signal: AbortSignal.timeout(MODEL_FETCH_TIMEOUT_MS) });
 
 /**
  * Fetch every model not already in place, streamed into a temporary file and
@@ -132,7 +134,7 @@ const MODEL_FETCH_TIMEOUT_MS = 30 * 60_000;
 export async function fetchModels(
   directory: string,
   manifest: ModelManifest,
-  fetcher: ModelFetch = (url) => fetch(url, { signal: AbortSignal.timeout(MODEL_FETCH_TIMEOUT_MS) }),
+  fetcher: ModelFetch = fetchWithin,
 ): Promise<readonly { readonly name: string; readonly file: string; readonly fetched: boolean }[]> {
   try {
     mkdirSync(directory, { recursive: true, mode: 0o755 });
@@ -148,26 +150,47 @@ export async function fetchModels(
       done.push({ name: model.name, file: model.file, fetched: false });
       continue;
     }
-    const partial = join(directory, `.${model.file}.${randomBytes(6).toString("hex")}.partial`);
-    try {
-      const actual = await download(model, partial, fetcher);
-      if (actual !== model.sha256) {
-        throw new TaviError(
-          "INVALID_INPUT",
-          `${model.name}: ${model.url} has SHA-256 ${actual}, not the manifest's ${model.sha256}; nothing was kept`,
-        );
-      }
-      renameSync(partial, join(directory, model.file));
-    } finally {
-      rmSync(partial, { force: true });
-    }
+    await fetchModel(directory, model, fetcher);
     done.push({ name: model.name, file: model.file, fetched: true });
   }
   return done;
 }
 
-/** Streams `model` into `path`, answering its SHA-256. */
-async function download(model: ModelEntry, path: string, fetcher: ModelFetch): Promise<string> {
+/** Fetches `model` into `directory`, `bytes` long when that is known, and with `trailer` after it: nothing of it is there until all of it is, and its checksum is the one named. */
+export async function fetchModel(
+  directory: string,
+  model: ModelEntry,
+  fetcher: ModelFetch = fetchWithin,
+  { bytes, trailer }: { readonly bytes?: number; readonly trailer?: Uint8Array | undefined } = {},
+): Promise<void> {
+  const partial = join(directory, `.${model.file}.${randomBytes(6).toString("hex")}.partial`);
+  try {
+    const { sha256, size } = await download(model, partial, fetcher, bytes ?? MAX_MODEL_BYTES);
+    if (sha256 !== model.sha256) {
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${model.name}: ${model.url} has SHA-256 ${sha256}, not the manifest's ${model.sha256}; nothing was kept`,
+      );
+    }
+    if (bytes !== undefined && size !== bytes)
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${model.name}: ${model.url} is ${String(size)} bytes, not the ${String(bytes)} listed; nothing was kept`,
+      );
+    if (trailer !== undefined) appendFileSync(partial, trailer);
+    renameSync(partial, join(directory, model.file));
+  } finally {
+    rmSync(partial, { force: true });
+  }
+}
+
+/** Streams `model` into `path`, answering its SHA-256 and how long it is. */
+async function download(
+  model: ModelEntry,
+  path: string,
+  fetcher: ModelFetch,
+  maxBytes: number,
+): Promise<{ readonly sha256: string; readonly size: number }> {
   let response: Response;
   try {
     response = await fetcher(model.url);
@@ -176,8 +199,8 @@ async function download(model: ModelEntry, path: string, fetcher: ModelFetch): P
   }
   if (!response.ok || response.body === null)
     throw new TaviError("UNAVAILABLE", `${model.name}: ${model.url} answered ${String(response.status)}`);
-  const tooLarge = (): TaviError => new TaviError("INVALID_INPUT", `${model.name} is larger than ${String(MAX_MODEL_BYTES)} bytes`);
-  if (Number(response.headers.get("content-length") ?? "0") > MAX_MODEL_BYTES) throw tooLarge();
+  const tooLarge = (): TaviError => new TaviError("INVALID_INPUT", `${model.name} is larger than ${String(maxBytes)} bytes`);
+  if (Number(response.headers.get("content-length") ?? "0") > maxBytes) throw tooLarge();
   const hash = createHash("sha256");
   let size = 0;
   let descriptor: number;
@@ -200,7 +223,7 @@ async function download(model: ModelEntry, path: string, fetcher: ModelFetch): P
       }
       if (next.done) break;
       size += next.value.length;
-      if (size > MAX_MODEL_BYTES) {
+      if (size > maxBytes) {
         await reader.cancel().catch(() => {});
         throw tooLarge();
       }
@@ -210,5 +233,5 @@ async function download(model: ModelEntry, path: string, fetcher: ModelFetch): P
   } finally {
     closeSync(descriptor);
   }
-  return hash.digest("hex");
+  return { sha256: hash.digest("hex"), size };
 }

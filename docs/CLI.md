@@ -23,6 +23,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi onboard`](#tavi-onboard)
   - [`tavi setup`](#tavi-setup)
     - [`tavi setup vision`](#tavi-setup-vision)
+    - [`tavi setup speech`](#tavi-setup-speech)
   - [`tavi run`](#tavi-run)
   - [`tavi run` under a live owner](#tavi-run-under-a-live-owner)
   - [`tavi abort`](#tavi-abort)
@@ -549,7 +550,7 @@ tavi onboard import [--from openclaw|hermes] [--dry-run] [--with-secrets] [--jso
 
 ### `tavi setup`
 
-Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `service`, `ideas`; `vision` is [its own](#tavi-setup-vision)), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). Without a step it asks the language and [who uses Tavi](ONBOARDING.md#who-will-use-tavi-here) first; going back to just you wants a yes, for it signs everybody out. The only command that changes a step that is done.
+Every setup step, or one (`model`, `about`, `search`, `apps`, `tasks`, `channels`, `service`, `ideas`; [`vision`](#tavi-setup-vision) and [`speech`](#tavi-setup-speech) are their own), showing what is set now and keeping it on Enter (*Model: OpenRouter · … · verified. Change it? [y/N]*). Without a step it asks the language and [who uses Tavi](ONBOARDING.md#who-will-use-tavi-here) first; going back to just you wants a yes, for it signs everybody out. The only command that changes a step that is done.
 
 ```bash
 tavi setup [<step>] [--workspace <id>] [--data-dir <path>] [--plain] [--paste]
@@ -592,6 +593,20 @@ It reads the machine's memory and platform and names the default for its tier, e
 - `--tier <tier>`: Name the tier instead of reading it from the machine's memory.
 - `--connection <id>`: Once the model is served and connected, bench it: `tavi models bench --vision <id>`, whose figures size a device's camera glance within `camera.glanceBudgetMs`. `--model` and `--credential-file` are the bench's.
 - `--json`: The plan as JSON (`{ tier, tierFrom, memoryGiB, platform, choice, directory, contextTokens, commands, alias, wsl, board }`), and with `--connection` the bench's answer under `bench`, in one document.
+
+#### `tavi setup speech`
+
+What [the boards at your door](DEVICE.md#talking-to-a-board) are heard and answered aloud with, on this computer.
+
+```bash
+tavi setup speech [--list <file>] [--yes] [--json] [--data-dir <path>]
+```
+
+It lists the models with the size, licence and maker of each, and says what is there, what is to fetch and what else is needed: the add-on (`tavi plugins install speech`) and espeak-ng, which you install yourself. Nothing is fetched without `--yes`. With it, the models come from Hugging Face and GitHub (800 MB), each is checked against its SHA-256 and kept only when that is right, and `speech/speech.json` in the data directory says what is in use. A running `tavi door serve` takes it up within a few seconds; no `tavi serve` is needed. macOS and Linux only: on Windows it exits `4` ([DEVICE.md](DEVICE.md#setting-speech-up)).
+
+- `--yes`: Fetch what is missing, and set it up.
+- `--list <file>`: A JSON list of models of your own, in place of Tavi's ([its form](DEVICE.md#setting-speech-up)).
+- `--json`: The answer as JSON (`{ directory, ready, inUse, addOn, espeak, bytesToFetch, models }`); `--format json` is the same. `inUse` is whether the door runs on this list's models, and `ready` whether nothing else is needed either: with `ready` false and `inUse` and `addOn` true, boards are heard and answered in text.
 
 ### `tavi run`
 

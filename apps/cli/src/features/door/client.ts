@@ -3,7 +3,7 @@ import type { CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 
-import { EXIT, refusalExit, reportCommandFailure } from "../../cli/exit.js";
+import { EXIT, refusalExit, reportCommandFailure, reportRefusal } from "../../cli/exit.js";
 import type { CliIo } from "../../cli/io.js";
 import { emit } from "../../cli/output.js";
 import { runFamily } from "../../cli/owner.js";
@@ -21,6 +21,14 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
   if (action === "serve") {
     const { runDoor, runDoorWindowless } = await import("./serve.js");
     return options.windowless === true ? await runDoorWindowless(io) : await runDoor(dataDirectory, io);
+  }
+  if (action === "speech") {
+    const { speechSetupCommand } = await import("./speech-setup.js");
+    try {
+      return await speechSetupCommand(options, io);
+    } catch (error) {
+      return reportRefusal(error, io, "setup speech", { usage: ["INVALID_INPUT"], unavailable: ["UNAVAILABLE", "NOT_AUTHORIZED"] });
+    }
   }
   const print = (result: unknown, t: CoreT, atOwner: boolean): number => {
     if (action === "root") {

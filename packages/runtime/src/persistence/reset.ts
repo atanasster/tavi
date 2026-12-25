@@ -36,6 +36,8 @@ const TAVI_ENTRIES = [
   PRE_MIGRATION_DIRECTORY,
   // A device owner's mute switch, what it learned and its logs.
   "device-state",
+  // The models that boards at the door are heard and answered with.
+  "speech",
   // The devices served by name, and their sockets' folders.
   "devices.json",
   "devices",

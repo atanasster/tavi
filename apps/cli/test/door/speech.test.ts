@@ -7,7 +7,9 @@ import { delay, needsPosix, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
-import { openDoorSpeech, readSpeechSetup, speechDirectory, type DoorSpeechOptions } from "../../src/features/door/speech.js";
+import type { Espeak } from "../../src/features/door/espeak.js";
+import { speechDirectory } from "../../src/features/door/speech-files.js";
+import { keepDoorSpeech, openDoorSpeech, readSpeechSetup, type DoorSpeechOptions } from "../../src/features/door/speech.js";
 import { directories, greenhouse, joined, running, serving } from "../support/door-home.js";
 
 const FILES = {
@@ -44,6 +46,7 @@ async function open(dataDirectory: string, options: Partial<DoorSpeechOptions> =
       },
     },
     engine,
+    espeak: () => ({ program: "/bin/sh" }),
     ...options,
   });
   if (speech !== undefined) running.push(speech.close);
@@ -65,6 +68,41 @@ describe("speech at the door", () => {
       voices: { bg: { model: join(folder, "bg.onnx"), tokens: join(folder, "bg.txt"), lengthScale: 1.1 } },
       threads: 2,
     });
+  });
+
+  it("reads of a model what it is made of: weights beside the encoder, and the phonemes a voice was trained on", async () => {
+    const directory = withSpeech({
+      ...FILES,
+      recogniser: { ...FILES.recogniser, weights: "encoder.weights" },
+      voices: { en: { ...FILES.voices.bg, phonemes: "en-gb" } },
+    });
+    const folder = speechDirectory(directory);
+    writeFileSync(join(folder, "encoder.weights"), "");
+    expect(readSpeechSetup(folder)).toMatchObject({
+      recogniser: { weights: join(folder, "encoder.weights") },
+      voices: { en: { phonemes: "en-gb" } },
+    });
+    const { launches } = await open(directory);
+    expect(launches[0]?.policy.allowRead).toContain(join(folder, "encoder.weights"));
+    withSpeech({ ...FILES, voices: { en: { ...FILES.voices.bg, phonemes: "--path=/" } } }, directory);
+    expect(() => readSpeechSetup(folder)).toThrow(/a voice of espeak-ng/);
+  });
+
+  it("speaks with the espeak-ng it finds, and only hears without one or without a voice", async () => {
+    const found = await open(withSpeech());
+    expect([found.speech?.say !== undefined, found.launches[0]?.policy.allowRead.includes(realpathSync("/bin/sh"))]).toEqual([true, true]);
+    const without = await open(withSpeech(), { espeak: () => undefined });
+    expect([without.speech !== undefined, without.speech?.say]).toEqual([true, undefined]);
+    expect(without.log[0]).toBe("door: boards are heard and not answered aloud: espeak-ng is not installed (`sudo apt install espeak-ng`)");
+    expect((await open(withSpeech({ ...FILES, voices: {} }))).speech?.say).toBeUndefined();
+    const named = withSpeech({ ...FILES, phonemiser: { program: "/bin/ls" } });
+    expect((await open(named, { espeak: () => expect.fail("not looked for") })).speech?.say).toBeDefined();
+    // One it names that has gone costs the voice at most, and never the hearing.
+    const gone = withSpeech({ ...FILES, phonemiser: { program: "/nowhere/espeak-ng" } });
+    expect((await open(gone)).speech?.say).toBeDefined();
+    const deaf = await open(gone, { espeak: () => undefined });
+    expect([deaf.speech !== undefined, deaf.speech?.say]).toEqual([true, undefined]);
+    expect(deaf.log[0]).toBe("door: /nowhere/espeak-ng, which speech.json names for espeak-ng, is not there");
   });
 
   it("says why there is none, and starts nothing", async () => {
@@ -110,6 +148,75 @@ describe("speech at the door", () => {
     const opening = open(withSpeech(), { stopped: stopping.signal, checkSandbox: async () => await new Promise(() => undefined) });
     stopping.abort();
     expect(await opening).toMatchObject({ speech: undefined, log: [], launches: [] });
+  });
+
+  it("is taken up as it is set up, changed and taken away, with nothing started again", async () => {
+    const directory = realpathSync(directories.create());
+    const log: string[] = [];
+    const changes: boolean[] = [];
+    let espeak: Espeak | undefined;
+    const kept = keepDoorSpeech({
+      dataDirectory: directory,
+      log: (line) => log.push(line),
+      platform: "linux",
+      checkSandbox: async () => ({ tier: "full" }),
+      confinement: {
+        wrap: () => {
+          throw new Error("not in this test");
+        },
+      },
+      engine,
+      espeak: () => espeak,
+      lookMs: 10,
+      onChange: () => changes.push(kept.now()?.say !== undefined),
+    });
+    running.push(kept.close);
+    await delay(50);
+    expect([kept.now(), log, changes]).toEqual([undefined, [], []]);
+    withSpeech("{", directory);
+    await waitFor(() => log.length === 1);
+    await delay(50);
+    expect(log).toHaveLength(1);
+    withSpeech(FILES, directory);
+    await waitFor(() => changes.length === 1);
+    const first = kept.now();
+    // espeak-ng is installed: it speaks from then on.
+    espeak = { program: "/bin/sh" };
+    await waitFor(() => changes.length === 3);
+    expect(changes).toEqual([false, false, true]);
+    expect(kept.now()).not.toBe(first);
+    await expect(first?.hear(new Int16Array(1))).rejects.toThrow("speech is closed");
+    rmSync(join(speechDirectory(directory), "speech.json"));
+    await waitFor(() => kept.now() === undefined);
+    await kept.close();
+    withSpeech(FILES, directory);
+    await delay(50);
+    expect(kept.now()).toBeUndefined();
+  });
+
+  it("goes on looking when speech.json is nothing it can read", async () => {
+    const directory = withSpeech();
+    const path = join(speechDirectory(directory), "speech.json");
+    rmSync(path);
+    mkdirSync(path);
+    const log: string[] = [];
+    const kept = keepDoorSpeech({
+      dataDirectory: directory,
+      log: (line) => log.push(line),
+      platform: "linux",
+      espeak: () => ({ program: "/bin/sh" }),
+      checkSandbox: async () => ({ tier: "nested" }),
+      lookMs: 10,
+      onChange: () => {},
+    });
+    running.push(kept.close);
+    await waitFor(() => log.length === 1);
+    await delay(50);
+    expect(log).toEqual([expect.stringMatching(/speech\.json cannot be read: E/)]);
+    rmSync(path, { recursive: true });
+    withSpeech(FILES, directory);
+    await waitFor(() => log.length > 1);
+    expect(log[1]).toContain("the sandbox does not run here");
   });
 
   it("outlives a clean of the temporary folder", async () => {

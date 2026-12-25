@@ -7,6 +7,7 @@ import { AnalyzerConfigSchema, TaviError, type VoiceSetupStatus } from "@tavi/co
 import { errorMessage } from "@tavi/contracts/util";
 import { writeFileAtomic } from "@tavi/node-kit";
 
+import { shellQuoted } from "../../shared/terminal-text.js";
 import { analyzerConfigPath } from "./probe.js";
 
 /**
@@ -122,11 +123,6 @@ export function brewReason(output: string): string {
     .filter((line) => line !== "");
   const reason = lines.findLast((line) => line.startsWith("Error:")) ?? lines.at(-1);
   return reason === undefined ? "" : `: ${reason.slice(0, 200)}`;
-}
-
-/** `text` as one shell word, in single quotes (a quote inside closed, escaped and reopened). */
-function shellQuoted(text: string): string {
-  return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
 /** What is still missing, for the commands that add only that: everything, unless said. */

@@ -53,6 +53,18 @@ describe("words made into sound ahead", () => {
     expect(asked).toEqual(["en Hm. ahead", "en Hm."]);
   });
 
+  it("are made anew by other speech, whose voice may be another", async () => {
+    const [first, second] = [engine(), engine()];
+    let by: Speaking | undefined = first.speech;
+    const voice = madeAhead(() => by);
+    voice.prepare([{ text: "Hm.", lang: "en" }]);
+    await delay(1);
+    by = second.speech;
+    expect(await said(voice, "Hm.")).toBe(1);
+    voice.prepare([{ text: "Hm.", lang: "en" }]);
+    expect(second.asked).toEqual(["en Hm.", "en Hm. ahead"]);
+  });
+
   it("are the last sixty-four", async () => {
     const { speech, asked } = engine();
     const voice = madeAhead(() => speech);

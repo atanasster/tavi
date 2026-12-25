@@ -1258,10 +1258,10 @@ describe("a board that speaks", () => {
 
   it("makes ahead what is said often, in the languages it may be said in, once it has a speaker and there is speech", async () => {
     const none = await speaking([microphone, talk]);
-    none.rooms.speechOpened();
+    none.rooms.speechChanged();
     expect(none.ahead).toEqual([]);
     const { ahead, rooms } = await speaking([speaker]);
-    rooms.speechOpened();
+    rooms.speechChanged();
     expect([...ahead].sort()).toEqual(
       [
         ...["timerDone", "turnFailed", "modelUnavailable", "stillWorking"].map((name) => `en ${name}`),

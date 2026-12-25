@@ -25,7 +25,7 @@ import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 import type { LinkTimes } from "./pulse.js";
 import { openRooms } from "./rooms.js";
-import { openDoorSpeech, type DoorSpeechOptions, type Hearing, type Speaking } from "./speech.js";
+import { type DoorSpeechOptions, keepDoorSpeech } from "./speech.js";
 
 /** A certificate that runs out sooner than this is asked for again. */
 const RENEW_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -41,7 +41,7 @@ export interface DoorHooks {
   readonly times?: LinkTimes;
   /** Opens a serial port. */
   readonly openLine?: DoorCablesOptions["open"];
-  readonly speech?: Partial<DoorSpeechOptions>;
+  readonly speech?: Partial<DoorSpeechOptions & { readonly lookMs: number }>;
   readonly helloMs?: number;
   readonly retryMs?: number;
   readonly ownerAwayMs?: number;
@@ -77,11 +77,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   });
   // Beside what listens and never in its way: boards are served while its models load, and without it.
   const ended = new AbortController();
-  const speech = openDoorSpeech({ dataDirectory, log, stopped: ended.signal, ...hooks.speech }).catch((error: unknown) => {
-    log(`door: no speech: ${errorMessage(error)}`);
-    return undefined;
-  });
-  let engine: (Hearing & Speaking) | undefined;
+  const speech = keepDoorSpeech({ dataDirectory, log, stopped: ended.signal, ...hooks.speech, onChange: () => rooms.speechChanged() });
   // Made anew with each start and kept nowhere: only its public half leaves this process.
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const key = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -105,17 +101,13 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   };
   const rooms = openRooms({
     connect: connectToDevice,
-    speech: () => engine,
+    speech: speech.now,
     log,
     retryMs: hooks.retryMs,
     onHealth: (deviceId, part, health) => {
       // Said again in a minute, so one the owner did not hear is no loss.
       if (owner !== undefined) void ask(owner, { action: "health", deviceId, part, health }, DoorToldSchema).catch(() => undefined);
     },
-  });
-  void speech.then((opened) => {
-    engine = opened;
-    rooms.speechOpened();
   });
   const boards = openBoards({
     rooms,
@@ -226,7 +218,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     listener.stop();
     cables.follow([]);
     rooms.close();
-    await (await speech)?.close();
+    await speech.close();
   }
 }
 

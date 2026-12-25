@@ -1,5 +1,5 @@
 import { MAX_STREAM_TIMEOUT_SECONDS, ONBOARDING_STEP_KINDS, VISION_TIERS, type OnboardingStepKind, type VisionTier } from "@tavi/contracts";
-import { UsageError, integerFlag, parseFlags } from "../../cli/argv.js";
+import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
 // ------------------------------------------------------------------ onboard and setup
@@ -30,6 +30,30 @@ function parseSetupVision(argv: readonly string[]): ParsedCommand {
       ...(parsed.flags.get("--credential-file") === undefined ? {} : { credentialFile: parsed.flags.get("--credential-file") as string }),
       ...(parsed.flags.get("--data-dir") === undefined ? {} : { dataDirectory: parsed.flags.get("--data-dir") as string }),
       ...(parsed.switches.has("--json") ? { json: true } : {}),
+    },
+  };
+}
+
+/** `tavi setup speech`: the door's, whose boards it is for; it needs no owner. */
+function parseSetupSpeech(argv: readonly string[]): ParsedCommand {
+  const usage = SETUP_USAGE;
+  const parsed = parseFlags(argv, {
+    usage,
+    valued: ["--data-dir", "--list", "--format"],
+    switches: ["--yes", "--json"],
+    positional: () => "setup speech takes no other argument",
+  });
+  if (parsed === "help") return { command: "help", usage };
+  const list = parsed.flags.get("--list");
+  return {
+    command: "door",
+    usage,
+    door: {
+      action: "speech",
+      format: outputFormat(parsed, usage),
+      ...(list === undefined ? {} : { list }),
+      ...(parsed.switches.has("--yes") ? { yes: true } : {}),
+      ...dataDirectoryFlag(parsed.flags),
     },
   };
 }
@@ -155,6 +179,12 @@ command that changes a step that is done. See also: tavi onboard.
              then benches that local connection (tavi models bench --vision),
              which sizes a device's camera glance.
 
+  tavi setup speech [--list <file>] [--yes] [--json] [--data-dir <path>]
+             What the boards at your door are heard and answered aloud with, on
+             this computer: each model's name, size, licence and maker. With
+             --yes, fetches them, checks each SHA-256 and sets them up. --list
+             names a file of your own in place of Tavi's list.
+
 Headless (no prompt at all):
   tavi setup --non-interactive --preset <id> [--base-url <url>]
              (--key-file <path> | --key-stdin)
@@ -244,6 +274,7 @@ export function parseOnboard(argv: readonly string[]): ParsedCommand {
 export function parseSetup(argv: readonly string[]): ParsedCommand {
   const usage = SETUP_USAGE;
   if (argv[0] === "vision") return parseSetupVision(argv.slice(1));
+  if (argv[0] === "speech") return parseSetupSpeech(argv.slice(1));
   const parsed = parseFlags(argv, {
     usage,
     valued: [

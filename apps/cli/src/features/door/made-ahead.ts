@@ -16,34 +16,46 @@ export function madeAhead(speech: () => Speaking | undefined): MadeAhead {
   type Sounds = Parameters<Parameters<Speaking["say"]>[2]>[0][];
   const kept = new Map<string, Sounds>();
   const making = new Set<string>();
+  /** The speech that made them: another may have another voice. */
+  let from: Speaking | undefined;
+  const speechNow = (): Speaking | undefined => {
+    const by = speech();
+    if (by !== from) {
+      kept.clear();
+      making.clear();
+      from = by;
+    }
+    return by;
+  };
   const keyOf = (text: string, lang: Locale): string => `${lang} ${text}`;
 
   return {
     say: (text, lang, onSound, options) => {
+      const by = speechNow();
       const sounds = kept.get(keyOf(text, lang));
-      const by = speech();
       if (sounds === undefined)
         return by?.say(text, lang, onSound, options) ?? { done: Promise.reject(new Error("there is no speech")), drop: () => {} };
       for (const sound of sounds) onSound(sound);
       return { done: Promise.resolve(), drop: () => {} };
     },
     prepare: (lines) => {
+      const by = speechNow();
+      if (by === undefined) return;
       for (const { text, lang } of lines) {
         const key = keyOf(text, lang);
         if (kept.has(key) || making.has(key)) continue;
         const sounds: Sounds = [];
-        const saying = speech()?.say(text, lang, (sound) => void sounds.push(sound), { ahead: true });
-        if (saying === undefined) return;
         making.add(key);
-        saying.done
-          .then(() => {
+        by.say(text, lang, (sound) => void sounds.push(sound), { ahead: true })
+          .done.then(() => {
+            if (by !== from) return;
             const [oldest] = kept.keys();
             if (kept.size >= KEPT_MAX && oldest !== undefined) kept.delete(oldest);
             kept.set(key, sounds);
           })
           // It is made when it is said, or said to be impossible then.
           .catch(() => undefined)
-          .finally(() => making.delete(key));
+          .finally(() => by === from && making.delete(key));
       }
     },
   };

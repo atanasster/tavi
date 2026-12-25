@@ -333,7 +333,7 @@ A timer set this way [rings](#what-a-board-says-aloud) on the device's speaker. 
 
 ### Talking to a board
 
-A board at the door with a microphone and a button to talk hears you while you hold the button, once speech is set up on the computer the door runs on. Hold it, say it, and let go: what you said goes to the device's chat as your words, as [typed ones](#words-typed-on-a-board) do, with the same limits, in English or Bulgarian, whichever you spoke. The reply is said aloud where the device has a speaker, and is text on the board that has the button, when it shows words, and in the chat.
+A board at the door with a microphone and a button to talk hears you while you hold the button, once [speech is set up](#setting-speech-up) on the computer the door runs on. Hold it, say it, and let go: what you said goes to the device's chat as your words, as [typed ones](#words-typed-on-a-board) do, with the same limits, in English or Bulgarian, whichever you spoke. The reply is said aloud where the device has a speaker, and is text on the board that has the button, when it shows words, and in the chat.
 
 - The button and the microphone may be on two boards of one device. The button's own board is listened to first.
 - A press ends a reply that is under way. A tap, shorter than 0.3 seconds, does only that.
@@ -344,9 +344,61 @@ A board at the door with a microphone and a button to talk hears you while you h
 
 The sound goes to the door over the same encrypted link, and is made into words there: by a model on that computer, in a process that has no network, no key and nowhere to write. It is kept in memory until its words are known, a few seconds, and never written down or sent on. It listens for a fifth of a second after you let go, for the end of your last word. Sound that comes at any other time is dropped unheard.
 
+### Setting speech up
+
+What a board hears and says is worked out on the computer that runs `tavi door serve`, on macOS or Linux. It takes about 2 GB of memory there while the door runs, and 800 MB of disk. Three things are needed, in any order:
+
+```bash
+tavi plugins install speech
+```
+
+```bash
+tavi setup speech
+```
+
+1. **The speech add-on**: the engine, [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0). It is not in the full install.
+2. **The models.** `tavi setup speech` lists each with its size, licence and maker, and fetches nothing. `tavi setup speech --yes` fetches them from Hugging Face and GitHub, checks each against its SHA-256, and puts them in `speech/` in the data directory. Nothing is copied by hand, and a second run fetches only what is missing or damaged.
+3. **espeak-ng**, for a board to speak: a program that turns text into the sounds a voice says. Both voices need it, the Bulgarian and the English. It is under the GPL, so Tavi does not carry it: install it yourself with `brew install espeak-ng`, or `sudo apt install espeak-ng` on Debian and Ubuntu. Without it boards are heard and answered in text.
+
+`tavi door serve` takes up new models, or an espeak-ng that was installed, within a few seconds, with nothing started again. After the add-on is installed or upgraded, start it again. When something is missing, its log says what.
+
+| Model | What it does | Size | Licence | By |
+|---|---|---|---|---|
+| [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3) | Hears English and Bulgarian, and says which | 671 MB | CC BY 4.0 | NVIDIA; converted to ONNX, in 8 bits, by the sherpa-onnx project |
+| [Silero VAD](https://github.com/snakers4/silero-vad) 6.3 | Tells a voice from other sound | 2 MB | MIT | Silero Team |
+| [Piper](https://huggingface.co/rhasspy/piper-voices) `bg_BG-dimitar-medium` | The Bulgarian voice | 63 MB | CC0 | the Piper project; recordings from the Open Home Foundation's voice datasets |
+| [Piper](https://huggingface.co/rhasspy/piper-voices) `en_US-ljspeech-medium` | The English voice | 64 MB | public domain | Bryce Beattie, for the Piper project; the LJ Speech recordings, by Linda Johnson and Keith Ito |
+
+**Other models.** `tavi setup speech --list mine.json` uses a list of your own in place of Tavi's: another Piper voice, or a finer recogniser of the same kind (a NeMo transducer in ONNX). A list may leave a voice out. All of it together must load within a minute and stay under 3 GB of memory, or the door ends it and tries again, and its log says so. Every file has an address (`https` only), its SHA-256 and its size in bytes, and every model a name, a licence and a credit:
+
+```json
+{
+  "recogniser": {
+    "name": "Parakeet TDT 0.6B v3", "licence": "CC BY 4.0", "credit": "NVIDIA",
+    "encoder": { "url": "https://…/encoder.onnx", "sha256": "…", "bytes": 652282294 },
+    "decoder": { "url": "https://…", "sha256": "…", "bytes": 11845274 },
+    "joiner": { "url": "https://…", "sha256": "…", "bytes": 6355277 },
+    "tokens": { "url": "https://…", "sha256": "…", "bytes": 93939 }
+  },
+  "detector": {
+    "name": "Silero VAD", "licence": "MIT", "credit": "Silero Team",
+    "model": { "url": "https://…", "sha256": "…", "bytes": 2204103 }
+  },
+  "voices": {
+    "en": {
+      "name": "My voice", "licence": "…", "credit": "…",
+      "model": { "url": "https://…/voice.onnx", "sha256": "…", "bytes": 63531379 },
+      "config": { "url": "https://…/voice.onnx.json", "sha256": "…", "bytes": 4972 }
+    }
+  }
+}
+```
+
+An encoder whose weights are in a file of their own names that too, as `weights`, with the `name` the encoder opens it by. The command writes `speech/speech.json`, which says what the door runs on. Two things there are yours to add, and stay when the command is run again: `threads`, how many the recogniser uses (2), and `phonemiser`, `{ "program": "/path/to/espeak-ng", "data": "/path/to/espeak-ng-data" }`, for one that is not where installers put it. A `speech.json` that cannot be read is kept beside the new one, as `speech.json.unreadable`.
+
 ### What a board says aloud
 
-A board at the door with a speaker says the reply to what you said, or to what a button asked, in the language of the reply, once speech is set up on the computer the door runs on with a voice for that language. A device with speakers on several boards says it on all of them. The sound is made on that computer, by the same process that hears, and is not kept.
+A board at the door with a speaker says the reply to what you said, or to what a button asked, in the language of the reply, once [speech is set up](#setting-speech-up) on the computer the door runs on with a voice for that language. A device with speakers on several boards says it on all of them. The sound is made on that computer, by the same process that hears, and is not kept.
 
 - **Any press stops it at once**, on any board of the device, and the rest is not said. Tavi is told how much you heard, so "go on" and "what was the last one?" mean what you mean. The mute switch does not stop it, and neither does a button that says yes to a card.
 - **While Tavi takes its time** the board says a few words so that you know it heard you. These, and the few other phrases it says often, are made ahead when the board connects.

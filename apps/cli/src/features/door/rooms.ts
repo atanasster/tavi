@@ -40,7 +40,7 @@ import { boardMouth, type BoardMouth, type SaidSoFar, type Speaker, type ToSay }
 import { boardReplies, type Aloud, type Replies } from "./replies.js";
 import { boardScreens, type BoardScreens, type Screen } from "./screens.js";
 import { boardSenses, kindsOf, type BoardSenses } from "./senses.js";
-import type { Hearing, Speaking } from "./speech.js";
+import { canSpeak, type DoorSpeech, type Speaking } from "./speech.js";
 import { openDeviceSession, type DeviceOffers, type DeviceSession } from "./session.js";
 
 /** How long a device's session outlasts its last board: one that restarts, or loses the network, finds it as it was. */
@@ -90,7 +90,7 @@ export interface RoomsOptions {
   /** Tells the owner how a board is; null once it is gone. */
   readonly onHealth: (deviceId: string, part: string, health: DeviceHealth | null) => void;
   /** What makes words of what the boards hear, and sound of what they say; nothing while there is none. */
-  readonly speech?: (() => (Hearing & Speaking) | undefined) | undefined;
+  readonly speech?: (() => DoorSpeech | undefined) | undefined;
   /** On a clock that never goes back. */
   readonly nowMs?: (() => number) | undefined;
   /** The time of day, in milliseconds since 1970. */
@@ -124,8 +124,8 @@ interface Joined {
 
 /** The devices that have a board here. Whatever it is made of, each is one device to the owner: one session, for all its boards. */
 export interface Rooms {
-  /** There is speech now: what is said often is made ahead. */
-  readonly speechOpened: () => void;
+  /** There is other speech now, or none: what is said often is made ahead with what there is. */
+  readonly speechChanged: () => void;
   readonly join: (device: RoomDevice, board: RoomBoard) => Joined;
   readonly close: () => void;
 }
@@ -197,7 +197,11 @@ export function openRooms({
 }: RoomsOptions): Rooms {
   const rooms = new Map<string, Room>();
   let closed = false;
-  const voice = madeAhead(speech);
+  const speaking = (): Speaking | undefined => {
+    const by = speech();
+    return by !== undefined && canSpeak(by) ? by : undefined;
+  };
+  const voice = madeAhead(speaking);
   /** How many questions were counted here. */
   let asked = 0;
   const clocks = setInterval(() => {
@@ -283,7 +287,7 @@ export function openRooms({
       bells: boardBells({
         mouth,
         speaks: () => speaks(room),
-        says: () => speech() !== undefined,
+        says: () => speaking() !== undefined,
         talking: ears.listens,
         answering: replies.answering,
         timerWords: () => (room.spokenTo === undefined ? undefined : timerWords(room.spokenTo)),
@@ -384,7 +388,8 @@ export function openRooms({
   };
   /** Says `text` on the device's speakers, when it has any and there is speech. */
   const sayAloud = (room: Room, text: string, lang: Locale | undefined, seen: Omit<ToSay, "what"> = {}): void => {
-    if (speaks(room) && speech() !== undefined) room.mouth.say({ what: { text, lang: lang ?? room.spokenTo?.language ?? "en" }, ...seen });
+    if (speaks(room) && speaking() !== undefined)
+      room.mouth.say({ what: { text, lang: lang ?? room.spokenTo?.language ?? "en" }, ...seen });
   };
   /** Says something of a reply, and tells the owner how much of it was heard. */
   const replyAloud = (room: Room, { text, lang, part, filler }: Aloud, answers: () => void): void => {
@@ -507,7 +512,7 @@ export function openRooms({
   };
 
   return {
-    speechOpened: () => {
+    speechChanged: () => {
       for (const room of rooms.values()) prepare(room);
     },
     join: (device, board) => {

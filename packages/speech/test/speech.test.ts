@@ -26,7 +26,7 @@ function speech({ encoder = "encoder", ...over }: Partial<SpeechOptions> & { rea
     recogniser: { encoder: at(encoder), decoder: at("decoder"), joiner: at("joiner"), tokens: at("tokens") },
     detector: at("vad"),
     voices: {
-      bg: { model: at("bg"), tokens: at("bg.txt"), noiseScale: 0.5 },
+      bg: { model: at("bg"), tokens: at("bg.txt"), phonemes: "bg-old", noiseScale: 0.5 },
       en: { model: at("en"), tokens: at("en.txt"), noiseScale: 0.5 },
     },
     phonemiser: { program: fixture("phonemes.sh") },
@@ -82,7 +82,7 @@ describe.skipIf(needsPosix(import.meta.url))("speech for the home's boards", () 
     expect(said.map(([name, { chars, last, samples }]) => [name, chars, last, samples.length])).toEqual([
       ["first", 4, false, 100 * "en-us:ONE,".length],
       ["first", 8, true, 100 * "en-us:TWO".length],
-      ["now", 3, true, 100 * "bg:да.".length],
+      ["now", 3, true, 100 * "bg-old:да.".length],
       ["later", 4, true, 100 * "en-us:FOUR".length],
     ]);
     expect(said[0]?.[1].samples[50]).toBe(16_384);

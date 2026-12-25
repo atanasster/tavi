@@ -7,6 +7,8 @@ import { clausesOf, languageOf } from "./text.js";
 export interface VoiceFiles {
   readonly model: string;
   readonly tokens: string;
+  /** The phonemiser's name for the voice it was trained on; the usual one for its language when it is not given. */
+  readonly phonemes?: string;
   /** How it is sampled: a voice is trained for its own, and is less clear with another's. */
   readonly noiseScale?: number;
   readonly noiseScaleW?: number;
@@ -14,11 +16,18 @@ export interface VoiceFiles {
 }
 
 export interface SpeechSetup {
-  readonly recogniser: { readonly encoder: string; readonly decoder: string; readonly joiner: string; readonly tokens: string };
+  readonly recogniser: {
+    readonly encoder: string;
+    /** What the encoder opens beside itself, for one that is in two files. */
+    readonly weights?: string;
+    readonly decoder: string;
+    readonly joiner: string;
+    readonly tokens: string;
+  };
   /** The voice detector's model. */
   readonly detector: string;
   readonly voices: Partial<Record<SpeechLanguage, VoiceFiles>>;
-  /** espeak-ng, and the folder that holds its `espeak-ng-data`, when that is not where it was built for. */
+  /** espeak-ng, and its `espeak-ng-data` folder, when that is not where it was built for. */
   readonly phonemiser?: { readonly program: string; readonly data?: string };
   readonly threads: number;
 }
@@ -146,7 +155,7 @@ interface SaidClause {
   readonly last: boolean;
 }
 
-/** The phonemiser's own names for the languages, as the voices were trained on. */
+/** The phonemiser's own names for the languages, as most voices were trained on. */
 const PHONEMES_OF: Readonly<Record<SpeechLanguage, string>> = { bg: "bg", en: "en-us" };
 
 export interface Voices {
@@ -191,7 +200,7 @@ export function createVoices(
       if (clauses.length === 0) throw new Error("there is nothing to say in it");
       const voice = await voiceOf(lang);
       for (const [index, clause] of clauses.entries()) {
-        const phonemes = `${await phonemesOf(clause.text, PHONEMES_OF[lang])}${clause.mark}`;
+        const phonemes = `${await phonemesOf(clause.text, setup.voices[lang]?.phonemes ?? PHONEMES_OF[lang])}${clause.mark}`;
         const { samples } = await voice.generateAsync({
           text: "",
           // Memory of the engine's own is not handed to Node, which could not tell when to give it back.

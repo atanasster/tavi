@@ -31,6 +31,7 @@ the features listed below, and only when you use them.
 | Channels | `api.telegram.org`, `discord.com`, `api.mailgun.net` or `api.eu.mailgun.net`, `gmail.googleapis.com`, and `www.googleapis.com` (a Google account's calendar, once turned on) | for the channels you connect, while `tavi serve` runs |
 | Connected apps and MCP | the MCP servers and apps you add; `registry.modelcontextprotocol.io`, `registry.npmjs.org` and `pypi.org` when you search for or install a server | when you add or use them |
 | Daily brief collectors | Google Analytics, Search Console and BigQuery (`*.googleapis.com`), `oauth2.googleapis.com`, `api.stripe.com`, the news feeds and search provider (`api.tavily.com`) you configure | only for the collectors you configure ([REPORTS.md](REPORTS.md)) |
+| Speech models for boards | `huggingface.co` and `raw.githubusercontent.com`, or the hosts in a list of your own | only when you run `tavi setup speech --yes`: the models are fetched, and nothing is sent |
 | Plugin sources | jobs boards (Greenhouse, Lever, Ashby, SmartRecruiters and others), places data (OpenStreetMap services, Overture, public registries), trends sources (Hacker News, GDELT, Wikimedia, Bluesky, news feeds), routing (openrouteservice) | only for a plugin you enable, when one of its tools runs or its heartbeat checks |
 
 What a plugin is given beyond its own calls is reviewed and switched by you, never assumed:

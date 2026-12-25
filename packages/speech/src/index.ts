@@ -154,6 +154,7 @@ export function speechLaunch(setup: SpeechSetup, engine?: string): SpeechLaunch 
   const resolved: SpeechSetup = {
     recogniser: {
       encoder: real(recogniser.encoder),
+      ...(recogniser.weights === undefined ? {} : { weights: real(recogniser.weights) }),
       decoder: real(recogniser.decoder),
       joiner: real(recogniser.joiner),
       tokens: real(recogniser.tokens),

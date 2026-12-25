@@ -125,6 +125,7 @@ describe("tavi reset", () => {
       mkdirSync(join(directory, entry), { recursive: true });
     writeFileSync(join(directory, "credentials.key"), "k");
     writeFileSync(join(directory, "web-providers.json"), "{}");
+    mkdirSync(join(directory, "speech"));
     writeFileSync(join(directory, "tavi.sqlite.pre-restore-2026"), "old");
     writeFileSync(join(directory, "notes.txt"), "mine");
 
@@ -146,6 +147,7 @@ describe("tavi reset", () => {
         "sandbox",
         "chats",
         "chats.pre-restore-2026",
+        "speech",
         "web-providers.json",
         "tavi.sqlite.pre-restore-2026",
       ]),
