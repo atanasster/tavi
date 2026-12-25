@@ -9,6 +9,7 @@ import {
   ManifestPieceMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
+  ReleasedMessageSchema,
 } from "./link-manifest.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
 import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNIT_STORES, UnitIdSchema } from "./units.js";
@@ -135,9 +136,6 @@ export const ResultMessageSchema = z.strictObject({
 export const ReadingMessageSchema = z.strictObject({ type: z.literal("reading"), id: LinkNameSchema, value: z.number(), ageMs: u32 });
 /** A declared event. */
 export const EventMessageSchema = z.strictObject({ type: z.literal("event"), id: LinkNameSchema, ageMs: u32, data: flat.optional() });
-
-/** The household has removed this device: it erases what the household gave it, and is new again. */
-export const ReleasedMessageSchema = z.strictObject({ type: z.literal("released") });
 
 /** The key exchanges a join may run. The first is Espressif's provisioning session, its security 2, unchanged. */
 export const JOIN_SUITES = ["esp-security2"] as const;

@@ -4,6 +4,7 @@ import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js"
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
+import { NamedDeviceIdSchema } from "./named-device.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
@@ -201,6 +202,8 @@ export type HardwarePlugged = z.infer<typeof HardwarePluggedSchema>;
 export const HardwareUnitSchema = WaitingUnitSchema.extend({
   /** What it says it is, once its description is here. */
   review: HardwareManifestReviewSchema.optional(),
+  /** The board it was before it was reset, whose place is still there. */
+  was: z.strictObject({ device: NamedDeviceIdSchema, board: LinkNameSchema }).optional(),
 });
 export type HardwareUnit = z.infer<typeof HardwareUnitSchema>;
 export const HardwareUnitsSchema = z.strictObject({ units: z.array(HardwareUnitSchema).readonly() });

@@ -75,10 +75,12 @@ function WaitingUnit({
 }) {
   const t = useT();
   const timeZone = useTimeZone();
-  const { id, review, manifest, cameAt } = unit;
+  const { id, review, manifest, cameAt, was } = unit;
+  /** Its place before it was reset, where that is still there: the person sees it chosen. */
+  const before = devices.find((device) => device.id === was?.device);
   const title = nameFor(unit);
-  const [into, setInto] = useState("");
-  const [replaces, setReplaces] = useState("");
+  const [into, setInto] = useState(before?.id ?? "");
+  const [replaces, setReplaces] = useState(was?.board ?? "");
   /** What the person called it, and else a name nobody has now: another of its model may have been let in meanwhile. */
   const [named, setNamed] = useState<string>();
   const [rest, setRest] = useState({ area: "", about: "" });
@@ -120,7 +122,14 @@ function WaitingUnit({
       <span className="credential-name">
         <strong>{title}</strong>
         <span className="meta-sm">
-          {[id.slice(0, UNIT_SHOWN), ...unitFacts(t, unit), t("settings.hardware.unit.came", { when: when(cameAt, timeZone) })].join(" · ")}
+          {[
+            id.slice(0, UNIT_SHOWN),
+            ...unitFacts(t, unit),
+            t("settings.hardware.unit.came", { when: when(cameAt, timeZone) }),
+            ...(was === undefined || before === undefined
+              ? []
+              : [t("settings.hardware.unit.was", { board: was.board, name: before.name })]),
+          ].join(" · ")}
         </span>
       </span>
       {/* What it says it is carries its own, once that is here. */}

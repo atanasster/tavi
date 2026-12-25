@@ -5,6 +5,7 @@ import {
   LINK_HANDSHAKE_MS,
   LINK_VERSION,
   linkHandshake,
+  UNIT_SHOWN,
   type DoorAdmission,
   type DoorCable,
   type DoorPayload,
@@ -34,6 +35,8 @@ export interface BoardsOptions {
   readonly nextRoot: () => string | undefined;
   /** Tells the owner that the board with this token trusts the root of this digest too. */
   readonly trusts: (tokenSha256: string, root: string) => Promise<unknown>;
+  /** Tells the owner that the unit with this token is being reset. */
+  readonly left: (tokenSha256: string) => Promise<unknown>;
   /** The device a board that is let in becomes part of. */
   readonly rooms: Pick<Rooms, "join">;
   readonly log: (line: string) => void;
@@ -73,14 +76,32 @@ interface WaitingBoard extends Board {
   readonly pieces: ManifestPieces | undefined;
 }
 
-export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
+export function openBoards({ ask, describe, nextRoot, trusts, left, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
   /** By device and part: one connection each. */
   const here = new Map<string, SettledBoard>();
   /** The units nobody has said yet what they are to be, by their ids. */
   const units = new Map<string, WaitingBoard>();
 
   const notDescribed = (unitId: string, error: unknown): void =>
-    log(`door: what unit ${unitId.slice(0, 8)} says it is was not taken: ${errorMessage(error)}`);
+    log(`door: what unit ${unitId.slice(0, UNIT_SHOWN)} says it is was not taken: ${errorMessage(error)}`);
+  /** Ends the connection of one that is not known, or no more: a unit the household let go is told to erase what it was given. */
+  const letGo = (connection: LinkConnection, { released }: DoorAdmission): void => {
+    if (released === true) connection.send({ type: "released" });
+    connection.close("token");
+  };
+  /** Ends the connection of a board whose place was given to another, once the owner said what becomes of it. */
+  const putOut = async (board: Board | undefined): Promise<void> => {
+    if (board === undefined) return;
+    try {
+      letGo(board.connection, await ask(board.asks));
+    } catch {
+      // Nobody could say: it dials again, and is told then.
+      board.connection.close("busy");
+    }
+  };
+  /** A unit is being reset, and is let go of as the owner takes that up. It waits for no answer long, and is new whether or not one comes. */
+  const leaves = (what: string, tokenSha256: string): void =>
+    void left(tokenSha256).catch((error: unknown) => log(`door: that ${what} was reset was not noted: ${errorMessage(error)}`));
   /** Asks a unit that waits for its manifest, when nobody has it yet: a person looks at that before they let it in. */
   const askWhatItIs = async (unitId: string, { connection, opening, pieces }: WaitingBoard): Promise<void> => {
     const digest = manifestClaimOf(opening.slots)?.digest;
@@ -103,6 +124,8 @@ export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloM
     units.set(unitId, unit);
     connection.read({
       message: (message) => {
+        if (message.type === "leaving" && board.asks.action === "credential")
+          return leaves(`unit ${unitId.slice(0, UNIT_SHOWN)}`, board.asks.tokenSha256);
         if (message.type !== "manifest") return connection.close("order");
         const taken = pieces?.take(message) ?? "wrong";
         if (taken === "wrong") connection.send({ type: "error", error: "malformed", fatal: false });
@@ -139,6 +162,8 @@ export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloM
     connection.read({
       ...joined.reader,
       message: (message) => {
+        if (message.type === "leaving" && unitToken !== undefined) return leaves(place, unitToken);
+        if (message.type === "leaving") return void connection.send({ type: "error", error: "malformed", fatal: false });
         if (message.type !== "trusts") return joined.reader.message(message);
         const { root } = message as Extract<LinkClientMessage, { readonly type: "trusts" }>;
         // Only of the one it was sent, and once: each is written down.
@@ -195,6 +220,11 @@ export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloM
       return waiting() ? end("busy") : undefined;
     }
     const { admitted, waits } = answer;
+    if (made !== undefined && admitted !== undefined) {
+      // Its place was given to the board that just paired; and the one it was paired to replace goes before it comes: what both declare is this one's.
+      await putOut(here.get(placeOf(admitted)));
+      if (admitted.replaces !== undefined) await putOut(here.get(placeOf({ ...admitted, part: admitted.replaces })));
+    }
     if (!waiting()) {
       if (made !== undefined && admitted !== undefined)
         log(`door: ${client} at ${connection.from} was gone before it got its token: run \`tavi device pair ${admitted.deviceId}\` again`);
@@ -213,15 +243,11 @@ export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloM
       if (made !== undefined) connection.send({ type: "paired", token: made });
       return wait(waits.unitId, board, opening);
     }
-    if (admitted === undefined) return end(joins ? "pair" : "token");
-    const before = here.get(placeOf(admitted));
-    if (before !== undefined) {
-      if (made === undefined) return end("busy");
-      // Its place was given to the board that just paired.
-      before.connection.close("token");
+    if (admitted === undefined) {
+      if (answer.released === true) connection.send({ type: "released" });
+      return end(joins ? "pair" : "token");
     }
-    // The one it was paired to replace goes before it comes: what both declare is this one's.
-    if (admitted.replaces !== undefined) here.get(placeOf({ ...admitted, part: admitted.replaces }))?.connection.close("token");
+    if (here.has(placeOf(admitted))) return end("busy");
     if (made !== undefined) connection.send({ type: "paired", token: made });
     settle(admitted, board, opening);
   };
@@ -261,13 +287,14 @@ export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloM
     },
     check: async () => {
       for (const [place, { connection, asks }] of [...here]) {
-        const { admitted } = await ask(asks);
-        if (admitted === undefined || placeOf(admitted) !== place) connection.close("token");
+        const answer = await ask(asks);
+        if (answer.admitted === undefined || placeOf(answer.admitted) !== place) letGo(connection, answer);
       }
       for (const board of here.values()) offerRoot(board);
       // After those: a unit that takes the place of a board comes once that has gone.
       for (const [unitId, unit] of [...units]) {
-        const { admitted, waits } = await ask(unit.asks);
+        const answer = await ask(unit.asks);
+        const { admitted, waits } = answer;
         // It may have gone, or joined again, while the owner looked.
         if (units.get(unitId) !== unit) continue;
         if (waits !== undefined) {
@@ -275,20 +302,24 @@ export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloM
           void askWhatItIs(unitId, unit);
           continue;
         }
-        units.delete(unitId);
         if (admitted === undefined) {
-          unit.connection.close("token");
+          units.delete(unitId);
+          letGo(unit.connection, answer);
           continue;
         }
         const before = here.get(placeOf(admitted));
         // It has dialled again since, and has its place on that connection.
         if (before !== undefined && isDeepStrictEqual(before.asks, unit.asks)) {
+          units.delete(unitId);
           unit.connection.close("busy");
           continue;
         }
         // Its place was given to this one while the boards were asked about.
-        before?.connection.close("token");
-        settle(admitted, unit, unit.opening);
+        await putOut(before);
+        if (units.get(unitId) !== unit) continue;
+        units.delete(unitId);
+        if (here.has(placeOf(admitted))) unit.connection.close("busy");
+        else settle(admitted, unit, unit.opening);
       }
     },
   };

@@ -964,10 +964,21 @@ END`);
     },
   },
   {
-    // What a device is in the household's words, in the place of its maker's sentence.
+    // What a device is in the household's words, beside its maker's sentence.
     id: "0047_device_about",
     up: (db) => {
       db.exec("ALTER TABLE tavi_devices ADD COLUMN about TEXT");
+    },
+  },
+  {
+    // Units that left: the boards that were reset, and the tokens of the units the household let go, told so when they dial.
+    id: "0048_device_released",
+    up: (db) => {
+      db.exec(`ALTER TABLE tavi_device_parts ADD COLUMN gone_at TEXT;
+CREATE TABLE tavi_device_released (
+  token_sha256  TEXT PRIMARY KEY,
+  released_at   TEXT NOT NULL
+)`);
     },
   },
 ];
@@ -1279,6 +1290,7 @@ export const APPLICATION_TABLES = [
   "tavi_device_manifests",
   "tavi_device_buttons",
   "tavi_device_units",
+  "tavi_device_released",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

@@ -113,7 +113,11 @@ export interface DeviceRegistry {
   readonly trusting: (root: string) => Promise<readonly { readonly deviceId: string; readonly part: string }[]>;
   /** The units that joined with a ticket and wait for a person, in the order they came. */
   readonly units: () => Promise<readonly WaitingUnit[]>;
-  /** Lets one wait, in place of itself when it came before. */
+  /** Whether the token of this digest is of a unit that was released, and is to be told so. */
+  readonly released: (tokenSha256: string) => Promise<boolean>;
+  /** The unit with this token is being reset: its board is marked gone, or it waits no more. */
+  readonly left: (tokenSha256: string) => Promise<void>;
+  /** Lets one wait, in place of itself when it came before; a board it was is marked gone. */
   readonly awaits: (unit: Omit<NewWaitingUnit, "now">) => Promise<WaitingUnit>;
   /** The unit whose token has this digest, which is connected now. */
   readonly waitingUnit: (tokenSha256: string) => Promise<WaitingUnit | undefined>;
@@ -123,7 +127,7 @@ export interface DeviceRegistry {
   readonly unitManifest: (unitId: string) => Promise<string | undefined>;
   /** Makes it what a person says it is to be. */
   readonly accept: (unitId: string, place: UnitPlace) => Promise<DeviceRecord>;
-  /** Its token is good for nothing from now on. */
+  /** Its token is good for nothing from now on, and it is released. */
   readonly decline: (unitId: string) => Promise<void>;
   /** Hears that a unit waits no more, and is waited for as `onChange` is. */
   readonly onSettled: (listener: () => void | Promise<void>) => () => void;
@@ -310,7 +314,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     remove: async (id) =>
       await alone(async () => {
         existing(id);
-        const removed = await repository.remove(id);
+        const removed = await repository.remove(id, now());
         unknown.delete(id);
         removals.set(id, (removals.get(id) ?? 0) + 1);
         const device = await kept("removed", removed);
@@ -353,7 +357,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     removeBoard: async (id, part) =>
       await alone(async () => {
         board(id, part);
-        const device = await repository.removePart(id, part);
+        const device = await repository.removePart(id, part, now());
         unnamed(id, part);
         return await kept("changed", device);
       }),
@@ -426,7 +430,14 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         const others = (await repository.units()).filter(({ id }) => id !== unit.unit.id);
         if (others.length >= UNITS_WAITING_MAX)
           throw keyedError("CONFLICT", "error.hardware.tooManyUnits", { most: String(UNITS_WAITING_MAX) });
-        return await repository.putUnit({ ...unit, now: now() });
+        const waiting = await repository.putUnit({ ...unit, now: now() });
+        const was = devices.filter(({ parts }) => parts.some(({ unitId, goneAt }) => unitId === unit.unit.id && goneAt === null));
+        // One that is connected after all is found to be here again as its device's change is taken up.
+        for (const { id } of was) {
+          const device = await repository.get(id);
+          if (device !== undefined) await kept("changed", device);
+        }
+        return waiting;
       }),
     waitingUnit: async (tokenSha256) => await repository.unitByToken(tokenSha256, now()),
     describeUnit: async (unitId, digest, text) => await repository.takeUnitManifest({ unitId, digest, text, now: now() }),
@@ -461,8 +472,16 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     decline: async (unitId) =>
       await alone(async () => {
         await waits(unitId);
-        await repository.removeUnit(unitId);
+        await repository.removeUnit(unitId, now());
         await settled(unitId);
+      }),
+    released: async (tokenSha256) => await repository.released(tokenSha256),
+    left: async (tokenSha256) =>
+      await alone(async () => {
+        const left = await repository.leave(tokenSha256, now());
+        if (left === undefined) return;
+        if ("device" in left) await kept("changed", left.device);
+        else await settled(left.unitId);
       }),
     onSettled: (listener) => hears(settling, listener),
     onChange: (listener) => hears(listeners, listener),

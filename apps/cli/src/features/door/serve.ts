@@ -132,6 +132,10 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
       if (owner === undefined) throw new Error("the owner is away");
       return await ask(owner, { action: "trusts", tokenSha256, root }, DoorToldSchema);
     },
+    left: async (tokenSha256) => {
+      if (owner === undefined) throw new Error("the owner is away");
+      return await ask(owner, { action: "left", tokenSha256 }, DoorToldSchema);
+    },
     log,
     helloMs: hooks.helloMs,
   });

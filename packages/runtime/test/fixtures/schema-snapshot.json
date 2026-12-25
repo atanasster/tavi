@@ -170,6 +170,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_released_1",
+      "tbl_name": "tavi_device_released",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_device_units_1",
       "tbl_name": "tavi_device_units",
       "sql": null
@@ -2128,7 +2134,13 @@
       "type": "table",
       "name": "tavi_device_parts",
       "tbl_name": "tavi_device_parts",
-      "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT, port TEXT, baud INTEGER, trusts TEXT,\n  PRIMARY KEY (device_id, part)\n)"
+      "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT, port TEXT, baud INTEGER, trusts TEXT, gone_at TEXT,\n  PRIMARY KEY (device_id, part)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_device_released",
+      "tbl_name": "tavi_device_released",
+      "sql": "CREATE TABLE tavi_device_released (\n  token_sha256  TEXT PRIMARY KEY,\n  released_at   TEXT NOT NULL\n)"
     },
     {
       "type": "table",
@@ -3463,6 +3475,10 @@
       },
       {
         "migration_id": "0047_device_about",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0048_device_released",
         "applied_at": "<timestamp>"
       }
     ]

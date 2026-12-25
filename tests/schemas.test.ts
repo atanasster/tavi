@@ -435,7 +435,7 @@ describe("the link's vectors", () => {
     validator.addSchema(exported);
     const passes = (from: LinkSide, message: unknown): boolean | undefined =>
       validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
-    expect(accept.length + refuse.length).toBe(199);
+    expect(accept.length + refuse.length).toBe(201);
     for (const { name, from, message } of accept) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
       expect(passes(from, message), `${name} (ajv)`).toBe(true);

@@ -777,6 +777,19 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "leaving"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "wake"
             },
             "turn": {
@@ -1097,6 +1110,19 @@
           "required": [
             "type",
             "root"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "released"
+            }
+          },
+          "required": [
+            "type"
           ],
           "additionalProperties": false
         },

@@ -57,7 +57,7 @@ describe("the registry of devices", () => {
         buttons: [],
       },
     ]);
-    expect((await devices.remove("Hall_1")).name).toBe("The hall");
+    expect((await devices.remove("Hall_1", AT)).name).toBe("The hall");
     expect(await devices.get("Hall_1")).toBeUndefined();
     await expect(async () => await devices.change("Hall_1", { name: "x" })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
@@ -85,9 +85,9 @@ describe("the registry of devices", () => {
 
     await devices.putPart({ ...part, part: "ear", tokenSha256: digest("c") });
     expect(await devices.partByToken(digest("a"))).toBeUndefined();
-    await devices.removePart("greenhouse", "ear");
+    await devices.removePart("greenhouse", "ear", AT);
     expect(await devices.partByToken(digest("c"))).toBeUndefined();
-    await devices.remove("greenhouse");
+    await devices.remove("greenhouse", AT);
     expect(await devices.partByToken(digest("b"))).toBeUndefined();
     await expect(async () => await devices.putPart({ ...part, part: "ear", tokenSha256: "short" })).rejects.toMatchObject({
       code: "INVALID_INPUT",
@@ -101,7 +101,7 @@ describe("the registry of devices", () => {
     const [first, second] = ["/dev/ttyACM0", "/dev/ttyACM1"].map((port) => ({ port, baud: 115_200 }));
     const uno = { deviceId: "greenhouse", part: "uno", unitId: null, now: AT, cable: first };
     const { parts } = await devices.putPart({ ...uno, tokenSha256: digest("a") });
-    expect(parts).toEqual([{ part: "uno", unitId: null, addedAt: AT, seenAt: null, cable: first }]);
+    expect(parts).toEqual([{ part: "uno", unitId: null, addedAt: AT, seenAt: null, goneAt: null, cable: first }]);
     await expect(async () => await devices.putPart({ ...uno, deviceId: "hall", tokenSha256: digest("b") })).rejects.toThrow(
       "greenhouse/uno is on /dev/ttyACM0 already",
     );
@@ -164,7 +164,7 @@ describe("the registry of devices", () => {
     expect(replaced.parts.map(({ part }) => part)).toEqual(["ear-2"]);
     expect(replaced.manifests).toEqual([{ part: "ear-2", approved: { digest: digest("d"), at: AT }, waiting: null }]);
     expect(await devices.partByToken(digest("a"))).toBeUndefined();
-    expect((await devices.removePart("greenhouse", "ear-2")).manifests).toEqual([]);
+    expect((await devices.removePart("greenhouse", "ear-2", AT)).manifests).toEqual([]);
   });
 
   it("keeps what each button asks until it is given another question, or none", async () => {
@@ -180,7 +180,7 @@ describe("the registry of devices", () => {
     expect((await devices.clearButton("hall", "side")).buttons).toEqual([{ ...top, say: "And then?" }]);
     for (let n = 1; n < DEVICE_BUTTONS_MAX; n += 1) await devices.setButton("hall", { ...top, button: `b${String(n)}` });
     await expect(async () => await devices.setButton("hall", side)).rejects.toMatchObject({ code: "CONFLICT" });
-    await devices.remove("hall");
+    await devices.remove("hall", AT);
     await devices.add(device("hall"), AT);
     expect((await devices.get("hall"))?.buttons).toEqual([]);
   });
@@ -232,8 +232,8 @@ describe("the units that wait", () => {
     expect(await devices.units()).toHaveLength(UNITS_WAITING_MAX);
     await expect(async () => await devices.putUnit(unit("9"))).rejects.toMatchObject({ code: "CONFLICT" });
     await devices.putUnit(unit("a", "9"));
-    expect(await devices.removeUnit(waiting.id)).toBe(true);
-    expect(await devices.removeUnit(waiting.id)).toBe(false);
+    expect(await devices.removeUnit(waiting.id, AT)).toBe(true);
+    expect(await devices.removeUnit(waiting.id, AT)).toBe(false);
     expect(await devices.unitByToken(digest("9"), LATER)).toBeUndefined();
     await expect(async () => await devices.putUnit({ ...unit("a"), tokenSha256: "short" })).rejects.toMatchObject({
       code: "INVALID_INPUT",
@@ -267,7 +267,7 @@ describe("the units that wait", () => {
     expect(made).toMatchObject({
       id: "hall",
       name: "Hall",
-      parts: [{ part: "coach", unitId: waiting.id, addedAt: LATER, seenAt: AT, cable: null }],
+      parts: [{ part: "coach", unitId: waiting.id, addedAt: LATER, seenAt: AT, goneAt: null, cable: null }],
       manifests: [{ part: "coach", approved: { digest: digest("1"), at: LATER }, waiting: null }],
     });
     expect(await devices.partByToken(digest("a"))).toEqual({ deviceId: "hall", part: "coach" });
@@ -299,5 +299,119 @@ describe("the units that wait", () => {
     await devices.putUnit(unit("d"));
     await devices.putPart({ deviceId: "hall", part: "ear", tokenSha256: digest("e"), unitId: "d".repeat(32), now: LATER });
     expect(await devices.units()).toEqual([]);
+  });
+});
+
+describe("a unit that leaves", () => {
+  const coach = (letter: string, token = letter) => ({
+    client: "coach",
+    board: "esp32-s3",
+    unit: { id: letter.repeat(32), kind: "bench" as const, store: "open" as const },
+    tokenSha256: digest(token),
+    now: AT,
+  });
+  const hall = async () => {
+    const devices = registry();
+    await devices.add(device("hall", "Hall"), AT);
+    const board = { deviceId: "hall", part: "coach", tokenSha256: digest("a"), unitId: "a".repeat(32), now: AT };
+    await devices.putPart(board);
+    const part = async (name = "coach") => (await devices.get("hall"))?.parts.find((one) => one.part === name);
+    return { devices, board, part };
+  };
+
+  it("is released when its device, its board or its place goes, and when it is turned away", async () => {
+    const { devices, board } = await hall();
+    await devices.putPart({ ...board, part: "ear", tokenSha256: digest("b"), unitId: null });
+    expect(await devices.released(digest("a"))).toBe(false);
+    // Another takes its place.
+    await devices.putPart({ ...board, part: "eye", tokenSha256: digest("c"), unitId: "c".repeat(32), replaces: "coach" });
+    expect(await devices.released(digest("a"))).toBe(true);
+    expect(await devices.partByToken(digest("a"))).toBeUndefined();
+    await devices.removePart("hall", "eye", LATER);
+    expect(await devices.released(digest("c"))).toBe(true);
+    await devices.putPart(board);
+    await devices.putPart({ ...board, tokenSha256: digest("d") });
+    await devices.remove("hall", LATER);
+    // One with no id of its own knows nothing of this, and the token a unit had before its last is nobody's.
+    expect(await Promise.all(["b", "d"].map((letter) => devices.released(digest(letter))))).toEqual([false, true]);
+    await devices.putUnit(coach("e"));
+    await devices.removeUnit("e".repeat(32), LATER);
+    expect(await devices.released(digest("e"))).toBe(true);
+  });
+
+  it("puts out no unit that calls itself the same without a person's word", async () => {
+    const { devices, board } = await hall();
+    await devices.putPart({ ...board, tokenSha256: digest("b"), unitId: "b".repeat(32) });
+    expect(await devices.partByToken(digest("a"))).toBeUndefined();
+    expect(await devices.released(digest("a"))).toBe(false);
+  });
+
+  it("is remembered with the last ones only", async () => {
+    const { devices, board } = await hall();
+    const token = (n: number) => n.toString(16).padStart(64, "0");
+    // One whose board is still listed is never let in again, however many leave after it.
+    await devices.leave(digest("a"), AT);
+    for (let n = 0; n <= 256; n += 1) {
+      await devices.putPart({ ...board, part: "ear", tokenSha256: token(n), unitId: "b".repeat(32) });
+      await devices.removePart("hall", "ear", AT);
+    }
+    expect([await devices.released(token(0)), await devices.released(token(1)), await devices.released(token(256))]).toEqual([
+      false,
+      true,
+      true,
+    ]);
+    expect([await devices.released(digest("a")), await devices.partByToken(digest("a"))]).toEqual([true, undefined]);
+  });
+
+  it("is marked gone when it says that it is reset, and is what it was once it has its place back", async () => {
+    const { devices, part } = await hall();
+    await devices.takeManifest({ deviceId: "hall", part: "coach", digest: digest("1"), text: "{}", now: AT });
+    await devices.approveManifest({ deviceId: "hall", part: "coach", digest: digest("1"), now: AT });
+    expect(await devices.leave(digest("a"), LATER)).toMatchObject({ device: { id: "hall", parts: [{ goneAt: LATER }] } });
+    expect(await devices.released(digest("a"))).toBe(true);
+    // A look at it that was under way changes nothing.
+    await devices.seen("hall", "coach", LATER);
+    expect([await devices.partByToken(digest("a")), await part()]).toEqual([undefined, expect.objectContaining({ goneAt: LATER })]);
+    await devices.putUnit(coach("a", "b"));
+    await devices.takeUnitManifest({ unitId: "a".repeat(32), digest: digest("1"), now: LATER });
+    const back = { unitId: "a".repeat(32), cameAt: AT, device: { id: "hall" }, part: "coach", replaces: "coach", now: LATER };
+    await devices.acceptUnit({ ...back, approves: digest("1") });
+    expect(await part()).toMatchObject({ unitId: "a".repeat(32), goneAt: null });
+    expect((await devices.get("hall"))?.manifests).toMatchObject([{ approved: { digest: digest("1") }, waiting: null }]);
+    expect(await devices.partByToken(digest("b"))).toEqual({ deviceId: "hall", part: "coach" });
+    expect(await devices.released(digest("b"))).toBe(false);
+  });
+
+  it("is marked gone when it joins again, but not while the board that was let in is still connected", async () => {
+    const { devices, part } = await hall();
+    await devices.putUnit({ ...coach("a", "b"), now: LATER });
+    expect(await part()).toMatchObject({ goneAt: LATER });
+    // What joined only said that it was this unit: the board goes on as before.
+    expect(await devices.partByToken(digest("a"))).toEqual({ deviceId: "hall", part: "coach" });
+    await devices.seen("hall", "coach", LATER);
+    expect(await part()).toMatchObject({ goneAt: null });
+    // Nor is the board of one that is away put out when the other is let in elsewhere.
+    await devices.putUnit({ ...coach("a", "c"), now: LATER });
+    await devices.acceptUnit({
+      unitId: "a".repeat(32),
+      cameAt: LATER,
+      device: { add: device("attic", "Attic") },
+      part: "coach",
+      now: LATER,
+    });
+    expect(await part()).toMatchObject({ unitId: "a".repeat(32) });
+    expect(await devices.partByToken(digest("a"))).toEqual({ deviceId: "hall", part: "coach" });
+  });
+
+  it("leaves its old place to nobody when it is let in elsewhere, and waits no more when it is reset while it waits", async () => {
+    const { devices, part } = await hall();
+    await devices.leave(digest("a"), LATER);
+    await devices.putUnit(coach("a", "b"));
+    await devices.acceptUnit({ unitId: "a".repeat(32), cameAt: AT, device: { add: device("attic", "Attic") }, part: "coach", now: LATER });
+    expect(await part()).toMatchObject({ unitId: null, goneAt: LATER });
+    await devices.putUnit(coach("c"));
+    expect(await devices.leave(digest("c"), LATER)).toEqual({ unitId: "c".repeat(32) });
+    expect([await devices.units(), await devices.released(digest("c"))]).toEqual([[], true]);
+    expect(await devices.leave(digest("f"), LATER)).toBeUndefined();
   });
 });

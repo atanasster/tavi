@@ -200,7 +200,8 @@ for you come first.
 - **Manage** also changes its name, where it stands and what it is in your own words,
   kept beside its maker's sentence, gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
-  stays.
+  stays. A board that was reset says since when it is gone, and is offered its old
+  place when it joins again.
 
 Which devices may approve something on their own screen is not here: that is said at
 Tavi's computer, with `tavi device approvals`. `tavi device` does the rest too

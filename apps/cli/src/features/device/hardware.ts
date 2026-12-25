@@ -49,6 +49,17 @@ export interface HardwareDependencies {
   readonly joiner: UnitJoiner | undefined;
 }
 
+/** The board unit `unitId` was before it was reset: the one it was last, where it was more than one. */
+function placeBefore(registry: DeviceRegistry, unitId: string): HardwareUnit["was"] {
+  const places = registry
+    .list()
+    .flatMap(({ id, parts }) =>
+      parts.flatMap(({ part, unitId: its, goneAt }) => (its === unitId && goneAt !== null ? [{ device: id, board: part, goneAt }] : [])),
+    );
+  const last = places.sort((one, other) => other.goneAt.localeCompare(one.goneAt))[0];
+  return last === undefined ? undefined : { device: last.device, board: last.board };
+}
+
 /** `hardware`: the devices the owner serves, for whoever runs this computer. */
 export async function hardwareCommand(deps: HardwareDependencies, payload: HardwarePayload, caller: Caller): Promise<IpcAnswer<unknown>> {
   const { registry } = deps;
@@ -235,7 +246,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return (await deps.unproven(payload.password)) ?? (await deps.ticket(payload.board));
       case "units": {
         const units = (await registry.units()).map(
-          async (unit): Promise<HardwareUnit> => ({ ...unit, ...definedOnly({ review: await unitReview(registry, unit) }) }),
+          async (unit): Promise<HardwareUnit> => ({
+            ...unit,
+            ...definedOnly({ review: await unitReview(registry, unit), was: placeBefore(registry, unit.id) }),
+          }),
         );
         return { ok: true, result: { units: await Promise.all(units) } };
       }

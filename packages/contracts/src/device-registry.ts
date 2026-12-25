@@ -56,6 +56,8 @@ export const DevicePartSchema = z.strictObject({
   addedAt: z.string(),
   /** When it was last connected. */
   seenAt: z.string().nullable(),
+  /** When its unit said that it was being reset, or came to join again as a new one; null once it is connected. */
+  goneAt: z.string().nullable(),
   /** The port it is plugged into, which is all it is known by; null for one that dials in. */
   cable: BoardCableSchema.nullable(),
 });
@@ -100,7 +102,7 @@ export interface NewDevicePart {
   readonly part: string;
   readonly tokenSha256: string;
   readonly unitId: string | null;
-  /** The board whose place it takes, with what was approved of that one. */
+  /** The board whose place it takes, with what was approved of that one, which is released. */
   readonly replaces?: string | undefined;
   /** For a board on a cable, whose token is then nobody's. */
   readonly cable?: BoardCable | undefined;
@@ -140,6 +142,9 @@ export interface DeviceManifestTexts {
 
 export type NewDevice = Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "about" | "approves">;
 
+/** What a unit that is being reset was: one that waited, or a board of this device. */
+export type LeftUnit = { readonly unitId: string } | { readonly device: DeviceRecord };
+
 interface DeviceRegistryPortDefinition {
   /** In the order they were added. */
   list(): readonly DeviceRecord[];
@@ -147,11 +152,12 @@ interface DeviceRegistryPortDefinition {
   /** Refuses an id, a handle or a name that another device has, whatever its case, and one device too many. */
   add(device: NewDevice, now: string): DeviceRecord;
   change(id: string, change: DeviceChange): DeviceRecord;
-  /** Takes it out with its boards, whose tokens are good for nothing at once. */
-  remove(id: string): DeviceRecord;
+  /** Takes it out with its boards, whose tokens are good for nothing at once: its units are released. */
+  remove(id: string, now: string): DeviceRecord;
   /** Lets a board in; one of that name that is there already is replaced, and its token or its port no longer good. Refuses a port that another board has. */
   putPart(part: NewDevicePart): DeviceRecord;
-  removePart(deviceId: string, part: string): DeviceRecord;
+  /** As `remove` does, of one board. */
+  removePart(deviceId: string, part: string, now: string): DeviceRecord;
   /** Gives a button its question, in place of the one it had. */
   setButton(deviceId: string, button: DeviceButton): DeviceRecord;
   /** Makes it a button that asks nothing. */
@@ -170,7 +176,7 @@ interface DeviceRegistryPortDefinition {
   manifests(deviceId: string): readonly DeviceManifestTexts[];
   /** The units that wait for a person, in the order they came. */
   units(): readonly WaitingUnit[];
-  /** Lets one wait, in place of itself when it came before. Refuses one too many. */
+  /** Lets one wait, in place of itself when it came before; a board it was is marked gone. Refuses one too many. */
   putUnit(unit: NewWaitingUnit): WaitingUnit;
   /** Which of them has the token of this digest: it is connected now. */
   unitByToken(tokenSha256: string, now: string): WaitingUnit | undefined;
@@ -184,8 +190,12 @@ interface DeviceRegistryPortDefinition {
   unitManifest(unitId: string): string | undefined;
   /** Makes it a board of a device, with its token and its manifest. All of it is done, or none. */
   acceptUnit(accepted: AcceptedUnit): DeviceRecord;
-  /** Its token is good for nothing at once. False when there was none. */
-  removeUnit(unitId: string): boolean;
+  /** Its token is good for nothing at once, and it is released. False when there was none. */
+  removeUnit(unitId: string, now: string): boolean;
+  /** Whether the token of this digest is of a unit that was released: one that is no part of the household, and may still hold what it was given. */
+  released(tokenSha256: string): boolean;
+  /** The unit with this token is being reset: its board is marked gone, or it waits no more. Undefined for a token of no unit. */
+  leave(tokenSha256: string, now: string): LeftUnit | undefined;
 }
 
 /** How a manifest stands: approved, or waiting for a person with nothing in force, or with another. */

@@ -103,8 +103,9 @@ describe("the link, as a board that knows only what is published speaks it", () 
     const say = async (to: LinkClient, message: object) => await answered(to, () => to.send(message));
     const refusal = (error: string) => [{ type: "error", error, fatal: false }];
     for (const { name, message } of fromBoards(accept).filter(({ message }) => message.type !== "hello" && message.type !== "cap")) {
-      // It carries nobody's lines, has said no manifest, and was sent no new root.
-      expect(await say(board, message), name).toEqual(["sub", "manifest", "trusts"].includes(message.type) ? refusal("malformed") : []);
+      // It carries nobody's lines, has said no manifest, and is no unit, which alone takes a new root or leaves.
+      const unasked = ["sub", "manifest", "trusts", "leaving"].includes(message.type);
+      expect(await say(board, message), name).toEqual(unasked ? refusal("malformed") : []);
       if (["say", "answer", "line"].includes(message.type)) expect(await say(plain, message), name).toEqual(refusal("unknown"));
     }
     const later = fromBoards(refuse).filter(({ message }) => message.type !== "hello" && message.type !== "cap");

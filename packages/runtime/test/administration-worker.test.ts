@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { temporaryDirectories } from "@tavi/test-support";
 import { SqliteStore } from "../src/persistence/store.js";
+import { SqliteDeviceRegistry } from "../src/persistence/store/device-registry.js";
 import { SqlitePeopleRepository } from "../src/persistence/store/people-repository.js";
 import { createSnapshot, exportTables, readRecordedOwner, restoreSnapshot } from "../src/persistence/administration-client.js";
 
@@ -79,7 +80,7 @@ it("returns an unavailable owner observation without waiting for the live owner'
 describe("the people of a household", () => {
   const AT = "2026-03-01T00:00:00.000Z";
   const LATER = "2026-04-01T00:00:00.000Z";
-  const secrets = ["the-password-hash", "a".repeat(64), "b".repeat(64)] as const;
+  const secrets = ["the-password-hash", "a".repeat(64), "b".repeat(64), "c".repeat(64)] as const;
 
   function household(): string {
     const directory = directories.create("tavi-admin-people-");
@@ -107,6 +108,18 @@ describe("the people of a household", () => {
         expiresAt: LATER,
       },
     });
+    const devices = new SqliteDeviceRegistry(
+      () => store.handle,
+      (work) => work(),
+    );
+    devices.putUnit({
+      client: "coach",
+      board: "esp32-s3",
+      unit: { id: "a".repeat(32), kind: "bench", store: "open" },
+      tokenSha256: secrets[3],
+      now: AT,
+    });
+    devices.removeUnit("a".repeat(32), AT);
     store.close();
     return directory;
   }
@@ -115,8 +128,8 @@ describe("the people of a household", () => {
     const out = directories.create("tavi-admin-people-export-");
     await exportTables({ dataDirectory: household(), outDirectory: out, force: false });
     const read = (table: string): string => readFileSync(join(out, `${table}.ndjson`), "utf8");
-    const written = ["tavi_people", "tavi_sign_ins", "tavi_invites"].map(read).join("");
-    for (const kept of ["Admin", "Phone", "Sam"]) expect(written).toContain(kept);
+    const written = ["tavi_people", "tavi_sign_ins", "tavi_invites", "tavi_device_released"].map(read).join("");
+    for (const kept of ["Admin", "Phone", "Sam", "released_at"]) expect(written).toContain(kept);
     for (const secret of [...secrets, "password", "token_sha256"]) expect(written).not.toContain(secret);
   });
 

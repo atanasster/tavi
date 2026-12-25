@@ -394,6 +394,7 @@ export const settings = {
   "settings.hardware.save": "Запази",
   "settings.hardware.boardsOf": "Платки на {name}",
   "settings.hardware.seen": "Последно свързана {when}",
+  "settings.hardware.goneSince": "Нулирана е и я няма от {when}",
   "settings.hardware.neverSeen": "Още не се е свързвала",
   "settings.hardware.onCable": "На кабела на {port}",
   "settings.hardware.undescribed": "Описанието ѝ още го няма: дай го на компютъра, на който работи Tavi, с tavi device describe",
@@ -405,12 +406,16 @@ export const settings = {
   "settings.hardware.remove": "Премахни {name}",
   "settings.hardware.forgetTitle": "Да извадя ли {board} от {name}?",
   "settings.hardware.forgetAbout": "Прекъсва се веднага и ѝ трябва нов код, за да се върне.",
+  "settings.hardware.forgetUnit":
+    "Прекъсва се веднага и трябва да се присъедини отново, за да се върне. Изтрива това, което е получила от дома ти, включително паролата на твоя Wi-Fi, сега или щом се свърже пак.",
   "settings.hardware.forgetCable": "Прекъсва се веднага. Връща се, щом отново посочиш порта ѝ на компютъра, на който работи Tavi.",
   "settings.hardware.forgetYes": "Извади я",
   "settings.hardware.forgotten": "Платката {board} е извадена.",
   "settings.hardware.removeTitle": "Да премахна ли {name}?",
   "settings.hardware.removeAbout":
     "Платките му се прекъсват веднага и всяка трябва да се пусне отново, за да се върне. Разговорът му остава.",
+  "settings.hardware.removeUnits":
+    "Платките му се прекъсват веднага и всяка трябва да се присъедини отново, за да се върне. Всяка изтрива това, което е получила от дома ти, включително паролата на твоя Wi-Fi, сега или щом се свърже пак. Разговорът му остава.",
   "settings.hardware.removed": "{name} е премахнато. Разговорът му остава.",
   "settings.hardware.addTitle": "Добави устройство",
   "settings.hardware.addAbout": "Получава свой разговор. После пусни платката или платките, от които е направено.",
@@ -489,6 +494,7 @@ export const settings = {
   "settings.hardware.unit.product": "запечатана от производителя си",
   "settings.hardware.unit.openStore": "който я държи, може да прочете от нея паролата на твоя Wi-Fi",
   "settings.hardware.unit.came": "дойде {when}",
+  "settings.hardware.unit.was": "беше {board} на {name}, преди да бъде нулирана",
   "settings.hardware.unit.undescribed": "Още не е казала какво е. Можеш да я пуснеш сега и да одобриш описанието ѝ, когато дойде.",
   "settings.hardware.unit.what": "Каква да бъде",
   "settings.hardware.unit.own": "Самостоятелно устройство",

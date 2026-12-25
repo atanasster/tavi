@@ -12,6 +12,9 @@ function door(options: { helloMs?: number } = {}) {
   const known = new Map<string, NonNullable<DoorAdmission["admitted"]>>();
   /** The units that wait, by their tokens' digests; and what each said it is. */
   const waiting = new Map<string, string>();
+  /** The units that were let go, by their tokens' digests. */
+  const released = new Set<string>();
+  const left: string[] = [];
   const described: { unitId: string; digest: string; text?: string }[] = [];
   const asked: string[] = [];
   const log: string[] = [];
@@ -40,6 +43,7 @@ function door(options: { helloMs?: number } = {}) {
     if (payload.action === "plugged") return owner.unplugged ? {} : { admitted: { ...payload, folder: "/devices/greenhouse" } };
     const admitted = known.get(payload.tokenSha256);
     const unitId = waiting.get(payload.tokenSha256);
+    if (released.has(payload.tokenSha256)) return { released: true };
     return admitted !== undefined ? { admitted } : unitId !== undefined ? { waits: { unitId } } : {};
   };
   const inside: string[] = [];
@@ -65,6 +69,10 @@ function door(options: { helloMs?: number } = {}) {
     trusts: async (tokenSha256, root) => {
       if (owner.away) throw new Error("the owner is away");
       trusted.push([tokenSha256, root]);
+    },
+    left: async (tokenSha256) => {
+      if (owner.away) throw new Error("the owner is away");
+      left.push(tokenSha256);
     },
     rooms,
     log: (line) => log.push(line),
@@ -111,7 +119,7 @@ function door(options: { helloMs?: number } = {}) {
     const token = first?.type === "paired" ? first.token : "";
     return { board, token, tokenSha256: createHash("sha256").update(token).digest("hex") };
   };
-  return { boards, inside, owner, known, waiting, described, trusted, asked, log, dial, paired, joined };
+  return { boards, inside, owner, known, waiting, released, left, described, trusted, asked, log, dial, paired, joined };
 }
 
 describe("a unit that joins with a ticket", () => {
@@ -163,7 +171,7 @@ describe("a unit that joins with a ticket", () => {
   });
 
   it("takes the place it is given from whoever has it, and leaves it to itself", async () => {
-    const { boards, joined, known, waiting, dial, asked } = door();
+    const { boards, joined, known, waiting, released, dial, asked } = door();
     // It was let in and dialled again before the door looked: the newer connection is the one.
     const first = await joined();
     known.set(first.tokenSha256, bench);
@@ -180,10 +188,12 @@ describe("a unit that joins with a ticket", () => {
     const checking = boards.check();
     await waitFor(() => asked.length > checked);
     known.delete(first.tokenSha256);
+    released.add(first.tokenSha256);
     known.set(other.tokenSha256, place ?? bench);
     waiting.clear();
     await checking;
-    expect([again.closed, other.board.closed, other.board.got.at(-1)?.type]).toEqual(["token", undefined, "welcome"]);
+    expect([again.got.at(-1), again.closed]).toEqual([{ type: "released" }, "token"]);
+    expect([other.board.closed, other.board.got.at(-1)?.type]).toEqual([undefined, "welcome"]);
   });
 
   it("is asked again what it is, when the owner could not be told", async () => {
@@ -234,6 +244,55 @@ describe("a unit that joins with a ticket", () => {
     expect(third.board.got.map(({ type }) => type)).toEqual(["paired", "waiting"]);
     third.board.say({ type: "say", id: 1, text: "hello" });
     expect(third.board.closed).toBe("order");
+  });
+});
+
+describe("a unit that leaves", () => {
+  const unit = { id: "0a".repeat(16), kind: "bench", store: "open" };
+  const end = (board: { got: object[]; closed: unknown }) => [board.got.at(-1), board.closed];
+
+  it("is told so where it is connected, and in answer to its hello at any later time", async () => {
+    const { boards, joined, known, waiting, released, dial } = door();
+    const { board, token, tokenSha256 } = await joined();
+    released.add(tokenSha256);
+    await boards.check();
+    expect(end(board)).toEqual([{ type: "released" }, "token"]);
+    waiting.clear();
+    known.set(tokenSha256, { deviceId: "hall", part: "coach", folder: "/devices/hall" });
+    released.clear();
+    const settled = dial();
+    settled.hello({ token, unit }, "coach");
+    await waitFor(() => settled.got.length > 0);
+    released.add(tokenSha256);
+    await boards.check();
+    expect(end(settled)).toEqual([{ type: "released" }, "token"]);
+    const later = dial();
+    later.hello({ token, unit }, "coach");
+    await waitFor(() => later.closed !== undefined);
+    expect([later.got, later.closed]).toEqual([[{ type: "released" }], "token"]);
+  });
+
+  it("says that it is reset, waiting or let in; a board with no id of its own has nothing to leave with", async () => {
+    const { joined, known, left, dial, paired, log, owner } = door();
+    const { board, tokenSha256 } = await joined();
+    board.say({ type: "leaving" });
+    const token = "5b".repeat(32);
+    const mine = createHash("sha256").update(token).digest("hex");
+    known.set(mine, { deviceId: "hall", part: "coach", folder: "/devices/hall" });
+    const settled = dial();
+    settled.hello({ token, unit }, "coach");
+    await waitFor(() => settled.got.length > 0);
+    settled.say({ type: "leaving" });
+    expect(left).toEqual([tokenSha256, mine]);
+    owner.away = true;
+    settled.say({ type: "leaving" });
+    await waitFor(() => log.length === 1);
+    expect(log[0]).toContain("hall/coach was reset was not noted");
+    owner.away = false;
+    const ear = await paired();
+    ear.board.say({ type: "leaving" });
+    expect(ear.board.got.at(-1)).toEqual({ type: "error", error: "malformed", fatal: false });
+    expect(left).toHaveLength(2);
   });
 });
 

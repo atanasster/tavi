@@ -89,6 +89,8 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("renew"), finish: z.literal(true).optional(), force: z.literal(true).optional() }),
   /** The board with this token said that it trusts the root of this digest too. */
   z.strictObject({ action: z.literal("trusts"), tokenSha256: TokenDigestSchema, root: ManifestDigestSchema }),
+  /** The unit with this token said that it is being reset. */
+  z.strictObject({ action: z.literal("left"), tokenSha256: TokenDigestSchema }),
 ]);
 export type DoorPayload = z.infer<typeof DoorPayloadSchema>;
 
@@ -124,14 +126,15 @@ export type DoorCertificate = Readonly<z.infer<typeof DoorCertificateSchema>>;
 
 /**
  * What `pair`, `credential`, `plugged` and `join` answer: the board's device, which part of it it is, the folder the device's
- * endpoint is in, and the part whose place a board just paired took; or the unit it is, while that waits for a person; or nothing
- * when it is not known.
+ * endpoint is in, and the part whose place a board just paired took; or the unit it is, while that waits for a person; or
+ * that it was released, and is to be told so; or nothing when it is not known.
  */
 export const DoorAdmissionSchema = z.strictObject({
   admitted: z
     .strictObject({ deviceId: NamedDeviceIdSchema, part: LinkNameSchema, folder: z.string().min(1), replaces: LinkNameSchema.optional() })
     .optional(),
   waits: z.strictObject({ unitId: UnitIdSchema }).optional(),
+  released: z.literal(true).optional(),
 });
 export type DoorAdmission = Readonly<z.infer<typeof DoorAdmissionSchema>>;
 

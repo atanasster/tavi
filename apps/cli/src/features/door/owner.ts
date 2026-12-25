@@ -8,6 +8,7 @@ import {
   HubPortSchema,
   LinkNameSchema,
   type DeviceHealth,
+  type DevicePart,
   type DoorAdmission,
   type DoorPayload,
   type DoorRenewal,
@@ -78,6 +79,8 @@ export interface DoorOptions {
     | "units"
     | "trusts"
     | "trusting"
+    | "released"
+    | "left"
   >;
   /** The folder device `id`'s endpoint is in, where the door speaks for its boards. */
   readonly folderOf: (id: string) => string;
@@ -226,8 +229,12 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     const next = kept.next ?? makeRoot(options.now());
     const trusting = (await boards.trusting(rootDigest(next))).map(({ deviceId, part }) => `${deviceId}/${part}`);
     const missing = [
-      // One on a cable trusts nobody: it is on this computer.
-      ...boards.list().flatMap(({ id, parts }) => parts.filter(({ cable }) => cable === null).map(({ part }) => `${id}/${part}`)),
+      // One on a cable trusts nobody: it is on this computer. One that was reset trusts nobody any more.
+      ...boards
+        .list()
+        .flatMap(({ id, parts }) =>
+          parts.filter(({ cable, goneAt }) => cable === null && goneAt === null).map(({ part }) => `${id}/${part}`),
+        ),
       ...(await boards.units()).map(({ id }) => id),
     ].filter((name) => !trusting.includes(name));
     if (finish !== true) {
@@ -267,12 +274,16 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     // One that was turned away is let go before whoever did that is told.
     await doors.settled();
   });
+  /** Which boards those are: one that another took the place of, or that was reset, is not the one it was. */
+  const boardsIn = (parts: readonly DevicePart[]): string[] =>
+    parts.map(({ part, addedAt, goneAt }) => `${part} ${addedAt} ${goneAt ?? ""}`);
   /** The boards each device had at its last change. */
-  const boardsOf = new Map((devices?.list() ?? []).map(({ id, parts }) => [id, parts.map(({ part }) => part)]));
+  const boardsOf = new Map((devices?.list() ?? []).map(({ id, parts }) => [id, boardsIn(parts)]));
   devices?.onChange(async ({ kind, device }) => {
     const parts = kind === "removed" ? [] : device.parts.map(({ part }) => part);
-    const gone = (boardsOf.get(device.id) ?? []).filter((part) => !parts.includes(part));
-    boardsOf.set(device.id, parts);
+    const boards = kind === "removed" ? [] : boardsIn(device.parts);
+    const gone = (boardsOf.get(device.id) ?? []).filter((board) => !boards.includes(board));
+    boardsOf.set(device.id, boards);
     if (kind === "added") return;
     const heard = health.get(device.id);
     for (const part of heard?.keys() ?? []) if (!parts.includes(part)) heard?.delete(part);
@@ -329,8 +340,10 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     // First: one accepted between the two looks is found by the second, and never told that nobody knows it.
     const unit = await devices?.waitingUnit(tokenSha256);
     if (unit !== undefined) return { waits: { unitId: unit.id } };
+    if ((await devices?.released(tokenSha256)) === true) return { released: true };
     const admitted = await devices?.recognise(tokenSha256);
-    if (admitted === undefined) return {};
+    // It may have been let go between the two looks, and is told so once: one told `token` alone never asks again.
+    if (admitted === undefined) return (await devices?.released(tokenSha256)) === true ? { released: true } : {};
     const { deviceId, part } = admitted;
     // A unit's board is called what a person said, whatever its image calls itself.
     const isUnit = devices?.get(deviceId)?.parts.some((one) => one.part === part && one.unitId !== null) === true;
@@ -423,6 +436,9 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         }
         case "trusts":
           await devices?.trusts(payload.tokenSha256, payload.root);
+          return { ok: true, result: {} };
+        case "left":
+          await devices?.left(payload.tokenSha256);
           return { ok: true, result: {} };
         case "pair":
           if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");

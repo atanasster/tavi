@@ -181,12 +181,15 @@ export async function deviceCliCommand(
         return await pairDevice(options, io, host, id, options.deviceBoard);
       case "forget": {
         const board = options.deviceBoard ?? "";
+        const was = await unitOfBoard(options, io, host, id, board);
+        if ("exit" in was) return was.exit;
         return await changeDevice(
           options,
           io,
           host,
           { action: "forget", id, board },
-          () => `${board} is no longer a board of ${id}: pair it again, or plug it in, to let it back\n`,
+          () =>
+            `${board} is no longer a board of ${id}: ${was.unitId === null ? "pair it again, or plug it in, to let it back" : `join it again to let it back\n  ${ERASES}`}\n`,
         );
       }
       case "plug":
@@ -200,7 +203,10 @@ export async function deviceCliCommand(
             : `${device.id} approves nothing: what waits for you is decided in the web UI\n`,
         );
       case "remove":
-        return await changeDevice(options, io, host, { action: "remove", id }, (device) => `removed ${device.id}: its chat stays\n`);
+        return await changeDevice(options, io, host, { action: "remove", id }, (device) => {
+          const units = device.parts.filter(({ unitId }) => unitId !== null).map(({ part }) => part);
+          return `removed ${device.id}: its chat stays\n${units.length === 0 ? "" : `  ${units.join(", ")}: ${ERASES}\n`}`;
+        });
       case "about":
         return await changeDevice(options, io, host, { action: "about", id, about: options.deviceAbout ?? null }, (device) =>
           device.about === null ? `${device.id} has no sentence of yours\n` : `${device.id}: ${device.about}\n`,
@@ -352,10 +358,14 @@ async function makeTicket(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
   });
 }
 
+/** What becomes of what a unit that is let go was given. */
+const ERASES =
+  "told to erase what your home gave it, your Wi-Fi's password too, now or when it next connects. One that never does keeps it until you reset it";
+
 const unitName = ({ id, client }: Pick<HardwareUnit, "id" | "client">): string => `${id.slice(0, UNIT_SHOWN)} (${client})`;
 
 /** A unit that waits, with what a person is to look at before they let it in. */
-function unitLines({ review, ...unit }: HardwareUnit): string[] {
+function unitLines({ review, was, ...unit }: HardwareUnit): string[] {
   const { id, board, kind, store, cameAt, seenAt, manifest } = unit;
   const shown = id.slice(0, UNIT_SHOWN);
   const marked = review?.texts.some((text) => text.marked) === true ? " --marked" : "";
@@ -363,12 +373,13 @@ function unitLines({ review, ...unit }: HardwareUnit): string[] {
     `${unitName(unit)}: ${board}, ${kind === "bench" ? "built by hand: nobody signs for it" : "sealed by its maker"}`,
     ...(store === "open" ? ["  whoever holds it can read your Wi-Fi's password from it, and its own token"] : []),
     `  came ${cameAt}, last connected ${seenAt}`,
+    ...(was === undefined ? [] : [`  it was ${was.board} of ${was.device} before it was reset`]),
     ...(manifest === null
       ? ["  it does not say what it is"]
       : review === undefined
         ? [`  it names a description that is not here yet, ${manifest.digest.slice(0, DIGEST_SHOWN)}`]
         : reviewText(review)),
-    `  let it in with: tavi device accept ${shown}${review?.declares === undefined ? "" : ` --digest ${review.digest.slice(0, DIGEST_SHOWN)}${marked}`}`,
+    `  let it in with: tavi device accept ${shown}${was === undefined ? "" : ` --into ${was.device} --replace ${was.board}`}${review?.declares === undefined ? "" : ` --digest ${review.digest.slice(0, DIGEST_SHOWN)}${marked}`}`,
   ];
 }
 
@@ -377,6 +388,21 @@ async function listUnits(options: ResolvedDataDirectory<DeviceCliOptions>, io: C
     const { units } = result as HardwareUnits;
     print(io, options, { units }, units.length === 0 ? "no unit waits for you\n" : `${units.flatMap(unitLines).join("\n")}\n`);
   });
+}
+
+/** The id of the unit that a board of a device is: null for one that has none, or that is not there. */
+async function unitOfBoard(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  id: string,
+  board: string,
+): Promise<{ readonly unitId: string | null } | { readonly exit: number }> {
+  let unitId: string | null = null;
+  const exit = await changeHardware(options, io, host, { action: "show", id }, (result) => {
+    unitId = (result as HardwareChange).device.parts.find(({ part }) => part === board)?.unitId ?? null;
+  });
+  return exit === EXIT.ok ? { unitId } : { exit };
 }
 
 /** The one unit that waits whose id begins as the person wrote it. */
@@ -412,6 +438,8 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
     }
     const { deviceName: name, deviceArea: area, deviceAbout: about, deviceBoard: board, into, replaces, marked } = options;
     const digest = review?.declares === undefined ? undefined : review.digest;
+    const before = into === undefined || replaces === undefined ? { unitId: null } : await unitOfBoard(options, io, host, into, replaces);
+    if ("exit" in before) return before.exit;
     return await changeHardware(
       options,
       io,
@@ -433,6 +461,7 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
             into === undefined
               ? `${device.id}, called ${device.name}, is a device now`
               : `${accepted.board} is a board of ${device.id} now`,
+            ...(before.unitId === null || before.unitId === unit.id ? [] : [`  the one it replaces: ${ERASES}`]),
             ...(review === undefined || digest === undefined ? [] : reviewText({ ...review, state: "approved" })),
           ].join("\n")}\n`,
         );
@@ -444,7 +473,7 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
 async function declineUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
   return await unitNamed(options, io, host, async (unit) =>
     changeHardware(options, io, host, { action: "decline", unit: unit.id }, (result) =>
-      print(io, options, result, `${unitName(unit)} is turned away: it has to join again to come back\n`),
+      print(io, options, result, `${unitName(unit)} is turned away, and has to join again to come back\n  ${ERASES}\n`),
     ),
   );
 }
@@ -582,11 +611,12 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       ...(device.about === null ? [] : [`  ${device.about}`]),
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
-      ...device.parts.flatMap(({ part, seenAt, cable }) => {
+      ...device.parts.flatMap(({ part, seenAt, goneAt, cable }) => {
         const report = device.reports.find(({ board }) => board === part);
         const now = nowText(report);
         return [
           `  board ${part}${cable === null ? "" : `, on ${cable.port} at ${String(cable.baud)} baud`}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}`,
+          ...(goneAt === null ? [] : [`    gone since ${goneAt}: it was reset, and has to join again`]),
           ...(now === "" ? [] : [`    ${now}`]),
           ...(report?.names === undefined
             ? []

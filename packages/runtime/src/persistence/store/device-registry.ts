@@ -16,6 +16,7 @@ import {
   type DeviceChange,
   type DeviceManifestTexts,
   type DeviceRecord,
+  type LeftUnit,
   type NewDevicePart,
   type NewWaitingUnit,
   type TakenManifest,
@@ -41,6 +42,7 @@ interface PartRow {
   readonly unit_id: string | null;
   readonly added_at: string;
   readonly seen_at: string | null;
+  readonly gone_at: string | null;
   readonly port: string | null;
   readonly baud: number | null;
 }
@@ -100,6 +102,11 @@ const TAKEN: readonly (readonly [column: string, what: string])[] = [
   ["tavi_devices.name_key", "name"],
 ];
 
+/** The most released units that are remembered, beside those whose board is still listed. */
+const RELEASED_MAX = 256;
+/** A board that said it was reset stays listed, and its token is good for nothing all the same. */
+const NOT_RELEASED = "token_sha256 NOT IN (SELECT token_sha256 FROM tavi_device_released)";
+
 /** The devices this owner serves, and the boards each is made of. */
 export class SqliteDeviceRegistry implements DeviceRegistryPort {
   readonly #db: () => Database;
@@ -125,11 +132,12 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         addedAt: row.added_at,
         parts: parts
           .filter((part) => part.device_id === row.id)
-          .map(({ part, unit_id, added_at, seen_at, port, baud }) => ({
+          .map(({ part, unit_id, added_at, seen_at, gone_at, port, baud }) => ({
             part,
             unitId: unit_id,
             addedAt: added_at,
             seenAt: seen_at,
+            goneAt: gone_at,
             cable: port === null ? null : { port, baud },
           })),
         manifests: manifests
@@ -188,21 +196,25 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     });
   }
 
-  remove(id: string): DeviceRecord {
+  remove(id: string, now: string): DeviceRecord {
     return this.#transaction(() => {
       const device = this.#existing(id);
+      for (const { part } of device.parts) this.#release(id, part, now);
       this.#db().prepare("DELETE FROM tavi_devices WHERE id = ?").run(id);
       return device;
     });
   }
 
-  putPart({ deviceId, part, tokenSha256, unitId, replaces = part, cable, now }: NewDevicePart): DeviceRecord {
+  putPart({ deviceId, part, tokenSha256, unitId, replaces: named, cable, now }: NewDevicePart): DeviceRecord {
+    const replaces = named ?? part;
     if (!LinkNameSchema.safeParse(part).success || !isTokenDigest(tokenSha256))
       throw new TaviError("INVALID_INPUT", "a board has a name and the digest of its token");
     if (cable !== undefined && !BoardCableSchema.safeParse(cable).success)
       throw new TaviError("INVALID_INPUT", "a board on a cable has a port under /dev and a rate");
     return this.#transaction(() => {
       this.#existing(deviceId);
+      // Only one a person named: a board that comes again under its name keeps what it was given.
+      if (named !== undefined) this.#release(deviceId, named, now, unitId);
       if (replaces !== part) {
         // Under another name, and with what was approved: a board like the one before it is asked about no second time.
         this.#dropPart(deviceId, part);
@@ -224,18 +236,28 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         .prepare(
           `INSERT INTO tavi_device_parts (device_id, part, token_sha256, unit_id, added_at, port, baud) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (device_id, part) DO UPDATE SET token_sha256 = excluded.token_sha256, unit_id = excluded.unit_id,
-             added_at = excluded.added_at, seen_at = NULL, trusts = NULL, port = excluded.port, baud = excluded.baud`,
+             added_at = excluded.added_at, seen_at = NULL, gone_at = NULL, trusts = NULL, port = excluded.port, baud = excluded.baud`,
         )
         .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
-      // It waits no more, with a token that this one took the place of.
-      if (unitId !== null) this.removeUnit(unitId);
+      if (unitId !== null) {
+        // It waits no more, and has this token now.
+        this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(unitId);
+        // The place it left when it was reset is nobody's. One that never said it left may be the real one, and away.
+        this.#db()
+          .prepare(
+            `UPDATE tavi_device_parts SET unit_id = NULL
+             WHERE unit_id = ? AND NOT (device_id = ? AND part = ?) AND NOT (${NOT_RELEASED})`,
+          )
+          .run(unitId, deviceId, part);
+      }
       return this.#existing(deviceId);
     });
   }
 
-  removePart(deviceId: string, part: string): DeviceRecord {
+  removePart(deviceId: string, part: string, now: string): DeviceRecord {
     return this.#transaction(() => {
       this.#existing(deviceId);
+      this.#release(deviceId, part, now);
       if (!this.#dropPart(deviceId, part)) throw new TaviError("NOT_FOUND", `${deviceId} has no board ${part}`);
       return this.#existing(deviceId);
     });
@@ -265,14 +287,16 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   }
 
   partByToken(tokenSha256: string): { readonly deviceId: string; readonly part: string } | undefined {
-    const row = this.#db().prepare("SELECT device_id, part FROM tavi_device_parts WHERE token_sha256 = ?").get(tokenSha256) as
-      | Pick<PartRow, "device_id" | "part">
-      | undefined;
+    const row = this.#db()
+      .prepare(`SELECT device_id, part FROM tavi_device_parts WHERE token_sha256 = ? AND ${NOT_RELEASED}`)
+      .get(tokenSha256) as Pick<PartRow, "device_id" | "part"> | undefined;
     return row === undefined ? undefined : { deviceId: row.device_id, part: row.part };
   }
 
   seen(deviceId: string, part: string, now: string): void {
-    this.#db().prepare("UPDATE tavi_device_parts SET seen_at = ? WHERE device_id = ? AND part = ?").run(now, deviceId, part);
+    this.#db()
+      .prepare(`UPDATE tavi_device_parts SET seen_at = ?, gone_at = NULL WHERE device_id = ? AND part = ? AND ${NOT_RELEASED}`)
+      .run(now, deviceId, part);
   }
 
   putTrust(tokenSha256: string, root: string): void {
@@ -341,7 +365,9 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     if (!isTokenDigest(tokenSha256)) throw new TaviError("INVALID_INPUT", "a unit is known by the digest of its token");
     const { id, kind, store } = UnitFactsSchema.parse(unit);
     return this.#transaction(() => {
-      this.removeUnit(id);
+      this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(id);
+      // A unit that has a home joins none: this one was reset. Its board's token stays, for one that only says it is that unit.
+      this.#db().prepare("UPDATE tavi_device_parts SET gone_at = COALESCE(gone_at, ?) WHERE unit_id = ?").run(now, id);
       if (this.units().length >= UNITS_WAITING_MAX)
         throw new TaviError(
           "CONFLICT",
@@ -406,8 +432,56 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     });
   }
 
-  removeUnit(unitId: string): boolean {
-    return this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(unitId).changes > 0;
+  removeUnit(unitId: string, now: string): boolean {
+    return this.#transaction(() => {
+      this.#noteReleased("SELECT token_sha256, ? FROM tavi_device_units WHERE unit_id = ?", now, unitId);
+      return this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(unitId).changes > 0;
+    });
+  }
+
+  released(tokenSha256: string): boolean {
+    return this.#db().prepare("SELECT 1 FROM tavi_device_released WHERE token_sha256 = ?").get(tokenSha256) !== undefined;
+  }
+
+  leave(tokenSha256: string, now: string): LeftUnit | undefined {
+    return this.#transaction(() => {
+      const waiting = this.#db().prepare("SELECT unit_id FROM tavi_device_units WHERE token_sha256 = ?").get(tokenSha256) as
+        | Pick<UnitRow, "unit_id">
+        | undefined;
+      if (waiting !== undefined) {
+        this.removeUnit(waiting.unit_id, now);
+        return { unitId: waiting.unit_id };
+      }
+      const board = this.partByToken(tokenSha256);
+      if (board === undefined || this.#release(board.deviceId, board.part, now) === 0) return undefined;
+      this.#db().prepare("UPDATE tavi_device_parts SET gone_at = COALESCE(gone_at, ?) WHERE token_sha256 = ?").run(now, tokenSha256);
+      return { device: this.#existing(board.deviceId) };
+    });
+  }
+
+  /** Notes that the unit of a board, when it has one and it is not `stays`, is to be told that it was released. */
+  #release(deviceId: string, part: string, now: string, stays: string | null = null): number {
+    return this.#noteReleased(
+      "SELECT token_sha256, ? FROM tavi_device_parts WHERE device_id = ? AND part = ? AND unit_id IS NOT NULL AND unit_id IS NOT ?",
+      now,
+      deviceId,
+      part,
+      stays,
+    );
+  }
+
+  /** Keeps the last ones only: a unit that was let go and never dials again is most often broken or sold. */
+  #noteReleased(tokens: string, ...values: readonly (string | null)[]): number {
+    const { changes } = this.#db()
+      .prepare(`INSERT OR REPLACE INTO tavi_device_released (token_sha256, released_at) ${tokens}`)
+      .run(...values);
+    this.#db()
+      .prepare(
+        `DELETE FROM tavi_device_released WHERE rowid NOT IN (SELECT rowid FROM tavi_device_released ORDER BY rowid DESC LIMIT ?)
+           AND token_sha256 NOT IN (SELECT token_sha256 FROM tavi_device_parts)`,
+      )
+      .run(RELEASED_MAX);
+    return changes;
   }
 
   #unit(unitId: string): UnitRow {

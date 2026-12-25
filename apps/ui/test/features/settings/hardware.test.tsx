@@ -64,7 +64,7 @@ const device = (id: string, name: string, over: Partial<ServedDeviceInfo> = {}):
   answers: true,
   ...over,
 });
-const ear = { part: "ear", unitId: null, addedAt: AT, seenAt: AT, cable: null };
+const ear = { part: "ear", unitId: null, addedAt: AT, seenAt: AT, goneAt: null, cable: null };
 const { texts: _texts, manifest: _manifest, alsoOn: _alsoOn, ...listed } = pending;
 const HALL = device("hall", "Hall");
 const GREENHOUSE = device("greenhouse", "Greenhouse", { area: "Garden", parts: [ear], manifests: [listed] });
@@ -553,6 +553,19 @@ describe("Settings → Hardware, a new board", () => {
     const label = [...view.querySelectorAll("label")].find((one) => one.textContent === "What it is to be");
     await pick(document.getElementById(label?.htmlFor ?? ""), "greenhouse");
     expect(shown("board")).toBe(`${WAITING.client}-2`);
+  });
+
+  it("is offered the place it had before it was reset, which says that it is gone", async () => {
+    const gone = device("greenhouse", "Greenhouse", { parts: [{ ...ear, unitId: UNIT, goneAt: AT }] });
+    const back = { ...WAITING, was: { device: "greenhouse", board: "ear" } };
+    const { view, asked, press } = await hardware({ devices: [gone], waiting: [back] });
+    expect(view.textContent).toContain("it was ear of Greenhouse before it was reset");
+    await press("Let it in");
+    expect(asked).toEqual([{ action: "accept", unit: UNIT, cameAt: AT, digest: DIGEST, into: "greenhouse", replaces: "ear" }]);
+    await press("Manage Greenhouse");
+    expect(view.textContent).toContain("It was reset, and has been gone since");
+    await press("Take out ear");
+    expect(document.querySelector("dialog")?.textContent).toContain("It erases what your home gave it, your Wi-Fi's password too");
   });
 
   it("says why it was not let in", async () => {

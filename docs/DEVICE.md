@@ -317,6 +317,10 @@ A ticket is good for one unit and ten minutes, and `tavi serve` and the door mus
 
 `accept` approves [what the unit says it is](#what-a-device-says-it-is). With `--digest`, as `waiting` prints it, that is the very description you were shown; without it, what the unit says at that moment, printed as it is approved. With no `--name` the device takes the name its maker gave the model; `--area` and `--about` say where it stands and what it is, in your words. `waiting` names the devices you approved the same description for, says when a unit was built by hand, so that nobody but its builder vouches for it, and says when it keeps your Wi-Fi's password where whoever holds it can read it. Two units of one model call themselves the same: in one device, give the second another name with `--board`, or let it take the first one's place with `--replace`.
 
+**When it leaves.** A unit you take out, turn away or replace is let go at once. It is told to erase what your home gave it, your Wi-Fi's password too: then, or when it next connects. One that never connects again keeps that until somebody resets it, so reset a unit before you give it away, and change the password if one is lost. A unit that is reset, by its button, is new again, and any home can join it with its setup code. Its board stays in the device, marked as gone, until you take it out or it comes back: join it again, and `waiting` and the page offer it its old place, with its chat, its name and what you approved.
+
+**When it breaks,** join a new one and give it the old one's place, on the page or with `accept --into greenhouse --replace coach`. The device stays as it is, and a unit of the same model is not asked about again.
+
 `tavi device ticket` prints a ticket as one line, for another program that sets units up ([JOIN.md](JOIN.md)).
 
 ### A board on a cable

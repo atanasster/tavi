@@ -191,9 +191,16 @@ describe("tavi door", () => {
     await board.closed;
     const again = await says({ token });
     await waitFor(() => again.messages.some(({ type }) => type === "welcome"));
-    await device("remove", "coach");
+    const removedAt = Date.now();
+    expect((await device("remove", "coach")).out).toContain("coach: told to erase what your home gave it");
     await again.closed;
-    expect(again.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+    expect(Date.now() - removedAt).toBeLessThan(1_000);
+    const LET_GO = [{ type: "released" }, { type: "error", error: "token", fatal: true }];
+    expect(again.messages.slice(-2)).toEqual(LET_GO);
+    // One that was away is told the same as it comes back.
+    const late = await says({ token });
+    await late.closed;
+    expect(late.messages).toEqual(LET_GO);
 
     // Another takes the place of a board, which is let go for it.
     const join = async (id: string) => {
@@ -207,9 +214,10 @@ describe("tavi door", () => {
     const [young, twin] = [await join("1b".repeat(16)), await join(`1b1b${"0".repeat(28)}`)];
     const vague = await device("accept", "1b1b");
     expect([vague.code, vague.err]).toEqual([EXIT.resumeNotApplicable, expect.stringContaining("more than one unit's id begins 1b1b")]);
-    expect((await device("accept", "1b1b1b", "--into", "hall", "--replace", "coach")).out).toContain("coach is a board of hall now");
+    const took = (await device("accept", "1b1b1b", "--into", "hall", "--replace", "coach")).out;
+    expect(took).toContain("coach is a board of hall now\n  the one it replaces: told to erase");
     await old.closed;
-    expect(old.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+    expect(old.messages.slice(-2)).toEqual(LET_GO);
     await waitFor(() => young.messages.some(({ type }) => type === "welcome"));
     await device("decline", "1b1b");
     await twin.closed;
@@ -220,7 +228,23 @@ describe("tavi door", () => {
     await waitFor(() => other.messages.some(({ type }) => type === "waiting"));
     expect((await device("decline", "0a0a")).out).toContain("is turned away");
     await other.closed;
-    expect(other.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+    expect(other.messages.slice(-2)).toEqual(LET_GO);
+
+    // One that is reset says so, is gone, and gets its old place back when it joins again.
+    young.send({ type: "leaving" });
+    await young.closed;
+    expect(young.messages.slice(-2)).toEqual(LET_GO);
+    expect((await device("show", "hall")).out).toContain("it was reset, and has to join again");
+    const back = await join("1b".repeat(16));
+    expect((await device("waiting")).out).toContain("it was coach of hall before it was reset");
+    const again2 = await device("accept", "1b1b", "--into", "hall", "--replace", "coach");
+    expect(again2.out).toContain("coach is a board of hall now");
+    expect(again2.out).not.toContain("the one it replaces");
+    await waitFor(() => back.messages.some(({ type }) => type === "welcome"));
+    expect((await device("show", "hall")).out).not.toContain("it was reset");
+    expect((await device("forget", "hall", "coach")).out).toContain("join it again to let it back\n  told to erase");
+    await back.closed;
+    expect(back.messages.slice(-2)).toEqual(LET_GO);
   });
 
   it("hands its units a new root while they trust the old, and is under it once they do", async () => {

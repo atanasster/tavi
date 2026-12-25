@@ -330,6 +330,13 @@
       }
     },
     {
+      "name": "a unit that is being reset",
+      "from": "client",
+      "message": {
+        "type": "leaving"
+      }
+    },
+    {
       "name": "a wake heard",
       "from": "client",
       "message": {
@@ -415,6 +422,13 @@
       "message": {
         "type": "root",
         "root": "MIIBdjCCAR2gAwIBAgIQ"
+      }
+    },
+    {
+      "name": "a unit the household let go",
+      "from": "hub",
+      "message": {
+        "type": "released"
       }
     },
     {

@@ -25,6 +25,10 @@ change behaviour or stored data.
   whoever makes a board ([JOIN.md](docs/JOIN.md)).
 - `tavi device about` says what a device is in your own words, kept beside its maker's
   sentence ([CLI](docs/CLI.md#tavi-device)).
+- A board with an id of its own that you remove, turn away or replace is told to erase what your
+  home gave it, your Wi-Fi's password too, at once or when it next connects. One that was reset
+  is marked as gone, and gets its old place back when it joins again
+  ([DEVICE.md](docs/DEVICE.md#a-unit-that-joins-with-a-ticket)).
 - `tavi device ticket` makes a ticket for a board that has an id of its own, for the program
   that sets it up. With it the board joins your home and waits: `tavi device waiting` shows
   what came and what each says it is, `accept` makes it a device or a board of one, and

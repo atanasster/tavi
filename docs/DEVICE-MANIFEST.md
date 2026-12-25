@@ -63,7 +63,7 @@ The schema is [schemas/device-manifest.schema.json](schemas/device-manifest.sche
 
 ## The messages about it
 
-What a device and its server say to each other about a manifest, and while a device joins a household. `link` is the [link](LINK.md) between a thin client and the server; `endpoint` is a sidecar's own socket, where the same fields are an action's or an event's; `join` is the exchange that adds a device. The shapes are in [schemas/device-messages.schema.json](schemas/device-messages.schema.json). The first four are in use on the link; over the endpoint, `device settings`, `device manifest` and the `device.named` event say the same ([IPC.md](IPC.md)). The rest are not served yet, and those marked as drafts may still change.
+What a device and its server say to each other about a manifest, and while a device joins a household. `link` is the [link](LINK.md) between a thin client and the server; `endpoint` is a sidecar's own socket, where the same fields are an action's or an event's; `join` is the exchange that adds a device. The shapes are in [schemas/device-messages.schema.json](schemas/device-messages.schema.json). The first four and `released` are in use on the link; over the endpoint, `device settings`, `device manifest` and the `device.named` event say the same ([IPC.md](IPC.md)). The rest are not served yet, and those marked as drafts may still change.
 
 | Message | From | Carried by | Fields | For |
 | :--- | :--- | :--- | :--- | :--- |

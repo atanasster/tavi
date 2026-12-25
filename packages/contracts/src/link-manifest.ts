@@ -43,3 +43,5 @@ export const NamedMessageSchema = z.strictObject({
   name: shownText(40).optional(),
   area: shownText(40).optional(),
 });
+/** The household has removed this device: it erases what the household gave it, and is new again. */
+export const ReleasedMessageSchema = z.strictObject({ type: z.literal("released") });

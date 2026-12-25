@@ -29,6 +29,8 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
   units: async () => [],
   trusts: async () => {},
   trusting: async () => [],
+  released: async () => false,
+  left: async () => {},
   onSettled: () => () => {},
   onChange: () => () => {},
 };
@@ -311,14 +313,33 @@ describe("a unit that joins", () => {
     part = "ear";
     expect(await ask(credential)).toEqual({});
   });
+
+  it("is told that it was let go, and says that it is reset", async () => {
+    const left: string[] = [];
+    const { ask } = await owner({
+      ...NO_DEVICES,
+      released: async (tokenSha256) => tokenSha256 === join.tokenSha256,
+      recognise: async () => expect.fail("it is no part of a device"),
+      left: async (tokenSha256) => void left.push(tokenSha256),
+    });
+    expect(await ask({ action: "credential", client: "coach", tokenSha256: join.tokenSha256 })).toEqual({ released: true });
+    // Let go between the owner's two looks.
+    let looks = 0;
+    const late = await owner({ ...NO_DEVICES, released: async () => (looks += 1) > 1 });
+    expect(await late.ask({ action: "credential", client: "coach", tokenSha256: join.tokenSha256 })).toEqual({ released: true });
+    expect(await ask({ action: "left", tokenSha256: join.tokenSha256 })).toEqual({});
+    expect(left).toEqual([join.tokenSha256]);
+  });
 });
 
 describe("a new root", () => {
   const household = {
     id: "hall",
     parts: [
-      { part: "ear", cable: null },
-      { part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } },
+      { part: "ear", cable: null, goneAt: null },
+      // It was reset, and trusts nobody any more.
+      { part: "eye", cable: null, goneAt: "2026-12-01T00:00:00.000Z" },
+      { part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 }, goneAt: null },
     ],
   };
 

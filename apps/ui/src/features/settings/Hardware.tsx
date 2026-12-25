@@ -44,7 +44,7 @@ type Open =
   /** A code for a board of `device`, as it was when the code was made. */
   | { readonly what: "code"; readonly device: ServedDeviceInfo; readonly code: HardwarePairing; readonly replaces?: string }
   | { readonly what: "remove"; readonly device: ServedDeviceInfo }
-  | { readonly what: "forget"; readonly device: ServedDeviceInfo; readonly board: string; readonly cable: boolean };
+  | { readonly what: "forget"; readonly device: ServedDeviceInfo; readonly board: string; readonly cable: boolean; readonly unit: boolean };
 
 const DEVICE_WORDS = ["name", "area", "about"] as const;
 const wordsOf = ({ name, area, about }: ServedDeviceInfo): DeviceWords => ({ name, area: area ?? "", about: about ?? "" });
@@ -219,7 +219,7 @@ export function Hardware() {
                   />
                   {parts.length === 0 ? null : (
                     <ul className="rows" aria-label={t("settings.hardware.boardsOf", { name })}>
-                      {parts.map(({ part, seenAt, cable }) => {
+                      {parts.map(({ part, unitId, seenAt, goneAt, cable }) => {
                         const report = reports.find(({ board }) => board === part);
                         return (
                           <li key={part} className="row">
@@ -229,9 +229,11 @@ export function Hardware() {
                                 {[
                                   report?.health !== undefined
                                     ? t("settings.hardware.here")
-                                    : seenAt === null
-                                      ? t("settings.hardware.neverSeen")
-                                      : t("settings.hardware.seen", { when: when(seenAt, timeZone) }),
+                                    : goneAt !== null
+                                      ? t("settings.hardware.goneSince", { when: when(goneAt, timeZone) })
+                                      : seenAt === null
+                                        ? t("settings.hardware.neverSeen")
+                                        : t("settings.hardware.seen", { when: when(seenAt, timeZone) }),
                                   ...(cable === null ? [] : [t("settings.hardware.onCable", { port: cable.port })]),
                                   ...(report === undefined ? [] : nowWords(t, report)),
                                   ...(report?.names === undefined ? [] : [t("settings.hardware.undescribed")]),
@@ -253,7 +255,9 @@ export function Hardware() {
                                 tone="danger"
                                 aria-label={t("settings.hardware.forgetLabel", { board: part })}
                                 disabled={busy !== undefined}
-                                onClick={() => setOpen({ what: "forget", device, board: part, cable: cable !== null })}
+                                onClick={() =>
+                                  setOpen({ what: "forget", device, board: part, cable: cable !== null, unit: unitId !== null })
+                                }
                               >
                                 {t("settings.hardware.forget")}
                               </RowAction>
@@ -327,7 +331,9 @@ export function Hardware() {
       {open?.what === "forget" ? (
         <Confirm
           title={t("settings.hardware.forgetTitle", { board: open.board, name: open.device.name })}
-          message={t(open.cable ? "settings.hardware.forgetCable" : "settings.hardware.forgetAbout")}
+          message={t(
+            open.cable ? "settings.hardware.forgetCable" : open.unit ? "settings.hardware.forgetUnit" : "settings.hardware.forgetAbout",
+          )}
           action={t("settings.hardware.forgetYes")}
           onClose={close}
           onConfirm={async () =>
@@ -340,7 +346,9 @@ export function Hardware() {
       {open?.what === "remove" ? (
         <Confirm
           title={t("settings.hardware.removeTitle", { name: open.device.name })}
-          message={t("settings.hardware.removeAbout")}
+          message={t(
+            open.device.parts.some(({ unitId }) => unitId !== null) ? "settings.hardware.removeUnits" : "settings.hardware.removeAbout",
+          )}
           action={t("settings.hardware.remove", { name: open.device.name })}
           onClose={close}
           onConfirm={async () =>

@@ -457,6 +457,8 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "unitManifest",
     "acceptUnit",
     "removeUnit",
+    "released",
+    "leave",
   ],
   needDeliveries: [
     "record",
