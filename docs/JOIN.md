@@ -6,7 +6,7 @@ It is for whoever writes a board's firmware, or another program that joins units
 
 The bytes are fixed by test vectors, which are right where this page is not: [`vectors/join-session.json`](schemas/vectors/join-session.json) holds whole sessions with both ends' secret numbers beside them, and [`device-messages.schema.json`](schemas/device-messages.schema.json) the messages `JoinWho`, `JoinUnit`, `JoinTicket`, `JoinKept` and `JoinLabel`.
 
-**What works today.** Tavi has its own end of all of this, tried against Espressif's session, network list and network settings running on an emulated ESP32. `tavi device join` and Settings → **Hardware** use it ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)). No firmware of Tavi's answers it yet.
+**What works today.** Tavi has its own end of all of this, tried against Espressif's session, network list and network settings running on an emulated ESP32. `tavi device join` and Settings → **Hardware** use it ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)). Tavi's own firmware for ESP32 boards answers it over a cable, over HTTP on the network it is on, and on an access point of its own. That firmware has joined a home, taken a new root and forgotten the home again on an emulated ESP32; no board has done it yet.
 
 ## 1. In what order
 
@@ -59,7 +59,7 @@ A unit with no label and no screen may say `proof: "button"`. It has the code `0
 
 ## 4. What carries it
 
-**HTTP**, on a network the unit is on or on an access point of its own: a `POST` to `/<endpoint>` with the message as its body. An answer is `200` with the message, and may set the cookie `session=<number>`, which is said back with every question after. A unit refuses by closing the connection with no answer, as Espressif's server does, or with any other status. There is no TLS: what is not sealed is secret from nobody.
+**HTTP**, on a network the unit is on or on an access point of its own (Tavi's firmware names it `tavi-` and the first eight characters of the unit's id, with no password, and is at `192.168.4.1` there): a `POST` to `/<endpoint>` with the message as its body. An answer is `200` with the message, and may set the cookie `session=<number>`, which is said back with every question after. A unit refuses by closing the connection with no answer, as Espressif's server does, or with any other status. There is no TLS: what is not sealed is secret from nobody.
 
 **A console on a cable**, at 115,200 baud, a line for each question and a line for its answer:
 
