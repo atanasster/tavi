@@ -322,6 +322,14 @@
       }
     },
     {
+      "name": "a unit that trusts the new root too",
+      "from": "client",
+      "message": {
+        "type": "trusts",
+        "root": "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+      }
+    },
+    {
       "name": "a wake heard",
       "from": "client",
       "message": {
@@ -399,6 +407,14 @@
       "from": "hub",
       "message": {
         "type": "waiting"
+      }
+    },
+    {
+      "name": "the root that is to take the old one's place",
+      "from": "hub",
+      "message": {
+        "type": "root",
+        "root": "MIIBdjCCAR2gAwIBAgIQ"
       }
     },
     {

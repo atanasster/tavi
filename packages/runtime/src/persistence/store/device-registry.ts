@@ -212,7 +212,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         .prepare(
           `INSERT INTO tavi_device_parts (device_id, part, token_sha256, unit_id, added_at, port, baud) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (device_id, part) DO UPDATE SET token_sha256 = excluded.token_sha256, unit_id = excluded.unit_id,
-             added_at = excluded.added_at, seen_at = NULL, port = excluded.port, baud = excluded.baud`,
+             added_at = excluded.added_at, seen_at = NULL, trusts = NULL, port = excluded.port, baud = excluded.baud`,
         )
         .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
       // It waits no more, with a token that this one took the place of.
@@ -261,6 +261,15 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
 
   seen(deviceId: string, part: string, now: string): void {
     this.#db().prepare("UPDATE tavi_device_parts SET seen_at = ? WHERE device_id = ? AND part = ?").run(now, deviceId, part);
+  }
+
+  putTrust(tokenSha256: string, root: string): void {
+    this.#db().prepare("UPDATE tavi_device_parts SET trusts = ? WHERE token_sha256 = ?").run(root, tokenSha256);
+  }
+
+  trusting(root: string): readonly { readonly deviceId: string; readonly part: string }[] {
+    const rows = this.#db().prepare("SELECT device_id, part FROM tavi_device_parts WHERE trusts = ?").all(root);
+    return (rows as Pick<PartRow, "device_id" | "part">[]).map((row) => ({ deviceId: row.device_id, part: row.part }));
   }
 
   takeManifest({ deviceId, part, digest, text, now }: TakenManifest): DeviceRecord | undefined {

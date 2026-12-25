@@ -8,6 +8,7 @@ import {
   type DoorAdmission,
   type DoorCable,
   type DoorPayload,
+  type LinkClientMessage,
   type LinkErrorCode,
   type LinkHeard,
   type LinkOpening,
@@ -29,6 +30,10 @@ export interface BoardsOptions {
   readonly ask: AskAdmission;
   /** Hands the owner the manifest a unit that waits says it has, and its text once it came: whether the text is wanted. */
   readonly describe: (manifest: { readonly unitId: string; readonly digest: string; readonly text?: string }) => Promise<boolean>;
+  /** The root that is to take the place of the household's, DER in base64, while there is one. */
+  readonly nextRoot: () => string | undefined;
+  /** Tells the owner that the board with this token trusts the root of this digest too. */
+  readonly trusts: (tokenSha256: string, root: string) => Promise<unknown>;
   /** The device a board that is let in becomes part of. */
   readonly rooms: Pick<Rooms, "join">;
   readonly log: (line: string) => void;
@@ -44,6 +49,8 @@ export interface Boards {
   readonly take: (connection: LinkConnection, cable?: DoorCable) => void;
   /** Asks about every board here again: one may have been taken out, or its place given to another, and a unit let in or turned away. */
   readonly check: () => Promise<void>;
+  /** Has every unit that is let in dial again, at once. */
+  readonly redial: () => void;
 }
 
 type Admitted = NonNullable<DoorAdmission["admitted"]>;
@@ -53,15 +60,22 @@ interface Board {
   /** Asks the owner whether it is known still. */
   readonly asks: Parameters<AskAdmission>[0];
 }
+/** One that is let in. */
+interface SettledBoard extends Board {
+  /** The digest of its token, for one with an id of its own that dialled in: it takes a new root. One on a cable trusts none. */
+  readonly unitToken: string | undefined;
+  /** The digest of the root it was sent last. */
+  offered: string | undefined;
+}
 interface WaitingBoard extends Board {
   readonly opening: LinkOpening;
   /** The manifest it says it has, as that comes. */
   readonly pieces: ManifestPieces | undefined;
 }
 
-export function openBoards({ ask, describe, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
+export function openBoards({ ask, describe, nextRoot, trusts, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
   /** By device and part: one connection each. */
-  const here = new Map<string, Board>();
+  const here = new Map<string, SettledBoard>();
   /** The units nobody has said yet what they are to be, by their ids. */
   const units = new Map<string, WaitingBoard>();
 
@@ -105,14 +119,39 @@ export function openBoards({ ask, describe, rooms, log, helloMs = LINK_HANDSHAKE
     void askWhatItIs(unitId, unit);
   };
 
+  /** Sends a unit the root that is to take the place of the one it trusts, once on a connection. */
+  const offerRoot = (board: SettledBoard): void => {
+    const root = board.unitToken === undefined ? undefined : nextRoot();
+    if (root === undefined) return;
+    const digest = sha256Hex(Buffer.from(root, "base64"));
+    if (board.offered === digest) return;
+    board.offered = digest;
+    board.connection.send({ type: "root", root });
+  };
   /** Gives a board its place in the device it is part of, and says that it is let in. */
-  const settle = (admitted: Admitted, { connection, asks }: Board, { slots, refused }: LinkOpening): void => {
+  const settle = (admitted: Admitted, { connection, asks }: Board, { hello, slots, refused }: LinkOpening): void => {
     const place = placeOf(admitted);
-    const board: Board = { connection, asks };
+    const unitToken = hello.unit !== undefined && asks.action === "credential" ? asks.tokenSha256 : undefined;
+    const board: SettledBoard = { connection, asks, unitToken, offered: undefined };
     here.set(place, board);
     const joined = rooms.join(admitted, { part: admitted.part, connection, slots });
+    let trusted: string | undefined;
     connection.read({
       ...joined.reader,
+      message: (message) => {
+        if (message.type !== "trusts") return joined.reader.message(message);
+        const { root } = message as Extract<LinkClientMessage, { readonly type: "trusts" }>;
+        // Only of the one it was sent, and once: each is written down.
+        if (unitToken === undefined || root !== board.offered || root === trusted)
+          return void connection.send({ type: "error", error: "malformed", fatal: false });
+        trusted = root;
+        void trusts(unitToken, root).catch((error: unknown) => {
+          // It is sent the root again at the next look, and answers again.
+          trusted = undefined;
+          board.offered = undefined;
+          log(`door: that ${place} trusts the new certificate was not noted: ${errorMessage(error)}`);
+        });
+      },
       closed: () => {
         if (here.get(place) === board) here.delete(place);
         joined.reader.closed();
@@ -121,6 +160,7 @@ export function openBoards({ ask, describe, rooms, log, helloMs = LINK_HANDSHAKE
     for (const refusal of [...refused, ...joined.refused]) connection.send({ type: "refuse", ...refusal });
     connection.send({ type: "welcome", room: admitted.deviceId, hub: LINK_VERSION });
     joined.welcomed();
+    offerRoot(board);
   };
 
   /** Lets it in or says why not. `waiting` is false once it is gone, or was let go for taking too long. */
@@ -187,6 +227,9 @@ export function openBoards({ ask, describe, rooms, log, helloMs = LINK_HANDSHAKE
   };
 
   return {
+    redial: () => {
+      for (const { connection, unitToken } of [...here.values()]) if (unitToken !== undefined) connection.close("busy");
+    },
     take: (connection, cable) => {
       const judge = linkHandshake(cable === undefined ? "network" : "serial");
       let state: "saying" | "asked" | "over" = "saying";
@@ -221,6 +264,7 @@ export function openBoards({ ask, describe, rooms, log, helloMs = LINK_HANDSHAKE
         const { admitted } = await ask(asks);
         if (admitted === undefined || placeOf(admitted) !== place) connection.close("token");
       }
+      for (const board of here.values()) offerRoot(board);
       // After those: a unit that takes the place of a board comes once that has gone.
       for (const [unitId, unit] of [...units]) {
         const { admitted, waits } = await ask(unit.asks);

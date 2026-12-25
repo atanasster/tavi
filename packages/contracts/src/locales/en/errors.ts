@@ -62,6 +62,11 @@ export const errors = {
   "error.door.terminalOnly": "The door for your home's boards is turned on and off at the computer Tavi runs on, with `tavi door`",
   "error.door.notPrivate": "{address} is not an address of a home network: Tavi does not listen for boards on the open internet",
   "error.door.off": "The door is off: turn it on with `tavi door on`",
+  "error.door.renewNeedsOwner":
+    "Which boards trust a new certificate is known only while `tavi serve` runs: start it, and `tavi door serve`",
+  "error.door.noNewRoot": "There is no new certificate to put in place: make one with `tavi door renew`",
+  "error.door.rootUntrusted":
+    "These do not trust the new certificate yet: {boards}. Wait until each has connected, or give --force and set them up again",
   "error.door.badKey": "That is not a P-256 public key",
   "error.hardware.terminalOnly": "Which devices may approve is said at the computer Tavi runs on, with `tavi device approvals`",
   "error.hardware.unknown": "No device has the id {id}: see `tavi device list`",

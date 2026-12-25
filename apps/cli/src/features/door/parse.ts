@@ -5,7 +5,7 @@ import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cl
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 
-const DOOR_ACTIONS = ["on", "off", "status", "root", "serve"] as const;
+const DOOR_ACTIONS = ["on", "off", "status", "root", "renew", "serve"] as const;
 /** `speech` is `tavi setup speech`: what the door hears and speaks with. */
 type DoorAction = (typeof DOOR_ACTIONS)[number] | "speech";
 
@@ -22,6 +22,9 @@ Actions:
   status                Whether it is on, and where it listens now
   root                  Print the certificate a board is given at setup, the
                         only one it trusts (PEM)
+  renew                 Make a new certificate and give it to the boards that
+                        can take one; with --finish it takes the old one's
+                        place, once they all trust it
   serve                 Listen while it is on, until stopped (its unit:
                         \`tavi service unit --door\`)
 
@@ -30,9 +33,12 @@ Options:
                         home network (default), or the ones named, separated
                         by commas
   --port <n>            on: the port there, 1024-65535 (default: ${String(DEFAULT_DOOR_PORT)})
+  --finish              renew: put the new certificate in force
+  --force               renew --finish: also while some board does not trust it,
+                        which then has to be set up again
   --windowless          serve, Windows only: run with no console window, as the
                         logon task does
-  --format <text|json>  on, off, status, root: output format (default: text)
+  --format <text|json>  Output format, of all but serve (default: text)
   --data-dir <path>     Data directory (${DATA_DIR_DEFAULT_HELP})
   -h, --help            Show this help
 `;
@@ -42,6 +48,8 @@ export interface DoorCommandOptions {
   readonly listen?: HubListen;
   readonly port?: number;
   readonly windowless?: boolean;
+  readonly finish?: true;
+  readonly force?: true;
   /** `speech`: a list of models in place of Tavi's own, and whether to fetch them. */
   readonly list?: string;
   readonly yes?: boolean;
@@ -61,12 +69,13 @@ export function parseDoor(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(rest, {
     usage: DOOR_USAGE,
     valued: [...(action === "on" ? ["--listen", "--port"] : []), ...(action === "serve" ? [] : ["--format"]), "--data-dir"],
-    switches: action === "serve" ? ["--windowless"] : [],
+    switches: action === "serve" ? ["--windowless"] : action === "renew" ? ["--finish", "--force"] : [],
     unknown: (name) => `door ${action} does not accept ${name}`,
     positional: (token) => `door ${action} takes no arguments; got ${token}`,
   });
   if (args === "help") return { command: "help", usage: DOOR_USAGE };
-  const { flags } = args;
+  const { flags, switches } = args;
+  if (switches.has("--force") && !switches.has("--finish")) throw new UsageError("--force goes with --finish", DOOR_USAGE);
   const listen = flags.get("--listen");
   const port = flags.get("--port");
   return {
@@ -81,7 +90,9 @@ export function parseDoor(argv: readonly string[]): ParsedCommand {
           port === undefined
             ? undefined
             : integerFlag(port, { min: 1024, max: 65_535 }, "--port must be a port number from 1024 to 65535", DOOR_USAGE),
-        windowless: args.switches.has("--windowless") || undefined,
+        windowless: switches.has("--windowless") || undefined,
+        finish: switches.has("--finish") || undefined,
+        force: switches.has("--force") || undefined,
       }),
       ...dataDirectoryFlag(flags),
     },

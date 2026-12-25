@@ -21,6 +21,10 @@ change behaviour or stored data.
   that sets it up. With it the board joins your home and waits: `tavi device waiting` shows
   what came and what each says it is, `accept` makes it a device or a board of one, and
   `decline` turns it away ([DEVICE.md](docs/DEVICE.md#a-unit-that-joins-with-a-ticket)).
+- The door says on the home network where it is, under a random id that names nobody, so that a
+  board that joined with a ticket finds it when its address changes. `tavi door renew` replaces
+  the certificate your boards trust without setting those up again
+  ([CLI](docs/CLI.md#tavi-door)).
 - The protocol between a board and Tavi is written down for whoever makes one
   ([LINK.md](docs/LINK.md)), with its [schema and test vectors](docs/schemas/README.md).
 - A device served by name, or a board of it, can say what it is with a manifest.

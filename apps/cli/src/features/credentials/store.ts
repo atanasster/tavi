@@ -385,7 +385,13 @@ const doorDirectory = (dataDirectory: string): string => join(credentialsDirecto
  * connection, which then sends it where they say, and no name leads here.
  */
 export function createDoorSecretStore(dataDirectory: string): WritableCredentialStore {
-  return writableStoreIn(dataDirectory, doorDirectory(dataDirectory));
+  const store = writableStoreIn(dataDirectory, doorDirectory(dataDirectory));
+  return {
+    ...store,
+    // An `encrypt` of all there is reads each and writes it back: it would put the one before this one back.
+    setSecret: async (ref, secret) => await serializeCredentialAction(dataDirectory, async () => await store.setSecret(ref, secret)),
+    deleteSecret: async (ref) => await serializeCredentialAction(dataDirectory, async () => await store.deleteSecret(ref)),
+  };
 }
 
 function writableStoreIn(dataDirectory: string, directory: string): WritableCredentialStore {

@@ -11,7 +11,7 @@ import {
   NamedMessageSchema,
 } from "./link-manifest.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
-import { JoinTokenSchema, ServerIdSchema, UNIT_KINDS, UNIT_STORES, UnitIdSchema } from "./units.js";
+import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNIT_STORES, UnitIdSchema } from "./units.js";
 
 /**
  * What a device and its server say to each other about a manifest: that it has one, the manifest itself, the name the
@@ -175,10 +175,7 @@ export const JoinTicketSchema = z.strictObject({
     .regex(/^[A-Za-z0-9.:[\]-]+$/)
     .optional(),
   /** The household's root certificate: DER in base64. */
-  root: z
-    .string()
-    .max(2_048)
-    .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  root: RootCertificateSchema,
   /** The name it says in its `hello`. */
   client: LinkNameSchema,
   /** Its `ticket` in the first `hello` it says. */

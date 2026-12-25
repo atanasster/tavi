@@ -151,6 +151,10 @@ interface DeviceRegistryPortDefinition {
   /** Whose token has this digest. */
   partByToken(tokenSha256: string): { readonly deviceId: string; readonly part: string } | undefined;
   seen(deviceId: string, part: string, now: string): void;
+  /** Notes that the board with this token trusts the root of this digest too. */
+  putTrust(tokenSha256: string, root: string): void;
+  /** The boards that said so of it. */
+  trusting(root: string): readonly { readonly deviceId: string; readonly part: string }[];
   /** Keeps it as the one that waits, or lets nothing wait when it is the approved one. Undefined when nobody has its text. */
   takeManifest(manifest: TakenManifest): DeviceRecord | undefined;
   /** Puts the one that waits in force. Refuses a digest that is not its own: the device sent another since. */

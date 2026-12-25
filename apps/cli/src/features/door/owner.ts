@@ -1,4 +1,4 @@
-import { randomBytes, X509Certificate } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import {
@@ -10,6 +10,7 @@ import {
   type DeviceHealth,
   type DoorAdmission,
   type DoorPayload,
+  type DoorRenewal,
   type DoorState,
   type DoorStatus,
   type HardwarePairing,
@@ -30,7 +31,8 @@ import { HOUSEHOLD_ROOT_REF, type WritableCredentialStore } from "../credentials
 import { isPage, type Caller } from "../people/caller.js";
 import { takeUnitManifest } from "../device/manifests.js";
 import type { DeviceRegistry } from "../device/registry.js";
-import { makeRoot, signDoor, type HouseholdRoot } from "./certificates.js";
+import { UNIT_SHOWN } from "../device/unit-id.js";
+import { makeRoot, rootDer, rootDigest, signDoor, type HouseholdRoot } from "./certificates.js";
 import { createTickets } from "./tickets.js";
 
 /**
@@ -45,6 +47,11 @@ const PORT_SETTING = "door.port";
 /** What this server is looked up by, made once. */
 const SERVER_ID_SETTING = "door.id";
 
+/** The root as it is kept, with the one that is to take its place once the boards trust both. */
+interface KeptRoot extends HouseholdRoot {
+  readonly next?: HouseholdRoot;
+}
+
 /** How often this computer's own addresses are looked at again: a laptop changes networks, a router its leases. */
 const LOOK_EVERY_MS = 30_000;
 
@@ -58,7 +65,19 @@ export interface DoorOptions {
   /** Whose boards dial in. Absent for a command run with no owner, when none does. */
   readonly devices?: Pick<
     DeviceRegistry,
-    "list" | "get" | "admit" | "recognise" | "arrived" | "onChange" | "awaits" | "waitingUnit" | "describeUnit" | "onSettled"
+    | "list"
+    | "get"
+    | "admit"
+    | "recognise"
+    | "arrived"
+    | "onChange"
+    | "awaits"
+    | "waitingUnit"
+    | "describeUnit"
+    | "onSettled"
+    | "units"
+    | "trusts"
+    | "trusting"
   >;
   /** The folder device `id`'s endpoint is in, where the door speaks for its boards. */
   readonly folderOf: (id: string) => string;
@@ -113,6 +132,8 @@ const mayListenAt = (address: string): boolean => isPrivateAddress(address) || i
 export async function openDoor(options: DoorOptions): Promise<Door> {
   const host = options.host ?? HOST_ADDRESSES;
   const alone = serialLock();
+  /** Apart from the settings: while those change, whoever changes them waits for a door that asks for this. */
+  const aloneWithRoot = serialLock();
   const doors = createFollowers();
   const served = new WeakMap<IpcConnection, Follower>();
   /** The doors there are, the longest there first: that one reads the ports, since of two each would get a part of what comes. */
@@ -175,13 +196,14 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     return status();
   };
 
+  const keepRoot = async (kept: KeptRoot): Promise<KeptRoot> => {
+    await options.secrets.setSecret(HOUSEHOLD_ROOT_REF, JSON.stringify(kept));
+    return kept;
+  };
   /** The household's root, made the first time it is needed. One that is there and cannot be read is never replaced: every board trusts it. */
-  const root = async (): Promise<HouseholdRoot> => {
+  const root = async (): Promise<KeptRoot> => {
     const kept = await options.secrets.getSecret(HOUSEHOLD_ROOT_REF);
-    if (kept !== null) return JSON.parse(kept) as HouseholdRoot;
-    const made = makeRoot(options.now());
-    await options.secrets.setSecret(HOUSEHOLD_ROOT_REF, JSON.stringify(made));
-    return made;
+    return kept === null ? await keepRoot(makeRoot(options.now())) : (JSON.parse(kept) as KeptRoot);
   };
 
   /** Kept once it is made: every unit that joined looks this server up by it. */
@@ -193,21 +215,75 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     return made;
   };
 
+  const reachable = (): ReturnType<Door["state"]> => (!settings.on ? "off" : doors.any() ? "on" : "unheard");
+  /** Makes the next root, or puts it in the place of the one there is. */
+  const renew = async (
+    boards: NonNullable<DoorOptions["devices"]>,
+    { finish, force }: Extract<DoorPayload, { readonly action: "renew" }>,
+  ): Promise<IpcAnswer<DoorRenewal>> => {
+    const kept = await root();
+    if (kept.next === undefined && finish === true) return refuseKeyed("CONFLICT", "error.door.noNewRoot");
+    const next = kept.next ?? makeRoot(options.now());
+    const trusting = (await boards.trusting(rootDigest(next))).map(({ deviceId, part }) => `${deviceId}/${part}`);
+    const missing = [
+      // One on a cable trusts nobody: it is on this computer.
+      ...boards.list().flatMap(({ id, parts }) => parts.filter(({ cable }) => cable === null).map(({ part }) => `${id}/${part}`)),
+      ...(await boards.units()).map(({ id }) => id),
+    ].filter((name) => !trusting.includes(name));
+    if (finish !== true) {
+      if (kept.next === undefined) await keepRoot({ ...kept, next });
+      return { ok: true, result: { finished: false, trusting, missing, state: reachable() } };
+    }
+    if (missing.length > 0 && force !== true)
+      return refuseKeyed("CONFLICT", "error.door.rootUntrusted", {
+        boards: missing.map((name) => (name.includes("/") ? name : name.slice(0, UNIT_SHOWN))).join(", "),
+      });
+    await keepRoot(next);
+    // Each was given with the root before this one.
+    tickets.clear();
+    return { ok: true, result: { finished: true, trusting, missing, state: reachable() } };
+  };
+  /** What units know this server by could not be read at the last look, and that was said. */
+  let unread = false;
+  /** What units know this server by; nothing when it cannot be read just now. */
+  const known = async (): Promise<NonNullable<DoorState["reach"]>["known"]> => {
+    try {
+      const names = await aloneWithRoot(async () => {
+        const kept = await root();
+        const next = kept.next === undefined ? undefined : rootDer(kept.next).toString("base64");
+        return { server: await serverId(), root: rootDigest(kept), ...definedOnly({ next }) };
+      });
+      unread = false;
+      return names;
+    } catch (error) {
+      if (!unread) options.onError("could not read what the door shows to boards", error);
+      unread = true;
+      return undefined;
+    }
+  };
+
   devices?.onSettled(async () => {
     doors.changed();
     // One that was turned away is let go before whoever did that is told.
     await doors.settled();
   });
+  /** The boards each device had at its last change. */
+  const boardsOf = new Map((devices?.list() ?? []).map(({ id, parts }) => [id, parts.map(({ part }) => part)]));
   devices?.onChange(async ({ kind, device }) => {
+    const parts = kind === "removed" ? [] : device.parts.map(({ part }) => part);
+    const gone = (boardsOf.get(device.id) ?? []).filter((part) => !parts.includes(part));
+    boardsOf.set(device.id, parts);
     if (kind === "added") return;
-    const boards = health.get(device.id);
-    for (const part of boards?.keys() ?? []) if (!device.parts.some((board) => board.part === part)) boards?.delete(part);
+    const heard = health.get(device.id);
+    for (const part of heard?.keys() ?? []) if (!parts.includes(part)) heard?.delete(part);
     doors.changed();
-    if (kind !== "removed") return;
-    pairing.forget(device.id);
-    health.delete(device.id);
-    // Its boards are let go before whoever took it out is told that it is.
-    await doors.settled();
+    if (kind === "removed") {
+      boardsOf.delete(device.id);
+      pairing.forget(device.id);
+      health.delete(device.id);
+    }
+    // They are let go before whoever took them out is told that they are.
+    if (gone.length > 0) await doors.settled();
   });
   /** The device a board with this code is let into, by the token of this digest. */
   const pairBoard = async ({
@@ -283,9 +359,9 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     connection.onClose(() => stop());
     return { ok: true, result: { subscriptionId } };
   };
-  const state = (asker: IpcConnection | undefined): DoorState => ({
+  const state = (asker: IpcConnection | undefined, names: Awaited<ReturnType<typeof known>>): DoorState => ({
     revision: doors.revision(),
-    ...(settings.on ? { reach: { port: settings.port, addresses: [...addresses] } } : {}),
+    ...(settings.on ? { reach: { port: settings.port, addresses: [...addresses], ...definedOnly({ known: names }) } } : {}),
     cables:
       asker !== undefined && reading.length > 0 && served.get(asker) !== reading[0]
         ? []
@@ -312,7 +388,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           if (connection === undefined || requestId === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
           return watch(connection, requestId);
         case "state":
-          return { ok: true, result: state(connection) };
+          return { ok: true, result: state(connection, settings.on ? await known() : undefined) };
         case "health": {
           const { deviceId, part, health: said } = payload;
           if (devices?.get(deviceId)?.parts.some((board) => board.part === part) !== true)
@@ -330,13 +406,24 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           return { ok: true, result: {} };
         case "certificate": {
           if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
-          return await alone(async () => {
+          return await aloneWithRoot(async () => {
             const signed = signDoor(await root(), Buffer.from(payload.publicKey, "base64"), options.now());
             return signed === undefined ? refuseKeyed("INVALID_INPUT", "error.door.badKey") : { ok: true, result: signed };
           });
         }
         case "root":
-          return await alone(async () => ({ ok: true, result: { root: (await root()).certificate } }));
+          return await aloneWithRoot(async () => ({ ok: true, result: { root: (await root()).certificate } }));
+        case "renew": {
+          if (devices === undefined) return refuseKeyed("UNAVAILABLE", "error.door.renewNeedsOwner");
+          const renewed = await aloneWithRoot(async () => await renew(devices, payload));
+          if (!renewed.ok) return renewed;
+          doors.changed();
+          await doors.settled();
+          return renewed;
+        }
+        case "trusts":
+          await devices?.trusts(payload.tokenSha256, payload.root);
+          return { ok: true, result: {} };
         case "pair":
           if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
           try {
@@ -368,7 +455,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       }
     },
     running: () => doors.any(),
-    state: () => (!settings.on ? "off" : doors.any() ? "on" : "unheard"),
+    state: reachable,
     healthOf: (id) => {
       const now = options.now().getTime();
       const parts = devices?.get(id)?.parts ?? [];
@@ -391,8 +478,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     ticket: async (client = `board-${randomBytes(3).toString("hex")}`) => {
       if (!LinkNameSchema.safeParse(client).success) return refuseKeyed("INVALID_INPUT", "error.hardware.badBoard");
       if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
-      return await alone(async (): Promise<IpcAnswer<HardwareTicket>> => {
-        const [{ certificate }, server] = [await root(), await serverId()];
+      return await aloneWithRoot(async (): Promise<IpcAnswer<HardwareTicket>> => {
+        const [household, server] = [await root(), await serverId()];
         const { ticket: token, expiresAt } = tickets.make();
         const [address] = addresses;
         return {
@@ -401,7 +488,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
             ticket: {
               type: "ticket",
               server,
-              root: new X509Certificate(certificate).raw.toString("base64"),
+              root: rootDer(household).toString("base64"),
               client,
               token,
               ...(address === undefined ? {} : { hint: hostAndPort(address, settings.port) }),

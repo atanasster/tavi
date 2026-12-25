@@ -181,6 +181,22 @@ describe("the registry of devices", () => {
   });
 });
 
+describe("a new root", () => {
+  it("is trusted by the boards that said so, until another takes a board's place", async () => {
+    const devices = registry();
+    await devices.add(device("hall", "Hall"), AT);
+    const ear = { deviceId: "hall", part: "ear", tokenSha256: digest("a"), unitId: null, now: AT };
+    await devices.putPart(ear);
+    await devices.putTrust(digest("a"), digest("1"));
+    expect(await devices.trusting(digest("1"))).toEqual([{ deviceId: "hall", part: "ear" }]);
+    expect(await devices.trusting(digest("2"))).toEqual([]);
+    await devices.putPart({ ...ear, tokenSha256: digest("b") });
+    // The one before it has no say in what this one trusts.
+    await devices.putTrust(digest("a"), digest("1"));
+    expect(await devices.trusting(digest("1"))).toEqual([]);
+  });
+});
+
 describe("the units that wait", () => {
   const unit = (letter: string, token = letter) => ({
     client: "coach",

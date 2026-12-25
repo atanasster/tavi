@@ -64,6 +64,11 @@ export const errors = {
   "error.door.terminalOnly": "Вратата за платките у дома се отваря и затваря от компютъра, на който работи Tavi, с `tavi door`",
   "error.door.notPrivate": "{address} не е адрес от домашна мрежа: Tavi не слуша за платки от интернет",
   "error.door.off": "Вратата е затворена: отвори я с `tavi door on`",
+  "error.door.renewNeedsOwner":
+    "Кои платки се доверяват на нов сертификат, се знае само докато работи `tavi serve`: пусни го, както и `tavi door serve`",
+  "error.door.noNewRoot": "Няма нов сертификат, който да влезе в сила: направи го с `tavi door renew`",
+  "error.door.rootUntrusted":
+    "Тези още не се доверяват на новия сертификат: {boards}. Изчакай всяка да се свърже или добави --force и ги настрой наново",
   "error.door.badKey": "Това не е публичен ключ P-256",
   "error.hardware.terminalOnly":
     "Кои устройства могат да одобряват, се казва на компютъра, на който работи Tavi, с `tavi device approvals`",

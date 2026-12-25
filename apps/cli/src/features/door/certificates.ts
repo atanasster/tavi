@@ -1,6 +1,16 @@
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
+import {
+  createHash,
+  createPrivateKey,
+  createPublicKey,
+  generateKeyPairSync,
+  randomBytes,
+  sign,
+  X509Certificate,
+  type KeyObject,
+} from "node:crypto";
 
 import { DOOR_TLS_NAME, type DoorCertificate } from "@tavi/contracts";
+import { sha256Hex } from "@tavi/node-kit";
 
 /**
  * The two certificates a board checks the door by. The household's root is made once and lives for years: a board keeps
@@ -28,6 +38,10 @@ export interface HouseholdRoot {
   readonly key: string;
   readonly certificate: string;
 }
+
+/** Its certificate as a board is sent it, and what that is told by. */
+export const rootDer = ({ certificate }: HouseholdRoot): Buffer => new X509Certificate(certificate).raw;
+export const rootDigest = (root: HouseholdRoot): string => sha256Hex(rootDer(root));
 
 type Bytes = Uint8Array;
 

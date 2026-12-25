@@ -1,4 +1,4 @@
-import { X509Certificate } from "node:crypto";
+import { createHash, X509Certificate } from "node:crypto";
 
 import { JoinTicketSchema, TaviError, type DoorPayload, type DoorState, type DoorStatus } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
@@ -26,9 +26,15 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
   awaits: async () => expect.fail("no unit joins here"),
   waitingUnit: async () => undefined,
   describeUnit: async () => undefined,
+  units: async () => [],
+  trusts: async () => {},
+  trusting: async () => [],
   onSettled: () => () => {},
   onChange: () => () => {},
 };
+
+/** What units know a server by: ids and digests, of nothing a person would read. */
+const KNOWN = { server: expect.stringMatching(/^[0-9a-f]{16}$/), root: expect.stringMatching(/^[0-9a-f]{64}$/) };
 
 /** An owner's door over settings and a store a test can look into. */
 async function owner(devices?: DoorOptions["devices"]) {
@@ -36,9 +42,16 @@ async function owner(devices?: DoorOptions["devices"]) {
   const secrets = new Map<string, string>();
   const net = { address: "192.168.1.20", listable: true };
   const errors: string[] = [];
+  const reads = { fail: false };
   const options: DoorOptions = {
     settings: { get: async (key) => settings.get(key), set: async (key, value) => void settings.set(key, value) },
-    secrets: { getSecret: async (ref) => secrets.get(ref) ?? null, setSecret: async (ref, secret) => void secrets.set(ref, secret) },
+    secrets: {
+      getSecret: async (ref) => {
+        if (reads.fail) throw new Error("busy");
+        return secrets.get(ref) ?? null;
+      },
+      setSecret: async (ref, secret) => void secrets.set(ref, secret),
+    },
     now: () => new Date("2027-01-01T00:00:00Z"),
     newId: (prefix) => `${prefix}-1`,
     folderOf: (id) => `/devices/${id}`,
@@ -64,7 +77,7 @@ async function owner(devices?: DoorOptions["devices"]) {
     if (!answer.ok) throw new Error(answer.error.message);
     return answer.result as T;
   };
-  return { settings, secrets, net, errors, open, door, ask };
+  return { settings, secrets, reads, net, errors, open, door, ask };
 }
 
 /** A `tavi door serve`'s connection, and how often it was told that something changed. */
@@ -99,7 +112,10 @@ describe("the door's settings", () => {
     expect(await ask<DoorStatus>({ action: "on" })).toMatchObject({ on: true, port: 9500, listen: ["192.168.1.20"] });
     // An owner that starts again finds it as it was left.
     const again = await (await open()).command({ action: "state" }, HOST);
-    expect(again).toEqual({ ok: true, result: { revision: 0, reach: { port: 9500, addresses: ["192.168.1.20"] }, cables: [] } });
+    expect(again).toEqual({
+      ok: true,
+      result: { revision: 0, reach: { port: 9500, addresses: ["192.168.1.20"], known: KNOWN }, cables: [] },
+    });
   });
 
   it("is off when what was stored cannot be read", async () => {
@@ -128,6 +144,7 @@ describe("the door's settings", () => {
       { action: "watch" },
       { action: "certificate", publicKey },
       { action: "root" },
+      { action: "renew" },
       { action: "pair", code: "123456", ...board },
       { action: "credential", ...board },
     ] as const)
@@ -142,12 +159,19 @@ describe("the door's settings", () => {
     await ask({ action: "serving", revision: 0, addresses: [] }, serving);
     const turnedOn = ask<DoorStatus>({ action: "on" });
     await waitFor(() => told.changed === 1);
+    // Whoever turned it on waits for the door, which has these to ask first.
+    expect(await ask<DoorState>({ action: "state" })).toMatchObject({ reach: { known: KNOWN } });
+    await ask({ action: "certificate", publicKey }, serving);
     await ask({ action: "serving", revision: 1, addresses: ["192.168.1.20"] }, serving);
     expect(await turnedOn).toMatchObject({ running: true, addresses: ["192.168.1.20"], open: ["192.168.1.20"] });
     // This computer moved to another network.
     net.address = "10.0.0.7";
     await waitFor(() => told.changed === 2);
-    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 2, reach: { port: 9443, addresses: ["10.0.0.7"] }, cables: [] });
+    expect(await ask<DoorState>({ action: "state" })).toEqual({
+      revision: 2,
+      reach: { port: 9443, addresses: ["10.0.0.7"], known: KNOWN },
+      cables: [],
+    });
     expect(await ask<DoorStatus>({ action: "status" })).toMatchObject({ open: [] });
     net.listable = false;
     await waitFor(() => told.changed === 3);
@@ -286,6 +310,87 @@ describe("a unit that joins", () => {
     expect(await ask(credential)).toEqual({ admitted: { deviceId: "hall", part: "bench", folder: "/devices/hall" } });
     part = "ear";
     expect(await ask(credential)).toEqual({});
+  });
+});
+
+describe("a new root", () => {
+  const household = {
+    id: "hall",
+    parts: [
+      { part: "ear", cable: null },
+      { part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } },
+    ],
+  };
+
+  it("takes the old one's place once every board trusts it, or when a person says so all the same", async () => {
+    const trusted = new Map<string, string>();
+    const waits: { id: string }[] = [{ id: "0a".repeat(16) }];
+    const { door, ask } = await owner({
+      ...NO_DEVICES,
+      list: () => [household] as never,
+      units: async () => waits as never,
+      trusts: async (tokenSha256, root) => void trusted.set(tokenSha256 === "e".repeat(64) ? "hall/ear" : "", root),
+      trusting: async (root) =>
+        [...trusted]
+          .filter(([, one]) => one === root)
+          .map(([name]) => ({ deviceId: name.split("/")[0] ?? "", part: name.split("/")[1] ?? "" })),
+    });
+    await ask({ action: "on" });
+    const known = async () => (await ask<DoorState>({ action: "state" })).reach?.known;
+    expect(await door.command({ action: "renew", finish: true }, HOST)).toMatchObject({ error: { i18n: { key: "error.door.noNewRoot" } } });
+    const before = await known();
+    const old = await ask<{ root: string }>({ action: "root" });
+    const missing = ["hall/ear", "0a".repeat(16)];
+    expect(await ask({ action: "renew" })).toEqual({ finished: false, trusting: [], missing, state: "unheard" });
+    const offered = await known();
+    expect(offered).toEqual({ ...before, next: expect.any(String) });
+    // Asked again it is the same one; and until it is in force the old one signs.
+    await ask({ action: "renew" });
+    expect(await known()).toEqual(offered);
+    expect(await ask({ action: "root" })).toEqual(old);
+    const made = await door.ticket();
+    const ticket = made.ok ? made.result.ticket.token : "";
+
+    const next = createHash("sha256")
+      .update(Buffer.from(offered?.next ?? "", "base64"))
+      .digest("hex");
+    await ask({ action: "trusts", tokenSha256: "e".repeat(64), root: next });
+    expect(await door.command({ action: "renew", finish: true }, HOST)).toMatchObject({
+      error: { i18n: { key: "error.door.rootUntrusted", params: { boards: "0a0a0a0a" } } },
+    });
+    waits.length = 0;
+    expect(await ask({ action: "renew", finish: true })).toMatchObject({ finished: true, trusting: ["hall/ear"], missing: [] });
+    expect(await known()).toEqual({ server: before?.server, root: next });
+    const { certificate, root } = await ask<{ certificate: string; root: string }>({ action: "certificate", publicKey });
+    expect(new X509Certificate(certificate).checkIssued(new X509Certificate(root))).toBe(true);
+    expect(root).not.toBe(old.root);
+    // A ticket names the root it was made with.
+    const unit = { id: "0c".repeat(16), kind: "bench", store: "open" } as const;
+    expect(await ask({ action: "join", client: "coach", board: "esp32", unit, ticket, tokenSha256: "b".repeat(64) })).toEqual({});
+
+    await ask({ action: "renew" });
+    expect(await ask({ action: "renew", finish: true, force: true })).toMatchObject({
+      finished: true,
+      trusting: [],
+      missing: ["hall/ear"],
+    });
+  });
+
+  it("is said to be unknown, once, while it cannot be read, and is what it was after", async () => {
+    const { ask, errors, reads } = await owner(NO_DEVICES);
+    await ask({ action: "on" });
+    const known = async () => (await ask<DoorState>({ action: "state" })).reach?.known;
+    const before = await known();
+    reads.fail = true;
+    expect([await known(), await known()]).toEqual([undefined, undefined]);
+    expect(errors).toEqual(["could not read what the door shows to boards"]);
+    reads.fail = false;
+    expect(await known()).toEqual(before);
+  });
+
+  it("needs the owner that knows the boards", async () => {
+    const { door } = await owner();
+    expect(await door.command({ action: "renew" }, HOST)).toMatchObject({ error: { code: "UNAVAILABLE" } });
   });
 });
 

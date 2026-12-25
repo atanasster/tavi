@@ -296,7 +296,15 @@ out, what they asked and is not finished is stopped.
 - **Always TLS**, under a root made for this household alone. A board trusts that
   root and nothing else, so another computer at the same address is no door to it.
   The root's private key stays with the owner, in `credentials/.door/`, `0600` and
-  encrypted as the credentials are; the door process never has it.
+  encrypted as the credentials are; the door process never has it. `tavi door renew`
+  replaces it: units are told the new one over a connection that the old one vouches for, and
+  forget the old one after. Those that are connected are made to dial again as the new one comes
+  into force. Until a unit has connected under it, whoever has the old key can still pass for
+  the door to that unit.
+- **It says where it is, not whose it is.** On the home network it announces a random id, a
+  port and an address (`_tavi-door._tcp`), and no name of this computer, of yours or of a
+  device. Anybody on that network can see that a door is there, and can announce another:
+  a board trusts the certificate and never the announcement.
 - **A board is let in with a code, once.** An admin asks for the code in Settings →
   Hardware, or at the terminal (`tavi device pair`). It is good for ten minutes and one board, and five wrong
   codes in a row void every one given out. From then on the board proves itself

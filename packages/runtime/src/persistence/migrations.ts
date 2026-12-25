@@ -956,6 +956,13 @@ END`);
 )`);
     },
   },
+  {
+    // The new root a board said it trusts beside the household's.
+    id: "0046_device_part_trusts",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_device_parts ADD COLUMN trusts TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

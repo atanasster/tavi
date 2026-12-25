@@ -449,6 +449,8 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "approveManifest",
     "manifests",
     "units",
+    "putTrust",
+    "trusting",
     "putUnit",
     "unitByToken",
     "takeUnitManifest",

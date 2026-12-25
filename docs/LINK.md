@@ -31,12 +31,13 @@ A name (a client's, a capability's `id`, a sensor part's) is 1 to 32 of `A-Za-z0
 
 | Type | Fields | Meaning |
 | :--- | :--- | :--- |
-| `hello` | `link` (1), `client` (its name), `class`, `board` (1 to 32 printable ASCII), `caps` (how many `cap` messages follow, 0 to 16); serial: `maxLine` (128 to 1024, else 512); over the network: exactly one of `token` (64 lower-case hex), `pair` (six digits) or `ticket` (64 lower-case hex); and of a board that has an id of its own, always with a `ticket`, `unit`: `id` (32 lower-case hex), `kind` (`bench`, `sealed`) and `store` (`open`, `encrypted`) (3) | The first message on every connection. `link` names the link, so a board is never mistaken for a motion controller, whose line looks alike |
+| `hello` | `link` (1), `client` (its name), `class`, `board` (1 to 32 printable ASCII), `caps` (how many `cap` messages follow, 0 to 16); serial: `maxLine` (128 to 1024, else 512); over the network: exactly one of `token` (64 lower-case hex), `pair` (six digits) or `ticket` (64 lower-case hex); and of a board that has an id of its own, always with a `ticket` and best with every hello, `unit`: `id` (32 lower-case hex), `kind` (`bench`, `sealed`) and `store` (`open`, `encrypted`) (3) | The first message on every connection. `link` names the link, so a board is never mistaken for a motion controller, whose line looks alike |
 | `cap` | `cap` and that capability's fields (2.3) | One capability; exactly `caps` of them follow `hello`, before anything else |
 | `sensor` | `part`, `ageMs`, `reading` | A sensor part's raw reading, taken `ageMs` ago, in one of the forms below |
 | `input` | `id`, `event` (`press` and `release` for a button; `on` or `off` for a mute switch), `ageMs`; with `release`, and only then, `heldMs` | A control moved. `heldMs` is how long the button was held, by the board's own clock, so a slow network makes no tap a hold. A board that cannot tell a release sends none, and its button cannot be given a question (5) |
 | `health` | `uptime` (seconds), and what it has of `rssi` (dBm, -127 to 0), `heapFree` (bytes), `tempC` (-40 to 125); from a board with a `battery`, `batteryPct` (0 to 100) and, only beside it, `charging` and `batteryMv` (0 to 60000) | Every 10 s (6) |
 | `pong` | `n` | The answer to the server's `ping` with the same `n` |
+| `trusts` | `root` (64 lower-case hex) | It keeps the root it was sent and trusts that too: the SHA-256 of its DER (3) |
 | `answer` | `id` (the `remind`'s or the `card`'s), `answer` (a reminder's: `done`, or `later`, to come back in ten minutes; a card's: `yes` or `no`) | What the person made of a reminder or a card shown to them. A board may send ten at once and then one a second; more are dropped unanswered |
 | `manifest` | `n` (from 0), `text` (1 to 1,024 UTF-16 units), `last` | A piece of the manifest that was wanted (`want`), cut between two characters. The pieces joined as they are, 8,192 bytes at most, are the bytes its digest is of |
 | `say` | `id` (the client's own count on this connection), `text` (1 to 512 bytes of UTF-8, no control character), and `lang` (`en`, `bg`) if it is known | A person's words, typed or chosen, not heard (`text`) |
@@ -63,6 +64,7 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 | `waiting` | none | To a board that joined with a ticket: a person has not said yet what it is to be. The connection stays open, for as long as that takes, and `welcome` follows on it (3) |
 | `refuse` | `id`, `reason` | One capability refused (`class`, `later`, `malformed`, `duplicate`, `room`), before `welcome` |
 | `welcome` | `room`, `hub` (1) | The client is taken, with every capability not refused. `room` is the handle of the device it is part of |
+| `root` | `root` (DER in base64) | To a board that said its `unit`: the root that is to take the place of the one it trusts (3) |
 | `error` | `error`, `fatal`, and the line's `seq` on serial | A message refused. `fatal`: the connection is closed after it |
 | `ping` | `n` | Every 5 s; `n` counts up from 1 |
 | `cue` | `cue` (`idle`, `listening`, `thinking`, `speaking`, `muted`, `asleep`, `error`), `confirm` (whether the confirm light is lit) | What the client's lights show. `confirm` is `true` only on a serial board, while a press of its button would say yes (5). `asleep` is not sent yet: **later** |
@@ -96,7 +98,7 @@ The error codes:
 | `pair` | A wrong or spent code or ticket |
 | `unknown` | A message for a capability the client did not declare: a `say` with no `text`, an `answer` to a reminder with no `remind` or to a card with no `card`, a `line` for an `id` that is no `display` or `motion` of its own |
 | `order` | A message out of its place: before `hello`, other than a `cap` while caps are due, or before `welcome` |
-| `busy` | The client is already connected, or the server cannot say now whether it is let in: Tavi is restarting, its device has eight boards, or as many units wait. It keeps its token, its code or its ticket and dials again: a client that restarted comes back before the server sees its last connection gone |
+| `busy` | The client is already connected, or the server cannot say now whether it is let in: Tavi is restarting, its device has eight boards, as many units wait, or a new root came into force. It keeps its token, its code or its ticket and dials again: a client that restarted comes back before the server sees its last connection gone |
 
 ### 2.3 Capabilities
 
@@ -131,7 +133,7 @@ A sensor part sends raw readings, never conclusions: that somebody arrived or le
 
 ## 3. Over the network (classes W and L)
 
-The client dials `wss://<server>:<port>/link`, on port 9443 unless the household chose another; no client opens a port. What it is given at setup, over a cable or however its maker chose, is the household's root certificate (`tavi door root`). It keeps that as its only authority and links no public ones. The certificate the door shows is signed by it, may be another each time, and has the one name `tavi-door`. The client checks that name and not the address it dialled, which a home's network can change. A client shown anything else does not connect.
+The client dials `wss://<server>:<port>/link`, on port 9443 unless the household chose another; no client opens a port. What it is given at setup, over a cable or however its maker chose, is the household's root certificate (`tavi door root`). It keeps that as its only authority, but while it is being replaced (below), and links no public ones. The certificate the door shows is signed by it, may be another each time, and has the one name `tavi-door`. The client checks that name and not the address it dialled, which a home's network can change. A client shown anything else does not connect.
 
 The door speaks TLS 1.2 and later, with a P-256 certificate. It answers a request over 4,096 bytes, or one with an `Origin` header (some WebSocket libraries send one of their own accord: leave it out), by closing the connection, and closes one that sends a message longer than a picture and its header.
 
@@ -140,6 +142,10 @@ The door speaks TLS 1.2 and later, with a P-256 certificate. It answers a reques
 **Joining with a ticket.** A board that has an id of its own is a **unit**: 128 bits made at random at its first start, in hex, and never an address or a serial number. Whoever sets it up hands it a ticket (`JoinTicket` in [`device-messages.schema.json`](schemas/device-messages.schema.json)): the household's root (`root`, DER in base64), the id its server is looked up by (`server`), where that was just now (`hint`), the name to say in `hello` (`client`), and a `token` that is good once, for ten minutes. The unit dials and sends that token as `ticket`, with its `unit`. `kind` is `bench` for one a person built and `sealed` for one that takes only its maker's images; `store` says whether what it keeps is `open` to whoever holds it.
 
 The server answers `paired`, with the token that lasts, and `waiting`. The unit is part of nothing yet: a person sees it, with what its manifest says it is, and makes it a device, or a board of one they have. Until then it stays connected, answers each `ping`, sends its manifest when that is wanted, and nothing else: any other message or frame is `order`, `health` too, one that cannot be read is `malformed`, and both are fatal. Then `welcome` comes on the same connection, with a `refuse` before it for each capability that is not taken. A unit that drops meanwhile dials with its token and waits again. One that is turned away is told `token`. `tavi device ticket` prints a ticket; Tavi hands none over itself yet.
+
+**Finding the server.** While it listens on a home network, the door announces itself there with DNS-SD over multicast DNS: the service `_tavi-door._tcp`, with the server's id for its name, and for its host's (`<id>.local`), at the door's port. It says nothing else, so whoever looks learns that a door is here and not whose. A unit whose server is not where it last was asks for `<id>._tavi-door._tcp.local` and dials what it is told. It checks the certificate there as anywhere: an announcement proves nothing. Some networks carry no multicast, so it tries the last address it knew too, and goes on trying both.
+
+**A new root.** The household can replace its root without setting up each unit again. After `welcome`, or whenever that is under way, a unit is sent `root`. It keeps that certificate beside the one it has, trusts a door under either from then on, and answers `trusts` with the certificate's digest. It is sent the same one again each time it connects, until the new one is in force, and answers again. When the new one comes into force the server ends the connection with `busy`, and the unit dials again. Once it has connected to a door under the new one it forgets the old, so it never holds more than two. A board that never says its `unit` in `hello` is sent none, and has to be set up again.
 
 **Binary frames** carry pictures and sound, each with a 16-byte header, little-endian:
 

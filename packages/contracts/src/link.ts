@@ -17,13 +17,14 @@ import {
   LINK_MAX_LINE,
   LinkNameSchema,
   ManifestCapabilitySchema,
+  ManifestDigestSchema,
   ManifestPieceMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
 } from "./link-manifest.js";
 import { lineFields, motionChecksum, splitLine } from "./motion-protocol.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
-import { JoinTokenSchema, UnitFactsSchema } from "./units.js";
+import { JoinTokenSchema, RootCertificateSchema, UnitFactsSchema } from "./units.js";
 
 /**
  * The link: what a thin client (a board that senses, shows, plays and moves, and runs none of the thinking) and the
@@ -180,6 +181,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
       "charging and batteryMv come with batteryPct",
     ),
   z.strictObject({ type: z.literal("pong"), n: u32 }),
+  /** A unit keeps the root it was sent beside its own, and trusts both: `root` is the SHA-256 of that certificate. */
+  z.strictObject({ type: z.literal("trusts"), root: ManifestDigestSchema }),
   /** It heard the wake word itself: the sound of turn `turn` follows. */
   z.strictObject({ type: z.literal("wake"), turn: u32, ageMs: u32 }),
   z.strictObject({ type: z.literal("turn"), turn: u32, event: z.literal("end") }),
@@ -219,6 +222,8 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("waiting") }),
   z.strictObject({ type: z.literal("refuse"), id: LinkNameSchema, reason: z.enum(LINK_REFUSALS) }),
   z.strictObject({ type: z.literal("welcome"), room: LinkNameSchema, hub: z.literal(LINK_VERSION) }),
+  /** To a unit: the root that is to take the place of the household's, told over a connection that the one it trusts vouches for. */
+  z.strictObject({ type: z.literal("root"), root: RootCertificateSchema }),
   ManifestWantMessageSchema,
   NamedMessageSchema,
   /** `fatal`: the connection is closed after it. `seq`, on a cable: the line it refuses. */

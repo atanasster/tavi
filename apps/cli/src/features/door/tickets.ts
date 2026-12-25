@@ -16,6 +16,8 @@ export interface Tickets {
   readonly make: () => Ticket;
   /** Spends it. Nothing for one that was spent, ran out or was never made here; else how to put it back, for a unit that was not let in after all. */
   readonly take: (ticket: string) => { readonly restore: () => void } | undefined;
+  /** None that is out is good any more. */
+  readonly clear: () => void;
 }
 
 /** The tickets given to units to join with, by their digests and in memory alone: an owner that stops forgets them. */
@@ -23,6 +25,7 @@ export function createTickets(now: () => number): Tickets {
   /** By digest, when each runs out; the oldest first. */
   const out = new Map<string, number>();
   return {
+    clear: () => out.clear(),
     make: () => {
       for (const [digest, expiresAt] of out) if (expiresAt <= now()) out.delete(digest);
       const [oldest] = out.keys();

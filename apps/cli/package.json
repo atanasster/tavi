@@ -30,6 +30,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@homebridge/ciao": "1.4.2",
     "@tavi/agent-host": "workspace:*",
     "@tavi/child-kit": "workspace:*",
     "@tavi/client": "workspace:*",

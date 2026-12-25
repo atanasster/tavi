@@ -101,6 +101,10 @@ export interface DeviceRegistry {
   readonly recognise: (tokenSha256: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
   /** Notes that the board on a cable is here; false when that board is on no cable, or gone. */
   readonly arrived: (id: string, part: string) => Promise<boolean>;
+  /** Notes that the board with this token trusts the root of this digest, which is to take the place of the household's. */
+  readonly trusts: (tokenSha256: string, root: string) => Promise<void>;
+  /** The boards that said so of it. */
+  readonly trusting: (root: string) => Promise<readonly { readonly deviceId: string; readonly part: string }[]>;
   /** The units that joined with a ticket and wait for a person, in the order they came. */
   readonly units: () => Promise<readonly WaitingUnit[]>;
   /** Lets one wait, in place of itself when it came before. */
@@ -394,6 +398,8 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       await came(id, part);
       return true;
     },
+    trusts: async (tokenSha256, root) => await repository.putTrust(tokenSha256, root),
+    trusting: async (root) => await repository.trusting(root),
     units: async () => await repository.units(),
     awaits: async (unit) =>
       await alone(async () => {

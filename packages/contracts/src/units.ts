@@ -27,6 +27,11 @@ export type UnitFacts = Readonly<z.infer<typeof UnitFactsSchema>>;
 export const ServerIdSchema = z.string().regex(/^[0-9a-f]{16}$/);
 /** What lets one unit in, once: 32 random bytes in hex. */
 export const JoinTokenSchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** A household's root certificate: DER in base64. */
+export const RootCertificateSchema = z
+  .string()
+  .max(2_048)
+  .regex(/^[A-Za-z0-9+/]+={0,2}$/);
 /** How long a ticket is good for. */
 export const JOIN_TICKET_MS = 10 * 60 * 1_000;
 

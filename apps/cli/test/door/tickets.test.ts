@@ -32,10 +32,12 @@ describe("a ticket to join with", () => {
     expect(own.take(second.ticket)).toBeUndefined();
   });
 
-  it("gives way to newer ones, the oldest first", () => {
+  it("gives way to newer ones, the oldest first, and to a new root", () => {
     const { tickets: own } = tickets();
     const made = Array.from({ length: 9 }, () => own.make().ticket);
     expect(own.take(made[0] ?? "")).toBeUndefined();
     expect(own.take(made[1] ?? "")).toBeDefined();
+    own.clear();
+    expect(own.take(made[8] ?? "")).toBeUndefined();
   });
 });

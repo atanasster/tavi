@@ -1,4 +1,4 @@
-import { hostAndPort, type DoorPayload, type DoorRoot, type DoorStatus } from "@tavi/contracts";
+import { hostAndPort, type DoorPayload, type DoorRenewal, type DoorRoot, type DoorStatus } from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -11,6 +11,7 @@ import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
 import { createDoorSecretStore } from "../credentials/store.js";
 import { namedDeviceFolder } from "../device/named.js";
+import { UNIT_SHOWN } from "../device/unit-id.js";
 import { hostCaller } from "../people/caller.js";
 import { openDoor } from "./owner.js";
 import type { DoorCommandOptions } from "./parse.js";
@@ -36,11 +37,22 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
       emit(io, options.format, answer, () => answer.root.trimEnd());
       return EXIT.ok;
     }
+    if (action === "renew") {
+      const renewal = result as DoorRenewal;
+      emit(io, options.format, renewal, () => pageIn(t, renewalText(renewal, t), io.columns));
+      return EXIT.ok;
+    }
     const status = result as DoorStatus;
     emit(io, options.format, status, () => pageIn(t, statusText(status, t, atOwner), io.columns));
     return EXIT.ok;
   };
-  const payload: DoorPayload = action === "on" ? { action, ...definedOnly({ listen: options.listen, port: options.port }) } : { action };
+  const { listen, port, finish, force } = options;
+  const payload: DoorPayload =
+    action === "on"
+      ? { action, ...definedOnly({ listen, port }) }
+      : action === "renew"
+        ? { action, ...definedOnly({ finish, force }) }
+        : { action };
   return await runFamily(dataDirectory, "door", io, {
     label: `tavi door ${action}`,
     mutates: action !== "status" && action !== "root",
@@ -67,6 +79,23 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
       }
     },
   });
+}
+
+/** The boards a renewal names: a unit that waits by the start of its id, as the other commands do. */
+function renewalText({ finished, trusting, missing, state }: DoorRenewal, t: CoreT): string {
+  const said = (names: readonly string[]): string =>
+    names.map((name) => (name.includes("/") ? name : name.slice(0, UNIT_SHOWN))).join(", ");
+  // No board can be told while it is so.
+  const shut = state === "on" ? [] : [t(state === "off" ? "cli.door.off" : "cli.door.notServed")];
+  if (finished)
+    return [t("cli.door.renewed"), ...(missing.length === 0 ? [] : [t("cli.door.renewLeft", { boards: said(missing) })])].join("\n");
+  return [
+    t("cli.door.renewing"),
+    ...(trusting.length === 0 ? [] : [t("cli.door.renewTrusting", { boards: said(trusting) })]),
+    ...(missing.length === 0
+      ? [t("cli.door.renewReady")]
+      : [t("cli.door.renewMissing", { boards: said(missing) }), t("cli.door.renewMissingWhy"), ...shut]),
+  ].join("\n");
 }
 
 function statusText({ on, port, addresses, open, running }: DoorStatus, t: CoreT, atOwner: boolean): string {

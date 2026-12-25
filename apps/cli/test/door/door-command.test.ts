@@ -1,3 +1,4 @@
+import { X509Certificate } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -60,6 +61,7 @@ describe("tavi door", () => {
     expect(() => parseArgs(["door"])).toThrow("door needs an action");
     expect(() => parseArgs(["door", "open"])).toThrow("Unknown door action");
     expect(() => parseArgs(["door", "off", "--port", "9500"])).toThrow("door off does not accept --port");
+    expect(() => parseArgs(["door", "renew", "--force"])).toThrow("--force goes with --finish");
     expect(() => parseArgs(["door", "on", "--port", "80"])).toThrow("--port must be a port number from 1024");
     expect(() => parseArgs(["door", "on", "--listen", "study.local"])).toThrow("--listen must be auto, or addresses");
   });
@@ -188,6 +190,49 @@ describe("tavi door", () => {
     expect((await device("decline", "0a0a")).out).toContain("is turned away");
     await other.closed;
     expect(other.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+  });
+
+  it("hands its units a new root while they trust the old, and is under it once they do", async () => {
+    let announced = 0;
+    const { directory, port, root, device } = await greenhouse(undefined, undefined, () => ({
+      announce: () => {
+        announced += 1;
+        return async () => {};
+      },
+    }));
+    const { token: ticket } = JSON.parse((await device("ticket")).out) as { token: string };
+    const hello = {
+      type: "hello",
+      link: 1,
+      client: "coach",
+      class: "W",
+      board: "esp32-s3",
+      caps: 0,
+      unit: { id: "0a".repeat(16), kind: "bench", store: "open" },
+    };
+    const unit = await dialDoor(port, root);
+    unit.send({ ...hello, ticket });
+    await waitFor(() => unit.messages.some(({ type }) => type === "waiting"));
+    const offered = await door(directory, "renew");
+    expect([offered.code, offered.out]).toEqual([EXIT.ok, expect.stringContaining("Do not yet: 0a0a0a0a")]);
+    await device("accept", "0a0a0a0a");
+    await waitFor(() => unit.messages.some(({ type }) => type === "root"));
+    expect((await door(directory, "renew", "--finish")).err).toContain("coach/coach");
+    const next = Buffer.from(String(unit.messages.find(({ type }) => type === "root")?.["root"]), "base64");
+    unit.send({ type: "trusts", root: sha256Hex(next) });
+    await waitFor(async () => (await door(directory, "renew")).out.includes("Every board trusts it"));
+    expect((await door(directory, "renew", "--finish")).out).toBe("The new certificate is in force.\n");
+
+    // It listens for this computer alone, which is nobody else's to find.
+    expect(announced).toBe(0);
+    await expect(dialDoor(port, root)).rejects.toThrow();
+    // It was let go, to come back under the new one and forget the old.
+    await unit.closed;
+    expect(unit.messages.at(-1)).toEqual({ type: "error", error: "busy", fatal: true });
+    const again = await dialDoor(port, new X509Certificate(next).toString());
+    again.send({ ...hello, token: unit.messages.find(({ type }) => type === "paired")?.["token"] });
+    await waitFor(() => again.messages.some(({ type }) => type === "welcome"));
+    expect(again.messages.some(({ type }) => type === "root")).toBe(false);
   });
 
   it("lets a board in with a code, knows it by its token, and lets it go with its device", async () => {
@@ -573,7 +618,7 @@ describe("tavi door", () => {
       const before = uno.messages.length;
       uno.send({ type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 0 });
       await delay(200);
-      expect(uno.messages).toHaveLength(before);
+      expect(uno.messages.slice(before)).toEqual([]);
     },
   );
 

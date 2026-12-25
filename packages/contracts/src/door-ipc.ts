@@ -7,7 +7,7 @@ import { LINK_HEALTH } from "./link-health.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
 import { PairingCodeSchema } from "./pairing.js";
-import { JoinTokenSchema, UnitFactsSchema, UnitIdSchema } from "./units.js";
+import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UnitFactsSchema, UnitIdSchema } from "./units.js";
 
 /**
  * The door: where the home's own boards and sensors reach Tavi, over the link (`link.ts`).
@@ -82,6 +82,13 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** The household's root, which a board is given at setup and trusts alone. */
   z.strictObject({ action: z.literal("root") }),
+  /**
+   * Makes the root that is to take its place, which every unit is told of as it connects. With `finish` it takes that place:
+   * refused while a board has yet to say that it trusts it, but with `force`, after which that board is set up again.
+   */
+  z.strictObject({ action: z.literal("renew"), finish: z.literal(true).optional(), force: z.literal(true).optional() }),
+  /** The board with this token said that it trusts the root of this digest too. */
+  z.strictObject({ action: z.literal("trusts"), tokenSha256: TokenDigestSchema, root: ManifestDigestSchema }),
 ]);
 export type DoorPayload = z.infer<typeof DoorPayloadSchema>;
 
@@ -94,7 +101,14 @@ export type DoorCable = Readonly<z.infer<typeof DoorCableSchema>>;
 /** What the door goes by. `revision` moves with every change; `reach` is there while it is on, and `cables` whether it is or not. */
 export const DoorStateSchema = z.strictObject({
   revision: z.number().int().nonnegative(),
-  reach: z.strictObject({ port: HubPortSchema, addresses: z.array(IpAddressSchema).readonly() }).optional(),
+  reach: z
+    .strictObject({
+      port: HubPortSchema,
+      addresses: z.array(IpAddressSchema).readonly(),
+      /** The id units look this server up by, the digest of the root its certificate is under, and the root that is to take that one's place. */
+      known: z.strictObject({ server: ServerIdSchema, root: ManifestDigestSchema, next: RootCertificateSchema.optional() }).optional(),
+    })
+    .optional(),
   cables: z.array(DoorCableSchema).readonly(),
 });
 export type DoorState = Readonly<z.infer<typeof DoorStateSchema>>;
@@ -126,6 +140,15 @@ export const DoorToldSchema = z.strictObject({});
 export const DoorUnitManifestSchema = z.strictObject({ want: z.boolean() });
 export const DoorRootSchema = z.strictObject({ root: z.string().max(4_096) });
 export type DoorRoot = Readonly<z.infer<typeof DoorRootSchema>>;
+/** What `renew` answers: the boards that trust the new root, and those that do not yet, each `device/board`, or the id of a unit that waits. */
+export const DoorRenewalSchema = z.strictObject({
+  finished: z.boolean(),
+  trusting: z.array(z.string()).readonly(),
+  missing: z.array(z.string()).readonly(),
+  /** Whether a board can come and be told now: `unheard` while no `tavi door serve` answers. */
+  state: z.enum(["on", "off", "unheard"]),
+});
+export type DoorRenewal = Readonly<z.infer<typeof DoorRenewalSchema>>;
 
 /** An address and a port as a URL holds them. */
 export const hostAndPort = (address: string, port: number): string => `${address.includes(":") ? `[${address}]` : address}:${String(port)}`;

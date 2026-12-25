@@ -21,6 +21,7 @@ import { discoveryDialer, type OwnerDialer } from "../../server/owner-dialer.js"
 import { every, startServiceOutputTrim } from "../../server/service-output.js";
 import { onInterrupt } from "../../shared/interrupt.js";
 import { connectToDevice } from "../device/endpoint-client.js";
+import { openDoorAnnouncer, placeToSay, type Announce } from "./announce.js";
 import { openBoards } from "./boards.js";
 import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
@@ -43,6 +44,8 @@ export interface DoorHooks {
   /** Opens a serial port. */
   readonly openLine?: DoorCablesOptions["open"];
   readonly speech?: Partial<DoorSpeechOptions & { readonly lookMs: number }>;
+  /** Says on the network where the door is. */
+  readonly announce?: Announce;
   readonly helloMs?: number;
   readonly retryMs?: number;
   readonly ownerAwayMs?: number;
@@ -76,6 +79,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     open: hooks.openLine,
     times: hooks.times,
   });
+  const announcer = openDoorAnnouncer(log, hooks.announce);
   // Beside what listens and never in its way: boards are served while its models load, and without it.
   const ended = new AbortController();
   const speech = keepDoorSpeech({ dataDirectory, log, stopped: ended.signal, ...hooks.speech, onChange: () => rooms.speechChanged() });
@@ -89,6 +93,9 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   let stopping = false;
   /** When the certificate shown now runs out; none shown yet, or another owner that may have another root, is long ago. */
   let expiresAt = 0;
+  /** What the owner last said units know this server by, and the root the certificate shown is under. */
+  let known: NonNullable<DoorState["reach"]>["known"];
+  let shownRoot: string | undefined;
   let said = "";
   const sayOnce = (line: string): void => {
     if (line !== said) log(line);
@@ -119,6 +126,11 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     describe: async (payload) => {
       if (owner === undefined) throw new Error("the owner is away");
       return (await ask(owner, { action: "unit-manifest", ...payload }, DoorUnitManifestSchema)).want;
+    },
+    nextRoot: () => known?.next,
+    trusts: async (tokenSha256, root) => {
+      if (owner === undefined) throw new Error("the owner is away");
+      return await ask(owner, { action: "trusts", tokenSha256, root }, DoorToldSchema);
     },
     log,
     helloMs: hooks.helloMs,
@@ -165,21 +177,28 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     let missed: readonly string[] = [];
     // A board on a cable is not on the network, and is there whether the door is on or not.
     if (!stopping) cables.follow(plugged);
+    known = reach?.known;
     if (reach === undefined) listener.stop();
     else {
-      if (expiresAt - Date.now() < RENEW_MS) {
+      if (expiresAt - Date.now() < RENEW_MS || (known !== undefined && known.root !== shownRoot)) {
         const signed = await ask(connection, { action: "certificate", publicKey: publicKeyDer }, DoorCertificateSchema);
         const tls: DoorTls = { key, certificate: signed.certificate };
         listener.present(tls);
         expiresAt = Date.parse(signed.expiresAt);
+        // A unit forgets the root before this one once it is here under it.
+        if (known !== undefined && shownRoot !== undefined && known.root !== shownRoot) boards.redial();
+        shownRoot = known?.root;
       }
       if (stopping) return true;
       missed = await listener.listen(reach.port, reach.addresses);
     }
     await boards.check();
     const addresses = reach?.addresses.filter((address) => !missed.includes(address)) ?? [];
+    const unknown = reach !== undefined && known === undefined;
+    if (!unknown) announcer.say(placeToSay(reach, missed));
     await connection.request("door", { action: "serving", revision, addresses }, prefixedId("door"));
-    return missed.length === 0;
+    // The root could not be read just now, and it may be another than the one shown.
+    return missed.length === 0 && !unknown;
   };
   const follower = followOwner<DoorState>({
     state,
@@ -196,6 +215,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     },
     away: async () => {
       listener.stop();
+      announcer.say(undefined);
       cables.follow([]);
     },
     retryMs: hooks.retryMs,
@@ -223,7 +243,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     listener.stop();
     cables.follow([]);
     rooms.close();
-    await speech.close();
+    await Promise.all([announcer.close(), speech.close()]);
   }
 }
 
