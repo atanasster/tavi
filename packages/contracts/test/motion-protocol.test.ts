@@ -63,6 +63,12 @@ describe("the motion controller's line protocol", () => {
     expect(decodeMotionLine(`${"x".repeat(MOTION_MAX_LINE)}*0000`, OwnerMotionFrameSchema)).toEqual({ ok: false, error: "malformed" });
   });
 
+  it("says a version it does not speak is one before it reads the fields, which may be anything there", () => {
+    const line = (body: string) => `${body}*${motionChecksum(body)}`;
+    expect(decodeMotionLine(line("9 5 hello {bad}"), ControllerMotionFrameSchema)).toEqual({ ok: false, error: "version", seq: 5 });
+    expect(decodeMotionLine(line("3 5 hello {bad}"), ControllerMotionFrameSchema)).toEqual({ ok: false, error: "malformed", seq: 5 });
+  });
+
   it("takes only the frames each side sends", () => {
     // A controller never sends a goal, and the owner never a status.
     expect(decodeMotionLine(encodeMotionFrame(1, { type: "stop" }), ControllerMotionFrameSchema).ok).toBe(false);

@@ -514,26 +514,32 @@ export type DeviceSpokenResult = z.infer<typeof DeviceSpokenResultSchema>;
 
 /** The pictures a weather brief may carry: a device draws its own of each. */
 export const DEVICE_BRIEF_PICTURES = ["sun", "moon", "cloud", "rain", "snow", "storm", "fog"] as const;
-const briefText = (most: number) => z.string().min(1).max(most);
-const briefTitle = briefText(16).optional();
-const briefNote = briefText(24).optional();
+/**
+ * A brief's kinds, each text made by `text` from the most characters it may have: the owner's own (`DeviceBriefSchema`)
+ * and the link's, which also refuses a control character, are one table.
+ */
+export function deviceBriefForms(text: (most: number) => z.ZodString) {
+  const title = text(16).optional();
+  const note = text(24).optional();
+  return z.discriminatedUnion("kind", [
+    /** One figure, time, date or length; `title` is what it is of. */
+    z.strictObject({ kind: z.literal("number"), title, value: text(12), note }),
+    /** A price that moved: `change` is by how much, with no sign, and `up` which way. */
+    z.strictObject({ kind: z.literal("change"), title, value: text(12), change: text(8), up: z.boolean() }),
+    z.strictObject({ kind: z.literal("weather"), value: text(6), picture: z.enum(DEVICE_BRIEF_PICTURES), note }),
+    z.strictObject({ kind: z.literal("yesno"), yes: z.boolean(), note }),
+    z.strictObject({ kind: z.literal("words"), text: text(40) }),
+    z.strictObject({ kind: z.literal("list"), title, items: z.array(text(22)).min(2).max(6) }),
+    /** What the reply asked the person to choose between. */
+    z.strictObject({ kind: z.literal("choice"), items: z.array(text(12)).min(2).max(3) }),
+  ]);
+}
 /**
  * The one thing of a spoken reply worth keeping in view, for a device with a small screen (device protocol 11):
  * short enough to be read at arm's length. A figure in it is one the reply or this turn's tools gave
  * (`checkedBrief`). The device chooses how each kind is drawn.
  */
-export const DeviceBriefSchema = z.discriminatedUnion("kind", [
-  /** One figure, time, date or length; `title` is what it is of. */
-  z.strictObject({ kind: z.literal("number"), title: briefTitle, value: briefText(12), note: briefNote }),
-  /** A price that moved: `change` is by how much, with no sign, and `up` which way. */
-  z.strictObject({ kind: z.literal("change"), title: briefTitle, value: briefText(12), change: briefText(8), up: z.boolean() }),
-  z.strictObject({ kind: z.literal("weather"), value: briefText(6), picture: z.enum(DEVICE_BRIEF_PICTURES), note: briefNote }),
-  z.strictObject({ kind: z.literal("yesno"), yes: z.boolean(), note: briefNote }),
-  z.strictObject({ kind: z.literal("words"), text: briefText(40) }),
-  z.strictObject({ kind: z.literal("list"), title: briefTitle, items: z.array(briefText(22)).min(2).max(6) }),
-  /** What the reply asked the person to choose between. */
-  z.strictObject({ kind: z.literal("choice"), items: z.array(briefText(12)).min(2).max(3) }),
-]);
+export const DeviceBriefSchema = deviceBriefForms((most) => z.string().min(1).max(most));
 export type DeviceBrief = z.infer<typeof DeviceBriefSchema>;
 
 /**

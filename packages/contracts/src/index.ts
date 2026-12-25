@@ -75,6 +75,7 @@ export * from "./messaging.js";
 export * from "./inbound-parts.js";
 export * from "./mcp-results.js";
 export * from "./onboarding-advice.js";
+export * from "./link.js";
 export * from "./local-endpoint.js";
 export * from "./memory-capture-span.js";
 export * from "./projects.js";

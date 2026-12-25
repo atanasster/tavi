@@ -4,19 +4,33 @@ import { join } from "node:path";
 import * as contracts from "@tavi/contracts";
 import {
   ControllerMotionFrameSchema,
+  decodeLinkHeader,
+  decodeLinkLine,
   decodeMotionLine,
   DEVICE_DISCOVERY_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
+  encodeLinkFrame,
   FrameReader,
+  LinkClientMessageSchema,
+  linkPayloadProblem,
+  LinkServerMessageSchema,
   motionChecksum,
   motionLineReader,
   OwnerMotionFrameSchema,
+  readLinkMessage,
 } from "@tavi/contracts";
 import { contractJsonSchemas, SCHEMA_FILES, SCHEMA_RULES } from "@tavi/contracts/schema-rules";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
+import {
+  linkHeaderVectors,
+  linkLineVectors,
+  linkMessageVectors,
+  type LinkPayloadVector,
+  type LinkSide,
+} from "../packages/contracts/test/fixtures/link-vectors.mjs";
 import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
 import { deviceWireVectors, motionLineVectors } from "../packages/contracts/test/fixtures/wire-vectors.mjs";
 import { exportedFilesIn, SCHEMAS_DIRECTORY, schemaFiles } from "../scripts/export-schemas.mjs";
@@ -112,6 +126,9 @@ function refusedFor(rule: string | undefined, issues: readonly { readonly code: 
     : issues.some(({ message }) => matches(entry, message));
 }
 
+/** The rules that alone refuse one of the link's vectors, which are in files of their own. */
+const LINK_RULES = ["utf8-bytes", "link.hello.proof", "link.health.battery", "link.live.moved"];
+
 describe("the accept and reject vectors", () => {
   const files = contractJsonSchemas().files;
   const cases = Object.entries(SCHEMA_VECTORS).flatMap(([contract, vectors]) => vectors.map((vector) => ({ contract, ...vector })));
@@ -143,7 +160,11 @@ describe("the accept and reject vectors", () => {
   });
 
   it("refuse something under every rule, but those a value breaking them is dropped under", () => {
-    const refused = new Set(cases.flatMap(({ valid, rule }) => (valid || rule === undefined ? [] : [rule])));
+    const refused = new Set([
+      ...cases.flatMap(({ valid, rule }) => (valid || rule === undefined ? [] : [rule])),
+      ...LINK_RULES,
+      "text.whole",
+    ]);
     const shown = new Set(cases.flatMap(({ rule }) => (rule === undefined ? [] : [rule])));
     for (const rule of shown)
       expect(
@@ -244,5 +265,89 @@ describe("the wire vectors", () => {
       expect(version < contracts.DEVICE_PROTOCOL_MIN_VERSION || version > contracts.DEVICE_PROTOCOL_VERSION, String(version)).toBe(true);
     }
     expect(new FrameReader().push(new Uint8Array(tooLong.bytes).fill(0x20)).error).toBe(tooLong.error);
+  });
+});
+
+describe("the link's vectors", () => {
+  /** The schema the side a message is not from reads it with, and its name in the exported file. */
+  const readerOf = (from: LinkSide) => (from === "client" ? LinkClientMessageSchema : LinkServerMessageSchema);
+  const definitionOf = (from: LinkSide) => (from === "client" ? "LinkClientMessage" : "LinkServerMessage");
+  const bytes = (hex: string) => Uint8Array.from(hex.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+
+  it("accept and refuse every message as it says, and by the schema alone but where a rule decides", () => {
+    const { accept, refuse } = linkMessageVectors();
+    const exported = contractJsonSchemas().files["link.schema.json"] as object & { $id: string };
+    const validator = ajv();
+    validator.addSchema(exported);
+    const passes = (from: LinkSide, message: unknown): boolean | undefined =>
+      validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
+    expect(accept.length + refuse.length).toBe(180);
+    for (const { name, from, message } of accept) {
+      expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
+      expect(passes(from, message), `${name} (ajv)`).toBe(true);
+    }
+    const byRule = new Set<string>();
+    for (const { name, from, message, error } of refuse) {
+      expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: false, error });
+      if (passes(from, message) !== true) continue;
+      const said =
+        readerOf(from)
+          .safeParse(message)
+          .error?.issues.map((issue) => issue.message) ?? [];
+      const rule = LINK_RULES.find((one) => refusedFor(one, [{ code: "custom", message: said.join("") }]));
+      expect(rule, `${name} passes the schema: a rule refuses it`).toBeDefined();
+      byRule.add(rule ?? "");
+    }
+    expect([...byRule].sort()).toEqual([...LINK_RULES].sort());
+  });
+
+  it("refuse text with half a character, which no vector can hold: a strict JSON parser could not load the file", () => {
+    for (const [from, message] of [
+      ["client", { type: "say", id: 1, text: "\ud83d" }],
+      ["client", { type: "sub", client: "uno", line: "\ude00" }],
+      ["hub", { type: "remind", id: "r1", text: "Tea \ud83d", due: 1 }],
+      ["hub", { type: "line", id: "face", text: "\ud83d" }],
+    ] as const)
+      expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), message.type).toEqual({ ok: false, error: "malformed" });
+    expect(readLinkMessage<unknown>(JSON.stringify({ type: "say", id: 1, text: "😀" }), readerOf("client"))).toMatchObject({ ok: true });
+  });
+
+  it("read and write every serial line, drop one too long, and refuse every other with its error and its number", () => {
+    const { frames, refused, dropped } = linkLineVectors(contracts);
+    expect(frames.length + refused.length + dropped.length).toBe(27);
+    for (const { name, from, seq, message, line } of frames)
+      expect(decodeLinkLine<unknown>(line, readerOf(from)), name).toEqual({ ok: true, seq, message });
+    for (const { name, line, error, seq } of refused)
+      expect(decodeLinkLine(line, LinkClientMessageSchema), name).toEqual({ ok: false, error, ...(seq === null ? {} : { seq }) });
+    for (const { name, maxLine, line } of dropped) {
+      const lines: string[] = [];
+      motionLineReader((one) => lines.push(one), maxLine)(`${line}\nnext\n`);
+      expect(lines, name).toEqual(["next"]);
+      expect(decodeLinkLine(line, LinkClientMessageSchema, maxLine), name).toEqual({ ok: false, error: "malformed" });
+    }
+  });
+
+  it("read and write every binary header, and say why a header or a payload is refused", () => {
+    const { headerBytes, accept, refuse, payloads } = linkHeaderVectors(contracts);
+    expect(accept.length + refuse.length + payloads.refused.length + payloads.accepted.length).toBe(16);
+    for (const { name, header, fields } of accept) {
+      const { version: _version, flags, ...rest } = fields;
+      const read = decodeLinkHeader(bytes(header));
+      expect(read, name).toEqual({ ok: true, header: { ...rest, last: flags === 1 }, payload: new Uint8Array() });
+      // Its place in the buffer it came in, as a socket's frames share one, changes nothing.
+      const framed = read.ok ? encodeLinkFrame(read.header, Uint8Array.of(1, 2)) : undefined;
+      const shared = Uint8Array.of(9, 9, 9, ...(framed ?? []));
+      expect(decodeLinkHeader(shared.subarray(3)), name).toEqual({ ...read, payload: Uint8Array.of(1, 2) });
+      expect(framed?.byteLength, name).toBe(headerBytes + 2);
+    }
+    for (const { name, header, error } of refuse) expect(decodeLinkHeader(bytes(header)), name).toEqual({ ok: false, error });
+    const payloadOf = ({ channel, payload, bytes: length }: LinkPayloadVector): Uint8Array => {
+      if (payload !== undefined) return bytes(payload);
+      const made = new Uint8Array(length ?? 0);
+      if (channel === "still" || channel === "stream") made.set([0xff, 0xd8]);
+      return made;
+    };
+    for (const vector of payloads.refused) expect(linkPayloadProblem(vector.channel, payloadOf(vector)), vector.name).toBe(vector.error);
+    for (const vector of payloads.accepted) expect(linkPayloadProblem(vector.channel, payloadOf(vector)), vector.name).toBeUndefined();
   });
 });

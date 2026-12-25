@@ -32,6 +32,7 @@ import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, Speech
 import { DeviceClientEventSchema } from "./events.js";
 import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
+import { LinkClientMessageSchema, LinkServerMessageSchema } from "./link.js";
 import { ControllerMotionFrameSchema, MotionEnvelopeSchema, MotionLimitsSchema, OwnerMotionFrameSchema } from "./motion-protocol.js";
 import { PackManifestSchema } from "./packs.js";
 import { InviteSchema, PairingSchema, PersonSchema, SignInSchema } from "./people.js";
@@ -106,6 +107,26 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     rule: "motion.hello.display",
     text: "Only a version 4 controller hello has a display.",
     message: "only a version 4 controller has a screen",
+  },
+  {
+    rule: "text.whole",
+    text: "The string holds no half of a surrogate pair.",
+    message: "no half of a surrogate pair",
+  },
+  {
+    rule: "link.hello.proof",
+    text: "A client's hello has a token or a pairing code, never both.",
+    message: "a hello has a token or a pairing code, not both",
+  },
+  {
+    rule: "link.health.battery",
+    text: "A client's charging and batteryMv come only beside its batteryPct.",
+    message: "charging and batteryMv come with batteryPct",
+  },
+  {
+    rule: "link.live.moved",
+    text: "A number's change and up come together, or neither does.",
+    message: "change and up come together",
   },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
   { rule: "display.text.sizes-order", text: "Text sizes are smallest first, each once.", message: "sizes are smallest first, each once" },
@@ -265,6 +286,13 @@ export const SCHEMA_FILES: readonly SchemaFile[] = [
       EventFrame: DeviceEventFrameSchema,
       TextRef: TextRefSchema,
     },
+  },
+  {
+    file: "link.schema.json",
+    title: "Tavi link: a thin client and the server it dials",
+    description:
+      "Version 1 of the link's messages, each way, as a WebSocket text frame holds them, with their type. A serial line carries the same fields without it, the type being the line's.",
+    defs: { LinkClientMessage: LinkClientMessageSchema, LinkServerMessage: LinkServerMessageSchema },
   },
   {
     file: "motion.schema.json",

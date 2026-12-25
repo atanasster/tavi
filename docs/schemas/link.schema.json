@@ -1,0 +1,1893 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/atanasster/tavi/blob/main/docs/schemas/link.schema.json",
+  "title": "Tavi link: a thin client and the server it dials",
+  "description": "Version 1 of the link's messages, each way, as a WebSocket text frame holds them, with their type. A serial line carries the same fields without it, the type being the line's.",
+  "$defs": {
+    "LinkClientMessage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hello"
+            },
+            "link": {
+              "type": "number",
+              "const": 1
+            },
+            "client": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "class": {
+              "type": "string",
+              "enum": [
+                "S",
+                "W",
+                "L"
+              ]
+            },
+            "board": {
+              "type": "string",
+              "pattern": "^[ -~]{1,32}$"
+            },
+            "caps": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 16
+            },
+            "maxLine": {
+              "type": "integer",
+              "minimum": 128,
+              "maximum": 1024
+            },
+            "token": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            "pair": {
+              "type": "string",
+              "pattern": "^[0-9]{6}$"
+            }
+          },
+          "required": [
+            "type",
+            "link",
+            "client",
+            "class",
+            "board",
+            "caps"
+          ],
+          "additionalProperties": false,
+          "x-tavi-rules": [
+            {
+              "rule": "link.hello.proof",
+              "text": "A client's hello has a token or a pairing code, never both."
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "camera"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 4096
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 16,
+                  "maximum": 4096
+                },
+                "fps": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 30
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "id",
+                "width",
+                "height",
+                "fps"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "audio.in"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "rate": {
+                  "type": "number",
+                  "const": 16000
+                },
+                "echo": {
+                  "type": "string",
+                  "enum": [
+                    "board",
+                    "none"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "id",
+                "rate",
+                "echo"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "audio.out"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "rate": {
+                  "type": "number",
+                  "const": 16000
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "id",
+                "rate"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "wake"
+                },
+                "word": {
+                  "type": "string",
+                  "pattern": "^[ -~]{1,32}$"
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "word"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "sensor"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "family": {
+                  "type": "string",
+                  "enum": [
+                    "presence",
+                    "range",
+                    "floor",
+                    "motion",
+                    "air",
+                    "light",
+                    "touch"
+                  ]
+                },
+                "rateHz": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100
+                },
+                "bearingDeg": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "pitchDeg": {
+                  "type": "number",
+                  "minimum": -180,
+                  "maximum": 180
+                },
+                "fieldDeg": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 360
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "id",
+                "family",
+                "rateHz"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "input"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "control": {
+                  "type": "string",
+                  "enum": [
+                    "button",
+                    "talk",
+                    "mute"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "id",
+                "control"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "cue"
+                },
+                "confirm": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "confirm"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "gateway"
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "max"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "display"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "motion"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                }
+              },
+              "required": [
+                "type",
+                "cap",
+                "id"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "battery"
+                }
+              },
+              "required": [
+                "type",
+                "cap"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "text"
+                }
+              },
+              "required": [
+                "type",
+                "cap"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "clock"
+                }
+              },
+              "required": [
+                "type",
+                "cap"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "brief"
+                }
+              },
+              "required": [
+                "type",
+                "cap"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "remind"
+                }
+              },
+              "required": [
+                "type",
+                "cap"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "live"
+                }
+              },
+              "required": [
+                "type",
+                "cap"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "cap"
+                },
+                "cap": {
+                  "type": "string",
+                  "const": "card"
+                }
+              },
+              "required": [
+                "type",
+                "cap"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "sensor"
+            },
+            "part": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "ageMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "reading": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "type"
+              ],
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "type",
+            "part",
+            "ageMs",
+            "reading"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "input"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "ageMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "event": {
+                  "type": "string",
+                  "enum": [
+                    "press",
+                    "on",
+                    "off"
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "ageMs",
+                "event"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "input"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "ageMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "event": {
+                  "type": "string",
+                  "const": "release"
+                },
+                "heldMs": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "ageMs",
+                "event",
+                "heldMs"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "health"
+            },
+            "uptime": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "rssi": {
+              "type": "integer",
+              "minimum": -127,
+              "maximum": 0
+            },
+            "heapFree": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "tempC": {
+              "type": "number",
+              "minimum": -40,
+              "maximum": 125
+            },
+            "batteryPct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "charging": {
+              "type": "boolean"
+            },
+            "batteryMv": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 60000
+            }
+          },
+          "required": [
+            "type",
+            "uptime"
+          ],
+          "additionalProperties": false,
+          "x-tavi-rules": [
+            {
+              "rule": "link.health.battery",
+              "text": "A client's charging and batteryMv come only beside its batteryPct."
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pong"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "n"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wake"
+            },
+            "turn": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "ageMs": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "turn",
+            "ageMs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "turn"
+            },
+            "turn": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "event": {
+              "type": "string",
+              "const": "end"
+            }
+          },
+          "required": [
+            "type",
+            "turn",
+            "event"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "sub"
+            },
+            "client": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "line": {
+              "type": "string",
+              "pattern": "^[\\s\\S]+$",
+              "maxLength": 1024,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "client",
+            "line"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "line"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]+$",
+              "maxLength": 65536,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "say"
+            },
+            "id": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+              "maxLength": 512,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "lang": {
+              "type": "string",
+              "enum": [
+                "en",
+                "bg"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "answer"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "answer": {
+              "type": "string",
+              "enum": [
+                "done",
+                "later",
+                "yes",
+                "no"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "answer"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "LinkServerMessage": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "paired"
+            },
+            "token": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "type",
+            "token"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "refuse"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "class",
+                "later",
+                "malformed",
+                "duplicate",
+                "room"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "welcome"
+            },
+            "room": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "hub": {
+              "type": "number",
+              "const": 1
+            }
+          },
+          "required": [
+            "type",
+            "room",
+            "hub"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "error"
+            },
+            "error": {
+              "type": "string",
+              "enum": [
+                "malformed",
+                "checksum",
+                "version",
+                "token",
+                "pair",
+                "unknown",
+                "order",
+                "busy"
+              ]
+            },
+            "fatal": {
+              "type": "boolean"
+            },
+            "seq": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "error",
+            "fatal"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ping"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "n"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cue"
+            },
+            "cue": {
+              "type": "string",
+              "enum": [
+                "idle",
+                "listening",
+                "thinking",
+                "speaking",
+                "muted",
+                "asleep",
+                "error"
+              ]
+            },
+            "confirm": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "cue",
+            "confirm"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "look"
+            },
+            "camera": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "look": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "camera",
+            "look"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "stream"
+            },
+            "camera": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "fps": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 30
+            }
+          },
+          "required": [
+            "type",
+            "camera",
+            "fps"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "listen"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "on"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "hush"
+            }
+          },
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "sub"
+            },
+            "client": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "line": {
+              "type": "string",
+              "pattern": "^[\\s\\S]+$",
+              "maxLength": 1024,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "client",
+            "line"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "line"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^[^\\r\\n]+$",
+              "maxLength": 65536,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "closed"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "said"
+            },
+            "id": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "result": {
+              "type": "string",
+              "enum": [
+                "turn",
+                "answered",
+                "ignored",
+                "muted",
+                "failed"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "result"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "reply"
+                },
+                "id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "n": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "text": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]+$",
+                  "maxLength": 512,
+                  "x-tavi-rules": [
+                    {
+                      "rule": "utf8-bytes",
+                      "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                    },
+                    {
+                      "rule": "text.whole",
+                      "text": "The string holds no half of a surrogate pair."
+                    }
+                  ]
+                },
+                "last": {
+                  "type": "boolean",
+                  "const": false
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "n",
+                "text",
+                "last"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "reply"
+                },
+                "id": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "n": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295
+                },
+                "text": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$",
+                  "maxLength": 512,
+                  "x-tavi-rules": [
+                    {
+                      "rule": "utf8-bytes",
+                      "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                    },
+                    {
+                      "rule": "text.whole",
+                      "text": "The string holds no half of a surrogate pair."
+                    }
+                  ]
+                },
+                "last": {
+                  "type": "boolean",
+                  "const": true
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "n",
+                "text",
+                "last"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "clock"
+            },
+            "unix": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "offsetMin": {
+              "type": "integer",
+              "minimum": -720,
+              "maximum": 840
+            },
+            "lang": {
+              "type": "string",
+              "enum": [
+                "en",
+                "bg"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "unix",
+            "offsetMin"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "brief"
+            },
+            "brief": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "number"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,16}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,12}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "note": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "change"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,16}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "value": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,12}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "change": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,8}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "up": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value",
+                    "change",
+                    "up"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "weather"
+                    },
+                    "value": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,6}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "picture": {
+                      "type": "string",
+                      "enum": [
+                        "sun",
+                        "moon",
+                        "cloud",
+                        "rain",
+                        "snow",
+                        "storm",
+                        "fog"
+                      ]
+                    },
+                    "note": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value",
+                    "picture"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "yesno"
+                    },
+                    "yes": {
+                      "type": "boolean"
+                    },
+                    "note": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "yes"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "words"
+                    },
+                    "text": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "text"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "list"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,16}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "items": {
+                      "minItems": 2,
+                      "maxItems": 6,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,22}$",
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "choice"
+                    },
+                    "items": {
+                      "minItems": 2,
+                      "maxItems": 3,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,12}$",
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "items"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            "private": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "brief"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "remind"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+            },
+            "text": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,80}$",
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "due": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "text",
+            "due"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "live"
+            },
+            "numbers": {
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,16}$",
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  },
+                  "value": {
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,12}$",
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  },
+                  "change": {
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,8}$",
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  },
+                  "up": {
+                    "type": "boolean"
+                  },
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "live",
+                      "late",
+                      "closed",
+                      "paused"
+                    ]
+                  },
+                  "at": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "required": [
+                  "title",
+                  "value",
+                  "state",
+                  "at"
+                ],
+                "additionalProperties": false,
+                "x-tavi-rules": [
+                  {
+                    "rule": "link.live.moved",
+                    "text": "A number's change and up come together, or neither does."
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "type",
+            "numbers"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "card"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "card": {
+                  "type": "string",
+                  "const": "gone"
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "card"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "card"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "card": {
+                  "type": "string",
+                  "enum": [
+                    "ask",
+                    "careful"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,30}$",
+                  "x-tavi-rules": [
+                    {
+                      "rule": "text.whole",
+                      "text": "The string holds no half of a surrogate pair."
+                    }
+                  ]
+                },
+                "seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600
+                },
+                "title": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,80}$",
+                  "x-tavi-rules": [
+                    {
+                      "rule": "text.whole",
+                      "text": "The string holds no half of a surrogate pair."
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "card",
+                "seconds",
+                "title"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "const": "card"
+                },
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                },
+                "card": {
+                  "type": "string",
+                  "enum": [
+                    "set",
+                    "undone",
+                    "app"
+                  ]
+                },
+                "note": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,30}$",
+                  "x-tavi-rules": [
+                    {
+                      "rule": "text.whole",
+                      "text": "The string holds no half of a surrogate pair."
+                    }
+                  ]
+                },
+                "seconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 600
+                },
+                "title": {
+                  "type": "string",
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,80}$",
+                  "x-tavi-rules": [
+                    {
+                      "rule": "text.whole",
+                      "text": "The string holds no half of a surrogate pair."
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "type",
+                "id",
+                "card",
+                "seconds"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

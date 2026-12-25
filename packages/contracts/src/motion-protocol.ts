@@ -297,6 +297,43 @@ export type DecodedMotionLine<Frame> =
   | { readonly ok: true; readonly seq: number; readonly version: number; readonly frame: Frame }
   | { readonly ok: false; readonly error: (typeof MOTION_ERRORS)[number]; readonly seq?: number };
 
+/** A line's parts, its checksum held; or why it could not be read, with its number where it had one. */
+export type SplitLine =
+  | {
+      readonly ok: true;
+      readonly version: number;
+      readonly seq: number;
+      readonly type: string;
+      /** The fields' JSON, not read yet: a version's say comes before what its fields hold. */
+      readonly json: string;
+    }
+  | { readonly ok: false; readonly error: "malformed" | "checksum" };
+
+/**
+ * A line of this framing, `<version> <seq> <type> <fields as JSON>*<checksum>`, cut into its parts: refused when it is
+ * over `maxLine` UTF-8 bytes, when its checksum is wrong and when it has not that form. What the version and the type may
+ * be is the protocol's to say, and then whether the fields are JSON (`lineFields`).
+ */
+export function splitLine(line: string, maxLine: number): SplitLine {
+  const star = line.lastIndexOf("*");
+  if (line.length > maxLine || star < 0 || utf8Bytes(line) > maxLine) return { ok: false, error: "malformed" };
+  const body = line.slice(0, star);
+  if (line.slice(star + 1).toUpperCase() !== motionChecksum(body)) return { ok: false, error: "checksum" };
+  const match = /^(\d+) (\d+) ([a-z_]+) (\{.*\})$/.exec(body);
+  if (match === null) return { ok: false, error: "malformed" };
+  const [, version, seq, type, json] = match as unknown as [string, string, string, string, string];
+  return { ok: true, version: Number(version), seq: Number(seq), type, json };
+}
+
+/** The fields of a line `splitLine` cut, or `undefined` when they are no JSON. */
+export function lineFields(json: string): Readonly<Record<string, unknown>> | undefined {
+  try {
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A line read as `schema`'s frame: refused for a wrong checksum, a version outside `MOTION_PROTOCOL_MIN_VERSION` to
  * `maxVersion`, a frame its version does not have, a line longer than `maxLine` UTF-8 bytes, or anything malformed.
@@ -307,26 +344,17 @@ export function decodeMotionLine<Frame>(
   maxVersion: number = MOTION_PROTOCOL_VERSION,
   maxLine: number = MOTION_MAX_LINE,
 ): DecodedMotionLine<Frame> {
-  const star = line.lastIndexOf("*");
-  if (line.length > maxLine || star < 0 || utf8Bytes(line) > maxLine) return { ok: false, error: "malformed" };
-  const body = line.slice(0, star);
-  if (line.slice(star + 1).toUpperCase() !== motionChecksum(body)) return { ok: false, error: "checksum" };
-  const match = /^(\d+) (\d+) ([a-z_]+) (\{.*\})$/.exec(body);
-  if (match === null) return { ok: false, error: "malformed" };
-  const seq = Number(match[2]);
-  const version = Number(match[1]);
+  const split = splitLine(line, maxLine);
+  if (!split.ok) return split;
+  const { seq, version, type, json } = split;
   if (version < MOTION_PROTOCOL_MIN_VERSION || version > maxVersion) return { ok: false, error: "version", seq };
-  if (version < 2 && VERSION_2_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
-  if (version < 3 && VERSION_3_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
-  if (version < 4 && VERSION_4_FRAMES.includes(match[3] as string)) return { ok: false, error: "malformed", seq };
-  let fields: unknown;
-  try {
-    fields = JSON.parse(match[4] as string);
-  } catch {
-    return { ok: false, error: "malformed", seq };
-  }
-  const parsed = schema.safeParse(typeof fields === "object" && fields !== null ? { ...fields, type: match[3] } : fields);
-  if (parsed.success && version < 4 && match[3] === "status" && typeof (parsed.data as { status?: unknown }).status === "object")
+  if (version < 2 && VERSION_2_FRAMES.includes(type)) return { ok: false, error: "malformed", seq };
+  if (version < 3 && VERSION_3_FRAMES.includes(type)) return { ok: false, error: "malformed", seq };
+  if (version < 4 && VERSION_4_FRAMES.includes(type)) return { ok: false, error: "malformed", seq };
+  const fields = lineFields(json);
+  if (fields === undefined) return { ok: false, error: "malformed", seq };
+  const parsed = schema.safeParse({ ...fields, type });
+  if (parsed.success && version < 4 && type === "status" && typeof (parsed.data as { status?: unknown }).status === "object")
     return { ok: false, error: "malformed", seq };
   return parsed.success ? { ok: true, seq, version, frame: parsed.data } : { ok: false, error: "malformed", seq };
 }
