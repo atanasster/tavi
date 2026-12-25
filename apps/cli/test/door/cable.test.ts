@@ -200,15 +200,15 @@ describe("the link on a cable", () => {
 });
 
 describe("the ports boards are on", () => {
-  const CABLE: DoorCable = { deviceId: "hall", part: "cable", port: "/dev/ttyACM0", baud: 115_200 };
+  const CABLE: DoorCable = { port: "/dev/ttyACM0", baud: 115_200, board: "hall/cable" };
 
   it("are opened again when a board is back, each once, and what goes wrong is said once", async () => {
     const opened: ReturnType<typeof port>[] = [];
     const log: string[] = [];
-    const taken: string[] = [];
+    const taken: number[] = [];
     let there = false;
     const cables = openDoorCables({
-      take: (_connection, { part }) => taken.push(part),
+      take: (_connection, { baud }) => taken.push(baud),
       log: (line) => log.push(line),
       reopenMs: 2,
       open: async () => {
@@ -235,11 +235,20 @@ describe("the ports boards are on", () => {
     ]);
     cables.follow([CABLE]);
     expect(opened).toHaveLength(2);
-    // The port is another board's now.
-    cables.follow([{ ...CABLE, part: "other" }]);
+    // The board there is said to be another now: opening its port again would restart it.
+    opened[1]?.says(HELLO);
+    cables.follow([{ ...CABLE, board: "hall/other" }]);
+    cables.follow([{ port: CABLE.port, baud: CABLE.baud }]);
+    expect(log.slice(4)).toEqual([
+      "door: /dev/ttyACM0: open, for hall/other",
+      "door: /dev/ttyACM0: open, for a board nobody has said yet what it is to be",
+    ]);
+    expect([opened.length, opened[1]?.state.gone]).toEqual([2, false]);
+    // At another rate it is.
+    cables.follow([{ ...CABLE, baud: 9_600 }]);
     expect(opened[1]?.state.gone).toBe(true);
     await waitFor(() => opened.length === 3);
-    expect(taken).toEqual(["cable", "cable", "other"]);
+    expect(taken).toEqual([115_200, 115_200, 9_600]);
     cables.follow([]);
     expect(opened[2]?.state.gone).toBe(true);
   });

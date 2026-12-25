@@ -1238,6 +1238,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_device_units_port",
+      "tbl_name": "tavi_device_units",
+      "sql": "CREATE UNIQUE INDEX tavi_device_units_port ON tavi_device_units (port)"
+    },
+    {
+      "type": "index",
       "name": "tavi_effects_state_idx",
       "tbl_name": "tavi_effects",
       "sql": "CREATE INDEX tavi_effects_state_idx ON tavi_effects (state, updated_at)"
@@ -2146,7 +2152,7 @@
       "type": "table",
       "name": "tavi_device_units",
       "tbl_name": "tavi_device_units",
-      "sql": "CREATE TABLE tavi_device_units (\n  unit_id          TEXT PRIMARY KEY,\n  client           TEXT NOT NULL,\n  board            TEXT NOT NULL,\n  kind             TEXT NOT NULL,\n  store            TEXT NOT NULL,\n  token_sha256     TEXT NOT NULL UNIQUE,\n  came_at          TEXT NOT NULL,\n  seen_at          TEXT NOT NULL,\n  manifest_digest  TEXT,\n  manifest_text    TEXT,\n  manifest_at      TEXT\n)"
+      "sql": "CREATE TABLE tavi_device_units (\n  unit_id          TEXT PRIMARY KEY,\n  client           TEXT NOT NULL,\n  board            TEXT NOT NULL,\n  kind             TEXT NOT NULL,\n  store            TEXT NOT NULL,\n  token_sha256     TEXT NOT NULL UNIQUE,\n  came_at          TEXT NOT NULL,\n  seen_at          TEXT NOT NULL,\n  manifest_digest  TEXT,\n  manifest_text    TEXT,\n  manifest_at      TEXT\n, port TEXT, baud INTEGER)"
     },
     {
       "type": "table",
@@ -3479,6 +3485,10 @@
       },
       {
         "migration_id": "0048_device_released",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0049_device_unit_cables",
         "applied_at": "<timestamp>"
       }
     ]

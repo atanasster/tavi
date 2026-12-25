@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
-import type {
-  HardwareJoin,
-  HardwareList,
-  HardwareManifestReview,
-  HardwarePayload,
-  HardwareUnit,
-  NearbyUnit,
-  ServedDeviceInfo,
+import {
+  type HardwareJoin,
+  type HardwareList,
+  type HardwareManifestReview,
+  type HardwarePayload,
+  type HardwareUnit,
+  MANIFEST_MAX_BYTES,
+  type NearbyUnit,
+  type ServedDeviceInfo,
 } from "@tavi/contracts";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -78,6 +79,7 @@ async function hardware({
   waiting = [],
   near = [],
   joins = [],
+  ports = [],
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -89,6 +91,8 @@ async function hardware({
   near?: NearbyUnit[];
   /** What each try at a unit's code is answered with. */
   joins?: HardwareJoin[];
+  /** The serial ports of Tavi's computer that are free. */
+  ports?: string[];
 } = {}) {
   const asked: HardwarePayload[] = [];
   const state = { devices, waiting };
@@ -99,6 +103,7 @@ async function hardware({
     const one = state.devices.find((each) => "id" in payload && each.id === payload.id) ?? HALL;
     if (payload.action === "show") return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review] } };
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
+    if (payload.action === "ports") return { ok: true, result: { ports } };
     asked.push(payload);
     const error = refuse[payload.action];
     if (error !== undefined && !("password" in payload)) return { ok: false, error };
@@ -116,6 +121,7 @@ async function hardware({
           running: true,
         },
       };
+    if (payload.action === "listen") return { ok: true, result: { port: payload.cable.port, until: soon() } };
     return { ok: true, result: { device: one } };
   };
   const view = await mountSettled(
@@ -371,6 +377,7 @@ const WAITING: HardwareUnit = {
   board: "esp32-s3",
   kind: "bench",
   store: "open",
+  cable: null,
   cameAt: AT,
   seenAt: AT,
   manifest: { digest: DIGEST, at: AT, held: true },
@@ -489,6 +496,85 @@ describe("Settings → Hardware, a new board", () => {
     await act(async () => read(label));
     await settle();
     expect(asked).toEqual([{ action: "nearby" }, { action: "join", at: NEAR.at, unit: UNIT, code: label }]);
+  });
+
+  const chosen = async (input: HTMLInputElement, file: File): Promise<void> => {
+    Object.defineProperty(input, "files", { configurable: true, value: [file] });
+    await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
+    await settle();
+  };
+
+  it("is found on a cable of Tavi's computer once a person has it looked at, and given its description", async () => {
+    const PORT = "/dev/cu.usbmodem1101";
+    const cable = { port: PORT, baud: 115_200 };
+    // The page's own clock goes on, for what it settles by.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { view, asked, press, dialog, inDialog, state } = await hardware({ ports: [PORT] });
+      await press("Find a new board");
+      expect(dialog().textContent).toContain("Looking at a port restarts many boards.");
+      await inDialog("See what it is");
+      expect(asked.at(-1)).toEqual({ action: "listen", cable });
+      expect(dialog().textContent).toContain(`Listening on ${PORT}…`);
+      expect(button(dialog(), "See what it is")?.disabled).toBe(true);
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      expect(dialog().textContent).toContain(`Nothing on ${PORT} has said who it is.`);
+      expect(button(dialog(), "See what it is")?.getAttribute("aria-label")).toBe(`See what is on ${PORT}`);
+      // Looked at again, it is given as long again.
+      await inDialog("See what it is");
+      expect(dialog().textContent).toContain(`Listening on ${PORT}…`);
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      expect(dialog().textContent).toContain(`Nothing on ${PORT} has said who it is.`);
+      const { review: _review, ...undescribed } = WAITING;
+      state.waiting = [{ ...undescribed, client: "uno-room", cable, manifest: { digest: DIGEST, at: AT, held: false } }];
+      await act(async () => vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+      await settle();
+      expect(view.querySelector("dialog")).toBeNull();
+      expect(view.textContent).toContain(`What is on ${PORT} has said who it is, and waits for you here.`);
+      const row = view.querySelector('[aria-label="Boards that wait for you"]') as HTMLElement;
+      expect(row.textContent).toContain(`On the cable at ${PORT}`);
+      expect(row.textContent).not.toContain("Wi-Fi");
+      const input = row.querySelector('input[type="file"]') as HTMLInputElement;
+      await chosen(input, new File(["not json"], "notes.txt"));
+      expect(row.querySelector('[role="alert"]')?.textContent).toContain("That file holds no description of a board.");
+      // A picture, say: it is not even read.
+      const large = new File([" ".repeat(16 * MANIFEST_MAX_BYTES + 1)], "photo.jpg");
+      const text = vi.spyOn(large, "text");
+      await chosen(input, large);
+      expect(row.querySelector('[role="alert"]')?.textContent).toContain("That file holds no description of a board.");
+      expect(text).not.toHaveBeenCalled();
+      // Laid out for a person: its digest is of the one form.
+      await chosen(input, new File(['{\n  "manifest": 1,\n  "device": { "model": "uno-room" }\n}'], "manifest.json"));
+      expect(asked.at(-1)).toEqual({ action: "describe-unit", unit: UNIT, text: '{"device":{"model":"uno-room"},"manifest":1}' });
+      expect(row.querySelector('[role="alert"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says why a port could not be looked at, and what is so of the look before", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const refusal = { code: "CONFLICT", message: "Nothing listens at the door" };
+      const refuse: { listen?: typeof refusal } = { listen: refusal };
+      const { press, dialog, inDialog } = await hardware({ ports: ["/dev/ttyACM0"], refuse });
+      await press("Find a new board");
+      await inDialog("See what it is");
+      expect(dialog().querySelector('[role="alert"]')?.textContent).toContain("Nothing listens at the door");
+      expect(dialog().textContent).not.toContain("Listening on");
+      delete refuse.listen;
+      await inDialog("See what it is");
+      expect(dialog().querySelector('[role="alert"]')).toBeNull();
+      await act(async () => vi.advanceTimersByTimeAsync(15_000));
+      refuse.listen = refusal;
+      await inDialog("See what it is");
+      expect(dialog().querySelector('[role="alert"]')?.textContent).toContain("Nothing listens at the door");
+      // Nothing is listened to anew, and it can be tried again.
+      expect(dialog().textContent).toContain("Nothing on /dev/ttyACM0 has said who it is.");
+      expect(button(dialog(), "See what it is")?.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("waits, and is let in as a device with a name, a place and a sentence, once what is marked was read", async () => {

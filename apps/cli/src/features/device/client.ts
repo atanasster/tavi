@@ -18,6 +18,7 @@ import {
   type HardwareAccepted,
   type HardwarePairing,
   type HardwarePlugged,
+  type HardwarePorts,
   type HardwareTicket,
   type HardwareUnit,
   type HardwareUnits,
@@ -55,7 +56,7 @@ import { hostCaller } from "../people/caller.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
-import type { JoiningHost } from "./join-unit.js";
+import type { AskOwner, JoiningHost } from "./join-unit.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
@@ -193,9 +194,21 @@ export async function deviceCliCommand(
         );
       }
       case "plug":
-        return await plugBoard(options, io, host, id);
+        if (options.deviceId !== undefined) return await plugBoard(options, io, host, id);
+        if (options.port !== undefined) {
+          const { listenOnPort } = await import("./plug-port.js");
+          const advice = portAdvice(options.port);
+          return await listenOnPort(
+            options,
+            io,
+            asksHardware(options, io, host),
+            (unit) => `${unitLines(unit).join("\n")}\n${advice}`,
+            advice,
+          );
+        }
+        return await listPorts(options, io, host);
       case "describe":
-        return await describeBoard(options, io, host, id);
+        return options.unit === undefined ? await describeBoard(options, io, host, id) : await describeUnit(options, io, host);
       case "approvals":
         return await changeDevice(options, io, host, { action: "approvals", id, on: options.deviceApprovals === true }, (device) =>
           device.approves
@@ -213,17 +226,7 @@ export async function deviceCliCommand(
         );
       case "join": {
         const { joinUnitCommand } = await import("./join-unit.js");
-        return await joinUnitCommand(
-          options,
-          io,
-          async <T>(payload: HardwarePayload) => {
-            let answered: { readonly result: T } | undefined;
-            const exit = await changeHardware(options, io, host, payload, (result) => (answered = { result: result as T }));
-            return answered ?? { exit };
-          },
-          unitLines,
-          host.joining,
-        );
+        return await joinUnitCommand(options, io, asksHardware(options, io, host), unitLines, host.joining);
       }
       case "ticket":
         return await makeTicket(options, io, host);
@@ -247,7 +250,7 @@ const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string
   io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
 
 /** What changes nothing. */
-const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby"]);
+const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby", "ports"]);
 
 /** `tavi device add`, `list` and the rest of what is kept of the devices served by name: at the owner, or on its database. */
 async function changeHardware(
@@ -270,6 +273,7 @@ async function changeHardware(
     offline: async (store) => {
       const { openDeviceRegistry } = await import("./registry.js");
       const { hardwareCommand } = await import("./hardware.js");
+      const { freePorts, samePort } = await import("./ports.js");
       const registry = await openDeviceRegistry({
         repository: store.asPort().repositories.devices,
         settings: store,
@@ -292,6 +296,8 @@ async function changeHardware(
           door: async () => undefined,
           doorRuns: async () => false,
           pair: undefined,
+          ports: { free: async (taken) => await freePorts(taken, host.platform), same: samePort, own: [] },
+          listening: undefined,
           ticket: undefined,
           joiner: undefined,
         },
@@ -305,11 +311,25 @@ async function changeHardware(
   });
 }
 
+/** What asks the owner for a command that goes on by its answer: its result, or the exit code of a refusal that was said. */
+const asksHardware =
+  (options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): AskOwner =>
+  async <T>(payload: HardwarePayload) => {
+    let answered: { readonly result: T } | undefined;
+    const exit = await changeHardware(options, io, host, payload, (result) => (answered = { result: result as T }));
+    return answered ?? { exit };
+  };
+
 async function changeDevice(
   options: ResolvedDataDirectory<DeviceCliOptions>,
   io: CliIo,
   host: DeviceCliHost,
-  payload: Exclude<HardwarePayload, { readonly action: "list" | "pair" | "plug" | "show" | "ticket" | "units" | "accept" | "decline" }>,
+  payload: Exclude<
+    HardwarePayload,
+    {
+      readonly action: "list" | "pair" | "plug" | "show" | "ticket" | "units" | "accept" | "decline" | "ports" | "listen" | "describe-unit";
+    }
+  >,
   say: (device: ServedDeviceInfo, atOwner: boolean) => string,
 ): Promise<number> {
   return await changeHardware(options, io, host, payload, (result, atOwner) => {
@@ -366,18 +386,23 @@ const unitName = ({ id, client }: Pick<HardwareUnit, "id" | "client">): string =
 
 /** A unit that waits, with what a person is to look at before they let it in. */
 function unitLines({ review, was, ...unit }: HardwareUnit): string[] {
-  const { id, board, kind, store, cameAt, seenAt, manifest } = unit;
+  const { id, board, kind, store, cable, cameAt, seenAt, manifest } = unit;
   const shown = id.slice(0, UNIT_SHOWN);
   const marked = review?.texts.some((text) => text.marked) === true ? " --marked" : "";
   return [
-    `${unitName(unit)}: ${board}, ${kind === "bench" ? "built by hand: nobody signs for it" : "sealed by its maker"}`,
-    ...(store === "open" ? ["  whoever holds it can read your Wi-Fi's password from it, and its own token"] : []),
+    cable !== null
+      ? `${unitName(unit)}: ${board}, plugged into ${cable.port}`
+      : `${unitName(unit)}: ${board}, ${kind === "bench" ? "built by hand: nobody signs for it" : "sealed by its maker"}`,
+    ...(store === "open" && cable === null ? ["  whoever holds it can read your Wi-Fi's password from it, and its own token"] : []),
     `  came ${cameAt}, last connected ${seenAt}`,
     ...(was === undefined ? [] : [`  it was ${was.board} of ${was.device} before it was reset`]),
     ...(manifest === null
       ? ["  it does not say what it is"]
       : review === undefined
-        ? [`  it names a description that is not here yet, ${manifest.digest.slice(0, DIGEST_SHOWN)}`]
+        ? [
+            `  it names a description that is not here yet, ${manifest.digest.slice(0, DIGEST_SHOWN)}`,
+            ...(cable === null ? [] : [`  give it with: tavi device describe ${shown} <its description's file>`]),
+          ]
         : reviewText(review)),
     `  let it in with: tavi device accept ${shown}${was === undefined ? "" : ` --into ${was.device} --replace ${was.board}`}${review?.declares === undefined ? "" : ` --digest ${review.digest.slice(0, DIGEST_SHOWN)}${marked}`}`,
   ];
@@ -473,7 +498,14 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
 async function declineUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
   return await unitNamed(options, io, host, async (unit) =>
     changeHardware(options, io, host, { action: "decline", unit: unit.id }, (result) =>
-      print(io, options, result, `${unitName(unit)} is turned away, and has to join again to come back\n  ${ERASES}\n`),
+      print(
+        io,
+        options,
+        result,
+        unit.cable === null
+          ? `${unitName(unit)} is turned away, and has to join again to come back\n  ${ERASES}\n`
+          : `${unitName(unit)} is turned away: nothing reads ${unit.cable.port} any more\n`,
+      ),
     ),
   );
 }
@@ -509,14 +541,23 @@ async function plugBoard(options: ResolvedDataDirectory<DeviceCliOptions>, io: C
   );
 }
 
-/** `tavi device describe`: what a board that cannot send its description says it is, from the file its sketch was built with. */
-async function describeBoard(
-  options: ResolvedDataDirectory<DeviceCliOptions>,
-  io: CliIo,
-  host: DeviceCliHost,
-  id: string,
-): Promise<number> {
-  const board = options.deviceBoard ?? "";
+/** `tavi device plug` alone: the ports something may be plugged into. */
+async function listPorts(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  return await changeHardware(options, io, host, { action: "ports" }, (result) => {
+    const { ports } = result as HardwarePorts;
+    print(
+      io,
+      options,
+      { ports },
+      ports.length === 0
+        ? "nothing new is plugged into a serial port of this computer\n"
+        : `${ports.join("\n")}\nto see which board is on one: tavi device plug <port>\n`,
+    );
+  });
+}
+
+/** The description in the file a sketch was built with. */
+function descriptionIn(options: DeviceCliOptions): string {
   const path = resolve(options.manifestFile ?? "");
   let text: string;
   try {
@@ -527,10 +568,32 @@ async function describeBoard(
   }
   if (Buffer.byteLength(text) > MANIFEST_MAX_BYTES)
     throw new TaviError("INVALID_INPUT", `${path} is longer than ${String(MANIFEST_MAX_BYTES)} bytes: it is no description of a board`);
+  return text;
+}
+
+/** `tavi device describe`: what a board that cannot send its description says it is. */
+async function describeBoard(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  id: string,
+): Promise<number> {
+  const board = options.deviceBoard ?? "";
+  const text = descriptionIn(options);
   return await changeDevice(options, io, host, { action: "describe", id, board, text }, (device) => {
     const waits = device.manifests.some((one) => one.board === board && one.state !== "approved");
     return `${board} of ${id} is described${waits ? `: look at it with tavi device show ${id}, and approve it there` : ", and approved"}\n`;
   });
+}
+
+/** The same, of a board that waits on a cable. */
+async function describeUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  const text = descriptionIn(options);
+  return await unitNamed(options, io, host, async (unit) =>
+    changeHardware(options, io, host, { action: "describe-unit", unit: unit.id, text }, (result) =>
+      print(io, options, result, `${unitName(unit)} is described: look at it, and let it in, with tavi device waiting\n`),
+    ),
+  );
 }
 
 const WAITS: Readonly<Record<HardwareManifest["state"], string>> = {
@@ -621,7 +684,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
           ...(report?.names === undefined
             ? []
             : [
-                `    names a description nobody has given yet, ${report.names.slice(0, DIGEST_SHOWN)}: tavi device describe ${device.id} ${part} <its manifest.json>`,
+                `    names a description nobody has given yet, ${report.names.slice(0, DIGEST_SHOWN)}: tavi device describe ${device.id} ${part} <its description's file>`,
               ]),
         ];
       }),

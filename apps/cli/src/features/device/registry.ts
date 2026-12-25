@@ -105,13 +105,22 @@ export interface DeviceRegistry {
   readonly manifests: (id: string) => Promise<readonly DeviceManifestTexts[]>;
   /** The board whose token has this digest, which is connected now. */
   readonly recognise: (tokenSha256: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
-  /** Notes that the board on a cable is here; false when that board is on no cable, or gone. */
-  readonly arrived: (id: string, part: string) => Promise<boolean>;
+  /** The board of a device that is on this port, which is here now. */
+  readonly arrivedOn: (port: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
+  /**
+   * The board on this port, which is no device's, as it waits for a person: the one it was the last time, or a new one when it
+   * says it is another, or came on a `cable` that is listened to. Undefined where nobody waited for one.
+   */
+  readonly comesOnCable: (
+    port: string,
+    says: Pick<NewWaitingUnit, "client" | "board">,
+    cable: () => BoardCable | undefined,
+  ) => Promise<WaitingUnit | undefined>;
   /** Notes that the board with this token trusts the root of this digest, which is to take the place of the household's. */
   readonly trusts: (tokenSha256: string, root: string) => Promise<void>;
   /** The boards that said so of it. */
   readonly trusting: (root: string) => Promise<readonly { readonly deviceId: string; readonly part: string }[]>;
-  /** The units that joined with a ticket and wait for a person, in the order they came. */
+  /** The units that joined with a ticket, and the boards on cables, that wait for a person, in the order they came. */
   readonly units: () => Promise<readonly WaitingUnit[]>;
   /** Whether the token of this digest is of a unit that was released, and is to be told so. */
   readonly released: (tokenSha256: string) => Promise<boolean>;
@@ -153,6 +162,9 @@ function hears<Listener>(listeners: Listener[], listener: Listener): () => void 
     if (at !== -1) listeners.splice(at, 1);
   };
 }
+
+/** For a board on a cable, whose port is all it is known by: nobody is given what this digest is of. */
+const tokenOfNobody = (): string => sha256Hex(randomBytes(32).toString("hex"));
 
 const same = (left: string, right: string): boolean => deviceKey(left) === deviceKey(right);
 
@@ -273,6 +285,23 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     devices = await repository.list();
   };
 
+  /** Only one at a time. */
+  const letWait = async (unit: Omit<NewWaitingUnit, "now">): Promise<WaitingUnit> => {
+    const others = (await repository.units()).filter(
+      ({ id, cable }) => id !== unit.unit.id && (cable === null || cable.port !== unit.cable?.port),
+    );
+    if (others.length >= UNITS_WAITING_MAX)
+      throw keyedError("CONFLICT", "error.hardware.tooManyUnits", { most: String(UNITS_WAITING_MAX) });
+    const waiting = await repository.putUnit({ ...unit, now: now() });
+    const was = devices.filter(({ parts }) => parts.some(({ unitId, goneAt }) => unitId === unit.unit.id && goneAt === null));
+    // One that is connected after all is found to be here again as its device's change is taken up.
+    for (const { id } of was) {
+      const device = await repository.get(id);
+      if (device !== undefined) await kept("changed", device);
+    }
+    return waiting;
+  };
+
   /** Once: the file is left as it is, for the release before this one to find if it is put back. */
   const importListed = async (): Promise<void> => {
     if ((await settings.getMeta(IMPORTED_SETTING)) !== undefined) return;
@@ -349,9 +378,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         const before = parts.find((one) => one.part === part);
         // One that dials in would lose its token: it is taken out first, by whoever means that.
         if (before?.cable === null) throw keyedError("CONFLICT", "error.hardware.boardDials", { id, board: part });
-        // A port is all it is known by: nobody is given what this digest is of.
-        const tokenSha256 = sha256Hex(randomBytes(32).toString("hex"));
-        const device = await repository.putPart({ deviceId: id, part, tokenSha256, unitId: null, cable, now: now() });
+        const device = await repository.putPart({ deviceId: id, part, tokenSha256: tokenOfNobody(), unitId: null, cable, now: now() });
         return { device: await kept("changed", device), part };
       }),
     removeBoard: async (id, part) =>
@@ -416,29 +443,35 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       if (found !== undefined) await came(found.deviceId, found.part);
       return found;
     },
-    arrived: async (id, part) => {
-      const board = devices.find((device) => device.id === id)?.parts.find((one) => one.part === part);
-      if (board === undefined || board.cable === null) return false;
-      await came(id, part);
-      return true;
+    arrivedOn: async (port) => {
+      for (const { id, parts } of devices) {
+        const board = parts.find(({ cable }) => cable?.port === port);
+        if (board === undefined) continue;
+        await came(id, board.part);
+        return { deviceId: id, part: board.part };
+      }
+      return undefined;
+    },
+    comesOnCable: async (port, { client, board: kind }, cable) => {
+      const isThis = (unit: WaitingUnit | undefined): boolean =>
+        unit?.client === client && unit.board === kind && (cable()?.baud ?? unit.cable?.baud) === unit.cable?.baud;
+      const before = await repository.unitOnCable(port, now());
+      // In no line for these two: the door asks them while whoever holds that line waits for the door.
+      if (isThis(before) || (before === undefined && cable() === undefined)) return before;
+      return await alone(async () => {
+        // Meanwhile a person may have said what is on that port, or turned away what waited there.
+        if (devices.some(({ parts }) => parts.some((one) => one.cable?.port === port))) return undefined;
+        const waiting = await repository.unitOnCable(port, now());
+        const on = cable() ?? waiting?.cable;
+        if (isThis(waiting) || on == null) return waiting;
+        const unit = { id: randomBytes(16).toString("hex"), kind: "bench", store: "open" } as const;
+        return await letWait({ client, board: kind, unit, tokenSha256: tokenOfNobody(), cable: on });
+      });
     },
     trusts: async (tokenSha256, root) => await repository.putTrust(tokenSha256, root),
     trusting: async (root) => await repository.trusting(root),
     units: async () => await repository.units(),
-    awaits: async (unit) =>
-      await alone(async () => {
-        const others = (await repository.units()).filter(({ id }) => id !== unit.unit.id);
-        if (others.length >= UNITS_WAITING_MAX)
-          throw keyedError("CONFLICT", "error.hardware.tooManyUnits", { most: String(UNITS_WAITING_MAX) });
-        const waiting = await repository.putUnit({ ...unit, now: now() });
-        const was = devices.filter(({ parts }) => parts.some(({ unitId, goneAt }) => unitId === unit.unit.id && goneAt === null));
-        // One that is connected after all is found to be here again as its device's change is taken up.
-        for (const { id } of was) {
-          const device = await repository.get(id);
-          if (device !== undefined) await kept("changed", device);
-        }
-        return waiting;
-      }),
+    awaits: async (unit) => await alone(async () => await letWait(unit)),
     waitingUnit: async (tokenSha256) => await repository.unitByToken(tokenSha256, now()),
     describeUnit: async (unitId, digest, text) => await repository.takeUnitManifest({ unitId, digest, text, now: now() }),
     unitManifest: async (unitId) => await repository.unitManifest(unitId),

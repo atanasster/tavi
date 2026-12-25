@@ -62,7 +62,7 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 | Type | Fields | Meaning |
 | :--- | :--- | :--- |
 | `paired` | `token` | Pairing worked, or the ticket was good: keep this token and send it from now on. Sent once |
-| `waiting` | none | To a board that joined with a ticket: a person has not said yet what it is to be. The connection stays open, for as long as that takes, and `welcome` follows on it (3) |
+| `waiting` | none | To a board that joined with a ticket, or is on a cable whose port a person had looked at (4): a person has not said yet what it is to be. The connection stays open, for as long as that takes, and `welcome` follows on it (3) |
 | `refuse` | `id`, `reason` | One capability refused (`class`, `later`, `malformed`, `duplicate`, `room`), before `welcome` |
 | `welcome` | `room`, `hub` (1) | The client is taken, with every capability not refused. `room` is the handle of the device it is part of |
 | `released` | none | To a unit that is no part of the household any more: it erases what it was given. The connection is closed after it, with `token` (3) |
@@ -171,13 +171,14 @@ A still or a stream's frame is a JPEG (it starts `FF D8`), at most 512 KiB; one 
 
 ## 4. On a serial line (class S)
 
-The door reads a board plugged into its own computer, on macOS and Linux, once a person said which port it is on ([`tavi device plug`](DEVICE.md#a-board-on-a-cable)). On Windows it does not. Each message is one line, `<version> <seq> <type> <fields>*<crc>` and a newline, with the CRC-16/CCITT-FALSE of the UTF-8 bytes before the `*` as four upper-case hex digits. It is the framing of the [motion controller's line](DEVICE.md#moving) with the link's own types and a version of its own, 1. Neither side can take one for the other: the link's `hello` names itself (`link`), which a controller's never does.
+The door reads a board plugged into its own computer, on macOS and Linux, once a person said which port it is on, or had it look at that port ([`tavi device plug`](DEVICE.md#a-board-on-a-cable)). On Windows it does not. Each message is one line, `<version> <seq> <type> <fields>*<crc>` and a newline, with the CRC-16/CCITT-FALSE of the UTF-8 bytes before the `*` as four upper-case hex digits. It is the framing of the [motion controller's line](DEVICE.md#moving) with the link's own types and a version of its own, 1. Neither side can take one for the other: the link's `hello` names itself (`link`), which a controller's never does.
 
 - Each side numbers its lines from 1, to 4294967295 at most. An `error` names the `seq` of the line it refuses where that line had one in that range.
 - `maxLine` (128 to 1024, else 512) bounds the lines both ways, the newline left out. A longer line is dropped whole, to its newline, unanswered, so a small board parses into a fixed buffer with no heap. Only a `hello` is read whatever its length, up to 1024: another sketch may be on the board since. The server never writes a client a line longer than its `maxLine`.
 - 115200 baud, unless the server is told another.
 - Before a client's `hello`, a line the server cannot read (a board that resets as its port opens says its bootloader's bytes first) is answered with an `error` that is not fatal, and the `hello` is still waited for. Lines that cannot be read are answered five at once and then one a second; the rest are dropped, so a port that echoes does not keep the server answering itself.
 - No pairing: a cable is its own proof. A board is known by its port, so the name in its `hello` decides nothing, and a sketch needs none of its own.
+- A board nobody has said yet what it is to be is answered `waiting`, and `welcome` once a person let it in, on the open line. Until then what it sends of itself is dropped and no error comes back: a small sketch may go on as if it were in, and need not know `waiting`.
 - A port that is not there, or whose board was unplugged, is opened again every 2 seconds.
 - A `hello` that comes again is a board that started again, and begins the conversation anew. After an `error` that is fatal the door does not close the port: it waits there for the next `hello`.
 

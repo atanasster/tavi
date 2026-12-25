@@ -8,7 +8,7 @@ import { manifestReviews, standingOf, takeManifest, watchName } from "../../../s
 import { hostCaller } from "../../../src/features/people/caller.js";
 import type { DeviceRegistry } from "../../../src/features/device/registry.js";
 import { sha256Hex } from "@tavi/node-kit";
-import { withDevices } from "../../support/named-devices.js";
+import { NO_PORTS, withDevices } from "../../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-manifests-" });
 afterEach(() => directories.cleanup());
@@ -34,6 +34,8 @@ async function served(
       unproven: async () => undefined,
       door: async () => undefined,
       doorRuns: async () => false,
+      ports: NO_PORTS,
+      listening: undefined,
     };
     await work(
       registry,

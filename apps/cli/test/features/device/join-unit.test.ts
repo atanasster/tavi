@@ -16,6 +16,7 @@ const WAITS: HardwareUnit = {
   board: "esp32-s3",
   kind: "bench",
   store: "open",
+  cable: null,
   cameAt: "2026-03-01T08:00:00.000Z",
   seenAt: "2026-03-01T08:00:00.000Z",
   manifest: null,

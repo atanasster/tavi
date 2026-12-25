@@ -7,7 +7,7 @@ import {
   linkHandshake,
   UNIT_SHOWN,
   type DoorAdmission,
-  type DoorCable,
+  type BoardCable,
   type DoorPayload,
   type LinkClientMessage,
   type LinkErrorCode,
@@ -45,11 +45,11 @@ export interface BoardsOptions {
 
 /**
  * The boards that are connected. Each says who it is, the owner says whether it is known, and it stays while that is so.
- * A unit that joined with a ticket stays connected too, until a person says what it is to be.
+ * A unit that joined with a ticket stays connected too, and a board on a cable, until a person says what it is to be.
  */
 export interface Boards {
   /** One that dialled in, or the one on this cable. */
-  readonly take: (connection: LinkConnection, cable?: DoorCable) => void;
+  readonly take: (connection: LinkConnection, cable?: BoardCable) => void;
   /** Asks about every board here again: one may have been taken out, or its place given to another, and a unit let in or turned away. */
   readonly check: () => Promise<void>;
   /** Has every unit that is let in dial again, at once. */
@@ -126,14 +126,18 @@ export function openBoards({ ask, describe, nextRoot, trusts, left, rooms, log, 
       message: (message) => {
         if (message.type === "leaving" && board.asks.action === "credential")
           return leaves(`unit ${unitId.slice(0, UNIT_SHOWN)}`, board.asks.tokenSha256);
-        if (message.type !== "manifest") return connection.close("order");
+        if (message.type !== "manifest") {
+          // One on a cable may not know that it waits: its readings and presses are nobody's yet.
+          return board.asks.action === "plugged" ? undefined : connection.close("order");
+        }
         const taken = pieces?.take(message) ?? "wrong";
         if (taken === "wrong") connection.send({ type: "error", error: "malformed", fatal: false });
         else if (taken !== "more" && claim !== undefined)
           void describe({ unitId, digest: claim.digest, text: taken.text }).catch((error: unknown) => notDescribed(unitId, error));
       },
       frame: () => connection.close("order"),
-      refused: (error) => connection.close(error),
+      // Nor is a line of its that cannot be read a reason to hang up.
+      refused: (error) => (board.asks.action === "plugged" ? undefined : connection.close(error)),
       closed: () => {
         if (units.get(unitId) === unit) units.delete(unitId);
       },
@@ -192,7 +196,7 @@ export function openBoards({ ask, describe, nextRoot, trusts, left, rooms, log, 
   const admit = async (
     connection: LinkConnection,
     opening: LinkOpening,
-    cable: DoorCable | undefined,
+    cable: BoardCable | undefined,
     waiting: () => boolean,
     end: (error: LinkErrorCode) => void,
   ): Promise<void> => {
@@ -202,9 +206,7 @@ export function openBoards({ ask, describe, nextRoot, trusts, left, rooms, log, 
     const made = joins ? randomBytes(32).toString("hex") : undefined;
     const tokenSha256 = sha256Hex(made ?? opening.hello.token ?? "");
     const asks: Board["asks"] =
-      cable === undefined
-        ? { action: "credential", client, tokenSha256 }
-        : { action: "plugged", deviceId: cable.deviceId, part: cable.part };
+      cable === undefined ? { action: "credential", client, tokenSha256 } : { action: "plugged", port: cable.port, client, board: kind };
     const first: Board["asks"] =
       pair !== undefined
         ? { action: "pair", client, code: pair, tokenSha256, ...definedOnly({ unitId: unit?.id }) }

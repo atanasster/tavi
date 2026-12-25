@@ -108,7 +108,33 @@ describe("the devices served by name", () => {
     expect(() => parseDevice(["plug", "a"])).toThrow("needs the port its board is on");
     expect(() => parseDevice(["plug", "a", "COM3"])).toThrow("needs a serial port, such as /dev/ttyACM0");
     expect(() => parseDevice(["plug", "a", "/dev/ttyACM0", "--baud", "fast"])).toThrow(/--baud/);
-    expect(() => parseDevice(["describe", "a", "uno"])).toThrow("needs its description's file");
+    expect(() => parseDevice(["plug", "/dev/ttyACM0", "--board", "uno"])).toThrow("say which device before the port");
+    expect(() => parseDevice(["plug", "/tmp/port"])).toThrow("needs a serial port, such as /dev/ttyACM0");
+    expect(() => parseDevice(["plug", "--baud", "9600"])).toThrow("say which");
+    expect(() => parseDevice(["describe", "a"])).toThrow("needs the board");
+    expect(() => parseDevice(["describe", "hall", "uno"])).toThrow("needs a unit: at least the first four characters of its id");
+  });
+
+  it("takes a port and a board that waits without a device", () => {
+    const of = (...argv: string[]) => {
+      const parsed = parseDevice(argv);
+      return parsed.command === "device" ? parsed.device : undefined;
+    };
+    expect(of("plug")).toEqual({ action: "plug" });
+    expect(of("plug", "/dev/ttyACM0", "--baud", "57600")).toEqual({ action: "plug", port: "/dev/ttyACM0", baud: 57_600 });
+    expect(of("plug", "hall", "/dev/ttyACM0", "--board", "uno")).toEqual({
+      action: "plug",
+      deviceId: "hall",
+      deviceBoard: "uno",
+      port: "/dev/ttyACM0",
+    });
+    expect(of("describe", "0a1b2c3d", "uno.json")).toEqual({ action: "describe", unit: "0a1b2c3d", manifestFile: "uno.json" });
+  });
+
+  it("listens on no port while no owner runs", async () => {
+    if (process.platform === "win32") return;
+    const { code, err } = await run(directories.create(), "plug", "/dev/ttyACM0");
+    expect([code, err]).toEqual([EXIT.unavailable, expect.stringContaining("tavi serve")]);
   });
 
   it("says of a port whether another name of it is better", async () => {

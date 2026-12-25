@@ -107,6 +107,11 @@ export function Hardware() {
     say(translateNow("settings.hardware.unit.turnedAway"));
     return undefined;
   };
+  const describe = async ({ id }: HardwareUnit, text: string): Promise<string | undefined> => {
+    const described = await askHardware({ action: "describe-unit", unit: id, text });
+    units.reload();
+    return described.ok ? undefined : described.message;
+  };
   const nameOf = (id: string): string => data?.devices.find((one) => one.id === id)?.name ?? id;
 
   const devices = [...(data?.devices ?? [])].sort((left, right) => Number(waits(right)) - Number(waits(left)));
@@ -136,7 +141,7 @@ export function Hardware() {
       ) : null}
       {waitingText === undefined ? null : <Notice>{waitingText}</Notice>}
       <LoadState error={units.error} reload={units.reload} loading={false} />
-      <WaitingUnits units={unitsWaiting} devices={devices} accept={accept} decline={decline} />
+      <WaitingUnits units={unitsWaiting} devices={devices} accept={accept} decline={decline} describe={describe} />
       {data !== undefined && devices.length === 0 && unitsWaiting.length === 0 ? <Notice>{t("settings.hardware.none")}</Notice> : null}
       <ul className="rows">
         {devices.map((device) => {
@@ -310,6 +315,11 @@ export function Hardware() {
         <FindUnits
           askHardware={askHardware}
           nameOf={nameOf}
+          onCables={unitsWaiting.flatMap(({ cable }) => (cable === null ? [] : [cable.port]))}
+          onPlugged={(port) => {
+            close();
+            say(translateNow("settings.hardware.find.plugged", { port }));
+          }}
           onJoined={(title) => {
             close();
             units.reload();

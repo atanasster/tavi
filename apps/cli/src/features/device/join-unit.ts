@@ -43,7 +43,7 @@ const realHost = (): JoiningHost => ({
 });
 
 /** One of the owner's answers to `hardware`; undefined once a refusal was said, with the code to end with. */
-type AskOwner = <T>(payload: HardwarePayload) => Promise<{ readonly result: T } | { readonly exit: number }>;
+export type AskOwner = <T>(payload: HardwarePayload) => Promise<{ readonly result: T } | { readonly exit: number }>;
 
 /** A ticket this old is asked for again: the unit still has to reach the door with it. */
 const TICKET_FRESH_MS = 5 * 60_000;

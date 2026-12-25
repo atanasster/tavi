@@ -49,6 +49,10 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("pair"), id: said, replaces: said.optional(), password: AskedAgainSchema }),
   /** Says that a board of its is plugged into this port of the owner's own computer: `board`, or one named here. */
   z.strictObject({ action: z.literal("plug"), id: said, board: said.optional(), cable: BoardCableSchema }),
+  /** The serial ports of the owner's own computer that nobody has said a board of a device is on. */
+  z.strictObject({ action: z.literal("ports") }),
+  /** Has the door listen on one of them for ten minutes: the board that says there who it is waits with the units. */
+  z.strictObject({ action: z.literal("listen"), cable: BoardCableSchema }),
   /** Hands over the manifest of a board that names one it cannot send: a person approves it as one that the board sent. */
   z.strictObject({ action: z.literal("describe"), id: said, board: said, text: z.string().max(MANIFEST_MAX_BYTES) }),
   /**
@@ -83,7 +87,9 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     code: z.string().max(128).optional(),
     password: AskedAgainSchema,
   }),
-  /** The units that joined with one and wait for a person to say what they are to be. */
+  /** `describe`, of a unit that waits. */
+  z.strictObject({ action: z.literal("describe-unit"), unit: UnitIdSchema, text: z.string().max(MANIFEST_MAX_BYTES) }),
+  /** The units that joined with one, and the boards on cables, that wait for a person to say what they are to be. */
   z.strictObject({ action: z.literal("units") }),
   /**
    * Makes a unit that waits a board of the device `into`, in the place of `replaces` when that is named; or else a device by
@@ -199,6 +205,12 @@ export const HardwarePluggedSchema = HardwareChangeSchema.extend({
 });
 export type HardwarePlugged = z.infer<typeof HardwarePluggedSchema>;
 
+export const HardwarePortsSchema = z.strictObject({ ports: z.array(z.string()).readonly() });
+export type HardwarePorts = z.infer<typeof HardwarePortsSchema>;
+/** What `listen` answers. */
+export const HardwareListeningSchema = z.strictObject({ port: z.string(), until: z.iso.datetime() });
+export type HardwareListening = z.infer<typeof HardwareListeningSchema>;
+
 export const HardwareUnitSchema = WaitingUnitSchema.extend({
   /** What it says it is, once its description is here. */
   review: HardwareManifestReviewSchema.optional(),
@@ -212,6 +224,9 @@ export const HardwareAcceptedSchema = HardwareChangeSchema.extend({ board: LinkN
 export type HardwareAccepted = z.infer<typeof HardwareAcceptedSchema>;
 export const HardwareDeclinedSchema = z.strictObject({ unit: UnitIdSchema });
 export type HardwareDeclined = z.infer<typeof HardwareDeclinedSchema>;
+/** What `describe-unit` answers: the unit whose description is here now. */
+export const HardwareDescribedSchema = z.strictObject({ unit: UnitIdSchema });
+export type HardwareDescribed = z.infer<typeof HardwareDescribedSchema>;
 /** A unit on the network: its own word, which nothing has proved yet. */
 export const NearbyUnitSchema = z.strictObject({
   /** Where it answers, an address and a port. */

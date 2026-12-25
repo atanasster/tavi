@@ -14,6 +14,7 @@ import {
   type HardwareManifest,
   type HardwareManifestReview,
   type WaitingUnit,
+  UNIT_SHOWN,
 } from "@tavi/contracts";
 import { isRecord } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
@@ -69,12 +70,16 @@ export async function standingOf(
 
 const bytesOf = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-/** Why `text` is no manifest, if it is none, in a line for whoever sent it. */
-function manifestRefusal(text: string): string | undefined {
+function whyNoManifest(text: string): string | undefined {
   const read = readDeviceManifest(bytesOf(text));
   if (read.ok) return undefined;
-  const at = read.at === undefined || read.at === "" ? "" : ` at ${untrustedLine(read.at, 160)}`;
-  return `the manifest is refused: ${read.error}${at}; tavi device check-manifest says why`;
+  return `${read.error}${read.at === undefined || read.at === "" ? "" : ` at ${untrustedLine(read.at, 160)}`}`;
+}
+
+/** Why `text` is no manifest, if it is none, in a line for whoever sent it. */
+function manifestRefusal(text: string): string | undefined {
+  const why = whyNoManifest(text);
+  return why === undefined ? undefined : `the manifest is refused: ${why}; tavi device check-manifest says why`;
 }
 
 /**
@@ -90,10 +95,31 @@ export async function takeHandedManifest(
   const refusal = manifestRefusal(text);
   if (refusal !== undefined) throw new TaviError("INVALID_INPUT", refusal);
   const names = registry.named(id).find(({ part }) => part === board)?.digest;
-  const given = sha256Hex(text);
-  if (names !== undefined && names !== given)
-    throw keyedError("CONFLICT", "error.hardware.otherManifest", { board, names: names.slice(0, 12), given: given.slice(0, 12) });
+  if (names !== undefined) checkNamed(board, names, text);
   return await registry.describe(id, board, text);
+}
+
+/** As `takeHandedManifest`, of a unit that waits. */
+export async function takeHandedUnitManifest(
+  registry: Pick<DeviceRegistry, "describeUnit" | "units">,
+  unitId: string,
+  text: string,
+): Promise<void> {
+  const why = whyNoManifest(text);
+  if (why !== undefined) throw keyedError("INVALID_INPUT", "error.hardware.notDescription", { why });
+  const unit = (await registry.units()).find(({ id }) => id === unitId);
+  const shown = unitId.slice(0, UNIT_SHOWN);
+  if (unit === undefined) throw keyedError("NOT_FOUND", "error.hardware.noUnit", { unit: shown });
+  if (unit.manifest === null) throw keyedError("CONFLICT", "error.hardware.namesNone", { unit: shown });
+  checkNamed(unit.client, unit.manifest.digest, text);
+  await registry.describeUnit(unitId, unit.manifest.digest, text);
+}
+
+/** Refuses a text that is not the manifest `board` names. */
+function checkNamed(board: string, names: string, text: string): void {
+  const given = sha256Hex(text);
+  if (names !== given)
+    throw keyedError("CONFLICT", "error.hardware.otherManifest", { board, names: names.slice(0, 12), given: given.slice(0, 12) });
 }
 
 /** Takes the manifest a unit that waits says it has, and its text once it sent that. False while nobody has the text. */

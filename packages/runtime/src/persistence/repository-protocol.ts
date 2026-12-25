@@ -453,6 +453,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "trusting",
     "putUnit",
     "unitByToken",
+    "unitOnCable",
     "takeUnitManifest",
     "unitManifest",
     "acceptUnit",

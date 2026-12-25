@@ -466,6 +466,15 @@ export const settings = {
   "settings.hardware.find.again": "Търси пак",
   "settings.hardware.find.cable":
     "Браузърът не дава на страница, отворена от адреса на Tavi, нито кабел, нито Bluetooth. За платка, която още няма мрежа, пусни {command} на компютъра, в който е включена.",
+  "settings.hardware.find.ports": "Включени в компютъра на Tavi",
+  "settings.hardware.find.portsAbout":
+    "Платка без своя мрежа, например Arduino Uno, влиза през кабела си. Много платки се рестартират, когато портът им се погледне.",
+  "settings.hardware.find.look": "Виж какво е",
+  "settings.hardware.find.lookLabel": "Виж какво има на {port}",
+  "settings.hardware.find.listening": "Слушам на {port}…",
+  "settings.hardware.find.silent":
+    "Нищо на {port} не е казало кое е. Качен ли е скечът ѝ? Слушам го десет минути и ще се появи на тази страница, щом се обади.",
+  "settings.hardware.find.plugged": "Платката на {port} каза коя е и те чака тук.",
   "settings.hardware.find.proveTitle": "Присъедини {title}",
   "settings.hardware.find.code": "Кодът ѝ за настройка",
   "settings.hardware.find.codeHint": "Осем цифри, на етикета или на екрана ѝ.",
@@ -495,6 +504,10 @@ export const settings = {
   "settings.hardware.unit.openStore": "който я държи, може да прочете от нея паролата на твоя Wi-Fi",
   "settings.hardware.unit.came": "дойде {when}",
   "settings.hardware.unit.was": "беше {board} на {name}, преди да бъде нулирана",
+  "settings.hardware.unit.cannotSend":
+    "Кабелът ѝ е твърде тесен за описанието ѝ. Дай файла с описанието, направен заедно със скеча ѝ (записва го manifest.py --json), или я пусни сега и го дай по-късно, на компютъра на Tavi.",
+  "settings.hardware.unit.giveDescription": "Дай описанието ѝ",
+  "settings.hardware.unit.notDescription": "В този файл няма описание на платка.",
   "settings.hardware.unit.undescribed": "Още не е казала какво е. Можеш да я пуснеш сега и да одобриш описанието ѝ, когато дойде.",
   "settings.hardware.unit.what": "Каква да бъде",
   "settings.hardware.unit.own": "Самостоятелно устройство",

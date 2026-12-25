@@ -178,6 +178,12 @@ for you come first.
   boards that are on the network already are found: a browser gives a page opened from
   Tavi's address no cable and no Bluetooth, so for one with no network yet the page names
   the command to run at the computer it is plugged into.
+- The same page lists the serial ports of Tavi's own computer that nothing of yours is on,
+  on macOS and Linux, for a board with no network of its own, such as an Arduino Uno.
+  **See what it is** has Tavi listen there: that restarts many boards, so Tavi opens no port
+  before you say which. `tavi door serve` must run. Such a board is too small to send its
+  description: **Give its description** takes the file made with its sketch
+  ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
 - A board that joined this way waits at the top of the page. Look at what it says it is,
   say whether it is **a device by itself** or **a board of** one you have, in another
   board's place if you like, name it, and **Let it in**; or **Turn it away**.
@@ -194,9 +200,7 @@ for you come first.
   read it first.
 - An opened device also shows what each of its boards measured last, its battery and
   signal while it is connected, and what its buttons ask. That is set at Tavi's
-  computer, with `tavi device button`. A board on a cable says which port it is on; it is
-  plugged in there too, with `tavi device plug`
-  ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
+  computer, with `tavi device button`. A board on a cable says which port it is on.
 - **Manage** also changes its name, where it stands and what it is in your own words,
   kept beside its maker's sentence, gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat

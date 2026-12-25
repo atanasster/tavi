@@ -1,4 +1,4 @@
-import type { DoorCable } from "@tavi/contracts";
+import type { BoardCable, DoorCable } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
 import { openSerialLine, type SerialLine } from "../device/serial-line.js";
@@ -11,7 +11,7 @@ const REOPEN_MS = 2_000;
 
 export interface DoorCablesOptions {
   /** Takes the board on this cable, each time it begins to say who it is. */
-  readonly take: (connection: LinkConnection, cable: DoorCable) => void;
+  readonly take: (connection: LinkConnection, cable: BoardCable) => void;
   readonly log: (line: string) => void;
   readonly open?: ((port: string, baud: number) => Promise<SerialLine>) | undefined;
   readonly times?: LinkTimes | undefined;
@@ -20,7 +20,7 @@ export interface DoorCablesOptions {
 
 /** The ports of this computer that boards are plugged into. */
 export interface DoorCables {
-  /** Reads these ports and no others: one that was read as this very board's goes on undisturbed. */
+  /** Reads these ports and no others: one that is read already goes on undisturbed, whichever board it is said to be now. */
   readonly follow: (cables: readonly DoorCable[]) => void;
 }
 
@@ -31,11 +31,12 @@ export function openDoorCables({
   times,
   reopenMs = REOPEN_MS,
 }: DoorCablesOptions): DoorCables {
-  const kept = new Map<string, () => void>();
+  const kept = new Map<string, { readonly stop: () => void; readonly name: (board: string | undefined) => void }>();
 
   /** Keeps one port open until it is told to stop. */
-  const keep = (cable: DoorCable): (() => void) => {
+  const keep = (cable: DoorCable): { readonly stop: () => void; readonly name: (board: string | undefined) => void } => {
     const { port, baud } = cable;
+    let { board } = cable;
     let stopped = false;
     let line: SerialLine | undefined;
     let timer: NodeJS.Timeout | undefined;
@@ -48,6 +49,7 @@ export function openDoorCables({
       if (words !== said) log(`door: ${port}: ${words}`);
       said = words;
     };
+    const isOpen = (): void => say(`open, for ${board ?? "a board nobody has said yet what it is to be"}`);
     const later = (): void => {
       if (stopped) return;
       timer = setTimeout(() => void begin(), reopenMs);
@@ -59,7 +61,6 @@ export function openDoorCables({
         if (stopped) return opened.destroy();
         line = opened;
         spoke = false;
-        const isOpen = (): void => say(`open, for ${cable.deviceId}/${cable.part}`);
         // One that said nothing the last time is given up and opened again for as long as it does: no news each time.
         if (speaks) isOpen();
         opened.onClose(() => {
@@ -77,7 +78,7 @@ export function openDoorCables({
           spoke = true;
           isOpen();
         };
-        speakOnCable({ port, line: opened, take: (connection) => take(connection, cable), onHello, times });
+        speakOnCable({ port, line: opened, take: (connection) => take(connection, { port, baud }), onHello, times });
       } catch (error) {
         speaks = true;
         if (!stopped) say(`could not be opened: ${errorMessage(error)}`);
@@ -85,24 +86,35 @@ export function openDoorCables({
       }
     };
     void begin();
-    return () => {
-      stopped = true;
-      clearTimeout(timer);
-      line?.destroy();
+    return {
+      stop: () => {
+        stopped = true;
+        clearTimeout(timer);
+        line?.destroy();
+      },
+      name: (now) => {
+        if (now === board) return;
+        board = now;
+        if (spoke && line !== undefined) isOpen();
+      },
     };
   };
 
-  const keyOf = ({ port, baud, deviceId, part }: DoorCable): string => JSON.stringify([port, baud, deviceId, part]);
+  const keyOf = ({ port, baud }: DoorCable): string => `${port} ${String(baud)}`;
   return {
     follow: (cables) => {
       const wanted = new Map(cables.map((cable) => [keyOf(cable), cable]));
-      // First those that go: another board may be on the same port now.
-      for (const [key, stop] of [...kept]) {
+      // First those that go: a port may be read at another rate now.
+      for (const [key, { stop }] of [...kept]) {
         if (wanted.has(key)) continue;
         stop();
         kept.delete(key);
       }
-      for (const [key, cable] of wanted) if (!kept.has(key)) kept.set(key, keep(cable));
+      for (const [key, cable] of wanted) {
+        const open = kept.get(key);
+        if (open === undefined) kept.set(key, keep(cable));
+        else open.name(cable.board);
+      }
     },
   };
 }

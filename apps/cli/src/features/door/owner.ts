@@ -7,13 +7,16 @@ import {
   hostAndPort,
   HubPortSchema,
   LinkNameSchema,
+  type BoardCable,
   type DeviceHealth,
   type DevicePart,
   type DoorAdmission,
+  type DoorCable,
   type DoorPayload,
   type DoorRenewal,
   type DoorState,
   type DoorStatus,
+  type HardwareListening,
   type HardwarePairing,
   type HardwareTicket,
   type HubListen,
@@ -70,7 +73,8 @@ export interface DoorOptions {
     | "get"
     | "admit"
     | "recognise"
-    | "arrived"
+    | "arrivedOn"
+    | "comesOnCable"
     | "onChange"
     | "awaits"
     | "waitingUnit"
@@ -109,6 +113,12 @@ export interface Door {
   readonly pair: (id: string, replaces?: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
   /** What one unit, which is to call itself `client`, joins the household with; refused while the door is off. */
   readonly ticket: (client?: string) => Promise<IpcAnswer<HardwareTicket>>;
+  /** Listens on a port that is no board's yet, for the one there to say who it is and wait for a person; refused while no `tavi door serve` is running. */
+  readonly listenOn: (cable: BoardCable) => IpcAnswer<HardwareListening>;
+  /** The ports it listens on so. */
+  readonly listensOn: () => readonly string[];
+  /** Listens there no more. */
+  readonly listenNoMore: (port: string) => void;
   /** How each board of device `id` is, of those that are connected. */
   readonly healthOf: (id: string) => readonly BoardHealth[];
   readonly close: () => void;
@@ -122,6 +132,9 @@ export interface BoardHealth {
 
 /** A board says how it is each minute: one not heard from for longer is not connected. */
 const HEALTH_HOLDS_MS = 150_000;
+
+/** How long a port that nobody said a board is on is listened to. */
+const LISTENS_MS = 10 * 60 * 1_000;
 
 interface Settings {
   readonly on: boolean;
@@ -149,6 +162,12 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const health = new Map<string, Map<string, { readonly atMs: number; readonly said: DeviceHealth }>>();
   /** The board whose place a device's code gives, when it gives one. */
   const replacing = new Map<string, string | undefined>();
+  /** The ports a person had it listen on, until a board says there who it is. */
+  const listening = new Map<string, { readonly cable: BoardCable; readonly end: NodeJS.Timeout }>();
+  const listened = (port: string): void => {
+    clearTimeout(listening.get(port)?.end);
+    listening.delete(port);
+  };
   let settings = await readSettings(options.settings.get);
 
   /** This computer's addresses could not be listed at the last look, and that was said. */
@@ -235,7 +254,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         .flatMap(({ id, parts }) =>
           parts.filter(({ cable, goneAt }) => cable === null && goneAt === null).map(({ part }) => `${id}/${part}`),
         ),
-      ...(await boards.units()).map(({ id }) => id),
+      ...(await boards.units()).filter(({ cable }) => cable === null).map(({ id }) => id),
     ].filter((name) => !trusting.includes(name));
     if (finish !== true) {
       if (kept.next === undefined) await keepRoot({ ...kept, next });
@@ -350,6 +369,33 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     return part === client || isUnit ? { admitted: { ...admitted, folder: options.folderOf(deviceId) } } : {};
   };
 
+  /** The board on this port: one of a device's, or one that waits for a person, as anything does that is new on a port it listens on. */
+  const plugged = async ({ port, client, board }: Extract<DoorPayload, { readonly action: "plugged" }>): Promise<DoorAdmission> => {
+    const known = async (): Promise<DoorAdmission | undefined> => {
+      const part = await devices?.arrivedOn(port);
+      if (part === undefined) return undefined;
+      listened(port);
+      return { admitted: { ...part, folder: options.folderOf(part.deviceId) } };
+    };
+    const admitted = await known();
+    if (admitted !== undefined) return admitted;
+    const unit = await devices?.comesOnCable(port, { client, board }, () => listening.get(port)?.cable);
+    // Its port may have been given to a device while it was asked about.
+    if (unit === undefined) return (await known()) ?? {};
+    listened(port);
+    return { waits: { unitId: unit.id } };
+  };
+  /** Every port that is to be read: of the boards there are, of those that wait, and of any there may be. */
+  const cables = async (): Promise<DoorCable[]> => {
+    const waiting = ((await devices?.units()) ?? []).flatMap(({ cable }) => (cable === null ? [] : [cable]));
+    const given = (devices?.list() ?? []).flatMap(({ id, parts }) =>
+      parts.flatMap(({ part, cable }) => (cable === null ? [] : [{ ...cable, board: `${id}/${part}` }])),
+    );
+    // A port that is looked at again is read as that was asked, whatever waits there.
+    const all: DoorCable[] = [...waiting, ...[...listening.values()].map(({ cable }) => cable), ...given];
+    return [...new Map(all.map((cable) => [cable.port, cable])).values()];
+  };
+
   const watch = (connection: IpcConnection, requestId: string): IpcAnswer<unknown> => {
     const subscriptionId = options.newId("door-watch");
     let stop = (): void => {};
@@ -372,15 +418,10 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     connection.onClose(() => stop());
     return { ok: true, result: { subscriptionId } };
   };
-  const state = (asker: IpcConnection | undefined, names: Awaited<ReturnType<typeof known>>): DoorState => ({
+  const state = async (asker: IpcConnection | undefined, names: Awaited<ReturnType<typeof known>>): Promise<DoorState> => ({
     revision: doors.revision(),
     ...(settings.on ? { reach: { port: settings.port, addresses: [...addresses], ...definedOnly({ known: names }) } } : {}),
-    cables:
-      asker !== undefined && reading.length > 0 && served.get(asker) !== reading[0]
-        ? []
-        : (devices?.list() ?? []).flatMap(({ id, parts }) =>
-            parts.flatMap(({ part, cable }) => (cable === null ? [] : [{ ...cable, deviceId: id, part }])),
-          ),
+    cables: asker !== undefined && reading.length > 0 && served.get(asker) !== reading[0] ? [] : await cables(),
   });
 
   return {
@@ -401,7 +442,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           if (connection === undefined || requestId === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
           return watch(connection, requestId);
         case "state":
-          return { ok: true, result: state(connection, settings.on ? await known() : undefined) };
+          return { ok: true, result: await state(connection, settings.on ? await known() : undefined) };
         case "health": {
           const { deviceId, part, health: said } = payload;
           if (devices?.get(deviceId)?.parts.some((board) => board.part === part) !== true)
@@ -463,11 +504,12 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           }
         case "credential":
           return { ok: true, result: await recognise(payload.tokenSha256, payload.client) };
-        case "plugged": {
-          const { deviceId, part } = payload;
-          const known = await devices?.arrived(deviceId, part);
-          return { ok: true, result: known === true ? { admitted: { deviceId, part, folder: options.folderOf(deviceId) } } : {} };
-        }
+        case "plugged":
+          try {
+            return { ok: true, result: await plugged(payload) };
+          } catch (error) {
+            return refusalFrom(error);
+          }
       }
     },
     running: () => doors.any(),
@@ -515,8 +557,24 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         };
       });
     },
+    listenOn: (cable) => {
+      if (!doors.any()) return refuseKeyed("CONFLICT", "error.door.unheard");
+      const { port } = cable;
+      listened(port);
+      const end = setTimeout(() => {
+        listened(port);
+        doors.changed();
+      }, LISTENS_MS);
+      end.unref();
+      listening.set(port, { cable, end });
+      doors.changed();
+      return { ok: true, result: { port, until: new Date(options.now().getTime() + LISTENS_MS).toISOString() } };
+    },
+    listensOn: () => [...listening.keys()],
+    listenNoMore: listened,
     close: () => {
       clearInterval(looking);
+      for (const port of [...listening.keys()]) listened(port);
       doors.close();
     },
   };

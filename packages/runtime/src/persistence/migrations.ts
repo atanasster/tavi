@@ -981,6 +981,15 @@ CREATE TABLE tavi_device_released (
 )`);
     },
   },
+  {
+    // The port of a unit that waits on a cable of the owner's computer, and its line's rate; NULL for one that dials in.
+    id: "0049_device_unit_cables",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_device_units ADD COLUMN port TEXT");
+      db.exec("ALTER TABLE tavi_device_units ADD COLUMN baud INTEGER");
+      db.exec("CREATE UNIQUE INDEX tavi_device_units_port ON tavi_device_units (port)");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

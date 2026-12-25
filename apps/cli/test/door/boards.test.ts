@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { DoorAdmission, DoorCable, LinkErrorCode, LinkServerMessage } from "@tavi/contracts";
+import type { BoardCable, DoorAdmission, LinkErrorCode, LinkServerMessage } from "@tavi/contracts";
 import { delay, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
@@ -21,6 +21,8 @@ function door(options: { helloMs?: number } = {}) {
   const owner = {
     away: false,
     unplugged: false,
+    /** A person said what the board on the cable is. */
+    said: true,
     code: "123456",
     ticket: "7c".repeat(32),
     hold: Promise.resolve(),
@@ -40,7 +42,12 @@ function door(options: { helloMs?: number } = {}) {
       for (const [digest, unitId] of waiting) if (unitId === payload.unit.id) waiting.delete(digest);
       waiting.set(payload.tokenSha256, payload.unit.id);
     }
-    if (payload.action === "plugged") return owner.unplugged ? {} : { admitted: { ...payload, folder: "/devices/greenhouse" } };
+    if (payload.action === "plugged") {
+      if (owner.unplugged) return {};
+      return owner.said
+        ? { admitted: { deviceId: "greenhouse", part: "cable", folder: "/devices/greenhouse" } }
+        : { waits: { unitId: "5e".repeat(16) } };
+    }
     const admitted = known.get(payload.tokenSha256);
     const unitId = waiting.get(payload.tokenSha256);
     if (released.has(payload.tokenSha256)) return { released: true };
@@ -78,7 +85,7 @@ function door(options: { helloMs?: number } = {}) {
     log: (line) => log.push(line),
     ...options,
   });
-  const dial = (cable?: DoorCable) => {
+  const dial = (cable?: BoardCable) => {
     let reader: LinkReader | undefined;
     const got: LinkServerMessage[] = [];
     const board = { got, closed: undefined as LinkErrorCode | "silently" | undefined };
@@ -453,7 +460,7 @@ describe("a board at the door", () => {
 
   it("is known on a cable by its port, whatever it calls itself, and by nothing it could show", async () => {
     const { boards, dial, owner, asked, inside } = door();
-    const cable: DoorCable = { deviceId: "greenhouse", part: "cable", port: "/dev/ttyACM0", baud: 115_200 };
+    const cable: BoardCable = { port: "/dev/ttyACM0", baud: 115_200 };
     const hello = { type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 1 };
     const board = dial(cable);
     // It was running before anybody listened: told so, it begins again.
@@ -466,7 +473,7 @@ describe("a board at the door", () => {
     await waitFor(() => board.got.length === 2);
     expect(board.got[1]).toEqual({ type: "welcome", room: "greenhouse", hub: 1 });
     expect([board.closed, inside]).toEqual([undefined, ["greenhouse"]]);
-    const proved = dial({ ...cable, part: "other" });
+    const proved = dial(cable);
     proved.say({ ...hello, token: "0".repeat(64) });
     expect(proved.closed).toBeDefined();
     owner.unplugged = true;
@@ -477,6 +484,24 @@ describe("a board at the door", () => {
     const networked = dial();
     networked.say(hello);
     expect(networked.closed).toBeDefined();
+  });
+
+  it("waits on a cable until a person says what it is, and is hung up on for nothing that it says meanwhile", async () => {
+    const { boards, dial, owner, inside, described } = door();
+    owner.said = false;
+    const board = dial({ port: "/dev/ttyACM0", baud: 115_200 });
+    board.say({ type: "hello", link: 1, client: "uno", class: "S", board: "uno-r3", caps: 1 });
+    board.say({ type: "cap", cap: "manifest", digest: "ab".repeat(32), bytes: 90 });
+    await waitFor(() => board.got.length === 2);
+    expect(board.got.map(({ type }) => type)).toEqual(["waiting", "want"]);
+    expect(described).toEqual([{ unitId: "5e".repeat(16), digest: "ab".repeat(32) }]);
+    board.say({ type: "health", uptime: 1 });
+    board.say({ type: "input", id: "b1", event: "press", ageMs: 0 });
+    await boards.check();
+    expect([board.closed, inside]).toEqual([undefined, []]);
+    owner.said = true;
+    await boards.check();
+    expect([board.got.at(-1), inside]).toEqual([{ type: "welcome", room: "greenhouse", hub: 1 }, ["greenhouse"]]);
   });
 
   it("is let go when it takes too long, whoever it waits for", async () => {

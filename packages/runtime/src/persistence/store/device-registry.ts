@@ -12,6 +12,7 @@ import {
   UNITS_WAITING_MAX,
   WaitingUnitSchema,
   type AcceptedUnit,
+  type BoardCable,
   type DeviceButton,
   type DeviceChange,
   type DeviceManifestTexts,
@@ -79,8 +80,12 @@ interface UnitRow {
   readonly manifest_digest: string | null;
   readonly manifest_text: string | null;
   readonly manifest_at: string | null;
+  readonly port: string | null;
+  readonly baud: number | null;
 }
 
+const cableOf = ({ port, baud }: Pick<UnitRow, "port" | "baud">): BoardCable | null =>
+  port === null || baud === null ? null : { port, baud };
 const unitOf = (row: UnitRow): WaitingUnit =>
   WaitingUnitSchema.parse({
     id: row.unit_id,
@@ -88,6 +93,7 @@ const unitOf = (row: UnitRow): WaitingUnit =>
     board: row.board,
     kind: row.kind,
     store: row.store,
+    cable: cableOf(row),
     cameAt: row.came_at,
     seenAt: row.seen_at,
     manifest: row.manifest_digest === null ? null : { digest: row.manifest_digest, at: row.manifest_at, held: row.manifest_text !== null },
@@ -239,6 +245,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
              added_at = excluded.added_at, seen_at = NULL, gone_at = NULL, trusts = NULL, port = excluded.port, baud = excluded.baud`,
         )
         .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
+      if (cable !== undefined) this.#db().prepare("DELETE FROM tavi_device_units WHERE port = ?").run(cable.port);
       if (unitId !== null) {
         // It waits no more, and has this token now.
         this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(unitId);
@@ -361,11 +368,12 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return (this.#db().prepare("SELECT * FROM tavi_device_units ORDER BY came_at, rowid").all() as UnitRow[]).map(unitOf);
   }
 
-  putUnit({ client, board, unit, tokenSha256, now }: NewWaitingUnit): WaitingUnit {
+  putUnit({ client, board, unit, tokenSha256, cable, now }: NewWaitingUnit): WaitingUnit {
     if (!isTokenDigest(tokenSha256)) throw new TaviError("INVALID_INPUT", "a unit is known by the digest of its token");
+    const { port = null, baud = null } = cable ?? {};
     const { id, kind, store } = UnitFactsSchema.parse(unit);
     return this.#transaction(() => {
-      this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(id);
+      this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ? OR port = ?").run(id, port);
       // A unit that has a home joins none: this one was reset. Its board's token stays, for one that only says it is that unit.
       this.#db().prepare("UPDATE tavi_device_parts SET gone_at = COALESCE(gone_at, ?) WHERE unit_id = ?").run(now, id);
       if (this.units().length >= UNITS_WAITING_MAX)
@@ -375,10 +383,10 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         );
       this.#db()
         .prepare(
-          `INSERT INTO tavi_device_units (unit_id, client, board, kind, store, token_sha256, came_at, seen_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO tavi_device_units (unit_id, client, board, kind, store, token_sha256, came_at, seen_at, port, baud)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, client, board, kind, store, tokenSha256, now, now);
+        .run(id, client, board, kind, store, tokenSha256, now, now, port, baud);
       // Read back through its schema: what it refuses is not kept.
       return unitOf(this.#unit(id));
     });
@@ -388,6 +396,11 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     this.#db().prepare("UPDATE tavi_device_units SET seen_at = ? WHERE token_sha256 = ?").run(now, tokenSha256);
     const row = this.#db().prepare("SELECT * FROM tavi_device_units WHERE token_sha256 = ?").get(tokenSha256) as UnitRow | undefined;
     return row === undefined ? undefined : unitOf(row);
+  }
+
+  unitOnCable(port: string, now: string): WaitingUnit | undefined {
+    this.#db().prepare("UPDATE tavi_device_units SET seen_at = ? WHERE port = ?").run(now, port);
+    return this.units().find(({ cable }) => cable?.port === port);
   }
 
   takeUnitManifest({ unitId, digest, text, now }: Parameters<DeviceRegistryPort["takeUnitManifest"]>[0]): boolean | undefined {
@@ -419,7 +432,9 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       // Only by name: a board of the household's is never put out because another calls itself the same.
       if (replaces !== part && this.#existing(deviceId).parts.some((one) => one.part === part))
         throw new TaviError("CONFLICT", `${deviceId} has a board ${part} already`);
-      this.putPart({ deviceId, part, tokenSha256: row.token_sha256, unitId, replaces, now });
+      const cable = cableOf(row) ?? undefined;
+      // The id of one on a cable was made here, for as long as it waits: the board has none.
+      this.putPart({ deviceId, part, tokenSha256: row.token_sha256, unitId: cable === undefined ? unitId : null, replaces, cable, now });
       this.#db().prepare("UPDATE tavi_device_parts SET seen_at = ? WHERE device_id = ? AND part = ?").run(row.seen_at, deviceId, part);
       const { manifest_digest: digest, manifest_text: text } = row;
       if (digest !== null && text !== null) {
@@ -434,7 +449,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
 
   removeUnit(unitId: string, now: string): boolean {
     return this.#transaction(() => {
-      this.#noteReleased("SELECT token_sha256, ? FROM tavi_device_units WHERE unit_id = ?", now, unitId);
+      this.#noteReleased("SELECT token_sha256, ? FROM tavi_device_units WHERE unit_id = ? AND port IS NULL", now, unitId);
       return this.#db().prepare("DELETE FROM tavi_device_units WHERE unit_id = ?").run(unitId).changes > 0;
     });
   }

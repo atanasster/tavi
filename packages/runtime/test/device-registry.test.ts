@@ -218,7 +218,16 @@ describe("the units that wait", () => {
     tokenSha256: digest(token),
     now: AT,
   });
-  const waiting = { id: "a".repeat(32), client: "coach", board: "esp32-s3", kind: "bench", store: "open", cameAt: AT, seenAt: AT };
+  const waiting = {
+    id: "a".repeat(32),
+    client: "coach",
+    board: "esp32-s3",
+    kind: "bench",
+    store: "open",
+    cameAt: AT,
+    seenAt: AT,
+    cable: null,
+  };
 
   it("are kept until a person says what each is to be, once each and no more than a few", async () => {
     const devices = registry();
@@ -238,6 +247,29 @@ describe("the units that wait", () => {
     await expect(async () => await devices.putUnit({ ...unit("a"), tokenSha256: "short" })).rejects.toMatchObject({
       code: "INVALID_INPUT",
     });
+  });
+
+  it("are known by their port on a cable, one on each, and are a board there once let in", async () => {
+    const devices = registry();
+    const cable = { port: "/dev/ttyACM0", baud: 115_200 };
+    await devices.putUnit({ ...unit("a"), cable });
+    expect(await devices.unitOnCable(cable.port, LATER)).toMatchObject({ id: waiting.id, cable, seenAt: LATER });
+    expect(await devices.unitOnCable("/dev/ttyACM1", LATER)).toBeUndefined();
+    // Another sketch is on it.
+    await devices.putUnit({ ...unit("b"), cable: { ...cable, baud: 9_600 } });
+    await devices.putUnit(unit("c"));
+    expect((await devices.units()).map((one) => one.cable?.baud)).toEqual([9_600, undefined]);
+    const accepted = { unitId: "b".repeat(32), cameAt: AT, part: "uno", now: LATER };
+    const made = await devices.acceptUnit({ ...accepted, device: { add: device("hall", "Hall") } });
+    expect(made.parts).toMatchObject([{ part: "uno", unitId: null, cable: { port: cable.port, baud: 9_600 } }]);
+    expect(await devices.units()).toHaveLength(1);
+    // Said to be a board of a device meanwhile, it waits no more; turned away, it is no unit that is to be told.
+    await devices.putUnit({ ...unit("d"), cable: { ...cable, port: "/dev/ttyACM1" } });
+    const plugged = { deviceId: "hall", part: "bell", tokenSha256: digest("e"), unitId: null, now: LATER };
+    await devices.putPart({ ...plugged, cable: { ...cable, port: "/dev/ttyACM1" } });
+    expect(await devices.units()).toHaveLength(1);
+    await devices.putUnit({ ...unit("f"), cable: { ...cable, port: "/dev/ttyACM2" } });
+    expect([await devices.removeUnit("f".repeat(32), LATER), await devices.released(digest("f"))]).toEqual([true, false]);
   });
 
   it("say what they are, one of a model for all of them", async () => {

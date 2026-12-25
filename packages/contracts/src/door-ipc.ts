@@ -71,8 +71,13 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   }),
   /** Whose token has this digest. */
   z.strictObject({ action: z.literal("credential"), client: LinkNameSchema, tokenSha256: TokenDigestSchema }),
-  /** The board on the cable of part `part` says who it is: a port is all it is known by. Answered as the two above. */
-  z.strictObject({ action: z.literal("plugged"), deviceId: NamedDeviceIdSchema, part: LinkNameSchema }),
+  /** The board on this port says who it is: the port is all it is known by. Answered as the two above, or `waits` while a person has not said what it is to be. */
+  z.strictObject({
+    action: z.literal("plugged"),
+    port: BoardCableSchema.shape.port,
+    client: LinkNameSchema,
+    board: z.string().min(1).max(32),
+  }),
   /** How a board that is connected is: said as it joins, and again while it stays. */
   z.strictObject({
     action: z.literal("health"),
@@ -96,8 +101,8 @@ export type DoorPayload = z.infer<typeof DoorPayloadSchema>;
 
 export const DoorWatchResultSchema = z.strictObject({ subscriptionId: IdSchema });
 
-/** A port the door reads a board on, and which board that is. */
-export const DoorCableSchema = BoardCableSchema.extend({ deviceId: NamedDeviceIdSchema, part: LinkNameSchema });
+/** A port the door reads a board on, and which board that is, `device/board`: none while a person has not said. */
+export const DoorCableSchema = BoardCableSchema.extend({ board: z.string().max(80).optional() });
 export type DoorCable = Readonly<z.infer<typeof DoorCableSchema>>;
 
 /** What the door goes by. `revision` moves with every change; `reach` is there while it is on, and `cables` whether it is or not. */

@@ -23,6 +23,7 @@ import { withParts } from "../../ui/with-parts.js";
 import { CameraButton } from "../chat/CameraButton.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import type { Translate } from "./hardware-now.js";
+import { PluggedPorts } from "./PluggedPorts.js";
 import { scanLabel } from "./scan-label.js";
 
 /** A small board proves a code in some seconds, and each of its answers may take as long. */
@@ -38,16 +39,22 @@ export type AskHardware = <T>(payload: HardwarePayload, options?: AskOptions) =>
 
 const titleOf = ({ says }: NearbyUnit): string => says.device.title ?? says.device.model;
 
-/** Finds the units that can be joined over the home network, and proves the code of the one the person picks. */
+/** Finds the units that can be joined over the home network, and proves the code of the one the person picks; and the boards on this server's cables. */
 export function FindUnits({
   askHardware,
   nameOf,
+  onCables,
+  onPlugged,
   onJoined,
   onClose,
 }: {
   readonly askHardware: AskHardware;
   /** What the home calls the device of this id. */
   readonly nameOf: (id: string) => string;
+  /** The ports of the boards on cables that wait for the person. */
+  readonly onCables: readonly string[];
+  /** What is on this port said who it is, and waits. */
+  readonly onPlugged: (port: string) => void;
   readonly onJoined: (title: string) => void;
   readonly onClose: () => void;
 }) {
@@ -116,6 +123,7 @@ export function FindUnits({
           })}
         </ul>
       </LoadState>
+      <PluggedPorts askHardware={askHardware} waiting={onCables} onFound={onPlugged} />
       <form
         className="form"
         noValidate

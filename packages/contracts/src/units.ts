@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { BoardCableSchema, type BoardCable } from "./device-registry.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 
 /**
@@ -41,11 +42,16 @@ export const UNIT_SHOWN = 8;
 /** The most units that wait at once: each holds a connection, and is one more for a person to look at. */
 export const UNITS_WAITING_MAX = 8;
 
-/** A unit that came with a ticket, until a person says what it is to be. */
+/**
+ * A unit that came with a ticket, or a board on a cable of the server's own computer, until a person says what it is to be.
+ * A board on a cable has no id of its own: the server makes it one, for as long as it waits.
+ */
 export const WaitingUnitSchema = UnitFactsSchema.extend({
   /** What it calls itself, and the kind of board it says it is. */
   client: LinkNameSchema,
   board: z.string(),
+  /** The port it is plugged into, which is all it is known by; null for one that dials in. */
+  cable: BoardCableSchema.nullable(),
   cameAt: z.string(),
   /** When it was last connected. */
   seenAt: z.string(),
@@ -54,9 +60,10 @@ export const WaitingUnitSchema = UnitFactsSchema.extend({
 });
 export type WaitingUnit = Readonly<z.infer<typeof WaitingUnitSchema>>;
 
-/** A unit let in with a ticket, and the digest of the token it proves itself with from now on. */
+/** A unit let in with a ticket, and the digest of the token it proves itself with from now on: nobody's, of a board on a cable. */
 export interface NewWaitingUnit extends Pick<WaitingUnit, "client" | "board"> {
   readonly unit: UnitFacts;
   readonly tokenSha256: string;
+  readonly cable?: BoardCable | undefined;
   readonly now: string;
 }

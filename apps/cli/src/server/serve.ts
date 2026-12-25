@@ -242,7 +242,7 @@ import {
 } from "@tavi/contracts";
 import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
-import { noteDisplayPort, noteMotionPort } from "../features/doctor/motion-port.js";
+import { displayPortOf, motionPortOf, noteDisplayPort, noteMotionPort } from "../features/doctor/motion-port.js";
 import { type DisplayCaptions, displayCaptionsOf } from "../features/device/display-captions.js";
 import { createDisplayCards, type DisplayCards } from "../features/device/display-cards.js";
 import { createDisplayInputGate, type DisplayInputGate } from "../features/device/display-input.js";
@@ -4588,6 +4588,12 @@ async function dispatchCommand(
           },
           door: async () => (await doorOf(runtime, state)).state(),
           doorRuns: async () => (await doorOf(runtime, state)).running(),
+          ports: {
+            free: async (taken) => await (await import("../features/device/ports.js")).freePorts(taken),
+            same: async (port, ports) => await (await import("../features/device/ports.js")).samePort(port, ports),
+            own: [motionPortOf(runtime), displayPortOf(runtime)].filter((port) => port !== undefined),
+          },
+          listening: async () => await doorOf(runtime, state),
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
           ticket: async (client) => await (await doorOf(runtime, state)).ticket(client),
           joiner: (state.joiner ??= await unitJoiner(runtime)),

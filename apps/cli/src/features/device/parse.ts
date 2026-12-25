@@ -220,6 +220,11 @@ Actions:
                              own reminders and to-dos, and nothing else. Off
                              until you turn it on, since anyone in the room
                              can press them
+  plug                       The serial ports of this computer that a new board may
+                             be on
+  plug <port>                See which board is on that port. It waits for you as a
+                             unit does: tavi device accept, or decline. Opening a
+                             port restarts many boards
   plug <id> <port>           Say that a board of the device is plugged into this
                              computer, on that serial port, such as
                              /dev/cu.usbmodem1101 or a link in
@@ -228,8 +233,9 @@ Actions:
                              Linux only
   describe <id> <board> <file>
                              Hand over the description of a board that cannot
-                             send its own, such as an Uno: its manifest.json.
+                             send its own, such as an Uno: its description's file.
                              You approve it as any other
+  describe <unit> <file>     The same, for a board that waits
   replace <id> <board>       A code for a new board to take the place of one,
                              with what you approved of it
   forget <id> <board>        Take one board out of a device: it is let go at
@@ -630,9 +636,15 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals, switches } = args;
   if (action === "ui") return deviceUi(flags);
-  const missing = NAMED_DEVICE_ARGUMENTS[action]?.[positionals.length];
+  // What a board on a cable is, is not said yet: its port stands alone, and one that waits is a unit.
+  const waits =
+    (action === "plug" && (positionals.length === 0 || (positionals.length === 1 && positionals[0]?.startsWith("/") === true))) ||
+    (action === "describe" && positionals.length === 2);
+  const onUnit = UNIT_ACTIONS.has(action) || (action === "describe" && waits);
+  const port = action === "plug" ? positionals[waits ? 0 : 1] : flags.get("--cable");
+  const missing = waits ? undefined : NAMED_DEVICE_ARGUMENTS[action]?.[positionals.length];
   if (missing !== undefined) throw new UsageError(`device ${action} needs ${missing}`, DEVICE_USAGE);
-  if (UNIT_ACTIONS.has(action) && !/^[0-9a-f]{4,32}$/.test(positionals[0] ?? ""))
+  if (onUnit && !/^[0-9a-f]{4,32}$/.test(positionals[0] ?? ""))
     throw new UsageError(
       `device ${action} needs a unit: at least the first four characters of its id, as tavi device waiting prints it`,
       DEVICE_USAGE,
@@ -728,7 +740,11 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--protocol 4 is a board with a screen: name it with --display", DEVICE_USAGE);
   if (action === "check-controller" && positionals.length === 0)
     throw new UsageError("device check-controller needs the controller's path, such as /dev/ttyACM0", DEVICE_USAGE);
-  if (action === "plug" && !BoardCableSchema.shape.port.safeParse(positionals[1]).success)
+  if (action === "plug" && waits && flags.has("--board"))
+    throw new UsageError("--board names a board of a device: say which device before the port", DEVICE_USAGE);
+  if (action === "plug" && port === undefined && flags.has("--baud"))
+    throw new UsageError("--baud is the rate of a port: say which", DEVICE_USAGE);
+  if (action === "plug" && port !== undefined && !BoardCableSchema.shape.port.safeParse(port).success)
     throw new UsageError("device plug needs a serial port, such as /dev/ttyACM0", DEVICE_USAGE);
   if (action === "button" && positionals.length < 3 && (switches.has("--tap") || flags.has("--lang")))
     throw new UsageError("--tap and --lang go with a question for the button to ask", DEVICE_USAGE);
@@ -780,13 +796,13 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         seconds,
         alsaDevice,
         utterances: action === "simulate" ? positionals : undefined,
-        deviceId: NAMED_DEVICE_ARGUMENTS[action] === undefined ? undefined : positionals[0],
+        deviceId: NAMED_DEVICE_ARGUMENTS[action] === undefined || waits ? undefined : positionals[0],
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
-        deviceBoard: BOARD_SECOND.has(action) ? positionals[1] : flags.get("--board"),
-        port: action === "plug" ? positionals[1] : flags.get("--cable"),
+        deviceBoard: waits ? undefined : BOARD_SECOND.has(action) ? positionals[1] : flags.get("--board"),
+        port,
         unitAddress: action === "join" ? positionals[0] : undefined,
         networkName: flags.get("--network"),
-        unit: UNIT_ACTIONS.has(action) ? positionals[0] : undefined,
+        unit: onUnit ? positionals[0] : undefined,
         into: flags.get("--into"),
         replaces: flags.get("--replace"),
         deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
@@ -799,7 +815,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         marked: switches.has("--marked") ? (true as const) : undefined,
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
-        manifestFile: action === "check-manifest" ? positionals[0] : action === "describe" ? positionals[2] : undefined,
+        manifestFile: action === "check-manifest" ? positionals[0] : action === "describe" ? positionals[waits ? 1 : 2] : undefined,
         qosLevel: action === "simulate-qos" ? (positionals[0] as (typeof SIMULATED_QOS_CHOICES)[number]) : undefined,
         clockSet: action === "simulate-clock" ? clockSet : undefined,
         clockAdvanceMs: action === "simulate-clock" ? clockAdvanceMs : undefined,

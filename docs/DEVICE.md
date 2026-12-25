@@ -327,19 +327,23 @@ A ticket is good for one unit and ten minutes, and `tavi serve` and the door mus
 
 ### A board on a cable
 
-A board too small for Wi-Fi, such as an Arduino Uno, can be plugged into the computer Tavi runs on. Say which device it is part of, and on which port it is:
+A board too small for Wi-Fi, such as an Arduino Uno, can be plugged into the computer Tavi runs on. Have Tavi look at its port, and the board waits for you as [a unit that joined](#a-unit-that-joins-with-a-ticket) does:
 
 ```bash
-tavi device add greenhouse
-tavi device plug greenhouse /dev/serial/by-id/usb-Arduino_Uno_7573-if00 --board uno
-tavi device describe greenhouse uno manifest.json    # what it is, from its maker
-tavi device show greenhouse                          # prints the command that approves it
+tavi device plug                                     # the ports a board may be on
+tavi device plug /dev/serial/by-id/usb-Arduino_Uno_7573-if00    # says which board is there
+tavi device describe 0a0a0a0a uno-room.json          # what it is, from its maker
+tavi device waiting                                  # prints the command that lets it in
 ```
 
-`tavi door serve` reads it from then on, whether the door is on or off: a cable needs no code and no network. The board is known by its port, not by a name in its sketch, so whatever is plugged in there is that board. Unplugged, it is waited for, and is back within about 2 seconds of being plugged in.
+Settings → [**Hardware**](WEB-UI.md#hardware) → **Find a new board** does the same, for a board at the usual rate of 115,200 baud. Tavi opens no port before you name it, since that restarts many boards and another program may be using it. It then listens there for ten minutes, or until the board has said who it is.
 
-- **The port.** On Linux take the link in `/dev/serial/by-id/`, which stays the same whichever socket the board is in; `/dev/ttyACM0` may be another board after a restart. On a Mac it is `/dev/cu.usbmodem…` or `/dev/cu.usbserial…`. On Linux the account that runs the door must be in the port's group (`dialout`, or `uucp` on some systems), and ModemManager, where it is installed, should leave the port alone. A port holds one board. Name each by one path only: Tavi does not see that two paths are the same port. If two `tavi door serve` run, the one that was there first reads the ports.
-- **What it is.** Such a board cannot send its [manifest](#what-a-device-says-it-is), only the digest of it. `describe` hands over the text, which must be the one the board names, and it waits for your approval as any other does. A text one board of a model was given is known for the rest.
+`tavi door serve` must run to read a cable, whether the door is on or off: a cable needs no code and no network. The board is known by its port, not by a name in its sketch, so whatever is plugged in there is that board. Unplugged, it is waited for, and is back within about 2 seconds of being plugged in. While it waits for you, another sketch on that port is another board, and takes its place in the list; nothing a waiting board measures is used.
+
+You can also say at once what is on a port, before the board has spoken: `tavi device plug greenhouse <port> --board uno` makes it a board of a device you have, and `tavi device describe greenhouse uno uno-room.json` hands over its description.
+
+- **The port.** On Linux take the link in `/dev/serial/by-id/`, which stays the same whichever socket the board is in; `/dev/ttyACM0` may be another board after a restart. On a Mac it is `/dev/cu.usbmodem…` or `/dev/cu.usbserial…`. On Linux the account that runs the door must be in the port's group (`dialout`, or `uucp` on some systems), and ModemManager, where it is installed, should leave the port alone. A port holds one board. With `plug <id> <port>`, name each by one path only: that does not see that two paths are the same port. If two `tavi door serve` run, the one that was there first reads the ports.
+- **What it is.** Such a board cannot send its [manifest](#what-a-device-says-it-is), only the digest of it. `describe`, or **Give its description** on the page, hands over the text, which must be the one the board names (for a TaviLink sketch that is the file `manifest.py --json` writes, not the `manifest.json` beside the sketch), and it waits for your approval as any other does. A text one board of a model was given is known for the rest.
 - **What it does** is what a board at the door does with [sensors, buttons, a battery and lights](#what-a-named-device-senses). It takes no words and shows none.
 - **A button that says yes.** On a device you let [approve](#approving-on-a-named-devices-screen), a button that the manifest you approved marks `approves` says yes to the card that is up on the device's screen when you press it, and the board's confirm light is lit while it may. It needs another board of the device that shows the card, takes no press in the card's first 0.3 s on it, and never answers a card for what cannot be undone: that is decided on the screen or in the app. `tavi device show` and Settings → **Hardware** name such buttons before you approve the manifest. If you gave the button a question to ask, it asks that and approves nothing.
 

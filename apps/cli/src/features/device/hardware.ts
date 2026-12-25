@@ -7,12 +7,14 @@ import {
   freeDeviceName,
   type HardwareList,
   TaviError,
+  type BoardCable,
   type DeviceRecord,
   type HardwarePayload,
   type HardwareUnit,
   type NearbyUnit,
   type ServedDeviceInfo,
   UNIT_SHOWN,
+  UNITS_WAITING_MAX,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -21,7 +23,7 @@ import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../..
 import type { Door } from "../door/owner.js";
 import type { UnitJoiner } from "../join/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
-import { manifestReviews, manifestsOf, takeHandedManifest, unitReview } from "./manifests.js";
+import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
 import type { DeviceRegistry } from "./registry.js";
 
@@ -37,6 +39,16 @@ export interface HardwareDependencies {
   readonly reports: (device: DeviceRecord) => Promise<ServedDeviceInfo["reports"]>;
   /** Whether boards can dial in; undefined with no owner. */
   readonly door: () => Promise<HardwareList["door"]>;
+  readonly ports: {
+    /** This computer's serial ports without those of `taken`, by any name. */
+    readonly free: (taken: readonly string[]) => Promise<readonly string[]>;
+    /** The one of `ports` that is `port`, by any name. */
+    readonly same: (port: string, ports: readonly string[]) => Promise<string | undefined>;
+    /** Those the owner reads itself. */
+    readonly own: readonly string[];
+  };
+  /** Has the door listen on a port; undefined as `pair` is. */
+  readonly listening: (() => Promise<Pick<Door, "listenOn" | "listensOn" | "listenNoMore">>) | undefined;
   /** A `tavi door serve` is running. */
   readonly doorRuns: () => Promise<boolean>;
   /** Device `id` has a sidecar of its own, connected now. */
@@ -99,6 +111,35 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     const short = given === undefined ? freeDeviceHandle("", taken) : undefined;
     if (short === undefined || tooLong(short) !== undefined) throw refused;
     return short;
+  };
+  /** The ports no board is on, of a device's or one that waits. */
+  const freePorts = async (): Promise<readonly string[]> => {
+    const boards = [...registry.list().flatMap(({ parts }) => parts), ...(await registry.units())];
+    return await deps.ports.free([...deps.ports.own, ...boards.flatMap(({ cable }) => (cable === null ? [] : [cable.port]))]);
+  };
+  const listen = async (cable: BoardCable): Promise<IpcAnswer<unknown>> => {
+    if (deps.platform === "win32") return refuseKeyed("UNSUPPORTED", "error.hardware.noCables");
+    if (deps.listening === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+    const { port } = cable;
+    const { same, own } = deps.ports;
+    if ((await same(port, own)) !== undefined) return refuseKeyed("CONFLICT", "error.hardware.portOwn", { port });
+    const given = new Map(
+      registry
+        .list()
+        .flatMap(({ id, parts }) => parts.flatMap((one) => (one.cable === null ? [] : [[one.cable.port, `${id}/${one.part}`]]))),
+    );
+    const holder = given.get((await same(port, [...given.keys()])) ?? "");
+    if (holder !== undefined) return refuseKeyed("CONFLICT", "error.hardware.portTaken", { port, board: holder });
+    // A port is a file of this computer's: a page names one of those it was shown, and no other.
+    if (isPage(caller) && !(await freePorts()).includes(port)) return refuseKeyed("NOT_FOUND", "error.hardware.noPort", { port });
+    const door = await deps.listening();
+    const units = await registry.units();
+    const waiting = units.flatMap((unit) => (unit.cable === null ? [] : [unit.cable.port]));
+    // One port is read once: by the name that it is known by already.
+    const known = await same(port, [...waiting, ...door.listensOn()]);
+    if (units.length >= UNITS_WAITING_MAX && (known === undefined || !waiting.includes(known)))
+      return refuseKeyed("CONFLICT", "error.hardware.tooManyUnits", { most: String(UNITS_WAITING_MAX) });
+    return door.listenOn({ ...cable, port: known ?? port });
   };
   const accept = async (asked: Extract<HardwarePayload, { readonly action: "accept" }>): Promise<IpcAnswer<unknown>> => {
     const { into, replaces, digest } = asked;
@@ -199,6 +240,13 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const { device, part } = await registry.plug(payload.id, payload.cable, payload.board);
         return { ok: true, result: { device: await shown(device), board: part, running: await deps.doorRuns() } };
       }
+      case "ports":
+        return { ok: true, result: { ports: await freePorts() } };
+      case "listen":
+        return await listen(payload.cable);
+      case "describe-unit":
+        await takeHandedUnitManifest(registry, payload.unit, payload.text);
+        return { ok: true, result: { unit: payload.unit } };
       case "describe":
         return await changed(takeHandedManifest(registry, payload.id, payload.board, payload.text));
       case "approve": {
@@ -255,9 +303,13 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       }
       case "accept":
         return await accept(payload);
-      case "decline":
+      case "decline": {
+        // First, so that nothing comes back there as it goes.
+        const port = (await registry.units()).find(({ id }) => id === payload.unit)?.cable?.port;
+        if (port !== undefined) (await deps.listening?.())?.listenNoMore(port);
         await registry.decline(payload.unit);
         return { ok: true, result: { unit: payload.unit } };
+      }
     }
   } catch (error) {
     if (error instanceof TaviError) return refusalFrom(error);

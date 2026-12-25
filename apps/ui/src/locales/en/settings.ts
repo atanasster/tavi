@@ -458,6 +458,15 @@ export const settings = {
   "settings.hardware.find.again": "Look again",
   "settings.hardware.find.cable":
     "A browser gives a page opened from Tavi's address no cable and no Bluetooth. For a board with no network yet, run {command} at the computer it is plugged into.",
+  "settings.hardware.find.ports": "Plugged into Tavi's computer",
+  "settings.hardware.find.portsAbout":
+    "A board with no network of its own, such as an Arduino Uno, comes in by its cable. Looking at a port restarts many boards.",
+  "settings.hardware.find.look": "See what it is",
+  "settings.hardware.find.lookLabel": "See what is on {port}",
+  "settings.hardware.find.listening": "Listening on {port}…",
+  "settings.hardware.find.silent":
+    "Nothing on {port} has said who it is. Is its sketch on it? It is listened to for ten minutes, and shows up on this page once it does.",
+  "settings.hardware.find.plugged": "What is on {port} has said who it is, and waits for you here.",
   "settings.hardware.find.proveTitle": "Join {title}",
   "settings.hardware.find.code": "Its setup code",
   "settings.hardware.find.codeHint": "Eight digits, on its label or its screen.",
@@ -484,6 +493,10 @@ export const settings = {
   "settings.hardware.unit.openStore": "whoever holds it can read your Wi-Fi's password from it",
   "settings.hardware.unit.came": "came {when}",
   "settings.hardware.unit.was": "it was {board} of {name} before it was reset",
+  "settings.hardware.unit.cannotSend":
+    "Its cable is too narrow for what it says it is. Give the description file that was made with its sketch (manifest.py --json writes it), or let it in now and give that later, at Tavi's computer.",
+  "settings.hardware.unit.giveDescription": "Give its description",
+  "settings.hardware.unit.notDescription": "That file holds no description of a board.",
   "settings.hardware.unit.undescribed": "What it says it is has not come yet. You can let it in now, and approve that once it is here.",
   "settings.hardware.unit.what": "What it is to be",
   "settings.hardware.unit.own": "A device by itself",

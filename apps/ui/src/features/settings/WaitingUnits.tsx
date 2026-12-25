@@ -1,6 +1,14 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { freeDeviceHandle, freeDeviceName, UNIT_SHOWN, type HardwareUnit, type ServedDeviceInfo } from "@tavi/contracts";
+import {
+  canonicalJson,
+  freeDeviceHandle,
+  freeDeviceName,
+  MANIFEST_MAX_BYTES,
+  UNIT_SHOWN,
+  type HardwareUnit,
+  type ServedDeviceInfo,
+} from "@tavi/contracts";
 
 import { useFormSubmit } from "../../hooks/use-action.js";
 import { useT } from "../../lib/i18n.js";
@@ -26,32 +34,24 @@ export interface LetIn {
   readonly marked: boolean;
 }
 
-/** The units that joined and wait for a person to say what each is to be. */
-export function WaitingUnits({
-  units,
-  devices,
-  accept,
-  decline,
-}: {
-  readonly units: readonly HardwareUnit[];
+/** What a person can do about one that waits; each answers the reason when it could not be done. */
+interface UnitActions {
   readonly devices: readonly ServedDeviceInfo[];
-  /** Lets one in; the reason when it could not. */
   readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
   readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
-}) {
+  /** Gives one that cannot send it its description. */
+  readonly describe: (unit: HardwareUnit, text: string) => Promise<string | undefined>;
+}
+
+/** The units that joined, and the boards on cables, that wait for a person to say what each is to be. */
+export function WaitingUnits({ units, ...actions }: UnitActions & { readonly units: readonly HardwareUnit[] }) {
   const t = useT();
   if (units.length === 0) return null;
   return (
     <ul className="rows" aria-label={t("settings.hardware.unit.list")}>
       {units.map((unit) => (
         // One that joined again, or says something else, is looked at afresh.
-        <WaitingUnit
-          key={`${unit.id}:${unit.cameAt}:${unit.review?.digest ?? ""}`}
-          unit={unit}
-          devices={devices}
-          accept={accept}
-          decline={decline}
-        />
+        <WaitingUnit key={`${unit.id}:${unit.cameAt}:${unit.review?.digest ?? ""}`} unit={unit} {...actions} />
       ))}
     </ul>
   );
@@ -62,20 +62,58 @@ const nameFor = ({ review, client }: HardwareUnit): string => {
   return [...(device?.title ?? device?.model ?? client)].slice(0, NAME_MAX).join("");
 };
 
-function WaitingUnit({
-  unit,
-  devices,
-  accept,
-  decline,
-}: {
-  readonly unit: HardwareUnit;
-  readonly devices: readonly ServedDeviceInfo[];
-  readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
-  readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
-}) {
+/** The one form of the description in `file` that a digest is of; undefined for a file that holds none. */
+async function descriptionIn(file: File): Promise<string | undefined> {
+  // Laid out for a person it is longer, but never this long.
+  if (file.size > 16 * MANIFEST_MAX_BYTES) return undefined;
+  try {
+    const text = canonicalJson(JSON.parse(await file.text()));
+    return new TextEncoder().encode(text).length > MANIFEST_MAX_BYTES ? undefined : text;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Asks for the description of a board whose cable is too narrow for it: the file made with its sketch. */
+function GiveDescription({ give }: { readonly give: (text: string) => Promise<string | undefined> }) {
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const take = async (file: File): Promise<void> => {
+    setBusy(true);
+    const text = await descriptionIn(file);
+    setProblem(text === undefined ? t("settings.hardware.unit.notDescription") : await give(text));
+    setBusy(false);
+  };
+  return (
+    <>
+      <p className="muted">{t("settings.hardware.unit.cannotSend")}</p>
+      <input
+        ref={input}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(event) => {
+          const [file] = event.target.files ?? [];
+          event.target.value = "";
+          if (file !== undefined) void take(file);
+        }}
+      />
+      <Failure message={problem} />
+      <div className="actions">
+        <Button disabled={busy} onClick={() => input.current?.click()}>
+          {t("settings.hardware.unit.giveDescription")}
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function WaitingUnit({ unit, devices, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
   const t = useT();
   const timeZone = useTimeZone();
-  const { id, review, manifest, cameAt, was } = unit;
+  const { id, review, manifest, cable, cameAt, was } = unit;
   /** Its place before it was reset, where that is still there: the person sees it chosen. */
   const before = devices.find((device) => device.id === was?.device);
   const title = nameFor(unit);
@@ -124,7 +162,7 @@ function WaitingUnit({
         <span className="meta-sm">
           {[
             id.slice(0, UNIT_SHOWN),
-            ...unitFacts(t, unit),
+            ...(cable === null ? unitFacts(t, unit) : [t("settings.hardware.onCable", { port: cable.port })]),
             t("settings.hardware.unit.came", { when: when(cameAt, timeZone) }),
             ...(was === undefined || before === undefined
               ? []
@@ -135,7 +173,9 @@ function WaitingUnit({
       {/* What it says it is carries its own, once that is here. */}
       {review?.declares === undefined ? <span className="badge badge-warning">{t("settings.hardware.waits")}</span> : null}
       <div className="household-detail">
-        {review === undefined ? (
+        {review === undefined && cable !== null && manifest !== null ? (
+          <GiveDescription give={async (text) => await describe(unit, text)} />
+        ) : review === undefined ? (
           <p className="muted">{t(manifest === null ? "settings.hardware.saidNothing" : "settings.hardware.unit.undescribed")}</p>
         ) : (
           <HardwareReview

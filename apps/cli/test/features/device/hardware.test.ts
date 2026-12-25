@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
 import { refuseKeyed } from "../../../src/shared/ipc-decisions.js";
-import { withDevices } from "../../support/named-devices.js";
+import { NO_PORTS, withDevices } from "../../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-hardware-" });
 afterEach(() => directories.cleanup());
@@ -32,6 +32,8 @@ describe("the devices of a home, from a page", () => {
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "on",
         doorRuns: async () => true,
+        ports: NO_PORTS,
+        listening: undefined,
         pair: async () => ({ ok: true, result: { code: "123456", expiresAt: "", port: 1, addresses: [], running: true } }),
         ticket: async () => ({ ok: true, result: { ticket: {} as never, expiresAt: "", running: true } }),
         joiner: undefined,
@@ -60,6 +62,36 @@ describe("the devices of a home, from a page", () => {
     });
   });
 
+  it("has no ports to look at on Windows, nor without an owner that has a door", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry) => {
+      const listen: HardwarePayload = { action: "listen", cable: { port: "COM3", baud: 115_200 } };
+      const on = async (platform: "win32" | "linux") =>
+        await hardwareCommand(
+          {
+            registry,
+            dataDirectory: directory,
+            platform,
+            answers: async () => true,
+            hasSidecar: () => false,
+            reports: async () => [],
+            unproven: async () => undefined,
+            door: async () => "on",
+            doorRuns: async () => true,
+            ports: NO_PORTS,
+            listening: undefined,
+            pair: undefined,
+            ticket: undefined,
+            joiner: undefined,
+          },
+          listen,
+          hostCaller(false),
+        );
+      expect(await on("win32")).toMatchObject(refusedWith("hardware.noCables", "UNSUPPORTED"));
+      expect(await on("linux")).toMatchObject(refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"));
+    });
+  });
+
   it("are joined over the network by whoever may let a board in, once the door is on", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry) => {
@@ -80,6 +112,8 @@ describe("the devices of a home, from a page", () => {
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "off",
         doorRuns: async () => true,
+        ports: NO_PORTS,
+        listening: undefined,
         pair: undefined,
         ticket: async () => refuseKeyed("CONFLICT", "error.door.off"),
         joiner: {
@@ -136,6 +170,8 @@ describe("the devices of a home, from a page", () => {
         hasSidecar: () => false,
         reports: async () => [],
         doorRuns: async () => false,
+        ports: NO_PORTS,
+        listening: undefined,
         ticket: undefined,
         joiner: undefined,
       };
@@ -175,6 +211,8 @@ describe("the devices of a home, from a page", () => {
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "on",
         doorRuns: async () => true,
+        ports: NO_PORTS,
+        listening: undefined,
         pair: undefined,
         ticket: undefined,
         joiner: undefined,
@@ -289,6 +327,8 @@ describe("the devices of a home, from a page", () => {
         unproven: async () => undefined,
         door: async () => "off",
         doorRuns: async () => true,
+        ports: NO_PORTS,
+        listening: undefined,
         pair: undefined,
         ticket: undefined,
         joiner: undefined,
@@ -349,10 +389,10 @@ describe("the devices of a home, from a page", () => {
       ]);
       expect(registry.get("hall")?.manifests).toMatchObject([{ part: "cable", waiting: null }]);
       expect([
-        await registry.arrived("hall", "cable"),
-        await registry.arrived("hall", "ear"),
-        await registry.arrived("hall", "nose"),
-      ]).toEqual([true, false, false]);
+        await registry.arrivedOn("/dev/ttyUSB0"),
+        // Its port once.
+        await registry.arrivedOn("/dev/ttyACM0"),
+      ]).toEqual([{ deviceId: "hall", part: "cable" }, undefined]);
     });
   });
 });

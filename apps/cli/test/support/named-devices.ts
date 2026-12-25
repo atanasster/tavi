@@ -46,3 +46,6 @@ export async function addDevices(
     for (const id of approving) await registry.setApprovals(id, true);
   });
 }
+
+/** A computer with no serial port. */
+export const NO_PORTS = { free: async () => [], same: async () => undefined, own: [] };

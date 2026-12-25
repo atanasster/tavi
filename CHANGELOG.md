@@ -69,8 +69,10 @@ change behaviour or stored data.
   camera, shown only to a local model, and never uses another
   ([DEVICE.md](docs/DEVICE.md#what-a-named-device-sees)).
 - `tavi device plug` reads a board on a cable of Tavi's own computer, such as an Arduino
-  Uno, on macOS and Linux, and `tavi device describe` hands over what it is. A button of
-  it that you approved for that can say yes to the card on the device's screen
+  Uno, on macOS and Linux, and `tavi device describe` hands over what it is. Have Tavi look
+  at its port, there or with **Find a new board** in Settings → **Hardware**, and the board
+  waits for you to let it in. A button of it that you approved for that can say yes to the
+  card on the device's screen
   ([DEVICE.md](docs/DEVICE.md#a-board-on-a-cable)).
 - `tavi device button` gives a board's button a question to ask in its device's chat.
   Such a press approves nothing ([CLI](docs/CLI.md#tavi-device)).

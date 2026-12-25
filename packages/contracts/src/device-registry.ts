@@ -176,10 +176,12 @@ interface DeviceRegistryPortDefinition {
   manifests(deviceId: string): readonly DeviceManifestTexts[];
   /** The units that wait for a person, in the order they came. */
   units(): readonly WaitingUnit[];
-  /** Lets one wait, in place of itself when it came before; a board it was is marked gone. Refuses one too many. */
+  /** Lets one wait, in place of itself when it came before, or of the one that waited on its port; a board it was is marked gone. Refuses one too many. */
   putUnit(unit: NewWaitingUnit): WaitingUnit;
   /** Which of them has the token of this digest: it is connected now. */
   unitByToken(tokenSha256: string, now: string): WaitingUnit | undefined;
+  /** Which of them is on this port: it is connected now. */
+  unitOnCable(port: string, now: string): WaitingUnit | undefined;
   /** Notes the manifest it says it has. False while nobody has its text; undefined once it waits no more. */
   takeUnitManifest(manifest: {
     readonly unitId: string;

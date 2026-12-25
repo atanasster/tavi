@@ -1,6 +1,6 @@
 import { createHash, X509Certificate } from "node:crypto";
 
-import { JoinTicketSchema, TaviError, type DoorPayload, type DoorState, type DoorStatus } from "@tavi/contracts";
+import { JoinTicketSchema, TaviError, type BoardCable, type DoorPayload, type DoorState, type DoorStatus } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import type { IpcConnection } from "@tavi/runtime";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,7 +22,8 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
   list: () => [],
   admit: async () => expect.fail("no board is let in here"),
   recognise: async () => undefined,
-  arrived: async () => false,
+  arrivedOn: async () => undefined,
+  comesOnCable: async () => undefined,
   awaits: async () => expect.fail("no unit joins here"),
   waitingUnit: async () => undefined,
   describeUnit: async () => undefined,
@@ -345,7 +346,11 @@ describe("a new root", () => {
 
   it("takes the old one's place once every board trusts it, or when a person says so all the same", async () => {
     const trusted = new Map<string, string>();
-    const waits: { id: string }[] = [{ id: "0a".repeat(16) }];
+    const waits: { id: string; cable: BoardCable | null }[] = [
+      { id: "0a".repeat(16), cable: null },
+      // It has no root to be given another.
+      { id: "0b".repeat(16), cable: { port: "/dev/ttyACM1", baud: 115_200 } },
+    ];
     const { door, ask } = await owner({
       ...NO_DEVICES,
       list: () => [household] as never,
@@ -429,16 +434,16 @@ describe("a board on a cable", () => {
       ...NO_DEVICES,
       get: () => hall as never,
       list: () => [hall as never],
-      arrived: async (_id, part) => part === "uno",
+      arrivedOn: async (port) => (port === cable.port ? { deviceId: "hall", part: "uno" } : undefined),
     });
-    const cables = [{ ...cable, deviceId: "hall", part: "uno" }];
+    const cables = [{ ...cable, board: "hall/uno" }];
     expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables });
     await ask({ action: "on" });
     expect(await ask<DoorState>({ action: "state" })).toMatchObject({ reach: { port: 9443 }, cables });
-    expect(await ask({ action: "plugged", deviceId: "hall", part: "uno" })).toEqual({
+    expect(await ask({ action: "plugged", port: cable.port, client: "uno", board: "uno-r3" })).toEqual({
       admitted: { deviceId: "hall", part: "uno", folder: "/devices/hall" },
     });
-    expect(await ask({ action: "plugged", deviceId: "hall", part: "ear" })).toEqual({});
+    expect(await ask({ action: "plugged", port: "/dev/ttyACM1", client: "uno", board: "uno-r3" })).toEqual({});
     // Of two doors one reads the ports: each would get a part of what a board says. The other does once that one is gone.
     const told: Parameters<typeof watcher>[0][] = [{ changed: 0 }, { changed: 0 }];
     const [first, second] = told.map((one) => watcher(one));
