@@ -135,7 +135,7 @@ A sensor part sends raw readings, never conclusions: that somebody arrived or le
 
 ## 3. Over the network (classes W and L)
 
-The client dials `wss://<server>:<port>/link`, on port 9443 unless the household chose another; no client opens a port. What it is given at setup, over a cable or however its maker chose, is the household's root certificate (`tavi door root`). It keeps that as its only authority, but while it is being replaced (below), and links no public ones. The certificate the door shows is signed by it, may be another each time, and has the one name `tavi-door`. The client checks that name and not the address it dialled, which a home's network can change. A client shown anything else does not connect.
+The client dials `wss://<server>:<port>/link`, on port 9443 unless the household chose another; no client opens a port for this. What it is given at setup, over a cable or however its maker chose, is the household's root certificate (`tavi door root`). It keeps that as its only authority, but while it is being replaced (below), and links no public ones. The certificate the door shows is signed by it, may be another each time, and has the one name `tavi-door`. The client checks that name and not the address it dialled, which a home's network can change. A client shown anything else does not connect.
 
 The door speaks TLS 1.2 and later, with a P-256 certificate. It answers a request over 4,096 bytes, or one with an `Origin` header (some WebSocket libraries send one of their own accord: leave it out), by closing the connection, and closes one that sends a message longer than a picture and its header.
 

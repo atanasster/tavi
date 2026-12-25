@@ -6,7 +6,7 @@ It is for whoever writes a board's firmware, or another program that joins units
 
 The bytes are fixed by test vectors, which are right where this page is not: [`vectors/join-session.json`](schemas/vectors/join-session.json) holds whole sessions with both ends' secret numbers beside them, and [`device-messages.schema.json`](schemas/device-messages.schema.json) the messages `JoinWho`, `JoinUnit`, `JoinTicket`, `JoinKept` and `JoinLabel`.
 
-**What works today.** Tavi has its own end of all of this, tried against Espressif's session, network list and network settings running on an emulated ESP32. `tavi device join` and Settings → **Hardware** use it ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)). Tavi's own firmware for ESP32 boards answers it over a cable, over HTTP on the network it is on, and on an access point of its own. That firmware has joined a home, taken a new root and forgotten the home again on an emulated ESP32; no board has done it yet.
+**What works today.** Tavi has its own end of all of this, tried against Espressif's session, network list and network settings running on an emulated ESP32. `tavi device join` and Settings → **Hardware** use it ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)). Tavi's own firmware for ESP32 boards answers it over a cable, over HTTP on the network it is on, and on an access point of its own. That firmware has joined a home, taken a new root and forgotten the home again on an emulated ESP32; no board has done it yet. Tavi's client for a Linux board joins too, over HTTP on a network it is on already.
 
 ## 1. In what order
 
@@ -15,7 +15,7 @@ The bytes are fixed by test vectors, which are right where this page is not: [`v
 3. **A network**, if it needs one. The unit lists those it hears and is given one. The password goes to the unit and is kept nowhere else.
 4. **The household.** The unit is given a ticket: whom to trust, whom to look for, and a token that is good once, for ten minutes.
 
-A unit takes a session whether or not it is part of a home, since one whose router was replaced needs a new network: it then says `state` `joined` with `network` false. One that has a home answers a ticket with `joined` until it is reset or removed. A new network is kept once the unit has got on it, in place of the one before.
+A unit takes a session whether or not it is part of a home, since one whose router was replaced needs a new network: it then says `state` `joined` with `network` false. One that has a home answers a ticket with `joined` until it is reset or removed. A new network is kept once the unit has got on it, in place of the one before. A unit that is at home and on its network has nothing to be joined for: it may refuse to begin a session, and may go on answering `proto-ver`, whose `state` says why.
 
 ## 2. What a unit answers on
 
@@ -51,7 +51,7 @@ It is Espressif's provisioning session, its **security 2**, as ESP-IDF ships it,
 
 Eight digits are safe only because they cannot be tried often.
 
-- **The unit counts** wrong codes in the part of its store that a reset leaves alone, so that neither a restart nor a reset gives new tries. After the first four in a row it begins no session for 2, 4, 8 and 16 seconds. From the fifth it begins none for ten minutes after each, and a restart begins the ten minutes anew. After twenty it begins none until its button is held. A proved code sets the count to nothing, and so does a new code made with `tavi-label`, which is made even while the unit begins no session: the wrong ones were tries at the code before.
+- **The unit counts** wrong codes in the part of its store that its household's leaving does not touch, so that neither a restart nor being let go gives new tries. A person who holds its button to reset it does. After the first four in a row it begins no session for 2, 4, 8 and 16 seconds. From the fifth it begins none for ten minutes after each, and a restart begins the ten minutes anew. After twenty it begins none until its button is held. A proved code sets the count to nothing, and so does a new code made with `tavi-label`, which is made even while the unit begins no session: the wrong ones were tries at the code before.
 - **Whoever joins it** stops after five, and counts one as soon as its proof is sent, whatever the answer: something in the unit's place has then had its guess.
 - A unit that begins no session refuses the first message of the exchange, or answers it with Espressif's status 3 (`TooManySessions`). It refuses the second when the code is wrong.
 
