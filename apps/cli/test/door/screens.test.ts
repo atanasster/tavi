@@ -1,0 +1,235 @@
+import {
+  LinkServerMessageSchema,
+  type ClientEvent,
+  type DevicePayload,
+  type DeviceSettingsResult,
+  type LinkCapabilityKind,
+  type LinkServerMessage,
+} from "@tavi/contracts";
+import { waitFor } from "@tavi/test-support";
+import { describe, expect, it } from "vitest";
+
+import { boardScreens } from "../../src/features/door/screens.js";
+
+const NOON = Date.parse("2026-07-01T09:00:00.000Z");
+
+/** A device's screens, with an owner that takes what it is told unless it is `away`. */
+function device() {
+  const asked: DevicePayload[] = [];
+  const log: string[] = [];
+  const owner = { away: false, recorded: true };
+  const wire = { open: true };
+  const clock = { ms: 0, wall: NOON };
+  const boards: { shows: (kind: LinkCapabilityKind) => boolean; send: (message: LinkServerMessage) => boolean }[] = [];
+  const screens = boardScreens({
+    screens: () => boards,
+    ask: (async (payload: DevicePayload) => {
+      asked.push(payload);
+      return owner.away ? undefined : { recorded: owner.recorded };
+    }) as never,
+    log: (line) => log.push(line),
+    nowMs: () => clock.ms,
+    wallMs: () => clock.wall,
+  });
+  const join = (...kinds: LinkCapabilityKind[]) => {
+    const got: LinkServerMessage[] = [];
+    const board = {
+      shows: (kind: LinkCapabilityKind) => kinds.includes(kind),
+      send: (message: LinkServerMessage) => {
+        expect(LinkServerMessageSchema.safeParse(message).success).toBe(true);
+        if (!wire.open) return false;
+        got.push(message);
+        return true;
+      },
+    };
+    boards.push(board);
+    screens.joined(board);
+    return { board, got };
+  };
+  const event = (kind: string, more: object): void => screens.event({ kind, ...more } as unknown as ClientEvent);
+  const settings = (timezone = "Europe/Sofia", language = "bg"): void =>
+    screens.settings({ language, device: { timezone } } as unknown as DeviceSettingsResult);
+  const pass = (ms: number): void => {
+    clock.ms += ms;
+    clock.wall += ms;
+  };
+  return { screens, asked, log, owner, wire, clock, join, event, settings, pass };
+}
+
+const NOTICE = {
+  noticeId: "fire-0001",
+  notice: "reminder",
+  say: "Call Ana.",
+  text: "Call\n Ana",
+  lang: "en",
+  dueAt: new Date(NOON).toISOString(),
+};
+const ASK = { cardId: "card-0001", card: "ask", title: "Open the door?", say: "Open the door?", lang: "en", seconds: 60 };
+
+describe("the time on a board", () => {
+  it("is the household's, told once it is known, each hour, and when it is another", () => {
+    const { screens, join, settings, pass, clock } = device();
+    const { got } = join("clock");
+    const other = join("text");
+    expect(got).toEqual([]);
+    settings();
+    const first = { type: "clock", unix: NOON / 1_000, offsetMin: 180, lang: "bg" };
+    expect(got).toEqual([first]);
+    pass(59 * 60_000);
+    screens.tellTime();
+    expect(got).toHaveLength(1);
+    pass(60_000);
+    screens.tellTime();
+    expect(got.at(-1)).toEqual({ ...first, unix: NOON / 1_000 + 3_600 });
+    settings("Europe/London", "en");
+    expect(got.at(-1)).toMatchObject({ offsetMin: 60, lang: "en" });
+    clock.wall += 5_000;
+    screens.tellTime();
+    expect(got).toHaveLength(4);
+    expect(other.got).toEqual([]);
+  });
+});
+
+describe("a reminder on a board", () => {
+  it("is shown, is said by that, and is answered there", async () => {
+    const { screens, asked, join, event } = device();
+    const { board, got } = join("remind");
+    const plain = join("card");
+    event("device.notice", NOTICE);
+    expect(got).toEqual([{ type: "remind", id: "fire-0001", text: "Call Ana", due: NOON / 1_000 }]);
+    expect(screens.answer(board, { type: "answer", id: "fire-0001", answer: "later" })).toBe(true);
+    expect(screens.answer(plain.board, { type: "answer", id: "fire-0001", answer: "done" })).toBe(false);
+    await waitFor(() => asked.length === 2);
+    expect(asked).toEqual([
+      { action: "notice", noticeId: "fire-0001", answer: "said" },
+      { action: "notice", noticeId: "fire-0001", answer: "later" },
+    ]);
+    expect(plain.got).toEqual([]);
+    event("device.notice", { ...NOTICE, text: "🙂".repeat(90) });
+    expect(got.at(-1)).toMatchObject({ text: `${"🙂".repeat(79)}…` });
+  });
+
+  it("waits for a screen that is away, but not for hours", async () => {
+    const { asked, join, event, pass } = device();
+    event("device.notice", NOTICE);
+    event("device.notice", { ...NOTICE, noticeId: "fire-0002", dueAt: new Date(NOON - 5 * 3_600_000).toISOString() });
+    pass(2 * 3_600_000);
+    expect(asked).toEqual([]);
+    const { got } = join("remind");
+    expect(got.map((message) => "id" in message && message.id)).toEqual(["fire-0001"]);
+    await waitFor(() => asked.length === 1);
+    expect(join("remind").got).toEqual([]);
+  });
+
+  it("waits when the board it was sent to is gone, and makes room for new ones by letting the oldest go", async () => {
+    const { asked, wire, join, event } = device();
+    join("remind");
+    wire.open = false;
+    for (let n = 10; n < 27; n += 1) event("device.notice", { ...NOTICE, noticeId: `fire-00${String(n)}` });
+    expect(asked).toEqual([]);
+    wire.open = true;
+    const { got } = join("remind");
+    expect(got.map((message) => "id" in message && message.id)).toEqual(Array.from({ length: 16 }, (_, n) => `fire-00${String(n + 11)}`));
+  });
+
+  it("keeps the newest answers when many are refused", async () => {
+    const { screens, asked, owner, join, settings } = device();
+    const { board } = join("remind");
+    owner.away = true;
+    for (let n = 10; n < 27; n += 1) screens.answer(board, { type: "answer", id: `fire-00${String(n)}`, answer: "done" });
+    await waitFor(() => asked.length >= 16);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(screens.owes()).toBe(true);
+    asked.length = 0;
+    owner.away = false;
+    settings();
+    await waitFor(() => !screens.owes());
+    expect(asked).toHaveLength(16);
+    expect(asked.at(-1)).toMatchObject({ noticeId: "fire-0026" });
+  });
+
+  it("keeps its answer for an owner that is away", async () => {
+    const { screens, asked, owner, join, event, settings } = device();
+    const { board } = join("remind");
+    event("device.notice", NOTICE);
+    await waitFor(() => asked.length === 1);
+    owner.away = true;
+    screens.answer(board, { type: "answer", id: "fire-0001", answer: "done" });
+    await waitFor(() => asked.length === 2);
+    owner.away = false;
+    settings();
+    await waitFor(() => asked.length === 3);
+    expect(asked.at(-1)).toEqual({ action: "notice", noticeId: "fire-0001", answer: "done" });
+    settings();
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(asked).toHaveLength(3);
+  });
+});
+
+describe("a card on a board", () => {
+  it("is shown to each screen for cards, a late one for what is left of it, and answered once", async () => {
+    const { screens, asked, join, event, pass } = device();
+    const first = join("card");
+    event("device.card", ASK);
+    pass(20_500);
+    const second = join("card");
+    const shown = { type: "card", id: "card-0001", card: "ask", title: "Open the door?" };
+    expect(first.got).toEqual([{ ...shown, seconds: 60 }]);
+    expect(second.got).toEqual([{ ...shown, seconds: 39 }]);
+    expect(screens.answer(join("remind").board, { type: "answer", id: "card-0001", answer: "yes" })).toBe(false);
+    screens.answer(second.board, { type: "answer", id: "card-0002", answer: "yes" });
+    screens.answer(second.board, { type: "answer", id: "card-0001", answer: "yes" });
+    screens.answer(first.board, { type: "answer", id: "card-0001", answer: "no" });
+    expect(first.got.at(-1)).toEqual({ type: "card", id: "card-0001", card: "gone" });
+    await waitFor(() => asked.length === 1);
+    expect(asked).toEqual([{ action: "card", cardId: "card-0001", answer: "yes" }]);
+  });
+
+  it("goes as the owner says, or as the owner goes, and its answer is kept for nobody", () => {
+    const { screens, asked, join, event } = device();
+    const { board, got } = join("card");
+    event("device.card", ASK);
+    event("device.card", { cardId: "card-0009", card: "gone", lang: "en" });
+    expect(got).toHaveLength(1);
+    event("device.card", { cardId: "card-0001", card: "gone", lang: "en" });
+    expect(got.at(-1)).toMatchObject({ card: "gone" });
+    event("device.card", ASK);
+    screens.lost();
+    expect(got.at(-1)).toMatchObject({ card: "gone" });
+    screens.answer(board, { type: "answer", id: "card-0001", answer: "yes" });
+    expect(asked).toEqual([]);
+  });
+
+  it("is not shown cut short", () => {
+    const { log, join, event } = device();
+    const { got } = join("card");
+    event("device.card", { ...ASK, title: "Open\nthe door?" });
+    expect(got).toEqual([]);
+    expect(log).toEqual(["a card came that no board can show whole; what it asks waits in the app"]);
+  });
+});
+
+describe("numbers kept in view", () => {
+  it("are shown as they change, to a board that comes later too, and as old with the owner away", () => {
+    const { screens, join, event } = device();
+    const { got } = join("live");
+    const at = new Date(NOON).toISOString();
+    const apple = { title: "AAPL", value: "201.10", state: "live", at };
+    event("device.live", {
+      numbers: [
+        { ...apple, change: "1.2", up: true },
+        { ...apple, value: "a\nb" },
+      ],
+    });
+    const shown = { title: "AAPL", value: "201.10", change: "1.2", up: true, state: "live", at: NOON / 1_000 };
+    expect(got).toEqual([{ type: "live", numbers: [shown] }]);
+    expect(join("live").got).toEqual(got);
+    screens.lost();
+    screens.lost();
+    expect(got).toHaveLength(2);
+    expect(got.at(-1)).toEqual({ type: "live", numbers: [{ ...shown, state: "paused" }] });
+    event("device.live", { numbers: [] });
+    expect(got.at(-1)).toEqual({ type: "live", numbers: [] });
+    expect(join("live").got).toEqual([]);
+  });
+});

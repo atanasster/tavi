@@ -329,10 +329,11 @@ export const DeviceSettingsResultSchema = z.object({
   hintsTaken: z.boolean().optional(),
   hintsCut: count.optional(),
   hintsRefused: count.optional(),
-  /** Device protocol 14, and only to a device served by name: what the household calls it, and how each manifest it named stands. */
+  /** Device protocol 14, and only to a device served by name: what the household calls it, the time zone it keeps, and how each manifest it named stands. */
   device: sinceDeviceProtocol(
     14,
     DeviceNamedSchema.extend({
+      timezone: z.string().min(1).max(64),
       manifests: z
         .array(
           z.object({
@@ -1119,7 +1120,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   event on its watch, what the person made of it (`device card`), and that it has such a screen
  *   (`capabilities.cards`). An `approval.required` whose words come on a card says so (`onCard`).
  * - 14: a device served by name says which manifests it has (`capabilities.manifests`) and sends one the owner has not
- *   seen (`device manifest`); it is told what the household calls it in the settings answer (`device`) and, when that
+ *   seen (`device manifest`); it is told what the household calls it, and the time zone it keeps, in the settings answer (`device`) and, when that
  *   changes, by the `device.named` event on its watch.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.

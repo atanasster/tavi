@@ -2356,6 +2356,11 @@
                 ]
               }
             },
+            "timezone": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
             "manifests": {
               "type": "array",
               "items": {
@@ -2391,6 +2396,7 @@
             "name",
             "area",
             "buttons",
+            "timezone",
             "manifests"
           ],
           "x-tavi-since": 14

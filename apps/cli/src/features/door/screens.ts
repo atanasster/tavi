@@ -1,0 +1,261 @@
+import {
+  DeviceNoticeIdSchema,
+  LinkServerMessageSchema,
+  REMINDER_LATE_GRACE_MS,
+  zoneOffsetMinutes,
+  type ClientEvent,
+  type DevicePayload,
+  type DeviceSettingsResult,
+  type LinkCapabilityKind,
+  type LinkClientMessage,
+  type LinkServerMessage,
+} from "@tavi/contracts";
+
+import type { DeviceSession } from "./session.js";
+
+/**
+ * What the small screens of a device's boards show: the time, a reminder that is due, the card its person is asked on
+ * and the numbers they keep in view. The door decides nothing: it passes on what the owner sends its device, to the
+ * boards that show it, and what a person answers there back.
+ */
+
+/** A board is told the time again this often, however well its own clock runs. */
+const CLOCK_AGAIN_MS = 60 * 60_000;
+/** This computer's clock has been set when it is this far from where it was left to run. */
+const CLOCK_MOVED_MS = 2_000;
+const REMIND_MAX_CHARS = 80;
+/** The most reminders kept for a screen, and answers for the owner. */
+const KEPT_MAX = 16;
+
+/** A board, as far as its screen goes. */
+export interface Screen {
+  readonly shows: (kind: LinkCapabilityKind) => boolean;
+  /** False when it could not be sent. */
+  readonly send: (message: LinkServerMessage) => boolean;
+}
+
+type Clock = Extract<LinkServerMessage, { readonly type: "clock" }>;
+type CardUp = Extract<LinkServerMessage, { readonly type: "card"; readonly seconds: number }>;
+type Live = Extract<LinkServerMessage, { readonly type: "live" }>;
+type Remind = Extract<LinkServerMessage, { readonly type: "remind" }>;
+type Answer = Extract<LinkClientMessage, { readonly type: "answer" }>;
+type Notice = Omit<Extract<DevicePayload, { readonly action: "notice" }>, "action">;
+
+export interface BoardScreensOptions {
+  /** The device's boards that were let in. */
+  readonly screens: () => readonly Screen[];
+  readonly ask: DeviceSession["ask"];
+  readonly log: (line: string) => void;
+  /** On a clock that never goes back. */
+  readonly nowMs: () => number;
+  /** The time of day, in milliseconds since 1970. */
+  readonly wallMs: () => number;
+}
+
+/** One device's screens. */
+export interface BoardScreens {
+  readonly event: (event: ClientEvent) => void;
+  /** The owner answered as the device said what it can do: its language, and where it is. */
+  readonly settings: (settings: DeviceSettingsResult) => void;
+  /** The connection to the owner ended. */
+  readonly lost: () => void;
+  /** A board was let in: it is shown what there is to show. */
+  readonly joined: (screen: Screen) => void;
+  /** What a person answered on a board; false when that board shows nothing of the kind. */
+  readonly answer: (screen: Screen, answer: Answer) => boolean;
+  /** Tells the time to each board that shows it, where that is news to it. */
+  readonly tellTime: () => void;
+  /** Whether the owner is still to be told what came of a reminder. */
+  readonly owes: () => boolean;
+}
+
+export function boardScreens({ screens, ask, log, nowMs, wallMs }: BoardScreensOptions): BoardScreens {
+  /** Whether any board was sent it. */
+  const show = (kind: LinkCapabilityKind, message: LinkServerMessage): boolean =>
+    screens().filter((screen) => screen.shows(kind) && screen.send(message)).length > 0;
+
+  let place: { readonly language: Clock["lang"]; readonly timezone: string } | undefined;
+  const clocks = new WeakMap<Screen, { readonly clock: Clock; readonly atMs: number }>();
+  const tellTimeTo = (screen: Screen): void => {
+    // The computer's own zone may be another than the household's: no time is better than a wrong one.
+    if (place === undefined || !screen.shows("clock")) return;
+    const now = wallMs();
+    const clock: Clock = {
+      type: "clock",
+      unix: Math.floor(now / 1_000),
+      offsetMin: zoneOffsetMinutes(now, place.timezone),
+      lang: place.language,
+    };
+    const told = clocks.get(screen);
+    if (told !== undefined && told.clock.offsetMin === clock.offsetMin && told.clock.lang === clock.lang) {
+      const ranMs = nowMs() - told.atMs;
+      if (ranMs < CLOCK_AGAIN_MS && Math.abs(told.clock.unix * 1_000 + ranMs - clock.unix * 1_000) <= CLOCK_MOVED_MS) return;
+    }
+    clocks.set(screen, { clock, atMs: nowMs() });
+    screen.send(clock);
+  };
+  const tellTime = (): void => {
+    for (const screen of screens()) tellTimeTo(screen);
+  };
+
+  let card: { readonly message: CardUp; readonly untilMs: number } | undefined;
+  /** Takes the card off, or only the one called `id`. */
+  const cardOver = (id?: string): void => {
+    if (card === undefined || (id !== undefined && id !== card.message.id)) return;
+    const over: LinkServerMessage = { type: "card", id: card.message.id, card: "gone" };
+    card = undefined;
+    show("card", over);
+  };
+
+  let live: Live | undefined;
+
+  /** Reminders no board was there to show, by their names. */
+  const unshown = new Map<string, Remind>();
+  /** What the owner is to be told of its reminders, until it has taken it. */
+  const owed = new Set<Notice>();
+  let settling = false;
+  let again = false;
+  const settle = async (): Promise<void> => {
+    again = true;
+    if (settling) return;
+    settling = true;
+    while (again) {
+      again = false;
+      // One answered meanwhile is told in its turn: a set goes on to what was added to it.
+      for (const notice of owed) {
+        const taken = await ask({ action: "notice", ...notice });
+        if (taken !== undefined) owed.delete(notice);
+        if (taken?.recorded === false) log("a reminder was settled before it was answered here");
+      }
+    }
+    settling = false;
+  };
+  const owe = (notice: Notice): void => {
+    if ([...owed].some(({ noticeId, answer }) => noticeId === notice.noticeId && answer === notice.answer)) return;
+    if (letOldestGo(owed)) log("too many answers wait for the owner: the oldest is let go");
+    owed.add(notice);
+    void settle();
+  };
+  /** Shows a reminder: said, once a person can read it. */
+  const remind = (message: Remind): void => {
+    unshown.delete(message.id);
+    if (show("remind", message)) return owe({ noticeId: message.id, answer: "said" });
+    if (letOldestGo(unshown)) log("too many reminders wait for a board that shows them: the oldest is in the app alone");
+    unshown.set(message.id, message);
+  };
+
+  return {
+    event: (event) => {
+      switch (event.kind) {
+        case "device.notice": {
+          const message = remindOf(event);
+          if (message === undefined) return log("a reminder is due that no board can show; it is in the app");
+          return remind(message);
+        }
+        case "device.live": {
+          const { numbers } = event;
+          live = { type: "live", numbers: numbers.flatMap(numberOf) };
+          show("live", live);
+          return;
+        }
+        case "device.card": {
+          const { cardId: id, card: kind, title, note, seconds } = event;
+          if (kind === "gone") return cardOver(id);
+          const message = whole<CardUp>({
+            type: "card",
+            id,
+            card: kind,
+            seconds,
+            ...(title === undefined ? {} : { title }),
+            ...(note === undefined ? {} : { note }),
+          });
+          // Never cut short: a question with words missing is another question.
+          if (message === undefined) {
+            cardOver();
+            return log("a card came that no board can show whole; what it asks waits in the app");
+          }
+          card = { message, untilMs: nowMs() + message.seconds * 1_000 };
+          show("card", message);
+        }
+      }
+    },
+    settings: ({ language, device }) => {
+      if (device !== undefined) place = { language, timezone: device.timezone };
+      tellTime();
+      void settle();
+    },
+    lost: () => {
+      // What it asked can be answered by no other session: an owner that still waits asks again.
+      cardOver();
+      // It sends again what it was not told was said.
+      unshown.clear();
+      if (live === undefined || live.numbers.every(({ state }) => state === "paused")) return;
+      live = { type: "live", numbers: live.numbers.map((number) => ({ ...number, state: "paused" as const })) };
+      show("live", live);
+    },
+    joined: (screen) => {
+      tellTimeTo(screen);
+      if (live !== undefined && live.numbers.length > 0 && screen.shows("live")) screen.send(live);
+      const seconds = card === undefined ? 0 : Math.floor((card.untilMs - nowMs()) / 1_000);
+      if (card !== undefined && seconds > 0 && screen.shows("card")) screen.send({ ...card.message, seconds });
+      if (!screen.shows("remind")) return;
+      for (const message of [...unshown.values()]) {
+        if (wallMs() - message.due * 1_000 > REMINDER_LATE_GRACE_MS) unshown.delete(message.id);
+        else remind(message);
+      }
+    },
+    answer: (screen, { id, answer }) => {
+      if (answer === "done" || answer === "later") {
+        if (!screen.shows("remind")) return false;
+        const noticeId = DeviceNoticeIdSchema.safeParse(id);
+        if (noticeId.success) owe({ noticeId: noticeId.data, answer });
+        return true;
+      }
+      if (!screen.shows("card")) return false;
+      // Only the card that is up, and once: with the owner away there is none.
+      if (card?.message.id !== id) return true;
+      cardOver();
+      void ask({ action: "card", cardId: id, answer }).then((taken) => {
+        if (taken?.recorded === false) log("a card was over before it was answered");
+      });
+      return true;
+    },
+    tellTime,
+    owes: () => owed.size > 0,
+  };
+}
+
+/** Makes room for one more in `kept`: true when one had to go for it. */
+function letOldestGo<Key>(kept: { readonly size: number; keys(): Iterable<Key>; delete(key: Key): boolean }): boolean {
+  if (kept.size < KEPT_MAX) return false;
+  const [oldest] = kept.keys();
+  return kept.delete(oldest as Key);
+}
+
+/** `message`, when the link carries it as it is. */
+function whole<Message extends LinkServerMessage>(message: unknown): Message | undefined {
+  const read = LinkServerMessageSchema.safeParse(message);
+  return read.success ? (read.data as Message) : undefined;
+}
+
+const secondsOf = (at: string): number => Math.floor(Date.parse(at) / 1_000);
+
+/** A reminder as a small screen shows it: one line, longer words cut. */
+function remindOf({ noticeId, text, dueAt }: Extract<ClientEvent, { readonly kind: "device.notice" }>): Remind | undefined {
+  const words = [...text.replaceAll(/[\s\p{Cc}]+/gu, " ").trim()];
+  const shown = words.length > REMIND_MAX_CHARS ? `${words.slice(0, REMIND_MAX_CHARS - 1).join("")}…` : words.join("");
+  return whole({ type: "remind", id: noticeId, text: shown, due: secondsOf(dueAt) });
+}
+
+/** A number to keep in view, as the link carries it: none for one it does not. */
+function numberOf({
+  title,
+  value,
+  change,
+  up,
+  state,
+  at,
+}: Extract<ClientEvent, { readonly kind: "device.live" }>["numbers"][number]): Live["numbers"] {
+  const moved = change === undefined || up === undefined ? {} : { change, up };
+  return whole<Live>({ type: "live", numbers: [{ title, value, ...moved, state, at: secondsOf(at) }] })?.numbers ?? [];
+}

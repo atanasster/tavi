@@ -36,7 +36,7 @@ const SETTINGS = {
 };
 
 /** The door's rooms over endpoints that write down what they are asked. */
-function door(options: { heldMs?: number; retryMs?: number } = {}) {
+function door(options: { heldMs?: number; retryMs?: number; clockCheckMs?: number } = {}) {
   const sessions: {
     folder: string;
     asked: DevicePayload[];
@@ -77,6 +77,7 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
         if (payload.action === "manifest") return { ok: true, result: { state: "pending" } };
         if (payload.action === "sensor")
           return { ok: true, result: owner.flooded ? { kind: "ignored", reason: "flooded" } : { kind: "noted", muted: false } };
+        if (payload.action === "notice" || payload.action === "card") return { ok: true, result: { recorded: true } };
         if (payload.action === "interrupt") return { ok: true, result: { interrupted: true } };
         if (payload.action === "utterance") return { ok: true, result: owner.answers ?? { kind: "muted" } };
         if (payload.action === "watch") return { ok: true, result: { subscriptionId: "sub-1" } };
@@ -87,7 +88,10 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
         }));
         return {
           ok: true,
-          result: { ...SETTINGS, device: { handle: "hall", name: "Hall", area: null, manifests, buttons: owner.buttons } },
+          result: {
+            ...SETTINGS,
+            device: { handle: "hall", name: "Hall", area: null, timezone: "Europe/Sofia", manifests, buttons: owner.buttons },
+          },
         };
       },
       onEvent: (listener: typeof hears) => {
@@ -110,13 +114,14 @@ function door(options: { heldMs?: number; retryMs?: number } = {}) {
     } as unknown as IpcClient;
   };
   const health: unknown[] = [];
-  const clock = { ms: 0 };
+  const clock = { ms: 0, wall: Date.parse("2026-07-01T09:00:00Z") };
   const rooms = openRooms({
     connect,
     log: (line) => log.push(line),
     retryMs: 5,
     onHealth: (...said) => health.push(said),
     nowMs: () => clock.ms,
+    wallMs: () => clock.wall + clock.ms,
     ...options,
   });
   open.push(rooms);
@@ -434,6 +439,93 @@ describe("words typed on a board", () => {
       { type: "reply", id: ids[0], n: 0, text: "Ten past.", last: false },
       { type: "reply", id: ids[0], n: 1, text: "", last: true },
     ]);
+  });
+});
+
+describe("a board's small screen and lights", () => {
+  const face: readonly LinkCapability[] = [
+    { type: "cap", cap: "clock" },
+    { type: "cap", cap: "remind" },
+    { type: "cap", cap: "card" },
+    { type: "cap", cap: "cue", confirm: false },
+    { type: "cap", cap: "text" },
+  ];
+  const card = { kind: "device.card", cardId: "card-0001", card: "ask", title: "Open the door?", say: "Open?", lang: "en", seconds: 60 };
+
+  it("show the time, a reminder and a card, and what is answered there reaches the owner", async () => {
+    const { join, sessions, clock } = door({ clockCheckMs: 5 });
+    const { got, reader, welcomed } = join(face);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    expect(got).toEqual([]);
+    welcomed();
+    const cue = { type: "cue", cue: "idle", confirm: false };
+    const time = { type: "clock", unix: Date.parse("2026-07-01T09:00:00Z") / 1_000, offsetMin: 180, lang: "en" };
+    expect(got).toEqual([cue, time]);
+    const dueAt = "2026-07-01T09:00:00.000Z";
+    sessions[0]?.push({
+      kind: "device.notice",
+      noticeId: "fire-0001",
+      notice: "reminder",
+      say: "Call Ana.",
+      text: "Call Ana",
+      lang: "en",
+      dueAt,
+    });
+    sessions[0]?.push(card);
+    expect(got.slice(2)).toMatchObject([
+      { type: "remind", id: "fire-0001" },
+      { type: "card", id: "card-0001", card: "ask", seconds: 60 },
+    ]);
+    reader.message({ type: "answer", id: "fire-0001", answer: "done" });
+    reader.message({ type: "answer", id: "card-0001", answer: "yes" });
+    await waitFor(() => sessions[0]?.asked.length === 5);
+    expect(sessions[0]?.asked.slice(2)).toEqual(
+      expect.arrayContaining([
+        { action: "notice", noticeId: "fire-0001", answer: "said" },
+        { action: "notice", noticeId: "fire-0001", answer: "done" },
+        { action: "card", cardId: "card-0001", answer: "yes" },
+      ]),
+    );
+    // Each hour the board is told the time, and the owner is asked whether the household moved or speaks another language.
+    clock.ms += 3_600_000;
+    await waitFor(() => got.at(-1)?.type === "clock" && sessions[0]?.asked.at(-1)?.action === "settings");
+    expect(got.at(-1)).toEqual({ ...time, unix: time.unix + 3_600 });
+  });
+
+  it("keep what was answered for an owner that is away, also once the board has left", async () => {
+    const { join, owner, sessions } = door({ heldMs: 10 });
+    const { reader } = join(face);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    owner.away = true;
+    sessions[0]?.drop();
+    reader.message({ type: "answer", id: "fire-0001", answer: "done" });
+    await delay(1);
+    reader.closed();
+    await delay(40);
+    owner.away = false;
+    await waitFor(() => sessions[1]?.asked.some(({ action }) => action === "notice") === true);
+    // With nothing more to tell, the device is let go.
+    await waitFor(() => sessions[1]?.closed === true);
+  });
+
+  it("follow a turn, whichever board asked", async () => {
+    const { join, owner, sessions } = door();
+    owner.answers = { kind: "turn", taskId: "t1", subscriptionId: "turn-1", created: true, replay: false };
+    const [desk, lamp] = [join(face, "hall", "desk"), join([{ type: "cap", cap: "cue", confirm: true }], "hall", "lamp")];
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    for (const { welcomed } of [desk, lamp]) welcomed();
+    desk.reader.message({ type: "say", id: 1, text: "Tell me a story" });
+    await waitFor(() => lamp.got.length === 2);
+    sessions[0]?.push({ kind: "speech.chunk", text: "Once." }, "turn-1");
+    sessions[0]?.push({ kind: "approval.required", summary: "Go on?" }, "turn-1");
+    expect(lamp.got.map((message) => message.type === "cue" && message.cue)).toEqual(["idle", "thinking", "speaking", "idle"]);
+  });
+
+  it("refuse an answer from a board that shows nothing to answer", () => {
+    const { join } = door();
+    const knob = join([button("top")]);
+    knob.reader.message({ type: "answer", id: "fire-0001", answer: "done" });
+    expect(knob.got).toEqual([{ type: "error", error: "unknown", fatal: false }]);
   });
 });
 

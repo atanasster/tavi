@@ -303,6 +303,17 @@ The reply is sent as text, in pieces, to the board that asked and to no other, a
 
 A timer set this way rings nowhere yet, and the door's log says so once.
 
+### A board's small screen and lights
+
+A board at the door may show more than words, by what it says it has:
+
+- **The time.** It is the household's, in the time zone and language you set for Tavi, and not those of the computer the door runs on. A board is told it as it connects, every hour, and when the computer's clock is set; one with no word from Tavi yet shows none.
+- **A reminder** set in the device's chat, as it falls due. The board shows it, and on one with a way to answer, done takes it off the app's list and later brings it back in 10 minutes. An answer given while the owner is away is told once it is back. With no such board connected it is in the app, and a board that comes within six hours still shows it. Nothing at the door says it aloud yet.
+- **A card** that asks before something is done, on a device you let [approve](#approving-on-a-named-devices-screen). Every board of the device with a screen for cards shows it, and the first answer counts. With the owner gone the card goes too, and an answer is never kept for later.
+- **Prices** you asked it to keep in view. With the owner away they stay, marked paused.
+
+A board's lights follow what is asked on any board of its device: they show that Tavi thinks, that the reply comes, and for three seconds that words were refused or failed. While a turn waits for your approval they are at rest.
+
 ### Approving on a named device's screen
 
 ```bash

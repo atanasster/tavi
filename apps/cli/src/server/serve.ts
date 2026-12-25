@@ -5155,7 +5155,9 @@ async function dispatchCommand(
         if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
         const device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
         letGoOfSources(named, value.capabilities?.manifests?.map(({ part }) => part) ?? []);
-        return { ok: true, result: { ...(answer.result as DeviceSettingsResult), ...(device === undefined ? {} : { device }) } };
+        const settings = answer.result as DeviceSettingsResult;
+        if (device === undefined) return { ok: true, result: settings };
+        return { ok: true, result: { ...settings, device: { ...device, timezone: await reader.zoneOf(workspaceId) } } };
       }
       // The held notices are scored again between requests with what the device's requests are given.
       deviceDepsOf.set(runtime, deps);

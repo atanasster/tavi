@@ -19,14 +19,16 @@ import type { IpcClient } from "@tavi/runtime";
 
 import { allowance } from "./allowance.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
+import { boardLights, type BoardLights } from "./lights.js";
 import { manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
 import { boardReplies, type Replies } from "./replies.js";
+import { boardScreens, type BoardScreens, type Screen } from "./screens.js";
 import { boardSenses, kindsOf, type BoardSenses } from "./senses.js";
 import { openDeviceSession, type DeviceOffers, type DeviceSession } from "./session.js";
 
 /** How long a device's session outlasts its last board: one that restarts, or loses the network, finds it as it was. */
 const HELD_MS = 30_000;
-/** How many times longer a device is kept whose mute switch the owner has not heard of: an hour. */
+/** How many times longer a device is kept whose mute switch, or answer to a reminder, the owner has not heard of: an hour. */
 const MUTING_HELD = 120;
 /** How often the owner is told how a board is, of what the board says every ten seconds. */
 const HEALTH_EVERY_MS = 60_000;
@@ -38,6 +40,13 @@ const PRESS_SPEECH_MS = 1_000;
 /** The most words a board may say at once, and how soon it may say more after. */
 const SAYS_BURST = 5;
 const SAY_EVERY_MS = 1_000;
+/** The same of what is answered on a board's screen. */
+const ANSWERS_BURST = 10;
+const ANSWER_EVERY_MS = 1_000;
+/** How often the time the boards show is looked at. */
+const CLOCK_CHECK_MS = 60_000;
+/** How often the owner is asked again what language and time zone the household keeps, for a board that shows the time. */
+const PLACE_AGAIN_MS = 60 * 60_000;
 
 /** The capabilities a device's boards may not share a name for: each is spoken of by its id alone. */
 const NAMED: ReadonlySet<LinkCapabilityKind> = new Set(["camera", "sensor", "input", "audio.in", "audio.out"]);
@@ -63,6 +72,9 @@ export interface RoomsOptions {
   readonly onHealth: (deviceId: string, part: string, health: DeviceHealth | null) => void;
   /** On a clock that never goes back. */
   readonly nowMs?: (() => number) | undefined;
+  /** The time of day, in milliseconds since 1970. */
+  readonly wallMs?: (() => number) | undefined;
+  readonly clockCheckMs?: number | undefined;
   readonly heldMs?: number | undefined;
   readonly retryMs?: number | undefined;
 }
@@ -90,7 +102,7 @@ export interface Rooms {
 }
 
 /** A board of a device, and how far it has been told what there is to tell. */
-interface Member extends RoomBoard {
+interface Member extends RoomBoard, Screen {
   /** Its manifest, when it has one. A board that has none knows nothing of names either: its firmware is older. */
   readonly pieces: ManifestPieces | undefined;
   readonly senses: BoardSenses;
@@ -102,6 +114,10 @@ interface Room {
   readonly boards: Set<Member>;
   readonly session: DeviceSession;
   readonly replies: Replies;
+  readonly lights: BoardLights;
+  readonly screens: BoardScreens;
+  /** When the owner last said what the household keeps. */
+  settledAtMs: number;
   offers: DeviceOffers;
   leaving: NodeJS.Timeout | undefined;
   /** What the owner last said of the device. */
@@ -114,11 +130,28 @@ interface Room {
   timerSaid: boolean;
 }
 
-export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, nowMs = () => performance.now() }: RoomsOptions): Rooms {
+export function openRooms({
+  connect,
+  log,
+  heldMs = HELD_MS,
+  retryMs,
+  onHealth,
+  nowMs = () => performance.now(),
+  wallMs = () => Date.now(),
+  clockCheckMs = CLOCK_CHECK_MS,
+}: RoomsOptions): Rooms {
   const rooms = new Map<string, Room>();
   let closed = false;
   /** How many questions the buttons asked. */
   let asked = 0;
+  const clocks = setInterval(() => {
+    for (const { boards, screens, session, settledAtMs } of rooms.values()) {
+      if (!has(boards, "clock")) continue;
+      screens.tellTime();
+      if (nowMs() - settledAtMs >= PLACE_AGAIN_MS) session.offersChanged();
+    }
+  }, clockCheckMs);
+  clocks.unref();
 
   const roomOf = ({ deviceId, folder }: RoomDevice): Room => {
     const known = rooms.get(deviceId);
@@ -128,10 +161,24 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
     }
     const boards = new Set<Member>();
     const offersNow = (): DeviceOffers => offersOf(boards);
-    const replies = boardReplies(async () => await room.session.ask({ action: "interrupt", speechMs: PRESS_SPEECH_MS }));
+    const welcomed = (): readonly Member[] => [...boards].filter((board) => board.welcomed);
+    const lights = boardLights((cue) => {
+      for (const board of welcomed()) if (board.shows("cue")) board.send({ type: "cue", cue, confirm: false });
+    });
+    const replies = boardReplies(async () => await room.session.ask({ action: "interrupt", speechMs: PRESS_SPEECH_MS }), lights.saw);
+    const screens = boardScreens({
+      screens: welcomed,
+      ask: async (payload) => await room.session.ask(payload),
+      log: (line) => log(`door: ${deviceId}: ${line}`),
+      nowMs,
+      wallMs,
+    });
     const room: Room = {
       boards,
       replies,
+      lights,
+      screens,
+      settledAtMs: nowMs(),
       offers: offersNow(),
       leaving: undefined,
       known: undefined,
@@ -141,17 +188,23 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
       session: openDeviceSession({
         connect: async () => await connect(folder).catch(awayError),
         offers: () => (room.offers = offersNow()),
-        onSettings: ({ device }, begins) => {
-          room.known = device;
+        onSettings: (settings, begins) => {
+          room.known = settings.device;
+          room.settledAtMs = nowMs();
           tell(room);
+          screens.settings(settings);
           for (const { senses } of boards) senses.again();
           // A switch that is on is on to an owner that begins anew, whatever that one kept.
           if (begins && [...room.switches.values()].includes(true)) room.muting ??= { on: true };
           void mute(room);
         },
-        onLost: replies.lost,
+        onLost: () => {
+          replies.lost();
+          screens.lost();
+        },
         onEvent: (event, subscriptionId) => {
           replies.event(event, subscriptionId);
+          screens.event(event);
           if (event.kind !== "device.named" || room.known === undefined) return;
           const { handle, name, area, buttons } = event;
           room.known = { ...room.known, handle, name, area, buttons };
@@ -164,13 +217,18 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
     rooms.set(deviceId, room);
     return room;
   };
+  const end = ({ leaving, session, lights }: Room): void => {
+    clearTimeout(leaving);
+    session.close();
+    lights.close();
+  };
   const leave = (deviceId: string, room: Room, times = 1): void => {
     clearTimeout(room.leaving);
     room.leaving = undefined;
     if (closed || room.boards.size > 0) return;
     room.leaving = setTimeout(() => {
-      if (room.muting !== undefined && times < MUTING_HELD) return leave(deviceId, room, times + 1);
-      room.session.close();
+      if ((room.muting !== undefined || room.screens.owes()) && times < MUTING_HELD) return leave(deviceId, room, times + 1);
+      end(room);
       if (rooms.get(deviceId) === room) rooms.delete(deviceId);
     }, heldMs);
     room.leaving.unref();
@@ -199,8 +257,7 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
     }
   };
   /** Words of a person at `board`, typed or a button's to ask: the reply goes to that board, when it shows any. */
-  const askOwner = async (room: Room, { connection, slots }: RoomBoard, { id, text, lang }: Asked): Promise<void> => {
-    const shows = slots.some(({ capability }) => capability.cap === "text");
+  const askOwner = async (room: Room, board: Member, { id, text, lang }: Asked): Promise<void> => {
     await room.replies.asked({
       id,
       ask: async () => {
@@ -212,7 +269,7 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
         }
         return answer;
       },
-      tell: (told) => void (shows && connection.send(told)),
+      tell: (told) => void (board.shows("text") && board.send(told)),
     });
   };
   /** Tells the owner where the mute switch is; one it was not there to hear of is told as it is back. */
@@ -266,9 +323,19 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
         },
         pressed: room.replies.cut,
       });
-      const mine: Member = { ...board, slots, pieces, senses, welcomed: false, named: undefined };
+      const mine: Member = {
+        ...board,
+        slots,
+        pieces,
+        senses,
+        shows: (kind) => slots.some(({ capability }) => capability.cap === kind),
+        send: (message) => board.connection.send(message),
+        welcomed: false,
+        named: undefined,
+      };
       const { halfTripMs } = board.connection;
       const maySay = allowance(SAYS_BURST, SAY_EVERY_MS, nowMs);
+      const mayAnswer = allowance(ANSWERS_BURST, ANSWER_EVERY_MS, nowMs);
       let healthAt: number | undefined;
       const refuse = (error: LinkErrorCode): void => void board.connection.send({ type: "error", error, fatal: false });
       room.boards.add(mine);
@@ -289,9 +356,12 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
                 if (!senses.reading(message, halfTripMs())) refuse("malformed");
                 return;
               case "say":
-                if (!slots.some(({ capability }) => capability.cap === "text")) refuse("unknown");
+                if (!mine.shows("text")) refuse("unknown");
                 else if (maySay()) void askOwner(room, mine, message);
                 else board.connection.send({ type: "said", id: message.id, result: "failed" });
+                return;
+              case "answer":
+                if (mayAnswer() && !room.screens.answer(mine, message)) refuse("unknown");
                 return;
               case "input":
                 senses.moved(message, halfTripMs());
@@ -321,15 +391,15 @@ export function openRooms({ connect, log, heldMs = HELD_MS, retryMs, onHealth, n
         welcomed: () => {
           mine.welcomed = true;
           tell(room);
+          if (mine.shows("cue")) mine.send({ type: "cue", cue: room.lights.now(), confirm: false });
+          room.screens.joined(mine);
         },
       };
     },
     close: () => {
       closed = true;
-      for (const { leaving, session } of rooms.values()) {
-        clearTimeout(leaving);
-        session.close();
-      }
+      clearInterval(clocks);
+      for (const room of rooms.values()) end(room);
       rooms.clear();
     },
   };

@@ -8,6 +8,8 @@ import { LINK_WORDS_MAX_BYTES, type ClientEvent, type DeviceUtteranceResult, typ
 
 type Told = Extract<LinkServerMessage, { readonly type: "said" | "reply" }>;
 type Outcome = Extract<Told, { readonly type: "said" }>["result"];
+/** What is seen of a question: what the board that asked is told, and whether its turn waits for a person. */
+export type ReplySeen = Told | { readonly type: "waits"; readonly on: boolean };
 
 /** Words for the owner, and how whoever said them is told what became of them. */
 interface Question {
@@ -47,8 +49,12 @@ const OUTCOMES: Readonly<Record<DeviceUtteranceResult["kind"], Outcome>> = {
 /** The most questions one device has under way: a board that asks on and on is told that the rest failed. */
 const UNDER_WAY_MAX = 4;
 
-/** `stop` has the owner end what runs in the device's chat. */
-export function boardReplies(stop: () => Promise<unknown>): Replies {
+/** `stop` has the owner end what runs in the device's chat; `saw` hears what becomes of each question. */
+export function boardReplies(stop: () => Promise<unknown>, saw: (question: object, seen: ReplySeen) => void): Replies {
+  const tell = (question: Question, told: Told): void => {
+    question.tell(told);
+    saw(question, told);
+  };
   /** By the subscription each turn is followed on. */
   const open = new Map<string, Reply>();
   let asking = 0;
@@ -71,11 +77,11 @@ export function boardReplies(stop: () => Promise<unknown>): Replies {
     const line = plainLine(text);
     if (line === "") return;
     for (const piece of piecesOf(reply.pieces === 0 ? line : ` ${line}`)) {
-      reply.question.tell({ type: "reply", id: reply.question.id, n: reply.pieces, text: piece, last: false });
+      tell(reply.question, { type: "reply", id: reply.question.id, n: reply.pieces, text: piece, last: false });
       reply.pieces += 1;
     }
   };
-  const end = ({ question, pieces }: Reply): void => question.tell({ type: "reply", id: question.id, n: pieces, text: "", last: true });
+  const end = ({ question, pieces }: Reply): void => tell(question, { type: "reply", id: question.id, n: pieces, text: "", last: true });
   const over = (subscriptionId: string, reply: Reply): void => {
     open.delete(subscriptionId);
     end(reply);
@@ -95,9 +101,11 @@ export function boardReplies(stop: () => Promise<unknown>): Replies {
         // What waits for a person is said to them, as a speaker would say it.
         words(reply, event.summary);
         reply.waits = true;
+        saw(reply.question, { type: "waits", on: true });
         return;
       case "approval.settled":
         reply.waits = false;
+        saw(reply.question, { type: "waits", on: false });
         return;
       case "attempt.replaced":
         // Something else was asked while it waited: what comes from here on answers that.
@@ -112,7 +120,7 @@ export function boardReplies(stop: () => Promise<unknown>): Replies {
 
   return {
     asked: async (question) => {
-      if (asking + open.size >= UNDER_WAY_MAX) return question.tell({ type: "said", id: question.id, result: "failed" });
+      if (asking + open.size >= UNDER_WAY_MAX) return tell(question, { type: "said", id: question.id, result: "failed" });
       asking += 1;
       stopping = undefined;
       await inLine(async () => {
@@ -122,7 +130,7 @@ export function boardReplies(stop: () => Promise<unknown>): Replies {
         const waited = early;
         early = undefined;
         asking -= 1;
-        question.tell({ type: "said", id: question.id, result: answer === undefined ? "failed" : OUTCOMES[answer.kind] });
+        tell(question, { type: "said", id: question.id, result: answer === undefined ? "failed" : OUTCOMES[answer.kind] });
         const reply: Reply = { question, pieces: 0, waits: false };
         if (answer?.kind === "turn" && answer.subscriptionId !== undefined && mine === era) open.set(answer.subscriptionId, reply);
         else if (answer?.kind === "turn") end(reply);

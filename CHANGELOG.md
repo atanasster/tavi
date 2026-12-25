@@ -30,6 +30,9 @@ change behaviour or stored data.
 - Words typed on a board that has keys go to its device's chat, and the reply comes back
   to that board as text. A press of a button ends it
   ([DEVICE.md](docs/DEVICE.md#words-typed-on-a-board)).
+- A board with a small screen shows the time, a reminder that is due, prices kept in view and
+  the cards you approve on, and its lights follow a turn
+  ([DEVICE.md](docs/DEVICE.md#a-boards-small-screen-and-lights)).
 - `tavi device button` gives a board's button a question to ask in its device's chat.
   A press never approves anything ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device area` says where a device stands, `replace` gives a new board the

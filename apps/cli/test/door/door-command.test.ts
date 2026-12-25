@@ -62,10 +62,11 @@ const deviceCommand =
   };
 
 /** A board of the greenhouse with keys and a button, once the owner answers what is typed on it. */
-async function typing({ port, root, device }: Awaited<ReturnType<typeof greenhouse>>, client: string) {
+async function typing({ port, root, device }: Awaited<ReturnType<typeof greenhouse>>, client: string, shows: readonly object[] = []) {
   const pair = /the code (\d{6})/.exec((await device("pair", "greenhouse")).out)?.[1];
   const board = await dialDoor(port, root);
-  board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 2, pair });
+  board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 2 + shows.length, pair });
+  for (const capability of shows) board.send({ type: "cap", ...capability });
   board.send({ type: "cap", cap: "text" });
   board.send({ type: "cap", cap: "input", id: client, control: "button" });
   await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
@@ -78,9 +79,9 @@ async function typing({ port, root, device }: Awaited<ReturnType<typeof greenhou
   const said = (id: number) => board.messages.findLast((message) => message.type === "said" && message["id"] === id)?.["result"];
   // The owner is asked as soon as it has the device's session.
   await waitFor(async () => {
-    board.messages.length = 0;
+    const asked = board.messages.length;
     board.send({ type: "say", id: 1, text: "What time is it?", lang: "en" });
-    await waitFor(() => said(1) !== undefined);
+    await waitFor(() => board.messages.slice(asked).some(({ type }) => type === "said"));
     return said(1) === "answered";
   });
   await over(1);
@@ -393,6 +394,60 @@ describe("tavi door", () => {
     await Promise.all([desk.over(100), shelf.over(100)]);
     expect(shelf.reply(100)).toBe("For the shelf.");
     expect(desk.reply(100)).not.toContain("shelf");
+  });
+
+  it("shows the time, a reminder and a card on a board's screen, follows a turn with its light, and does what is answered there", async () => {
+    const milk = { id: "t1", name: "todos.add", input: { text: "milk", operationKey: "milk" } };
+    const home = await greenhouse(createFixtureModel({ turns: [{ text: "", toolCalls: [milk] }, { text: "Milk is on it." }] }), {
+      approvalRequiredFor: ["mutating"],
+      reminderSweepEnabled: true,
+      scheduleSweepEnabled: true,
+      reminderSweepIntervalMs: 50,
+    });
+    const { reminders, tasks, toolPolicy } = home.runtime.store.asPort().repositories;
+    await toolPolicy.deleteRule("default", TODO_ALLOW_RULE_ID);
+    expect((await home.device("approvals", "greenhouse", "on")).code).toBe(0);
+    const screen = [{ cap: "clock" }, { cap: "remind" }, { cap: "card" }, { cap: "cue", confirm: false }];
+    const { board, reply, over } = await typing(home, "mini", screen);
+    const shown = (type: string) => board.messages.filter((message) => message.type === type);
+    expect(Math.abs(Number(shown("clock")[0]?.["unix"]) - Date.now() / 1_000)).toBeLessThan(60);
+
+    board.send({ type: "say", id: 100, text: "Add milk to my list" });
+    await waitFor(() => shown("card").length === 1);
+    const [card] = shown("card");
+    expect(card).toMatchObject({ card: "ask", title: "Add “milk” to your to-dos" });
+    const lit = () => shown("cue").map((message) => message["cue"]);
+    await waitFor(() => lit().at(-1) === "idle");
+    const before = lit().length;
+    board.send({ type: "answer", id: card?.["id"], answer: "yes" });
+    await over(100);
+    expect(reply(100)).toContain("Milk is on it.");
+    expect(shown("card").at(-1)).toMatchObject({ card: "gone", id: card?.["id"] });
+    await waitFor(() => lit().slice(before).join(" ") === "thinking speaking idle");
+    const { todos } = await reminders.listTodos({ workspaceId: "default", principalId: "operator", statuses: ["open"], limit: 10 });
+    expect(todos).toHaveLength(1);
+
+    const [chat] = await tasks.list(1);
+    await reminders.create({
+      reminderId: "rem-ana",
+      workspaceId: "default",
+      principalId: "operator",
+      text: "Call Ana",
+      when: { kind: "once", at: new Date(Date.now() + 300).toISOString() },
+      timezone: "UTC",
+      deliverTo: { kind: "app" },
+      createdBy: "agent",
+      originTaskId: chat?.taskId ?? "",
+      operationKey: "call",
+      now: new Date().toISOString(),
+    });
+    await waitFor(() => shown("remind").length === 1);
+    const [remind] = shown("remind");
+    expect(remind).toMatchObject({ text: "Call Ana" });
+    const unseen = async () => await reminders.fires({ workspaceId: "default", unseen: true, limit: 10 });
+    expect(await unseen()).toHaveLength(1);
+    board.send({ type: "answer", id: remind?.["id"], answer: "done" });
+    await waitFor(async () => (await unseen()).length === 0);
   });
 
   it("voids a code after five wrong ones", async () => {

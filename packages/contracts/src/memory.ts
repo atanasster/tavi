@@ -279,7 +279,7 @@ export const MEMORY_PROPOSABLE_KINDS = ["preference", "fact", "lesson"] as const
 export type MemoryProposableKind = (typeof MEMORY_PROPOSABLE_KINDS)[number];
 
 /** Minutes `timeZone` is ahead of UTC at `instant`; UTC for a zone the platform does not know. */
-function zoneOffsetMinutes(instant: number, timeZone: string): number {
+export function zoneOffsetMinutes(instant: number, timeZone: string): number {
   let formatter: Intl.DateTimeFormat;
   try {
     formatter = new Intl.DateTimeFormat("en-GB", {

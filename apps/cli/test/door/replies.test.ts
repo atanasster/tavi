@@ -18,10 +18,13 @@ const turn = (subscriptionId?: string): DeviceUtteranceResult => ({
 function device() {
   const log: string[] = [];
   let goOn = (): void => {};
-  const replies = boardReplies(async () => {
-    log.push("stop");
-    await new Promise<void>((resolve) => (goOn = resolve));
-  });
+  const replies = boardReplies(
+    async () => {
+      log.push("stop");
+      await new Promise<void>((resolve) => (goOn = resolve));
+    },
+    () => {},
+  );
   const got: LinkServerMessage[] = [];
   const ask = async (answer: DeviceUtteranceResult | undefined, id = 1, meanwhile = (): void => {}): Promise<void> =>
     await replies.asked({

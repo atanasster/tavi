@@ -195,7 +195,9 @@ buttons and its battery. Tavi keeps the last of each in memory, for half an hour
 at most, and writes none of it down. No model is told any of it, except the
 question you gave a button, which is asked as if you had typed it. Words
 typed on a board go to the device's chat, as what you type in the app does, and
-the process that takes them from the board keeps none.
+the process that takes them from the board keeps none. A board with a small
+screen is sent your reminders and what waits for your approval, for anyone in
+the room to read.
 
 On a [spoken device](DEVICE.md), the microphone belongs to its sidecar (a
 separate program, not shipped with Tavi yet). Its unit, from `tavi service

@@ -38,7 +38,7 @@ export async function standingOf(
   registry: Pick<DeviceRegistry, "claim" | "get">,
   id: string,
   named: readonly DeviceManifestClaim[] = [],
-): Promise<DeviceSettingsResult["device"]> {
+): Promise<Omit<NonNullable<DeviceSettingsResult["device"]>, "timezone"> | undefined> {
   // The door may name a board that was just taken out, and has not let go yet.
   const boards = registry.get(id)?.parts.map(({ part }) => part) ?? [];
   const claims = named.filter(({ part }) => part === undefined || boards.includes(part));
