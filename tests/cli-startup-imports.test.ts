@@ -30,7 +30,7 @@ const HEAVY = [
   "@tavi/sensors",
   "@tavi/plugin-sensors",
   "rolldown",
-  // The MCP client and SDK, loaded when the first MCP server (or flights) starts; AJV with the first MCP tool's
+  // The MCP client and SDK, loaded when the first MCP server starts or a flight is first searched; AJV with the first MCP tool's
   // schemas, undici with the first remote MCP request.
   "@modelcontextprotocol/client",
   "@modelcontextprotocol/core",

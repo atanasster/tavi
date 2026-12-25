@@ -11,8 +11,6 @@
     "@langchain/core",
     "@langchain/langgraph",
     "@langchain/langgraph-checkpoint",
-    "@modelcontextprotocol/client",
-    "@modelcontextprotocol/core",
     "@vercel/oidc",
     "@workflow/serde",
     "ai",
@@ -21,7 +19,6 @@
     "better-sqlite3",
     "es-module-lexer",
     "eventemitter3",
-    "eventsource",
     "eventsource-parser",
     "get-east-asian-width",
     "js-tiktoken",
@@ -30,7 +27,6 @@
     "p-finally",
     "p-queue",
     "p-timeout",
-    "pkce-challenge",
     "string-width",
     "strip-ansi",
     "zod"
@@ -38,15 +34,15 @@
   "ceilings": {
     "darwin-arm64": {
       "modules": 942,
-      "bytes": 15828398
+      "bytes": 15764748
     },
     "linux-arm64": {
       "modules": 940,
-      "bytes": 15828657
+      "bytes": 15765007
     },
     "linux-x64": {
       "modules": 940,
-      "bytes": 15828657
+      "bytes": 15765007
     }
   }
 }

@@ -119,7 +119,7 @@ no further task data is sent; the restart only unloads its code.
 `tavi.flights`, `tavi.sensors`, `tavi.desktop`, `tavi.router`, `tavi.guard`,
 `tavi.collectors`, `tavi.siteskills` and the channels (`tavi.telegram`, `tavi.mailgun`, `tavi.gmail`) are not even loaded
 while they are disabled: the owner imports their code only when their plugin
-starts, so a disabled one costs no memory (about 1.4 MB of heap for flights).
+starts, so a disabled one costs no memory.
 The catalog still lists a disabled channel by its descriptor, and the router
 and guard by their manifests, which are all that load of them. The
 browser's engine and live view load at its first use, and its page renderer at

@@ -6,7 +6,6 @@ import {
   VIDEO_ENGINE_PLUGIN_ID,
   builtinMissing,
 } from "../features/plugins/catalog.js";
-import { MCP_SDK } from "../features/mcp/pack.js";
 import { optionalImport } from "../shared/optional-import.js";
 import { readsImagesOf } from "../features/models/reads-images.js";
 import { readAgentTree } from "../features/agents/tree.js";
@@ -274,8 +273,8 @@ export async function composeTools(composed: ChannelsContext) {
       ? undefined
       : await optionalImport<typeof import("../features/flights/host.js")>(
           "../features/flights/host.js",
-          // What its chunk imports statically: the plugin, and the MCP SDK through the client.
-          ["@tavi/plugin-flights", MCP_SDK],
+          // What its chunk imports statically: the plugin. The MCP client is loaded with the first search.
+          "@tavi/plugin-flights",
           () => import("../features/flights/host.js"),
         );
   if (flightsHost !== undefined) {

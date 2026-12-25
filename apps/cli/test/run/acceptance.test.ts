@@ -488,7 +488,6 @@ interface ServeLoads {
     executable: string;
     client: string;
     serveArgs: readonly string[];
-    pluginsOff?: readonly string[];
   }): Promise<{ records: unknown[]; startedAt: number; readyAt: number }>;
   summarizeLoads(
     records: unknown[],
@@ -504,15 +503,20 @@ interface ServePath {
 }
 
 describe.skipIf(posixOnly)("acceptance: the device owner's serve path", () => {
-  it("loads only allowed npm packages, and no more modules or bytes than its platform's ceiling", async () => {
-    const loads = (await import(pathToFileURL(join(repositoryRoot, "scripts", "serve-loads.mjs")).href)) as ServeLoads;
-    const servePath = JSON.parse(readFileSync(join(import.meta.dirname, "serve-path.json"), "utf8")) as ServePath;
+  let loads: ServeLoads;
+  let summary: ReturnType<ServeLoads["summarizeLoads"]>;
+  beforeAll(async () => {
+    loads = (await import(pathToFileURL(join(repositoryRoot, "scripts", "serve-loads.mjs")).href)) as ServeLoads;
     const recorded = await loads.recordServeLoads({
       executable,
       client: join(repositoryRoot, "packages", "client", "dist", "node.mjs"),
       serveArgs: ["--profile", "device"],
     });
-    const summary = loads.summarizeLoads(recorded.records, recorded);
+    summary = loads.summarizeLoads(recorded.records, recorded);
+  }, 120_000);
+
+  it("loads only allowed npm packages, and no more modules or bytes than its platform's ceiling", () => {
+    const servePath = JSON.parse(readFileSync(join(import.meta.dirname, "serve-path.json"), "utf8")) as ServePath;
     const allowed = new Set(servePath.packages);
     expect(
       loads.thirdPartyPackages(summary).filter((name) => !allowed.has(name)),
@@ -533,18 +537,11 @@ describe.skipIf(posixOnly)("acceptance: the device owner's serve path", () => {
         .filter((path) => path.includes("packages/builtin/browser/dist/") && !/\/(chromium|identity)\.mjs$/.test(path)),
       "browser modules the device owner loads at start",
     ).toEqual([]);
-  }, 120_000);
+  });
 
-  // The MCP client, its SDK, AJV and undici are loaded when the first MCP server starts (or flights, which uses
-  // the client): an owner with neither loads none of them. eventsource-parser stays: the AI SDK loads it.
-  it("loads no MCP client, AJV or undici with flights off and no MCP server", async () => {
-    const loads = (await import(pathToFileURL(join(repositoryRoot, "scripts", "serve-loads.mjs")).href)) as ServeLoads;
-    const recorded = await loads.recordServeLoads({
-      executable,
-      client: join(repositoryRoot, "packages", "client", "dist", "node.mjs"),
-      serveArgs: ["--profile", "device"],
-      pluginsOff: ["tavi.flights"],
-    });
+  // The MCP client, its SDK, AJV and undici are loaded when the first MCP server starts, or with the first flight
+  // search: an owner with neither loads none of them, flights on. eventsource-parser stays: the AI SDK loads it.
+  it("loads no MCP client, AJV or undici before an MCP server or a flight search", () => {
     const mcpOnly = new Set([
       "@modelcontextprotocol/client",
       "@modelcontextprotocol/core",
@@ -556,10 +553,10 @@ describe.skipIf(posixOnly)("acceptance: the device owner's serve path", () => {
       "json-schema-traverse",
       "fast-deep-equal",
     ]);
-    const summary = loads.summarizeLoads(recorded.records, recorded);
     const loaded = loads.thirdPartyPackages(summary);
-    // The recording saw the owner start: its database is among what it loaded.
+    // The recording saw the owner start, flights among its plugins.
     expect(loaded).toContain("better-sqlite3");
+    expect(summary.files.map((file) => file.path)).toContain("packages/builtin/flights/dist/index.mjs");
     expect(loaded.filter((name) => mcpOnly.has(name))).toEqual([]);
-  }, 120_000);
+  });
 });

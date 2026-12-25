@@ -39,7 +39,7 @@ const missingPackagesHook = join(root, "scripts", "profile", "missing-packages.m
 /**
  * The capabilities measured: the plugins that turn each on, the first-party packages it ships in, and the third-party
  * packages only it needs; `offByDefault` when its plugins are off until enabled, so its "on" runs enable them;
- * `offWith` plugins that are off on both sides of its memory runs (flight search, which loads the MCP client, beside
+ * `offWith` plugins that are off on both sides of its memory runs (flight search, which needs the MCP client, beside
  * MCP's). `scripts/pack-manifest.mjs` sums them into the packs of `scripts/packs.config.json`.
  */
 export const CAPABILITIES = [

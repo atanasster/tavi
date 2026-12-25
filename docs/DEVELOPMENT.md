@@ -667,7 +667,7 @@ fails them as Node fails a package that is not there), so a capability no
 plugin turns off (an add-on, the MCP client, the terminal UI) is measured too,
 and nothing in the tree is touched. The "on" side runs under the same hook,
 refusing nothing, so the hook's own cost is on both sides. The MCP client is measured with flight
-search off on both sides, since flight search is what loads it. A figure that
+search off on both sides: flight search needs it, so hiding it would take that away too. A figure that
 could not be taken is null, never zero:
 `memoryReason` says why a memory figure is missing, or, beside figures, that
 the hook refused none of its packages (nothing asked for them at idle, so it

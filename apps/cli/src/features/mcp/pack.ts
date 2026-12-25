@@ -8,7 +8,7 @@ import { optionalImport, packInstalled } from "../../shared/optional-import.js";
  * schemas, undici with the first remote request; nothing at the owner's start.
  */
 export const MCP_PACK = "mcp";
-export const MCP_SDK = "@modelcontextprotocol/client";
+const MCP_SDK = "@modelcontextprotocol/client";
 export const MCP_PACKAGES = [MCP_SDK, "ajv", "undici"] as const;
 
 /** Whether every package of the `mcp` pack is installed beside this build; nothing is imported to answer. */

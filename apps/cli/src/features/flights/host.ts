@@ -4,8 +4,9 @@ import { KIWI_MCP_URL, registerFlightsTools, type FlightSource, type FlightsTool
 /** The plugin's types its Google Flights sources are written to: this module alone names the package. */
 export type { FlightItinerary, FlightSource, FlightsSearchInput } from "@tavi/plugin-flights";
 
-import { McpConnection, type FetchLike } from "../mcp/client.js";
+import type { FetchLike, McpConnection } from "../mcp/client.js";
 import { guardedFetch } from "../mcp/fetch.js";
+import { loadMcpClient } from "../mcp/pack.js";
 import { googlePageSource } from "./google-page.js";
 import { serpApiSource } from "./serpapi.js";
 
@@ -34,18 +35,27 @@ export function kiwiSearch(
 ): (args: Readonly<Record<string, unknown>>, signal: AbortSignal) => Promise<McpToolResult> {
   const url = options.url ?? KIWI_MCP_URL;
   const host = new URL(url).host;
-  let connection: McpConnection | undefined;
-  return async (args, signal) => {
-    // The trip goes to the server named here and nowhere else: never in the clear, never redirected.
-    if (new URL(url).protocol !== "https:") throw new TaviError("INVALID_INPUT", `the MCP server ${host} must be reached over https`);
+  let connection: Promise<McpConnection> | undefined;
+  // The MCP client is loaded with the first search, not at the owner's start.
+  const connect = async (): Promise<McpConnection> => {
+    const { McpConnection } = await loadMcpClient();
     // Through the guard like every MCP request: its name resolved once and pinned, no private or metadata address.
-    connection ??= new McpConnection({
+    return new McpConnection({
       endpoint: { transport: "http", url, fetch: options.fetch ?? guardedFetch({ lan: false }) },
       maxMessageBytes: KIWI_MAX_BYTES,
       connectTimeoutMs: KIWI_CONNECT_TIMEOUT_MS,
       prior: { kind: "legacy" },
     });
-    const result = await connection.callTool("search-flight", args, { signal, timeoutMs: KIWI_TIMEOUT_MS });
+  };
+  return async (args, signal) => {
+    // The trip goes to the server named here and nowhere else: never in the clear, never redirected.
+    if (new URL(url).protocol !== "https:") throw new TaviError("INVALID_INPUT", `the MCP server ${host} must be reached over https`);
+    connection ??= connect().catch((error: unknown) => {
+      // Nothing was loaded: the next search tries again.
+      connection = undefined;
+      throw error;
+    });
+    const result = await (await connection).callTool("search-flight", args, { signal, timeoutMs: KIWI_TIMEOUT_MS });
     let content: unknown = result.content;
     if (result.text !== undefined) {
       try {
