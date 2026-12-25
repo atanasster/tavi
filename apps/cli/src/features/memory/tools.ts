@@ -30,7 +30,7 @@ import {
   turnReader,
 } from "@tavi/contracts";
 import { definedOnly, nowTimestamp } from "@tavi/contracts/util";
-import { holdsSecret, sensitiveTopicOf } from "@tavi/agent-host/workflow";
+import { contentWords, holdsSecret, sensitiveTopicOf } from "@tavi/agent-host/workflow";
 import type { ToolRegistry } from "@tavi/runtime";
 
 import { cardWords } from "../approvals/card-words.js";
@@ -82,9 +82,42 @@ const figuresIn = (text: string): ReadonlySet<string> =>
     ),
   );
 
+/** A text's words and figures in order, without case, punctuation or articles. */
+const wordsIn = (text: string): readonly string[] =>
+  (
+    text
+      .normalize("NFKC")
+      .toLowerCase()
+      .match(/(?<![\p{L}\p{N}])[-−+]?\d+(?:[.,:]\d+)*|[\p{L}\p{N}]+/gu) ?? []
+  ).filter((word) => !/^(?:an?|the)$/u.test(word));
+
+/** How often a text turns a statement around or makes it a supposition ("not", "no longer", "unless"). */
+const turnsIn = (text: string): number => contentWords(text).filter((word) => word === "not" || word === "?").length;
+
+/**
+ * Whether `body` is a kept memory's own words, all or with some left out, and nothing else. Told "the box blocks you
+ * there, go round", a small model wrote the way round again over the memory of it and left the box out, so nothing
+ * kept said why. Order counts ("left, then right" is another way than "right, then left"), and so does a "not" left
+ * out: each is a change.
+ */
+function onlyRepeats(body: string, kept: string): boolean {
+  const said = wordsIn(body);
+  let at = 0;
+  for (const word of wordsIn(kept)) if (word === said[at]) at += 1;
+  return said.length > 0 && at === said.length && turnsIn(body) === turnsIn(kept);
+}
+
+/** Whether `title` holds a word the kept memory does not: the reason may be there. */
+function addsWords(title: string | undefined, kept: KeptWords): boolean {
+  const known = new Set(contentWords(`${kept.title}\n${kept.body}`));
+  return contentWords(title ?? "").some((word) => !known.has(word));
+}
+
 /** A memory in force: its words, whether it is a chat's note, and when it was kept. */
 interface KeptWords {
   readonly recordId: string;
+  readonly title: string;
+  readonly body: string;
   readonly figures: ReadonlySet<string>;
   readonly chatNote: boolean;
   readonly recordedAt: string;
@@ -124,6 +157,8 @@ async function memoriesInForce(memory: MemoryServicePort, actor: MemoryActor, no
       if (record.sensitivity === "sensitive" || memoryRecordIsPast(record, now)) continue;
       kept.push({
         recordId: record.recordId,
+        title: record.currentRevision?.title ?? "",
+        body: record.currentRevision?.body ?? "",
         figures: figuresIn([record.currentRevision?.title, record.currentRevision?.body].filter(Boolean).join("\n")),
         chatNote: record.scope.kind === "run_local",
         recordedAt: record.recordedAt,
@@ -373,6 +408,8 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
   const shownRecords = new Map<string, ShownRecord>();
   const shownKey = (context: InvocationContext, recordId: string): string =>
     JSON.stringify([context.workspaceId, context.chatTaskId ?? context.runId, recordId]);
+  // The memories whose update was sent back for saying nothing new, by chat: the next one is filed as it comes.
+  const sentBack = new Set<string>();
   // `memory.forget` calls run, by chat: past the cap, the assessor refuses before any card.
   const forgetCounts = new Map<string, number>();
   const chatKey = (context: InvocationContext): string => JSON.stringify([context.workspaceId, context.chatTaskId ?? context.runId]);
@@ -621,14 +658,31 @@ export function registerMemoryTools(registry: ToolRegistry, memory: MemoryServic
       // Kept beside, not refused: a small model told to propose again often does something else, and the correction is
       // lost. The person sees both, and the note tells the model how to replace it after all.
       let keepers: ReturnType<typeof soleKeepers> = [];
+      let inForce: readonly KeptWords[] = [];
       if (updatesRecordIds.length > 0) {
-        const inForce = await memoriesInForce(memory, actor, hooks.now?.() ?? nowTimestamp());
+        inForce = await memoriesInForce(memory, actor, hooks.now?.() ?? nowTimestamp());
         const named = inForce.filter((entry) => updatesRecordIds.includes(entry.recordId));
         const others = inForce.filter((entry) => !updatesRecordIds.includes(entry.recordId));
         // One that is not in force, or is sensitive, is the service's to refuse, with its own reason.
         if (named.length === updatesRecordIds.length) keepers = soleKeepers(body, named, others);
       }
       const replacedIds = updatesRecordIds.filter((recordId) => !keepers.some(({ keeper }) => keeper.recordId === recordId));
+      // Sent back once, unlike a keeper: filed, it would put the same words in the place of the memory and lose what
+      // the person said was wrong. A second try is filed whatever it says: they may only want it shorter.
+      const [replacedId] = replacedIds;
+      if (replacedId !== undefined && replacedIds.length === 1 && validUntil === undefined) {
+        const key = shownKey(context, replacedId);
+        const kept = inForce.find((entry) => entry.recordId === replacedId);
+        if (!sentBack.delete(key) && kept !== undefined && onlyRepeats(body, kept.body) && !addsWords(title, kept)) {
+          if (sentBack.size >= SHOWN_RECORDS_MAX) sentBack.clear();
+          sentBack.add(key);
+          throw new TaviError(
+            "INVALID_INPUT",
+            `Not saved: this only repeats ${replacedId}, so what the person just told you would be lost. Propose again, ` +
+              "with the reason they gave or what changed in the body, then what still holds",
+          );
+        }
+      }
       // Beside a memory it lasts as long as that one, as an update does: a chat's note only beside another.
       const asChatNote = scope === "chat" && keepers.every(({ keeper }) => keeper.chatNote);
       // Several are replaced as a tidy-up's inputs are: together, on one approval, each at the revision it has now.

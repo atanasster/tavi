@@ -198,6 +198,9 @@ change behaviour or stored data.
   a way is blocked, a model replaced the memory of that way and its distances
   with it. A changed value ("now at 16:00") replaces as before, and so does an
   update that says the figures no longer hold.
+- `memory.propose` sends an update back once when it only repeats the memory it would
+  replace: told that a box blocks the way, a small model wrote the way round again over the
+  memory of it and left the box out. A second try is filed as it comes.
 - UI plugins' pages and app icons load in the web UI opened with
   `tavi device ui --listen`; they were refused there.
 - Under `tavi serve --profile device`, Home is folded in the background once it

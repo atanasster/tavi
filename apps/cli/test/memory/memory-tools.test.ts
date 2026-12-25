@@ -775,6 +775,46 @@ describe("memory tools", () => {
     store.close();
   });
 
+  it("memory.propose sends an update that only repeats the memory it replaces back once, for the reason", async () => {
+    const { registry, store, memory } = await fixture();
+    const keep = (body: string, title?: string) =>
+      memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body, ...(title === undefined ? {} : { title }) });
+    const propose = async (body: string, updates: string, more: Record<string, unknown> = {}) =>
+      (await invoke(registry, "memory.propose", { kind: "fact", body, updates, ...more })) as MemoryRecord;
+    const way = "to the kitchen from the hallway is by the living room: turn left 90 degrees, go 60 cm, turn right 90 degrees";
+    const round = await keep(`The way round ${way}`, "The way round to the kitchen");
+    const sent = { code: "INVALID_INPUT", message: expect.stringMatching(/only repeats mem-.*the reason they gave/) };
+    // A word left out, another article or a title of the same words is nothing new, and nothing is filed.
+    for (const [body, more] of [
+      [`A way ${way}.`, {}],
+      [`The way ${way}`, { title: "Kitchen: the way round" }],
+    ] as const) {
+      await expect(propose(body, round.recordId, more)).rejects.toMatchObject(sent);
+      expect(await memory.list({ actor: OPERATOR, statuses: ["proposed"] })).toEqual([]);
+      // Told why, the model says it: filed in the place of the memory. And from then on the next is looked at again.
+      const reason = await propose(`A box blocks the hallway. The way round ${way}`, round.recordId);
+      expect(reason.supersedesRecordId).toBe(round.recordId);
+      await memory.reject({ actor: OPERATOR, recordId: reason.recordId });
+    }
+    // Said the same way again, it is what was meant: the person may only want it shorter.
+    const list = await keep("Allergic to nuts and milk");
+    await expect(propose("Allergic to nuts", list.recordId)).rejects.toMatchObject(sent);
+    expect((await propose("Allergic to nuts", list.recordId)).supersedesRecordId).toBe(list.recordId);
+    // Each of these says something the memory does not: a word, an order, a figure, a "not" gone, an end, a title.
+    for (const [kept, body, more] of [
+      ["The key is under the mat", "The key is on the mat", {}],
+      ["Turn left, then turn right", "Turn right, then turn left", {}],
+      ["The shelf is 12.5 cm deep", "The shelf is 12 cm deep", {}],
+      ["Do not go by the hallway", "Go by the hallway", {}],
+      ["Works mostly from the Lisbon office", "Works from the Lisbon office", { validUntil: "2027-03-01" }],
+      ["The garden door is the best way in", "The garden door is the way in", { title: "The front lock is broken" }],
+    ] as const) {
+      const old = await keep(kept);
+      expect((await propose(body, old.recordId, more)).supersedesRecordId).toBe(old.recordId);
+    }
+    store.close();
+  });
+
   it("memory.propose replaces none of several records when one may not be replaced", async () => {
     const { registry, store, memory } = await fixture();
     const kept = await memory.remember({ actor: OPERATOR, scope: PERSONAL, kind: "fact", body: "The hallway is blocked" });
