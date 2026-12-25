@@ -277,7 +277,8 @@ type OwnerFamily =
   | "reset-instance"
   | "people"
   | "hub"
-  | "door";
+  | "door"
+  | "hardware";
 
 /**
  * An action with no IPC counterpart, under a live owner: refused with the

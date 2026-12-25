@@ -1,0 +1,105 @@
+import { z } from "zod";
+
+import { LinkNameSchema } from "./link.js";
+import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
+import type { AsyncRepository } from "./persistence-types.js";
+
+/**
+ * The devices an owner serves, as it keeps them: one record for each, whatever it is made of. A device that brings its
+ * own sidecar is its record alone. One that came in by the door is made of parts, a board each, and the door speaks for
+ * all of them on the device's one endpoint.
+ */
+
+/** The most devices one owner serves: each holds a socket and up to three connections. */
+export const DEVICES_MAX = 16;
+/** The most boards one device is made of. */
+export const DEVICE_PARTS_MAX = 8;
+
+export const DEVICE_HANDLE_MAX = 24;
+/** What a device is reached by, made from its id when it is added; `tavi device rename` leaves it. A hyphen becomes an underscore in a tool's id, so it holds none of its own. */
+export const DeviceHandleSchema = z
+  .string()
+  .max(DEVICE_HANDLE_MAX, `a handle is at most ${String(DEVICE_HANDLE_MAX)} characters`)
+  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/, "a handle is lower-case letters and digits, with hyphens between");
+
+/** What an id or a name is compared by: ids name folders, and some file systems ignore case; names tell chats apart, which case alone does not. */
+export const deviceKey = (text: string): string => text.normalize("NFC").toLowerCase();
+
+/** Where it stands, as people call the place. */
+export const DeviceAreaSchema = NamedDeviceNameSchema;
+
+const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
+
+/** A board of a device. */
+export const DevicePartSchema = z.strictObject({
+  /** What the board calls itself on the link; it stays through a rename. */
+  part: LinkNameSchema,
+  /** The unit's own id, once it has joined with one. */
+  unitId: z.string().min(1).max(64).nullable(),
+  addedAt: z.string(),
+  /** When it was last connected. */
+  seenAt: z.string().nullable(),
+});
+export type DevicePart = z.infer<typeof DevicePartSchema>;
+
+export const DeviceRecordSchema = z.strictObject({
+  /** Its folder's name, and what its chat and all that is kept of it hang from. It never changes. */
+  id: NamedDeviceIdSchema,
+  handle: DeviceHandleSchema,
+  name: NamedDeviceNameSchema,
+  area: DeviceAreaSchema.nullable(),
+  /** Its screen may approve what stays on this machine (`tavi device approvals`). */
+  approves: z.boolean(),
+  addedAt: z.string(),
+  parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
+});
+export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
+
+/** What a person changes of a device. */
+export type DeviceChange = Partial<Pick<DeviceRecord, "handle" | "name" | "area" | "approves">>;
+
+/** A board let in, and what it proves itself with from now on: the token is the board's alone, and its digest is kept. */
+export interface NewDevicePart {
+  readonly deviceId: string;
+  readonly part: string;
+  readonly tokenSha256: string;
+  readonly unitId: string | null;
+  readonly now: string;
+}
+
+interface DeviceRegistryPortDefinition {
+  /** In the order they were added. */
+  list(): readonly DeviceRecord[];
+  get(id: string): DeviceRecord | undefined;
+  /** Refuses an id, a handle or a name that another device has, whatever its case, and one device too many. */
+  add(device: Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "approves">, now: string): DeviceRecord;
+  change(id: string, change: DeviceChange): DeviceRecord;
+  /** Takes it out with its boards, whose tokens are good for nothing at once. */
+  remove(id: string): DeviceRecord;
+  /** Lets a board in; one of that name that is there already is replaced, and its token no longer good. */
+  putPart(part: NewDevicePart): DeviceRecord;
+  removePart(deviceId: string, part: string): DeviceRecord;
+  /** Whose token has this digest. */
+  partByToken(tokenSha256: string): { readonly deviceId: string; readonly part: string } | undefined;
+  seen(deviceId: string, part: string, now: string): void;
+}
+
+export type DeviceRegistryPort = AsyncRepository<DeviceRegistryPortDefinition>;
+
+export const isTokenDigest = (value: string): boolean => Sha256Schema.safeParse(value).success;
+
+/** A handle made from `text`, a device's id or its model's title, that none of `taken` is: `greenhouse`, then `greenhouse-2`. */
+export function freeDeviceHandle(text: string, taken: readonly string[]): string {
+  const words = text
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^[^a-z]+|-+$/g, "");
+  const base = words === "" ? "device" : words.slice(0, DEVICE_HANDLE_MAX).replace(/-+$/, "");
+  if (!taken.includes(base)) return base;
+  for (let n = 2; ; n += 1) {
+    const suffix = `-${String(n)}`;
+    const one = `${base.slice(0, DEVICE_HANDLE_MAX - suffix.length).replace(/-+$/, "")}${suffix}`;
+    if (!taken.includes(one)) return one;
+  }
+}

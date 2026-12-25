@@ -60,6 +60,7 @@ export function composeSchedules(composed: RoutinesContext) {
     mayUseHost,
     messaging,
     options,
+    devices,
     overrides,
     persistencePort,
     providerFailures,
@@ -195,7 +196,7 @@ export function composeSchedules(composed: RoutinesContext) {
   const reader = mainReader(persistencePort.repositories.workspaceSettings, access);
   // What a named device's small screen asks the person there, and shows them of what they just set.
   const deviceCards = createDeviceCards({
-    dataDirectory: options.dataDirectory,
+    approves: (deviceId) => devices.get(deviceId)?.approves === true,
     repositories: persistencePort.repositories,
     tools,
     localeOf: reader.localeOf,
@@ -299,6 +300,12 @@ export function composeSchedules(composed: RoutinesContext) {
     warn: (message, fields) => logger.warn(message, fields),
   });
   registerPriceTools(tools, { prices, live: deviceLive });
+  devices.onChange(({ kind, device }) => {
+    if (kind === "changed") return;
+    deviceCards.talked(device.id);
+    deviceNotices.forget(device.id);
+    deviceLive.forget(device.id);
+  });
   // When the routine prunes last ran (ms): they reclaim old rows, which needs
   // no 30-second cadence.
   let prunedAt: number | undefined;

@@ -61,6 +61,8 @@ export interface DeviceNotices {
   remind(input: { readonly reminder: Reminder; readonly fire: ReminderFire }): Promise<void>;
   /** What came of a notice; false when it is none of this device's, or was settled elsewhere. */
   answer(deviceId: string, workspaceId: string, noticeId: string, answer: DeviceNoticeAnswer): Promise<boolean>;
+  /** The device was taken out, or another added under its id: what it said is nobody's. */
+  forget(deviceId: string): void;
 }
 
 export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNotices {
@@ -150,6 +152,7 @@ export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNoti
         if (watching.get(deviceId) === mine) watching.delete(deviceId);
       };
     },
+    forget: (deviceId) => void said.delete(deviceId),
     async remind({ reminder, fire }) {
       const deviceId = await deviceOf(reminder);
       if (deviceId === undefined || watching.get(deviceId)?.workspaceId !== reminder.workspaceId) return;

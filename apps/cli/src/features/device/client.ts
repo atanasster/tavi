@@ -3,7 +3,6 @@ import { join, resolve } from "node:path";
 
 import {
   DEVICE_DISCOVERY_FILE,
-  DEVICE_SOCKET_FILE,
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
   DEVICE_DISPLAY_ROLE_SINCE,
@@ -15,13 +14,17 @@ import {
   type DeviceSimulateResult,
   type DeviceClockResult,
   type DeviceSensorStatus,
+  type HardwareChange,
+  type HardwareList,
+  type HardwarePayload,
+  type ServedDeviceInfo,
 } from "@tavi/contracts";
-import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { makePrivateDirectory, ownedHere, privacyProblem, privateRemedy } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
 
-import { EXIT, reportRefusal } from "../../cli/exit.js";
-import { attachToOwner } from "../../cli/owner.js";
+import { EXIT, refusalExit, reportRefusal } from "../../cli/exit.js";
+import { attachToOwner, configFailureReporter, runFamily } from "../../cli/owner.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import {
@@ -37,15 +40,7 @@ import {
 } from "./audio.js";
 import { deviceDirectoryOf, groupIdOf, groupNameOf } from "./folder.js";
 import { deviceStateDirectoryOf } from "./state.js";
-import {
-  addNamedDevice,
-  namedDeviceFolder,
-  readNamedDevices,
-  removeNamedDevice,
-  renameNamedDevice,
-  setNamedDeviceApprovals,
-} from "./named.js";
-import { socketPathTooLong } from "../../server/device-endpoint.js";
+import { hostCaller } from "../people/caller.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
@@ -88,6 +83,7 @@ export async function deviceCliCommand(
   io: CliIo,
   host: DeviceCliHost = defaultHost(),
 ): Promise<number> {
+  const id = options.deviceId ?? "";
   try {
     switch (options.action) {
       case "setup":
@@ -115,15 +111,38 @@ export async function deviceCliCommand(
       case "check-manifest":
         return checkManifestCommand(options, io);
       case "add":
-        return addDevice(options, io, host);
+        return await changeDevice(
+          options,
+          io,
+          host,
+          { action: "add", id, ...definedOnly({ name: options.deviceName }) },
+          (device, atOwner) =>
+            `added ${device.id}, called ${device.name}\n  its sidecar connects through ${device.folder}\n${
+              device.answers
+                ? ""
+                : atOwner
+                  ? "  its endpoint could not be opened: tavi serve's log says why\n"
+                  : "  start tavi serve to open it\n"
+            }`,
+        );
       case "list":
         return await listDevices(options, io, host);
       case "rename":
-        return renameDevice(options, io);
+        return await changeDevice(
+          options,
+          io,
+          host,
+          { action: "rename", id, name: options.deviceName ?? "" },
+          (device) => `${device.id} is called ${device.name}: its chat takes the name when it next speaks\n`,
+        );
       case "approvals":
-        return setApprovals(options, io);
+        return await changeDevice(options, io, host, { action: "approvals", id, on: options.deviceApprovals === true }, (device) =>
+          device.approves
+            ? `${device.id} may approve changes to your reminders and to-dos: anyone who can press its buttons can\n`
+            : `${device.id} approves nothing: what waits for you is decided in the web UI\n`,
+        );
       case "remove":
-        return removeDevice(options, io);
+        return await changeDevice(options, io, host, { action: "remove", id }, (device) => `removed ${device.id}: its chat stays\n`);
     }
   } catch (error) {
     // A refusal the person can act on is its message alone: what is missing on the device, or what they gave.
@@ -137,73 +156,81 @@ export async function deviceCliCommand(
 const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string): void =>
   io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
 
-function addDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): number {
-  const id = options.deviceId ?? "";
-  const folder = namedDeviceFolder(options.dataDirectory, id);
-  // Said now, not by an owner that starts without it.
-  const tooLong =
-    host.platform === "win32" ? undefined : socketPathTooLong(join(folder, DEVICE_SOCKET_FILE), "The device folder", "id, or --data-dir");
-  if (tooLong !== undefined) throw tooLong;
-  const device = addNamedDevice(options.dataDirectory, id, options.deviceName);
-  print(
-    io,
-    options,
-    { device: { ...device, folder } },
-    `added ${device.id}, called ${device.name}\n  its sidecar connects through ${folder}\n  restart tavi serve to open it\n`,
-  );
-  return EXIT.ok;
+/** `tavi device add`, `list` and the rest of what is kept of the devices served by name: at the owner, or on its database. */
+async function changeHardware(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  payload: HardwarePayload,
+  render: (result: unknown, atOwner: boolean) => void,
+): Promise<number> {
+  const { dataDirectory } = options;
+  return await runFamily(dataDirectory, "hardware", io, {
+    label: `tavi device ${options.action}`,
+    mutates: payload.action !== "list",
+    build: () => payload,
+    render: (result) => {
+      render(result, true);
+      return EXIT.ok;
+    },
+    failed: configFailureReporter(options.format ?? "text", io),
+    offline: async (store) => {
+      const { openDeviceRegistry } = await import("./registry.js");
+      const { hardwareCommand } = await import("./hardware.js");
+      const registry = await openDeviceRegistry({
+        repository: store.asPort().repositories.devices,
+        settings: store,
+        dataDirectory,
+        now: nowTimestamp,
+        onUnreadable: (error) => {
+          throw error;
+        },
+        warn: (message, fields) => io.stderr(`tavi device: ${message}: ${JSON.stringify(fields)}\n`),
+      });
+      const answer = await hardwareCommand(
+        { registry, dataDirectory, platform: host.platform, answers: async () => false },
+        payload,
+        hostCaller(false),
+      );
+      if (!answer.ok) return refusalExit(io, answer.error);
+      render(answer.result, false);
+      return EXIT.ok;
+    },
+  });
+}
+
+async function changeDevice(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  host: DeviceCliHost,
+  payload: Exclude<HardwarePayload, { readonly action: "list" }>,
+  say: (device: ServedDeviceInfo, atOwner: boolean) => string,
+): Promise<number> {
+  return await changeHardware(options, io, host, payload, (result, atOwner) => {
+    const { device } = result as HardwareChange;
+    print(io, options, { device }, say(device, atOwner));
+  });
 }
 
 async function listDevices(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
-  const devices = await Promise.all(
-    readNamedDevices(options.dataDirectory).map(async (device) => {
-      const folder = namedDeviceFolder(options.dataDirectory, device.id);
-      const answers = await host.askSettings(folder).then(
-        () => true,
-        () => false,
-      );
-      return { ...device, folder, answers };
-    }),
-  );
-  print(
-    io,
-    options,
-    { devices },
-    devices.length === 0
-      ? "no device is served by name: add one with tavi device add <id>\n"
-      : devices
-          .map(
-            ({ id, name, approves, folder, answers }) =>
-              `${id}\t${name}\t${answers ? "the owner answers" : "no owner answers: start or restart tavi serve"}\t${approves === true ? "approves on its screen" : "approves nothing"}\t${folder}\n`,
-          )
-          .join(""),
-  );
-  return EXIT.ok;
-}
-
-function renameDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): number {
-  const device = renameNamedDevice(options.dataDirectory, options.deviceId ?? "", options.deviceName ?? "");
-  print(io, options, { device }, `${device.id} is called ${device.name}: its chat takes the name when it next speaks\n`);
-  return EXIT.ok;
-}
-
-function setApprovals(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): number {
-  const device = setNamedDeviceApprovals(options.dataDirectory, options.deviceId ?? "", options.deviceApprovals === true);
-  print(
-    io,
-    options,
-    { device },
-    device.approves === true
-      ? `${device.id} may approve changes to your reminders and to-dos: anyone who can press its buttons can\n`
-      : `${device.id} approves nothing: what waits for you is decided in the web UI\n`,
-  );
-  return EXIT.ok;
-}
-
-function removeDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): number {
-  const device = removeNamedDevice(options.dataDirectory, options.deviceId ?? "");
-  print(io, options, { device }, `removed ${device.id}: its chat stays. Restart tavi serve to close its socket\n`);
-  return EXIT.ok;
+  return await changeHardware(options, io, host, { action: "list" }, (result, atOwner) => {
+    const { devices } = result as HardwareList;
+    const state = (answers: boolean): string =>
+      answers ? "the owner answers" : atOwner ? "its endpoint is not open: see tavi serve's log" : "no owner answers: start tavi serve";
+    print(
+      io,
+      options,
+      { devices },
+      devices.length === 0
+        ? "no device is served by name: add one with tavi device add <id>\n"
+        : devices
+            .map(
+              ({ id, name, approves, folder, answers }) =>
+                `${id}\t${name}\t${state(answers)}\t${approves ? "approves on its screen" : "approves nothing"}\t${folder}\n`,
+            )
+            .join(""),
+    );
+  });
 }
 
 /** How the device folder stands, as the owner checks it at start (`openDeviceEndpoint`). */

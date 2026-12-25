@@ -79,6 +79,8 @@ export * from "./onboarding-advice.js";
 export * from "./canonical-json.js";
 export * from "./device-manifest.js";
 export * from "./device-messages.js";
+export * from "./device-registry.js";
+export * from "./hardware-ipc.js";
 export * from "./link.js";
 export * from "./link-handshake.js";
 export * from "./local-endpoint.js";

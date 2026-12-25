@@ -148,8 +148,8 @@ Actions:
                              (tools.voiceCore, once set, limits it), and
                              approves nothing until you let it (approvals). It
                              gets a device folder of its
-                             own, <data-dir>/devices/<id>, for its sidecar.
-                             Restart tavi serve to open it
+                             own, <data-dir>/devices/<id>, for its sidecar,
+                             open at once while tavi serve runs
   list                       The devices served by name, their folders, and
                              whether the owner answers there
   rename <id> <name>         Call a device something else. Its id, folder and
@@ -160,8 +160,8 @@ Actions:
                              own reminders and to-dos, and nothing else. Off
                              until you turn it on, since anyone in the room
                              can press them
-  remove <id>                Serve a device no longer, from its next request.
-                             Its chat stays
+  remove <id>                Serve a device no longer: its endpoint closes at
+                             once. Its chat stays
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15

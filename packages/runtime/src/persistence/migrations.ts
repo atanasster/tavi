@@ -870,6 +870,32 @@ END`);
       db.exec("ALTER TABLE tavi_chat_steers ADD COLUMN asked_by TEXT");
     },
   },
+  {
+    // The devices the owner serves, and the boards each is made of. A release before this one kept them in
+    // `devices.json`, which its owner still reads: that file is left as it is, and read once by the first owner here.
+    id: "0041_devices",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_devices (
+  id        TEXT PRIMARY KEY,
+  id_key    TEXT NOT NULL UNIQUE,
+  handle    TEXT NOT NULL UNIQUE,
+  name      TEXT NOT NULL,
+  name_key  TEXT NOT NULL UNIQUE,
+  area      TEXT,
+  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),
+  added_at  TEXT NOT NULL
+)`);
+      db.exec(`CREATE TABLE tavi_device_parts (
+  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  part          TEXT NOT NULL,
+  token_sha256  TEXT NOT NULL UNIQUE,
+  unit_id       TEXT,
+  added_at      TEXT NOT NULL,
+  seen_at       TEXT,
+  PRIMARY KEY (device_id, part)
+)`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1174,6 +1200,8 @@ export const APPLICATION_TABLES = [
   "tavi_people",
   "tavi_sign_ins",
   "tavi_invites",
+  "tavi_devices",
+  "tavi_device_parts",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

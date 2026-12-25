@@ -1,22 +1,17 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { deviceOperationKey, isDeviceChat, isOwnersHardwareTool } from "@tavi/contracts";
-import { temporaryDirectories } from "@tavi/test-support";
+import { DEVICES_MAX, deviceOperationKey, isDeviceChat, isOwnersHardwareTool } from "@tavi/contracts";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT } from "../../../src/cli/exit.js";
 import type { ResolvedDataDirectory } from "../../../src/cli/store.js";
 import { type DeviceCliHost, deviceCliCommand } from "../../../src/features/device/client.js";
-import {
-  addNamedDevice,
-  NAMED_DEVICES_FILE,
-  NAMED_DEVICES_MAX,
-  readNamedDevices,
-  removeNamedDevice,
-  renameNamedDevice,
-} from "../../../src/features/device/named.js";
+import { LISTED_DEVICES_FILE, namedDeviceStateFolder } from "../../../src/features/device/named.js";
+import { serveNamedDevice, startDeviceTurn, type DeviceChatDependencies } from "../../../src/features/device/named-owner.js";
 import { type DeviceCliOptions, parseDevice } from "../../../src/features/device/parse.js";
+import { withDevices } from "../../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-nl-" });
 afterEach(() => directories.cleanup());
@@ -33,6 +28,10 @@ const host: DeviceCliHost = {
 function unreached(): never {
   throw new Error("nothing answers here");
 }
+
+/** The devices there are, as the owner would serve them. */
+const devicesIn = async (directory: string) =>
+  await withDevices(directory, (devices) => devices.list().map(({ id, name, approves }) => ({ id, name, approves })));
 
 /** Runs `tavi device <argv>` on `directory`. */
 async function run(directory: string, ...argv: string[]): Promise<{ readonly code: number; readonly out: string; readonly err: string }> {
@@ -68,10 +67,10 @@ describe("the devices served by name", () => {
       { id: "kitchen", name: "Кухня", answers: false },
     ]);
     expect((await run(directory, "remove", "kitchen")).code).toBe(EXIT.ok);
-    expect(readNamedDevices(directory)).toEqual([{ id: "mini-tavi", name: "The desk" }]);
+    expect(await devicesIn(directory)).toEqual([{ id: "mini-tavi", name: "The desk", approves: false }]);
     const refused = await run(directory, "remove", "kitchen");
     expect(refused.code).not.toBe(EXIT.ok);
-    expect(refused.err).toContain('no device is called "kitchen"');
+    expect(refused.err).toContain("No device has the id kitchen");
   });
 
   it("lets a device approve on its screen only while its person says so, whatever it is called", async () => {
@@ -80,23 +79,23 @@ describe("the devices served by name", () => {
     expect((await run(directory, "list")).out).toContain("approves nothing");
     expect((await run(directory, "approvals", "mini-tavi", "on")).code).toBe(EXIT.ok);
     expect((await run(directory, "rename", "mini-tavi", "Desk")).code).toBe(EXIT.ok);
-    expect(readNamedDevices(directory)).toEqual([{ id: "mini-tavi", name: "Desk", approves: true }]);
+    expect(await devicesIn(directory)).toEqual([{ id: "mini-tavi", name: "Desk", approves: true }]);
     expect((await run(directory, "list")).out).toContain("approves on its screen");
     expect((await run(directory, "approvals", "mini-tavi", "off")).code).toBe(EXIT.ok);
-    expect(readNamedDevices(directory)).toEqual([{ id: "mini-tavi", name: "Desk" }]);
-    expect((await run(directory, "approvals", "kitchen", "on")).err).toContain('no device is called "kitchen"');
+    expect(await devicesIn(directory)).toEqual([{ id: "mini-tavi", name: "Desk", approves: false }]);
+    expect((await run(directory, "approvals", "kitchen", "on")).err).toContain("No device has the id kitchen");
     // One removed and added again starts with nothing allowed.
     await run(directory, "approvals", "mini-tavi", "on");
     await run(directory, "remove", "mini-tavi");
     await run(directory, "add", "mini-tavi");
-    expect(readNamedDevices(directory)).toEqual([{ id: "mini-tavi", name: "mini-tavi" }]);
+    expect(await devicesIn(directory)).toEqual([{ id: "mini-tavi", name: "mini-tavi", approves: false }]);
   });
 
   it("refuses a device whose socket's path would be too long to open", async () => {
     const directory = join(directories.create(), "a-long-way-down-in-some-other-folder");
     const refused = await run(directory, "add", "x".repeat(32));
     expect(refused.err).toContain("choose a shorter id, or --data-dir");
-    expect(readNamedDevices(directory)).toEqual([]);
+    expect(await devicesIn(directory)).toEqual([]);
   });
 
   it("asks for what a command misses, and takes no more", () => {
@@ -108,31 +107,49 @@ describe("the devices served by name", () => {
     expect(() => parseDevice(["list", "a"])).toThrow("takes no positional arguments");
   });
 
-  it.each(["", ".", "..", "../up", "a/b", ".hidden", "ends.", "with space", "x".repeat(33)])("refuses %j as an id", (id) => {
-    expect(() => addNamedDevice(directories.create(), id)).toThrow("a device's id is 1 to 32");
+  it("refuses an id or a name that could be taken for another's, and a name no chat could show", async () => {
+    await withDevices(directories.create(), async (devices) => {
+      for (const id of ["", ".", "..", "../up", "a/b", ".hidden", "ends.", "with space", "x".repeat(33)])
+        await expect(devices.add(id), id).rejects.toThrow("A device's id is 1 to 32");
+      await devices.add("mini-tavi", "Desk");
+      await devices.add("kitchen");
+      await expect(devices.add("Mini-Tavi")).rejects.toThrow("There is a device mini-tavi already");
+      await expect(devices.add("third", " desk ")).rejects.toThrow("already called Desk");
+      await expect(devices.rename("kitchen", "DESK")).rejects.toThrow("already called Desk");
+      expect((await devices.rename("mini-tavi", "desk")).name).toBe("desk");
+      for (const name of ["  ", "two\nlines", "\u202Ebackwards", "x".repeat(41)])
+        await expect(devices.rename("kitchen", name)).rejects.toThrow("A device's name");
+      await expect(devices.remove("constructor")).rejects.toThrow("No device has the id constructor");
+    });
   });
 
-  it("refuses an id or a name that could be taken for another's, and a name no chat could show", () => {
+  it("says that an earlier release's list cannot be read, and holds a bounded number of devices", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi", "Desk");
-    addNamedDevice(directory, "kitchen");
-    expect(() => addNamedDevice(directory, "Mini-Tavi")).toThrow("there is a device mini-tavi already");
-    expect(() => addNamedDevice(directory, "third", " desk ")).toThrow("already called Desk");
-    expect(() => renameNamedDevice(directory, "kitchen", "DESK")).toThrow("already called Desk");
-    expect(renameNamedDevice(directory, "mini-tavi", "desk").name).toBe("desk");
-    for (const name of ["  ", "two\nlines", "\u202Ebackwards", "x".repeat(41)])
-      expect(() => renameNamedDevice(directory, "kitchen", name)).toThrow("a device's name");
-    expect(() => removeNamedDevice(directory, "constructor")).toThrow("no device is called");
-  });
-
-  it("keeps a list it cannot read, and holds a bounded number of devices", () => {
-    const directory = directories.create();
-    for (let n = 0; n < NAMED_DEVICES_MAX; n += 1) addNamedDevice(directory, `d${String(n)}`);
-    expect(() => addNamedDevice(directory, "one-more")).toThrow(`at most ${String(NAMED_DEVICES_MAX)}`);
-    const path = join(directory, NAMED_DEVICES_FILE);
+    const path = join(directory, LISTED_DEVICES_FILE);
     writeFileSync(path, '{"devices":[{"id":"../up","name":"x"}]}');
-    expect(() => addNamedDevice(directory, "d1")).toThrow("is not one tavi wrote");
+    expect((await run(directory, "add", "d0")).err).toContain("is not one tavi wrote");
     expect(readFileSync(path, "utf8")).toContain("../up");
+    rmSync(path);
+    await withDevices(directory, async (devices) => {
+      for (let n = 0; n < DEVICES_MAX; n += 1) await devices.add(`d${String(n)}`);
+      await expect(devices.add("one-more")).rejects.toThrow(`at most ${String(DEVICES_MAX)}`);
+    });
+  });
+
+  it("leaves out what no longer fits of an earlier release's list, and keeps nothing else waiting", async () => {
+    const directory = directories.create();
+    const path = join(directory, LISTED_DEVICES_FILE);
+    writeFileSync(path, "{");
+    await withDevices(directory, async (devices) => await devices.add("own", "d3"), { onUnreadable: () => {} });
+    const listed = Array.from({ length: DEVICES_MAX }, (_, n) => ({ id: `d${String(n)}`, name: `d${String(n)}` }));
+    writeFileSync(path, JSON.stringify({ devices: listed }));
+    const left: unknown[] = [];
+    const ids = await withDevices(directory, (devices) => devices.list().map(({ id }) => id), {
+      warn: (_message, { device }) => left.push(device),
+    });
+    // `d3` has nothing of its own to be called by, and its place went to the last.
+    expect(left).toEqual(["d3"]);
+    expect(ids).toEqual(["own", ...listed.map(({ id }) => id).filter((id) => id !== "d3")]);
   });
 });
 
@@ -145,6 +162,49 @@ describe("a named device's chat", () => {
     expect(isDeviceChat({ creationOperationKey: deviceOperationKey("u1") })).toBe(false);
     expect(isDeviceChat({ creationOperationKey: "typed-1" })).toBe(false);
     expect(isDeviceChat({ creationOperationKey: null })).toBe(false);
+  });
+
+  it("is not kept for a device taken out while what it said was being admitted, whoever has its id next", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (devices) => {
+      await devices.add("hall");
+      const device = serveNamedDevice(devices, directory, "hall", () => {});
+      let admit = (): void => {};
+      const held = new Promise<void>((resolve) => (admit = resolve));
+      const renamed: string[] = [];
+      const deps = {
+        tasks: { get: async () => undefined, getAdmission: async () => undefined },
+        rename: async ({ title }: { title: string }) => renamed.push(title),
+        quietSince: async () => undefined,
+        carried: async () => ({}),
+        leftTitle: async () => undefined,
+        warn: () => {},
+      } as unknown as DeviceChatDependencies;
+      const who = { workspaceId: "default", principalId: "operator", operationKey: "u1" };
+      let started = 0;
+      const say = async () =>
+        await startDeviceTurn(
+          deps,
+          device,
+          who,
+          async () => {
+            started += 1;
+            await held;
+            return { ok: true, result: { taskId: "chat" } } as never;
+          },
+          async (work) => await work(),
+        );
+      const turn = say();
+      await waitFor(() => started === 1);
+      await devices.remove("hall");
+      await devices.add("hall");
+      admit();
+      await turn;
+      expect(renamed).toEqual([]);
+      expect(existsSync(join(namedDeviceStateFolder(directory, "hall"), "chat.json"))).toBe(false);
+      expect(await say()).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+      expect(started).toBe(1);
+    });
   });
 
   it("tells the tools of the owner's own hardware, which no named device's chat uses, from the rest", () => {

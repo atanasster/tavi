@@ -45,6 +45,7 @@ import { HeartbeatPayloadSchema } from "./heartbeat-ipc.js";
 import { IdeasPayloadSchema } from "./ideas-ipc.js";
 import { OnboardingPayloadSchema } from "./onboarding-ipc.js";
 import { DoorPayloadSchema } from "./door-ipc.js";
+import { HardwarePayloadSchema } from "./hardware-ipc.js";
 import { HubPayloadSchema } from "./hub-ipc.js";
 import { PeoplePayloadSchema, SignInPayloadSchema } from "./people-ipc.js";
 import {
@@ -461,6 +462,7 @@ export const IPC_COMMANDS = [
   "sign-in",
   "hub",
   "door",
+  "hardware",
 ] as const;
 export type IpcCommand = (typeof IPC_COMMANDS)[number];
 
@@ -1393,6 +1395,7 @@ export const IpcCommandPayloadSchemas = {
   "sign-in": SignInPayloadSchema,
   hub: HubPayloadSchema,
   door: DoorPayloadSchema,
+  hardware: HardwarePayloadSchema,
 } as const satisfies Record<IpcCommand, z.ZodType>;
 
 /** A payload as a sender may hold it: arrays it only reads may be `readonly`. */

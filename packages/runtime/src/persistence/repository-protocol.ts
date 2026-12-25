@@ -433,6 +433,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "cancelInvite",
     "forgetUnknown",
   ],
+  devices: ["list", "get", "add", "change", "remove", "putPart", "removePart", "partByToken", "seen"],
   needDeliveries: [
     "record",
     "listForWait",

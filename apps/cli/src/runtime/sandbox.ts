@@ -14,13 +14,13 @@ import {
 } from "../features/sandbox/host.js";
 import { DEFAULT_SANDBOX_OUTPUT_BYTES, readOwnerGitIdentity, registerSandboxTools } from "../features/sandbox/tools.js";
 import { warmXcrunCache } from "../features/sandbox/xcrun.js";
-import type { MemoryContext } from "./memory.js";
+import type { DevicesContext } from "./devices.js";
 
 /** How long `serve` waits for the sandbox's first probe before it starts anyway. */
 const SANDBOX_WARM_TIMEOUT_MS = 20_000;
 
 /** The sandbox and its limits, confinement, the folders' disk budget, and the sandbox tools. */
-export async function composeSandbox(composed: MemoryContext) {
+export async function composeSandbox(composed: DevicesContext) {
   const { late, logger, memoryProfile, options, overrides, persistencePort, store, tools } = composed;
   // Low memory however it was asked for (`--low-memory`, `TAVI_LOW_MEMORY`, `--profile device`) skips the start-up
   // probe and sweep, to keep a small board's start fast and lean.
@@ -153,4 +153,4 @@ export async function composeSandbox(composed: MemoryContext) {
   return { confinement, folderSpace, limits, sandbox, sandboxHost };
 }
 
-export type SandboxContext = MemoryContext & Awaited<ReturnType<typeof composeSandbox>>;
+export type SandboxContext = DevicesContext & Awaited<ReturnType<typeof composeSandbox>>;

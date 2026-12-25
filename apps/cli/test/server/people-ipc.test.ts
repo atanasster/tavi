@@ -44,6 +44,11 @@ describe("before anyone has a password", () => {
     expect(await terminal.ask("sign-in", { action: "state" })).toMatchObject(refusedWith("bridgeOnly", "NOT_AUTHORIZED"));
     const set = { action: "set-password", name: "Admin", next: PASSWORD };
     expect(await bridge.ask("people", set)).toMatchObject(refusedWith("terminalOnly", "NOT_AUTHORIZED"));
+    // Which device may approve on its screen is no page's to say.
+    for (const payload of [{ action: "list" }, { action: "approvals", id: "a", on: true }])
+      expect(await bridge.ask("hardware", payload)).toMatchObject({
+        error: { code: "NOT_AUTHORIZED", i18n: { key: "error.hardware.terminalOnly" } },
+      });
     expect(await terminal.ask("people", { ...set, name: "Nobody" })).toMatchObject(refusedWith("personNotFound", "NOT_FOUND"));
     expect(await terminal.ask("people", { ...set, next: "short" })).toMatchObject(refusedWith("passwordTooShort", "INVALID_INPUT"));
     expect(await terminal.ask("people", { ...set, next: "Admin2026" })).toMatchObject(refusedWith("passwordTooCommon", "INVALID_INPUT"));

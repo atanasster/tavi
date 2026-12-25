@@ -9,22 +9,18 @@ import {
 } from "@tavi/contracts";
 import { loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import type { ToolRegistry } from "@tavi/runtime";
-import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createDeviceCards, type CardDecision, type DeviceCard, type DeviceCardsDependencies } from "../../../src/features/device/cards.js";
-import { addNamedDevice, setNamedDeviceApprovals } from "../../../src/features/device/named.js";
 
 /** The cards of a named device's small screen: what one shows, what its answer decides, and what it never may. */
 
-const directories = temporaryDirectories({ prefix: "tavi-cards-" });
 beforeEach(async () => {
   await loadCoreLocales(["bg"]);
   vi.useFakeTimers({ now: new Date("2026-12-23T14:33:00.000Z") });
 });
 afterEach(() => {
   vi.useRealTimers();
-  directories.cleanup();
 });
 
 type ApprovalRequired = Extract<ClientEvent, { kind: "approval.required" }>;
@@ -59,9 +55,7 @@ const more = (reminderId: string, text: string, rest: object = {}): Reminder => 
 const TODO = { todoId: "todo-1", workspaceId: "default", principalId: "operator", text: "Eggs", timezone: "Europe/Sofia", updatedAt: "a" };
 
 function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, masks = false } = {}) {
-  const directory = directories.create();
-  addNamedDevice(directory, "mini");
-  if (approves) setNamedDeviceApprovals(directory, "mini", true);
+  let approving = approves;
   const rows: ApprovalRecord[] = [];
   const cancelled: string[] = [];
   const kept = new Map<string, Reminder>(
@@ -79,7 +73,7 @@ function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, m
   let held: Promise<void> | undefined;
   let made = 0;
   const cards = createDeviceCards({
-    dataDirectory: directory,
+    approves: (id) => id === "mini" && approving,
     repositories: {
       approvals: {
         listForTask: async () => {
@@ -122,7 +116,10 @@ function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, m
   const decided: CardDecision[] = [];
   return {
     cards,
-    directory,
+    /** Whether the person lets it approve, from now on. */
+    approve: (on: boolean) => {
+      approving = on;
+    },
     rows,
     sent,
     cancelled,
@@ -348,11 +345,11 @@ describe("the answer to a card", () => {
   });
 
   it("approves nothing once the setting is off, the round changed, or it was decided in the app", async () => {
-    const { ask, answer, decided, directory, rows } = setUp();
+    const { ask, answer, decided, approve, rows } = setUp();
     await ask([spoken({ inMinutes: 2 })]);
-    setNamedDeviceApprovals(directory, "mini", false);
+    approve(false);
     expect(await answer("yes")).toBe(false);
-    setNamedDeviceApprovals(directory, "mini", true);
+    approve(true);
     await ask([spoken({ inMinutes: 2 })]);
     rows.push({ ...rows.at(-1), approvalId: "ap-later" } as ApprovalRecord);
     expect(await answer("yes")).toBe(false);

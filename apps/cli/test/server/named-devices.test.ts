@@ -17,21 +17,16 @@ import {
 } from "@tavi/contracts";
 import { VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
-import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  addNamedDevice,
-  NAMED_DEVICES_FILE,
-  namedDeviceFolder,
-  removeNamedDevice,
-  renameNamedDevice,
-  setNamedDeviceApprovals,
-} from "../../src/features/device/named.js";
+import { EXIT, main } from "../../src/main.js";
+import { LISTED_DEVICES_FILE, namedDeviceFolder } from "../../src/features/device/named.js";
 import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { deviceDirectoryOf, serve, type ServeHandle } from "../../src/server/serve.js";
 import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
+import { addDevices, withDevices } from "../support/named-devices.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 
 /** An owner serves devices by name: each through a folder of its own, in a chat of its own, and none told of another. */
@@ -147,8 +142,7 @@ const titled = async (handle: ServeHandle, taskId: string) => {
 describe("devices served by name", () => {
   it("gives each device an ordinary chat of its own, titled with its name, and nothing in Home", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
-    addNamedDevice(directory, "kitchen", "Кухня");
+    await addDevices(directory, ["mini-tavi", ["kitchen", "Кухня"]]);
     const handle = await start(directory);
     const [mini, kitchen] = [await named(directory, "mini-tavi"), await named(directory, "kitchen")];
     // Both number their utterances alike, as two boards of one firmware do.
@@ -167,7 +161,7 @@ describe("devices served by name", () => {
 
   it("begins one chat when two things are said at once, and answers a retry with the turn it has", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
+    await addDevices(directory, ["mini-tavi"]);
     const handle = await start(directory);
     const mini = await named(directory, "mini-tavi");
     const [one, two] = await Promise.all([mini.say("The first thing", "u1"), mini.say("The second thing", "u2")]);
@@ -182,7 +176,7 @@ describe("devices served by name", () => {
 
   it("offers the chat what a typed one has and the voice prompt from its first call, whoever writes in it", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
+    await addDevices(directory, ["mini-tavi"]);
     const { model, requests } = recording();
     const handle = await start(directory, model);
     const mini = await named(directory, "mini-tavi");
@@ -229,11 +223,11 @@ describe("devices served by name", () => {
 
   it("keeps the chat over a rename and a restart, and leaves a title the person gave it", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
+    await addDevices(directory, ["mini-tavi"]);
     let handle = await start(directory);
     const chat = turnOf(await (await named(directory, "mini-tavi")).say("Tell me something", "u1"));
     await settled(handle, chat);
-    renameNamedDevice(directory, "mini-tavi", "Desk");
+    await handle.runtime.devices.rename("mini-tavi", "Desk");
     expect(turnOf(await (await named(directory, "mini-tavi")).say("Something more", "u2"))).toBe(chat);
     expect(await titled(handle, chat)).toBe("Desk");
     await settled(handle, chat);
@@ -261,7 +255,7 @@ describe("devices served by name", () => {
 
     it("begins afresh, and dates the chat it left", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
+      await addDevices(directory, ["mini-tavi"]);
       const { model, requests } = recording();
       const handle = await start(directory, model);
       const device = await named(directory, "mini-tavi");
@@ -286,7 +280,7 @@ describe("devices served by name", () => {
       expect(requests).toHaveLength(before);
       // A title the person gave the one it leaves stays, whatever the device is called since.
       await handle.runtime.store.asPort().repositories.taskSummaries.rename({ taskId: fresh, title: "Mine" });
-      renameNamedDevice(directory, "mini-tavi", "Desk");
+      await handle.runtime.devices.rename("mini-tavi", "Desk");
       const third = turnOf(await device.say("Something else", "u4"));
       expect(third).not.toBe(fresh);
       await settled(handle, third);
@@ -301,7 +295,7 @@ describe("devices served by name", () => {
 
     it("keeps what the person set in the chat it left, memory turned off above all", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
+      await addDevices(directory, ["mini-tavi"]);
       const { model, requests } = recording();
       const chosen = { connectionId: "other", model: "chosen-model" };
       const handle = await start(directory, model, false, {
@@ -338,7 +332,7 @@ describe("devices served by name", () => {
 
     it("is not left while a turn is being stopped, nor kept by the time of day", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
+      await addDevices(directory, ["mini-tavi"]);
       const handle = await start(directory, speaksOn);
       const device = await named(directory, "mini-tavi");
       await quietAfter(handle);
@@ -361,8 +355,7 @@ describe("devices served by name", () => {
 
   it("stops and mutes one device and not the other, and is still muted after a restart", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
-    addNamedDevice(directory, "kitchen");
+    await addDevices(directory, ["mini-tavi", "kitchen"]);
     const handle = await start(directory, speaksOn);
     let [mini, kitchen] = [await named(directory, "mini-tavi"), await named(directory, "kitchen")];
     const first = turnOf(await mini.say("Tell me a story", "u1"));
@@ -388,7 +381,7 @@ describe("devices served by name", () => {
 
   it("finishes the turn a device asked for when its connection drops, and gives a retry the same turn", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
+    await addDevices(directory, ["mini-tavi"]);
     let finish = (): void => {};
     const held = new Promise<void>((resolve) => {
       finish = resolve;
@@ -422,8 +415,7 @@ describe("devices served by name", () => {
 
   it("takes one device's session, a reconnect overlapping it and a screen, and each device's own beside them", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
-    addNamedDevice(directory, "kitchen");
+    await addDevices(directory, ["mini-tavi", "kitchen"]);
     await start(directory);
     const reads = async (client: IpcClient, id: string) => (await client.request("device", { action: "settings" }, id)).ok;
     for (const id of ["a", "b", "c"]) expect(await reads(await named(directory, "mini-tavi"), id)).toBe(true);
@@ -437,8 +429,8 @@ describe("devices served by name", () => {
 
   it("takes only what a voice needs, and nothing once the device is removed", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
-    await start(directory);
+    await addDevices(directory, ["mini-tavi"]);
+    const handle = await start(directory);
     const mini = await named(directory, "mini-tavi");
     const code = async (payload: Record<string, unknown>, id: string) =>
       (await mini.request("device", payload as never, id)).error?.code ?? "taken";
@@ -449,13 +441,51 @@ describe("devices served by name", () => {
     expect(await code({ action: "wake" }, "e")).toBe("UNSUPPORTED");
     expect(await code({ action: "decide", approvalId: "approval_1", approved: true, by: "button" }, "f")).toBe("NOT_AUTHORIZED");
     expect((await mini.request("run", {} as never, "g")).error?.code).toBe("NOT_AUTHORIZED");
-    removeNamedDevice(directory, "mini-tavi");
-    expect(await code({ action: "settings" }, "h")).toBe("NOT_AUTHORIZED");
+    let closed = false;
+    mini.onClose(() => {
+      closed = true;
+    });
+    await handle.runtime.devices.remove("mini-tavi");
+    await waitFor(() => closed);
+    expect(existsSync(join(namedDeviceFolder(directory, "mini-tavi"), DEVICE_TOKEN_FILE))).toBe(false);
+  });
+
+  it("serves a device added while it runs at once, and another under the id of one taken out", async () => {
+    const directory = directories.create();
+    const handle = await start(directory);
+    const { devices } = handle.runtime;
+    await devices.add("kitchen", "Кухня");
+    const first = await named(directory, "kitchen");
+    const chat = turnOf(await first.say("Tell me something", "u1"));
+    await settled(handle, chat);
+    expect(await titled(handle, chat)).toBe("Кухня");
+    await devices.remove("kitchen");
+    await devices.add("kitchen");
+    const second = turnOf(await (await named(directory, "kitchen")).say("Tell me something", "u1-again"));
+    expect(second).not.toBe(chat);
+    await settled(handle, second);
+  });
+
+  it("answers the terminal's commands about them while it runs", async () => {
+    const directory = directories.create();
+    await start(directory);
+    const device = async (...argv: string[]) => {
+      const io = capture();
+      const code = await main(["device", ...argv, "--data-dir", directory], { io: io.io });
+      return { code, out: io.out(), err: io.err() };
+    };
+    const added = await device("add", "kitchen", "--name", "Кухня");
+    expect(added.code, added.err).toBe(EXIT.ok);
+    expect(added.out).toBe(`added kitchen, called Кухня\n  its sidecar connects through ${namedDeviceFolder(directory, "kitchen")}\n`);
+    expect((await device("list")).out).toContain("kitchen\tКухня\tthe owner answers\tapproves nothing");
+    expect((await device("add", "Kitchen")).err).toContain("There is a device kitchen already");
+    expect((await device("remove", "kitchen")).code).toBe(EXIT.ok);
+    expect((await device("list")).out).toContain("no device is served by name");
   });
 
   it("makes the short form of what a device just said, from the call that said it, and of nobody else's chat", async () => {
     const directory = directories.create();
-    for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
+    await addDevices(directory, ["mini-tavi", "kitchen"]);
     const { model, requests } = recording(
       createFixtureModel({
         turns: [
@@ -481,7 +511,7 @@ describe("devices served by name", () => {
 
   it("ends a short form being made when the person speaks", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
+    await addDevices(directory, ["mini-tavi"]);
     const said = createFixtureModel({ turns: [{ text: "Mount Everest is 8,849 metres tall." }, { text: "Sure." }] });
     let ended = false;
     const handle = await start(directory, {
@@ -530,7 +560,7 @@ describe("devices served by name", () => {
 
     it("is said there and nowhere else, is in the app too, and leaves the app once it is done", async () => {
       const directory = directories.create();
-      for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
+      await addDevices(directory, ["mini-tavi", "kitchen"]);
       const handle = await start(directory, undefined, false, reminding);
       const [mini, kitchen] = [await named(directory, "mini-tavi"), await named(directory, "kitchen")];
       const taskId = turnOf(await mini.say("Remind me", "ask"));
@@ -554,7 +584,7 @@ describe("devices served by name", () => {
 
     it("waits for a device that is away, is said once, and comes back ten minutes after it is put off", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
+      await addDevices(directory, ["mini-tavi"]);
       const handle = await start(directory, undefined, false, reminding);
       const mini = await named(directory, "mini-tavi");
       const taskId = turnOf(await mini.say("Remind me", "ask"));
@@ -579,7 +609,7 @@ describe("devices served by name", () => {
 
   it("keeps a price it is asked to follow on that device's screen, from one call of the model", async () => {
     const directory = directories.create();
-    for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
+    await addDevices(directory, ["mini-tavi", "kitchen"]);
     const { model, requests } = recording(
       createFixtureModel({
         turns: [
@@ -612,6 +642,13 @@ describe("devices served by name", () => {
     expect(shown(kitchen)).toEqual([[]]);
     // It was up front, not behind a search.
     expect(JSON.stringify(requests[0]?.tools)).toContain("prices_quote");
+    // Another device under its id shows nothing of it.
+    await handle.runtime.devices.remove("mini-tavi");
+    await handle.runtime.devices.add("mini-tavi");
+    const next = await named(directory, "mini-tavi");
+    await next.request("device", { action: "watch", camera: false } as never, "watch-next");
+    await waitFor(() => shown(next).length > 0);
+    expect(shown(next)).toEqual([[]]);
   });
 
   describe("a card on a device's screen", () => {
@@ -641,8 +678,7 @@ describe("devices served by name", () => {
 
     it("asks there, where the person lets it, and what waited is done on a yes", async () => {
       const directory = directories.create();
-      for (const id of ["mini-tavi", "kitchen"]) addNamedDevice(directory, id);
-      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      await addDevices(directory, ["mini-tavi", "kitchen"], ["mini-tavi"]);
       const handle = await asking(directory);
       const [mini, kitchen] = [await named(directory, "mini-tavi"), await named(directory, "kitchen")];
       await watch(mini);
@@ -692,8 +728,7 @@ describe("devices served by name", () => {
 
     it("asks before it ends a reminder for good, in a chat that read nothing from outside too", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
-      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      await addDevices(directory, ["mini-tavi"], ["mini-tavi"]);
       const { handle, status } = await cancelling(directory);
       const mini = await named(directory, "mini-tavi");
       await watch(mini);
@@ -709,7 +744,7 @@ describe("devices served by name", () => {
 
     it("sends nobody to the app over a reminder it ends, where it may not approve", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
+      await addDevices(directory, ["mini-tavi"]);
       const { handle, status } = await cancelling(directory);
       const mini = await named(directory, "mini-tavi");
       await watch(mini);
@@ -720,8 +755,7 @@ describe("devices served by name", () => {
 
     it("is declined by a spoken no", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
-      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      await addDevices(directory, ["mini-tavi"], ["mini-tavi"]);
       const handle = await asking(directory);
       const mini = await named(directory, "mini-tavi");
       await watch(mini);
@@ -739,8 +773,7 @@ describe("devices served by name", () => {
 
     it("goes when the person says stop, and approves nothing after it", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
-      setNamedDeviceApprovals(directory, "mini-tavi", true);
+      await addDevices(directory, ["mini-tavi"], ["mini-tavi"]);
       const handle = await asking(directory);
       const mini = await named(directory, "mini-tavi");
       await watch(mini);
@@ -754,7 +787,7 @@ describe("devices served by name", () => {
 
     it("names the app until then, and goes when the person says something else", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
+      await addDevices(directory, ["mini-tavi"]);
       const handle = await asking(directory);
       const mini = await named(directory, "mini-tavi");
       await watch(mini);
@@ -770,7 +803,7 @@ describe("devices served by name", () => {
 
     it("shows a reminder just set by speaking to it, which a no takes back", async () => {
       const directory = directories.create();
-      addNamedDevice(directory, "mini-tavi");
+      await addDevices(directory, ["mini-tavi"]);
       const when = { kind: "in", minutes: 2 };
       const model = createFixtureModel({
         turns: [
@@ -802,7 +835,7 @@ describe("devices served by name", () => {
 
   it("serves its named devices beside its own device, whose speech goes on in Home", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "mini-tavi");
+    await addDevices(directory, ["mini-tavi"]);
     const handle = await start(directory, recording().model, true);
     const [own, mini] = [await attach(deviceDirectoryOf({ dataDirectory: directory })), await named(directory, "mini-tavi")];
     const home = turnOf(await own.say("Tell me something", "u1"));
@@ -811,10 +844,9 @@ describe("devices served by name", () => {
     expect(chat).not.toBe(home);
   });
 
-  it("starts without a device it cannot open, or a list it cannot read, and leaves no socket behind", async () => {
+  it("starts without a device it cannot open, and leaves no socket behind", async () => {
     const directory = directories.create();
-    addNamedDevice(directory, "open");
-    addNamedDevice(directory, "mini-tavi");
+    await addDevices(directory, ["open", "mini-tavi"]);
     if (process.platform !== "win32") {
       mkdirSync(namedDeviceFolder(directory, "open"), { recursive: true });
       chmodSync(namedDeviceFolder(directory, "open"), 0o777);
@@ -825,8 +857,30 @@ describe("devices served by name", () => {
     await handle.shutdown("restart");
     for (const file of [DEVICE_TOKEN_FILE, DEVICE_SOCKET_FILE])
       expect(existsSync(join(namedDeviceFolder(directory, "mini-tavi"), file))).toBe(false);
-    writeFileSync(join(directory, NAMED_DEVICES_FILE), "{");
-    await start(directory);
-    expect(existsSync(join(namedDeviceFolder(directory, "mini-tavi"), DEVICE_TOKEN_FILE))).toBe(false);
+  });
+
+  it("takes over the devices an earlier release listed, once, and leaves its list as it was", async () => {
+    const directory = directories.create();
+    const path = join(directory, LISTED_DEVICES_FILE);
+    const list = `${JSON.stringify({
+      devices: [
+        { id: "mini-tavi", name: "Desk", approves: true },
+        { id: "hall", name: "Hall" },
+      ],
+    })}\n`;
+    writeFileSync(path, "{", { mode: 0o600 });
+    // One that cannot be read holds up nothing, and is looked at again.
+    await (await start(directory)).shutdown("restart");
+    writeFileSync(path, list, { mode: 0o600 });
+    const handle = await start(directory);
+    expect(handle.runtime.devices.list()).toMatchObject([
+      { id: "mini-tavi", handle: "mini-tavi", name: "Desk", approves: true, parts: [] },
+      { id: "hall", name: "Hall", approves: false },
+    ]);
+    expect((await (await named(directory, "mini-tavi")).say("What time is it?", "u1")).kind).toBe("intent");
+    await handle.runtime.devices.remove("hall");
+    await handle.shutdown("restart");
+    expect(await withDevices(directory, (devices) => devices.list().map(({ id }) => id))).toEqual(["mini-tavi"]);
+    expect(readFileSync(path, "utf8")).toBe(list);
   });
 });

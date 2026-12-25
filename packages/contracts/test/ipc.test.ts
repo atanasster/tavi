@@ -139,7 +139,9 @@ describe("IPC v2 constants", () => {
     expect(IPC_COMMANDS).toEqual(expect.arrayContaining(["people", "sign-in", "hub"]));
     // The listener for the home's boards, turned on at the terminal.
     expect(IPC_COMMANDS).toContain("door");
-    expect(IPC_COMMANDS).toHaveLength(52);
+    // The devices served by name, changed at the terminal.
+    expect(IPC_COMMANDS).toContain("hardware");
+    expect(IPC_COMMANDS).toHaveLength(53);
   });
 
   it("bounds any single subscription's backlog, allowing at least one frame", () => {

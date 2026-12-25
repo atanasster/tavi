@@ -127,6 +127,10 @@ change behaviour or stored data.
   `tavi remote connect` follows the owner's socket wherever it is.
 ### Changed
 
+- `tavi device add` and `remove` take effect at once: a running `tavi serve`
+  opens the device's folder, or closes it, with no restart. The devices served by
+  name are kept in the database now. The list in `devices.json` is read once
+  and left as it is.
 - The agent works with the things of the person whose chat it is in, also for the
   people who write to it through a channel: `schedules.*` lists and changes only
   their schedules, `agents.*` reaches only their chats and workers, and a file is

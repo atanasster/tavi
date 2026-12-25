@@ -66,6 +66,8 @@ export interface LiveNumbers {
   follow(context: InvocationContext, priced: Priced): Promise<{ readonly until: string; readonly instead?: string }>;
   /** Takes one off that device's screen, or all of them: how many went. */
   stop(context: InvocationContext, symbol?: string): Promise<number>;
+  /** The device was taken out, or another added under its id: what it showed is nobody's. */
+  forget(deviceId: string): void;
 }
 
 interface Watching {
@@ -221,5 +223,6 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
       begin(deviceId);
       return before.followed.length - followed.length;
     },
+    forget: (deviceId) => void kept.delete(deviceId),
   };
 }

@@ -215,7 +215,7 @@ tavi device add kitchen --name "Kitchen"
 tavi device list
 ```
 
-`add` takes an id (1 to 32 letters, digits, dots, hyphens or underscores), which names the device's folder and never changes, and a name of up to 40 characters in any script, which `tavi device rename` changes. No two devices share either. Restart `tavi serve` after an `add`: it opens a device endpoint for each, as [above](#the-device-endpoint), in `<data-dir>/devices/<id>`, where that device's sidecar connects. Which endpoint a request came through says which device is speaking. A device whose endpoint cannot be opened is left out with a warning, and Tavi serves without it.
+`add` takes an id (1 to 32 letters, digits, dots, hyphens or underscores), which names the device's folder and never changes, and a name of up to 40 characters in any script, which `tavi device rename` changes. No two devices share either. A running `tavi serve` opens a device endpoint for each at once, with no restart, as [above](#the-device-endpoint), in `<data-dir>/devices/<id>`, where that device's sidecar connects. Which endpoint a request came through says which device is speaking. A device whose endpoint cannot be opened is left out with a warning, and Tavi serves without it.
 
 **Its chat.** The first thing said to the device begins an ordinary chat, titled with its name, and everything it hears goes on there, not in Home. The chat is remembered by its id: rename the device and the same chat takes the new name when the device next speaks, unless you gave the chat a title of your own. "Stop", "repeat that" and talking over the reply act on that chat alone. Erase it, and the next thing said begins another.
 
@@ -246,7 +246,7 @@ The list limits tools, not memory: your preferences and the memories that match 
 
 **Its mute switch** is its own, and a device muted before a restart is still muted after it.
 
-`tavi device remove` refuses the device from its next request and forgets which chat was its own. The chat stays.
+`tavi device remove` closes the device's endpoint at once and forgets which chat was its own. The chat stays, and a turn the device had already started goes on in it: stop it in the app.
 
 ### Approving on a named device's screen
 

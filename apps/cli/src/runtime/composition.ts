@@ -17,6 +17,7 @@ import {
 import type { RuntimeMemoryProfile, TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "./types.js";
 import type { CompositionBase, LateBindings } from "./context.js";
 import { composeCore } from "./core.js";
+import { composeDevices } from "./devices.js";
 import { composeMemory } from "./memory.js";
 import { composeSandbox } from "./sandbox.js";
 import { composeBrowser } from "./browser.js";
@@ -108,7 +109,8 @@ async function buildRuntime(
   try {
     const core = { ...base, ...composeCore(base) };
     const memory = { ...core, ...composeMemory(core) };
-    const sandbox = { ...memory, ...(await composeSandbox(memory)) };
+    const devices = { ...memory, ...(await composeDevices(memory)) };
+    const sandbox = { ...devices, ...(await composeSandbox(devices)) };
     const browser = { ...sandbox, ...(await composeBrowser(sandbox)) };
     const access = { ...browser, ...(await composeAccess(browser)) };
     const plugins = { ...access, ...(await composePlugins(access)) };

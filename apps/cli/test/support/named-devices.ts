@@ -1,0 +1,48 @@
+import { nowTimestamp } from "@tavi/contracts/util";
+
+import { withStore } from "../../src/cli/store.js";
+import { openDeviceRegistry, type DeviceRegistry, type DeviceRegistryOptions } from "../../src/features/device/registry.js";
+
+/** Runs `work` on the devices of `directory`, while no owner has it. */
+export async function withDevices<T>(
+  directory: string,
+  work: (devices: DeviceRegistry) => Promise<T> | T,
+  hears: Partial<Pick<DeviceRegistryOptions, "onUnreadable" | "warn">> = {},
+): Promise<T> {
+  return await withStore(
+    directory,
+    async (store) =>
+      await work(
+        await openDeviceRegistry({
+          repository: store.asPort().repositories.devices,
+          settings: store,
+          dataDirectory: directory,
+          now: nowTimestamp,
+          onUnreadable: (error) => {
+            throw error;
+          },
+          warn: (message) => {
+            throw new Error(message);
+          },
+          ...hears,
+        }),
+      ),
+    undefined,
+    "in-process",
+  );
+}
+
+/** Adds each device before an owner starts, by its id or its id and name; those of `approving` may approve on their screens. */
+export async function addDevices(
+  directory: string,
+  devices: readonly (string | readonly [id: string, name: string])[],
+  approving: readonly string[] = [],
+): Promise<void> {
+  await withDevices(directory, async (registry) => {
+    for (const device of devices) {
+      const [id, name] = typeof device === "string" ? [device] : device;
+      await registry.add(id, name);
+    }
+    for (const id of approving) await registry.setApprovals(id, true);
+  });
+}

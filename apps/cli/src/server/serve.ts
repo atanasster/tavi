@@ -48,7 +48,7 @@ import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { namedDeviceFolder, readNamedDevices } from "../features/device/named.js";
+import { namedDeviceFolder } from "../features/device/named.js";
 import {
   deviceChatOf,
   type DeviceChatDependencies,
@@ -129,6 +129,7 @@ import {
   socketPathTooLong,
   deviceSocketTooLong,
 } from "./device-endpoint.js";
+import { type NamedEndpoints, openNamedEndpoints } from "./named-endpoints.js";
 import { skillsOwnerCommand, storeTaskTools } from "../features/skills/owner.js";
 import { memoryUnreachedNote } from "../features/memory/channel-cards.js";
 import { remindersCommand } from "../features/reminders/owner.js";
@@ -754,7 +755,9 @@ export async function serve(
   // A spoken device's endpoint, on a device's owner only (`device-endpoint.ts`).
   let device: DeviceEndpoint | undefined;
   // An endpoint for each device served by name, on any owner (`tavi device add`).
-  const namedEndpoints: DeviceEndpoint[] = [];
+  let namedEndpoints: NamedEndpoints | undefined;
+  let namedOpened = (_endpoints: NamedEndpoints | undefined): void => {};
+  const deviceEndpoints = (): readonly (DeviceEndpoint | undefined)[] => [device, ...(namedEndpoints?.all() ?? [])];
   // Assigned once `shutdown` exists; the request closure only runs later, after
   // the server is listening, so this cannot fire before it is set.
   let requestShutdown: (reason: string) => void = () => {};
@@ -835,6 +838,8 @@ export async function serve(
     };
     // While the hub is off nobody signs in, and a small computer keeps the memory all this would take.
     if ((await runtime.store.getMeta(HUB_MODE_KEY)) === "hub") await state.openAccounts();
+    // Set before a command can ask for it.
+    state.namedEndpoints = new Promise((resolve) => (namedOpened = resolve));
     // No connection is taken until the endpoint's access is confirmed below.
     let admitting = false;
     const server = createIpcServer({
@@ -1024,16 +1029,16 @@ export async function serve(
       deviceCameraOffered.add(runtime);
       await offerCameraTool(runtime, state);
     }
-    await openNamedDevices(
+    namedEndpoints = await openNamedDevices(
       runtime,
       options.dataDirectory,
-      namedEndpoints,
       async (named, { command, payload, connection, requestId }) => {
         namedConnections.set(connection, named);
         return await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state);
       },
       ownership,
     );
+    namedOpened(namedEndpoints);
     // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
     // world state and its reflexes are set before anything moves.
     if (options.motionController !== undefined && !runtime.tools.has("motion.stop")) {
@@ -1111,12 +1116,13 @@ export async function serve(
     try {
       clearDiscovery(options.dataDirectory);
       clearToken(options.dataDirectory);
-      device?.clear();
-      for (const named of namedEndpoints) named.clear();
+      namedEndpoints?.stop();
+      namedOpened(undefined);
+      for (const endpoint of deviceEndpoints()) endpoint?.clear();
     } catch (releaseError) {
       io.stderr(`could not remove IPC credentials: ${errorMessage(releaseError)}\n`);
     }
-    for (const endpoint of [device, ...namedEndpoints]) await endpoint?.server.close().catch(() => {});
+    for (const endpoint of deviceEndpoints()) await endpoint?.server.close().catch(() => {});
     if (bound !== undefined) {
       await bound.close().catch((closeError: unknown) => {
         io.stderr(`could not close the IPC endpoint: ${errorMessage(closeError)}\n`);
@@ -1180,13 +1186,14 @@ export async function serve(
         state.shutdown.abort();
         runtime.admissions.close();
         await server.closeListener();
-        for (const endpoint of [device, ...namedEndpoints]) await endpoint?.server.closeListener();
+        namedEndpoints?.stop();
+        for (const endpoint of deviceEndpoints()) await endpoint?.server.closeListener();
         clearDiscovery(options.dataDirectory);
         // A command that now finds the directory held does not wait for this owner to answer.
         markStopping(options.dataDirectory, ownership);
         // The cookie is ephemeral: never leave it behind for a successor process.
         clearToken(options.dataDirectory);
-        for (const endpoint of [device, ...namedEndpoints]) endpoint?.clear();
+        for (const endpoint of deviceEndpoints()) endpoint?.clear();
         // The motors stop before anything else winds down, and no turn still draining moves them again.
         // The head is told the agent sleeps, so it parks and relaxes, before its line closes.
         embodimentOf(runtime).dispatch({ kind: "sleep", on: true });
@@ -1245,9 +1252,9 @@ export async function serve(
         try {
           await Promise.all([
             server.drain(Math.max(remaining(), ABORT_GRACE_MS)),
-            ...[device, ...namedEndpoints].map((endpoint) => endpoint?.server.drain(Math.max(remaining(), ABORT_GRACE_MS))),
+            ...deviceEndpoints().map((endpoint) => endpoint?.server.drain(Math.max(remaining(), ABORT_GRACE_MS))),
           ]);
-          await Promise.all([server.close(), ...[device, ...namedEndpoints].map((endpoint) => endpoint?.server.close())]);
+          await Promise.all([server.close(), ...deviceEndpoints().map((endpoint) => endpoint?.server.close())]);
         } catch (error) {
           io.stderr(`could not close the IPC endpoint: ${errorMessage(error)}\n`);
         }
@@ -1322,6 +1329,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "sign-in",
   "hub",
   "door",
+  "hardware",
 ] as const;
 
 /** What the dispatcher keeps across requests, for the owner's lifetime. */
@@ -1344,6 +1352,8 @@ interface DispatchState {
   accounts?: Accounts;
   /** The door for the home's boards, opened by the first command about it: `tavi door serve` asks as it starts. */
   door?: Promise<Door>;
+  /** The endpoints of the devices served by name, once each was opened or could not be; none when the owner did not start. */
+  namedEndpoints?: Promise<NamedEndpoints | undefined>;
   /** Opens them once, for the first command about them: set before the endpoint takes a request. */
   openAccounts?: () => Promise<Accounts>;
   /** Set by `reset-instance`: the stop that follows hands the directory back to be reset. */
@@ -1404,50 +1414,38 @@ interface DispatchState {
 /** The connections a named device's endpoint took, and whose: nothing a sidecar sends can claim to be another device. */
 const namedConnections = new WeakMap<IpcConnection, ServedDevice>();
 
-/**
- * Opens an endpoint for each device served by name. One that cannot be opened is left out with a warning, as is a
- * list that cannot be read: the owner's chats never wait on a device.
- */
+/** Opens an endpoint for each device served by name, now and whenever one is added. */
 async function openNamedDevices(
   runtime: TaviRuntime,
   dataDirectory: string,
-  opened: DeviceEndpoint[],
   onRequest: (
     device: ServedDevice,
     request: Parameters<Parameters<typeof openDeviceEndpoint>[0]["onRequest"]>[0],
   ) => ReturnType<Parameters<typeof openDeviceEndpoint>[0]["onRequest"]>,
   ownership: OwnershipProof,
-): Promise<void> {
-  let devices: ReturnType<typeof readNamedDevices>;
-  try {
-    devices = readNamedDevices(dataDirectory);
-  } catch (error) {
-    runtime.logger.warn("no device is served by name", { error: errorMessage(error) });
-    return;
-  }
-  for (const { id } of devices) {
-    try {
-      const device = serveNamedDevice(dataDirectory, id, (error) =>
-        runtime.logger.warn("a device's mute switch could not be read: muted until the switch is set again", {
+): Promise<NamedEndpoints> {
+  const { devices, logger } = runtime;
+  return await openNamedEndpoints(
+    devices,
+    async (id) => {
+      const device = serveNamedDevice(devices, dataDirectory, id, (error) =>
+        logger.warn("a device's mute switch could not be read: muted until the switch is set again", {
           device: id,
           error: errorMessage(error),
         }),
       );
-      opened.push(
-        await openDeviceEndpoint({
-          directory: namedDeviceFolder(dataDirectory, id),
-          dataDirectory,
-          ownership,
-          sessionId: runtime.ownerSession,
-          startedAt: runtime.clock.now(),
-          onRequest: async (request) => await onRequest(device, request),
-          onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
-        }),
-      );
-    } catch (error) {
-      runtime.logger.warn("a device is not served: its endpoint could not be opened", { device: id, error: errorMessage(error) });
-    }
-  }
+      return await openDeviceEndpoint({
+        directory: namedDeviceFolder(dataDirectory, id),
+        dataDirectory,
+        ownership,
+        sessionId: runtime.ownerSession,
+        startedAt: runtime.clock.now(),
+        onRequest: async (request) => await onRequest(device, request),
+        onDiagnostic: (message, fields) => logger.warn(message, fields),
+      });
+    },
+    (message, fields) => logger.warn(message, fields),
+  );
 }
 
 /** The device protocol a named device is asked on its own screen from (`device.card`). */
@@ -4471,6 +4469,19 @@ async function dispatchCommand(
     "sign-in": async (value) => await (await accountsOf(state)).people.signIn(value, { connection, requestId }),
     hub: async (value) => await (await accountsOf(state)).people.reach(value, caller),
     door: async (value) => await (await doorOf(runtime, state)).command(value, { caller, connection, requestId }),
+    hardware: async (value) => {
+      const { hardwareCommand } = await import("../features/device/hardware.js");
+      return await hardwareCommand(
+        {
+          registry: runtime.devices,
+          dataDirectory: runtime.dataDirectory,
+          platform: process.platform,
+          answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
+        },
+        value,
+        caller,
+      );
+    },
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
       if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.inspect.notThroughBridge");

@@ -572,6 +572,7 @@ const WITHHELD_COLUMNS: Readonly<Record<string, ReadonlySet<string>>> = {
   tavi_people: new Set(["password"]),
   tavi_sign_ins: new Set(["token_sha256"]),
   tavi_invites: new Set(["token_sha256"]),
+  tavi_device_parts: new Set(["token_sha256"]),
 };
 
 /**

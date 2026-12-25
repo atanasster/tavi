@@ -27,7 +27,6 @@ import { z } from "zod";
 
 import { instantOf } from "../reminders/tools.js";
 import { REAL_DEVICE_TIME, type DeviceTimer } from "./device-time.js";
-import { deviceApproves } from "./named.js";
 import type { ApprovalRequired } from "./speech-stream.js";
 
 /**
@@ -54,7 +53,8 @@ export interface CardDecision {
 }
 
 export interface DeviceCardsDependencies {
-  readonly dataDirectory: string;
+  /** Whether its person lets a device approve on its own screen, now. */
+  readonly approves: (deviceId: string) => boolean;
   readonly repositories: Pick<PersistencePort["repositories"], "approvals" | "reminders" | "tasks">;
   readonly tools: Pick<ToolRegistry, "get">;
   readonly localeOf: (workspaceId: string) => Promise<Locale>;
@@ -182,7 +182,7 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
     rounds.delete(deviceId);
   };
 
-  const approves = (deviceId: string): boolean => deviceApproves(deps.dataDirectory, deviceId);
+  const { approves } = deps;
 
   /** The round's calls that still wait, as they are kept: what is shown is what will run. */
   const waitingIn = async (taskId: string, steps: number): Promise<readonly ApprovalRecord[]> =>

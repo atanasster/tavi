@@ -146,6 +146,42 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_parts_1",
+      "tbl_name": "tavi_device_parts",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_device_parts_2",
+      "tbl_name": "tavi_device_parts",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_devices_1",
+      "tbl_name": "tavi_devices",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_devices_2",
+      "tbl_name": "tavi_devices",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_devices_3",
+      "tbl_name": "tavi_devices",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_devices_4",
+      "tbl_name": "tavi_devices",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_effects_1",
       "tbl_name": "tavi_effects",
       "sql": null
@@ -2048,6 +2084,18 @@
     },
     {
       "type": "table",
+      "name": "tavi_device_parts",
+      "tbl_name": "tavi_device_parts",
+      "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT,\n  PRIMARY KEY (device_id, part)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_devices",
+      "tbl_name": "tavi_devices",
+      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_effects",
       "tbl_name": "tavi_effects",
       "sql": "CREATE TABLE tavi_effects (\n  effect_key   TEXT PRIMARY KEY,\n  task_id      TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  admission_id TEXT NOT NULL,\n  tool_id      TEXT NOT NULL,\n  inputs       TEXT NOT NULL,\n  inputs_hash  TEXT NOT NULL,\n  approval_id  TEXT,\n  state        TEXT NOT NULL,\n  receipt      TEXT,\n  error        TEXT,\n  created_at   TEXT NOT NULL,\n  updated_at   TEXT NOT NULL\n, label_json TEXT)"
@@ -3339,6 +3387,10 @@
       },
       {
         "migration_id": "0040_steer_person",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0041_devices",
         "applied_at": "<timestamp>"
       }
     ]

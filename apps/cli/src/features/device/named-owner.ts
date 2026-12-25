@@ -1,14 +1,15 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isDeviceChat, type DevicePayload, type PersistencePort, type RunPayload } from "@tavi/contracts";
+import { isDeviceChat, type DevicePayload, type DeviceRecord, type PersistencePort, type RunPayload } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { makePrivateDirectory, writeFileAtomicAsync } from "@tavi/node-kit";
 import { z } from "zod";
 
 import { createDeviceCamera } from "./camera.js";
-import { namedDeviceStateFolder, readNamedDevices } from "./named.js";
+import { namedDeviceStateFolder } from "./named.js";
 import type { DeviceAnswer, DeviceCommandDependencies } from "./owner.js";
+import type { DeviceRegistry } from "./registry.js";
 import { readSwitches, saveSwitches, sensorHubOf, sensorStateOf } from "./sensors.js";
 
 /**
@@ -19,8 +20,9 @@ import { readSwitches, saveSwitches, sensorHubOf, sensorStateOf } from "./sensor
 /** A named device the owner serves. It is also what the device's own state is kept under (`sensorStateOf`, `sensorHubOf`). */
 export interface ServedDevice {
   readonly id: string;
-  readonly dataDirectory: string;
   readonly stateFolder: string;
+  /** The device as it is now: none once it was taken out, whatever is added under its id later. */
+  readonly record: () => DeviceRecord | undefined;
 }
 
 /** What a named device may send, `sensor` for its mute switch alone. */
@@ -39,18 +41,28 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
 const isMuteSwitch = (name: string | undefined): boolean => name === "mute.on" || name === "mute.off";
 
 /** Takes up device `id`, muted when it was muted before the owner stopped. */
-export function serveNamedDevice(dataDirectory: string, id: string, onUnreadable: (error: unknown) => void): ServedDevice {
-  const device: ServedDevice = { id, dataDirectory, stateFolder: namedDeviceStateFolder(dataDirectory, id) };
+export function serveNamedDevice(
+  registry: Pick<DeviceRegistry, "follow">,
+  dataDirectory: string,
+  id: string,
+  onUnreadable: (error: unknown) => void,
+): ServedDevice {
+  const device: ServedDevice = { id, stateFolder: namedDeviceStateFolder(dataDirectory, id), record: registry.follow(id) };
   makePrivateDirectory(device.stateFolder);
   sensorStateOf(device).muted = readSwitches(device.stateFolder, onUnreadable).muted;
   return device;
 }
 
+const takenOut = (device: ServedDevice) =>
+  ({
+    ok: false,
+    error: { code: "NOT_AUTHORIZED", message: `${device.id} is no longer a device of this tavi: add it again with tavi device add` },
+  }) as const;
+
 /** Why the owner does not take `value` from `device`, if it does not: the device is no longer listed, or may not send it. */
 export function namedDeviceRefusal(device: ServedDevice, value: DevicePayload): DeviceAnswer | undefined {
   const refused = (code: string, message: string): DeviceAnswer => ({ ok: false, error: { code, message } });
-  if (!readNamedDevices(device.dataDirectory).some((one) => one.id === device.id))
-    return refused("NOT_AUTHORIZED", `${device.id} is no longer a device of this tavi: add it again with tavi device add`);
+  if (device.record() === undefined) return takenOut(device);
   if (value.action === "decide")
     return refused("NOT_AUTHORIZED", "a named device answers what it is asked on its screen (device card): decide the rest in the web UI");
   if (
@@ -98,8 +110,11 @@ export interface DeviceChatDependencies {
 /** Titles the chat with the device's name now, and keeps it as the device's. A failure leaves the turn running. */
 async function titleDeviceChat(deps: DeviceChatDependencies, device: ServedDevice, taskId: string): Promise<void> {
   try {
-    const name = readNamedDevices(device.dataDirectory).find((one) => one.id === device.id)?.name ?? device.id;
+    const name = device.record()?.name;
+    if (name === undefined) return;
     await deps.rename({ taskId, title: name });
+    // Taken out meanwhile: what is kept of it is another's, if one is added under its id.
+    if (device.record() === undefined) return;
     makePrivateDirectory(device.stateFolder);
     await writeFileAtomicAsync(join(device.stateFolder, DEVICE_CHAT_FILE), JSON.stringify({ taskId, titled: name } satisfies DeviceChat), {
       durable: true,
@@ -130,7 +145,7 @@ export async function deviceChatOf(
     !isDeviceChat(chat)
   )
     return undefined;
-  const name = readNamedDevices(device.dataDirectory).find((one) => one.id === device.id)?.name;
+  const name = device.record()?.name;
   if (name !== undefined && name !== kept.titled && chat.title === kept.titled) await titleDeviceChat(deps, device, kept.taskId);
   return kept.taskId;
 }
@@ -151,16 +166,17 @@ type TurnAnswer = Awaited<ReturnType<StartTurn>>;
 /**
  * Starts a turn in the device's chat, which the first one begins, and the first after a quiet spell begins again: what
  * was read hours ago neither lengthens what the model reads now, nor makes it ask before it does things. `alone` runs the search and the beginning one at a
- * time, so two things said close together begin one chat; `admit` names the chat a turn goes into, or none for a new
+ * time, so two things said close together begin one chat; `start` names the chat a turn goes into, or none for a new
  * one, which begins with what the one it follows is set to.
  */
 export async function startDeviceTurn(
   deps: DeviceChatDependencies,
   device: ServedDevice,
   who: { readonly workspaceId: string; readonly principalId: string; readonly operationKey: string },
-  admit: (intoChat?: string, begin?: CarriedSettings) => Promise<TurnAnswer>,
+  start: (intoChat?: string, begin?: CarriedSettings) => Promise<TurnAnswer>,
   alone: (work: () => Promise<TurnAnswer>) => Promise<TurnAnswer>,
 ): Promise<TurnAnswer> {
+  const admit: typeof start = async (intoChat, begin) => (device.record() === undefined ? takenOut(device) : await start(intoChat, begin));
   const current = async () => {
     const taskId = await deviceChatOf(deps, device, who.workspaceId, who.principalId);
     return taskId === undefined ? undefined : { taskId, since: await deps.quietSince(taskId) };
