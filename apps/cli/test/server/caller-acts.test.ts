@@ -262,12 +262,15 @@ describe("a second account", () => {
 
   it("changes a setting for the whole workspace: a new timezone moves everybody's next check", async () => {
     const { sam, admin, repositories } = await home();
-    const hours = { enabled: true, activeHours: { start: "09:00", end: "10:00" } };
+    // An hour that opens in six hours in Tokyo, and three and a half later in Kolkata: open now in neither.
+    const tokyo = new Date().getUTCHours() + 6;
+    const two = (hour: number): string => String(hour % 24).padStart(2, "0");
+    const hours = { enabled: true, activeHours: { start: `${two(tokyo + 9)}:00`, end: `${two(tokyo + 9)}:59` } };
     for (const as of [sam, admin]) await as("heartbeat", { action: "set", changes: hours });
     const next = async (principalId: string) => (await repositories.heartbeats.get("default", principalId))?.nextTickAt?.slice(11, 13);
     for (const [timezone, hour] of [
-      ["Asia/Tokyo", "00"],
-      ["Asia/Kolkata", "03"],
+      ["Asia/Tokyo", two(tokyo)],
+      ["Asia/Kolkata", two(tokyo + 3)],
     ] as const) {
       const { revision } = await sam<{ revision: number }>("workspace-settings", { action: "get" });
       await admin("workspace-settings", { action: "set", key: "timezone", value: timezone, expectedRevision: revision });
