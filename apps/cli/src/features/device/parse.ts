@@ -40,6 +40,7 @@ const DEVICE_ACTIONS = [
   "approve",
   "rename",
   "area",
+  "about",
   "button",
   "approvals",
   "plug",
@@ -47,6 +48,7 @@ const DEVICE_ACTIONS = [
   "replace",
   "forget",
   "remove",
+  "join",
   "ticket",
   "waiting",
   "accept",
@@ -71,6 +73,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   show: ["the device's id"],
   approve: ["the device's id"],
   area: ["the device's id"],
+  about: ["the device's id"],
   button: ["the device's id", "the button"],
   plug: ["the device's id", "the port its board is on"],
   describe: ["the device's id", "the board", "its description's file"],
@@ -86,6 +89,7 @@ const BOARD_SECOND: ReadonlySet<string> = new Set<DeviceActionName>(["approve", 
 const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, string | undefined>> = {
   approve: "one of its boards",
   area: "the place",
+  about: "what it is, in your words",
   button: "what it asks",
 };
 
@@ -204,6 +208,8 @@ Actions:
                              device next speaks, unless you retitled it
   area <id> [<place>]        Say where a device stands; with no place, that it
                              stands nowhere in particular
+  about <id> [<sentence>]    Say what a device is in your own words, kept beside
+                             its maker's sentence; with none, it is taken away
   button <id> <button> [<question>]
                              Give a button of its boards something to ask in
                              the device's chat, as if you had typed it, once
@@ -230,6 +236,11 @@ Actions:
                              once, and has to be paired again to come back
   remove <id>                Serve a device no longer: its endpoint closes at
                              once. Its chat stays
+  join [<address>]           Bring in a unit, a board with an id of its own that
+                             is new or was reset: it is found on your network, or
+                             is at that address, or on a cable (--cable). It asks
+                             for the setup code on its label and, when the unit
+                             has none yet, for a network. Then it waits for you
   ticket                     What one unit, a board with an id of its own, joins
                              your home with: this server's id, your home's root
                              and a token, good once and for ten minutes. For a
@@ -253,6 +264,12 @@ Options:
                              any script (default: its id)
   --board <name>             (plug) What to call the board, or the one that is
                              on another port now (default: cable, cable-2, …)
+  --area <place>             (accept) Where the device stands
+  --about <sentence>         (accept) What it is, in your words
+  --cable <port>             (join) The serial port the unit is plugged into, such
+                             as /dev/cu.usbmodem1101. macOS and Linux only
+  --network <name>           (join) The Wi-Fi network the unit is to be on; its
+                             password is asked for, and kept by the unit alone
   --digest <hex>             (approve, accept) Only the one whose digest begins so, as
                              show prints it: not one that came since
   --lang <en|bg>             (button) The language of the question
@@ -338,7 +355,7 @@ Options:
                              after the line is up, and report it
   --tilt-after <ms>          (simulate-controller) Be tipped over once, this
                              long after the line is up, and report it
-  --baud <rate>              (check-controller, check-display, plug) The serial
+  --baud <rate>              (check-controller, check-display, plug, join) The serial
                              line's rate, for a board behind a UART bridge
                              (native USB ignores it); for plug, 115200 unless
                              the sketch says another
@@ -369,16 +386,21 @@ export interface DeviceCliOptions {
   /** (add, rename, remove) The device served by name, and (add, rename) what it is called. */
   readonly deviceId?: string;
   readonly deviceName?: string;
+  /** (join) Where the unit answers, and the network it is to be on. */
+  readonly unitAddress?: string;
+  readonly networkName?: string;
   /** (approve, plug, describe, replace, forget, ticket, accept) One of its boards. */
   readonly deviceBoard?: string;
-  /** (plug) The serial port it is on. */
+  /** (plug, join) The serial port it is on. */
   readonly port?: string;
   /** (accept, decline) The start of a unit's id; (accept) the device it is to be a board of, and the board whose place it takes. */
   readonly unit?: string;
   readonly into?: string;
   readonly replaces?: string;
-  /** (area) Where it stands. */
+  /** (area, accept) Where it stands. */
   readonly deviceArea?: string;
+  /** (about, accept) What it is, in the household's words. */
+  readonly deviceAbout?: string;
   /** (button) The button, what it asks, in which language, and that a short press asks it. */
   readonly deviceButton?: string;
   readonly question?: string;
@@ -536,6 +558,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     show: ["--format", "--data-dir"],
     approve: ["--digest", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
+    about: ["--format", "--data-dir"],
     button: ["--lang", "--format", "--data-dir"],
     plug: ["--board", "--baud", "--format", "--data-dir"],
     describe: ["--format", "--data-dir"],
@@ -544,8 +567,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     approvals: ["--format", "--data-dir"],
     remove: ["--format", "--data-dir"],
     ticket: ["--board", "--format", "--data-dir"],
+    join: ["--cable", "--baud", "--network", "--format", "--data-dir"],
     waiting: ["--format", "--data-dir"],
-    accept: ["--name", "--into", "--board", "--replace", "--digest", "--format", "--data-dir"],
+    accept: ["--name", "--area", "--about", "--into", "--board", "--replace", "--digest", "--format", "--data-dir"],
     decline: ["--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
   };
@@ -580,21 +604,25 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
           ? taken.length === 0
             ? undefined
             : `device ${action} takes one unit`
-          : ONE_PATH_ACTIONS.has(action)
+          : action === "join"
             ? taken.length === 0
               ? undefined
-              : `device ${action} takes one path`
-            : action === "simulate-qos"
-              ? taken.length === 0 && (SIMULATED_QOS_CHOICES as readonly string[]).includes(token)
+              : "device join takes one address"
+            : ONE_PATH_ACTIONS.has(action)
+              ? taken.length === 0
                 ? undefined
-                : `device simulate-qos takes one of ${SIMULATED_QOS_CHOICES.join(", ")}`
-              : action !== "simulate"
-                ? `device ${action} takes no positional arguments`
-                : taken.length >= MAX_SIMULATED_UTTERANCES
-                  ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
-                  : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
-                    ? undefined
-                    : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
+                : `device ${action} takes one path`
+              : action === "simulate-qos"
+                ? taken.length === 0 && (SIMULATED_QOS_CHOICES as readonly string[]).includes(token)
+                  ? undefined
+                  : `device simulate-qos takes one of ${SIMULATED_QOS_CHOICES.join(", ")}`
+                : action !== "simulate"
+                  ? `device ${action} takes no positional arguments`
+                  : taken.length >= MAX_SIMULATED_UTTERANCES
+                    ? `device simulate takes at most ${String(MAX_SIMULATED_UTTERANCES)} WAV files`
+                    : /\.wav$/i.test(token) || sensorOf(token) !== undefined || touchOf(token) !== undefined
+                      ? undefined
+                      : `device simulate takes WAV files, sensor:<event> (${SENSOR_EVENTS.join(", ")}, or a sensor kind) and touch:wake or touch:stop, received ${JSON.stringify(token)}`,
   });
   if (args === "help") return { command: "help", usage: DEVICE_USAGE };
   const { flags, positionals, switches } = args;
@@ -608,6 +636,12 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     );
   if (action === "accept" && flags.has("--into") && flags.has("--name"))
     throw new UsageError("--name is for a device of its own: --into makes the unit a board of one there is", DEVICE_USAGE);
+  if (action === "accept" && flags.has("--into") && (flags.has("--area") || flags.has("--about")))
+    throw new UsageError("--area and --about are for a device of its own: the one named by --into has its own", DEVICE_USAGE);
+  if (action === "join" && flags.has("--cable") && positionals.length > 0)
+    throw new UsageError("device join takes an address or --cable, not both", DEVICE_USAGE);
+  if (action === "join" && flags.has("--baud") && !flags.has("--cable"))
+    throw new UsageError("--baud is the rate of a cable: say which with --cable", DEVICE_USAGE);
   if (action === "accept" && flags.has("--replace") && !flags.has("--into"))
     throw new UsageError("--replace names a board of a device: say which with --into", DEVICE_USAGE);
   if (action === "approvals" && positionals[1] !== "on" && positionals[1] !== "off")
@@ -746,11 +780,14 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         deviceId: NAMED_DEVICE_ARGUMENTS[action] === undefined ? undefined : positionals[0],
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
         deviceBoard: BOARD_SECOND.has(action) ? positionals[1] : flags.get("--board"),
-        port: action === "plug" ? positionals[1] : undefined,
+        port: action === "plug" ? positionals[1] : flags.get("--cable"),
+        unitAddress: action === "join" ? positionals[0] : undefined,
+        networkName: flags.get("--network"),
         unit: UNIT_ACTIONS.has(action) ? positionals[0] : undefined,
         into: flags.get("--into"),
         replaces: flags.get("--replace"),
-        deviceArea: action === "area" ? positionals[1] : undefined,
+        deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
+        deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,
         questionLang: questionLanguage(flags.get("--lang")),

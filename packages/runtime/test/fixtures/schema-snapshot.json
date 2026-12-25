@@ -2140,7 +2140,7 @@
       "type": "table",
       "name": "tavi_devices",
       "tbl_name": "tavi_devices",
-      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n)"
+      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT)"
     },
     {
       "type": "table",
@@ -3459,6 +3459,10 @@
       },
       {
         "migration_id": "0046_device_part_trusts",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0047_device_about",
         "applied_at": "<timestamp>"
       }
     ]

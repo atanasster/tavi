@@ -2,12 +2,15 @@ import { useState } from "react";
 
 import { doorLink } from "@tavi/contracts";
 import type {
+  HardwareAccepted,
   HardwarePairing,
   HardwareChange,
   HardwareList,
   HardwareManifestReview,
   HardwarePayload,
   HardwareShown,
+  HardwareUnit,
+  HardwareUnits,
   ServedDeviceInfo,
 } from "@tavi/contracts";
 
@@ -16,7 +19,7 @@ import { useAction, useFormSubmit } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { LIVE_POLL_MS, useNow, usePoll } from "../../hooks/use-poll.js";
 import { translateNow, useT } from "../../lib/i18n.js";
-import { ask, mapOutcome, type Outcome } from "../../lib/ipc.js";
+import { ask, mapOutcome, type AskOptions, type Outcome } from "../../lib/ipc.js";
 import { localTime, when } from "../../lib/time.js";
 import { Button } from "../../ui/Button.js";
 import { Command } from "../../ui/Command.js";
@@ -29,18 +32,22 @@ import { withParts } from "../../ui/with-parts.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
 import { buttonWords, nowWords } from "./hardware-now.js";
-import { HardwareReview } from "./HardwareReview.js";
+import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { FindUnits } from "./FindUnits.js";
+import { ApproveReview } from "./HardwareReview.js";
+import { WaitingUnits, type LetIn } from "./WaitingUnits.js";
 
 /** What is open over the page. */
 type Open =
   | { readonly what: "add" }
+  | { readonly what: "find" }
   /** A code for a board of `device`, as it was when the code was made. */
   | { readonly what: "code"; readonly device: ServedDeviceInfo; readonly code: HardwarePairing; readonly replaces?: string }
   | { readonly what: "remove"; readonly device: ServedDeviceInfo }
   | { readonly what: "forget"; readonly device: ServedDeviceInfo; readonly board: string; readonly cable: boolean };
 
-/** The longest name of a device, and of where it stands. */
-const NAME_MAX = 40;
+const DEVICE_WORDS = ["name", "area", "about"] as const;
+const wordsOf = ({ name, area, about }: ServedDeviceInfo): DeviceWords => ({ name, area: area ?? "", about: about ?? "" });
 
 const waits = ({ manifests }: ServedDeviceInfo): boolean => manifests.some(({ state }) => state !== "approved");
 
@@ -50,15 +57,19 @@ export function Hardware() {
   const { client } = useWorkspace();
   const timeZone = useTimeZone();
   const { data, error, loading, reload } = useLoaded(() => ask<HardwareList>(client, "hardware", { action: "list" }), [], { serial: true });
+  const units = useLoaded(() => ask<HardwareUnits>(client, "hardware", { action: "units" }), [], { serial: true });
   // A board joins, and says what it is, whenever it likes.
-  usePoll(reload, LIVE_POLL_MS);
+  usePoll(() => {
+    reload();
+    units.reload();
+  }, LIVE_POLL_MS);
   const { busy, note, tone, run, say } = useAction(reload);
   const { askProven, dialog } = useProven();
   const [open, setOpen] = useState<Open>();
   const [unfolded, setUnfolded] = useState<string>();
   const close = (): void => setOpen(undefined);
-  const askHardware = async <T,>(payload: HardwarePayload): Promise<Outcome<T>> =>
-    await askProven((password) => ask<T>(client, "hardware", password === undefined ? payload : { ...payload, password }));
+  const askHardware = async <T,>(payload: HardwarePayload, options?: AskOptions): Promise<Outcome<T>> =>
+    await askProven((password) => ask<T>(client, "hardware", password === undefined ? payload : { ...payload, password }, options));
   /** Does `payload`, and says `done` of the device it changed. */
   const change = async (payload: HardwarePayload, done: (device: ServedDeviceInfo) => string): Promise<void> =>
     await run(payload.action, async () => mapOutcome(await askHardware<HardwareChange>(payload), ({ device }) => done(device)));
@@ -69,16 +80,49 @@ export function Hardware() {
       return mapOutcome(made, () => undefined);
     });
 
+  const accept = async (unit: HardwareUnit, { placing, marked }: LetIn): Promise<string | undefined> => {
+    const { id, cameAt, review } = unit;
+    const { name, area, about } = placing.as === "device" ? placing.words : { name: "", area: "", about: "" };
+    const taken = await askHardware<HardwareAccepted>({
+      action: "accept",
+      unit: id,
+      cameAt,
+      ...(review?.declares === undefined ? {} : { digest: review.digest }),
+      ...(marked ? { marked: true } : {}),
+      ...(placing.as === "board"
+        ? { into: placing.into, ...("board" in placing ? { board: placing.board } : { replaces: placing.replaces }) }
+        : { name, ...(area === "" ? {} : { area }), ...(about === "" ? {} : { about }) }),
+    });
+    // One that joined again meanwhile is shown as it is now.
+    units.reload();
+    if (!taken.ok) return taken.message;
+    reload();
+    say(translateNow("settings.hardware.unit.isIn", { name: taken.value.device.name }));
+    return undefined;
+  };
+  const decline = async ({ id }: HardwareUnit): Promise<string | undefined> => {
+    const turned = await askHardware({ action: "decline", unit: id });
+    units.reload();
+    if (!turned.ok) return turned.message;
+    say(translateNow("settings.hardware.unit.turnedAway"));
+    return undefined;
+  };
+  const nameOf = (id: string): string => data?.devices.find((one) => one.id === id)?.name ?? id;
+
   const devices = [...(data?.devices ?? [])].sort((left, right) => Number(waits(right)) - Number(waits(left)));
-  const waiting = devices.filter(waits).length;
+  const unitsWaiting = units.data?.units ?? [];
+  const waiting = devices.filter(waits).length + unitsWaiting.length;
   const waitingText = waiting === 0 ? undefined : t("settings.hardware.waiting", { count: waiting });
   useAnnounce(waitingText);
   return (
     <section className="settings">
       <PageHead className="settings-head" title={t("settings.hardware.title")} description={t("settings.hardware.description")}>
-        <Button variant="primary" onClick={() => setOpen({ what: "add" })}>
-          {t("settings.hardware.add")}
-        </Button>
+        <div className="actions">
+          <Button variant="primary" onClick={() => setOpen({ what: "find" })}>
+            {t("settings.hardware.find")}
+          </Button>
+          <Button onClick={() => setOpen({ what: "add" })}>{t("settings.hardware.add")}</Button>
+        </div>
       </PageHead>
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />
@@ -91,10 +135,12 @@ export function Hardware() {
         </Notice>
       ) : null}
       {waitingText === undefined ? null : <Notice>{waitingText}</Notice>}
-      {data !== undefined && devices.length === 0 ? <Notice>{t("settings.hardware.none")}</Notice> : null}
+      <LoadState error={units.error} reload={units.reload} loading={false} />
+      <WaitingUnits units={unitsWaiting} devices={devices} accept={accept} decline={decline} />
+      {data !== undefined && devices.length === 0 && unitsWaiting.length === 0 ? <Notice>{t("settings.hardware.none")}</Notice> : null}
       <ul className="rows">
         {devices.map((device) => {
-          const { id, name, area, parts, reports, buttons } = device;
+          const { id, name, area, about, parts, reports, buttons } = device;
           const shown = unfolded === id;
           const seen = parts.flatMap(({ seenAt }) => (seenAt === null ? [] : [seenAt])).sort();
           const latest = seen.at(-1);
@@ -134,7 +180,7 @@ export function Hardware() {
                 <div className="household-detail" id={`hardware-${id}`}>
                   <Reviews
                     device={device}
-                    nameOf={(other) => devices.find((one) => one.id === other)?.name ?? other}
+                    nameOf={nameOf}
                     busy={busy !== undefined}
                     onApprove={(review, marked) =>
                       void change(
@@ -152,7 +198,7 @@ export function Hardware() {
                   <Names
                     device={device}
                     save={async (next) => {
-                      const { name: called, area: place } = next;
+                      const { name: called, area: place, about: sentence } = next;
                       if (called !== name) {
                         const renamed = await askHardware<HardwareChange>({ action: "rename", id, name: called });
                         if (!renamed.ok) return renamed.message;
@@ -161,6 +207,10 @@ export function Hardware() {
                       if (place !== (area ?? "")) {
                         const placed = await askHardware<HardwareChange>({ action: "area", id, area: place === "" ? null : place });
                         if (!placed.ok) return placed.message;
+                      }
+                      if (sentence !== (about ?? "")) {
+                        const told = await askHardware<HardwareChange>({ action: "about", id, about: sentence === "" ? null : sentence });
+                        if (!told.ok) return told.message;
                       }
                       reload();
                       say(translateNow("settings.hardware.saved", { name: called }));
@@ -252,6 +302,18 @@ export function Hardware() {
           }}
         />
       ) : null}
+      {open?.what === "find" ? (
+        <FindUnits
+          askHardware={askHardware}
+          nameOf={nameOf}
+          onJoined={(title) => {
+            close();
+            units.reload();
+            say(translateNow("settings.hardware.find.joined", { title }));
+          }}
+          onClose={close}
+        />
+      ) : null}
       {open?.what === "code" ? (
         <BoardCode
           key={open.code.code}
@@ -312,7 +374,7 @@ function Reviews({
     <LoadState error={error} reload={reload} loading={data === undefined}>
       {data?.reviews.length === 0 ? <p className="muted">{t("settings.hardware.saidNothing")}</p> : null}
       {(data?.reviews ?? []).map((review) => (
-        <HardwareReview
+        <ApproveReview
           key={`${review.board ?? ""}:${review.digest}`}
           review={review}
           nameOf={nameOf}
@@ -324,27 +386,19 @@ function Reviews({
   );
 }
 
-/** A device's name and place. */
-function Names({
-  device,
-  save,
-}: {
-  readonly device: ServedDeviceInfo;
-  readonly save: (next: { readonly name: string; readonly area: string }) => Promise<string | undefined>;
-}) {
+/** A device's name, its place, and what it is in the household's words. */
+function Names({ device, save }: { readonly device: ServedDeviceInfo; readonly save: (next: DeviceWords) => Promise<string | undefined> }) {
   const t = useT();
+  const own = wordsOf(device);
   /** What was typed and is not saved: with none, the device's own as it is now. */
-  const [name, setName] = useState<string>();
-  const [area, setArea] = useState<string>();
-  const next = { name: (name ?? device.name).trim(), area: (area ?? device.area ?? "").trim() };
-  const changed = next.name !== device.name || next.area !== (device.area ?? "");
+  const [typed, setTyped] = useState<Partial<DeviceWords>>({});
+  const value = { ...own, ...typed };
+  const next = trimmed(value);
+  const changed = DEVICE_WORDS.some((word) => next[word] !== own[word]);
   const { saving, failure, submit } = useFormSubmit(
     next.name !== "" && changed,
     async () => await save(next),
-    () => {
-      setName(undefined);
-      setArea(undefined);
-    },
+    () => setTyped({}),
   );
   return (
     <form
@@ -355,24 +409,13 @@ function Names({
         submit();
       }}
     >
-      <Field label={t("settings.hardware.name")}>
-        <input
-          name="name"
-          value={name ?? device.name}
-          maxLength={NAME_MAX}
-          autoComplete="off"
-          onChange={(event) => setName(event.target.value)}
-        />
-      </Field>
-      <Field label={t("settings.hardware.place")} hint={t("settings.hardware.placeHint")}>
-        <input
-          name="area"
-          value={area ?? device.area ?? ""}
-          maxLength={NAME_MAX}
-          autoComplete="off"
-          onChange={(event) => setArea(event.target.value)}
-        />
-      </Field>
+      {/* Only what the person changed is held: the rest follows the device. */}
+      <DeviceFields
+        value={value}
+        onChange={(now) =>
+          setTyped(Object.fromEntries(DEVICE_WORDS.filter((word) => now[word] !== own[word]).map((word) => [word, now[word]])))
+        }
+      />
       <Failure message={failure} />
       <div className="actions">
         <Button type="submit" disabled={saving}>

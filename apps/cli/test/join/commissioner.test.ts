@@ -1,82 +1,14 @@
-import { createServer, type RequestListener } from "node:http";
+import type { RequestListener } from "node:http";
 
-import { JOIN_USER, JOIN_WRONG_CODES_MAX, readSetupCode, type JoinEndpoint, type JoinTicket } from "@tavi/contracts";
+import { JOIN_USER, JOIN_WRONG_CODES_MAX, readSetupCode, unitLabel, type JoinTicket } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { JOIN_UNIT } from "../../../../packages/contracts/test/fixtures/join-vectors.mjs";
-import type { SerialLine } from "../../src/features/device/serial-line.js";
 import { openUnitJoin, type ProvedUnit, type UnitJoin } from "../../src/features/join/commissioner.js";
-import { openConsoleCarrier } from "../../src/features/join/console-carrier.js";
-import { openHttpCarrier } from "../../src/features/join/http-carrier.js";
 import { giveNetwork, listNetworks } from "../../src/features/join/networks.js";
 import { encodeMessage } from "../../src/features/join/protobuf.js";
-import { openUnitSession, type UnitCarrier } from "../../src/features/join/session.js";
-import { CODE, simulatedUnit } from "./unit.js";
-
-type Unit = ReturnType<typeof simulatedUnit>;
-
-const closing: (() => void)[] = [];
-afterEach(() => {
-  for (const close of closing.splice(0)) close();
-});
-
-async function served(listener: RequestListener, answerMs?: number): Promise<{ carrier: UnitCarrier }> {
-  const server = createServer(listener);
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const carrier = openHttpCarrier("127.0.0.1", (server.address() as { port: number }).port, answerMs);
-  closing.push(() => {
-    carrier.close();
-    server.closeAllConnections();
-    server.close();
-  });
-  return { carrier };
-}
-/** The unit on the network, as Espressif's HTTP carrier serves one: a session is known by its cookie. */
-async function onNetwork(unit: Unit, hold = false): Promise<{ carrier: UnitCarrier; cookies: (string | undefined)[] }> {
-  const cookies: (string | undefined)[] = [];
-  const { carrier } = await served(
-    (request, response) => {
-      const parts: Buffer[] = [];
-      request.on("data", (part: Buffer) => parts.push(part));
-      request.on("end", () => {
-        if (hold) return;
-        cookies.push(request.headers.cookie);
-        const answer = unit.answer((request.url ?? "").slice(1) as JoinEndpoint, Buffer.concat(parts));
-        // It says no by hanging up.
-        if (answer === "refused") return void request.socket.destroy();
-        if (request.headers.cookie === undefined) response.setHeader("set-cookie", "session=4711; HttpOnly");
-        response.end(answer);
-      });
-    },
-    hold ? 50 : undefined,
-  );
-  return { carrier, cookies };
-}
-
-/** The unit on a cable: its console logs as it goes, and `misses` says how many lines it hears nothing of at first. */
-function onCable(unit: Unit, misses = 0, answerMs = 3_000) {
-  let say = (_text: string): void => undefined;
-  let unplug = (): void => undefined;
-  const lines: string[] = [];
-  const line: SerialLine = {
-    write: (text) => {
-      lines.push(text);
-      if (lines.length <= misses) return lines.length > 1;
-      const [, number, endpoint, body] = /^join (\d+) (\S+) (\S+)\n$/.exec(text) ?? [];
-      const answer = unit.answer(endpoint as JoinEndpoint, Buffer.from(body === "-" ? "" : (body ?? ""), "base64"));
-      const said = answer === "refused" ? "no" : `ok ${answer.length === 0 ? "-" : answer.toString("base64")}`;
-      // In pieces, with the log before it and an answer to nothing.
-      queueMicrotask(() => {
-        for (const part of [`I (12) wifi: up\r\njoin 999 ok AAAA\r\nI (13) hea`, `join ${String(number)} ${said}`, "\r", "\n"]) say(part);
-      });
-      return true;
-    },
-    onData: (listener) => (say = listener),
-    onClose: (listener) => (unplug = listener),
-    destroy: () => unplug(),
-  };
-  return { carrier: openConsoleCarrier(line, answerMs), lines, unplug: () => unplug() };
-}
+import { openUnitSession } from "../../src/features/join/session.js";
+import { closeAll, CODE, onCable, onNetwork, served, simulatedUnit, type Unit } from "./unit.js";
 
 const WRONG = { code: "00000001" };
 const TICKET: JoinTicket = {
@@ -93,6 +25,8 @@ async function proved(join: UnitJoin): Promise<ProvedUnit> {
   if (proof.state !== "proved") throw new Error(proof.state);
   return proof.unit;
 }
+
+afterEach(closeAll);
 
 describe("joining a unit", () => {
   it.each(["network", "cable"])("reads what it says it is, proves its code and hands it the household's ticket, over a %s", async (way) => {
@@ -309,7 +243,7 @@ describe("what carries it", () => {
   it("takes any status but 200 for a no, and no answer that is cut off or too long", async () => {
     const ask = async (listener: RequestListener) => await (await served(listener)).carrier.ask("proto-ver", Buffer.alloc(0));
     expect(await ask((_request, response) => void response.writeHead(503).end("busy"))).toBe("refused");
-    await expect(ask((_request, response) => void response.end(Buffer.alloc(20_000)))).rejects.toThrow("too long");
+    await expect(ask((_request, response) => void response.end(Buffer.alloc(20_000)))).rejects.toThrow("not a unit that Tavi can join");
     await expect(
       ask((_request, response) => {
         response.writeHead(200, { "content-length": "100" });
@@ -331,15 +265,18 @@ describe("what carries it", () => {
 
   it("gives up on a unit that does not answer", async () => {
     const { carrier } = await onNetwork(simulatedUnit(), true);
-    await expect(carrier.ask("proto-ver", Buffer.alloc(0))).rejects.toThrow("the unit at 127.0.0.1 did not answer");
+    await expect(carrier.ask("proto-ver", Buffer.alloc(0))).rejects.toThrow(/Nothing answered at 127\.0\.0\.1:\d+/u);
   });
 
-  it("takes a code as it is printed or read out", () => {
-    expect([readSetupCode("4815-1623"), readSetupCode(" 4815 1623 "), readSetupCode("4815162"), readSetupCode("4815162a")]).toEqual([
-      CODE,
-      CODE,
-      undefined,
-      undefined,
+  it("takes a code as it is printed, read out or scanned off a label", () => {
+    const unit = "5f".repeat(16);
+    expect(["4815-1623", " 4815 1623 ", unitLabel(unit, CODE), `TAVI-UNIT:${unit.toUpperCase()}:${CODE}`].map(readSetupCode)).toEqual([
+      { code: CODE },
+      { code: CODE },
+      { code: CODE, unit },
+      { code: CODE, unit },
     ]);
+    for (const other of ["4815162", "4815162a", "tavi-unit:me:48151623", `tavi-unit:${unit}:4815`, "https://example.com/48151623"])
+      expect(readSetupCode(other), other).toBeUndefined();
   });
 });

@@ -27,6 +27,7 @@ import {
   type HardwarePayload,
   type ServedDeviceInfo,
   doorLink,
+  UNIT_SHOWN,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { makePrivateDirectory, ownedHere, privacyProblem, privateRemedy } from "@tavi/node-kit";
@@ -54,7 +55,7 @@ import { hostCaller } from "../people/caller.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
-import { UNIT_SHOWN } from "./unit-id.js";
+import type { JoiningHost } from "./join-unit.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
@@ -80,6 +81,8 @@ export interface DeviceCliHost {
   readonly connect: (directory: string, client?: "display") => Promise<IpcClient>;
   /** The board's clock and power, as `tavi doctor` reads them. */
   readonly board: () => Promise<BoardHealth>;
+  /** What `join` reaches; this computer's own, unless a test says otherwise. */
+  readonly joining?: JoiningHost;
 }
 
 const defaultHost = (): DeviceCliHost => ({
@@ -198,6 +201,24 @@ export async function deviceCliCommand(
         );
       case "remove":
         return await changeDevice(options, io, host, { action: "remove", id }, (device) => `removed ${device.id}: its chat stays\n`);
+      case "about":
+        return await changeDevice(options, io, host, { action: "about", id, about: options.deviceAbout ?? null }, (device) =>
+          device.about === null ? `${device.id} has no sentence of yours\n` : `${device.id}: ${device.about}\n`,
+        );
+      case "join": {
+        const { joinUnitCommand } = await import("./join-unit.js");
+        return await joinUnitCommand(
+          options,
+          io,
+          async <T>(payload: HardwarePayload) => {
+            let answered: { readonly result: T } | undefined;
+            const exit = await changeHardware(options, io, host, payload, (result) => (answered = { result: result as T }));
+            return answered ?? { exit };
+          },
+          unitLines,
+          host.joining,
+        );
+      }
       case "ticket":
         return await makeTicket(options, io, host);
       case "waiting":
@@ -220,7 +241,7 @@ const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string
   io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
 
 /** What changes nothing. */
-const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units"]);
+const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby"]);
 
 /** `tavi device add`, `list` and the rest of what is kept of the devices served by name: at the owner, or on its database. */
 async function changeHardware(
@@ -266,6 +287,7 @@ async function changeHardware(
           doorRuns: async () => false,
           pair: undefined,
           ticket: undefined,
+          joiner: undefined,
         },
         payload,
         hostCaller(false),
@@ -388,13 +410,18 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       io.stderr(`unit ${unitName(unit)} does not say it is what ${options.digest} names: see tavi device waiting\n`);
       return EXIT.resumeNotApplicable;
     }
-    const { deviceName: name, deviceBoard: board, into, replaces, marked } = options;
+    const { deviceName: name, deviceArea: area, deviceAbout: about, deviceBoard: board, into, replaces, marked } = options;
     const digest = review?.declares === undefined ? undefined : review.digest;
     return await changeHardware(
       options,
       io,
       host,
-      { action: "accept", unit: unit.id, cameAt: unit.cameAt, ...definedOnly({ name, board, into, replaces, digest, marked }) },
+      {
+        action: "accept",
+        unit: unit.id,
+        cameAt: unit.cameAt,
+        ...definedOnly({ name, area, about, board, into, replaces, digest, marked }),
+      },
       (result) => {
         const accepted = result as HardwareAccepted;
         const { device } = accepted;
@@ -552,6 +579,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
     const { device, reviews } = shown;
     const lines = [
       `${device.id}, called ${device.name}${device.area === null ? "" : `, in ${device.area}`}`,
+      ...(device.about === null ? [] : [`  ${device.about}`]),
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
       ...device.parts.flatMap(({ part, seenAt, cable }) => {

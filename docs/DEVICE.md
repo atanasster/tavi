@@ -259,7 +259,7 @@ tavi device approve kitchen --digest 5e5e5e5e5e5e    # as show printed it
 
 Settings → **Hardware** shows the same and approves it with a button. `show` prints the command that approves what it showed; the digest in it keeps a description that came since from being approved unseen. Home tells you once when one waits, by the name you gave the device and with none of its own words. Nothing in a manifest is told to a model, and nothing it declares is used while it waits. Of what you approved, its [readings, presence, buttons and battery](#what-a-named-device-senses) and its [cameras](#what-a-named-device-sees) are used so far. When new firmware declares something else, the manifest you approved stays in force and the changed one waits, with the changed fields listed. A text in it that reads like an instruction, or hides characters, is marked, and then `approve` needs `--marked`. A manifest is approved for each device: `show` says which of your others already has the same one approved.
 
-**Its name and place** are yours, never the maker's: `tavi device rename kitchen "The kitchen"` and `tavi device area kitchen "Ground floor"`. A connected device that sent a manifest is told both at once.
+**Its name, its place and what it is** are yours to say: `tavi device rename kitchen "The kitchen"`, `tavi device area kitchen "Ground floor"`, and `tavi device about kitchen "Tells how the air is."`, one sentence, which `tavi device show` prints beside what its maker says. `tavi device about kitchen` takes it away. A connected device that sent a manifest is told its name and place at once.
 
 **Its boards.** `tavi device replace kitchen ear` gives a code for a new board to take the place of the one called `ear`, with what you approved of it, so the same model is not asked about again. `tavi device forget kitchen ear` takes a board out.
 
@@ -297,21 +297,27 @@ Only a button of a board you approved asks, and only one its manifest declares: 
 
 ### A unit that joins with a ticket
 
-A board that has an id of its own, a **unit**, can join your home before anybody says what it is part of. Whatever sets it up hands it a ticket, and the unit then waits for you:
+A board that has an id of its own, a **unit**, can join your home before anybody says what it is part of. You prove that you hold it with the eight digits of its **setup code**, on its label or its screen. It is then handed a ticket, comes to [the door](CLI.md#tavi-door) by itself and waits for you:
 
 ```bash
-tavi device ticket                                  # one line for the program that hands it over
+tavi device join                                    # finds it on your network, and asks for its code
+tavi device join 192.168.1.40                       # or at an address
+tavi device join --cable /dev/cu.usbmodem1101       # or plugged into this computer, with no network yet
 tavi device waiting                                 # what came, and what each says it is
 tavi device accept 0a0a0a0a --digest 5e5e5e5e5e5e   # as waiting printed it: a device of its own
 tavi device accept 0b0b0b0b --digest 6f6f6f6f6f6f --into greenhouse --board eye    # or a board of one you have
 tavi device decline 0c0c0c0c
 ```
 
-A ticket is good for one unit and ten minutes, and `tavi serve` and [the door](CLI.md#tavi-door) must be running. Whoever has it can ask to join and no more: until you accept the unit it is part of nothing, no word, reading or picture of it is taken, and `decline` makes its token worthless at once. Eight wait at most, and each stays in the list, through a restart too, until you say.
+Settings → [**Hardware**](WEB-UI.md#hardware) → **Find a new board** does the same with units that are on your network already, and takes the code from a photo of the label. A page opened from Tavi's address is given no cable and no Bluetooth by the browser, so a unit with no network yet is joined with `tavi device join --cable` at the computer it is plugged into (macOS and Linux). That asks which network the unit is to be on, and for its password, which goes to the unit and is kept nowhere else.
 
-`accept` approves [what the unit says it is](#what-a-device-says-it-is). With `--digest`, as `waiting` prints it, that is the very description you were shown; without it, what the unit says at that moment, printed as it is approved. With no `--name` the device takes the name its maker gave the model. `waiting` names the devices you approved the same description for, says when a unit was built by hand, so that nobody but its builder vouches for it, and says when it keeps your Wi-Fi's password where whoever holds it can read it. Two units of one model call themselves the same: in one device, give the second another name with `--board`, or let it take the first one's place with `--replace`.
+Five wrong codes end the join, and the unit takes the next in ten minutes. A unit with no label and no screen may have no code: then you press its button, and anybody near it could join it in the two minutes that gives. A unit that is part of a home takes no other until it is removed there or reset. No firmware of Tavi's own can be joined this way yet: let those boards in with a [code of Tavi's](#devices-by-name).
 
-Tavi has no program of its own yet that hands a ticket to a unit: `ticket` is for whoever makes one ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)).
+A ticket is good for one unit and ten minutes, and `tavi serve` and the door must be running. Whoever has it can ask to join and no more: until you accept the unit it is part of nothing, no word, reading or picture of it is taken, and `decline` makes its token worthless at once. Eight wait at most, and each stays in the list, through a restart too, until you say.
+
+`accept` approves [what the unit says it is](#what-a-device-says-it-is). With `--digest`, as `waiting` prints it, that is the very description you were shown; without it, what the unit says at that moment, printed as it is approved. With no `--name` the device takes the name its maker gave the model; `--area` and `--about` say where it stands and what it is, in your words. `waiting` names the devices you approved the same description for, says when a unit was built by hand, so that nobody but its builder vouches for it, and says when it keeps your Wi-Fi's password where whoever holds it can read it. Two units of one model call themselves the same: in one device, give the second another name with `--board`, or let it take the first one's place with `--replace`.
+
+`tavi device ticket` prints a ticket as one line, for another program that sets units up ([JOIN.md](JOIN.md)).
 
 ### A board on a cable
 

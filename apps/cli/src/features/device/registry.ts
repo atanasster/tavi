@@ -2,6 +2,8 @@ import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 
 import {
+  DEVICE_ABOUT_MAX,
+  DeviceAboutSchema,
   DeviceAreaSchema,
   DEVICE_BUTTONS_MAX,
   DEVICE_PARTS_MAX,
@@ -25,13 +27,13 @@ import {
   type NewDevice,
   type NewWaitingUnit,
   type WaitingUnit,
+  UNIT_SHOWN,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { serialLock, sha256Hex } from "@tavi/node-kit";
 import type { DatabaseClient } from "@tavi/runtime";
 
 import { namedDeviceStateFolder, readListedDevices } from "./named.js";
-import { UNIT_SHOWN } from "./unit-id.js";
 
 /** Set once the list an earlier release kept in a file was read into the database. */
 const IMPORTED_SETTING = "devices.imported";
@@ -40,7 +42,9 @@ type DeviceRegistryEvent = { readonly kind: "added" | "changed" | "removed"; rea
 
 /** What a unit that waits is to be: a board of `into`, or a device of its own. */
 interface UnitPlace {
-  readonly into: string | { readonly id: string; readonly name: string; readonly area?: string | undefined };
+  readonly into:
+    | string
+    | { readonly id: string; readonly name: string; readonly area?: string | undefined; readonly about?: string | undefined };
   /** When it came, as the person saw: one that joined again since is another, for all anybody knows. */
   readonly cameAt: string;
   /** What the household calls the board. */
@@ -64,6 +68,8 @@ export interface DeviceRegistry {
   readonly rename: (id: string, name: string) => Promise<DeviceRecord>;
   /** Says where it stands, or with null that nobody does. */
   readonly place: (id: string, area: string | null) => Promise<DeviceRecord>;
+  /** Keeps the household's sentence on it, beside its maker's; none with null. */
+  readonly tell: (id: string, about: string | null) => Promise<DeviceRecord>;
   readonly setApprovals: (id: string, on: boolean) => Promise<DeviceRecord>;
   /** Takes it out, and forgets which chat was its own: the chat stays, and a device added under the same id later begins another. */
   readonly remove: (id: string) => Promise<DeviceRecord>;
@@ -180,7 +186,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       }
     return device;
   };
-  const made = (id: string, name: string, more: { readonly area?: string | null; readonly approves?: boolean } = {}): NewDevice => ({
+  const made = (id: string, name: string, more: Partial<Pick<NewDevice, "area" | "about" | "approves">> = {}): NewDevice => ({
     id,
     handle: freeDeviceHandle(
       id,
@@ -188,6 +194,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     ),
     name,
     area: more.area ?? null,
+    about: more.about ?? null,
     approves: more.approves ?? false,
   });
   const areaOf = (area: string): string => {
@@ -195,13 +202,25 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badArea");
     return parsed.data;
   };
+  const aboutOf = (about: string): string => {
+    const parsed = DeviceAboutSchema.safeParse(about);
+    if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badAbout", { most: String(DEVICE_ABOUT_MAX) });
+    return parsed.data;
+  };
   /** A device under an id and a name that are both free, its folder empty of any before it. */
-  const fresh = (id: string, name: string, area?: string): NewDevice => {
+  const fresh = (
+    id: string,
+    name: string,
+    { area, about }: { readonly area?: string | undefined; readonly about?: string | undefined } = {},
+  ): NewDevice => {
     if (!NamedDeviceIdSchema.safeParse(id).success) throw keyedError("INVALID_INPUT", "error.hardware.badId");
     const taken = devices.find((device) => same(device.id, id));
     if (taken !== undefined) throw keyedError("CONFLICT", "error.hardware.idTaken", { id: taken.id });
     if (devices.length >= DEVICES_MAX) throw keyedError("CONFLICT", "error.hardware.tooMany", { most: String(DEVICES_MAX) });
-    const device = made(id, nameOf(name), area === undefined ? {} : { area: areaOf(area) });
+    const device = made(id, nameOf(name), {
+      area: area === undefined ? null : areaOf(area),
+      about: about === undefined ? null : aboutOf(about),
+    });
     // Whatever a removal that was cut short left of the one before it.
     rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
     return device;
@@ -286,6 +305,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     add: async (id, name = id) => await alone(async () => await kept("added", await repository.add(fresh(id, name), now()))),
     rename: async (id, name) => await change(id, () => ({ name: nameOf(name, id) })),
     place: async (id, area) => await change(id, () => ({ area: area === null ? null : areaOf(area) })),
+    tell: async (id, about) => await change(id, () => ({ about: about === null ? null : aboutOf(about) })),
     setApprovals: async (id, on) => await change(id, () => ({ approves: on })),
     remove: async (id) =>
       await alone(async () => {
@@ -432,7 +452,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
           if (replaces !== undefined) unnamed(into, replaces);
           await kept("changed", device);
         } else {
-          device = await repository.acceptUnit({ ...joins, device: { add: fresh(into.id, into.name, into.area) } });
+          device = await repository.acceptUnit({ ...joins, device: { add: fresh(into.id, into.name, into) } });
           await kept("added", device);
         }
         await settled(unitId);

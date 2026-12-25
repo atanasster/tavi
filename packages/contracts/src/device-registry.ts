@@ -4,6 +4,7 @@ import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceBu
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
 import type { AsyncRepository } from "./persistence-types.js";
+import { shownText } from "./shown-text.js";
 import type { NewWaitingUnit, WaitingUnit } from "./units.js";
 
 /**
@@ -27,6 +28,11 @@ export const deviceKey = (text: string): string => text.normalize("NFC").toLower
 
 /** Where it stands, as people call the place. */
 export const DeviceAreaSchema = NamedDeviceNameSchema;
+
+/** The longest sentence a person says of a device. */
+export const DEVICE_ABOUT_MAX = 240;
+/** What a device is, in a person's words: kept beside its maker's sentence. */
+export const DeviceAboutSchema = shownText(DEVICE_ABOUT_MAX);
 
 /** The rate a board on a cable speaks at, unless the household says another. */
 export const DEFAULT_CABLE_BAUD = 115_200;
@@ -73,6 +79,8 @@ export const DeviceRecordSchema = z.strictObject({
   handle: DeviceHandleSchema,
   name: NamedDeviceNameSchema,
   area: DeviceAreaSchema.nullable(),
+  /** The household's own sentence on it; null while its maker's stands. */
+  about: DeviceAboutSchema.nullable(),
   /** Its screen may approve what stays on this machine (`tavi device approvals`). */
   approves: z.boolean(),
   addedAt: z.string(),
@@ -84,7 +92,7 @@ export const DeviceRecordSchema = z.strictObject({
 export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 
 /** What a person changes of a device. */
-export type DeviceChange = Partial<Pick<DeviceRecord, "handle" | "name" | "area" | "approves">>;
+export type DeviceChange = Partial<Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves">>;
 
 /** A board let in, and what it proves itself with from now on: the token is the board's alone, and its digest is kept. */
 export interface NewDevicePart {
@@ -130,7 +138,7 @@ export interface DeviceManifestTexts {
   readonly waiting: string | null;
 }
 
-export type NewDevice = Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "approves">;
+export type NewDevice = Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "about" | "approves">;
 
 interface DeviceRegistryPortDefinition {
   /** In the order they were added. */
@@ -187,6 +195,18 @@ export const manifestState = ({ approved, waiting }: DeviceManifestRecord): Devi
 export type DeviceRegistryPort = AsyncRepository<DeviceRegistryPortDefinition>;
 
 export const isTokenDigest = (value: string): boolean => ManifestDigestSchema.safeParse(value).success;
+
+/** A name is 40 characters at most, a number after it with them. */
+const NAME_FROM_MAKER = 36;
+/** `text` as a device's name that none of `taken` is: `Coach`, then `Coach 2`. */
+export function freeDeviceName(text: string, taken: readonly string[]): string {
+  const keys = taken.map(deviceKey);
+  const base = [...text].slice(0, NAME_FROM_MAKER).join("").trim();
+  for (let n = 1; ; n += 1) {
+    const name = n === 1 ? base : `${base} ${String(n)}`;
+    if (!keys.includes(deviceKey(name))) return name;
+  }
+}
 
 /** A handle made from `text`, a device's id or its model's title, that none of `taken` is: `greenhouse`, then `greenhouse-2`. */
 export function freeDeviceHandle(text: string, taken: readonly string[]): string {

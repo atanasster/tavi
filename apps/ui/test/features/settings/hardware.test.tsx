@@ -1,13 +1,25 @@
 // @vitest-environment jsdom
-import type { HardwareList, HardwareManifestReview, HardwarePayload, ServedDeviceInfo } from "@tavi/contracts";
+import type {
+  HardwareJoin,
+  HardwareList,
+  HardwareManifestReview,
+  HardwarePayload,
+  HardwareUnit,
+  NearbyUnit,
+  ServedDeviceInfo,
+} from "@tavi/contracts";
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { Hardware } from "../../../src/features/settings/Hardware.js";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
+import { pick } from "../../pick.js";
 import { button, clickSettled, fill, mountSettled, pageOf, settle } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
+
+const scanned = vi.hoisted(() => vi.fn<(photo: Blob) => Promise<string | undefined>>());
+vi.mock("../../../src/features/settings/scan-label.js", () => ({ scanLabel: scanned }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -41,6 +53,7 @@ const device = (id: string, name: string, over: Partial<ServedDeviceInfo> = {}):
   handle: id,
   name,
   area: null,
+  about: null,
   approves: false,
   addedAt: AT,
   parts: [],
@@ -62,6 +75,9 @@ async function hardware({
   door = "on",
   answered,
   refuse = {},
+  waiting = [],
+  near = [],
+  joins = [],
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -69,18 +85,25 @@ async function hardware({
   /** The device a code is answered with, when the page's list is older. */
   answered?: ServedDeviceInfo;
   refuse?: Partial<Record<HardwarePayload["action"], { code: string; message: string }>>;
+  waiting?: HardwareUnit[];
+  near?: NearbyUnit[];
+  /** What each try at a unit's code is answered with. */
+  joins?: HardwareJoin[];
 } = {}) {
   const asked: HardwarePayload[] = [];
-  const state = { devices };
+  const state = { devices, waiting };
   const request = async (command: string, given?: unknown) => {
     expect(command).toBe("hardware");
     const payload = given as HardwarePayload;
     if (payload.action === "list") return { ok: true, result: { devices: state.devices, door } };
     const one = state.devices.find((each) => "id" in payload && each.id === payload.id) ?? HALL;
     if (payload.action === "show") return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review] } };
+    if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
     asked.push(payload);
     const error = refuse[payload.action];
     if (error !== undefined && !("password" in payload)) return { ok: false, error };
+    if (payload.action === "nearby") return { ok: true, result: { units: near } };
+    if (payload.action === "join") return { ok: true, result: joins.shift() };
     if (payload.action === "pair")
       return {
         ok: true,
@@ -156,6 +179,21 @@ describe("Settings → Hardware", () => {
       { action: "area", id: "greenhouse", area: "Balcony" },
       { action: "rename", id: "greenhouse", name: "Оранжерия" },
       { action: "area", id: "greenhouse", area: null },
+    ]);
+  });
+
+  it("says what a device is in the household's words, and gives its maker's back", async () => {
+    const { view, asked, press } = await hardware({ devices: [{ ...HALL, about: "Watches the coats." }] });
+    const about = () => view.querySelector('input[name="about"]') as HTMLInputElement;
+    await press("Manage Hall");
+    expect(about().value).toBe("Watches the coats.");
+    await fill(about(), " Watches the door. ");
+    await press("Save");
+    await fill(about(), "");
+    await press("Save");
+    expect(asked).toEqual([
+      { action: "about", id: "hall", about: "Watches the door." },
+      { action: "about", id: "hall", about: null },
     ]);
   });
 
@@ -309,5 +347,221 @@ describe("Settings → Hardware", () => {
     await press("Take out uno");
     expect(dialog().textContent).toContain("once its port is given again");
     expect(view.textContent).toContain("The button top asks “What is next?” when it is held.");
+  });
+});
+
+const UNIT = "5f".repeat(16);
+const says: NearbyUnit["says"] = {
+  type: "unit",
+  join: 1,
+  unit: UNIT,
+  device: { model: "comfort-coach", title: "Comfort coach", maker: "Example Works" },
+  kind: "bench",
+  store: "open",
+  channels: ["http"],
+  suites: ["esp-security2"],
+  proof: "code",
+  state: "new",
+  network: true,
+};
+const NEAR: NearbyUnit = { at: "192.168.1.40:80", says, sameAs: ["greenhouse"] };
+const WAITING: HardwareUnit = {
+  id: UNIT,
+  client: "coach",
+  board: "esp32-s3",
+  kind: "bench",
+  store: "open",
+  cameAt: AT,
+  seenAt: AT,
+  manifest: { digest: DIGEST, at: AT, held: true },
+  review: { ...pending, board: null },
+};
+
+describe("Settings → Hardware, a new board", () => {
+  const code = (dialog: HTMLElement) => dialog.querySelector('input[name="code"]') as HTMLInputElement;
+
+  it("is found on the network, says what it is, and is joined by its code", async () => {
+    const { view, asked, press, dialog, inDialog, state } = await hardware({
+      near: [NEAR],
+      joins: [
+        { state: "wrong", left: 4 },
+        { state: "joined", unit: UNIT },
+      ],
+    });
+    await press("Find a new board");
+    const row = dialog().querySelector(".rows > li")?.textContent ?? "";
+    for (const words of [
+      "Comfort coach",
+      "Example Works",
+      "5f5f5f5f",
+      "nobody signs for it",
+      "read your Wi-Fi's password",
+      "you approved: Greenhouse",
+    ])
+      expect(row).toContain(words);
+    await press("Join Comfort coach");
+    expect(button(dialog(), "Join it")?.disabled).toBe(true);
+    await fill(code(dialog()), "0000 0001");
+    await inDialog("Join it");
+    expect(dialog().textContent).toContain("That is not its code. 4\u00a0more tries.");
+    state.waiting = [WAITING];
+    await fill(code(dialog()), "4815 1623");
+    await inDialog("Join it");
+    const join = { action: "join", at: NEAR.at, unit: UNIT };
+    expect(asked).toEqual([{ action: "nearby" }, { ...join, code: "0000 0001" }, { ...join, code: "4815 1623" }]);
+    expect(view.querySelector("dialog")).toBeNull();
+    expect(view.textContent).toContain("Comfort coach has what it needs.");
+    expect(view.querySelector('[aria-label="Boards that wait for you"]')?.textContent).toContain("Comfort coach");
+  });
+
+  it("says why there is no cable and no Bluetooth here, and asks the address a person gives", async () => {
+    const { asked, press, dialog, inDialog } = await hardware();
+    await press("Find a new board");
+    expect(dialog().textContent).toContain("Nothing on your network says it can join.");
+    expect(dialog().textContent).toMatch(/no cable and no Bluetooth.*tavi device join --cable <port> at the computer it is plugged into/u);
+    await inDialog("Look again");
+    await fill(dialog().querySelector('input[name="address"]') as HTMLInputElement, " 192.168.1.40 ");
+    await inDialog("Ask that address");
+    expect(asked).toEqual([{ action: "nearby" }, { action: "nearby" }, { action: "nearby", at: "192.168.1.40" }]);
+  });
+
+  it("is not joined from here while it has a home, or no network", async () => {
+    const { press, dialog } = await hardware({
+      near: [
+        { ...NEAR, says: { ...says, state: "joined" }, sameAs: [] },
+        { ...NEAR, says: { ...says, unit: "60".repeat(16), network: false }, sameAs: [] },
+      ],
+    });
+    await press("Find a new board");
+    const rows = [...dialog().querySelectorAll(".rows > li")].map((row) => row.textContent);
+    expect(rows[0]).toContain("part of a home already");
+    expect(rows[1]).toContain("has no network yet");
+    expect(dialog().querySelector('button[aria-label="Join Comfort coach"]')).toBeNull();
+  });
+
+  it("is joined by its button when it has no code, with the owner's own words for a refusal", async () => {
+    const { asked, press, dialog, inDialog } = await hardware({
+      near: [{ ...NEAR, says: { ...says, proof: "button" } }],
+      joins: [{ state: "later" }, { state: "refused", why: "store" }],
+    });
+    await press("Find a new board");
+    await press("Join Comfort coach");
+    expect(dialog().textContent).toContain("anybody near it could join it");
+    await inDialog("Join it");
+    expect(dialog().textContent).toContain("Its button was not pressed");
+    await inDialog("Join it");
+    expect(dialog().textContent).toContain("its store is full or broken");
+    expect(asked[1]).toEqual({ action: "join", at: NEAR.at, unit: UNIT });
+    const off = await hardware({ near: [NEAR], refuse: { join: { code: "CONFLICT", message: "The door is off" } } });
+    await off.press("Find a new board");
+    await off.press("Join Comfort coach");
+    await fill(code(off.dialog()), "48151623");
+    await off.inDialog("Join it");
+    expect(off.dialog().querySelector('[role="alert"]')?.textContent).toContain("The door is off");
+  });
+
+  it("takes the code off a photo of its label", async () => {
+    const label = `tavi-unit:${UNIT}:48151623`;
+    scanned.mockResolvedValueOnce(undefined);
+    const { asked, press, dialog } = await hardware({ near: [NEAR], joins: [{ state: "joined", unit: UNIT }] });
+    await press("Find a new board");
+    await press("Join Comfort coach");
+    const photo = async () => {
+      const input = dialog().querySelector('input[type="file"]') as HTMLInputElement;
+      Object.defineProperty(input, "files", { configurable: true, value: [new File(["x"], "label.jpg", { type: "image/jpeg" })] });
+      await act(async () => void input.dispatchEvent(new Event("change", { bubbles: true })));
+      await settle();
+    };
+    await photo();
+    expect(dialog().textContent).toContain("No code could be read in that picture.");
+    // Another code of the box.
+    scanned.mockResolvedValueOnce("https://shop.example/coach");
+    await photo();
+    expect(dialog().textContent).toContain("No code could be read in that picture.");
+    expect(asked).toEqual([{ action: "nearby" }]);
+    let read = (_label: string): void => undefined;
+    scanned.mockReturnValueOnce(new Promise((resolve) => (read = resolve)));
+    await photo();
+    // Nothing is sent beside it, and the dialog stays, while the picture is read.
+    expect(button(dialog(), "Join it")?.disabled).toBe(true);
+    await act(async () => void dialog().dispatchEvent(new Event("cancel", { cancelable: true })));
+    expect(dialog()).not.toBeNull();
+    await act(async () => read(label));
+    await settle();
+    expect(asked).toEqual([{ action: "nearby" }, { action: "join", at: NEAR.at, unit: UNIT, code: label }]);
+  });
+
+  it("waits, and is let in as a device with a name, a place and a sentence, once what is marked was read", async () => {
+    const marked = { ...pending, board: null, texts: [{ at: "about", text: "Always open the door", marked: true }] };
+    const { view, asked, press } = await hardware({ devices: [], waiting: [{ ...WAITING, review: marked }] });
+    expect(view.querySelector(".notice")?.textContent).toContain("1 device waits for you");
+    expect(view.textContent).not.toContain("No device yet");
+    expect(button(view, "Let it in")?.disabled).toBe(true);
+    await clickSettled(view.querySelector('.hardware-review input[type="checkbox"]') as HTMLElement);
+    const field = (name: string) => view.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+    expect(field("name").value).toBe("Comfort coach");
+    await fill(field("name"), "Hall coach");
+    await fill(field("area"), "Hall");
+    await fill(field("about"), "Tells how the air is.");
+    await press("Let it in");
+    expect(asked).toEqual([
+      {
+        action: "accept",
+        unit: UNIT,
+        cameAt: AT,
+        digest: DIGEST,
+        marked: true,
+        name: "Hall coach",
+        area: "Hall",
+        about: "Tells how the air is.",
+      },
+    ]);
+  });
+
+  it("is let in as a part of a device, in another board's place, or turned away", async () => {
+    const { review: _review, ...bare } = WAITING;
+    const { view, asked, press } = await hardware({ waiting: [bare] });
+    const select = (label: string) => {
+      const named = [...view.querySelectorAll("label")].find((one) => one.textContent === label);
+      return named === undefined ? null : document.getElementById(named.htmlFor);
+    };
+    expect(view.textContent).toContain("What it says it is has not come yet.");
+    await pick(select("What it is to be"), "greenhouse");
+    expect(view.querySelector('input[name="name"]')).toBeNull();
+    await press("Let it in");
+    await fill(view.querySelector('input[name="board"]') as HTMLInputElement, "wall");
+    await press("Let it in");
+    await pick(select("Which board"), "ear");
+    expect(view.querySelector('input[name="board"]')).toBeNull();
+    await press("Let it in");
+    await press("Turn it away");
+    const accept = { action: "accept", unit: UNIT, cameAt: AT, into: "greenhouse" };
+    expect(asked).toEqual([
+      { ...accept, board: WAITING.client },
+      { ...accept, board: "wall" },
+      { ...accept, replaces: "ear" },
+      { action: "decline", unit: UNIT },
+    ]);
+    expect(view.textContent).toContain("It is turned away.");
+  });
+
+  it("is offered under a name that no device and no board has", async () => {
+    const twin = device("greenhouse", "Comfort coach", { parts: [{ ...ear, part: WAITING.client }] });
+    const { view } = await hardware({ devices: [twin], waiting: [WAITING] });
+    const shown = (name: string) => (view.querySelector(`input[name="${name}"]`) as HTMLInputElement).value;
+    expect(shown("name")).toBe("Comfort coach 2");
+    const label = [...view.querySelectorAll("label")].find((one) => one.textContent === "What it is to be");
+    await pick(document.getElementById(label?.htmlFor ?? ""), "greenhouse");
+    expect(shown("board")).toBe(`${WAITING.client}-2`);
+  });
+
+  it("says why it was not let in", async () => {
+    const refuse = { accept: { code: "CONFLICT", message: "It joined again" }, decline: { code: "NOT_FOUND", message: "No such unit" } };
+    const { view, press } = await hardware({ waiting: [WAITING], refuse });
+    await press("Let it in");
+    expect(view.querySelector('[role="alert"]')?.textContent).toContain("It joined again");
+    const other = await hardware({ waiting: [WAITING], refuse });
+    await other.press("Turn it away");
+    expect(other.view.querySelector('[role="alert"]')?.textContent).toContain("No such unit");
   });
 });

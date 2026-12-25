@@ -17,6 +17,7 @@ import {
   type HardwareTicket,
   type HubListen,
   ServerIdSchema,
+  UNIT_SHOWN,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { isLoopbackHostname, serialLock } from "@tavi/node-kit";
@@ -31,7 +32,6 @@ import { HOUSEHOLD_ROOT_REF, type WritableCredentialStore } from "../credentials
 import { isPage, type Caller } from "../people/caller.js";
 import { takeUnitManifest } from "../device/manifests.js";
 import type { DeviceRegistry } from "../device/registry.js";
-import { UNIT_SHOWN } from "../device/unit-id.js";
 import { makeRoot, rootDer, rootDigest, signDoor, type HouseholdRoot } from "./certificates.js";
 import { createTickets } from "./tickets.js";
 

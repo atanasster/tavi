@@ -963,6 +963,13 @@ END`);
       db.exec("ALTER TABLE tavi_device_parts ADD COLUMN trusts TEXT");
     },
   },
+  {
+    // What a device is in the household's words, in the place of its maker's sentence.
+    id: "0047_device_about",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN about TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

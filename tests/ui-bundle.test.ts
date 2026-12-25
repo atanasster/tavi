@@ -25,6 +25,9 @@ import { run } from "./support/process.js";
  * for the words of a household: signing in, joining from a link and who lives here (first load
  * then 502 KiB; the pages themselves are chunks of their own), and all JavaScript's by 20 KiB the same day, for those
  * pages (people, devices, the addresses Tavi opens from, sharing a chat) and their words in both languages (then 1046 KiB).
+ * On 2026-12-25 the first load's was raised by 10 KiB and all JavaScript's by 35 KiB for the home's own boards: finding one,
+ * proving its code and saying what it is to be, with the reader of its label's QR code, a chunk of its own of 16 KiB that is
+ * fetched when a label is scanned (first load then 517 KiB, all JavaScript 1080 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -43,8 +46,8 @@ if (!built) {
 }
 
 const KIB = 1024;
-const FIRST_LOAD_GZIP_BUDGET = 515 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1060 * KIB;
+const FIRST_LOAD_GZIP_BUDGET = 525 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1095 * KIB;
 
 interface BundleReport {
   readonly entry: string;

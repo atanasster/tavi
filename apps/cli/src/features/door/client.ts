@@ -1,4 +1,4 @@
-import { hostAndPort, type DoorPayload, type DoorRenewal, type DoorRoot, type DoorStatus } from "@tavi/contracts";
+import { hostAndPort, type DoorPayload, type DoorRenewal, type DoorRoot, type DoorStatus, UNIT_SHOWN } from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -11,7 +11,6 @@ import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
 import { createDoorSecretStore } from "../credentials/store.js";
 import { namedDeviceFolder } from "../device/named.js";
-import { UNIT_SHOWN } from "../device/unit-id.js";
 import { hostCaller } from "../people/caller.js";
 import { openDoor } from "./owner.js";
 import type { DoorCommandOptions } from "./parse.js";

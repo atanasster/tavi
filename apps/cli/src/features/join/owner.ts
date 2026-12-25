@@ -1,0 +1,150 @@
+import { isIP } from "node:net";
+
+import {
+  hostAndPort,
+  JOIN_TICKET_MS,
+  keyedError,
+  LinkNameSchema,
+  readSetupCode,
+  UNIT_HTTP_PORT,
+  type HardwareJoin,
+  type JoinTicket,
+  type JoinUnit,
+} from "@tavi/contracts";
+
+import { isHomeNetwork, isLinkLocal, isOneOf, isTailnet, isUniqueLocal } from "../../shared/address-ranges.js";
+import { openUnitJoin, type UnitJoin } from "./commissioner.js";
+import { openHttpCarrier } from "./http-carrier.js";
+import { findUnits, type FindUnits, type UnitPlace } from "./nearby.js";
+
+/** How long a unit may take to say what it is, which costs it nothing. */
+const SAYS_MS = 5_000;
+/** How long the tries at one unit's code are counted together. */
+const JOIN_HOLDS_MS = JOIN_TICKET_MS;
+/** The most units being joined at once: the oldest is forgotten for one more. */
+const JOINS_MAX = 8;
+
+export interface UnitJoinerOptions {
+  /** This computer's addresses on home networks. */
+  readonly addresses: () => readonly string[];
+  /** Every address of this computer, on any network. */
+  readonly own: () => readonly string[];
+  readonly now: () => number;
+  readonly warn: (what: string, error: unknown) => void;
+  /** Whether a unit may be asked at that address; a home's own, unless a test says otherwise. */
+  readonly near?: (address: string) => boolean;
+  readonly find?: FindUnits;
+}
+
+/** The owner's side of joining a unit that is on the home network already. */
+export interface UnitJoiner {
+  /** Who is there: whoever announces itself, or whoever answers at `at`. */
+  readonly nearby: (at?: string) => Promise<readonly { readonly at: string; readonly says: JoinUnit }[]>;
+  /** Proves its code and hands it what `ticket` makes, once the code is right, under a name made of its maker's for the model. */
+  readonly join: (
+    unit: { readonly at: string; readonly unit: string; readonly code?: string | undefined },
+    ticket: () => Promise<JoinTicket>,
+  ) => Promise<HardwareJoin>;
+}
+
+/** On the home's own network, or a cable to this computer. Not what is further away, a tailnet's computers with it: whoever asks would reach it as this computer does. */
+const isNear = (address: string): boolean =>
+  !isTailnet(address) && (isHomeNetwork(address) || isUniqueLocal(address) || isLinkLocal(address));
+
+/** An address, with a port or without: `192.168.1.40`, `192.168.1.40:80`, `[fd00::1]:80`. */
+export function readUnitPlace(at: string): UnitPlace | undefined {
+  const text = at.trim();
+  const [, bracketed, plain, port] = /^(?:\[([^\]]+)\]|([^:]+))(?::(\d{1,5}))?$/.exec(text) ?? [];
+  const address = isIP(text) === 6 ? text : (bracketed ?? plain ?? "");
+  const number = port === undefined ? UNIT_HTTP_PORT : Number(port);
+  return isIP(address) === 0 || number === 0 || number > 65_535 ? undefined : { address, port: number };
+}
+
+/** The ticket, with the name the unit is to say in its hello: its model's, where that can be one. */
+export function clientNamed(ticket: JoinTicket, { device }: JoinUnit): JoinTicket {
+  const client = LinkNameSchema.safeParse(device.model);
+  return client.success ? { ...ticket, client: client.data } : ticket;
+}
+
+const keyOf = ({ address, port }: UnitPlace, unit: string): string => `${hostAndPort(address, port)} ${unit}`;
+
+export function createUnitJoiner({ addresses, own, now, warn, near = isNear, find = findUnits }: UnitJoinerOptions): UnitJoiner {
+  const joins = new Map<string, { readonly join: Promise<UnitJoin>; readonly untilMs: number }>();
+  /** Nor this computer itself, whose ports whoever asks may not see from where they are. */
+  const mayAsk = ({ address }: UnitPlace): boolean => near(address) && !isOneOf(own())(address);
+  const placeOf = (at: string): UnitPlace => {
+    const place = readUnitPlace(at);
+    if (place === undefined) throw keyedError("INVALID_INPUT", "error.join.badPlace");
+    if (!mayAsk(place)) throw keyedError("INVALID_INPUT", "error.join.farAway");
+    return place;
+  };
+  const open = async ({ address, port }: UnitPlace, answerMs?: number): Promise<UnitJoin> =>
+    await openUnitJoin(openHttpCarrier(address, port, answerMs));
+  const says = async (place: UnitPlace) => {
+    const join = await open(place, SAYS_MS);
+    join.close();
+    return { at: hostAndPort(place.address, place.port), says: join.says };
+  };
+  const forget = (key: string): void => {
+    const under = joins.get(key);
+    joins.delete(key);
+    void under?.join.then(({ close }) => close()).catch(() => undefined);
+  };
+  /** The join of that unit there: the one under way, whose wrong codes count, or a new one. */
+  const joinOf = async (place: UnitPlace, unit: string): Promise<UnitJoin> => {
+    for (const [other, { untilMs }] of joins) if (untilMs <= now()) forget(other);
+    const key = keyOf(place, unit);
+    const under = joins.get(key);
+    if (under !== undefined) return await under.join;
+    // Whoever asks while it is opened is told the same.
+    const join = open(place).then((opened) => {
+      if (opened.says.unit === unit) return opened;
+      opened.close();
+      throw keyedError("CONFLICT", "error.join.otherUnit");
+    });
+    const [oldest] = joins.keys();
+    if (oldest !== undefined && joins.size >= JOINS_MAX) forget(oldest);
+    joins.set(key, { join, untilMs: now() + JOIN_HOLDS_MS });
+    try {
+      return await join;
+    } catch (error) {
+      forget(key);
+      throw error;
+    }
+  };
+  return {
+    nearby: async (at) => {
+      if (at !== undefined) return [await says(placeOf(at))];
+      let places: readonly UnitPlace[];
+      try {
+        places = await find(addresses());
+      } catch (error) {
+        warn("could not look for units on the network", error);
+        throw keyedError("UNAVAILABLE", "error.join.cannotLook");
+      }
+      const asked = await Promise.allSettled(places.filter(mayAsk).map(says));
+      for (const one of asked) if (one.status === "rejected") warn("what announces itself as a unit did not say what it is", one.reason);
+      // One that has two addresses here is one unit.
+      const units = asked.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
+      return units.filter(({ says: { unit } }, index) => units.findIndex((other) => other.says.unit === unit) === index);
+    },
+    join: async ({ at, unit, code }, ticket) => {
+      const given = code === undefined ? undefined : readSetupCode(code);
+      if (code !== undefined && given === undefined) throw keyedError("INVALID_INPUT", "error.join.badCode");
+      if (given?.unit !== undefined && given.unit !== unit) throw keyedError("INVALID_INPUT", "error.join.otherLabel");
+      const place = placeOf(at);
+      const join = await joinOf(place, unit);
+      const { state, network } = join.says;
+      if (state === "joined" || !network) {
+        // No code was tried, and the person goes and changes just this: it is asked afresh.
+        forget(keyOf(place, unit));
+        throw keyedError("CONFLICT", state === "joined" ? "error.join.hasHome" : "error.join.noNetwork");
+      }
+      const proof = await join.prove(given === undefined ? { button: true } : { code: given.code });
+      if (proof.state !== "proved") return proof;
+      const why = await proof.unit.give(clientNamed(await ticket(), proof.unit.says));
+      forget(keyOf(place, unit));
+      return why === undefined ? { state: "joined", unit } : { state: "refused", why };
+    },
+  };
+}

@@ -28,6 +28,7 @@ import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle }
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { uiPreferencesCommand } from "../features/ui/preferences.js";
 import type { Door } from "../features/door/owner.js";
+import type { UnitJoiner } from "../features/join/owner.js";
 import type { Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
 import { connectionOf, holderOf } from "../features/people/connection.js";
@@ -1358,6 +1359,8 @@ interface DispatchState {
   accounts?: Accounts;
   /** The door for the home's boards, opened by the first command about it: `tavi door serve` asks as it starts. */
   door?: Promise<Door>;
+  /** Joins units that are on the home network, and counts the wrong codes each was given. */
+  joiner?: UnitJoiner;
   /** The endpoints of the devices served by name, once each was opened or could not be; none when the owner did not start. */
   namedEndpoints?: Promise<NamedEndpoints | undefined>;
   /** Opens them once, for the first command about them: set before the endpoint takes a request. */
@@ -3498,6 +3501,19 @@ async function doorOf(runtime: TaviRuntime, state: DispatchState): Promise<Door>
   return await state.door;
 }
 
+async function unitJoiner(runtime: TaviRuntime): Promise<UnitJoiner> {
+  const [{ createUnitJoiner }, { HOST_ADDRESSES, homeAddresses }] = await Promise.all([
+    import("../features/join/owner.js"),
+    import("../features/hub/addresses.js"),
+  ]);
+  return createUnitJoiner({
+    addresses: () => homeAddresses(HOST_ADDRESSES),
+    own: () => Object.values(HOST_ADDRESSES.interfaces()).flatMap((entries) => (entries ?? []).map(({ address }) => address)),
+    now: () => Date.parse(runtime.clock.now()),
+    warn: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
+  });
+}
+
 /** What a request comes with beside its payload, from the owner itself: nothing here is ever a client's word. */
 interface RequestOrigin {
   /** A device's turn (`device utterance`): its `run` subscription carries what to say, in this language. */
@@ -4574,6 +4590,7 @@ async function dispatchCommand(
           doorRuns: async () => (await doorOf(runtime, state)).running(),
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
           ticket: async (client) => await (await doorOf(runtime, state)).ticket(client),
+          joiner: (state.joiner ??= await unitJoiner(runtime)),
         },
         value,
         caller,

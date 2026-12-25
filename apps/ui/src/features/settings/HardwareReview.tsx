@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import type { HardwareManifest, HardwareManifestReview } from "@tavi/contracts";
 
@@ -23,20 +23,22 @@ const CAPABILITY_WORDS: Readonly<Record<string, UiKey | undefined>> = {
 
 const madeAs = ({ title, model }: Declares["device"]): string => (title === undefined ? model : `${title} (${model})`);
 
-/** What a device, or one board of it, says it is: its maker's own words, for a person to approve. */
+/** What a device, a board of it or a unit says it is, in its maker's own words, with what a person can do about it (`children`) after. */
 export function HardwareReview({
   review,
   nameOf,
-  busy,
-  onApprove,
+  read,
+  onRead,
+  children,
 }: {
   readonly review: HardwareManifestReview;
   readonly nameOf: (id: string) => string;
-  readonly busy: boolean;
-  readonly onApprove: (marked: boolean) => void;
+  /** The person says they read the texts that are marked. */
+  readonly read: boolean;
+  readonly onRead: (read: boolean) => void;
+  readonly children?: ReactNode;
 }) {
   const t = useT();
-  const [read, setRead] = useState(false);
   const { board, state, declares, texts, changes, alsoOn } = review;
   const marked = texts.some((text) => text.marked);
   return (
@@ -103,10 +105,33 @@ export function HardwareReview({
         <>
           <Notice>{t("settings.hardware.marked")}</Notice>
           <label>
-            <input type="checkbox" checked={read} onChange={(event) => setRead(event.target.checked)} /> {t("settings.hardware.markedRead")}
+            <input type="checkbox" checked={read} onChange={(event) => onRead(event.target.checked)} /> {t("settings.hardware.markedRead")}
           </label>
         </>
       ) : null}
+      {children}
+    </section>
+  );
+}
+
+/** What a device or one board of it says it is, for a person to approve. */
+export function ApproveReview({
+  review,
+  nameOf,
+  busy,
+  onApprove,
+}: {
+  readonly review: HardwareManifestReview;
+  readonly nameOf: (id: string) => string;
+  readonly busy: boolean;
+  readonly onApprove: (marked: boolean) => void;
+}) {
+  const t = useT();
+  const [read, setRead] = useState(false);
+  const { state, declares, texts } = review;
+  const marked = texts.some((text) => text.marked);
+  return (
+    <HardwareReview review={review} nameOf={nameOf} read={read} onRead={setRead}>
       {state === "approved" || declares === undefined ? null : (
         <div className="actions">
           <Button variant="primary" disabled={busy || (marked && !read)} onClick={() => onApprove(marked)}>
@@ -115,6 +140,6 @@ export function HardwareReview({
           <span className="muted">{t(state === "changed" ? "settings.hardware.approveChanged" : "settings.hardware.approvePending")}</span>
         </div>
       )}
-    </section>
+    </HardwareReview>
   );
 }

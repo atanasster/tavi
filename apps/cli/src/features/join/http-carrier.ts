@@ -1,7 +1,6 @@
 import { request } from "node:http";
 
-import { TaviError } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { hostAndPort, keyedError, TaviError } from "@tavi/contracts";
 
 import type { UnitCarrier } from "./session.js";
 
@@ -22,7 +21,11 @@ export function openHttpCarrier(host: string, port = 80, answerMs = ANSWER_MS): 
     ask: (endpoint, body) =>
       new Promise((resolve, reject) => {
         const failed = (error: unknown): void =>
-          reject(new TaviError("UNAVAILABLE", `the unit at ${host} did not answer: ${errorMessage(error)}`));
+          reject(
+            error instanceof TaviError
+              ? error
+              : keyedError("UNAVAILABLE", "error.join.noAnswer", { at: hostAndPort(host, port) }, { cause: error }),
+          );
         const asked = request(
           {
             // One left open could be closed by the unit just as it is used again, which would look like a refusal.
@@ -45,7 +48,7 @@ export function openHttpCarrier(host: string, port = 80, answerMs = ANSWER_MS): 
             let bytes = 0;
             answer.on("data", (part: Buffer) => {
               bytes += part.length;
-              if (bytes > ANSWER_MAX_BYTES) answer.destroy(new Error("its answer is too long"));
+              if (bytes > ANSWER_MAX_BYTES) answer.destroy(keyedError("INVALID_INPUT", "error.join.notUnit"));
               else parts.push(part);
             });
             answer.on("error", failed);

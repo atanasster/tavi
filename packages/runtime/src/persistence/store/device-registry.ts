@@ -30,6 +30,7 @@ interface DeviceRow {
   readonly handle: string;
   readonly name: string;
   readonly area: string | null;
+  readonly about: string | null;
   readonly approves: number;
   readonly added_at: string;
 }
@@ -119,6 +120,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         handle: row.handle,
         name: row.name,
         area: row.area,
+        about: row.about,
         approves: row.approves === 1,
         addedAt: row.added_at,
         parts: parts
@@ -156,9 +158,19 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       this.#unique(made, () =>
         this.#db()
           .prepare(
-            "INSERT INTO tavi_devices (id, id_key, handle, name, name_key, area, approves, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO tavi_devices (id, id_key, handle, name, name_key, area, about, approves, added_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
           )
-          .run(made.id, deviceKey(made.id), made.handle, made.name, deviceKey(made.name), made.area, made.approves ? 1 : 0, now),
+          .run(
+            made.id,
+            deviceKey(made.id),
+            made.handle,
+            made.name,
+            deviceKey(made.name),
+            made.area,
+            made.about,
+            made.approves ? 1 : 0,
+            now,
+          ),
       );
       return made;
     });
@@ -169,8 +181,8 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       const next = DeviceRecordSchema.parse({ ...this.#existing(id), ...change });
       this.#unique(next, () =>
         this.#db()
-          .prepare("UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, approves = ? WHERE id = ?")
-          .run(next.handle, next.name, deviceKey(next.name), next.area, next.approves ? 1 : 0, id),
+          .prepare("UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, about = ?, approves = ? WHERE id = ?")
+          .run(next.handle, next.name, deviceKey(next.name), next.area, next.about, next.approves ? 1 : 0, id),
       );
       return next;
     });

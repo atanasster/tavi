@@ -231,7 +231,7 @@ describe("the wire vectors", () => {
 
   it("say in a unit's session what a join's messages may be", () => {
     for (const { name, code, sealed } of joinSessionVectors(contracts).sessions) {
-      expect(contracts.readSetupCode(code), name).toBe(code);
+      expect(contracts.readSetupCode(code), name).toEqual({ code });
       const [who, unit] = sealed.map(({ text }) => JSON.parse(text) as unknown);
       expect(contracts.JoinWhoSchema.safeParse(who).success, name).toBe(true);
       expect(contracts.JoinUnitSchema.safeParse(unit).success, name).toBe(true);

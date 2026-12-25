@@ -1,4 +1,4 @@
-import { canonicalJson, DEVICE_PARTS_MAX, IPC_PASSWORD_NEEDED, type HardwarePayload } from "@tavi/contracts";
+import { canonicalJson, DEVICE_PARTS_MAX, IPC_PASSWORD_NEEDED, type HardwarePayload, type JoinUnit } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,6 +34,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         pair: async () => ({ ok: true, result: { code: "123456", expiresAt: "", port: 1, addresses: [], running: true } }),
         ticket: async () => ({ ok: true, result: { ticket: {} as never, expiresAt: "", running: true } }),
+        joiner: undefined,
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
       const asked: readonly HardwarePayload[] = [
@@ -59,6 +60,71 @@ describe("the devices of a home, from a page", () => {
     });
   });
 
+  it("are joined over the network by whoever may let a board in, once the door is on", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry) => {
+      await registry.add("hall", "Hall");
+      await registry.admit("hall", "coach", DIGEST);
+      await registry.describe("hall", "coach", '{"device":{"model":"coach"},"manifest":1}');
+      const digest = registry.get("hall")?.manifests[0]?.waiting?.digest ?? "";
+      const says = { manifest: { digest } } as unknown as JoinUnit;
+      const [at, unit] = ["192.168.1.40:80", "5f".repeat(16)];
+      const tried: unknown[] = [];
+      const deps: HardwareDependencies = {
+        registry,
+        dataDirectory: directory,
+        platform: "linux",
+        answers: async () => true,
+        hasSidecar: () => false,
+        reports: async () => [],
+        unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
+        door: async () => "off",
+        doorRuns: async () => true,
+        pair: undefined,
+        ticket: async () => refuseKeyed("CONFLICT", "error.door.off"),
+        joiner: {
+          nearby: async () => [{ at, says }],
+          join: async (which, ticket) => {
+            tried.push(which);
+            await ticket();
+            return { state: "joined", unit };
+          },
+        },
+      };
+      const ask = async (payload: HardwarePayload, over: Partial<HardwareDependencies> = {}) =>
+        await hardwareCommand({ ...deps, ...over }, payload, hostCaller(true));
+      expect(await ask({ action: "nearby" })).toEqual({ ok: true, result: { units: [{ at, says, sameAs: [] }] } });
+      await registry.approve("hall", "coach", digest);
+      expect(await ask({ action: "nearby" })).toMatchObject({ result: { units: [{ sameAs: ["hall"] }] } });
+      const join = { action: "join", at, unit, code: "48151623" } as const;
+      expect(await ask(join)).toMatchObject(refusedWith("people.passwordAgain", IPC_PASSWORD_NEEDED));
+      expect(await ask({ ...join, password: "right" })).toMatchObject(refusedWith("door.off", "CONFLICT"));
+      const unheard = await ask({ ...join, password: "right" }, { door: async () => "unheard" });
+      expect(unheard).toMatchObject(refusedWith("door.unheard", "CONFLICT"));
+      expect(tried).toEqual([]);
+      // It was turned off meanwhile: that is what is said.
+      expect(await ask({ ...join, password: "right" }, { door: async () => "on" })).toMatchObject(refusedWith("door.off", "CONFLICT"));
+      const ticket: HardwareDependencies["ticket"] = async () => ({
+        ok: true,
+        result: { ticket: {} as never, expiresAt: "", running: true },
+      });
+      expect(await ask({ ...join, password: "right" }, { door: async () => "on", ticket })).toEqual({
+        ok: true,
+        result: { state: "joined", unit },
+      });
+      expect(tried).toEqual([1, 2].map(() => ({ at, unit, code: "48151623" })));
+      for (const payload of [{ action: "nearby" }, join] as const)
+        expect(await ask(payload, { joiner: undefined })).toMatchObject(refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"));
+      expect(await ask({ action: "about", id: "hall", about: "Keeps the hall dry." })).toMatchObject({
+        result: { device: { about: "Keeps the hall dry." } },
+      });
+      expect(await ask({ action: "about", id: "hall", about: "two\nlines" })).toMatchObject(
+        refusedWith("hardware.badAbout", "INVALID_INPUT"),
+      );
+      expect(await ask({ action: "about", id: "hall", about: null })).toMatchObject({ result: { device: { about: null } } });
+    });
+  });
+
   it("are named by their name alone, in any script, and never by nothing", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry) => {
@@ -71,6 +137,7 @@ describe("the devices of a home, from a page", () => {
         reports: async () => [],
         doorRuns: async () => false,
         ticket: undefined,
+        joiner: undefined,
       };
       const add = async (name?: string) =>
         await hardwareCommand(
@@ -110,6 +177,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         pair: undefined,
         ticket: undefined,
+        joiner: undefined,
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
       const settled: string[] = [];
@@ -173,7 +241,7 @@ describe("the devices of a home, from a page", () => {
       expect([registry.list().length, settled]).toEqual([1, []]);
 
       // Named by what its maker calls it, until a person says otherwise; and one more like it is told apart.
-      expect(await ask(accept(first, { area: "Hall" }))).toMatchObject({
+      expect(await ask(accept(first, { area: "Hall", about: "Tells how the air is." }))).toMatchObject({
         result: {
           board: "coach",
           device: { id: "comfort-coach", name: "Comfort coach", area: "Hall", manifests: [{ state: "approved" }] },
@@ -223,6 +291,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         pair: undefined,
         ticket: undefined,
+        joiner: undefined,
       };
       const ask = async (payload: HardwarePayload, over: Partial<HardwareDependencies> = {}, page = false) =>
         await hardwareCommand({ ...deps, ...over }, payload, hostCaller(page));

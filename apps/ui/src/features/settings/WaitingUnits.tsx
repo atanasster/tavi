@@ -1,0 +1,201 @@
+import { useState } from "react";
+
+import { freeDeviceHandle, freeDeviceName, UNIT_SHOWN, type HardwareUnit, type ServedDeviceInfo } from "@tavi/contracts";
+
+import { useFormSubmit } from "../../hooks/use-action.js";
+import { useT } from "../../lib/i18n.js";
+import { when } from "../../lib/time.js";
+import { Button } from "../../ui/Button.js";
+import { Field } from "../../ui/Field.js";
+import { Failure } from "../../ui/Parts.js";
+import { Select } from "../../ui/Select.js";
+import { useTimeZone } from "../shell/Workspace.js";
+import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { unitFacts } from "./FindUnits.js";
+import { HardwareReview } from "./HardwareReview.js";
+
+/** What a unit is to be: a device by itself, or a board of one there is, maybe in the place of another board. */
+type UnitPlacing =
+  | { readonly as: "device"; readonly words: DeviceWords }
+  | { readonly as: "board"; readonly into: string; readonly replaces: string }
+  | { readonly as: "board"; readonly into: string; readonly board: string };
+
+export interface LetIn {
+  readonly placing: UnitPlacing;
+  /** The person saw the texts that are marked. */
+  readonly marked: boolean;
+}
+
+/** The units that joined and wait for a person to say what each is to be. */
+export function WaitingUnits({
+  units,
+  devices,
+  accept,
+  decline,
+}: {
+  readonly units: readonly HardwareUnit[];
+  readonly devices: readonly ServedDeviceInfo[];
+  /** Lets one in; the reason when it could not. */
+  readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
+  readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
+}) {
+  const t = useT();
+  if (units.length === 0) return null;
+  return (
+    <ul className="rows" aria-label={t("settings.hardware.unit.list")}>
+      {units.map((unit) => (
+        // One that joined again, or says something else, is looked at afresh.
+        <WaitingUnit
+          key={`${unit.id}:${unit.cameAt}:${unit.review?.digest ?? ""}`}
+          unit={unit}
+          devices={devices}
+          accept={accept}
+          decline={decline}
+        />
+      ))}
+    </ul>
+  );
+}
+
+const nameFor = ({ review, client }: HardwareUnit): string => {
+  const device = review?.declares?.device;
+  return [...(device?.title ?? device?.model ?? client)].slice(0, NAME_MAX).join("");
+};
+
+function WaitingUnit({
+  unit,
+  devices,
+  accept,
+  decline,
+}: {
+  readonly unit: HardwareUnit;
+  readonly devices: readonly ServedDeviceInfo[];
+  readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
+  readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
+}) {
+  const t = useT();
+  const timeZone = useTimeZone();
+  const { id, review, manifest, cameAt } = unit;
+  const title = nameFor(unit);
+  const [into, setInto] = useState("");
+  const [replaces, setReplaces] = useState("");
+  /** What the person called it, and else a name nobody has now: another of its model may have been let in meanwhile. */
+  const [named, setNamed] = useState<string>();
+  const [rest, setRest] = useState({ area: "", about: "" });
+  const [boardNamed, setBoardNamed] = useState<string>();
+  const [read, setRead] = useState(false);
+  const [turning, setTurning] = useState(false);
+  const [notTurned, setNotTurned] = useState<string>();
+  const marked = review?.texts.some((text) => text.marked) === true;
+  const home = devices.find((device) => device.id === into);
+  const words: DeviceWords = {
+    ...rest,
+    name:
+      named ??
+      freeDeviceName(
+        title,
+        devices.map((device) => device.name),
+      ),
+  };
+  const boards = (home?.parts ?? []).map(({ part }) => part);
+  const board = boardNamed ?? (boards.includes(unit.client) ? freeDeviceHandle(unit.client, boards) : unit.client);
+  const placing: UnitPlacing =
+    home === undefined
+      ? { as: "device", words: trimmed(words) }
+      : { as: "board", into: home.id, ...(boards.includes(replaces) ? { replaces } : { board: board.trim() }) };
+  const called = placing.as === "device" ? placing.words.name : "board" in placing ? placing.board : placing.replaces;
+  const allowed = (!marked || read) && called !== "";
+  const { saving, failure, submit } = useFormSubmit(
+    allowed && !turning,
+    async () => await accept(unit, { placing, marked }),
+    () => undefined,
+  );
+  const turnAway = async (): Promise<void> => {
+    setTurning(true);
+    setNotTurned(await decline(unit));
+    setTurning(false);
+  };
+  return (
+    <li className="row household-person">
+      <span className="credential-name">
+        <strong>{title}</strong>
+        <span className="meta-sm">
+          {[id.slice(0, UNIT_SHOWN), ...unitFacts(t, unit), t("settings.hardware.unit.came", { when: when(cameAt, timeZone) })].join(" · ")}
+        </span>
+      </span>
+      {/* What it says it is carries its own, once that is here. */}
+      {review?.declares === undefined ? <span className="badge badge-warning">{t("settings.hardware.waits")}</span> : null}
+      <div className="household-detail">
+        {review === undefined ? (
+          <p className="muted">{t(manifest === null ? "settings.hardware.saidNothing" : "settings.hardware.unit.undescribed")}</p>
+        ) : (
+          <HardwareReview
+            review={review}
+            nameOf={(other) => devices.find((device) => device.id === other)?.name ?? other}
+            read={read}
+            onRead={setRead}
+          />
+        )}
+        <form
+          className="form"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          {devices.length === 0 ? null : (
+            <Field label={t("settings.hardware.unit.what")}>
+              {(control) => (
+                <Select {...control} value={into} onChange={(event) => setInto(event.target.value)}>
+                  <option value="">{t("settings.hardware.unit.own")}</option>
+                  {devices.map((device) => (
+                    <option key={device.id} value={device.id}>
+                      {t("settings.hardware.unit.partOf", { name: device.name })}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {home === undefined ? (
+            <DeviceFields
+              value={words}
+              onChange={({ name, ...next }) => {
+                if (name !== words.name) setNamed(name);
+                setRest(next);
+              }}
+            />
+          ) : home.parts.length === 0 ? null : (
+            <Field label={t("settings.hardware.unit.which")}>
+              {(control) => (
+                <Select {...control} value={replaces} onChange={(event) => setReplaces(event.target.value)}>
+                  <option value="">{t("settings.hardware.unit.another")}</option>
+                  {home.parts.map(({ part }) => (
+                    <option key={part} value={part}>
+                      {t("settings.hardware.unit.placeOf", { board: part })}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          {placing.as === "board" && "board" in placing ? (
+            <Field label={t("settings.hardware.unit.boardName")}>
+              <input name="board" value={board} autoComplete="off" onChange={(event) => setBoardNamed(event.target.value)} />
+            </Field>
+          ) : null}
+          <Failure message={failure ?? notTurned} />
+          <div className="actions">
+            <Button variant="primary" type="submit" disabled={saving || turning || !allowed}>
+              {t("settings.hardware.unit.letIn")}
+            </Button>
+            <Button variant="danger" disabled={saving || turning} onClick={() => void turnAway()}>
+              {t("settings.hardware.unit.turnAway")}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </li>
+  );
+}

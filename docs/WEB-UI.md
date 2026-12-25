@@ -168,6 +168,19 @@ pairing code carry the address that reaches furthest, and let you choose another
 boards they are made of ([DEVICE.md](DEVICE.md#devices-by-name)). Those that wait
 for you come first.
 
+- **Find a new board** looks for boards on your network that say they can join
+  ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)), or asks the one at an
+  address you give. Each is shown with its maker, whether it was built by hand, whether
+  whoever holds it can read your Wi-Fi's password from it, and which device you approved
+  the same for. **Join** asks for its setup code: type the eight digits, or scan the label
+  with the camera. The picture is read in the page and goes nowhere; where the browser
+  gives the page no camera, as over plain HTTP, a phone takes a photo instead. Only
+  boards that are on the network already are found: a browser gives a page opened from
+  Tavi's address no cable and no Bluetooth, so for one with no network yet the page names
+  the command to run at the computer it is plugged into.
+- A board that joined this way waits at the top of the page. Look at what it says it is,
+  say whether it is **a device by itself** or **a board of** one you have, in another
+  board's place if you like, name it, and **Let it in**; or **Turn it away**.
 - **Add a device** asks what the home calls it. It gets a chat of its own.
 - **Let a board in** gives a six-digit code for one board, says where the board
   connects and until when the code is good, and tells you when the board has joined.
@@ -184,7 +197,8 @@ for you come first.
   computer, with `tavi device button`. A board on a cable says which port it is on; it is
   plugged in there too, with `tavi device plug`
   ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
-- **Manage** also changes its name and where it stands, gives a new board the place
+- **Manage** also changes its name, where it stands and what it is in your own words,
+  kept beside its maker's sentence, gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
   stays.
 

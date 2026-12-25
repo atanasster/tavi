@@ -6,7 +6,7 @@ It is for whoever writes a board's firmware, or another program that joins units
 
 The bytes are fixed by test vectors, which are right where this page is not: [`vectors/join-session.json`](schemas/vectors/join-session.json) holds whole sessions with both ends' secret numbers beside them, and [`device-messages.schema.json`](schemas/device-messages.schema.json) the messages `JoinWho`, `JoinUnit`, `JoinTicket` and `JoinKept`.
 
-**What works today.** Tavi has its own end of all of this, tried against Espressif's session, network list and network settings running on an emulated ESP32. No command uses it yet, and no firmware of Tavi's answers it yet.
+**What works today.** Tavi has its own end of all of this, tried against Espressif's session, network list and network settings running on an emulated ESP32. `tavi device join` and Settings → **Hardware** use it ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)). No firmware of Tavi's answers it yet.
 
 ## 1. In what order
 
@@ -30,6 +30,10 @@ Each question goes to a named endpoint and has one answer. One question is asked
 | `prov-ctrl` | yes | Espressif's `WiFiCtrlPayload`. After a network the unit did not get on, `CmdCtrlReset` makes it ready for another: a mistyped password must not end a join |
 
 A unit with no Wi-Fi has none of the last three. A maker's own may be there and are not used.
+
+**Being found.** While it can be joined and is on a network, a unit announces itself there as a DNS-SD service, `_tavi-unit._tcp`, with the port its HTTP carrier is on (80 where it names none). It puts nothing about itself in the record: whoever finds it asks who it is. It stops announcing itself once it has a home.
+
+**The label.** A setup code printed as a QR code is the text `tavi-unit:<unit id>:<setup code>`, such as `tavi-unit:5f0c1d2e3a4b59687786a5b4c3d2e1f0:48151623`, so that a scanned code is never tried at another unit. The eight digits stand beside it, for whoever types them.
 
 ## 3. The session
 

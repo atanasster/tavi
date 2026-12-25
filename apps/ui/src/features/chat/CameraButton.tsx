@@ -17,12 +17,15 @@ import { CameraSession, cameraMode, cameraUnavailable, grabFrame, isCameraClosed
  */
 export function CameraButton({
   disabled,
+  label,
   onPicture,
   onPhoto,
   host,
   grab = grabFrame,
 }: {
   readonly disabled: boolean;
+  /** What the picture is for, where it is not attached to a message. */
+  readonly label?: string | undefined;
   /** A picture taken in the page: already a JPEG within the budget. */
   readonly onPicture: (file: File) => void;
   /** A photo from the file input: read as any attached photo is. */
@@ -56,8 +59,8 @@ export function CameraButton({
       )}
       <IconButton
         icon="camera"
-        label={t("chat.camera.open")}
-        tooltip={t("chat.camera.tip")}
+        label={label ?? t("chat.camera.open")}
+        tooltip={label ?? t("chat.camera.tip")}
         disabled={disabled}
         onClick={() => (mode === "stream" ? setOpen(true) : photoInput.current?.click())}
       />

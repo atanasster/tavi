@@ -4,23 +4,26 @@ import {
   DEVICE_SOCKET_FILE,
   deviceKey,
   freeDeviceHandle,
+  freeDeviceName,
   type HardwareList,
   TaviError,
   type DeviceRecord,
   type HardwarePayload,
   type HardwareUnit,
+  type NearbyUnit,
   type ServedDeviceInfo,
+  UNIT_SHOWN,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { socketPathTooLong } from "../../server/device-endpoint.js";
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { Door } from "../door/owner.js";
+import type { UnitJoiner } from "../join/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
 import type { DeviceRegistry } from "./registry.js";
-import { UNIT_SHOWN } from "./unit-id.js";
 
 export interface HardwareDependencies {
   readonly registry: DeviceRegistry;
@@ -42,18 +45,9 @@ export interface HardwareDependencies {
   readonly pair: ((id: string, replaces?: string) => Promise<ReturnType<Door["pair"]>>) | undefined;
   /** What one unit joins with; undefined as `pair` is. */
   readonly ticket: Door["ticket"] | undefined;
+  /** Joins units that are on the home network; undefined as `pair` is. */
+  readonly joiner: UnitJoiner | undefined;
 }
-
-/** `text` as a device's name that none of `taken` is: `Coach`, then `Coach 2`. */
-function freeName(text: string, taken: readonly string[]): string {
-  const base = [...text].slice(0, NAME_FROM_MAKER).join("").trim();
-  for (let n = 1; ; n += 1) {
-    const name = n === 1 ? base : `${base} ${String(n)}`;
-    if (!taken.includes(deviceKey(name))) return name;
-  }
-}
-/** A name is 40 characters at most, a number after it with them. */
-const NAME_FROM_MAKER = 36;
 
 /** `hardware`: the devices the owner serves, for whoever runs this computer. */
 export async function hardwareCommand(deps: HardwareDependencies, payload: HardwarePayload, caller: Caller): Promise<IpcAnswer<unknown>> {
@@ -117,12 +111,42 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     const made = readable?.declares?.device;
     const name =
       asked.name ??
-      freeName(
+      freeDeviceName(
         made?.title ?? made?.model ?? unit.client,
-        registry.list().map((device) => deviceKey(device.name)),
+        registry.list().map((device) => device.name),
       );
-    const device = await registry.accept(unit.id, { ...place, into: { id: idOf(asked.id, name), name, area: asked.area } });
+    const device = await registry.accept(unit.id, {
+      ...place,
+      into: { id: idOf(asked.id, name), name, area: asked.area, about: asked.about },
+    });
     return { ok: true, result: { device: await shown(device), board } };
+  };
+  const joinUnit = async ({
+    at,
+    unit,
+    code,
+    password,
+  }: Extract<HardwarePayload, { readonly action: "join" }>): Promise<IpcAnswer<unknown>> => {
+    const { joiner, ticket } = deps;
+    if (joiner === undefined || ticket === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+    const refused = await deps.unproven(password);
+    if (refused !== undefined) return refused;
+    // Before a code is tried: there would be nothing to hand over, or nobody there when the unit comes with it.
+    const door = await deps.door();
+    if (door === "off" || door === "unheard") return refuseKeyed("CONFLICT", `error.door.${door}`);
+    let none: IpcRefusal | undefined;
+    try {
+      const result = await joiner.join({ at, unit, code }, async () => {
+        const made = await ticket();
+        if (made.ok) return made.result.ticket;
+        none = made;
+        throw new TaviError("UNAVAILABLE", "there is no ticket to hand over");
+      });
+      return { ok: true, result };
+    } catch (error) {
+      if (none !== undefined) return none;
+      throw error;
+    }
   };
   try {
     switch (payload.action) {
@@ -145,6 +169,8 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return await changed(registry.rename(payload.id, payload.name));
       case "area":
         return await changed(registry.place(payload.id, payload.area));
+      case "about":
+        return await changed(registry.tell(payload.id, payload.about));
       case "button": {
         const { id, button, say, lang = null, on = "hold" } = payload;
         return await changed(say === null ? registry.askNothing(id, button) : registry.ask(id, { button, say, lang, on }));
@@ -191,6 +217,19 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (!code.ok) return code;
         return { ok: true, result: { device: await shown(device), ...code.result } };
       }
+      case "nearby": {
+        if (deps.joiner === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+        const units = (await deps.joiner.nearby(payload.at)).map((unit): NearbyUnit => {
+          const digest = unit.says.manifest?.digest;
+          const same = registry
+            .list()
+            .filter(({ manifests }) => manifests.some(({ approved }) => approved !== null && approved.digest === digest));
+          return { ...unit, sameAs: same.map(({ id }) => id) };
+        });
+        return { ok: true, result: { units } };
+      }
+      case "join":
+        return await joinUnit(payload);
       case "ticket":
         if (deps.ticket === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
         return (await deps.unproven(payload.password)) ?? (await deps.ticket(payload.board));

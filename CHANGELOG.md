@@ -17,6 +17,14 @@ change behaviour or stored data.
   board, and a board that gives it at the door joins that device. It is known by a
   token from then on. `tavi door root` prints the certificate a board trusts.
   ([CLI](docs/CLI.md#tavi-device)).
+- `tavi device join`, and **Find a new board** in Settings → **Hardware**, find a board with an
+  id of its own on your network, prove the setup code on its label, typed or scanned, and let
+  it join. The command does it over a cable too, and gives the board a network. The page then
+  shows what waits, to make it a device or a board of one, or turn it away
+  ([DEVICE.md](docs/DEVICE.md#a-unit-that-joins-with-a-ticket)). The exchange is written down for
+  whoever makes a board ([JOIN.md](docs/JOIN.md)).
+- `tavi device about` says what a device is in your own words, kept beside its maker's
+  sentence ([CLI](docs/CLI.md#tavi-device)).
 - `tavi device ticket` makes a ticket for a board that has an id of its own, for the program
   that sets it up. With it the board joins your home and waits: `tavi device waiting` shows
   what came and what each says it is, `accept` makes it a device or a board of one, and

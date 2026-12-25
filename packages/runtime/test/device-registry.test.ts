@@ -1,4 +1,4 @@
-import { DEVICE_BUTTONS_MAX, type DeviceRecord, freeDeviceHandle, UNITS_WAITING_MAX } from "@tavi/contracts";
+import { DEVICE_BUTTONS_MAX, freeDeviceHandle, type NewDevice, UNITS_WAITING_MAX } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { SqliteStore } from "../src/persistence/store.js";
@@ -15,11 +15,12 @@ const registry = () => {
 };
 const AT = "2026-03-01T01:00:00.000Z";
 const LATER = "2026-03-02T01:00:00.000Z";
-const device = (id: string, name = id): Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "approves"> => ({
+const device = (id: string, name = id): NewDevice => ({
   id,
   handle: freeDeviceHandle(id, []),
   name,
   area: null,
+  about: null,
   approves: false,
 });
 const digest = (letter: string): string => letter.repeat(64);
@@ -29,14 +30,26 @@ describe("the registry of devices", () => {
     const devices = registry();
     await devices.add(device("Hall_1", "Hall"), AT);
     await devices.add(device("kitchen", "Кухня"), LATER);
-    await devices.change("Hall_1", { name: "The hall", area: "Hall", handle: "hall", approves: true });
+    await devices.change("Hall_1", { name: "The hall", area: "Hall", about: "Watches the coats.", handle: "hall", approves: true });
     expect(await devices.list()).toEqual([
-      { id: "Hall_1", handle: "hall", name: "The hall", area: "Hall", approves: true, addedAt: AT, parts: [], manifests: [], buttons: [] },
+      {
+        id: "Hall_1",
+        handle: "hall",
+        name: "The hall",
+        area: "Hall",
+        about: "Watches the coats.",
+        approves: true,
+        addedAt: AT,
+        parts: [],
+        manifests: [],
+        buttons: [],
+      },
       {
         id: "kitchen",
         handle: "kitchen",
         name: "Кухня",
         area: null,
+        about: null,
         approves: false,
         addedAt: LATER,
         parts: [],

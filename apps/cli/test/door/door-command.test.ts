@@ -1,14 +1,17 @@
 import { X509Certificate } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 
 import type { Connection } from "@tavi/client/node";
-import { canonicalJson, encodeLinkFrame, TODO_ALLOW_RULE_ID, type DoorStatus, type ModelPort } from "@tavi/contracts";
+import { canonicalJson, encodeLinkFrame, TODO_ALLOW_RULE_ID, type DoorStatus, type JoinTicket, type ModelPort } from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
 import { capture, delay, freePort, needsPosix, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+import { JOIN_UNIT } from "../../../../packages/contracts/test/fixtures/join-vectors.mjs";
 
 import { EXIT, main } from "../../src/main.js";
 import { parseArgs } from "../../src/cli/parse.js";
@@ -23,6 +26,7 @@ import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
+import { closeAll, CODE, onNetwork, simulatedUnit } from "../join/unit.js";
 import { addDevices } from "../support/named-devices.js";
 import { declares, deviceCommand, directories, door, greenhouse, joined, rootOf, running, serving } from "../support/door-home.js";
 import { hubOwner } from "../support/hub-owner.js";
@@ -116,6 +120,33 @@ describe("tavi door", () => {
     expect(await listens(port)).toBe(false);
     listener.stop();
     expect(await listener.exit).toBe(EXIT.ok);
+  });
+
+  it("sees a unit that `tavi device join` handed a ticket, which dialled with no more than it was given", async () => {
+    const { port, device } = await greenhouse();
+    const unit = simulatedUnit();
+    const { at } = await onNetwork(unit);
+    const stdin = vi.spyOn(process, "stdin", "get").mockReturnValue(Readable.from([`${CODE}\n`]) as never);
+    try {
+      const joining = device("join", at);
+      await waitFor(() => unit.given !== undefined);
+      const { hint, root, token, client } = unit.given as JoinTicket;
+      expect(hint).toBe(`127.0.0.1:${String(port)}`);
+      const pem = new X509Certificate(Buffer.from(root, "base64")).toString();
+      const board = await dialDoor(port, pem);
+      const { unit: id, kind, store } = JOIN_UNIT;
+      board.send({ type: "hello", link: 1, client, class: "W", board: "esp32-s3", caps: 0, unit: { id, kind, store }, ticket: token });
+      const { code, out } = await joining;
+      expect(code).toBe(EXIT.ok);
+      expect(out).toContain(`let it in with: tavi device accept ${JOIN_UNIT.unit.slice(0, 8)}`);
+      const accepted = await device("accept", JOIN_UNIT.unit.slice(0, 8), "--name", "Coach", "--area", "Hall", "--about", "Tells the air.");
+      expect(accepted.code).toBe(EXIT.ok);
+      await waitFor(() => board.messages.some(({ type }) => type === "welcome"));
+      expect((await device("show", "coach")).out).toContain("coach, called Coach, in Hall\n  Tells the air.\n");
+    } finally {
+      stdin.mockRestore();
+      closeAll();
+    }
   });
 
   it("lets a unit in with a ticket, once a person said what it is to be, on the connection it waits on", async () => {

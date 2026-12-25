@@ -11,6 +11,9 @@ function ranges(...entries: readonly string[]): (address: string) => boolean {
   return (address) => isIP(address) !== 0 && list.check(address, isIP(address) === 4 ? "ipv4" : "ipv6");
 }
 
+/** Whether an address is one of these, however it is written. */
+export const isOneOf = (addresses: readonly string[]): ((address: string) => boolean) =>
+  ranges(...addresses.map((address) => `${address}/${isIP(address) === 4 ? "32" : "128"}`));
 /** Addresses Tailscale gives a tailnet's machines. */
 export const isTailnet = ranges("100.64.0.0/10", "fd7a:115c:a1e0::/48");
 /** Whether only a tailnet's own devices open `url`: at such an address, or a name of Tailscale's. */

@@ -3,7 +3,7 @@ import type { DeviceButton, HardwareReport } from "@tavi/contracts";
 import { formatCount } from "../../lib/format.js";
 import type { useT } from "../../lib/i18n.js";
 
-type Translate = ReturnType<typeof useT>;
+export type Translate = ReturnType<typeof useT>;
 
 /** Each of a room's quantities, in words with its unit. */
 const READINGS = {

@@ -37,7 +37,8 @@ async function served(
     };
     await work(
       registry,
-      async (payload) => await hardwareCommand({ ...deps, pair: undefined, ticket: undefined }, payload, hostCaller(false)),
+      async (payload) =>
+        await hardwareCommand({ ...deps, pair: undefined, ticket: undefined, joiner: undefined }, payload, hostCaller(false)),
     );
   });
 }

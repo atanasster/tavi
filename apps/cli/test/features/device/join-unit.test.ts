@@ -1,0 +1,138 @@
+import { Readable } from "node:stream";
+
+import type { HardwarePayload, HardwareUnit } from "@tavi/contracts";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { JOIN_UNIT } from "../../../../../packages/contracts/test/fixtures/join-vectors.mjs";
+import { joinUnitCommand } from "../../../src/features/device/join-unit.js";
+import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
+import { closeAll, CODE, onCable, onNetwork, simulatedUnit, type Unit } from "../../join/unit.js";
+
+afterEach(closeAll);
+
+const WAITS: HardwareUnit = {
+  id: JOIN_UNIT.unit,
+  client: "coach",
+  board: "esp32-s3",
+  kind: "bench",
+  store: "open",
+  cameAt: "2026-03-01T08:00:00.000Z",
+  seenAt: "2026-03-01T08:00:00.000Z",
+  manifest: null,
+};
+const TICKET = { type: "ticket", server: "0123456789abcdef", root: "AAAA", client: "board-1", token: "7c".repeat(32) } as const;
+
+/** `tavi device join`, with what a person types, against an owner that hands out tickets and sees the unit once it was given one. */
+async function joined(
+  unit: Unit,
+  typed: readonly string[],
+  {
+    cable = false,
+    running = true,
+    comes = true,
+    waits = WAITS,
+    ...options
+  }: Partial<DeviceCliOptions> & { cable?: boolean; running?: boolean; comes?: boolean; waits?: HardwareUnit } = {},
+) {
+  const { at } = await onNetwork(unit);
+  let [out, err] = ["", ""];
+  const asked: string[] = [];
+  const owner = async <T>(payload: HardwarePayload) => {
+    asked.push(payload.action);
+    const result =
+      payload.action === "ticket"
+        ? { ticket: TICKET, expiresAt: "", running }
+        : payload.action === "nearby"
+          ? { units: [{ at, says: unit.about === undefined ? JOIN_UNIT : (unit.about as { tavi: object }).tavi, sameAs: ["hall"] }] }
+          : { units: comes && unit.given !== undefined ? [waits] : [] };
+    return { result: result as T };
+  };
+  const exit = await joinUnitCommand(
+    { action: "join", ...(cable ? { port: "/dev/cu.unit" } : {}), ...options },
+    { stdout: (text) => void (out += text), stderr: (text) => void (err += text), isTty: false },
+    owner,
+    ({ id }) => [`it waits: ${id}`],
+    { input: Readable.from(typed.map((line) => `${line}\n`)), line: async () => onCable(unit).line, comesMs: 100, lookMs: 5 },
+  );
+  return { exit, out, err, asked };
+}
+
+describe("tavi device join", () => {
+  it("finds the unit on the network, says what it is, and hands it a ticket once its code is right", async () => {
+    const unit = simulatedUnit();
+    const { exit, out, err, asked } = await joined(unit, ["123", "0000 0001", "4815 1623"]);
+    expect({ exit, err }).toEqual({ exit: 0, err: "" });
+    for (const words of [
+      `unit ${JOIN_UNIT.unit.slice(0, 8)}`,
+      "it says it is what you approved for hall",
+      "whoever holds it can read your Wi-Fi's password",
+      "a setup code is eight digits",
+      "that is not its code: 4 more tries",
+      `it waits: ${JOIN_UNIT.unit}`,
+    ])
+      expect(out).toContain(words);
+    expect(unit.given).toMatchObject({ token: TICKET.token });
+    expect(asked).toEqual(["ticket", "nearby", "units"]);
+  });
+
+  it("gives one on a cable the network a person picks, and asks again for a password it did not take", async () => {
+    const unit = simulatedUnit();
+    unit.about = { ...unit.about, tavi: { ...JOIN_UNIT, network: false } };
+    unit.inside = { ...JOIN_UNIT, network: false };
+    unit.network = ["wrongPassword", "connected"];
+    const { exit, out, asked } = await joined(unit, [CODE, "2", "open sesame", "open sesame"], { cable: true });
+    expect(exit).toBe(0);
+    expect(out).toContain("1. Кафе — -48 dBm, no password");
+    expect(out).toContain("the network did not take that password");
+    expect(out).not.toContain("open sesame");
+    expect(unit.heard.filter((one) => one === "given")).toHaveLength(2);
+    expect(asked).toEqual(["ticket", "units"]);
+  });
+
+  it("takes a unit with no code by its button, once a person says they pressed it", async () => {
+    const unit = simulatedUnit();
+    unit.about = { ...unit.about, tavi: { ...JOIN_UNIT, proof: "button" } };
+    unit.shut = true;
+    const { exit, out, err } = await joined(unit, ["y", "n"]);
+    expect(out).toContain("anybody near it could join it");
+    expect(out).toContain("its button was not pressed");
+    expect({ exit, err }).toEqual({ exit: 8, err: "nothing was joined\n" });
+  });
+
+  it("says why it is over, and what to do", async () => {
+    const wrong = await joined(
+      simulatedUnit(),
+      Array.from({ length: 5 }, () => "00000001"),
+    );
+    expect(wrong).toMatchObject({ exit: 8, err: expect.stringContaining("fifth wrong code") });
+    const shut = simulatedUnit();
+    shut.shut = true;
+    expect((await joined(shut, [CODE])).err).toContain("takes no code just now");
+    const full = simulatedUnit();
+    full.kept = { type: "kept", refused: "store" };
+    expect((await joined(full, [CODE])).err).toContain("its store is full or broken");
+    const elsewhere = simulatedUnit();
+    elsewhere.about = { ...elsewhere.about, tavi: { ...JOIN_UNIT, state: "joined" } };
+    expect((await joined(elsewhere, [])).err).toContain("part of a home already");
+    expect((await joined(simulatedUnit(), [CODE], { comes: false })).err).toContain("has not come yet");
+    expect(await joined(simulatedUnit(), [], { running: false })).toMatchObject({
+      asked: ["ticket"],
+      err: expect.stringContaining("tavi door serve"),
+    });
+    // The input ended at the question.
+    expect(await joined(simulatedUnit(), [])).toMatchObject({ exit: 130, err: "nothing was joined\n" });
+    expect(await joined(simulatedUnit(), [], { unitAddress: "coach.local" })).toMatchObject({ exit: 2 });
+  });
+
+  it("shows a unit that came and has not handed over what it says it is", async () => {
+    const waits: HardwareUnit = { ...WAITS, manifest: { digest: "ab".repeat(32), at: WAITS.cameAt, held: false } };
+    const { exit, out } = await joined(simulatedUnit(), [CODE], { waits });
+    expect({ exit, shown: out.includes(`it waits: ${JOIN_UNIT.unit}`) }).toEqual({ exit: 0, shown: true });
+  });
+
+  it("gives the unit alone on standard output as JSON", async () => {
+    const { out, err } = await joined(simulatedUnit(), [CODE], { format: "json" });
+    expect(JSON.parse(out)).toEqual({ unit: WAITS });
+    expect(err).toContain("Its setup code");
+  });
+});

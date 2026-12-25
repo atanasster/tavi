@@ -35,6 +35,9 @@ export const RootCertificateSchema = z
 /** How long a ticket is good for. */
 export const JOIN_TICKET_MS = 10 * 60 * 1_000;
 
+/** How much of a unit's id a person is shown. */
+export const UNIT_SHOWN = 8;
+
 /** The most units that wait at once: each holds a connection, and is one more for a person to look at. */
 export const UNITS_WAITING_MAX = 8;
 

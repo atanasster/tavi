@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
-import { JoinTicketSchema } from "./device-messages.js";
+import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
@@ -28,6 +28,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("rename"), id: said, name: said }),
   /** Where it stands; null when nobody says. */
   z.strictObject({ action: z.literal("area"), id: said, area: said.nullable() }),
+  /** What it is, in the household's own words, kept beside its maker's sentence; null for none. */
+  z.strictObject({ action: z.literal("about"), id: said, about: z.string().max(1_024).nullable() }),
   /** What one of its buttons asks in its chat when a person presses it; null for nothing. */
   z.strictObject({
     action: z.literal("button"),
@@ -67,6 +69,19 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     board: said.optional(),
     password: AskedAgainSchema,
   }),
+  /** The units that can be joined over the home network: those that announce themselves, or the one at an address. */
+  z.strictObject({ action: z.literal("nearby"), at: said.optional() }),
+  /**
+   * Proves the setup code of the unit there and hands it a ticket: it then waits with the rest. With no `code`, that of a
+   * unit whose button was just pressed. The code is kept nowhere.
+   */
+  z.strictObject({
+    action: z.literal("join"),
+    at: said,
+    unit: UnitIdSchema,
+    code: z.string().max(128).optional(),
+    password: AskedAgainSchema,
+  }),
   /** The units that joined with one and wait for a person to say what they are to be. */
   z.strictObject({ action: z.literal("units") }),
   /**
@@ -81,6 +96,7 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     id: said.optional(),
     name: said.optional(),
     area: said.optional(),
+    about: z.string().max(1_024).optional(),
     into: said.optional(),
     replaces: said.optional(),
     /** What the household calls the board; what it calls itself, else. */
@@ -193,6 +209,28 @@ export const HardwareAcceptedSchema = HardwareChangeSchema.extend({ board: LinkN
 export type HardwareAccepted = z.infer<typeof HardwareAcceptedSchema>;
 export const HardwareDeclinedSchema = z.strictObject({ unit: UnitIdSchema });
 export type HardwareDeclined = z.infer<typeof HardwareDeclinedSchema>;
+/** A unit on the network: its own word, which nothing has proved yet. */
+export const NearbyUnitSchema = z.strictObject({
+  /** Where it answers, an address and a port. */
+  at: z.string(),
+  says: JoinUnitSchema,
+  /** The devices a person approved the description for that it says it has. */
+  sameAs: z.array(z.string()).readonly(),
+});
+export type NearbyUnit = z.infer<typeof NearbyUnitSchema>;
+export const HardwareNearbySchema = z.strictObject({ units: z.array(NearbyUnitSchema).readonly() });
+export type HardwareNearby = z.infer<typeof HardwareNearbySchema>;
+export const HardwareJoinSchema = z.discriminatedUnion("state", [
+  /** It has its ticket, and comes to the door by itself. */
+  z.strictObject({ state: z.literal("joined"), unit: UnitIdSchema }),
+  /** Not its code; `left` more may be tried. */
+  z.strictObject({ state: z.literal("wrong"), left: z.number().int().nonnegative() }),
+  /** It takes no code just now: after wrong ones, or with its button not pressed. */
+  z.strictObject({ state: z.literal("later") }),
+  /** The code was right, and it kept no ticket. */
+  z.strictObject({ state: z.literal("refused"), why: z.enum(JOIN_REFUSALS) }),
+]);
+export type HardwareJoin = z.infer<typeof HardwareJoinSchema>;
 export const HardwareTicketSchema = z.strictObject({
   ticket: JoinTicketSchema,
   expiresAt: z.iso.datetime(),
