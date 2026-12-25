@@ -2,7 +2,7 @@ import { spawn } from "node:child_process";
 import { isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { bytesOf, encodeFrame, FrameReader, samplesOf, type SpeechAnswer, type SpeechRequest } from "./frames.js";
+import { bytesOf, encodeFrame, FrameReader, problemOf, samplesOf, type SpeechAnswer, type SpeechRequest } from "./frames.js";
 import { createEars, createVoices, type EngineLike, type SpeechSetup } from "./engine.js";
 
 /**
@@ -22,7 +22,6 @@ const setup = JSON.parse(process.argv[2] ?? "{}") as SpeechSetup & { readonly en
 const answer = (message: SpeechAnswer, sound?: Uint8Array): void => {
   process.stdout.write(encodeFrame(message, sound));
 };
-const why = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 1_000);
 
 /** The phonemes of one clause, from a program of its own whose licence is not ours: the clause goes in on its input, never as an argument. */
 async function phonemesOf(clause: string, voice: string): Promise<string> {
@@ -79,7 +78,7 @@ async function main(): Promise<void> {
         try {
           if (!dropped.has(one.id)) await work(one);
         } catch (error) {
-          if (!dropped.has(one.id)) answer({ t: "refused", id: one.id, message: why(error) });
+          if (!dropped.has(one.id)) answer({ t: "refused", id: one.id, message: problemOf(error) });
         }
         waiting.delete(one.id);
         dropped.delete(one.id);
@@ -91,8 +90,9 @@ async function main(): Promise<void> {
   const hear = lane(
     () => hears.shift(),
     async ({ id, sound }) => {
-      const { text, lang } = await ears.hear(sound);
-      if (!dropped.has(id)) answer({ t: "heard", id, text, ...(lang === undefined ? {} : { lang }) });
+      const { text, lang, voicedMs } = await ears.hear(sound);
+      if (!dropped.has(id))
+        answer({ t: "heard", id, text, ...(lang === undefined ? {} : { lang }), ...(voicedMs === undefined ? {} : { voicedMs }) });
     },
   );
   const say = lane(
@@ -138,5 +138,5 @@ async function main(): Promise<void> {
 process.stdin.once("end", () => process.exit(0));
 process.stdout.on("error", () => process.exit(0));
 main().catch((error: unknown) => {
-  process.stdout.write(encodeFrame({ t: "failed", message: why(error) }), () => process.exit(1));
+  process.stdout.write(encodeFrame({ t: "failed", message: problemOf(error) }), () => process.exit(1));
 });

@@ -2,6 +2,7 @@ import type { EmbodimentLifecycle } from "@tavi/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { boardLights } from "../../src/features/door/lights.js";
+import type { EarsSeen } from "../../src/features/door/ears.js";
 import type { ReplySeen } from "../../src/features/door/replies.js";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -18,7 +19,11 @@ function lights() {
   };
   const said = (id: number, result: "turn" | "answered" | "ignored" | "muted" | "failed") => saw(id, { type: "said", id, result });
   const piece = (id: number, last = false) => saw(id, { type: "reply", id, n: 0, text: last ? "" : "Yes.", last });
-  return { room, shown, said, piece, waits: (id: number, on: boolean) => saw(id, { type: "waits", on }) };
+  const hears = (id: number, seen: EarsSeen) => {
+    if (!questions.has(id)) questions.set(id, {});
+    room.hears(questions.get(id) ?? {}, seen);
+  };
+  return { room, shown, said, piece, hears, waits: (id: number, on: boolean) => saw(id, { type: "waits", on }) };
 }
 
 describe("a device's lights", () => {
@@ -44,6 +49,29 @@ describe("a device's lights", () => {
     said(4, "turn");
     piece(4, true);
     expect(shown).toEqual(["muted", "idle", "error", "idle", "thinking", "idle"]);
+  });
+
+  it("listen while a button is held, whatever else goes on, and think until the words have been asked", () => {
+    const { shown, said, piece, hears } = lights();
+    said(1, "turn");
+    hears(2, "listens");
+    piece(1);
+    piece(1, true);
+    hears(2, "makes-out");
+    said(3, "turn");
+    hears(2, "over");
+    piece(3);
+    expect(shown).toEqual(["thinking", "listening", "thinking", "speaking"]);
+  });
+
+  it("show for a while that what was said was lost, and that nobody listens", () => {
+    const { shown, hears } = lights();
+    for (const seen of ["lost", "muted", "over"] as const) {
+      hears(1, "listens");
+      hears(1, seen);
+      vi.advanceTimersByTime(3_000);
+    }
+    expect(shown).toEqual(["listening", "error", "idle", "listening", "muted", "idle", "listening", "idle"]);
   });
 
   it("are idle while a turn waits for its person, and think again once they answered", () => {

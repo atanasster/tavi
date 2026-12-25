@@ -56,14 +56,18 @@ const sound = (loud: number): Int16Array =>
   Int16Array.from({ length: 4_096 }, (_, at) => (at >= 512 && at < 1_536 ? Math.round(loud * 32_000) : 0));
 
 describe.skipIf(needsPosix(import.meta.url))("speech for the home's boards", () => {
-  it("hears the words of a turn and their language, up to where the voice ends, and nothing in silence", async () => {
+  it("hears the words of a turn and their language, from a little before the voice to where it ends, and nothing in silence", async () => {
     const { speaks, states } = speech();
     // Asked while its models load.
     expect(speaks.ready()).toBe(false);
     // Up to the last window with a voice in it, a quarter of a second before it and half a second after.
     const samples = String(1_536 + 4_000 + 8_000);
-    expect(await speaks.hear(sound(0.5))).toEqual({ text: `Добро утро. ${samples}`, lang: "bg" });
-    expect(await speaks.hear(sound(0.1))).toEqual({ text: `Good morning.${samples}`, lang: "en" });
+    expect(await speaks.hear(sound(0.5))).toEqual({ text: `Добро утро. ${samples}`, lang: "bg", voicedMs: 96 });
+    expect(await speaks.hear(sound(0.1))).toEqual({ text: `Good morning.${samples}`, lang: "en", voicedMs: 96 });
+    // Of what came before the voice, no more than 600 ms.
+    const late = new Int16Array(16_384 + 1_024).fill(3_200, 16_384);
+    const held = String(4_000 + 9_600 + 1_024 + 8_000);
+    expect(await speaks.hear(late)).toEqual({ text: `Good morning.${held}`, lang: "en", voicedMs: 1_088 });
     expect(await speaks.hear(sound(0))).toEqual({ text: "", lang: undefined });
     expect(states).toEqual([true]);
   });

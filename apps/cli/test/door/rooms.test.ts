@@ -10,6 +10,7 @@ import {
   type LinkErrorCode,
   type LinkHeader,
   type LinkServerMessage,
+  type RecognitionHints,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
 import { sha256Hex } from "@tavi/node-kit";
@@ -18,7 +19,7 @@ import { delay, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LinkConnection } from "../../src/features/door/connection.js";
-import { openRooms, type Rooms } from "../../src/features/door/rooms.js";
+import { openRooms, type Rooms, type RoomsOptions } from "../../src/features/door/rooms.js";
 
 const open: Rooms[] = [];
 afterEach(() => {
@@ -38,7 +39,7 @@ const SETTINGS = {
 };
 
 /** The door's rooms over endpoints that write down what they are asked. */
-function door(options: { heldMs?: number; retryMs?: number; clockCheckMs?: number } = {}) {
+function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" | "speech"> = {}) {
   const sessions: {
     folder: string;
     asked: DevicePayload[];
@@ -58,6 +59,7 @@ function door(options: { heldMs?: number; retryMs?: number; clockCheckMs?: numbe
     confirms: undefined as DeviceNamed["confirms"],
     flooded: false,
     answers: undefined as DeviceUtteranceResult | undefined,
+    hints: undefined as RecognitionHints | undefined,
   };
   const connect = async (folder: string): Promise<IpcClient> => {
     if (owner.away) throw new Error("no owner answers");
@@ -83,6 +85,7 @@ function door(options: { heldMs?: number; retryMs?: number; clockCheckMs?: numbe
         if (payload.action === "notice" || payload.action === "card") return { ok: true, result: { recorded: true } };
         if (payload.action === "interrupt") return { ok: true, result: { interrupted: true } };
         if (payload.action === "utterance") return { ok: true, result: owner.answers ?? { kind: "muted" } };
+        if (payload.action === "timing") return { ok: true, result: { recorded: false } };
         if (payload.action === "watch") return { ok: true, result: { subscriptionId: "sub-1" } };
         const manifests = (payload.action === "settings" ? (payload.capabilities?.manifests ?? []) : []).map(({ part, digest }) => ({
           part,
@@ -93,6 +96,7 @@ function door(options: { heldMs?: number; retryMs?: number; clockCheckMs?: numbe
           ok: true,
           result: {
             ...SETTINGS,
+            hints: owner.hints,
             device: {
               handle: "hall",
               name: "Hall",
@@ -165,7 +169,7 @@ describe("a device made of boards", () => {
     await waitFor(() => sessions.length === 2 && sessions.every(({ asked }) => asked.length === 2));
     expect(sessions.map(({ folder }) => folder)).toEqual(["/devices/hall", "/devices/kitchen"]);
     expect(sessions[0]?.asked).toEqual([
-      { action: "settings", capabilities: { kinds: ["button.pressed"], cards: false, manifests: [] } },
+      { action: "settings", capabilities: { kinds: ["button.pressed"], hints: false, cards: false, manifests: [] } },
       { action: "watch", camera: true, cameras: [{ id: "door", maxEdge: 640, source: "ear" }] },
     ]);
   });
@@ -235,7 +239,7 @@ describe("a device made of boards", () => {
     join([card]);
     await waitFor(() => sessions[1]?.asked.length === 2);
     expect(sessions[0]?.closed).toBe(true);
-    expect(sessions[1]?.asked[0]).toEqual({ action: "settings", capabilities: { kinds: [], cards: true, manifests: [] } });
+    expect(sessions[1]?.asked[0]).toEqual({ action: "settings", capabilities: { kinds: [], hints: false, cards: true, manifests: [] } });
     expect(log).toEqual(["door: hall: no settings now"]);
     refusals = 1;
     owner.refuses = ({ action }) => action === "watch" && refusals-- > 0;
@@ -967,5 +971,150 @@ describe("the cameras of a device's boards", () => {
       "door: hall: sensor: no sensor now",
       "door: hall: a picture was asked of a camera that is not here",
     ]);
+  });
+});
+
+describe("a board that is talked to", () => {
+  const talk = { ...button("talk"), control: "talk" } as LinkCapability;
+  const microphone: LinkCapability = { type: "cap", cap: "audio.in", id: "mic", rate: 16_000, echo: "none" };
+  const text: LinkCapability = { type: "cap", cap: "text" };
+  type Board = ReturnType<ReturnType<typeof door>["join"]>;
+  const press = ({ reader }: Board) => reader.message({ type: "input", id: "talk", event: "press", ageMs: 0 });
+  const release = ({ reader }: Board, heldMs = 600) => reader.message({ type: "input", id: "talk", event: "release", ageMs: 0, heldMs });
+  /** A piece of sound that ends its turn, once the button was let go. */
+  const sound = ({ reader }: Board, slot = 0) =>
+    reader.frame({ channel: "sound-in", slot, last: true, tick: 0, ageMs: 0, ref: 0 }, new Uint8Array(640));
+  const listens = ({ got }: Board) => got.flatMap((message) => (message.type === "listen" ? [message.on] : []));
+  const cues = ({ got }: Board) => got.flatMap((message) => (message.type === "cue" ? [message.cue] : []));
+
+  it("says to the owner what it heard, with the household's names in it, and shows the answer", async () => {
+    const hear = async () => ({ text: "Call Slatina", lang: "en" as const, voicedMs: 10 });
+    const { sessions, join, owner } = door({ speech: () => ({ hear }) });
+    owner.hints = { revision: 4, phrases: [{ phrase: "Zlatina", soundsLike: ["Slatina"] }] };
+    owner.answers = { kind: "intent", intent: "time", text: "It is ten.", lang: "en", effects: [] } as unknown as DeviceUtteranceResult;
+    const [ear, knob] = [join([microphone]), join([talk, text, { type: "cap", cap: "cue", confirm: false }], "hall", "knob")];
+    ear.welcomed();
+    knob.welcomed();
+    const asked = () => sessions[0]?.asked ?? [];
+    await waitFor(() => asked().length === 2);
+    expect(asked()[0]).toMatchObject({ action: "settings", capabilities: { hints: true } });
+    const turn = async (): Promise<void> => {
+      press(knob);
+      release(knob);
+      sound(ear);
+      await waitFor(() => asked().at(-1)?.action === "timing");
+    };
+    await turn();
+    const spoken = asked().slice(2);
+    expect(spoken.map(({ action }) => action)).toEqual(["sensor", "utterance", "timing"]);
+    expect(spoken[1]).toMatchObject({ text: "Call Zlatina", lang: "en" });
+    expect(spoken[2]).toEqual({
+      action: "timing",
+      utteranceId: spoken[1]?.action === "utterance" ? spoken[1].utteranceId : "",
+      endpointMs: 10,
+      sttMs: 0,
+    });
+    expect([listens(ear), listens(knob)]).toEqual([[true, false], []]);
+    expect(knob.got.flatMap((message) => (message.type === "reply" ? [message.text] : []))).toEqual(["It is ten.", ""]);
+    expect(cues(knob)).toEqual(["idle", "listening", "thinking", "speaking"]);
+    // An older list does not take the place of the one it has; a newer one does.
+    const says = () => asked().flatMap((one) => (one.action === "utterance" ? [one.text] : []));
+    sessions[0]?.push({ kind: "device.hints", hints: { revision: 3, phrases: [] } });
+    await turn();
+    sessions[0]?.push({ kind: "device.hints", hints: { revision: 5, phrases: [] } });
+    await turn();
+    expect(says()).toEqual(["Call Zlatina", "Call Zlatina", "Call Slatina"]);
+  });
+
+  it("is not listened to while the device is muted", async () => {
+    let heard = 0;
+    const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
+    const { sessions, join } = door({ speech: () => ({ hear }) });
+    const ear = join([
+      microphone,
+      talk,
+      { ...button("side"), control: "mute" } as LinkCapability,
+      { type: "cap", cap: "cue", confirm: false },
+    ]);
+    ear.welcomed();
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    press(ear);
+    ear.reader.message({ type: "input", id: "side", event: "on", ageMs: 0 });
+    release(ear);
+    press(ear);
+    release(ear);
+    sound(ear);
+    await delay(10);
+    expect([listens(ear), heard]).toEqual([[true, false], 0]);
+    expect(cues(ear)).toEqual(["idle", "listening", "idle", "muted"]);
+  });
+
+  it("asks its own question with a button that has one, and hears nothing at a tap", async () => {
+    let heard = 0;
+    const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
+    const { sessions, join, owner } = door({ speech: () => ({ hear }) });
+    owner.buttons = [{ button: "talk", say: "What is next?", lang: null, on: "hold" }];
+    const ear = join([microphone, talk]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    press(ear);
+    release(ear);
+    await waitFor(() => sessions[0]?.asked.some(({ action }) => action === "utterance") === true);
+    expect(listens(ear)).toEqual([]);
+    sessions[0]?.push({ kind: "device.named", handle: "hall", name: "Hall", area: null, buttons: [] });
+    press(ear);
+    release(ear, 299);
+    sound(ear);
+    await delay(10);
+    expect([listens(ear), heard]).toEqual([[true, false], 0]);
+  });
+
+  it("listens with the button's own microphone first, and no more once that board, or the door, is gone", async () => {
+    let heard = 0;
+    const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
+    const { sessions, join, rooms } = door({ speech: () => ({ hear }) });
+    const other = join([{ ...microphone, id: "far" }]);
+    const own = join([microphone, talk], "hall", "own");
+    const knob = join([{ ...button("knob"), control: "talk" } as LinkCapability], "hall", "knob");
+    for (const board of [other, own, knob]) board.welcomed();
+    await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
+    press(own);
+    expect([listens(other), listens(own)]).toEqual([[], [true]]);
+    release(own, 100);
+    const turn = () => knob.reader.message({ type: "input", id: "knob", event: "press", ageMs: 0 });
+    turn();
+    knob.reader.closed();
+    expect(listens(other)).toEqual([true, false]);
+    press(own);
+    rooms.close();
+    expect([listens(own), heard]).toEqual([[true, false, true, false], 0]);
+  });
+
+  it("is heard as often as words may be typed on it, and no more", async () => {
+    let heard = 0;
+    const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
+    const { sessions, join, owner } = door({ speech: () => ({ hear }) });
+    owner.answers = { kind: "ignored", reason: "direction" } as unknown as DeviceUtteranceResult;
+    const ear = join([microphone, talk]);
+    ear.welcomed();
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    for (let time = 0; time < 7; time += 1) {
+      press(ear);
+      release(ear);
+      sound(ear);
+      await delay(5);
+    }
+    expect(heard).toBe(5);
+  });
+
+  it("says once in its log that nothing can hear it, when no speech is set up", async () => {
+    const { sessions, join, log } = door();
+    const ear = join([microphone, talk]);
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    for (let time = 0; time < 2; time += 1) {
+      press(ear);
+      release(ear);
+    }
+    expect(listens(ear)).toEqual([]);
+    expect(log).toEqual(["door: hall: a board was talked to, and no speech is set up here to hear it by"]);
   });
 });

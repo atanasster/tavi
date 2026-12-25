@@ -74,6 +74,8 @@ export interface BoardSensesOptions {
   readonly questionOf: (id: string) => DeviceButton | undefined;
   /** A button went down, whatever it is for: what is being said ends. */
   readonly pressed: () => void;
+  /** A button to talk went down, and was let go: it asks nothing of its own, and may be held to say something. */
+  readonly talk: { readonly down: (id: string) => void; readonly up: (id: string, heldMs: number) => void };
   /** What a press of button `id`, made `ageMs` ago, says yes to, when it is one that may: a card its person could read by then. */
   readonly confirms?: ((id: string, ageMs: number) => (() => void) | undefined) | undefined;
   /** Asks it, until the owner has answered what becomes of it. */
@@ -118,7 +120,17 @@ export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
   }
 }
 
-export function boardSenses({ slots, tell, mute, questionOf, pressed: wentDown, confirms, ask, nowMs }: BoardSensesOptions): BoardSenses {
+export function boardSenses({
+  slots,
+  tell,
+  mute,
+  questionOf,
+  pressed: wentDown,
+  talk,
+  confirms,
+  ask,
+  nowMs,
+}: BoardSensesOptions): BoardSenses {
   const capabilities = slots.map(({ capability }) => capability);
   const battery = capabilities.some(({ cap }) => cap === "battery");
   /** What was last said under each name, and when; or until when nothing more is, since it was not taken. */
@@ -233,10 +245,13 @@ export function boardSenses({ slots, tell, mute, questionOf, pressed: wentDown, 
         }
         down.set(id, true);
         wentDown();
-        if (question === undefined) void press(id, ageMs);
+        if (question !== undefined) return;
+        void press(id, ageMs);
+        if (capability.control === "talk") talk.down(id);
       } else if (message.event === "release") {
         const pressed = down.get(id) === true;
         down.set(id, false);
+        if (pressed && capability.control === "talk") talk.up(id, message.heldMs);
         if (pressed && question !== undefined && ASKS[question.on](message.heldMs))
           void askOnce(id, question, age(message.ageMs, halfTripMs));
       }

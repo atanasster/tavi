@@ -85,7 +85,7 @@ A screen beside the device is tried the same way. `--display <panel|round|mono|e
 
 ## The sidecar's engine
 
-The sidecar of a device that runs Tavi itself is not part of this repository: it is a native program of its own, built to this section. (The one that speaks for the home's small boards, [`tavi door serve`](CLI.md#tavi-door), is; it hears and says nothing yet.) Everything here is what the owner expects of it. `tavi device simulate` is the reference for the protocol: what it sends, and when, is what a real engine sends ([Trying it without hardware](#trying-it-without-hardware)).
+The sidecar of a device that runs Tavi itself is not part of this repository: it is a native program of its own, built to this section. (The one that speaks for the home's small boards, [`tavi door serve`](CLI.md#tavi-door), is; it [hears](#talking-to-a-board) and says nothing aloud yet.) Everything here is what the owner expects of it. `tavi device simulate` is the reference for the protocol: what it sends, and when, is what a real engine sends ([Trying it without hardware](#trying-it-without-hardware)).
 
 ### Who does what
 
@@ -331,6 +331,19 @@ The reply is sent as text, in pieces, to the board that asked and to no other, a
 
 A timer set this way rings nowhere yet, and the door's log says so once.
 
+### Talking to a board
+
+A board at the door with a microphone and a button to talk hears you while you hold the button, once speech is set up on the computer the door runs on. Hold it, say it, and let go: what you said goes to the device's chat as your words, as [typed ones](#words-typed-on-a-board) do, with the same limits, in English or Bulgarian, whichever you spoke. The reply is text, on the board that has the button when it shows words, and in the chat; nothing is said aloud yet.
+
+- The button and the microphone may be on two boards of one device. The button's own board is listened to first.
+- A press ends a reply that is under way. A tap, shorter than 0.3 seconds, does only that.
+- At most 38 seconds are heard at a time, and one button at a time: a press on another board while somebody talks is not listened to.
+- A button that you gave [a question](#what-a-named-device-senses) asks that and is not talked to. So does one that says yes to a card, while a card waits.
+- While the mute switch of any of the device's boards is on, nothing is listened to, and a press shows as much on the lights.
+- The names you gave Tavi to expect ([Names the recogniser should know](#names-the-recogniser-should-know)) are put right in what was heard.
+
+The sound goes to the door over the same encrypted link, and is made into words there: by a model on that computer, in a process that has no network, no key and nowhere to write. It is kept in memory until its words are known, a few seconds, and never written down or sent on. It listens for a fifth of a second after you let go, for the end of your last word. Sound that comes at any other time is dropped unheard.
+
 ### A board's small screen and lights
 
 A board at the door may show more than words, by what it says it has:
@@ -340,7 +353,7 @@ A board at the door may show more than words, by what it says it has:
 - **A card** that asks before something is done, on a device you let [approve](#approving-on-a-named-devices-screen). Every board of the device with a screen for cards shows it, and the first answer counts. With the owner gone the card goes too, and an answer is never kept for later.
 - **Prices** you asked it to keep in view. With the owner away they stay, marked paused.
 
-A board's lights follow what is asked on any board of its device: they show that Tavi thinks, that the reply comes, and for three seconds that words were refused or failed. While a turn waits for your approval they are at rest.
+A board's lights follow what is asked on any board of its device: they show that a board listens, that Tavi thinks, that the reply comes, and for three seconds that words were refused or failed. While a turn waits for your approval they are at rest.
 
 ### Approving on a named device's screen
 

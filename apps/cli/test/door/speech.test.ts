@@ -2,12 +2,13 @@ import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { ConfinedLaunch } from "@tavi/contracts";
-import { waitFor } from "@tavi/test-support";
+import { encodeLinkFrame, type ConfinedLaunch } from "@tavi/contracts";
+import { delay, needsPosix, waitFor } from "@tavi/test-support";
+import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
 import { openDoorSpeech, readSpeechSetup, speechDirectory, type DoorSpeechOptions } from "../../src/features/door/speech.js";
-import { directories, running, serving } from "../support/door-home.js";
+import { directories, greenhouse, joined, running, serving } from "../support/door-home.js";
 
 const FILES = {
   recogniser: { encoder: "encoder.onnx", decoder: "decoder.onnx", joiner: "joiner.onnx", tokens: "tokens.txt" },
@@ -18,8 +19,7 @@ const FILES = {
 const engine = fileURLToPath(import.meta.url);
 
 /** A data directory whose speech folder holds this `speech.json`, and the files `FILES` names. */
-function withSpeech(content: unknown = FILES): string {
-  const directory = realpathSync(directories.create());
+function withSpeech(content: unknown = FILES, directory = realpathSync(directories.create())): string {
   const folder = speechDirectory(directory);
   mkdirSync(folder, { recursive: true });
   for (const name of ["encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt", "vad.onnx", "bg.onnx", "bg.txt"])
@@ -128,5 +128,45 @@ describe("speech at the door", () => {
     await waitFor(() => said().includes("door: no speech:"));
     stop();
     expect(await exit).toBe(0);
+  });
+});
+
+describe.skipIf(needsPosix(import.meta.url))("a sentence said to a board", () => {
+  it("is what the person said in the chat of its device, and is answered on its screen", async () => {
+    const home = await greenhouse(createFixtureModel({ turns: [{ text: "And to you." }] }), undefined, (directory) => {
+      withSpeech(FILES, directory);
+      return {
+        speech: {
+          platform: "linux",
+          checkSandbox: async () => ({ tier: "full" }),
+          // A stand-in, unconfined: loud enough, it hears "Good morning."
+          engine: fileURLToPath(new URL("../../../../packages/speech/test/fixtures/fake-engine.mjs", import.meta.url)),
+          confinement: { wrap: ({ argv: [command = "", ...args] }) => ({ command, args, env: { PATH: "/usr/bin:/bin" } }) },
+        },
+      };
+    });
+    const board = await joined(home, "desk", [
+      { cap: "audio.in", id: "mic", rate: 16_000, echo: "none" },
+      { cap: "text" },
+      { cap: "input", id: "talk", control: "talk" },
+    ]);
+    const listens = () => board.messages.flatMap((message) => (message.type === "listen" ? [message["on"]] : []));
+    const sound = new Uint8Array(new Int16Array(320).fill(3_200).buffer);
+    // The door may still be opening its speech: a press before then is not listened to.
+    await waitFor(async () => {
+      board.send({ type: "input", id: "talk", event: "release", ageMs: 0, heldMs: 0 });
+      board.send({ type: "input", id: "talk", event: "press", ageMs: 0 });
+      await delay(100);
+      return listens().at(-1) === true;
+    });
+    for (let tick = 0; tick < 25; tick += 1)
+      board.socket.send(encodeLinkFrame({ channel: "sound-in", slot: 0, last: false, tick, ageMs: 0, ref: 0 }, sound));
+    board.send({ type: "input", id: "talk", event: "release", ageMs: 0, heldMs: 600 });
+    const words = () => board.messages.flatMap((message) => (message.type === "reply" ? [message["text"]] : [])).join("");
+    await waitFor(() => words().includes("And to you."), 20_000);
+    expect(listens().at(-1)).toBe(false);
+    const { tasks, transcripts } = home.runtime.store.asPort().repositories;
+    const { entries } = await transcripts.page((await tasks.list(10))[0]?.taskId ?? "", { limit: 10 });
+    expect(JSON.stringify(entries)).toContain("Good morning.");
   });
 });

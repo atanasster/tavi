@@ -13,6 +13,7 @@ import {
   type LinkErrorCode,
   type LinkRefused,
   type LinkSlot,
+  type RecognitionHints,
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
@@ -21,12 +22,14 @@ import type { IpcClient } from "@tavi/runtime";
 
 import { allowance } from "./allowance.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
+import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
 import { manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
 import { boardLooks, camerasOf, type BoardLooks, type Eyes } from "./looks.js";
 import { boardReplies, type Replies } from "./replies.js";
 import { boardScreens, type BoardScreens, type Screen } from "./screens.js";
 import { boardSenses, kindsOf, type BoardSenses } from "./senses.js";
+import type { Hearing } from "./speech.js";
 import { openDeviceSession, type DeviceOffers, type DeviceSession } from "./session.js";
 
 /** How long a device's session outlasts its last board: one that restarts, or loses the network, finds it as it was. */
@@ -36,10 +39,12 @@ const MUTING_HELD = 120;
 /** How often the owner is told how a board is, of what the board says every ten seconds. */
 const HEALTH_EVERY_MS = 60_000;
 
-/** From where the door counts what a button asked: a board counts what is typed on it from 0. */
+/** From where the door counts what a button asked, and what was spoken: a board counts what is typed on it from 0. */
 const ASKED_FROM = 2 ** 31;
 /** What the owner is told of a press that stops a reply: speech as long as that of a person who means it. */
 const PRESS_SPEECH_MS = 1_000;
+/** The least a button to talk is held for something to have been said. */
+const TALK_LEAST_MS = 300;
 /** The most words a board may say at once, and how soon it may say more after. */
 const SAYS_BURST = 5;
 const SAY_EVERY_MS = 1_000;
@@ -73,6 +78,8 @@ export interface RoomsOptions {
   readonly log: (line: string) => void;
   /** Tells the owner how a board is; null once it is gone. */
   readonly onHealth: (deviceId: string, part: string, health: DeviceHealth | null) => void;
+  /** What makes words of what the boards hear; nothing while there is none. */
+  readonly speech?: (() => Hearing | undefined) | undefined;
   /** On a clock that never goes back. */
   readonly nowMs?: (() => number) | undefined;
   /** The time of day, in milliseconds since 1970. */
@@ -87,6 +94,7 @@ interface Asked {
   readonly id: number;
   readonly text: string;
   readonly lang?: Locale | undefined;
+  readonly utteranceId?: string;
 }
 
 interface Joined {
@@ -126,6 +134,9 @@ interface Room {
   readonly lights: BoardLights;
   readonly screens: BoardScreens;
   readonly looks: BoardLooks;
+  readonly ears: BoardEars<Member>;
+  /** The names the household gave, as they are misheard: the last list the owner sent. */
+  hints: RecognitionHints | undefined;
   /** When the owner last said what the household keeps. */
   settledAtMs: number;
   offers: Offered;
@@ -136,6 +147,8 @@ interface Room {
   readonly switches: Map<Member, boolean>;
   /** What the owner is to be told of them, until it has taken it. */
   muting: { readonly on: boolean } | undefined;
+  /** Its log says that nothing here makes out what is said. */
+  deafSaid: boolean;
   /** Its log says that no timer rings here. */
   timerSaid: boolean;
 }
@@ -146,13 +159,14 @@ export function openRooms({
   heldMs = HELD_MS,
   retryMs,
   onHealth,
+  speech = () => undefined,
   nowMs = () => performance.now(),
   wallMs = () => Date.now(),
   clockCheckMs = CLOCK_CHECK_MS,
 }: RoomsOptions): Rooms {
   const rooms = new Map<string, Room>();
   let closed = false;
-  /** How many questions the buttons asked. */
+  /** How many questions were counted here. */
   let asked = 0;
   const clocks = setInterval(() => {
     for (const { boards, screens, session, settledAtMs } of rooms.values()) {
@@ -186,12 +200,31 @@ export function openRooms({
       nowMs,
       wallMs,
     });
+    // A switch that is gone since still counts until the owner has heard of it.
+    const mutedNow = (): boolean => muted(room) || room.muting?.on === true;
     const looks = boardLooks({
       boards: welcomed,
-      // A switch that is gone since still counts until the owner has heard of it.
-      muted: () => muted(room) || room.muting?.on === true,
+      muted: mutedNow,
       answer: (frame) => void room.session.ask({ action: "frame", ...frame }),
       log: (line) => log(`door: ${deviceId}: ${line}`),
+    });
+    const ears = boardEars<Member>({
+      microphone: (board) =>
+        [board, ...welcomed()].flatMap((one) => {
+          const heard = one.slots.find(({ capability }) => capability.cap === "audio.in");
+          return heard === undefined ? [] : [{ board: one, slot: heard.slot }];
+        })[0],
+      speech,
+      muted: mutedNow,
+      hints: () => room.hints,
+      heard: async ({ text, lang, timing }, board) => {
+        const utteranceId = prefixedId("say");
+        await askOwner(room, board, { id: nextAsked(), text, lang, utteranceId });
+        void room.session.ask({ action: "timing", utteranceId, ...timing });
+      },
+      saw: lights.hears,
+      log: (line) => log(`door: ${deviceId}: ${line}`),
+      nowMs,
     });
     const room: Room = {
       boards,
@@ -199,12 +232,15 @@ export function openRooms({
       lights,
       screens,
       looks,
+      ears,
+      hints: undefined,
       settledAtMs: nowMs(),
       offers: offersNow(),
       leaving: undefined,
       known: undefined,
       switches: new Map(),
       muting: undefined,
+      deafSaid: false,
       timerSaid: false,
       session: openDeviceSession({
         connect: async () => await connect(folder).catch(awayError),
@@ -212,6 +248,9 @@ export function openRooms({
         cameras: () => offersNow().cameras,
         onSettings: (settings, begins) => {
           room.known = settings.device;
+          // As the owner counts them from its start, a list from one that begins anew is newer whatever its count.
+          if (begins) room.hints = undefined;
+          hinted(room, settings.hints);
           room.settledAtMs = nowMs();
           tell(room);
           screens.settings(settings);
@@ -228,6 +267,7 @@ export function openRooms({
           replies.event(event, subscriptionId);
           screens.event(event);
           if (event.kind === "camera.capture") looks.asked(event);
+          if (event.kind === "device.hints") hinted(room, event.hints);
           if (event.kind !== "device.named" || room.known === undefined) return;
           const { handle, name, area, buttons, confirms } = event;
           room.known = { ...room.known, handle, name, area, buttons, confirms };
@@ -242,8 +282,9 @@ export function openRooms({
     rooms.set(deviceId, room);
     return room;
   };
-  const end = ({ leaving, session, lights, looks }: Room): void => {
+  const end = ({ leaving, session, lights, looks, ears }: Room): void => {
     clearTimeout(leaving);
+    ears.drop();
     session.close();
     lights.close();
     looks.close();
@@ -296,12 +337,17 @@ export function openRooms({
       connection.send({ type: "want", digest });
     }
   };
-  /** Words of a person at `board`, typed or a button's to ask: the reply goes to that board, when it shows any. */
-  const askOwner = async (room: Room, board: Member, { id, text, lang }: Asked): Promise<void> => {
+  /** The next question that is counted here: a button's, or one that was spoken. */
+  const nextAsked = (): number => {
+    asked = (asked + 1) % ASKED_FROM;
+    return ASKED_FROM + asked;
+  };
+  /** Words of a person at `board`, typed, spoken, or a button's to ask: the reply goes to that board, when it shows any. */
+  const askOwner = async (room: Room, board: Member, { id, text, lang, utteranceId = prefixedId("say") }: Asked): Promise<void> => {
     await room.replies.asked({
       id,
       ask: async () => {
-        const answer = await room.session.ask({ action: "utterance", text, utteranceId: prefixedId("say"), ...definedOnly({ lang }) });
+        const answer = await room.session.ask({ action: "utterance", text, utteranceId, ...definedOnly({ lang }) });
         // The owner leaves a timer to the device, and no board rings one yet.
         if (!room.timerSaid && answer?.kind === "intent" && answer.effects.some((effect) => effect.kind === "timer.set")) {
           room.timerSaid = true;
@@ -354,12 +400,21 @@ export function openRooms({
         mute: (on) => {
           room.switches.set(mine, on);
           room.muting = { on: muted(room) };
+          if (on) room.ears.drop();
           void mute(room);
+        },
+        talk: {
+          down: (id) => {
+            if (room.ears.down(mine, id) || speech() !== undefined || room.deafSaid) return;
+            room.deafSaid = true;
+            log(`door: ${device.deviceId}: a board was talked to, and no speech is set up here to hear it by`);
+          },
+          // As often as words may be typed there.
+          up: (id, heldMs) => room.ears.up(mine, id, heldMs >= TALK_LEAST_MS && maySay()),
         },
         questionOf: (id) => room.known?.buttons.find(({ button }) => button === id),
         ask: async ({ say, lang }) => {
-          asked = (asked + 1) % ASKED_FROM;
-          await askOwner(room, mine, { id: ASKED_FROM + asked, text: say, lang: lang ?? undefined });
+          await askOwner(room, mine, { id: nextAsked(), text: say, lang: lang ?? undefined });
         },
         pressed: room.replies.cut,
         confirms: (id, ageMs) => (confirmsOf(room, mine).includes(id) ? room.screens.confirmAt(nowMs() - ageMs) : undefined),
@@ -427,11 +482,13 @@ export function openRooms({
           frame: (header, payload) => {
             const from = slots.find(({ slot }) => slot === header.slot)?.capability.cap;
             if (from === undefined || !SENDS[from]?.includes(header.channel)) refuse("malformed");
+            else if (header.channel === "sound-in") room.ears.frame(mine, header, payload);
             else room.looks.frame(mine, header, payload, halfTripMs());
           },
           refused: refuse,
           closed: () => {
             room.boards.delete(mine);
+            room.ears.left(mine);
             // The card may have been on its screen alone.
             relight(room);
             // Where it left the switch stays with the owner; another board's may move it from there.
@@ -468,6 +525,11 @@ function awayError(error: unknown): never {
 const claimOf = ({ slots }: Pick<RoomBoard, "slots">) =>
   slots.map(({ capability }) => capability).find((capability) => capability.cap === "manifest");
 
+/** Keeps the list that is the newer. */
+const hinted = (room: Room, hints: RecognitionHints | undefined): void => {
+  if (hints !== undefined && hints.revision >= (room.hints?.revision ?? 0)) room.hints = hints;
+};
+
 /** Whether the mute switch of any of its boards is on. */
 const muted = ({ switches }: Pick<Room, "switches">): boolean => [...switches.values()].includes(true);
 
@@ -489,7 +551,10 @@ function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
     })
     .sort((left, right) => (left.part < right.part ? -1 : 1));
   const kinds = [...new Set([...boards].flatMap(({ slots }) => slots.flatMap(({ capability }) => kindsOf(capability))))].sort();
-  return { device: { kinds, cards: has(boards, "card"), manifests }, cameras: [...boards].flatMap(camerasOf) };
+  return {
+    device: { kinds, hints: has(boards, "audio.in"), cards: has(boards, "card"), manifests },
+    cameras: [...boards].flatMap(camerasOf),
+  };
 }
 
 const has = (boards: ReadonlySet<RoomBoard>, kind: LinkCapabilityKind): boolean =>

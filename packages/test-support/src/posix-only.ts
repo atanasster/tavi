@@ -38,6 +38,10 @@ export const POSIX_ONLY: readonly { readonly file: string; readonly reason: stri
     reason: "a board on a cable is one on a pseudo-terminal; the door reads no port on Windows",
   },
   {
+    file: "apps/cli/test/door/speech.test.ts",
+    reason: "speech for the home's boards runs on macOS and Linux only",
+  },
+  {
     file: "packages/speech/test/speech.test.ts",
     reason: "speech for the home's boards runs on macOS and Linux only; its stand-in phonemiser is a shell script",
   },

@@ -32,7 +32,7 @@ export type SpeechAnswer =
   /** It hears now. Sent once, first; its voices load when they are first asked for. */
   | { readonly t: "ready" }
   /** The words of a turn, empty when nobody spoke, and what they are written in, when they have a letter. */
-  | { readonly t: "heard"; readonly id: number; readonly text: string; readonly lang?: SpeechLanguage }
+  | { readonly t: "heard"; readonly id: number; readonly text: string; readonly lang?: SpeechLanguage; readonly voicedMs?: number }
   /** The sound of one clause, and how much of the text was said when it ends, in UTF-16 units. */
   | { readonly t: "clause"; readonly id: number; readonly chars: number; readonly last: boolean }
   /** It could not do what `id` asked, and why; it goes on. */
@@ -51,6 +51,9 @@ export function encodeFrame(message: SpeechRequest | SpeechAnswer, sound: Uint8A
   head.writeUInt32LE(sound.length, 4);
   return Buffer.concat([head, text, sound]);
 }
+
+/** What went wrong, in a line that fits a frame. */
+export const problemOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 1_000);
 
 /** Reads frames out of a stream cut anywhere. Past a length that is no frame's, or a message that is no JSON, it reads no more. */
 export class FrameReader {

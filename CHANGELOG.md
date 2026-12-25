@@ -16,7 +16,6 @@ change behaviour or stored data.
 - `tavi device pair <id>` gives a six-digit code, good for ten minutes and one
   board, and a board that gives it at the door joins that device. It is known by a
   token from then on. `tavi door root` prints the certificate a board trusts.
-  What a board hears is not used yet
   ([CLI](docs/CLI.md#tavi-device)).
 - The protocol between a board and Tavi is written down for whoever makes one
   ([LINK.md](docs/LINK.md)), with its [schema and test vectors](docs/schemas/README.md).
@@ -35,6 +34,10 @@ change behaviour or stored data.
 - A board with a small screen shows the time, a reminder that is due, prices kept in view and
   the cards you approve on, and its lights follow a turn
   ([DEVICE.md](docs/DEVICE.md#a-boards-small-screen-and-lights)).
+- A board with a microphone hears you while you hold its button to talk, in English or
+  Bulgarian, once speech is set up on the computer the door runs on. Your words go to the
+  device's chat; the sound is made into words there and never kept
+  ([DEVICE.md](docs/DEVICE.md#talking-to-a-board)).
 - "What do you see?" to a device whose camera you approved takes one picture with that
   camera, shown only to a local model, and never uses another
   ([DEVICE.md](docs/DEVICE.md#what-a-named-device-sees)).

@@ -7,11 +7,12 @@ import { fileURLToPath } from "node:url";
 import { killLadder, requireJob, signalGroup, type Watchdog, watchRss } from "@tavi/child-kit";
 import { z } from "zod";
 
-import type { SpeechSetup, VoiceFiles } from "./engine.js";
+import type { EarsHeard, SpeechSetup, VoiceFiles } from "./engine.js";
 import {
   bytesOf,
   encodeFrame,
   FrameReader,
+  problemOf,
   MAX_SAY_CHARS,
   samplesOf,
   type SpeechLanguage,
@@ -73,11 +74,6 @@ export const SPEECH_RSS_KB = 3 * 1024 * 1024;
 /** How often that is looked at: all day long, so not as often as of a child with one task. */
 const RSS_EVERY_MS = 5_000;
 
-export interface HeardWords {
-  readonly text: string;
-  readonly lang?: SpeechLanguage | undefined;
-}
-
 export interface SaidSound {
   readonly samples: Int16Array;
   /** How much of the text was said once this has sounded, in UTF-16 units. */
@@ -96,7 +92,7 @@ export interface Speech {
   /** Whether it hears now. */
   readonly ready: () => boolean;
   /** The words of one turn's sound; waits for the models to load. */
-  readonly hear: (sound: Int16Array) => Promise<HeardWords>;
+  readonly hear: (sound: Int16Array) => Promise<EarsHeard>;
   /** Makes `text` into sound, clause by clause. `ahead` when it is not to be said yet: whatever is comes before it. */
   readonly say: (text: string, lang: SpeechLanguage, onSound: (sound: SaidSound) => void, options?: { readonly ahead?: boolean }) => Saying;
   readonly close: () => Promise<void>;
@@ -104,7 +100,13 @@ export interface Speech {
 
 const AnswerSchema = z.discriminatedUnion("t", [
   z.object({ t: z.literal("ready") }),
-  z.object({ t: z.literal("heard"), id: z.number().int(), text: z.string().max(20_000), lang: z.enum(["bg", "en"]).optional() }),
+  z.object({
+    t: z.literal("heard"),
+    id: z.number().int(),
+    text: z.string().max(20_000),
+    lang: z.enum(["bg", "en"]).optional(),
+    voicedMs: z.number().int().min(0).optional(),
+  }),
   z.object({ t: z.literal("clause"), id: z.number().int(), chars: z.number().int().min(0), last: z.boolean() }),
   z.object({ t: z.literal("refused"), id: z.number().int(), message: z.string().max(4_000) }),
   z.object({ t: z.literal("failed"), message: z.string().max(4_000) }),
@@ -179,8 +181,6 @@ export function speechLaunch(setup: SpeechSetup, engine?: string): SpeechLaunch 
     ],
   };
 }
-
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 interface Asked {
   readonly request: SpeechRequest;
@@ -280,7 +280,7 @@ export function openSpeech(options: SpeechOptions): Speech {
         windowsHide: true,
       });
     } catch (error) {
-      return unstarted(messageOf(error));
+      return unstarted(problemOf(error));
     }
     follow({ process: started });
   };
@@ -354,7 +354,7 @@ export function openSpeech(options: SpeechOptions): Speech {
     try {
       requireJob(started);
     } catch (error) {
-      return end(messageOf(error));
+      return end(problemOf(error));
     }
     if (started.pid !== undefined)
       watchdog = watchRss(
@@ -391,7 +391,7 @@ export function openSpeech(options: SpeechOptions): Speech {
           answered: (answer) => {
             if (answer.t === "clause" || answer.t === "ready" || answer.t === "failed") return end("it answered another question");
             forget(id);
-            if (answer.t === "heard") resolve({ text: answer.text, lang: answer.lang });
+            if (answer.t === "heard") resolve({ text: answer.text, lang: answer.lang, voicedMs: answer.voicedMs });
             else reject(new Error(answer.message));
           },
           lost: (why) => reject(new Error(why)),

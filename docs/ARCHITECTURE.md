@@ -352,7 +352,9 @@ Where `@tavi/speech` is installed and `speech/speech.json` in the data directory
 names its models, the door starts the speech engine's child
 (`features/door/speech.ts`): never in its own event loop, never unconfined, and
 never in the owner. The child reads the engine and its models, and has no network,
-no key and nowhere to write. Turns of sound and text to say cross its standard
+no key and nowhere to write. What a board hears while its button is held
+(`features/door/ears.ts`) is one turn's sound, made into words once it is over.
+Turns of sound and text to say cross its standard
 input and output in frames (`packages/speech/src/frames.ts`). One that ends or
 hangs costs the turns it had, and is started again, after longer each time it
 fails; boards are served meanwhile, and without it.

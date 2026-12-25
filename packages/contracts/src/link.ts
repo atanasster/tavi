@@ -76,7 +76,9 @@ const tunnelled = bounded(/^[^\r\n]+$/, LINK_TUNNEL_MAX_BYTES);
 /** A serial client's line, carried by its gateway as it is. */
 const subLine = bounded(/^[\s\S]+$/, LINK_MAX_LINE);
 const degrees = (most: number) => z.number().min(-most).max(most);
-const ONE_SOUND_RATE = z.literal(16_000);
+/** How many samples a second sound has on the link, each way: 16 bits, one channel. */
+export const LINK_SOUND_RATE = 16_000;
+const ONE_SOUND_RATE = z.literal(LINK_SOUND_RATE);
 
 const cap = <const Kind extends string, Shape extends z.ZodRawShape>(kind: Kind, shape: Shape) =>
   z.strictObject({ type: z.literal("cap"), cap: z.literal(kind), ...shape });

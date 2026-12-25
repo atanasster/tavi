@@ -47,13 +47,13 @@ export const deviceCommand =
   };
 
 /** An owner with the device `greenhouse`, and its door open. */
-export async function greenhouse(model?: ModelPort, options?: Parameters<typeof hubOwner>[3]) {
+export async function greenhouse(model?: ModelPort, options?: Parameters<typeof hubOwner>[3], hooks?: (directory: string) => DoorHooks) {
   const directory = directories.create();
   await addDevices(directory, ["greenhouse"]);
   const { runtime } = await hubOwner(directory, running, model, options);
   const port = await freePort();
   await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
-  serving(directory);
+  serving(directory, hooks?.(directory));
   await waitFor(async () => await listens(port));
   return { directory, runtime, port, root: (await door(directory, "root")).out, device: deviceCommand(directory) };
 }

@@ -53,13 +53,22 @@ export interface EngineLike {
 const WINDOW = 512;
 /** How many windows are looked at before anything else gets a turn. */
 const WINDOWS_AT_ONCE = 64;
+/** How much is kept of what came before the first voice: a word begins softer than it is found by. */
+const BEFORE = (SPEECH_RATE * 600) / 1_000;
 /** Silence before and after every turn: sound that stops on its last word, or opens in the middle of one, is heard as nothing. */
 const LEAD = SPEECH_RATE / 4;
 const TAIL = SPEECH_RATE / 2;
 
+export interface EarsHeard {
+  readonly text: string;
+  readonly lang?: SpeechLanguage | undefined;
+  /** How far into the sound the last voice was. */
+  readonly voicedMs?: number | undefined;
+}
+
 export interface Ears {
   /** The words of a turn; none when nobody spoke in it. */
-  hear(sound: Int16Array): Promise<{ readonly text: string; readonly lang?: SpeechLanguage | undefined }>;
+  hear(sound: Int16Array): Promise<EarsHeard>;
 }
 
 export async function createEars(engine: EngineLike, setup: SpeechSetup): Promise<Ears> {
@@ -95,32 +104,37 @@ export async function createEars(engine: EngineLike, setup: SpeechSetup): Promis
     maxActivePaths: 4,
   });
 
-  /** Where the last window that holds a voice ends; 0 when none does. */
-  const voicedUntil = async (sound: Float32Array): Promise<number> => {
+  /** Where the first window that holds a voice begins, and the last one ends. */
+  const voiced = async (sound: Float32Array): Promise<{ readonly from: number; readonly until: number } | undefined> => {
     detector.reset();
+    let from: number | undefined;
     let until = 0;
     for (let at = 0, windows = 1; at < sound.length; at += WINDOW, windows += 1) {
       const window = new Float32Array(WINDOW);
       window.set(sound.subarray(at, at + WINDOW));
       detector.acceptWaveform(window);
-      if (detector.isDetected()) until = Math.min(sound.length, at + WINDOW);
+      if (detector.isDetected()) {
+        from ??= at;
+        until = Math.min(sound.length, at + WINDOW);
+      }
       while (!detector.isEmpty()) detector.pop();
       if (windows % WINDOWS_AT_ONCE === 0) await new Promise((resolve) => setImmediate(resolve));
     }
-    return until;
+    return from === undefined ? undefined : { from, until };
   };
 
   return {
     hear: async (sound) => {
       const all = floatsOf(sound);
-      const until = await voicedUntil(all);
-      if (until === 0) return { text: "" };
-      const samples = new Float32Array(LEAD + until + TAIL);
-      samples.set(all.subarray(0, until), LEAD);
+      const voice = await voiced(all);
+      if (voice === undefined) return { text: "" };
+      const said = all.subarray(Math.max(0, voice.from - BEFORE), voice.until);
+      const samples = new Float32Array(LEAD + said.length + TAIL);
+      samples.set(said, LEAD);
       const stream = recogniser.createStream();
       stream.acceptWaveform({ samples, sampleRate: SPEECH_RATE });
       const text = (await recogniser.decodeAsync(stream)).text.trim();
-      return { text, lang: languageOf(text) };
+      return { text, lang: languageOf(text), voicedMs: Math.round((voice.until * 1_000) / SPEECH_RATE) };
     },
   };
 }

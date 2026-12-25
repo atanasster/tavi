@@ -3552,8 +3552,9 @@ device is made of, it is one device, with one chat: the door speaks for all of
 them, as a device's own sidecar would. A board without Wi-Fi can be plugged into this
 computer instead ([`tavi device plug`](#tavi-device)), which needs neither a code nor
 the door to be on, only `tavi door serve`. What it does with a board's words,
-readings, buttons, screen and camera is in [DEVICE.md](DEVICE.md#what-a-named-device-senses);
-what a board hears is not used yet. The door is part of Tavi's core, with no
+readings, buttons, screen and camera is in [DEVICE.md](DEVICE.md#what-a-named-device-senses),
+and what it does with what you say to one in [Talking to a board](DEVICE.md#talking-to-a-board).
+The door is part of Tavi's core, with no
 pack to add, and what it says with a board is written down for whoever makes
 one: [LINK.md](LINK.md).
 
