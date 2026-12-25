@@ -23,6 +23,7 @@ function device() {
   const clock = { ms: 0, wall: NOON };
   const boards: { shows: (kind: LinkCapabilityKind) => boolean; send: (message: LinkServerMessage) => boolean }[] = [];
   const screens = boardScreens({
+    onCard: () => {},
     screens: () => boards,
     ask: (async (payload: DevicePayload) => {
       asked.push(payload);

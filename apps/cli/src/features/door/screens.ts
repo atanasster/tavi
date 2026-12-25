@@ -11,6 +11,7 @@ import {
   type LinkServerMessage,
 } from "@tavi/contracts";
 
+import type { Asks } from "./bells.js";
 import type { DeviceSession } from "./session.js";
 
 /**
@@ -50,6 +51,8 @@ export interface BoardScreensOptions {
   readonly log: (line: string) => void;
   /** Whether a press on the confirm button would be a yes now is another than it was. */
   readonly onAsks: () => void;
+  /** What the card that came up says aloud, if anything; undefined as it goes. */
+  readonly onCard: (asks: Asks | undefined) => void;
   /** On a clock that never goes back. */
   readonly nowMs: () => number;
   /** The time of day, in milliseconds since 1970. */
@@ -76,11 +79,13 @@ export interface BoardScreens {
   readonly confirmAt: (atMs: number) => (() => void) | undefined;
   /** Tells the time to each board that shows it, where that is news to it. */
   readonly tellTime: () => void;
+  /** The reminder `noticeId` was said aloud. */
+  readonly said: (noticeId: string) => void;
   /** Whether the owner is still to be told what came of a reminder. */
   readonly owes: () => boolean;
 }
 
-export function boardScreens({ screens, ask, log, onAsks, nowMs, wallMs }: BoardScreensOptions): BoardScreens {
+export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs }: BoardScreensOptions): BoardScreens {
   /** Whether any board was sent it. */
   const show = (kind: LinkCapabilityKind, message: LinkServerMessage): boolean =>
     screens().filter((screen) => screen.shows(kind) && screen.send(message)).length > 0;
@@ -116,6 +121,7 @@ export function boardScreens({ screens, ask, log, onAsks, nowMs, wallMs }: Board
     const over: LinkServerMessage = { type: "card", id: card.message.id, card: "gone" };
     card = undefined;
     show("card", over);
+    onCard(undefined);
     onAsks();
   };
   /** The card that a press may say yes to, while a board shows it. */
@@ -136,6 +142,8 @@ export function boardScreens({ screens, ask, log, onAsks, nowMs, wallMs }: Board
   const unshown = new Map<string, Remind>();
   /** What the owner is to be told of its reminders, until it has taken it. */
   const owed = new Set<Notice>();
+  /** Those it was told were said, on a screen or aloud. */
+  const said = new Set<string>();
   let settling = false;
   let again = false;
   const settle = async (): Promise<void> => {
@@ -154,6 +162,11 @@ export function boardScreens({ screens, ask, log, onAsks, nowMs, wallMs }: Board
     settling = false;
   };
   const owe = (notice: Notice): void => {
+    if (notice.answer === "said") {
+      if (said.has(notice.noticeId)) return;
+      letOldestGo(said);
+      said.add(notice.noticeId);
+    }
     if ([...owed].some(({ noticeId, answer }) => noticeId === notice.noticeId && answer === notice.answer)) return;
     if (letOldestGo(owed)) log("too many answers wait for the owner: the oldest is let go");
     owed.add(notice);
@@ -199,6 +212,7 @@ export function boardScreens({ screens, ask, log, onAsks, nowMs, wallMs }: Board
           }
           card = { message, sinceMs: nowMs(), untilMs: nowMs() + message.seconds * 1_000 };
           show("card", message);
+          onCard(event.say === undefined ? undefined : { say: event.say, lang: event.lang });
           onAsks();
         }
       }
@@ -256,6 +270,7 @@ export function boardScreens({ screens, ask, log, onAsks, nowMs, wallMs }: Board
       };
     },
     tellTime,
+    said: (noticeId) => owe({ noticeId, answer: "said" }),
     owes: () => owed.size > 0,
   };
 }

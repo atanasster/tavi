@@ -25,6 +25,8 @@ export interface BoardLights {
   readonly saw: (question: object, seen: ReplySeen) => void;
   /** What became of a `turn` of what is said at its boards. */
   readonly hears: (turn: object, seen: EarsSeen) => void;
+  /** Whether its speakers say something. */
+  readonly sounds: (on: boolean) => void;
   readonly now: () => EmbodimentLifecycle;
   readonly close: () => void;
 }
@@ -35,6 +37,7 @@ export function boardLights(show: (cue: EmbodimentLifecycle) => void): BoardLigh
   const open = new Map<object, Going>();
   /** Each turn that is listened to, or whose words are made out. */
   const turns = new Map<object, "listens" | "makes-out">();
+  let speaks = false;
   /** What is shown for a while, whatever is open. */
   let passing: EmbodimentLifecycle | undefined;
   let passes: NodeJS.Timeout | undefined;
@@ -46,6 +49,7 @@ export function boardLights(show: (cue: EmbodimentLifecycle) => void): BoardLigh
     // Whoever holds a button down is to see that it hears.
     if (heard.includes("listens")) return "listening";
     if (passing !== undefined) return passing;
+    if (speaks) return "speaking";
     const replies = [...open.values()].map(({ at }) => at);
     if (replies.includes("comes")) return "speaking";
     // A turn that waits for the person thinks about nothing.
@@ -98,6 +102,11 @@ export function boardLights(show: (cue: EmbodimentLifecycle) => void): BoardLigh
         turns.delete(turn);
         if (seen !== "over") pass(seen === "muted" ? "muted" : "error", REFUSAL_SEEN_MS);
       }
+      change();
+    },
+    sounds: (on) => {
+      if (closed) return;
+      speaks = on;
       change();
     },
     now,

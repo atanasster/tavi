@@ -1,9 +1,10 @@
 import { LINK_WORDS_MAX_BYTES, type ClientEvent, type DeviceUtteranceResult, type LinkServerMessage, utf8Bytes } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
 
 /**
- * A person's words typed on a board, or asked by one of its buttons: taken to the owner as speech in the room is, and
- * the reply given back as text to the board that asked and to no other, a piece at a time. It never approves anything,
- * and nothing typed or answered is kept here.
+ * A person's words typed or spoken at a board, or asked by one of its buttons: taken to the owner, and the reply given
+ * back as text to the board that asked and to no other, a piece at a time, and aloud where it was not typed. It never
+ * approves anything, and nothing typed or answered is kept here.
  */
 
 type Told = Extract<LinkServerMessage, { readonly type: "said" | "reply" }>;
@@ -11,14 +12,29 @@ type Outcome = Extract<Told, { readonly type: "said" }>["result"];
 /** What is seen of a question: what the board that asked is told, and whether its turn waits for a person. */
 export type ReplySeen = Told | { readonly type: "waits"; readonly on: boolean };
 
+/** Something of a reply to be said aloud. */
+export interface Aloud {
+  readonly text: string;
+  /** The household's, when it does not say. */
+  readonly lang?: Locale;
+  /** The part of the reply it is, as the owner counts them: it is told how much of that was heard. */
+  readonly part?: { readonly taskId: string; readonly chunkIndex: number };
+  /** It covers a silence, and is said only into one. */
+  readonly filler?: true;
+}
+
 /** Words for the owner, and how whoever said them is told what became of them. */
 interface Question {
   /** The board's own count of what it said, or one of the door's for a button. */
   readonly id: number;
+  /** The presses there had been when it was said (`Replies.presses`); when it is asked, if that is not given. */
+  readonly since?: number | undefined;
   /** Asks the owner; nothing when it is away or refuses. */
   readonly ask: () => Promise<DeviceUtteranceResult | undefined>;
   /** Tells the board that asked, while it is connected. */
   readonly tell: (told: Told) => void;
+  /** Says it, where what was asked is answered aloud. */
+  readonly aloud?: ((said: Aloud) => void) | undefined;
 }
 
 /** The replies one device is in the middle of. */
@@ -26,14 +42,24 @@ export interface Replies {
   readonly asked: (question: Question) => Promise<void>;
   /** An event the owner sent, of the subscription it came on. */
   readonly event: (event: ClientEvent, subscriptionId: string | undefined) => void;
-  /** A press: with a reply under way, the owner ends its turn, and each reply ends as the owner ends it. */
-  readonly cut: () => void;
+  /**
+   * A press: nothing more is said aloud of what was asked before it. With a reply under way, or one that was `sounding`
+   * still, the owner is told; each reply ends as the owner ends it.
+   */
+  readonly cut: (sounding: boolean) => void;
+  /** How many presses there were: a reply is not said aloud when one came after its question was. */
+  readonly presses: () => number;
+  /** Something was asked whose reply has not ended, and that waits for nobody. */
+  readonly answering: () => boolean;
   /** The connection to the owner ended: every reply ends where it is. */
   readonly lost: () => void;
 }
 
 interface Reply {
   readonly question: Question;
+  readonly taskId: string;
+  /** A press came since: it is answered in text alone. */
+  silent: boolean;
   pieces: number;
   /** Its turn waits for a person to approve something. */
   waits: boolean;
@@ -60,6 +86,8 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
   let asking = 0;
   /** Moves as the connection to the owner ends: what was asked before then is followed by nothing. */
   let era = 0;
+  /** How many presses there were. */
+  let presses = 0;
   /** Questions and presses go to the owner one after another: a press stops what was asked before it, and nothing after. */
   let line: Promise<unknown> = Promise.resolve();
   const inLine = async (work: () => Promise<unknown>): Promise<void> => {
@@ -81,6 +109,9 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
       reply.pieces += 1;
     }
   };
+  const aloud = ({ question, silent }: Reply, said: Aloud): void => {
+    if (!silent && said.text.trim() !== "") question.aloud?.(said);
+  };
   const end = ({ question, pieces }: Reply): void => tell(question, { type: "reply", id: question.id, n: pieces, text: "", last: true });
   const over = (subscriptionId: string, reply: Reply): void => {
     open.delete(subscriptionId);
@@ -96,10 +127,13 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
       case "speech.chunk":
         // A filler covers a silence: there is none on a screen.
         if (event.filler === undefined) words(reply, event.text);
+        aloud(reply, { text: event.text, lang: event.lang, ...aloudAs(event, reply.taskId) });
         return;
       case "approval.required":
         // What waits for a person is said to them, as a speaker would say it.
         words(reply, event.summary);
+        // A card says it in words of its own.
+        if (event.onCard !== true) aloud(reply, { text: event.summary });
         reply.waits = true;
         saw(reply.question, { type: "waits", on: true });
         return;
@@ -123,6 +157,7 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
       if (asking + open.size >= UNDER_WAY_MAX) return tell(question, { type: "said", id: question.id, result: "failed" });
       asking += 1;
       stopping = undefined;
+      const { since = presses } = question;
       await inLine(async () => {
         const mine = era;
         early = [];
@@ -131,11 +166,13 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
         early = undefined;
         asking -= 1;
         tell(question, { type: "said", id: question.id, result: answer === undefined ? "failed" : OUTCOMES[answer.kind] });
-        const reply: Reply = { question, pieces: 0, waits: false };
+        const taskId = answer?.kind === "turn" ? answer.taskId : "";
+        const reply: Reply = { question, taskId, silent: presses !== since, pieces: 0, waits: false };
         if (answer?.kind === "turn" && answer.subscriptionId !== undefined && mine === era) open.set(answer.subscriptionId, reply);
         else if (answer?.kind === "turn") end(reply);
         else if (answer?.kind === "intent") {
           words(reply, answer.text);
+          aloud(reply, { text: answer.text, lang: answer.lang });
           end(reply);
         }
         for (const { event, subscriptionId } of waited) follow(event, subscriptionId);
@@ -144,14 +181,18 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
     event: (event, subscriptionId) => {
       if (subscriptionId !== undefined) follow(event, subscriptionId);
     },
-    cut: () => {
-      if (stopping !== undefined || asking + open.size === 0) return;
+    cut: (sounding) => {
+      presses += 1;
+      for (const reply of open.values()) reply.silent = true;
+      if (stopping !== undefined || (asking + open.size === 0 && !sounding)) return;
       const mine = {};
       stopping = mine;
       void inLine(stop).finally(() => {
         if (stopping === mine) stopping = undefined;
       });
     },
+    presses: () => presses,
+    answering: () => asking > 0 || [...open.values()].some(({ waits }) => !waits),
     lost: () => {
       era += 1;
       if (early !== undefined) early = [];
@@ -161,6 +202,15 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
     },
   };
 }
+
+/** What a piece of speech is, beside its words. */
+const aloudAs = (
+  { filler, phrase, chunkIndex }: Extract<ClientEvent, { readonly kind: "speech.chunk" }>,
+  taskId: string,
+): Pick<Aloud, "filler" | "part"> => {
+  if (filler !== undefined || phrase === "stillWorking") return { filler: true };
+  return phrase === undefined ? { part: { taskId, chunkIndex } } : {};
+};
 
 /** One line of words: each run of white space and control characters is a space, and half a character one that is missing. */
 const plainLine = (text: string): string =>

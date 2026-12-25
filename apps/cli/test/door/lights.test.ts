@@ -108,4 +108,20 @@ describe("a device's lights", () => {
     vi.advanceTimersByTime(1_500);
     expect(shown).toEqual(["thinking", "speaking", "thinking"]);
   });
+
+  it("show that it speaks for as long as it sounds, whatever became of the words", () => {
+    const { room, shown, said, piece, hears } = lights();
+    said(1, "turn");
+    room.sounds(true);
+    piece(1);
+    piece(1, true);
+    vi.advanceTimersByTime(1_500);
+    hears(2, "listens");
+    hears(2, "over");
+    room.sounds(false);
+    expect(shown).toEqual(["thinking", "speaking", "listening", "speaking", "idle"]);
+    room.close();
+    room.sounds(true);
+    expect(shown.length).toBe(5);
+  });
 });

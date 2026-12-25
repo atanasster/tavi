@@ -132,9 +132,11 @@ describe("speech at the door", () => {
 });
 
 describe.skipIf(needsPosix(import.meta.url))("a sentence said to a board", () => {
-  it("is what the person said in the chat of its device, and is answered on its screen", async () => {
+  it("is what the person said in the chat of its device, and is answered on its screen and aloud", async () => {
     const home = await greenhouse(createFixtureModel({ turns: [{ text: "And to you." }] }), undefined, (directory) => {
-      withSpeech(FILES, directory);
+      const voice = { model: "bg.onnx", tokens: "bg.txt", noiseScale: 0.5 };
+      const program = fileURLToPath(new URL("../../../../packages/speech/test/fixtures/phonemes.sh", import.meta.url));
+      withSpeech({ ...FILES, voices: { bg: voice, en: voice }, phonemiser: { program } }, directory);
       return {
         speech: {
           platform: "linux",
@@ -149,7 +151,9 @@ describe.skipIf(needsPosix(import.meta.url))("a sentence said to a board", () =>
       { cap: "audio.in", id: "mic", rate: 16_000, echo: "none" },
       { cap: "text" },
       { cap: "input", id: "talk", control: "talk" },
+      { cap: "audio.out", id: "speaker", rate: 16_000 },
     ]);
+    const { frames } = board;
     const listens = () => board.messages.flatMap((message) => (message.type === "listen" ? [message["on"]] : []));
     const sound = new Uint8Array(new Int16Array(320).fill(3_200).buffer);
     // The door may still be opening its speech: a press before then is not listened to.
@@ -168,5 +172,13 @@ describe.skipIf(needsPosix(import.meta.url))("a sentence said to a board", () =>
     const { tasks, transcripts } = home.runtime.store.asPort().repositories;
     const { entries } = await transcripts.page((await tasks.list(10))[0]?.taskId ?? "", { limit: 10 });
     expect(JSON.stringify(entries)).toContain("Good morning.");
+    await waitFor(() => frames.at(-1)?.header.last === true, 20_000);
+    // The stand-in's voice is one loud note; what says that no more follows is silence.
+    const loud = frames.map(({ payload }) => payload.some((byte) => byte !== 0));
+    expect([loud[0], loud.at(-1), frames.every(({ header }) => header.channel === "sound-out" && header.slot === 3)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
   });
 });

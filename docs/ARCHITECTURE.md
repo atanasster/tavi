@@ -354,6 +354,10 @@ names its models, the door starts the speech engine's child
 never in the owner. The child reads the engine and its models, and has no network,
 no key and nowhere to write. What a board hears while its button is held
 (`features/door/ears.ts`) is one turn's sound, made into words once it is over.
+What its speakers say is one queue for each device (`features/door/mouth.ts`): the
+next thing is made while one sounds, sent a third of a second ahead, and counted as
+heard by the clock, never by what was sent. Timers and reminders wait for their turn
+in it (`features/door/bells.ts`).
 Turns of sound and text to say cross its standard
 input and output in frames (`packages/speech/src/frames.ts`). One that ends or
 hangs costs the turns it had, and is started again, after longer each time it

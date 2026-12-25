@@ -63,6 +63,8 @@ export function readSpeechSetup(directory: string): SpeechSetup | undefined {
 
 /** What makes the words of a turn of its sound. */
 export type Hearing = Pick<Speech, "hear">;
+/** What makes the sound of words. */
+export type Speaking = Pick<Speech, "say">;
 
 export interface DoorSpeechOptions {
   readonly dataDirectory: string;

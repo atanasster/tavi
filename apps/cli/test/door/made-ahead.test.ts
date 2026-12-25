@@ -1,0 +1,66 @@
+import { delay } from "@tavi/test-support";
+import { describe, expect, it } from "vitest";
+
+import { madeAhead } from "../../src/features/door/made-ahead.js";
+import type { Speaking } from "../../src/features/door/speech.js";
+
+const sound = { samples: new Int16Array(4), chars: 3, last: true };
+
+function engine() {
+  const asked: string[] = [];
+  const state = { fails: false };
+  const speech: Speaking = {
+    say: (text, lang, onSound, { ahead = false } = {}) => {
+      asked.push(`${lang} ${text}${ahead ? " ahead" : ""}`);
+      if (!state.fails) onSound(sound);
+      return { done: state.fails ? Promise.reject(new Error("no voice")) : Promise.resolve(), drop: () => {} };
+    },
+  };
+  return { speech, asked, state };
+}
+const said = async (by: Speaking, text: string, lang: "en" | "bg" = "en"): Promise<number> => {
+  let pieces = 0;
+  await by.say(text, lang, () => void (pieces += 1)).done.catch(() => undefined);
+  return pieces;
+};
+
+describe("words made into sound ahead", () => {
+  it("are made once, and said from memory in the language they were made in", async () => {
+    const { speech, asked } = engine();
+    const voice = madeAhead(() => speech);
+    voice.prepare([{ text: "One moment.", lang: "en" }]);
+    voice.prepare([{ text: "One moment.", lang: "en" }]);
+    await delay(1);
+    voice.prepare([{ text: "One moment.", lang: "en" }]);
+    expect(asked).toEqual(["en One moment. ahead"]);
+    expect(await said(voice, "One moment.")).toBe(1);
+    expect(await said(voice, "One moment.", "bg")).toBe(1);
+    expect(asked).toEqual(["en One moment. ahead", "bg One moment."]);
+  });
+
+  it("are made when they are said where that failed, or there was no speech", async () => {
+    const { speech, asked, state } = engine();
+    let by: Speaking | undefined;
+    const voice = madeAhead(() => by);
+    voice.prepare([{ text: "Hm.", lang: "en" }]);
+    expect(await said(voice, "Hm.")).toBe(0);
+    by = speech;
+    state.fails = true;
+    voice.prepare([{ text: "Hm.", lang: "en" }]);
+    await delay(1);
+    state.fails = false;
+    expect(await said(voice, "Hm.")).toBe(1);
+    expect(asked).toEqual(["en Hm. ahead", "en Hm."]);
+  });
+
+  it("are the last sixty-four", async () => {
+    const { speech, asked } = engine();
+    const voice = madeAhead(() => speech);
+    voice.prepare(Array.from({ length: 65 }, (_, at) => ({ text: String(at), lang: "en" as const })));
+    await delay(1);
+    asked.length = 0;
+    await said(voice, "0");
+    await said(voice, "1");
+    expect(asked).toEqual(["en 0"]);
+  });
+});

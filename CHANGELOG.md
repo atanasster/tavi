@@ -38,6 +38,9 @@ change behaviour or stored data.
   Bulgarian, once speech is set up on the computer the door runs on. Your words go to the
   device's chat; the sound is made into words there and never kept
   ([DEVICE.md](docs/DEVICE.md#talking-to-a-board)).
+- A board with a speaker says the reply to what was said aloud, and any press stops it at once.
+  It rings the timers you set by voice, and says your reminders
+  ([DEVICE.md](docs/DEVICE.md#what-a-board-says-aloud)).
 - "What do you see?" to a device whose camera you approved takes one picture with that
   camera, shown only to a local model, and never uses another
   ([DEVICE.md](docs/DEVICE.md#what-a-named-device-sees)).

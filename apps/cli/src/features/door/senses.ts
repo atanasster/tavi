@@ -72,14 +72,14 @@ export interface BoardSensesOptions {
   readonly mute: (on: boolean) => void;
   /** What button `id` asks, when the household gave it something to. */
   readonly questionOf: (id: string) => DeviceButton | undefined;
-  /** A button went down, whatever it is for: what is being said ends. */
-  readonly pressed: () => void;
+  /** A button went down, whatever it is for: what is being said ends. True when that stopped a timer or a reminder: the press does no more. */
+  readonly pressed: () => boolean;
   /** A button to talk went down, and was let go: it asks nothing of its own, and may be held to say something. */
   readonly talk: { readonly down: (id: string) => void; readonly up: (id: string, heldMs: number) => void };
   /** What a press of button `id`, made `ageMs` ago, says yes to, when it is one that may: a card its person could read by then. */
   readonly confirms?: ((id: string, ageMs: number) => (() => void) | undefined) | undefined;
-  /** Asks it, until the owner has answered what becomes of it. */
-  readonly ask: (question: DeviceButton) => Promise<unknown>;
+  /** It is to be asked, once what this answers is called: until the owner has answered what becomes of it. */
+  readonly ask: (question: DeviceButton) => () => Promise<unknown>;
   /** On a clock that never goes back. */
   readonly nowMs: () => number;
 }
@@ -172,7 +172,8 @@ export function boardSenses({
     if (nowMs() < (asked.get(id) ?? Number.NEGATIVE_INFINITY)) return;
     asked.set(id, Number.POSITIVE_INFINITY);
     // A question is asked by a press the owner takes: one from a board approved to have that button.
-    if (await press(id, ageMs)) await ask(question);
+    const asks = ask(question);
+    if (await press(id, ageMs)) await asks();
     asked.set(id, nowMs() + ASK_LEAST_MS);
   };
 
@@ -243,8 +244,9 @@ export function boardSenses({
           });
           return;
         }
+        // One that stops what rang does no more.
+        if (wentDown()) return void down.set(id, false);
         down.set(id, true);
-        wentDown();
         if (question !== undefined) return;
         void press(id, ageMs);
         if (capability.control === "talk") talk.down(id);

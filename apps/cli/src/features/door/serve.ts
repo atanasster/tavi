@@ -25,7 +25,7 @@ import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 import type { LinkTimes } from "./pulse.js";
 import { openRooms } from "./rooms.js";
-import { openDoorSpeech, type DoorSpeechOptions, type Hearing } from "./speech.js";
+import { openDoorSpeech, type DoorSpeechOptions, type Hearing, type Speaking } from "./speech.js";
 
 /** A certificate that runs out sooner than this is asked for again. */
 const RENEW_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -81,8 +81,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     log(`door: no speech: ${errorMessage(error)}`);
     return undefined;
   });
-  let hearing: Hearing | undefined;
-  void speech.then((opened) => (hearing = opened));
+  let engine: (Hearing & Speaking) | undefined;
   // Made anew with each start and kept nowhere: only its public half leaves this process.
   const { privateKey, publicKey } = generateKeyPairSync("ec", { namedCurve: "P-256" });
   const key = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
@@ -106,13 +105,17 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   };
   const rooms = openRooms({
     connect: connectToDevice,
-    speech: () => hearing,
+    speech: () => engine,
     log,
     retryMs: hooks.retryMs,
     onHealth: (deviceId, part, health) => {
       // Said again in a minute, so one the owner did not hear is no loss.
       if (owner !== undefined) void ask(owner, { action: "health", deviceId, part, health }, DoorToldSchema).catch(() => undefined);
     },
+  });
+  void speech.then((opened) => {
+    engine = opened;
+    rooms.speechOpened();
   });
   const boards = openBoards({
     rooms,

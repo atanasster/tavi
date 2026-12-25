@@ -85,7 +85,7 @@ A screen beside the device is tried the same way. `--display <panel|round|mono|e
 
 ## The sidecar's engine
 
-The sidecar of a device that runs Tavi itself is not part of this repository: it is a native program of its own, built to this section. (The one that speaks for the home's small boards, [`tavi door serve`](CLI.md#tavi-door), is; it [hears](#talking-to-a-board) and says nothing aloud yet.) Everything here is what the owner expects of it. `tavi device simulate` is the reference for the protocol: what it sends, and when, is what a real engine sends ([Trying it without hardware](#trying-it-without-hardware)).
+The sidecar of a device that runs Tavi itself is not part of this repository: it is a native program of its own, built to this section. (The one that speaks for the home's small boards, [`tavi door serve`](CLI.md#tavi-door), is; it [hears and speaks](#talking-to-a-board).) Everything here is what the owner expects of it. `tavi device simulate` is the reference for the protocol: what it sends, and when, is what a real engine sends ([Trying it without hardware](#trying-it-without-hardware)).
 
 ### Who does what
 
@@ -327,13 +327,13 @@ A device with several cameras looks through the first it names of those you appr
 
 A board at the [door](CLI.md#tavi-door) that has keys or choices of its own can send words, at most 512 bytes at a time. They go to the owner as what is said in the room does, in the device's chat, and can do what [that can](#devices-by-name): ask, and stop a reply. They approve nothing, and while the device is muted they are refused. A board needs no approved manifest for it, only to be paired.
 
-The reply is sent as text, in pieces, to the board that asked and to no other, and is not read aloud. When the turn waits for an approval, the reply says what for. A press of any button of the device ends a reply that is under way. One that waits for an approval is not ended by it: it goes on once you decide, and ends when something else is asked. A button's question is answered the same way, on a board that shows words. The door keeps nothing that was typed or answered. A board that drops is sent no more of its replies, and words said while the owner is away are refused at once, not kept. At most four questions of a device are under way at a time, and a board may ask five at once and then one a second.
+The reply is sent as text, in pieces, to the board that asked and to no other. What was typed is not answered aloud. When the turn waits for an approval, the reply says what for. A press of any button of the device ends a reply that is under way. One that waits for an approval is not ended by it: it goes on once you decide, and ends when something else is asked. A button's question is answered the same way, on a board that shows words, and aloud where the device [has a speaker](#what-a-board-says-aloud). The door keeps nothing that was typed or answered. A board that drops is sent no more of its replies, and words said while the owner is away are refused at once, not kept. At most four questions of a device are under way at a time, and a board may ask five at once and then one a second.
 
-A timer set this way rings nowhere yet, and the door's log says so once.
+A timer set this way [rings](#what-a-board-says-aloud) on the device's speaker. On a device with none it rings nowhere, and the door's log says so once.
 
 ### Talking to a board
 
-A board at the door with a microphone and a button to talk hears you while you hold the button, once speech is set up on the computer the door runs on. Hold it, say it, and let go: what you said goes to the device's chat as your words, as [typed ones](#words-typed-on-a-board) do, with the same limits, in English or Bulgarian, whichever you spoke. The reply is text, on the board that has the button when it shows words, and in the chat; nothing is said aloud yet.
+A board at the door with a microphone and a button to talk hears you while you hold the button, once speech is set up on the computer the door runs on. Hold it, say it, and let go: what you said goes to the device's chat as your words, as [typed ones](#words-typed-on-a-board) do, with the same limits, in English or Bulgarian, whichever you spoke. The reply is said aloud where the device has a speaker, and is text on the board that has the button, when it shows words, and in the chat.
 
 - The button and the microphone may be on two boards of one device. The button's own board is listened to first.
 - A press ends a reply that is under way. A tap, shorter than 0.3 seconds, does only that.
@@ -344,16 +344,28 @@ A board at the door with a microphone and a button to talk hears you while you h
 
 The sound goes to the door over the same encrypted link, and is made into words there: by a model on that computer, in a process that has no network, no key and nowhere to write. It is kept in memory until its words are known, a few seconds, and never written down or sent on. It listens for a fifth of a second after you let go, for the end of your last word. Sound that comes at any other time is dropped unheard.
 
+### What a board says aloud
+
+A board at the door with a speaker says the reply to what you said, or to what a button asked, in the language of the reply, once speech is set up on the computer the door runs on with a voice for that language. A device with speakers on several boards says it on all of them. The sound is made on that computer, by the same process that hears, and is not kept.
+
+- **Any press stops it at once**, on any board of the device, and the rest is not said. Tavi is told how much you heard, so "go on" and "what was the last one?" mean what you mean. The mute switch does not stop it, and neither does a button that says yes to a card.
+- **While Tavi takes its time** the board says a few words so that you know it heard you. These, and the few other phrases it says often, are made ahead when the board connects.
+- **A card** on the device's screen is asked aloud too, once nobody talks, and until you answer it.
+- **A timer** you set by voice chimes and says that time is up. It chimes on for a minute, or until you press any button; that press asks nothing, and only ends a reply that is being said. With speech not set up it only chimes. The door keeps timers in memory: one that runs is lost when `tavi door serve` or the computer is started again. One that runs out while the board is away rings when it is back, within the hour.
+- **A reminder** is said once, after a chime, when nobody talks and nothing else is being said, unless you answered it on a screen by then.
+
+You cannot talk over a reply: a board listens only while its button is held, and pressing it stops the reply first.
+
 ### A board's small screen and lights
 
 A board at the door may show more than words, by what it says it has:
 
 - **The time.** It is the household's, in the time zone and language you set for Tavi, and not those of the computer the door runs on. A board is told it as it connects, every hour, and when the computer's clock is set; one with no word from Tavi yet shows none.
-- **A reminder** set in the device's chat, as it falls due. The board shows it, and on one with a way to answer, done takes it off the app's list and later brings it back in 10 minutes. An answer given while the owner is away is told once it is back. With no such board connected it is in the app, and a board that comes within six hours still shows it. Nothing at the door says it aloud yet.
+- **A reminder** set in the device's chat, as it falls due. The board shows it, and on one with a way to answer, done takes it off the app's list and later brings it back in 10 minutes. An answer given while the owner is away is told once it is back. With no such board connected it is in the app, and a board that comes within six hours still shows it. A board with a speaker [says it](#what-a-board-says-aloud).
 - **A card** that asks before something is done, on a device you let [approve](#approving-on-a-named-devices-screen). Every board of the device with a screen for cards shows it, and the first answer counts. With the owner gone the card goes too, and an answer is never kept for later.
 - **Prices** you asked it to keep in view. With the owner away they stay, marked paused.
 
-A board's lights follow what is asked on any board of its device: they show that a board listens, that Tavi thinks, that the reply comes, and for three seconds that words were refused or failed. While a turn waits for your approval they are at rest.
+A board's lights follow what is asked on any board of its device: they show that a board listens, that Tavi thinks, that the reply comes or is being said, and for three seconds that words were refused or failed. While a turn waits for your approval they are at rest.
 
 ### Approving on a named device's screen
 

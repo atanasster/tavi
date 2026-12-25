@@ -1,6 +1,8 @@
 import { generateKeyPairSync } from "node:crypto";
 import type { ConnectionOptions } from "node:tls";
 
+import { decodeLinkHeader, type LinkHeader } from "@tavi/contracts";
+
 import type { DoorTls } from "../../src/features/door/listener.js";
 import { makeRoot, signDoor, type HouseholdRoot } from "../../src/features/door/certificates.js";
 import { WebSocket, type ClientOptions } from "ws";
@@ -36,6 +38,8 @@ export function household(now = new Date()): { readonly root: HouseholdRoot; rea
 export interface LinkClient {
   readonly socket: WebSocket;
   readonly messages: { readonly type: string; readonly [field: string]: unknown }[];
+  /** The sound it was sent. */
+  readonly frames: { readonly header: LinkHeader; readonly payload: Uint8Array }[];
   answers: boolean;
   readonly send: (message: object) => void;
   /** Resolves with the code it was closed with. */
@@ -62,11 +66,17 @@ export async function dialDoor(port: number, root: string, options: DialOptions 
   const client: LinkClient = {
     socket,
     messages,
+    frames: [],
     answers: options.answers ?? true,
     send: (message) => socket.send(JSON.stringify(message)),
     closed: new Promise((resolve) => socket.on("close", resolve)),
   };
-  socket.on("message", (data: Buffer) => {
+  socket.on("message", (data: Buffer, binary: boolean) => {
+    if (binary) {
+      const read = decodeLinkHeader(data);
+      if (read.ok) client.frames.push(read);
+      return;
+    }
     const message = JSON.parse(data.toString("utf8")) as (typeof messages)[number];
     messages.push(message);
     if (message.type === "ping" && client.answers) client.send({ type: "pong", n: message["n"] });

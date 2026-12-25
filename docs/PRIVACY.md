@@ -202,14 +202,16 @@ the room to read.
 Small boards reach Tavi over your home network, through a door that is off
 until you turn it on ([`tavi door`](CLI.md#tavi-door)): encrypted, and only
 those you let in with a code. What passes there is what is said above, the
-replies to words typed on a board, the prices you keep in view, the device's
+replies to words typed on a board or said to it, as text and, on one with a
+speaker, as sound that anyone in the room hears, the prices you keep in view, the device's
 name and place, what the board says it is and how it is, and a picture when you
 ask a board with a camera what it sees. Sound does while you hold a board's
 button to talk and for a fifth of a second after, once you set up speech, and
 at no other time: the door takes none that it did not ask for. It is made into words on the computer the door
 runs on, by a process with no network that writes nothing, is held in memory
 until then, and is never kept or sent on; the words are kept as typed ones
-are. A board plugged into Tavi's own computer sends nothing over the network.
+are. The sound of a reply is made there too, and is not kept but for the few
+phrases Tavi says often, in memory. A board plugged into Tavi's own computer sends nothing over the network.
 
 On a [spoken device](DEVICE.md) that runs Tavi itself, the microphone belongs
 to its sidecar (a separate program, not shipped with Tavi yet). Its unit, from

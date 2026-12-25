@@ -38,6 +38,9 @@ const SETTINGS = {
   resumeWithinMs: 0,
 };
 
+/** The voice of a door that is not to speak. */
+const unsaid = () => ({ done: Promise.reject(new Error("not to be said")), drop: () => {} });
+
 /** The door's rooms over endpoints that write down what they are asked. */
 function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" | "speech"> = {}) {
   const sessions: {
@@ -82,7 +85,8 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
         if (payload.action === "manifest") return { ok: true, result: { state: "pending" } };
         if (payload.action === "sensor")
           return { ok: true, result: owner.flooded ? { kind: "ignored", reason: "flooded" } : { kind: "noted", muted: false } };
-        if (payload.action === "notice" || payload.action === "card") return { ok: true, result: { recorded: true } };
+        if (payload.action === "notice" || payload.action === "card" || payload.action === "spoken")
+          return { ok: true, result: { recorded: true } };
         if (payload.action === "interrupt") return { ok: true, result: { interrupted: true } };
         if (payload.action === "utterance") return { ok: true, result: owner.answers ?? { kind: "muted" } };
         if (payload.action === "timing") return { ok: true, result: { recorded: false } };
@@ -142,16 +146,17 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
   open.push(rooms);
   const join = (capabilities: readonly LinkCapability[] = [], deviceId = "hall", part = "ear") => {
     const got: LinkServerMessage[] = [];
+    const frames: LinkHeader[] = [];
     const connection = {
       from: "192.168.1.30",
       send: (message: LinkServerMessage) => got.push(message) > 0,
-      sendFrame: () => true,
+      sendFrame: (header: LinkHeader) => frames.push(header) > 0,
       read: () => {},
       halfTripMs: () => 0,
       close: (_error?: LinkErrorCode) => {},
     } satisfies LinkConnection;
     const slots = capabilities.map((capability, slot) => ({ slot, capability }));
-    return { got, ...rooms.join({ deviceId, folder: `/devices/${deviceId}` }, { part, connection, slots }) };
+    return { got, frames, ...rooms.join({ deviceId, folder: `/devices/${deviceId}` }, { part, connection, slots }) };
   };
   return { sessions, log, owner, join, rooms, health, clock };
 }
@@ -369,7 +374,7 @@ describe("words typed on a board", () => {
     await delay(1);
     expect(sessions[0]?.asked.slice(-2)).toMatchObject([
       { action: "sensor", kind: "button.pressed" },
-      { action: "interrupt", speechMs: 1_000 },
+      { action: "interrupt", speechMs: 400 },
     ]);
     sessions[0]?.push({ kind: "task.stopped" }, "turn-1");
     expect(desk.got).toEqual([
@@ -989,7 +994,7 @@ describe("a board that is talked to", () => {
 
   it("says to the owner what it heard, with the household's names in it, and shows the answer", async () => {
     const hear = async () => ({ text: "Call Slatina", lang: "en" as const, voicedMs: 10 });
-    const { sessions, join, owner } = door({ speech: () => ({ hear }) });
+    const { sessions, join, owner } = door({ speech: () => ({ hear, say: unsaid }) });
     owner.hints = { revision: 4, phrases: [{ phrase: "Zlatina", soundsLike: ["Slatina"] }] };
     owner.answers = { kind: "intent", intent: "time", text: "It is ten.", lang: "en", effects: [] } as unknown as DeviceUtteranceResult;
     const [ear, knob] = [join([microphone]), join([talk, text, { type: "cap", cap: "cue", confirm: false }], "hall", "knob")];
@@ -1029,7 +1034,7 @@ describe("a board that is talked to", () => {
   it("is not listened to while the device is muted", async () => {
     let heard = 0;
     const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
-    const { sessions, join } = door({ speech: () => ({ hear }) });
+    const { sessions, join } = door({ speech: () => ({ hear, say: unsaid }) });
     const ear = join([
       microphone,
       talk,
@@ -1052,7 +1057,7 @@ describe("a board that is talked to", () => {
   it("asks its own question with a button that has one, and hears nothing at a tap", async () => {
     let heard = 0;
     const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
-    const { sessions, join, owner } = door({ speech: () => ({ hear }) });
+    const { sessions, join, owner } = door({ speech: () => ({ hear, say: unsaid }) });
     owner.buttons = [{ button: "talk", say: "What is next?", lang: null, on: "hold" }];
     const ear = join([microphone, talk]);
     await waitFor(() => sessions[0]?.asked.length === 2);
@@ -1071,7 +1076,7 @@ describe("a board that is talked to", () => {
   it("listens with the button's own microphone first, and no more once that board, or the door, is gone", async () => {
     let heard = 0;
     const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
-    const { sessions, join, rooms } = door({ speech: () => ({ hear }) });
+    const { sessions, join, rooms } = door({ speech: () => ({ hear, say: unsaid }) });
     const other = join([{ ...microphone, id: "far" }]);
     const own = join([microphone, talk], "hall", "own");
     const knob = join([{ ...button("knob"), control: "talk" } as LinkCapability], "hall", "knob");
@@ -1092,7 +1097,7 @@ describe("a board that is talked to", () => {
   it("is heard as often as words may be typed on it, and no more", async () => {
     let heard = 0;
     const hear = async () => ({ text: String((heard += 1)), lang: "en" as const });
-    const { sessions, join, owner } = door({ speech: () => ({ hear }) });
+    const { sessions, join, owner } = door({ speech: () => ({ hear, say: unsaid }) });
     owner.answers = { kind: "ignored", reason: "direction" } as unknown as DeviceUtteranceResult;
     const ear = join([microphone, talk]);
     ear.welcomed();
@@ -1116,5 +1121,353 @@ describe("a board that is talked to", () => {
     }
     expect(listens(ear)).toEqual([]);
     expect(log).toEqual(["door: hall: a board was talked to, and no speech is set up here to hear it by"]);
+  });
+});
+
+describe("a board that speaks", () => {
+  const speaker: LinkCapability = { type: "cap", cap: "audio.out", id: "speaker", rate: 16_000 };
+  const microphone: LinkCapability = { type: "cap", cap: "audio.in", id: "mic", rate: 16_000, echo: "none" };
+  const talk = { ...button("talk"), control: "talk" } as LinkCapability;
+
+  /** A device whose speech says each character in a hundred milliseconds, a clause at each comma, and hears "Hello". */
+  async function speaking(
+    capabilities: readonly LinkCapability[] = [speaker, microphone, talk],
+    options: Pick<RoomsOptions, "heldMs"> = {},
+  ) {
+    const hears = { held: Promise.resolve() };
+    const said: string[] = [];
+    const ahead: string[] = [];
+    const speech = {
+      hear: async () => {
+        await hears.held;
+        return { text: "Hello", lang: "en" as const, voicedMs: 10 };
+      },
+      say: (
+        text: string,
+        lang: string,
+        onSound: (sound: { samples: Int16Array; chars: number; last: boolean }) => void,
+        options: { ahead?: boolean } = {},
+      ) => {
+        (options.ahead === true ? ahead : said).push(`${lang} ${text}`);
+        const clauses = text.split(/(?<=,)/u);
+        let chars = 0;
+        for (const [at, clause] of clauses.entries()) {
+          chars += clause.length;
+          onSound({ samples: new Int16Array(clause.length * 1_600).fill(9_000), chars, last: at === clauses.length - 1 });
+        }
+        return { done: Promise.resolve(), drop: () => {} };
+      },
+    };
+    const mine = door({ ...options, speech: () => speech });
+    const board = mine.join(capabilities);
+    board.welcomed();
+    await waitFor(() => mine.sessions[0]?.asked.length === 2);
+    const asked = () => mine.sessions[0]?.asked.slice(2) ?? [];
+    const push = (kind: string, more: object, subscription?: string) => mine.sessions[0]?.push({ kind, ...more }, subscription);
+    /** Lets so much of the door's time pass, in steps it is sent ahead of. */
+    const pass = async (ms: number): Promise<void> => {
+      for (let left = ms; left > 0; left -= 200) {
+        await delay(25);
+        mine.clock.ms += Math.min(200, left);
+      }
+      await delay(25);
+    };
+    const press = () => board.reader.message({ type: "input", id: "talk", event: "press", ageMs: 0 });
+    /** Says something to it, which begins a turn. */
+    const ask = async (): Promise<void> => {
+      const before = asked().filter(({ action }) => action === "timing").length;
+      press();
+      board.reader.message({ type: "input", id: "talk", event: "release", ageMs: 0, heldMs: 600 });
+      board.reader.frame({ channel: "sound-in", slot: 1, last: true, tick: 0, ageMs: 0, ref: 0 }, new Uint8Array(640));
+      await waitFor(() => asked().filter(({ action }) => action === "timing").length > before);
+    };
+    const spoken = () => asked().flatMap((one) => (one.action === "spoken" ? [one] : []));
+    return { ...mine, board, hears, said, ahead, asked, push, pass, press, ask, spoken };
+  }
+  const chunk = (text: string, chunkIndex: number, more: object = {}) => ({ text, lang: "en", chunkIndex, ...more });
+  const turn = { kind: "turn", taskId: "t1", created: true, replay: false, subscriptionId: "sub" } as DeviceUtteranceResult;
+  const hushes = ({ got }: { got: readonly LinkServerMessage[] }) => got.filter(({ type }) => type === "hush").length;
+
+  it("says a reply whole, tells the owner what was heard of it, and how long the person waited", async () => {
+    const { owner, board, push, pass, ask, asked, spoken, log } = await speaking();
+    owner.answers = turn;
+    await ask();
+    push("speech.chunk", chunk("Ten, past.", 0), "sub");
+    push("speech.chunk", chunk("Bye.", 1), "sub");
+    push("task.completed", {}, "sub");
+    await waitFor(() => spoken().length === 1);
+    expect(spoken()[0]).toEqual({
+      action: "spoken",
+      taskId: "t1",
+      chunkIndex: 0,
+      chars: 0,
+      done: false,
+      started: true,
+      track: { frameMs: 50, levels: "9".repeat(20) },
+    });
+    expect(
+      asked()
+        .filter(({ action }) => action === "timing")
+        .at(-1),
+    ).toMatchObject({ firstAudioMs: 0 });
+    expect(log.at(-1)).toBe("door: hall: answered aloud 0 ms after the end of what was said");
+    // Never more ahead than a third of a second.
+    expect(board.frames.length).toBe(15);
+    await pass(1_500);
+    expect(spoken().slice(1)).toEqual([
+      { action: "spoken", taskId: "t1", chunkIndex: 0, chars: 10, done: true },
+      expect.objectContaining({ chunkIndex: 1, started: true }),
+      { action: "spoken", taskId: "t1", chunkIndex: 1, chars: 4, done: true },
+    ]);
+    expect(board.frames.map(({ tick }) => tick)).toEqual(Array.from({ length: board.frames.length }, (_, at) => at));
+    expect(board.frames.at(-1)).toEqual({ channel: "sound-out", slot: 0, last: true, tick: board.frames.length - 1, ageMs: 0, ref: 0 });
+    expect(hushes(board)).toBe(0);
+  });
+
+  it("is silent at once at a press, and the owner hears how far it came though its turn was over", async () => {
+    const { owner, board, push, pass, press, ask, asked } = await speaking();
+    owner.answers = turn;
+    await ask();
+    push("speech.chunk", chunk("Ten, past.", 0), "sub");
+    push("speech.chunk", chunk("Bye.", 1), "sub");
+    push("task.completed", {}, "sub");
+    await pass(500);
+    press();
+    expect(hushes(board)).toBe(1);
+    const sent = board.frames.length;
+    await pass(500);
+    expect(board.frames.length).toBe(sent);
+    const stopped = { taskId: "t1", chunkIndex: 0, chars: 4 };
+    expect(asked().slice(-3)).toEqual([
+      { action: "spoken", ...stopped, done: false },
+      expect.objectContaining({ kind: "button.pressed" }),
+      { action: "interrupt", speechMs: 400, heard: stopped },
+    ]);
+  });
+
+  it("covers a silence with a filler, and no sound with one", async () => {
+    const { owner, said, push, ask, pass } = await speaking();
+    owner.answers = turn;
+    await ask();
+    push("speech.chunk", chunk("Hm.", 0, { filler: "oneMoment" }), "sub");
+    push("speech.chunk", chunk("Wait.", 0, { phrase: "stillWorking" }), "sub");
+    await pass(600);
+    push("speech.chunk", chunk("Wait.", 0, { phrase: "stillWorking" }), "sub");
+    expect(said).toEqual(["en Hm.", "en Wait."]);
+  });
+
+  it("makes ahead what is said often, in the languages it may be said in, once it has a speaker and there is speech", async () => {
+    const none = await speaking([microphone, talk]);
+    none.rooms.speechOpened();
+    expect(none.ahead).toEqual([]);
+    const { ahead, rooms } = await speaking([speaker]);
+    rooms.speechOpened();
+    expect([...ahead].sort()).toEqual(
+      [
+        ...["timerDone", "turnFailed", "modelUnavailable", "stillWorking"].map((name) => `en ${name}`),
+        ...SUPPORTED_LOCALES.flatMap((lang) => DEVICE_FILLER_NAMES.map((name) => `${lang} ${name}`)),
+      ].sort(),
+    );
+  });
+
+  it("answers aloud what was spoken and what a button asked, and in text alone what was typed", async () => {
+    const { owner, said, board, ask, sessions } = await speaking([speaker, microphone, talk, button("top"), { type: "cap", cap: "text" }]);
+    owner.answers = { kind: "intent", intent: "time", text: "Ten.", lang: "en", effects: [] } as unknown as DeviceUtteranceResult;
+    await ask();
+    expect(said).toEqual(["en Ten."]);
+    board.reader.message({ type: "say", id: 1, text: "What time is it?" });
+    await waitFor(() => board.got.filter((message) => message.type === "reply" && message.last).length === 2);
+    expect(said.length).toBe(1);
+    sessions[0]?.push({
+      kind: "device.named",
+      handle: "hall",
+      name: "Hall",
+      area: null,
+      buttons: [{ button: "top", say: "What time is it?", lang: null, on: "tap" }],
+    });
+    board.reader.message({ type: "input", id: "top", event: "press", ageMs: 0 });
+    board.reader.message({ type: "input", id: "top", event: "release", ageMs: 0, heldMs: 100 });
+    await waitFor(() => said.length === 2);
+  });
+
+  it("rings a timer until a press, which begins no turn, and stops at the owner's word", async () => {
+    const { owner, board, said, pass, press, ask } = await speaking();
+    owner.answers = {
+      kind: "intent",
+      intent: "timer",
+      text: "Set.",
+      lang: "en",
+      effects: [{ kind: "timer.set", seconds: 1 }],
+    } as unknown as DeviceUtteranceResult;
+    const listens = () => board.got.filter((message) => message.type === "listen" && message.on).length;
+    await ask();
+    await pass(400);
+    await pass(20);
+    const before = board.frames.length;
+    // The bells look by a timer of their own, which no clock of the test's moves.
+    await pass(1_500);
+    await waitFor(() => board.frames.length > before + 5);
+    press();
+    expect([hushes(board), listens()]).toEqual([1, 1]);
+    owner.answers = {
+      kind: "intent",
+      intent: "stop",
+      text: "",
+      lang: "en",
+      effects: [{ kind: "interrupt" }],
+    } as unknown as DeviceUtteranceResult;
+    await ask();
+    expect([said, listens()]).toEqual([["en Set."], 2]);
+  });
+
+  it("says a reminder and tells the owner once, though a screen shows it too", async () => {
+    const { said, asked, push, pass } = await speaking([speaker, { type: "cap", cap: "remind" }]);
+    const notice = {
+      noticeId: "notice-0001",
+      notice: "reminder",
+      say: "Take the bread out.",
+      text: "Bread",
+      lang: "en",
+      dueAt: "2026-07-01T09:00:00Z",
+    };
+    push("device.notice", notice);
+    push("device.notice", notice);
+    await waitFor(() => said.length === 1);
+    await pass(400);
+    await pass(400);
+    expect(said).toEqual(["en Take the bread out."]);
+    expect(asked()).toEqual([{ action: "notice", noticeId: "notice-0001", answer: "said" }]);
+  });
+
+  it("tells the owner that nothing was heard at a press before the first word, a filler or not", async () => {
+    const { owner, push, press, ask, asked } = await speaking();
+    owner.answers = turn;
+    for (const filler of [false, true]) {
+      await ask();
+      if (filler) push("speech.chunk", chunk("Hm.", 0, { filler: "oneMoment" }), "sub");
+      push("speech.chunk", chunk("Ten, past.", 0), "sub");
+      push("speech.chunk", chunk("Bye.", 1), "sub");
+      press();
+      await delay(5);
+      expect(asked().at(-1), String(filler)).toEqual({
+        action: "interrupt",
+        speechMs: 400,
+        // Without one the first word was sent at once, and nothing of it had sounded to a clause's end.
+        heard: { taskId: "t1", chunkIndex: 0, chars: 0 },
+      });
+    }
+  });
+
+  it("answers in text alone what was said before a press, though its words were known after it", async () => {
+    const { owner, board, push, press, ask, said, asked, hears } = await speaking([
+      speaker,
+      microphone,
+      talk,
+      { type: "cap", cap: "text" },
+    ]);
+    owner.answers = turn;
+    let known = (): void => {};
+    hears.held = new Promise((resolve) => (known = resolve));
+    const asking = ask();
+    await delay(5);
+    press();
+    known();
+    await asking;
+    push("speech.chunk", chunk("Ten.", 0), "sub");
+    await waitFor(() => board.got.some((message) => message.type === "reply" && message.text === "Ten."));
+    expect([said, board.frames.length]).toEqual([[], 0]);
+    expect(asked().some(({ action }) => action === "utterance")).toBe(true);
+  });
+
+  it("asks what a card asks only once the person who talks has let go", async () => {
+    const { board, said, push, press } = await speaking([speaker, microphone, talk, { type: "cap", cap: "card" }]);
+    press();
+    push("device.card", { cardId: "card-00001", card: "ask", title: "Milk", say: "Shall I add milk?", lang: "en", seconds: 60 });
+    await delay(150);
+    expect([said, board.frames.length]).toEqual([[], 0]);
+    board.reader.message({ type: "input", id: "talk", event: "release", ageMs: 0, heldMs: 100 });
+    await waitFor(() => said.length === 1);
+  });
+
+  it("goes on with a reply when a card is answered or a reminder is, and with a card when a reminder is", async () => {
+    const { owner, board, push, ask, said, spoken, pass } = await speaking([
+      speaker,
+      microphone,
+      talk,
+      { type: "cap", cap: "card" },
+      { type: "cap", cap: "remind" },
+    ]);
+    owner.answers = turn;
+    await ask();
+    push("speech.chunk", chunk("Ten.", 0), "sub");
+    push("device.card", { cardId: "card-00001", card: "ask", title: "Milk", say: "Milk?", lang: "en", seconds: 60 });
+    board.reader.message({ type: "answer", id: "notice-0001", answer: "done" });
+    expect(hushes(board)).toBe(0);
+    board.reader.message({ type: "answer", id: "card-00001", answer: "yes" });
+    await pass(600);
+    expect(spoken().at(-1)).toEqual({ action: "spoken", taskId: "t1", chunkIndex: 0, chars: 4, done: true });
+    expect(said).toEqual(["en Ten.", "en Milk?"]);
+  });
+
+  it("ends a reply too at a press that stops a timer between two of its pieces", async () => {
+    const { owner, push, pass, press, ask, asked, said, board } = await speaking();
+    owner.answers = {
+      kind: "intent",
+      intent: "timer",
+      text: "Set.",
+      lang: "en",
+      effects: [{ kind: "timer.set", seconds: 1 }],
+    } as unknown as DeviceUtteranceResult;
+    await ask();
+    owner.answers = turn;
+    await ask();
+    push("speech.chunk", chunk("Ten.", 0), "sub");
+    await pass(1_500);
+    const before = board.frames.length;
+    await waitFor(() => board.frames.length > before + 5);
+    push("speech.chunk", chunk("Past.", 1), "sub");
+    press();
+    await delay(5);
+    expect(asked().at(-1)).toEqual({ action: "interrupt", speechMs: 400, heard: { taskId: "t1", chunkIndex: 1, chars: 0 } });
+    push("speech.chunk", chunk("Bye.", 2), "sub");
+    expect(said).not.toContain("en Bye.");
+  });
+
+  it("says what a card asks until it is answered", async () => {
+    const { said, board, push } = await speaking([speaker, { type: "cap", cap: "card" }]);
+    push("device.card", { cardId: "card-00001", card: "ask", title: "Milk", say: "Shall I add milk?", lang: "en", seconds: 60 });
+    await delay(25);
+    expect([said, board.frames.length > 0]).toEqual([["en Shall I add milk?"], true]);
+    board.reader.message({ type: "answer", id: "card-00001", answer: "yes" });
+    expect(hushes(board)).toBe(1);
+  });
+
+  it("keeps the device while a timer runs, which another board may let go", async () => {
+    const { owner, board, ask, join, sessions } = await speaking([speaker, microphone, talk], { heldMs: 20 });
+    const answers = (effect: object) =>
+      (owner.answers = { kind: "intent", intent: "timer", text: "Ok.", lang: "en", effects: [effect] } as unknown as DeviceUtteranceResult);
+    answers({ kind: "timer.set", seconds: 600 });
+    await ask();
+    board.reader.closed();
+    await delay(150);
+    expect(sessions[0]?.closed).toBe(false);
+    const other = join([{ type: "cap", cap: "text" }]);
+    other.welcomed();
+    answers({ kind: "timer.cancel" });
+    other.reader.message({ type: "say", id: 1, text: "Stop the timer." });
+    await waitFor(() => other.got.some((message) => message.type === "reply" && message.last));
+    other.reader.closed();
+    await waitFor(() => sessions[0]?.closed === true);
+  });
+
+  it("says nothing on once its last speaker is gone", async () => {
+    const { owner, board, ask, push, asked, spoken, pass } = await speaking();
+    owner.answers = turn;
+    await ask();
+    push("speech.chunk", chunk("Ten, past.", 0), "sub");
+    await pass(200);
+    board.reader.closed();
+    expect(spoken().at(-1)).toEqual({ action: "spoken", taskId: "t1", chunkIndex: 0, chars: 0, done: false });
+    expect(asked().some(({ action }) => action === "interrupt")).toBe(false);
   });
 });

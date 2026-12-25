@@ -9,7 +9,7 @@ The messages are fixed by schemas and test vectors, which are generated from Tav
 - [`link.schema.json`](schemas/link.schema.json): every message, each way.
 - [`vectors/link-messages.json`](schemas/vectors/link-messages.json), [`link-lines.json`](schemas/vectors/link-lines.json) and [`link-headers.json`](schemas/vectors/link-headers.json): what each side must accept and refuse. [The schemas' own page](schemas/README.md) says how a reader uses them.
 
-**What works today.** The door serves version 1 of the link over the network (3) and, on macOS and Linux, on a serial cable to its own computer (4). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the time, reminders, prices, cards and lights. It hears a microphone while a button is held to talk, where the household set up [speech](DEVICE.md#talking-to-a-board), and plays no sound yet. It carries no other board's lines, no screen's and no motion controller's: a capability for any of these is taken, and nothing is asked of it, but for `wake`, which is refused (`later`). Each message below that the door does not send or use yet is marked **later**.
+**What works today.** The door serves version 1 of the link over the network (3) and, on macOS and Linux, on a serial cable to its own computer (4). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the time, reminders, prices, cards and lights. It hears a microphone while a button is held to talk, where the household set up [speech](DEVICE.md#talking-to-a-board), and says the reply aloud on a board with a speaker. It carries no other board's lines, no screen's and no motion controller's: a capability for any of these is taken, and nothing is asked of it, but for `wake`, which is refused (`later`). Each message below that the door does not send or use yet is marked **later**.
 
 ## 1. Classes
 
@@ -76,7 +76,7 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 | `named` | `handle` (words of lower-case letters and digits, `-` between, 24 at most, a letter first), and `name` and `area` (1 to 40 characters each) if they are known | To a client with `manifest`: what the household calls the device, and where it is, as it connects and after a change |
 | `brief` | `brief` (one of the forms below), and `private` (`true` when it is something of the person's own) | To a client with `brief`, a few seconds after a spoken reply is over: the one thing of it worth keeping in view. A client holds a private one back until its button is tapped. It clears the last one itself, when the person speaks or after a while. **Later** |
 | `listen` | `on` | A microphone with no wake word of its own: stream, or stop. It may be told to stream again while it does (5) |
-| `hush` | none | Stop what the speaker is playing, now. **Later** |
+| `hush` | none | To a client with `audio.out`: stop what the speaker is playing, now, and drop what it was sent and has not played. What is still to be said may follow at once |
 | `stream` | `camera`, `fps` (0 to 30; 0 stops) | Send the small stream at this rate, or stop. **Later** |
 | `sub` | `client`, `line` | A line for one of a gateway's serial clients. **Later** |
 | `line` | `id`, `text` (as above) | A line for the screen or controller `id` names. **Later** |
@@ -113,7 +113,7 @@ The error codes:
 | `card` | none | It shows a card that asks its person something, or says what was done, and they answer it there |
 | `manifest` | `digest` (a SHA-256 in lower-case hex), `bytes` (2 to 8,192) | It has a [manifest](DEVICE-MANIFEST.md): what the device is and does, in its maker's words, in the canonical form `tavi device check-manifest` takes |
 | `audio.in` | `id`, `rate` (16000), `echo` (`board`: it cancels its own speaker's echo; `none`) | A microphone, 16 kHz 16-bit mono |
-| `audio.out` | `id`, `rate` (16000) | A speaker. **Later** |
+| `audio.out` | `id`, `rate` (16000) | A speaker, 16 kHz 16-bit mono, with room for at least a second of sound (5) |
 | `brief` | none | It shows the short form of a spoken reply. **Later** |
 | `wake` | `word` (1 to 32 printable ASCII) | It hears the wake word itself and streams only the turn. Refused `later` today |
 | `gateway` | `max` (1 to 8) | It carries the lines of serial clients plugged into it. **Later** |
@@ -143,7 +143,7 @@ The door speaks TLS 1.2 and later, with a P-256 certificate. It answers a reques
 | 0 | `version` | 1 |
 | 1 | `channel` | 1 a still, 2 the small stream, 3 sound in (to the server), 4 sound out (to the client) |
 | 2 | `slot` | Which capability, by its place among the client's `cap` messages, from 0 |
-| 3 | `flags` | Bit 0: the last frame of a turn's sound. The rest are 0 |
+| 3 | `flags` | Bit 0: in sound to the server, the last frame of a turn; in sound to the client, the last before a silence. The rest are 0 |
 | 4–7 | `tick` | The sender's count of frames on this channel and slot, wrapping |
 | 8–11 | `ageMs` | How long ago it was taken, by the sender's own monotonic clock |
 | 12–15 | `ref` | A still's `look`, a turn's number for sound, else 0 |
@@ -175,7 +175,9 @@ The door reads a board plugged into its own computer, on macOS and Linux, once a
 - **A device is what its person approved.** A board's readings, presses, battery and pictures are used only as far as the manifest an admin approved for it declares them ([What a device says it is](DEVICE.md#what-a-device-says-it-is)). Until then they are refused, while typed and spoken words need only the pairing. A mute switch is always taken.
 - **A light whenever a camera or microphone is live**, wired to the part's power where the board allows, else driven by its firmware.
 - **Sound leaves a board only for a turn a person began.** With `on: true` a microphone streams, and with `on: false` it stops; between turns it sends nothing, and what it sends then is dropped. A turn begins with the `press` of an input whose `control` is `talk`, on any board of the device, and is listened to with that board's own microphone, else with the first the device has. It ends 120 ms of sound after the `release`, sooner at a frame marked as the last, 180 ms after it if neither has come, and 38 s after the press at the latest. One turn of a device goes on at a time: a press on another button meanwhile begins none. A `release` with a `heldMs` under 300 was a tap, at which nothing was said. The same button pressed again before it has ended goes on with the same turn, and `listen` is sent again. Send sound as it is heard: what comes more than 2 s ahead of the clock is dropped.
-- **Echo is cancelled where the speaker's clock is.** A device's microphone and speaker are either on one client that cancels its own echo (`echo: board`), or it does not listen while it speaks.
+- **Sound is sent a little ahead of what is heard.** The door sends a speaker frames of 20 ms, at most 300 ms of them ahead of what it should have played by then, and not to the millisecond: a timer on the server may run late. Play a frame as it comes, keep what is ahead in a buffer of a second or more, and play silence when that is empty: more may follow without a new beginning. The frame marked as the last is silence, and nothing follows it until something else is said. Every speaker of a device is sent the same. `hush` empties the buffer at once; what comes after it is new.
+- **A press stops what is said.** Any press on any board of the device does, but of a mute switch or of a button that says yes to a card, and the server is told how much of the reply was heard. A press that stops a timer or a reminder begins and asks nothing; a reply that sounds just then ends with it. Words that were typed are answered in text alone.
+- **Echo is cancelled where the speaker's clock is.** A device's microphone and speaker are either on one client that cancels its own echo (`echo: board`), or it does not listen while it speaks. At the door nothing listens while it speaks, whatever `echo` says: a microphone streams only while a button is held, and the press that began that has stopped the reply.
 - **Presence, count and wave; never identity.** Nothing in the link carries who someone is.
 - **Nothing heard or seen is written to disk** by a client: it stores its token and the household's root, and no sound, picture or words.
 

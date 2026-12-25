@@ -3,6 +3,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import { errorMessage } from "@tavi/contracts/util";
 
 import { withHints } from "./hints.js";
+import { growingSound, type GrowingSound } from "./sound.js";
 import type { Hearing } from "./speech.js";
 
 /**
@@ -34,6 +35,9 @@ export interface HeardTurn {
   readonly text: string;
   readonly lang: Locale;
   readonly timing: Pick<Extract<DevicePayload, { readonly action: "timing" }>, "endpointMs" | "sttMs">;
+  /** When the turn was over, and how many presses there had been by then. */
+  readonly endedMs: number;
+  readonly presses: number;
 }
 
 /** What is seen of a turn: it is listened to, its words are being made out, or it is over, lost, or was not listened to since the device is muted. */
@@ -46,6 +50,7 @@ export interface BoardEarsOptions<Board extends EarBoard> {
   readonly speech: () => Hearing | undefined;
   readonly muted: () => boolean;
   readonly hints: () => RecognitionHints | undefined;
+  readonly presses: () => number;
   /** Words were said, at `board`: until the owner has said what becomes of them. */
   readonly heard: (words: HeardTurn, board: Board) => Promise<void>;
   readonly saw: (turn: object, seen: EarsSeen) => void;
@@ -74,9 +79,7 @@ interface Turn<Board> {
   readonly microphone: { readonly board: Board; readonly slot: number };
   readonly speech: Hearing;
   readonly beganMs: number;
-  /** Room for what is heard, which grows with it, and how much of it that is. */
-  sound: Int16Array;
-  samples: number;
+  readonly sound: GrowingSound;
   /** How much more it takes, once its button was let go. */
   takes: number | undefined;
   /** Something was said before the finger slipped. */
@@ -90,6 +93,7 @@ export function boardEars<Board extends EarBoard>({
   speech,
   muted,
   hints,
+  presses,
   heard,
   saw,
   log,
@@ -122,20 +126,22 @@ export function boardEars<Board extends EarBoard>({
     if (over !== undefined) void words(over);
   };
   const words = async (over: Turn<Board>): Promise<void> => {
-    const { speech: by, holder, samples } = over;
+    const { speech: by, holder, sound } = over;
+    const samples = sound.length();
     if (samples === 0) return saw(over, "over");
     if (making >= MAKING_MAX) return saw(over, "lost");
     making += 1;
     saw(over, "makes-out");
     const from = nowMs();
+    const before = presses();
     try {
-      const { text, lang, voicedMs = 0 } = await by.hear(over.sound.slice(0, samples));
+      const { text, lang, voicedMs = 0 } = await by.hear(sound.part(0, samples));
       if (lang !== undefined && text !== "") {
         const timing = {
           endpointMs: Math.max(0, Math.round((samples * 1_000) / LINK_SOUND_RATE - voicedMs)),
           sttMs: Math.round(nowMs() - from),
         };
-        await heard({ text: withHints(text, lang, hints() ?? { phrases: [] }), lang, timing }, holder);
+        await heard({ text: withHints(text, lang, hints() ?? { phrases: [] }), lang, timing, endedMs: from, presses: before }, holder);
       }
       saw(over, "over");
     } catch (error) {
@@ -171,8 +177,7 @@ export function boardEars<Board extends EarBoard>({
         microphone: with_,
         speech: by,
         beganMs: nowMs(),
-        sound: new Int16Array(LINK_SOUND_RATE),
-        samples: 0,
+        sound: growingSound(LINK_SOUND_RATE),
         takes: undefined,
         talked: false,
         ends: after(TURN_MOST_MS, finish),
@@ -191,17 +196,11 @@ export function boardEars<Board extends EarBoard>({
     },
     frame: (board, { slot, last }, payload) => {
       if (turn?.microphone.board !== board || turn.microphone.slot !== slot) return;
-      const most = samplesIn(nowMs() - turn.beganMs + AHEAD_MS) - turn.samples;
+      const most = samplesIn(nowMs() - turn.beganMs + AHEAD_MS) - turn.sound.length();
       const takes = Math.floor(Math.max(0, Math.min(payload.byteLength / 2, most, turn.takes ?? Number.POSITIVE_INFINITY)));
-      if (turn.samples + takes > turn.sound.length) {
-        const more = new Int16Array(Math.max(turn.sound.length * 2, turn.samples + takes));
-        more.set(turn.sound);
-        turn.sound = more;
-      }
       // Copied one by one: what a frame came in may begin at an odd byte.
       const view = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-      for (let at = 0; at < takes; at += 1) turn.sound[turn.samples + at] = view.getInt16(at * 2, true);
-      turn.samples += takes;
+      turn.sound.add(takes, (at) => view.getInt16(at * 2, true));
       if (turn.takes === undefined) return;
       turn.takes -= takes;
       if (turn.takes <= 0 || last) finish();

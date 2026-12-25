@@ -30,6 +30,7 @@ function ears({ own = true, hear }: { own?: boolean; hear?: (sound: Int16Array) 
   const [button, other] = [board("button"), board("other")];
   const microphone = own ? button : other;
   const mine = boardEars<EarBoard>({
+    presses: () => 0,
     microphone: () => ({ board: microphone, slot: SLOT }),
     speech: () =>
       state.speech
@@ -72,7 +73,9 @@ describe("what is heard while a button is held", () => {
     await speak(200);
     expect(sent).toEqual(["button:on", "button:off"]);
     expect(lengths(turns)).toEqual([520]);
-    expect(heard).toEqual([{ text: "call Zlatina", lang: "en", timing: { endpointMs: 420, sttMs: 0 } }]);
+    expect(heard).toEqual([
+      { text: "call Zlatina", lang: "en", timing: { endpointMs: 420, sttMs: 0 }, endedMs: expect.any(Number), presses: 0 },
+    ]);
     expect([mine.listens(), saw]).toEqual([false, ["listens", "makes-out", "over"]]);
   });
 
