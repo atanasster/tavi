@@ -386,6 +386,55 @@ describe("devices served by name", () => {
     expect((await kitchen.say("What time is it?", "u3")).kind).toBe("intent");
   });
 
+  it("finishes the turn a device asked for when its connection drops, and gives a retry the same turn", async () => {
+    const directory = directories.create();
+    addNamedDevice(directory, "mini-tavi");
+    let finish = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    let calls = 0;
+    const answers = createFixtureModel({ turns: [{ text: SAID }] });
+    const handle = await start(directory, {
+      ...answers,
+      stream: async (request, options) => {
+        calls += 1;
+        await held;
+        return await answers.stream(request, options);
+      },
+    });
+    const dropped = await named(directory, "mini-tavi");
+    const chat = turnOf(await dropped.say("Tell me something", "u1"));
+    await waitFor(() => calls === 1);
+    await dropped.close();
+    const back = await named(directory, "mini-tavi");
+    // Said again while the turn still runs: followed on the new connection, and not asked of the model twice.
+    expect(await back.say("Tell me something", "u1")).toMatchObject({ kind: "turn", taskId: chat, created: false, replay: true });
+    finish();
+    await settled(handle, chat);
+    await waitFor(() => back.events.some((event) => event.kind === "speech.chunk"));
+    expect(calls).toBe(1);
+    // A turn is one entry, saved just after it ends: the retry added none.
+    const { transcripts } = handle.runtime.store.asPort().repositories;
+    await waitFor(async () => (await transcripts.page(chat, { limit: 10 })).entries.length > 0);
+    expect((await transcripts.page(chat, { limit: 10 })).entries).toHaveLength(1);
+  });
+
+  it("takes one device's session, a reconnect overlapping it and a screen, and each device's own beside them", async () => {
+    const directory = directories.create();
+    addNamedDevice(directory, "mini-tavi");
+    addNamedDevice(directory, "kitchen");
+    await start(directory);
+    const reads = async (client: IpcClient, id: string) => (await client.request("device", { action: "settings" }, id)).ok;
+    for (const id of ["a", "b", "c"]) expect(await reads(await named(directory, "mini-tavi"), id)).toBe(true);
+    const fourth = await named(directory, "mini-tavi").then(
+      async (client) => await reads(client, "d"),
+      () => false,
+    );
+    expect(fourth).toBe(false);
+    expect(await reads(await named(directory, "kitchen"), "e")).toBe(true);
+  });
+
   it("takes only what a voice needs, and nothing once the device is removed", async () => {
     const directory = directories.create();
     addNamedDevice(directory, "mini-tavi");
