@@ -295,6 +295,25 @@
   margin-top: var(--space-3);
 }
 
+/* Hardware: what a device says it is, in its maker's words, and the code a board joins with. */
+.hardware-review {
+  margin-bottom: var(--space-4);
+  overflow-wrap: anywhere;
+}
+
+.hardware-review > .actions {
+  margin-top: var(--space-3);
+}
+
+.hardware-code code {
+  font-size: var(--text-2xl);
+  letter-spacing: var(--space-1);
+}
+
+.household-detail > .form + .rows {
+  margin-top: var(--space-4);
+}
+
 /* Access: each place Tavi opens from, a card with its number, what it is and its switch, its addresses under them. */
 .access-steps {
   display: flex;

@@ -83,6 +83,10 @@ export type DoorAdmission = Readonly<z.infer<typeof DoorAdmissionSchema>>;
 export const DoorRootSchema = z.strictObject({ root: z.string().max(4_096) });
 export type DoorRoot = Readonly<z.infer<typeof DoorRootSchema>>;
 
+/** Where a board dials the door at `address`. */
+export const doorLink = (address: string, port: number): string =>
+  `wss://${address.includes(":") ? `[${address}]` : address}:${String(port)}/link`;
+
 /** What `status`, `on` and `off` answer. */
 export const DoorStatusSchema = z.strictObject({
   on: z.boolean(),

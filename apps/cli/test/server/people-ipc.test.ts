@@ -25,6 +25,28 @@ const refusedWith = (key: string, code: string) => ({ ok: false, error: { code, 
 /** What a page asks for its list of chats. */
 const LIST = { action: "list", workspaceId: "default" };
 
+describe("the home's own devices", () => {
+  it("are an admin's from a page, but for which of them may approve, and no member's", async () => {
+    const { bridge, terminal, signIn, join: joined } = await hub(withSam);
+    const [{ caller: admin }, { caller: member }] = [await signIn("laptop"), await joined("Sam")];
+    const hardware = async (payload: object, caller: IpcCaller) => await bridge.ask("hardware", payload, caller);
+    expect(await hardware({ action: "add", name: "Ear" }, admin)).toMatchObject({
+      ok: true,
+      result: { device: { id: "ear" } },
+    });
+    expect(await hardware({ action: "list" }, admin)).toMatchObject({
+      ok: true,
+      result: { door: "off", devices: [{ name: "Ear" }] },
+    });
+    expect(await hardware({ action: "list" }, member)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    const approvals = { action: "approvals", id: "ear", on: true };
+    expect(await hardware(approvals, admin)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await terminal.ask("hardware", approvals)).toMatchObject({ ok: true });
+    // No page opens the door the boards come through.
+    expect(await bridge.ask("door", { action: "on" }, admin)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+  });
+});
+
 describe("before anyone has a password", () => {
   it("runs nothing for a page that says it is signed in, and says there is nothing to sign in to", async () => {
     const { ask } = await connect(await owner(), "bridge");
@@ -45,10 +67,9 @@ describe("before anyone has a password", () => {
     const set = { action: "set-password", name: "Admin", next: PASSWORD };
     expect(await bridge.ask("people", set)).toMatchObject(refusedWith("terminalOnly", "NOT_AUTHORIZED"));
     // Which device may approve on its screen is no page's to say.
-    for (const payload of [{ action: "list" }, { action: "approvals", id: "a", on: true }, { action: "pair", id: "a" }])
-      expect(await bridge.ask("hardware", payload)).toMatchObject({
-        error: { code: "NOT_AUTHORIZED", i18n: { key: "error.hardware.terminalOnly" } },
-      });
+    expect(await bridge.ask("hardware", { action: "approvals", id: "a", on: true })).toMatchObject({
+      error: { code: "NOT_AUTHORIZED", i18n: { key: "error.hardware.terminalOnly" } },
+    });
     expect(await terminal.ask("people", { ...set, name: "Nobody" })).toMatchObject(refusedWith("personNotFound", "NOT_FOUND"));
     expect(await terminal.ask("people", { ...set, next: "short" })).toMatchObject(refusedWith("passwordTooShort", "INVALID_INPUT"));
     expect(await terminal.ask("people", { ...set, next: "Admin2026" })).toMatchObject(refusedWith("passwordTooCommon", "INVALID_INPUT"));

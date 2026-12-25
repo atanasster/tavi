@@ -3,7 +3,7 @@ import { z } from "zod";
 import { DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { DeviceRecordSchema } from "./device-registry.js";
-import { HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
+import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { PairingCodeSchema } from "./pairing.js";
 
@@ -19,17 +19,18 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
   /** One of them, with the manifests it sent as a person reviews them. */
   z.strictObject({ action: z.literal("show"), id: said }),
-  z.strictObject({ action: z.literal("add"), id: said, name: said.optional() }),
+  /** With no `id`, one made of its name. */
+  z.strictObject({ action: z.literal("add"), id: said.optional(), name: said.optional() }),
   z.strictObject({ action: z.literal("rename"), id: said, name: said }),
   /** Where it stands; null when nobody says. */
   z.strictObject({ action: z.literal("area"), id: said, area: said.nullable() }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
-  z.strictObject({ action: z.literal("remove"), id: said }),
+  z.strictObject({ action: z.literal("remove"), id: said, password: AskedAgainSchema }),
   /** Takes one of its boards out, with what was approved of it. */
-  z.strictObject({ action: z.literal("forget"), id: said, board: said }),
+  z.strictObject({ action: z.literal("forget"), id: said, board: said, password: AskedAgainSchema }),
   /** A code for one board to join it with, at the door: in the place of `replaces`, when that is named. */
-  z.strictObject({ action: z.literal("pair"), id: said, replaces: said.optional() }),
+  z.strictObject({ action: z.literal("pair"), id: said, replaces: said.optional(), password: AskedAgainSchema }),
   /**
    * Puts a manifest that waits in force: the board's, or the device's own. `digest` is the one the person was shown, so
    * one that came since is not approved unseen; `marked` says they saw what in it reads like an instruction.
@@ -40,6 +41,7 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     board: said.optional(),
     digest: ManifestDigestSchema,
     marked: z.literal(true).optional(),
+    password: AskedAgainSchema,
   }),
 ]);
 export type HardwarePayload = z.infer<typeof HardwarePayloadSchema>;
@@ -93,7 +95,11 @@ export const ServedDeviceSchema = DeviceRecordSchema.extend({
 });
 export type ServedDeviceInfo = z.infer<typeof ServedDeviceSchema>;
 
-export const HardwareListSchema = z.strictObject({ devices: z.array(ServedDeviceSchema).readonly() });
+export const HardwareListSchema = z.strictObject({
+  devices: z.array(ServedDeviceSchema).readonly(),
+  /** Whether boards can dial in: `unheard` while the door is on with no `tavi door serve` running. Absent with no owner. */
+  door: z.enum(["on", "off", "unheard"]).optional(),
+});
 export type HardwareList = z.infer<typeof HardwareListSchema>;
 export const HardwareShownSchema = z.strictObject({
   device: ServedDeviceSchema,

@@ -1,9 +1,19 @@
 import { join } from "node:path";
 
-import { DEVICE_SOCKET_FILE, TaviError, type DeviceRecord, type HardwarePayload, type ServedDeviceInfo } from "@tavi/contracts";
+import {
+  DEVICE_SOCKET_FILE,
+  deviceKey,
+  freeDeviceHandle,
+  type HardwareList,
+  TaviError,
+  type DeviceRecord,
+  type HardwarePayload,
+  type ServedDeviceInfo,
+} from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import { socketPathTooLong } from "../../server/device-endpoint.js";
-import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { Door } from "../door/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { manifestReviews, manifestsOf } from "./manifests.js";
@@ -16,6 +26,10 @@ export interface HardwareDependencies {
   readonly platform: NodeJS.Platform;
   /** Whether device `id`'s endpoint is open; while the owner starts, once that is known. */
   readonly answers: (id: string) => Promise<boolean>;
+  /** Why what lets a board in, puts a description in force or takes a device out waits for the caller's password again. */
+  readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
+  /** Whether boards can dial in; undefined with no owner. */
+  readonly door: () => Promise<HardwareList["door"]>;
   /** Device `id` has a sidecar of its own, connected now. */
   readonly hasSidecar: (id: string) => boolean;
   /** A code for a board of device `id`, or for one in the place of `replaces`; undefined with no owner, when nobody could take the board in. */
@@ -25,7 +39,8 @@ export interface HardwareDependencies {
 /** `hardware`: the devices the owner serves, for whoever runs this computer. */
 export async function hardwareCommand(deps: HardwareDependencies, payload: HardwarePayload, caller: Caller): Promise<IpcAnswer<unknown>> {
   const { registry } = deps;
-  if (isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.terminalOnly");
+  // Who may approve at all is the host's to say: whoever holds a page's sign-in could then approve on a device.
+  if (payload.action === "approvals" && isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.terminalOnly");
   const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => ({
     ...device,
     manifests: await manifestsOf(registry, device),
@@ -39,7 +54,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
   try {
     switch (payload.action) {
       case "list":
-        return { ok: true, result: { devices: await Promise.all(registry.list().map(shown)) } };
+        return {
+          ok: true,
+          result: { devices: await Promise.all(registry.list().map(shown)), ...definedOnly({ door: await deps.door() }) },
+        };
       case "show": {
         const device = registry.get(payload.id);
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id: payload.id });
@@ -47,10 +65,26 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       }
       case "add": {
         // Said now, and not by an owner that then serves without it.
-        const socket = join(namedDeviceFolder(deps.dataDirectory, payload.id), DEVICE_SOCKET_FILE);
-        const tooLong = deps.platform === "win32" ? undefined : socketPathTooLong(socket, "The device folder", "id, or --data-dir");
-        if (tooLong !== undefined) throw tooLong;
-        return await changed(registry.add(payload.id, payload.name));
+        const tooLong = (id: string): TaviError | undefined =>
+          deps.platform === "win32"
+            ? undefined
+            : socketPathTooLong(
+                join(namedDeviceFolder(deps.dataDirectory, id), DEVICE_SOCKET_FILE),
+                "The device folder",
+                "id, or --data-dir",
+              );
+        const { name } = payload;
+        let { id } = payload;
+        if (id === undefined) {
+          if (name === undefined) return refuseKeyed("INVALID_INPUT", "error.hardware.badName");
+          const taken = registry.list().map((device) => deviceKey(device.id));
+          id = freeDeviceHandle(name, taken);
+          // Whoever gave the name alone cannot give a shorter id.
+          if (tooLong(id) !== undefined) id = freeDeviceHandle("", taken);
+        }
+        const refused = tooLong(id);
+        if (refused !== undefined) throw refused;
+        return await changed(registry.add(id, name));
       }
       case "rename":
         return await changed(registry.rename(payload.id, payload.name));
@@ -59,21 +93,20 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       case "approvals":
         return await changed(registry.setApprovals(payload.id, payload.on));
       case "remove":
-        return await changed(registry.remove(payload.id));
+        return (await deps.unproven(payload.password)) ?? (await changed(registry.remove(payload.id)));
       case "forget":
-        return await changed(registry.removeBoard(payload.id, payload.board));
+        return (await deps.unproven(payload.password)) ?? (await changed(registry.removeBoard(payload.id, payload.board)));
       case "approve": {
         const { id, board = null, digest } = payload;
         const device = registry.get(id);
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
         const review = (await manifestReviews(registry, device)).find((one) => one.board === board && one.digest === digest);
-        // Another came while this one was looked at, or this is none that waits: the registry's refusals, before anything is judged.
         if (review === undefined || review.state === "approved") return refuseKeyed("CONFLICT", "error.hardware.anotherWaits", { id });
         const which = board === null ? id : `${id}/${board}`;
         if (review.declares === undefined) return refuseKeyed("CONFLICT", "error.hardware.unreadable", { id: which });
         if (review.texts.some(({ marked }) => marked) && payload.marked !== true)
           return refuseKeyed("CONFLICT", "error.hardware.marked", { id, which });
-        return await changed(registry.approve(id, board, digest));
+        return (await deps.unproven(payload.password)) ?? (await changed(registry.approve(id, board, digest)));
       }
       case "pair": {
         const device = registry.get(payload.id);
@@ -85,6 +118,8 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const { replaces } = payload;
         if (replaces !== undefined && !device.parts.some(({ part }) => part === replaces))
           return refuseKeyed("NOT_FOUND", "error.hardware.noBoard", { id: device.id, board: replaces });
+        const refused = await deps.unproven(payload.password);
+        if (refused !== undefined) return refused;
         const code = await deps.pair(device.id, replaces);
         if (!code.ok) return code;
         return { ok: true, result: { device: await shown(device), ...code.result } };

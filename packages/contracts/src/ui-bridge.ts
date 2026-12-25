@@ -182,6 +182,8 @@ export const UI_BRIDGE_COMMANDS = [
   "people",
   // Setup's "Who will use Tavi here?": the owner answers a page opened from a terminal link, never a signed-in one.
   "hub",
+  // The home's own small devices: an admin's, but for which of them may approve, which is the terminal's.
+  "hardware",
 ] as const satisfies readonly IpcCommand[];
 export type UiBridgeCommand = (typeof UI_BRIDGE_COMMANDS)[number];
 

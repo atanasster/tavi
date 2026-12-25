@@ -28,6 +28,7 @@ export const nav = {
   "nav.settings.permissions": "Permissions",
   "nav.settings.ideas": "Ideas",
   "nav.settings.household": "People",
+  "nav.settings.hardware": "Hardware",
   "nav.settings.access": "Access",
   "nav.settings.account": "My account",
   "nav.settings.devices": "My devices",

@@ -62,8 +62,9 @@ export const notices = {
     "Поправи канала, после пусни доставката отново от доставките на пускането в {path} или пусни рутината отново",
   "notice.device.manifest.title": "{name} каза какво е",
   "notice.device.manifest.pending":
-    "Разгледай го с `tavi device show {id}` и го одобри, ако е вярно. Дотогава нищо от описанието не се използва",
-  "notice.device.manifest.changed": "То казва нещо различно от одобреното, което остава в сила. Виж промяната с `tavi device show {id}`",
+    "Разгледай го в {path} или с `tavi device show {id}` и го одобри, ако е вярно. Дотогава нищо от описанието не се използва",
+  "notice.device.manifest.changed":
+    "То казва нещо различно от одобреното, което остава в сила. Виж промяната в {path} или с `tavi device show {id}`",
   "notice.scheduledBudget.title": "Работа по график",
   "notice.scheduledBudget.summary":
     "Графиците и рутините ти са използвали {usage} за {month}. Нищо не е спряно. Промени бюджета с `tavi config set scheduled.monthlyTokenBudget <tokens>` или дай на един график собствен таван с `tavi schedules update <name> --max-tokens <n>`.",

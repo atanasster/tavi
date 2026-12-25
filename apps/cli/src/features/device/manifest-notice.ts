@@ -1,4 +1,4 @@
-import { englishOf, manifestState, textRef, type DeviceRecord } from "@tavi/contracts";
+import { englishOf, manifestState, navPath, textRef, type DeviceRecord } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
 import type { ChatNotices } from "../tasks/notices.js";
@@ -11,8 +11,8 @@ export interface ManifestNoticeDependencies {
 }
 
 /**
- * Says in Home that a device waits to be approved, once for all it sends while another is in force, or none. It is the person's to read and no
- * turn's, and it holds the name they gave the device and none of its own words.
+ * Says in Home that a device waits to be approved, once for all it sends while another is in force, or none. It is the
+ * person's to read and no turn's, and it holds the name they gave the device and none of its own words.
  */
 export async function noticeWaitingManifests({ postAlert, people, warn }: ManifestNoticeDependencies, device: DeviceRecord): Promise<void> {
   for (const manifest of device.manifests) {
@@ -22,6 +22,7 @@ export async function noticeWaitingManifests({ postAlert, people, warn }: Manife
     const title = textRef("notice.device.manifest.title", { name: device.name });
     const summary = textRef(manifestState(manifest) === "changed" ? "notice.device.manifest.changed" : "notice.device.manifest.pending", {
       id: device.id,
+      path: navPath("nav.route.settings", "nav.settings.hardware"),
     });
     for (const person of people())
       try {

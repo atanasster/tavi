@@ -4489,6 +4489,9 @@ async function dispatchCommand(
           platform: process.platform,
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           hasSidecar: (id) => runtime.deviceCards.watched(id),
+          unproven: async (password) =>
+            caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined,
+          door: async () => (await doorOf(runtime, state)).state(),
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
         },
         value,

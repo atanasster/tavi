@@ -66,6 +66,8 @@ export interface DoorAsker {
 
 export interface Door {
   readonly command: (payload: DoorPayload, from: DoorAsker) => Promise<IpcAnswer<unknown>>;
+  /** Whether a board can dial in: `unheard` while no `tavi door serve` answers. */
+  readonly state: () => "on" | "off" | "unheard";
   /** A code for one board of device `id`, and where it dials; refused while the door is off. */
   readonly pair: (id: string, replaces?: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
   readonly close: () => void;
@@ -238,6 +240,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         }
       }
     },
+    state: () => (!settings.on ? "off" : doors.any() ? "on" : "unheard"),
     pair: (id, replaces) => {
       if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
       const { code, expiresAt } = pairing.begin(id);

@@ -65,7 +65,8 @@ export const errors = {
   "error.door.notPrivate": "{address} не е адрес от домашна мрежа: Tavi не слуша за платки от интернет",
   "error.door.off": "Вратата е затворена: отвори я с `tavi door on`",
   "error.door.badKey": "Това не е публичен ключ P-256",
-  "error.hardware.terminalOnly": "Устройствата на това Tavi се променят от компютъра, на който работи, с `tavi device`",
+  "error.hardware.terminalOnly":
+    "Кои устройства могат да одобряват, се казва на компютъра, на който работи Tavi, с `tavi device approvals`",
   "error.hardware.unknown": "Няма устройство с идентификатор {id}: виж `tavi device list`",
   "error.hardware.badId": "Идентификаторът на устройство е от 1 до 32 латински букви, цифри, точки, тирета или долни черти",
   "error.hardware.badName": "Името на устройство е от 1 до 40 знака на един ред",
@@ -74,8 +75,8 @@ export const errors = {
   "error.hardware.hasSidecar": "{id} има собствен придружаващ процес, който е свързан сега: платките са за устройство без такъв",
   "error.hardware.noBoard": "{id} няма платка {board}: виж `tavi device show {id}`",
   "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
-  "error.hardware.nothingWaits": "Нищо от {id} не чака одобрение: виж `tavi device show {id}`",
-  "error.hardware.anotherWaits": "Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж `tavi device show {id}`",
+  "error.hardware.nothingWaits": `Нищо от {id} не чака одобрение: виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
+  "error.hardware.anotherWaits": `Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
   "error.hardware.unreadable": "Това Tavi не може да прочете какво казва за себе си {id}, затова не можеш да го одобриш",
   "error.hardware.marked":
     "Текст на {which} звучи като инструкция или крие знаци. Разгледай го с `tavi device show {id}` и го одобри с --marked",

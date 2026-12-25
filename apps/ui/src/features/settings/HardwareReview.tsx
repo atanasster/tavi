@@ -1,0 +1,116 @@
+import { useState } from "react";
+
+import type { HardwareManifest, HardwareManifestReview } from "@tavi/contracts";
+
+import { useT } from "../../lib/i18n.js";
+import type { UiKey } from "../../locales/en.js";
+import { Button } from "../../ui/Button.js";
+import { Notice, Summary } from "../../ui/Parts.js";
+
+type Declares = NonNullable<HardwareManifest["declares"]>;
+
+const CAPABILITY_WORDS: Readonly<Record<string, UiKey | undefined>> = {
+  hears: "settings.hardware.can.hears",
+  speaks: "settings.hardware.can.speaks",
+  shows: "settings.hardware.can.shows",
+  sees: "settings.hardware.can.sees",
+  moves: "settings.hardware.can.moves",
+  inputs: "settings.hardware.can.inputs",
+  lights: "settings.hardware.can.lights",
+  power: "settings.hardware.can.power",
+  reach: "settings.hardware.can.reach",
+};
+
+const madeAs = ({ title, model }: Declares["device"]): string => (title === undefined ? model : `${title} (${model})`);
+
+/** What a device, or one board of it, says it is: its maker's own words, for a person to approve. */
+export function HardwareReview({
+  review,
+  nameOf,
+  busy,
+  onApprove,
+}: {
+  readonly review: HardwareManifestReview;
+  readonly nameOf: (id: string) => string;
+  readonly busy: boolean;
+  readonly onApprove: (marked: boolean) => void;
+}) {
+  const t = useT();
+  const [read, setRead] = useState(false);
+  const { board, state, declares, texts, changes, alsoOn } = review;
+  const marked = texts.some((text) => text.marked);
+  return (
+    <section className="hardware-review" aria-label={t("settings.hardware.saysOf", { name: board ?? t("settings.hardware.itself") })}>
+      {declares === undefined ? (
+        <Notice>{t("settings.hardware.unreadable")}</Notice>
+      ) : (
+        <>
+          <p>
+            <strong>{board === null ? madeAs(declares.device) : `${board}: ${madeAs(declares.device)}`}</strong>{" "}
+            <span className={`badge badge-${state === "approved" ? "ok" : "warning"}`}>{t(`settings.hardware.state.${state}`)}</span>
+          </p>
+          <Summary
+            items={[
+              declares.device.firmware !== undefined && [t("settings.hardware.firmware"), declares.device.firmware],
+              declares.capabilities.length > 0 && [
+                t("settings.hardware.canDo"),
+                declares.capabilities
+                  .map((kind) => {
+                    const words = CAPABILITY_WORDS[kind];
+                    return words === undefined ? kind : t(words);
+                  })
+                  .join(", "),
+              ],
+              declares.readings.length > 0 && [t("settings.hardware.readings"), declares.readings.join(", ")],
+              declares.events.length > 0 && [t("settings.hardware.events"), declares.events.join(", ")],
+              declares.tools.length > 0 && [t("settings.hardware.tools"), declares.tools.join(", ")],
+              alsoOn.length > 0 && [t("settings.hardware.alsoOn"), alsoOn.map(nameOf).join(", ")],
+            ]}
+          />
+          {texts.length === 0 ? null : (
+            <>
+              <p>{t("settings.hardware.wrote")}</p>
+              <ul className="hardware-texts">
+                {texts.map(({ at, text, marked: odd }) => (
+                  <li key={at}>
+                    <code>{at}</code>: {text}{" "}
+                    {odd ? <span className="badge badge-warning">{t("settings.hardware.markedText")}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </>
+      )}
+      {changes === undefined ? null : (
+        <>
+          <p>{t("settings.hardware.changed")}</p>
+          <ul className="hardware-changes">
+            {changes.fields.map(({ field, before, after }) => (
+              <li key={field}>
+                <code>{field}</code>: {before ?? t("settings.hardware.nothing")} → {after ?? t("settings.hardware.nothing")}
+              </li>
+            ))}
+            {changes.more === 0 ? null : <li>{t("settings.hardware.moreChanges", { count: changes.more })}</li>}
+          </ul>
+        </>
+      )}
+      {marked && state !== "approved" ? (
+        <>
+          <Notice>{t("settings.hardware.marked")}</Notice>
+          <label>
+            <input type="checkbox" checked={read} onChange={(event) => setRead(event.target.checked)} /> {t("settings.hardware.markedRead")}
+          </label>
+        </>
+      ) : null}
+      {state === "approved" || declares === undefined ? null : (
+        <div className="actions">
+          <Button variant="primary" disabled={busy || (marked && !read)} onClick={() => onApprove(marked)}>
+            {t("settings.hardware.approve")}
+          </Button>
+          <span className="muted">{t(state === "changed" ? "settings.hardware.approveChanged" : "settings.hardware.approvePending")}</span>
+        </div>
+      )}
+    </section>
+  );
+}

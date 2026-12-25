@@ -26,6 +26,9 @@ change behaviour or stored data.
 - `tavi device area` says where a device stands, `replace` gives a new board the
   place of an old one, and `forget` takes one board out
   ([CLI](docs/CLI.md#tavi-device)).
+- Settings → **Hardware**, for an admin: add a device, let its boards in with a code,
+  look at what each says it is and approve it, name it, say where it stands, and take
+  it out ([WEB-UI.md](docs/WEB-UI.md#hardware)).
 - `tavi device check-manifest <file>` checks a device's manifest, what a model of
   device declares of itself, as a server reads it, and prints its digest
   ([DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)).

@@ -63,7 +63,7 @@ export const errors = {
   "error.door.notPrivate": "{address} is not an address of a home network: Tavi does not listen for boards on the open internet",
   "error.door.off": "The door is off: turn it on with `tavi door on`",
   "error.door.badKey": "That is not a P-256 public key",
-  "error.hardware.terminalOnly": "The devices of this Tavi are changed at the computer it runs on, with `tavi device`",
+  "error.hardware.terminalOnly": "Which devices may approve is said at the computer Tavi runs on, with `tavi device approvals`",
   "error.hardware.unknown": "No device has the id {id}: see `tavi device list`",
   "error.hardware.badId": "A device's id is 1 to 32 letters, digits, dots, hyphens or underscores",
   "error.hardware.badName": "A device's name is 1 to 40 characters on one line",
@@ -72,9 +72,8 @@ export const errors = {
   "error.hardware.hasSidecar": "{id} has a sidecar of its own, connected now: boards are for a device without one",
   "error.hardware.noBoard": "{id} has no board {board}: see `tavi device show {id}`",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",
-  "error.hardware.nothingWaits": "Nothing of {id} waits for you: see `tavi device show {id}`",
-  "error.hardware.anotherWaits":
-    "That description of {id} does not wait: it is approved, or another came since. See `tavi device show {id}`",
+  "error.hardware.nothingWaits": `Nothing of {id} waits for you: see ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
+  "error.hardware.anotherWaits": `That description of {id} does not wait: it is approved, or another came since. See ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
   "error.hardware.unreadable": "This Tavi cannot read what {id} says it is, so it cannot be approved",
   "error.hardware.marked":
     "A text of {which} reads like an instruction, or hides characters. Look at it with `tavi device show {id}`, and approve it with --marked",

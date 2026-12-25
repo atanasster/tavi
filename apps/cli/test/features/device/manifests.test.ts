@@ -24,7 +24,15 @@ async function served(
   const directory = directories.create();
   await withDevices(directory, async (registry) => {
     await registry.add("hall", "Hall");
-    const deps = { registry, dataDirectory: directory, platform: "linux" as const, answers: async () => false, hasSidecar: () => false };
+    const deps = {
+      registry,
+      dataDirectory: directory,
+      platform: "linux" as const,
+      answers: async () => false,
+      hasSidecar: () => false,
+      unproven: async () => undefined,
+      door: async () => undefined,
+    };
     await work(registry, async (payload) => await hardwareCommand({ ...deps, pair: undefined }, payload, hostCaller(false)));
   });
 }

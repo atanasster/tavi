@@ -8,6 +8,7 @@ import { Access } from "./Access.js";
 import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
 import { GeneralSettings } from "./GeneralSettings.js";
+import { Hardware } from "./Hardware.js";
 import { ModelBrowser } from "./ModelBrowser.js";
 import { MyAccount } from "./MyAccount.js";
 import { MyDevices } from "./MyDevices.js";
@@ -98,6 +99,7 @@ export function Settings({
       {view === "apps" ? (
         <ConnectedApps key={workspaceId} revision={pluginRevision} where={apps} onWhere={onApps} onOpenTask={onOpenTask} />
       ) : null}
+      {view === "hardware" ? <Hardware /> : null}
       {view === "models" ? <ModelBrowser /> : null}
       {view === "search" ? <WebSearchSettings /> : null}
       {view === "messaging" || view === "people" ? <ChannelsSettings key={`${workspaceId}:${view}`} people={view === "people"} /> : null}

@@ -286,16 +286,21 @@ out, what they asked and is not finished is stopped.
   root and nothing else, so another computer at the same address is no door to it.
   The root's private key stays with the owner, in `credentials/.door/`, `0600` and
   encrypted as the credentials are; the door process never has it.
-- **A board is let in with a code, once.** You ask for the code at the terminal
-  (`tavi device pair`). It is good for ten minutes and one board, and five wrong
+- **A board is let in with a code, once.** An admin asks for the code in Settings →
+  Hardware, or at the terminal (`tavi device pair`). It is good for ten minutes and one board, and five wrong
   codes in a row void every one given out. From then on the board proves itself
   with a token of its own, of which Tavi keeps only the digest. Whoever connects
   has ten seconds to say who it is, and is let go otherwise.
 - **What a board says it is waits for you.** Its maker wrote its manifest, so it is
   untrusted text: shown to you cleaned, marked where it reads like an instruction,
-  never told to a model, and in force only once you approve it at the terminal
-  (`tavi device approve`). A changed one waits while the approved one stays.
+  never told to a model, and in force only once an admin approves it, there or with
+  `tavi device approve`. What is approved is the very one that was shown: one that
+  came since is refused. A changed one waits while the approved one stays.
   Nothing else a board sends reaches the owner yet.
+- **Who may do it on a page.** Admins only. One who signed in more than fifteen
+  minutes ago gives their password again to let a board in, approve what one says
+  it is, or take a board or a device out. Which devices may approve on their own
+  screen is said at the terminal alone (`tavi device approvals`).
 
 ### The messaging profile
 

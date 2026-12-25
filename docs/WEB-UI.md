@@ -121,7 +121,8 @@ signs in, on how many devices, and the invites nobody answered yet.
 - When you signed in more than fifteen minutes ago, a change of role, a removal, a
   password link, an invite of another admin and a channel sender allowed as
   somebody else's account ask for your password again. So does turning Tailscale on or
-  off, and the home network off, in [Access](#access).
+  off, and the home network off, in [Access](#access), and letting a board in,
+  approving one, or taking one out in [Hardware](#hardware).
 - A speaker or a screen beside Tavi is the main admin's, whoever talks to it
   ([DEVICE.md](DEVICE.md#in-a-household)); the page says so under the list.
 - With one admin only, the page suggests naming a second, who can help when the
@@ -160,6 +161,31 @@ needs a link from `tavi ui`.
 
 **Show QR code** opens an address on a phone. An invite, a password link and a
 pairing code carry the address that reaches furthest, and let you choose another.
+
+### Hardware
+
+**Settings → Hardware**, for an admin, is the home's own small devices and the
+boards they are made of ([DEVICE.md](DEVICE.md#devices-by-name)). Those that wait
+for you come first.
+
+- **Add a device** asks what the home calls it. It gets a chat of its own.
+- **Let a board in** gives a six-digit code for one board, says where the board
+  connects and until when the code is good, and tells you when the board has joined.
+  The page says so when boards cannot join yet: the door is turned on at Tavi's
+  computer, with `tavi door on` and `tavi door serve`
+  ([CLI.md](CLI.md#tavi-door)).
+- **Look at it** opens a device that waits: what it says it is, what it has and can
+  do, every text its maker wrote, and what is different from the one you approved.
+  **Approve** puts in force what you see, and nothing that came since. A text that
+  reads like an instruction, or hid characters, is marked, and you say that you have
+  read it first.
+- **Manage** also changes its name and where it stands, gives a new board the place
+  of an old one (**Replace**), takes a board out, or removes the device. Its chat
+  stays.
+
+Which devices may approve something on their own screen is not here: that is said at
+Tavi's computer, with `tavi device approvals`. `tavi device` does the rest too
+([CLI.md](CLI.md#tavi-device)).
 
 ### On a device
 
@@ -1344,11 +1370,11 @@ and an idea that uses the web says when no search provider is set up.
 
 Settings' views are listed in the left column, in three groups — Workspace
 (General, Models, Web search, System prompt), Connections (Connected apps,
-Credentials, Channels, Allowed people) and Control (Plugins, Permissions,
+Credentials, Channels, Allowed people, Hardware) and Control (Plugins, Permissions,
 Ideas, listed only when the owner offers it) — and on a phone as a strip of
 tabs above the page. While the hub is on there are two groups instead: **You**
 ([My account, My devices](#signing-in), and Memory, which opens Center →
-Identity) and **Our home**, with [People](#people), [Access](#access) and all the views above. A
+Identity) and **Our home**, with [People](#people), [Access](#access), Hardware and all the views above. A
 member has the first only: the address of any other view opens My account. It has
 these views:
 

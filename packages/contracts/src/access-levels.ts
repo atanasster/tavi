@@ -407,6 +407,19 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
   // How the household reaches Tavi: an admin's to see and to close, and Tailscale's part to open. What `on` sets, the
   // main admin's first password among it, is the host's.
   hub: { status: "admin", tailscale: "admin", off: "admin", on: "terminal" },
+  // The home's own small devices. Which of them may approve on its own screen is said at the host.
+  hardware: {
+    list: "admin",
+    show: "admin",
+    add: "admin",
+    rename: "admin",
+    area: "admin",
+    approve: "admin",
+    pair: "admin",
+    forget: "admin",
+    remove: "admin",
+    approvals: "terminal",
+  },
 };
 
 /**

@@ -69,6 +69,7 @@ export type SettingsView =
   | "permissions"
   | "ideas"
   | "household"
+  | "hardware"
   | "access"
   | "account"
   | "devices";
@@ -86,6 +87,7 @@ export const SETTINGS_VIEWS: readonly { readonly value: SettingsView; readonly l
   saidCoreEntry("permissions", "nav.settings.permissions"),
   // Offered only by an owner that advertises `ideas`.
   saidCoreEntry("ideas", "nav.settings.ideas"),
+  saidCoreEntry("hardware", "nav.settings.hardware"),
   // Offered only while people sign in to this Tavi.
   saidCoreEntry("household", "nav.settings.household"),
   saidCoreEntry("access", "nav.settings.access"),
@@ -101,7 +103,7 @@ interface SettingsGroup {
 /** Settings' views in the nav's groups, on one person's Tavi: what the workspace runs, what it reaches, and what it is allowed. */
 export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
   said("shell.route.settingsGroup.workspace", { views: ["general", "models", "search", "system-prompt"] }),
-  said("shell.route.settingsGroup.connections", { views: ["apps", "credentials", "messaging", "people"] }),
+  said("shell.route.settingsGroup.connections", { views: ["apps", "credentials", "messaging", "people", "hardware"] }),
   said("shell.route.settingsGroup.control", { views: ["plugins", "permissions", "ideas"] }),
 ];
 
@@ -112,6 +114,7 @@ export const HOUSEHOLD_GROUPS: readonly SettingsGroup[] = [
     views: [
       "household",
       "access",
+      "hardware",
       "general",
       "models",
       "apps",

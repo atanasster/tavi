@@ -45,7 +45,7 @@ const PROXIES_MAX = 64;
 export const HubProxiesSchema = z.array(ProxyEntrySchema).max(PROXIES_MAX).readonly();
 
 /** The admin's own password, for one who signed in on their device a while ago. */
-const AskedAgainSchema = PasswordInputSchema.optional();
+export const AskedAgainSchema = PasswordInputSchema.optional();
 
 export const HubPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
