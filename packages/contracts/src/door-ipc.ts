@@ -69,9 +69,9 @@ export const DoorCertificateSchema = z.strictObject({
 });
 export type DoorCertificate = Readonly<z.infer<typeof DoorCertificateSchema>>;
 
-/** What `pair` and `credential` answer: the board's device and which part of it it is, or nothing when it is not known. */
+/** What `pair` and `credential` answer: the board's device, which part of it it is, and the folder the device's endpoint is in; or nothing when it is not known. */
 export const DoorAdmissionSchema = z.strictObject({
-  admitted: z.strictObject({ deviceId: NamedDeviceIdSchema, part: LinkNameSchema }).optional(),
+  admitted: z.strictObject({ deviceId: NamedDeviceIdSchema, part: LinkNameSchema, folder: z.string().min(1) }).optional(),
 });
 export type DoorAdmission = Readonly<z.infer<typeof DoorAdmissionSchema>>;
 

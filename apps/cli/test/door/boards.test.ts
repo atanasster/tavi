@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
 
-import type { LinkErrorCode, LinkServerMessage } from "@tavi/contracts";
+import type { DoorAdmission, LinkErrorCode, LinkServerMessage } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
-import { openBoards, type AskAdmission } from "../../src/features/door/boards.js";
+import { openBoards, type AskAdmission, type BoardsOptions } from "../../src/features/door/boards.js";
 import type { LinkConnection, LinkReader } from "../../src/features/door/connection.js";
 
 /** The door's boards over an owner a test answers for. */
 function door(options: { helloMs?: number } = {}) {
-  const known = new Map<string, { deviceId: string; part: string }>();
+  const known = new Map<string, NonNullable<DoorAdmission["admitted"]>>();
   const asked: string[] = [];
   const log: string[] = [];
   const owner = { away: false, code: "123456", hold: Promise.resolve() };
@@ -19,12 +19,22 @@ function door(options: { helloMs?: number } = {}) {
     if (owner.away) throw new Error("no owner answers");
     if (payload.action === "pair" && payload.code === owner.code) {
       for (const [digest, { part }] of known) if (part === payload.client) known.delete(digest);
-      known.set(payload.tokenSha256, { deviceId: "greenhouse", part: payload.client });
+      known.set(payload.tokenSha256, { deviceId: "greenhouse", part: payload.client, folder: "/devices/greenhouse" });
     }
     const admitted = known.get(payload.tokenSha256);
     return admitted === undefined ? {} : { admitted };
   };
-  const boards = openBoards({ ask, log: (line) => log.push(line), ...options });
+  const inside: string[] = [];
+  const rooms: BoardsOptions["rooms"] = {
+    join: ({ deviceId }, { slots }) => {
+      inside.push(deviceId);
+      return {
+        refused: slots.flatMap(({ capability }) => (capability.cap === "wake" ? [{ id: "wake", reason: "later" as const }] : [])),
+        reader: { message: () => {}, frame: () => {}, refused: () => {}, closed: () => void inside.splice(inside.indexOf(deviceId), 1) },
+      };
+    },
+  };
+  const boards = openBoards({ ask, rooms, log: (line) => log.push(line), ...options });
   const dial = () => {
     let reader: LinkReader | undefined;
     const got: LinkServerMessage[] = [];
@@ -55,7 +65,7 @@ function door(options: { helloMs?: number } = {}) {
     const [first] = board.got;
     return { board, token: first?.type === "paired" ? first.token : "" };
   };
-  return { boards, owner, known, asked, log, dial, paired };
+  return { boards, inside, owner, known, asked, log, dial, paired };
 }
 
 describe("a board at the door", () => {
@@ -88,14 +98,16 @@ describe("a board at the door", () => {
   it("is told what of it is not taken, by name, before it is welcomed", async () => {
     const { dial, owner } = door();
     const board = dial();
-    board.hello({ pair: owner.code }, "ear", 3);
+    board.hello({ pair: owner.code }, "ear", 4);
     board.say({ type: "cap", cap: "input", id: "top", control: "button" });
     board.say({ type: "cap", cap: "input", id: "top", control: "mute" });
     board.garbled();
-    await waitFor(() => board.got.length === 4);
+    board.say({ type: "cap", cap: "wake", word: "tavi" });
+    await waitFor(() => board.got.length === 5);
     expect(board.got.slice(1)).toEqual([
       { type: "refuse", id: "top", reason: "duplicate" },
       { type: "refuse", id: "cap-2", reason: "malformed" },
+      { type: "refuse", id: "wake", reason: "later" },
       { type: "welcome", room: "greenhouse", hub: 1 },
     ]);
   });
@@ -130,7 +142,7 @@ describe("a board at the door", () => {
   });
 
   it("gives its place to the board that is paired in its name", async () => {
-    const { paired } = door();
+    const { paired, inside } = door();
     const first = await paired();
     const second = await paired();
     expect([first.board.closed, second.board.closed]).toEqual(["token", undefined]);
@@ -138,6 +150,8 @@ describe("a board at the door", () => {
     first.board.gone();
     const third = await paired();
     expect([second.board.closed, third.board.closed]).toEqual(["token", undefined]);
+    // To its device there is one of them.
+    expect(inside).toEqual(["greenhouse"]);
   });
 
   it("is let go when it says something else first, or goes on before it is welcomed", async () => {

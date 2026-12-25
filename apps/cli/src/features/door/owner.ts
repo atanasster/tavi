@@ -46,6 +46,8 @@ export interface DoorOptions {
   readonly secrets: Pick<WritableCredentialStore, "getSecret" | "setSecret">;
   /** Whose boards dial in. Absent for a command run with no owner, when none does. */
   readonly devices?: Pick<DeviceRegistry, "get" | "admit" | "recognise" | "onChange">;
+  /** The folder device `id`'s endpoint is in, where the door speaks for its boards. */
+  readonly folderOf: (id: string) => string;
   readonly now: () => Date;
   readonly newId: (prefix: string) => string;
   readonly onError: (message: string, error: unknown) => void;
@@ -164,7 +166,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       if (devices.get(deviceId) !== undefined) pairing.restore(taken);
       throw error;
     }
-    return { admitted: { deviceId, part: client } };
+    return { admitted: { deviceId, part: client, folder: options.folderOf(deviceId) } };
   };
 
   const watch = (connection: IpcConnection, requestId: string): IpcAnswer<unknown> => {
@@ -225,7 +227,10 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           }
         case "credential": {
           const admitted = await devices?.recognise(payload.tokenSha256);
-          return { ok: true, result: admitted?.part === payload.client ? { admitted } : {} };
+          return {
+            ok: true,
+            result: admitted?.part === payload.client ? { admitted: { ...admitted, folder: options.folderOf(admitted.deviceId) } } : {},
+          };
         }
       }
     },

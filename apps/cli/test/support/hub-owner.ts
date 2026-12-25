@@ -2,7 +2,7 @@ import { nodeScheduler, openConnection, openSocket, type Connection } from "@tav
 import { readDiscovery, readToken } from "@tavi/runtime";
 import { capture } from "@tavi/test-support";
 
-import { serve } from "../../src/server/serve.js";
+import { serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "./serve-fixture.js";
 
 /** A password the owner takes, for a person of a test. */
@@ -10,6 +10,7 @@ export const PASSWORD = "three small green boats";
 
 export interface HubOwner {
   readonly sessionId: string;
+  readonly runtime: ServeHandle["runtime"];
   /** The connection of a terminal on the owner's computer: the main admin's. */
   readonly terminal: Connection;
   /** Turn the hub on from the terminal, with this for the main admin's password. */
@@ -35,5 +36,5 @@ export async function hubOwner(directory: string, running: (() => unknown)[]): P
     const answer = await terminal.request("hub", { action: "on", password: next }, `set-${next}`);
     if (!answer.ok) throw new Error(answer.error?.message ?? "the password was not set");
   };
-  return { sessionId: found.sessionId, terminal, setPassword, stop };
+  return { sessionId: found.sessionId, runtime: handle.runtime, terminal, setPassword, stop };
 }

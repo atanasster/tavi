@@ -18,9 +18,11 @@ import { followOwner } from "../../server/follow-owner.js";
 import { discoveryDialer, type OwnerDialer } from "../../server/owner-dialer.js";
 import { every, startServiceOutputTrim } from "../../server/service-output.js";
 import { onInterrupt } from "../../shared/interrupt.js";
+import { connectToDevice } from "../device/endpoint-client.js";
 import { openBoards } from "./boards.js";
 import type { LinkTimes } from "./connection.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
+import { openRooms } from "./rooms.js";
 
 /** A certificate that runs out sooner than this is asked for again. */
 const RENEW_MS = 30 * 24 * 60 * 60 * 1_000;
@@ -81,7 +83,9 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     if (!answer.ok) throw new Error(answer.error?.message ?? "the owner did not answer");
     return schema.parse(answer.result);
   };
+  const rooms = openRooms({ connect: connectToDevice, log, retryMs: hooks.retryMs });
   const boards = openBoards({
+    rooms,
     ask: async (payload) => {
       if (owner === undefined) throw new Error("the owner is away");
       return await ask(owner, payload, DoorAdmissionSchema);
@@ -183,6 +187,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     follower.close();
     owner?.close();
     listener.stop();
+    rooms.close();
   }
 }
 

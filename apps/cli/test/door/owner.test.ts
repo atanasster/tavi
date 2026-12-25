@@ -25,6 +25,7 @@ async function owner(devices?: DoorOptions["devices"]) {
     secrets: { getSecret: async (ref) => secrets.get(ref) ?? null, setSecret: async (ref, secret) => void secrets.set(ref, secret) },
     now: () => new Date("2027-01-01T00:00:00Z"),
     newId: (prefix) => `${prefix}-1`,
+    folderOf: (id) => `/devices/${id}`,
     onError: (message) => errors.push(message),
     host: {
       interfaces: () => {
@@ -168,7 +169,7 @@ describe("a board that pairs", () => {
     const pair = { action: "pair", client: "ear", code: given.result.code, tokenSha256 } as const;
     expect(await door.command(pair, HOST)).toMatchObject({ error: { code: "CONFLICT", message: "a device is made of at most 8 boards" } });
     state.fails = false;
-    expect(await ask(pair)).toEqual({ admitted: { deviceId: "hall", part: "ear" } });
+    expect(await ask(pair)).toEqual({ admitted: { deviceId: "hall", part: "ear", folder: "/devices/hall" } });
     expect(await ask(pair)).toEqual({});
     expect(state.admitted).toEqual(["hall/ear"]);
   });

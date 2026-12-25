@@ -18,6 +18,8 @@ import {
   listCredentialRefs,
   plainCredentialStoreWarning,
 } from "../../src/features/credentials/store.js";
+import { connectToDevice } from "../../src/features/device/endpoint-client.js";
+import { namedDeviceFolder } from "../../src/features/device/named.js";
 import type { HouseholdRoot } from "../../src/features/door/certificates.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
 import { addDevices } from "../support/named-devices.js";
@@ -171,6 +173,50 @@ describe("tavi door", () => {
     expect((await device("remove", "greenhouse")).code).toBe(EXIT.ok);
     await back.closed;
     expect(back.messages).toContainEqual({ type: "error", error: "token", fatal: true });
+  });
+
+  it("is one device to the owner whatever it is made of, and one no more once it is taken out", async () => {
+    const directory = directories.create();
+    await addDevices(directory, ["greenhouse"]);
+    const { runtime, terminal } = await hubOwner(directory, running);
+    const port = await freePort();
+    await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
+    const listener = serving(directory);
+    await waitFor(async () => await listens(port));
+    const root = (await door(directory, "root")).out;
+    const join = async (client: string) => {
+      const { result } = await terminal.request("hardware", { action: "pair", id: "greenhouse" }, `pair-${client}`);
+      const board = await dialDoor(port, root);
+      board.send({ type: "hello", link: 1, client, class: "W", board: "test", caps: 0, pair: (result as { code: string }).code });
+      await waitFor(() => board.messages.some((message) => message.type === "welcome"));
+      return board;
+    };
+    const boards = [await join("ear"), await join("eye")];
+    // Boards are for a device with no sidecar of its own.
+    await runtime.devices.add("speaker");
+    await waitFor(async () => {
+      const { result } = await terminal.request("hardware", { action: "list" }, "listed");
+      return (result as { devices: { id: string; answers: boolean }[] }).devices.some(({ id, answers }) => id === "speaker" && answers);
+    });
+    const sidecar = await connectToDevice(namedDeviceFolder(directory, "speaker"));
+    expect((await sidecar.request("device", { action: "watch", camera: false }, "watch")).ok).toBe(true);
+    expect(await terminal.request("hardware", { action: "pair", id: "speaker" }, "pair-speaker")).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT" },
+    });
+    sidecar.close();
+    // The door watches for the device, as its sidecar would: its reminders and cards have somewhere to go.
+    await waitFor(() => runtime.deviceCards.watched("greenhouse"));
+    // Three connections fit on a device's endpoint, and two boards take one of them.
+    const others = [await connectToDevice(namedDeviceFolder(directory, "greenhouse"))];
+    others.push(await connectToDevice(namedDeviceFolder(directory, "greenhouse")));
+    await expect(connectToDevice(namedDeviceFolder(directory, "greenhouse"))).rejects.toThrow();
+    for (const other of others) other.close();
+    await runtime.devices.remove("greenhouse");
+    await Promise.all(boards.map(async (board) => await board.closed));
+    expect(runtime.deviceCards.watched("greenhouse")).toBe(false);
+    listener.stop();
+    expect(await listener.exit).toBe(EXIT.ok);
   });
 
   it("voids a code after five wrong ones", async () => {

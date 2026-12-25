@@ -15,6 +15,8 @@ export interface HardwareDependencies {
   readonly platform: NodeJS.Platform;
   /** Whether device `id`'s endpoint is open; while the owner starts, once that is known. */
   readonly answers: (id: string) => Promise<boolean>;
+  /** Device `id` has a sidecar of its own, connected now. */
+  readonly hasSidecar: (id: string) => boolean;
   /** A code for a board of device `id`; undefined with no owner, when nobody could take the board in. */
   readonly pair: ((id: string) => Promise<ReturnType<Door["pair"]>>) | undefined;
 }
@@ -53,6 +55,9 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const device = registry.get(payload.id);
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id: payload.id });
         if (deps.pair === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+        // One watch each: a board's would take the reminders and cards from it.
+        if (device.parts.length === 0 && deps.hasSidecar(device.id))
+          return refuseKeyed("CONFLICT", "error.hardware.hasSidecar", { id: device.id });
         const code = await deps.pair(device.id);
         if (!code.ok) return code;
         return { ok: true, result: { device: await shown(device), ...code.result } };

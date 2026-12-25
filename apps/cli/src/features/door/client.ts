@@ -10,6 +10,7 @@ import { runFamily } from "../../cli/owner.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
 import { ownerWords, pageIn, storeWords } from "../../shared/terminal-words.js";
 import { createDoorSecretStore } from "../credentials/store.js";
+import { namedDeviceFolder } from "../device/named.js";
 import { hostCaller } from "../people/caller.js";
 import { openDoor } from "./owner.js";
 import type { DoorCommandOptions } from "./parse.js";
@@ -45,6 +46,7 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
           set: async (key, value) => await store.setMeta(key, value, nowTimestamp()),
         },
         secrets: createDoorSecretStore(dataDirectory),
+        folderOf: (id) => namedDeviceFolder(dataDirectory, id),
         now: () => new Date(),
         newId: prefixedId,
         onError: (message, error) => io.stderr(`tavi door: ${message}: ${errorMessage(error)}\n`),

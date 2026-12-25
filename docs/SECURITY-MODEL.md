@@ -286,8 +286,13 @@ out, what they asked and is not finished is stopped.
   root and nothing else, so another computer at the same address is no door to it.
   The root's private key stays with the owner, in `credentials/.door/`, `0600` and
   encrypted as the credentials are; the door process never has it.
-- **Nobody is let in yet.** Whoever connects has ten seconds to say who it is, and
-  is then refused and let go. Nothing it sends reaches the owner.
+- **A board is let in with a code, once.** You ask for the code at the terminal
+  (`tavi device pair`). It is good for ten minutes and one board, and five wrong
+  codes in a row void every one given out. From then on the board proves itself
+  with a token of its own, of which Tavi keeps only the digest. Whoever connects
+  has ten seconds to say who it is, and is let go otherwise.
+- **What a board says is not used yet.** The door tells the owner which device has
+  a board here, and nothing the board sends after it is let in.
 
 ### The messaging profile
 

@@ -14,6 +14,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 
 import type { LinkConnection } from "./connection.js";
+import type { Rooms } from "./rooms.js";
 
 /** What the door asks the owner about a board. */
 export type AskAdmission = (payload: Extract<DoorPayload, { readonly action: "pair" | "credential" }>) => Promise<DoorAdmission>;
@@ -21,6 +22,8 @@ export type AskAdmission = (payload: Extract<DoorPayload, { readonly action: "pa
 export interface BoardsOptions {
   /** Throws when no owner answers. */
   readonly ask: AskAdmission;
+  /** The device a board that is let in becomes part of. */
+  readonly rooms: Pick<Rooms, "join">;
   readonly log: (line: string) => void;
   readonly helloMs?: number | undefined;
 }
@@ -38,14 +41,14 @@ interface Board {
   readonly tokenSha256: string;
 }
 
-export function openBoards({ ask, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
+export function openBoards({ ask, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
   /** By device and part: one connection each. */
   const here = new Map<string, Board>();
 
   /** Lets it in or says why not. `waiting` is false once it is gone, or was let go for taking too long. */
   const admit = async (
     connection: LinkConnection,
-    { hello, refused }: LinkOpening,
+    { hello, slots, refused }: LinkOpening,
     waiting: () => boolean,
     end: (error: LinkErrorCode) => void,
   ): Promise<void> => {
@@ -78,16 +81,16 @@ export function openBoards({ ask, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOpti
     }
     const board: Board = { connection, client, tokenSha256 };
     here.set(place, board);
+    const joined = rooms.join(admitted, { connection, slots });
     connection.read({
-      message: () => {},
-      frame: () => {},
-      refused: (error) => connection.send({ type: "error", error, fatal: false }),
+      ...joined.reader,
       closed: () => {
         if (here.get(place) === board) here.delete(place);
+        joined.reader.closed();
       },
     });
     if (made !== undefined) connection.send({ type: "paired", token: made });
-    for (const refusal of refused) connection.send({ type: "refuse", ...refusal });
+    for (const refusal of [...refused, ...joined.refused]) connection.send({ type: "refuse", ...refusal });
     connection.send({ type: "welcome", room: admitted.deviceId, hub: LINK_VERSION });
   };
 
