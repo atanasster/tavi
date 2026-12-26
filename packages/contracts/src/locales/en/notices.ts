@@ -44,6 +44,8 @@ export const notices = {
     one: "{n} earlier message(s) were summarized and archived as {artifact}.",
     other: "{n} earlier message(s) were summarized and archived as {artifact}.",
   },
+  "notice.message.unnamed": "A message from another chat",
+  "notice.message.title": "A message from the chat “{name}”",
   "notice.folder.title": "This chat's folder is nearly full",
   "notice.routine.resumeHint": "Resume it in {path}, or ask Tavi in chat to resume it.",
   "notice.routine.expired.title": "Routine “{name}” run expired",

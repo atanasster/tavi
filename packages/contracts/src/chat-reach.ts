@@ -17,6 +17,15 @@ export const ChatHandleSchema = DeviceHandleSchema;
 export const HOME_HANDLE = "home";
 /** The most chats one person names. */
 export const NAMED_CHATS_MAX = 16;
+/** The most one message between chats holds, in bytes of UTF-8: what does not go in its envelope is kept as a file. */
+export const CHAT_MESSAGE_MAX_BYTES = 64 * 1024;
+/** How many chats a message, and what each writes because of it, may go through. */
+export const CHAT_HOPS_MAX = 3;
+/** How many messages of one chat's begin a turn in another within `CHAT_TURNS_WINDOW_MS`: any more wait for its next. */
+export const CHAT_TURNS_MAX = 6;
+export const CHAT_TURNS_WINDOW_MS = 10 * 60_000;
+/** The most messages of one chat's that wait to be read by another. */
+export const CHAT_UNREAD_MAX = 20;
 
 /** The short name a chat's own person gave it. */
 export const ChatNameSchema = z.strictObject({
@@ -45,6 +54,26 @@ export const ChatEndSchema = z.discriminatedUnion("kind", [
 export type ChatEnd = Readonly<z.infer<typeof ChatEndSchema>>;
 
 export const sameChatEnd = (one: ChatEnd, other: ChatEnd): boolean => one.kind === other.kind && one.id === other.id;
+
+/** Where a line of messages between chats began, and how many it took to come here. */
+export const ChatChainSchema = z.strictObject({ hops: z.int().min(1).max(CHAT_HOPS_MAX), origin: ChatEndSchema });
+export type ChatChain = Readonly<z.infer<typeof ChatChainSchema>>;
+/** The line a turn is part of: the longest of the messages it was begun to read, and where each of them began. */
+export interface ReadChain extends ChatChain {
+  readonly origins: readonly ChatEnd[];
+}
+
+export const CHAT_SENDER_NAME_MAX = 80;
+/** Which chat wrote a message, as the server knows it: nothing of it is the model's to say. */
+export const ChatSenderSchema = ChatChainSchema.extend({
+  /** Its short name, else its title. Absent where it has neither, and where others who are not in it read the message. */
+  name: z.string().min(1).max(CHAT_SENDER_NAME_MAX).optional(),
+  /** Set where it has a short name, which it can be written to by. */
+  handle: ChatHandleSchema.optional(),
+  /** Whether the message was let begin a turn. */
+  wakes: z.literal(true).optional(),
+});
+export type ChatSender = Readonly<z.infer<typeof ChatSenderSchema>>;
 
 const CanSchema = z.array(z.enum(CHAT_PERMITS)).max(CHAT_PERMITS.length);
 

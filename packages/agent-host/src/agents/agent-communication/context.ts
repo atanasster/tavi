@@ -19,11 +19,16 @@ import type { AgentCommunicationServiceOptions } from "../agent-communication.js
 
 export const DEFAULT_PROTOCOL_VERSION = 1;
 
+/** The lease a turn claims its mail under, which it is known by once it was read. */
+export const turnLease = (admissionId: string): string => `mailbox-${admissionId}`;
+
 /** What a turn is held to besides its task's origin: carried from a spawning turn to its worker, and a worker's result to its parent's wake. */
 export interface Hold {
   readonly heldChannel?: TurnChannel | undefined;
   readonly heldConnectionId?: string | undefined;
   readonly frontEnd?: FrontEnd | undefined;
+  /** Whose chat let a message begin the turn: theirs is the turn, whoever else left mail there before. */
+  readonly wokenBy?: string | undefined;
 }
 /** The statuses a task ends in: a worker task in one will never run again. */
 export const TERMINAL_TASK_STATUSES: ReadonlySet<string> = new Set(["completed", "failed", "stopped", "cancelled"]);

@@ -42,6 +42,8 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { MemoryCommandPlace } from "../features/memory/slash.js";
 import { pendingRoundRefusal } from "../shared/ipc-decisions.js";
 import { registerAgentTools } from "../features/agents/tools.js";
+import { calledIn } from "../features/chats/reach.js";
+import { registerChatTools } from "../features/chats/tools.js";
 import { parseApprovalCommand, subjectRoundToken } from "../features/approvals/channel-approval-text.js";
 import { parsePromptCommand, withPromptBlock } from "../features/mcp/prompts.js";
 import { recordCancellation } from "../features/tasks/mutations.js";
@@ -63,6 +65,7 @@ export function composeConversations(composed: SchedulesContext) {
     browserHandoffs,
     channelApprovals,
     channelTarget,
+    chatNotices,
     clock,
     isEmailConnection,
     late,
@@ -72,6 +75,7 @@ export function composeConversations(composed: SchedulesContext) {
     memory,
     memoryCommandPlaces,
     messaging,
+    pendingAnnounces,
     persistencePort,
     providerAndKind,
     store,
@@ -121,6 +125,23 @@ export function composeConversations(composed: SchedulesContext) {
       // Asking or answering a peer needs a grant naming it: offered only where the workspace's grant holds one.
       peerMessaging: (context) =>
         access.permissionsFor(context.workspaceId).some((permission) => permission.startsWith(agentMessageGrant(""))),
+    });
+    registerChatTools(tools, {
+      repositories: persistencePort.repositories,
+      agents,
+      shown: async ({ id, from, to, text }) =>
+        await chatNotices.postMessage({ messageId: id, from: { name: calledIn(from, to).name, task: from.task }, to: to.task, text }),
+      // After the call, not inside it: the other chat's whole turn would run within this one's.
+      wake: (taskId) => {
+        const woken: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
+          .then(async () => void (await agents.wakeIfOwed(taskId)))
+          .catch((error: unknown) => {
+            logger.warn("a chat could not be begun to read a message", { taskId, reason: errorMessage(error) });
+          })
+          .finally(() => pendingAnnounces.delete(woken));
+        pendingAnnounces.add(woken);
+      },
+      now: () => clock.now(),
     });
 
     // The real inbound-message-to-task-admission implementation

@@ -1,15 +1,23 @@
-import { HOME_HANDLE, mayTakeTurn, type AsyncPersistenceRepositories, type TaskRecord } from "@tavi/contracts";
+import { HOME_HANDLE, isDeviceChat, mayTakeTurn, type AsyncPersistenceRepositories, type TaskRecord } from "@tavi/contracts";
 
 import { isOpenedChat } from "../tasks/sharing.js";
 
 export type ChatNameRepositories = Pick<AsyncPersistenceRepositories, "tasks" | "chatReach">;
 
+/** Whether it is a chat a person opened and talks in. A device's own is the device's, which has a name already. */
+export const isPersonsChat = (task: Pick<TaskRecord, "chatKind" | "origin" | "creationOperationKey">): boolean =>
+  isOpenedChat(task) && !isDeviceChat(task);
+
 /**
  * Whether what a chat's agent writes may go to another: from somebody's Home, or a chat they opened. A private chat
  * keeps what is said in it, and in one that others are in too, a group's among them, no one person can answer for it.
  */
-export const mayWrite = (task: Pick<TaskRecord, "chatKind" | "origin" | "memoryMode" | "members">): boolean =>
-  (task.chatKind === "home" || isOpenedChat(task)) && task.memoryMode !== "private" && task.members === undefined;
+export const mayWrite = (task: Pick<TaskRecord, "chatKind" | "origin" | "creationOperationKey" | "memoryMode" | "members">): boolean =>
+  (task.chatKind === "home" || isPersonsChat(task)) && task.memoryMode !== "private" && task.members === undefined;
+
+/** What a chat with no name is shown as: its title, else its id. */
+export const titled = ({ title, taskId }: Pick<TaskRecord, "title" | "taskId">): string =>
+  title === null || title === undefined || title === "" ? taskId : title;
 
 /** A chat somebody can reach by its name. */
 export interface NamedChat {
@@ -28,16 +36,21 @@ export async function namedChats(
   workspaceId: string,
   principalId: string,
 ): Promise<readonly NamedChat[]> {
+  const [names, home] = await Promise.all([chatReach.names(), tasks.homeOf(workspaceId, principalId)]);
+  const inLine = [
+    ...(home === undefined ? [] : [{ handle: HOME_HANDLE, taskId: home, own: true }]),
+    ...names.filter((name) => name.principalId === principalId).map((name) => ({ ...name, own: true })),
+    ...names.filter((name) => name.principalId !== principalId).map((name) => ({ ...name, own: false })),
+  ];
   const found = new Map<string, NamedChat>();
-  const add = async (handle: string, taskId: string | undefined, own: boolean): Promise<void> => {
-    if (taskId === undefined || found.has(handle)) return;
-    const task = await tasks.get(taskId);
-    if (task?.workspaceId === workspaceId && (own ? task.principalId === principalId : mayTakeTurn(task, principalId)))
+  for (const { handle, own, task } of await Promise.all(
+    inLine.map(async ({ handle, taskId, own }) => ({ handle, own, task: await tasks.get(taskId) })),
+  ))
+    if (
+      !found.has(handle) &&
+      task?.workspaceId === workspaceId &&
+      (own ? task.principalId === principalId : mayTakeTurn(task, principalId))
+    )
       found.set(handle, { handle, task, own });
-  };
-  const names = await chatReach.names();
-  await add(HOME_HANDLE, await tasks.homeOf(workspaceId, principalId), true);
-  for (const own of [true, false])
-    for (const name of names) if ((name.principalId === principalId) === own) await add(name.handle, name.taskId, own);
   return [...found.values()];
 }

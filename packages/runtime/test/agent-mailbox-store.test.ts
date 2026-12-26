@@ -73,6 +73,27 @@ function envelope(overrides: Partial<AgentMailboxEnvelopeRecord> = {}): AgentMai
 }
 
 describe("agent mailbox", () => {
+  it("keeps which chat wrote a message, and which turn was given it to read", () => {
+    const { store } = fixture();
+    createTask(store, "t-worker-1");
+    const mailbox = store.asPort().repositories.agentMailbox;
+    const chat = { name: "Garden", handle: "garden", hops: 2, origin: { kind: "chat", id: "t0" }, wakes: true } as const;
+    mailbox.insertEnvelope(envelope({ protocolVersion: 2, content: "it will rain", chat }));
+    expect(mailbox.getEnvelope("m1")?.chat).toEqual(chat);
+    const claim = (leaseId: string, readLeases: readonly string[] = []) =>
+      mailbox.claimForTurn({ taskId: "t-worker-1", leaseId, limit: 5, readLeases });
+    const readBy = (leaseId: string) => mailbox.listReadBy(leaseId).map(({ messageId }) => messageId);
+    claim("mailbox-1");
+    expect(readBy("mailbox-1")).toEqual(["m1"]);
+    // A turn that did not run read nothing; one that did is remembered once its mail is settled.
+    mailbox.releaseClaim({ taskId: "t-worker-1", leaseId: "mailbox-1" });
+    expect(readBy("mailbox-1")).toEqual([]);
+    claim("mailbox-2");
+    claim("mailbox-3", ["mailbox-2"]);
+    expect(mailbox.getEnvelope("m1")?.deliveryState).toBe("acknowledged");
+    expect([readBy("mailbox-2"), readBy("mailbox-3")]).toEqual([["m1"], []]);
+  });
+
   it("round-trips an envelope through insert and read", () => {
     const { store } = fixture();
     createTask(store, "t-worker-1");

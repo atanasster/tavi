@@ -1034,6 +1034,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_agent_mailbox_read_by_idx",
+      "tbl_name": "tavi_agent_mailbox",
+      "sql": "CREATE INDEX tavi_agent_mailbox_read_by_idx ON tavi_agent_mailbox (read_by) WHERE read_by IS NOT NULL"
+    },
+    {
+      "type": "index",
       "name": "tavi_agent_mailbox_recipient_idx",
       "tbl_name": "tavi_agent_mailbox",
       "sql": "CREATE INDEX tavi_agent_mailbox_recipient_idx\n  ON tavi_agent_mailbox (recipient_task_id, delivery_state, created_at)"
@@ -2020,7 +2026,7 @@
       "type": "table",
       "name": "tavi_agent_mailbox",
       "tbl_name": "tavi_agent_mailbox",
-      "sql": "CREATE TABLE tavi_agent_mailbox (\n  message_id          TEXT PRIMARY KEY,\n  protocol_version     INTEGER NOT NULL,\n  workspace_id          TEXT NOT NULL,\n  sender_agent_id        TEXT NOT NULL,\n  -- Deliberately no REFERENCES/CASCADE from sender_task_id: a delivered\n  -- envelope is the recipient's durable record, and the sender's own task\n  -- being deleted should not retroactively delete mail it already sent\n  -- (unlike recipient_task_id below, whose row this envelope belongs to).\n  sender_task_id          TEXT NOT NULL,\n  recipient_agent_id       TEXT NOT NULL,\n  recipient_task_id         TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  kind                       TEXT NOT NULL CHECK (kind IN ('message','request','reply','progress','result')),\n  correlation_id             TEXT,\n  causation_id                TEXT,\n  created_at                   TEXT NOT NULL,\n  expires_at                    TEXT,\n  -- Defense in depth only: the real 2-KiB UTF-8 bound is enforced by\n  -- AgentEnvelopeSchema's TextEncoder-based refine before a row ever\n  -- reaches here. SQLite's length() counts characters, not UTF-8 bytes, so\n  -- this bound is deliberately looser (4 bytes/char worst case) rather than\n  -- an exact match — it exists only to catch a writer that bypassed schema\n  -- validation entirely, not to duplicate the byte-exact application rule.\n  content                        TEXT CHECK (content IS NULL OR length(content) <= 2048),\n  artifact_id                     TEXT REFERENCES tavi_artifacts(artifact_id),\n  delivery_state                   TEXT NOT NULL\n    CHECK (delivery_state IN ('pending','delivered','acknowledged','expired','rejected','cancelled','dead-letter')),\n  retention_state                   TEXT NOT NULL DEFAULT 'active'\n    CHECK (retention_state IN ('active','archived','tombstoned')),\n  lease_id                            TEXT,\n  lease_expires_at                     TEXT\n, label_json TEXT)"
+      "sql": "CREATE TABLE tavi_agent_mailbox (\n  message_id          TEXT PRIMARY KEY,\n  protocol_version     INTEGER NOT NULL,\n  workspace_id          TEXT NOT NULL,\n  sender_agent_id        TEXT NOT NULL,\n  -- Deliberately no REFERENCES/CASCADE from sender_task_id: a delivered\n  -- envelope is the recipient's durable record, and the sender's own task\n  -- being deleted should not retroactively delete mail it already sent\n  -- (unlike recipient_task_id below, whose row this envelope belongs to).\n  sender_task_id          TEXT NOT NULL,\n  recipient_agent_id       TEXT NOT NULL,\n  recipient_task_id         TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  kind                       TEXT NOT NULL CHECK (kind IN ('message','request','reply','progress','result')),\n  correlation_id             TEXT,\n  causation_id                TEXT,\n  created_at                   TEXT NOT NULL,\n  expires_at                    TEXT,\n  -- Defense in depth only: the real 2-KiB UTF-8 bound is enforced by\n  -- AgentEnvelopeSchema's TextEncoder-based refine before a row ever\n  -- reaches here. SQLite's length() counts characters, not UTF-8 bytes, so\n  -- this bound is deliberately looser (4 bytes/char worst case) rather than\n  -- an exact match — it exists only to catch a writer that bypassed schema\n  -- validation entirely, not to duplicate the byte-exact application rule.\n  content                        TEXT CHECK (content IS NULL OR length(content) <= 2048),\n  artifact_id                     TEXT REFERENCES tavi_artifacts(artifact_id),\n  delivery_state                   TEXT NOT NULL\n    CHECK (delivery_state IN ('pending','delivered','acknowledged','expired','rejected','cancelled','dead-letter')),\n  retention_state                   TEXT NOT NULL DEFAULT 'active'\n    CHECK (retention_state IN ('active','archived','tombstoned')),\n  lease_id                            TEXT,\n  lease_expires_at                     TEXT\n, label_json TEXT, chat_json TEXT, read_by TEXT)"
     },
     {
       "type": "table",
@@ -2134,7 +2140,7 @@
       "type": "table",
       "name": "tavi_chat_notices",
       "tbl_name": "tavi_chat_notices",
-      "sql": "CREATE TABLE \"tavi_chat_notices\" (\n  notice_id         TEXT PRIMARY KEY,\n  task_id           TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  source_key        TEXT NOT NULL,\n  kind              TEXT NOT NULL CHECK (kind IN ('run-result', 'run-settled', 'side-chat-settled', 'earlier-chats', 'reminder', 'conversation', 'epoch', 'folder', 'heartbeat', 'memory', 'mcp')),\n  source_task_id    TEXT,\n  title             TEXT NOT NULL,\n  summary           TEXT NOT NULL,\n  after_seq         INTEGER NOT NULL CHECK (after_seq >= 0),\n  read_by           TEXT,\n  created_at        TEXT NOT NULL,\n  artifact_id       TEXT,\n  heartbeat_item_id TEXT\n, title_key TEXT, title_params_json TEXT, summary_key TEXT, summary_params_json TEXT)"
+      "sql": "CREATE TABLE \"tavi_chat_notices\" (\n  notice_id           TEXT PRIMARY KEY,\n  task_id             TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  source_key          TEXT NOT NULL,\n  kind                TEXT NOT NULL CHECK (kind IN ('run-result', 'run-settled', 'side-chat-settled', 'earlier-chats', 'reminder', 'conversation', 'epoch', 'folder', 'heartbeat', 'memory', 'mcp', 'message')),\n  source_task_id      TEXT,\n  title               TEXT NOT NULL,\n  summary             TEXT NOT NULL,\n  after_seq           INTEGER NOT NULL CHECK (after_seq >= 0),\n  read_by             TEXT,\n  created_at          TEXT NOT NULL,\n  artifact_id         TEXT,\n  heartbeat_item_id   TEXT,\n  title_key           TEXT,\n  title_params_json   TEXT,\n  summary_key         TEXT,\n  summary_params_json TEXT\n)"
     },
     {
       "type": "table",
@@ -3577,6 +3583,10 @@
       },
       {
         "migration_id": "0053_chat_reach",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0054_chat_messages",
         "applied_at": "<timestamp>"
       }
     ]

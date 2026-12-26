@@ -23,7 +23,7 @@ import {
 } from "./context.js";
 
 /** `text` cut to at most `maxBytes` of UTF-8, never inside a character. */
-function clipUtf8(text: string, maxBytes: number): string {
+export function clipUtf8(text: string, maxBytes: number): string {
   const encoder = new TextEncoder();
   if (encoder.encode(text).length <= maxBytes) return text;
   let cut = "";
@@ -65,7 +65,8 @@ export function owe(ctx: AgentCommunicationContext, taskId: string, hold: Hold):
   const heldChannel = hold.heldChannel ?? earlier?.heldChannel;
   const heldConnectionId = hold.heldConnectionId ?? earlier?.heldConnectionId;
   const frontEnd = hold.frontEnd ?? earlier?.frontEnd;
-  owed.set(taskId, definedOnly({ heldChannel, heldConnectionId, frontEnd }));
+  const wokenBy = hold.wokenBy ?? earlier?.wokenBy;
+  owed.set(taskId, definedOnly({ heldChannel, heldConnectionId, frontEnd, wokenBy }));
 }
 
 /** The envelope a wait's outcome carried was delivered through the wait: no turn reads it again. */
@@ -237,7 +238,10 @@ export async function wakeIfOwed(ctx: AgentCommunicationContext, taskId: string)
   const [mail] = await options.mailbox.listPending(taskId, 1);
   if (mail === undefined) return false;
   // Whoever set the worker to work takes the turn that reads it, while they are in the chat: what it does next is theirs to decide.
-  const starter = (await options.tasks.get(mail.senderTaskId))?.principalId;
+  const starter =
+    hold.wokenBy !== undefined && mayTakeTurn(task, hold.wokenBy)
+      ? hold.wokenBy
+      : (await options.tasks.get(mail.senderTaskId))?.principalId;
   // One who is not there any more is woken for nothing: the chat's next turn reads it.
   if (starter !== undefined && !mayTakeTurn(task, starter)) return false;
   const reader = starter ?? task.principalId;

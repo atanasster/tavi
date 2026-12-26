@@ -228,13 +228,15 @@ export function shareChat(db: Database, { taskId, by, with: people, now }: Share
 
 /**
  * Whether a turn of a task is queued, runs, or waits for somebody, or is about to begin on what one of its workers
- * found. A task's status alone says so only of its first turn.
+ * found or another chat wrote; a message that waits for its next turn begins none. A task's status alone says so only of
+ * its first turn.
  */
 const atWork = (db: Database, taskId: string): boolean =>
   db
     .prepare(
       `SELECT 1 FROM tavi_tasks t WHERE t.task_id = ? AND (t.status IN ('admitted', 'waiting') OR EXISTS
          (SELECT 1 FROM tavi_admissions a WHERE a.task_id = t.task_id AND a.state IN ('pending', 'claimed') AND a.result IS NULL)
-         OR EXISTS (SELECT 1 FROM tavi_agent_mailbox m WHERE m.recipient_task_id = t.task_id AND m.delivery_state = 'pending'))`,
+         OR EXISTS (SELECT 1 FROM tavi_agent_mailbox m WHERE m.recipient_task_id = t.task_id AND m.delivery_state = 'pending'
+           AND (m.chat_json IS NULL OR json_extract(m.chat_json, '$.wakes') = 1)))`,
     )
     .get(taskId) !== undefined;

@@ -142,6 +142,8 @@ export const chat = {
   "chat.notice.kind.heartbeat": "Heartbeat",
   "chat.notice.kind.memory": "Memory",
   "chat.notice.kind.mcp": "Server",
+  "chat.notice.kind.message": "Message from a chat",
+  "chat.notice.openChat": "Open that chat",
   "chat.notice.openRun": "Open run",
   "chat.notice.openSideChat": "Open side chat",
   "chat.notice.openConversation": "Open conversation",

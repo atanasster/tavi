@@ -258,6 +258,7 @@ export function createOfferScope(scope: HookScope) {
         const workedFor = await chatWorkedFor();
         return await options.tools.listOffered({
           ...offerContextOf(invocation),
+          taskId,
           ...definedOnly({
             deviceId: chat === undefined ? undefined : deviceOfChat(chat),
             forDeviceId: workedFor === undefined ? undefined : deviceOfChat(workedFor),

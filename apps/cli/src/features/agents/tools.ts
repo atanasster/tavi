@@ -81,7 +81,11 @@ export const agentActorFrom = (context: InvocationContext): AgentActor => ({
  * carries it. `tainted` still says a call's conversation was tainted when
  * the gate read it, for a caller that hands no label (read as `unknown-source`).
  */
-function labelledActorFrom(context: InvocationContext, contextLabel: ContentLabel | undefined, tainted: boolean | undefined): AgentActor {
+export function labelledActorFrom(
+  context: InvocationContext,
+  contextLabel: ContentLabel | undefined,
+  tainted: boolean | undefined,
+): AgentActor {
   return {
     ...agentActorFrom(context),
     ...(tainted === true ? { tainted: true as const } : {}),

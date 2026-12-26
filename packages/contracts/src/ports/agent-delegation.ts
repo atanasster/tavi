@@ -108,6 +108,8 @@ interface AgentMailboxRepositoryPortDefinition {
    * `forget`). Answers how many.
    */
   acknowledgeBefore(taskId: string, before: string): number;
+  /** What the turn that claimed under `leaseId` was given to read, whether it has been settled since or not. */
+  listReadBy(leaseId: string): readonly AgentMailboxEnvelopeRecord[];
   /** The envelopes of `kind` that `senderTaskId` sent `recipientTaskId` at or after `since`, oldest first. */
   listSent(input: {
     readonly senderTaskId: string;

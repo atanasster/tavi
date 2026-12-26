@@ -1221,6 +1221,8 @@ export function createInMemoryArtifactRepository(
  */
 export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPort {
   const rows = new Map<string, AgentMailboxEnvelopeRecord>();
+  /** The lease of the turn that was given each to read. */
+  const readBy = new Map<string, string>();
   return {
     insertEnvelope: async (envelope) => {
       if (rows.has(envelope.messageId)) throw new TaviError("CONFLICT", `duplicate message id ${envelope.messageId}`);
@@ -1269,6 +1271,7 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
         if (r.deliveryState !== "delivered" || r.leaseId === undefined || !r.leaseId.startsWith("mailbox-")) continue;
         const { leaseId: stale, leaseExpiresAt: _expiry, ...rest } = r;
         rows.set(r.messageId, { ...rest, deliveryState: read.has(stale) ? "acknowledged" : "pending" });
+        if (!read.has(stale)) readBy.delete(r.messageId);
       }
       const pending = mine()
         .filter((r) => r.deliveryState === "pending")
@@ -1278,6 +1281,7 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
         const { leaseExpiresAt: _expiry, ...rest } = r;
         const next = { ...rest, deliveryState: "delivered" as const, leaseId };
         rows.set(r.messageId, next);
+        readBy.set(r.messageId, leaseId);
         return next;
       });
       return { envelopes: claimed, more: pending.length - fresh.length };
@@ -1288,8 +1292,10 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
         if (messageIds !== undefined && !messageIds.includes(r.messageId)) continue;
         const { leaseId: _lease, leaseExpiresAt: _expiry, ...rest } = r;
         rows.set(r.messageId, { ...rest, deliveryState: "pending" });
+        readBy.delete(r.messageId);
       }
     },
+    listReadBy: async (leaseId) => [...rows.values()].filter((r) => readBy.get(r.messageId) === leaseId),
     acknowledgeBefore: async (taskId, before) => {
       let count = 0;
       for (const r of [...rows.values()]) {

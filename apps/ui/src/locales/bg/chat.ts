@@ -147,6 +147,8 @@ export const chat = {
   "chat.notice.kind.heartbeat": "Пулс",
   "chat.notice.kind.memory": "Памет",
   "chat.notice.kind.mcp": "Сървър",
+  "chat.notice.kind.message": "Съобщение от чат",
+  "chat.notice.openChat": "Отвори онзи чат",
   "chat.notice.openRun": "Отвори изпълнението",
   "chat.notice.openSideChat": "Отвори страничния чат",
   "chat.notice.openConversation": "Отвори разговора",

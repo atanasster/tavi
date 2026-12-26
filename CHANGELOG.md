@@ -46,7 +46,9 @@ change behaviour or stored data.
   ([DEVICE.md](docs/DEVICE.md#which-chats-may-read-a-device)).
 - `tavi chats`, and **Other chats** in a chat's panel, give a chat a short name that your other
   chats know it by, and say which of them it may leave a message or ask something without
-  asking you ([CLI](docs/CLI.md#tavi-chats)).
+  asking you ([CLI](docs/CLI.md#tavi-chats)). A chat's agent then leaves another a message with
+  `chats.send`, which you are asked about unless you let it; the other chat shows it and reads it
+  at its next turn ([CONCEPTS](docs/CONCEPTS.md#chats-that-write-to-each-other)).
 - A board with an id of its own that you remove, turn away or replace is told to erase what your
   home gave it, your Wi-Fi's password too, at once or when it next connects. One that was reset
   is marked as gone, and gets its old place back when it joins again

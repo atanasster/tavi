@@ -301,6 +301,7 @@ const ATTENDED_DEFERRED_FAMILIES: readonly { readonly patterns: readonly string[
     patterns: ["devices.describe", "reach.*"],
     line: "devices.describe, reach.list: the home's devices this chat can reach, and what each is",
   },
+  { patterns: ["chats.*"], line: "chats.send: leave a message in another of the person's chats, by its name" },
   {
     patterns: ["agents.send", "agents.request", "agents.reply", "agents.cancel"],
     line: "agents.send, agents.request, agents.reply, agents.cancel: message or stop a delegated task",

@@ -12,6 +12,7 @@ import type {
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { type AgentCommunicationContext, TERMINAL_TASK_STATUSES } from "./agent-communication/context.js";
+import { chatChain, writeToChat } from "./agent-communication/chats.js";
 import { spawn } from "./agent-communication/spawn.js";
 import { send, receive, ack, status, cancel, getArtifact } from "./agent-communication/mail.js";
 import { wake, announceWorkerResult, workersOutstanding, wakeIfOwed, announceUnreported } from "./agent-communication/results.js";
@@ -191,5 +192,7 @@ export function createAgentCommunicationService(options: AgentCommunicationServi
     wakeIfOwed: (taskId) => wakeIfOwed(ctx, taskId),
     announceUnreported: (input) => announceUnreported(ctx, input),
     getArtifact: (input) => getArtifact(ctx, input),
+    writeToChat: (input) => writeToChat(ctx, input),
+    chatChain: (taskId) => chatChain(ctx, taskId),
   };
 }

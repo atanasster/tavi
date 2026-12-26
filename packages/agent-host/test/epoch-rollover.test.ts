@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 
 import {
+  ATTENDED_TASK_POLICY,
   EPOCH_SUMMARY_DATA_LABEL,
   MAX_CONVERSATION_MESSAGES,
   isPersonMessage,
@@ -1620,6 +1621,36 @@ describe("agent mail reaches a turn once, as data", () => {
     expect(latest.findLastIndex((message) => message.role === "user" && unwrapped(message.text).startsWith("[mailbox]"))).toBeLessThan(
       latest.findIndex((message) => message.role === "user" && message.text.startsWith("and now?")),
     );
+  });
+
+  it("reads aloud the newest message of another chat alone, and a worker's result as ever", async () => {
+    const mailbox = createInMemoryAgentMailboxRepository();
+    for (const [voice, unread] of [
+      [{ toolProfile: async () => "voice", voiceCore: async () => ["memory.search"] } as const, ["first"]],
+      [{}, []],
+    ] as const) {
+      const model = chattyModel();
+      const adapter = adapterFor(model, { mailbox, ...voice });
+      const key = `spoken-${String(unread.length)}`;
+      const { taskId } = await adapter.admit(
+        { context, operationKey: key, kind: "start", origin: "cli", executionPolicy: ATTENDED_TASK_POLICY, prompt: "hello" },
+        {},
+      );
+      const chat = { name: "Garden", hops: 1, origin: { kind: "chat", id: "task-w" } } as const;
+      const text = (word: string) => `${word} ${"x".repeat(900)} end-${word}`;
+      const at = (minute: number) => ({ createdAt: `2026-10-04T00:0${String(minute)}:00.000Z` });
+      await mailbox.insertEnvelope({ ...envelope(taskId, `${key}-1`, text("first")), kind: "message", chat, ...at(1) });
+      await mailbox.insertEnvelope({ ...envelope(taskId, `${key}-2`, text("second")), kind: "message", chat, ...at(2) });
+      await mailbox.insertEnvelope({ ...envelope(taskId, `${key}-3`, text("found")), ...at(3) });
+      const calls = model.calls.length;
+      await adapter.admit({ context, taskId, operationKey: `${key}-r`, kind: "reply", prompt: "what came?" }, {});
+      const read = JSON.stringify(model.calls[calls]!.messages);
+      const spoken = unread.length > 0;
+      expect([read.includes("end-found"), read.includes("second x")]).toEqual([true, true]);
+      expect([read.includes("end-second"), read.includes("first x")]).toEqual([!spoken, !spoken]);
+      // What was not told is there for the next turn.
+      expect((await mailbox.listPending(taskId, 5)).map(({ content }) => content?.split(" ")[0])).toEqual(unread);
+    }
   });
 
   it("reads the mail in a prompt-less wake, which goes on in the conversation it last replied into, held to messaging", async () => {

@@ -22,11 +22,11 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
            (message_id, protocol_version, workspace_id, sender_agent_id, sender_task_id,
             recipient_agent_id, recipient_task_id, kind, correlation_id, causation_id,
             created_at, expires_at, content, artifact_id, delivery_state, retention_state,
-            lease_id, lease_expires_at, label_json)
+            lease_id, lease_expires_at, label_json, chat_json)
          VALUES (@messageId, @protocolVersion, @workspaceId, @senderAgentId, @senderTaskId,
                  @recipientAgentId, @recipientTaskId, @kind, @correlationId, @causationId,
                  @createdAt, @expiresAt, @content, @artifactId, @deliveryState, @retentionState,
-                 @leaseId, @leaseExpiresAt, @labelJson)`,
+                 @leaseId, @leaseExpiresAt, @labelJson, @chatJson)`,
       )
       .run({
         messageId: envelope.messageId,
@@ -49,6 +49,7 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
         leaseExpiresAt: envelope.leaseExpiresAt ?? null,
         // The sender's label at send time; none from before labels, read untrusted.
         labelJson: envelope.label === undefined ? null : JSON.stringify(envelope.label),
+        chatJson: envelope.chat === undefined ? null : JSON.stringify(envelope.chat),
       });
   }
 
@@ -172,8 +173,10 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
         .all(input.taskId, input.leaseId) as { readonly message_id: string; readonly lease_id: string }[];
       for (const row of stale) {
         this.#store.handle
-          .prepare(`UPDATE tavi_agent_mailbox SET delivery_state = ?, lease_id = NULL, lease_expires_at = NULL WHERE message_id = ?`)
-          .run(read.has(row.lease_id) ? "acknowledged" : "pending", row.message_id);
+          .prepare(
+            `UPDATE tavi_agent_mailbox SET delivery_state = ?, read_by = ?, lease_id = NULL, lease_expires_at = NULL WHERE message_id = ?`,
+          )
+          .run(...(read.has(row.lease_id) ? ["acknowledged", row.lease_id] : ["pending", null]), row.message_id);
       }
       const fresh = this.#store.handle
         .prepare(
@@ -187,9 +190,9 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
       const messageIds = fresh.map((row) => row.message_id);
       this.#store.handle
         .prepare(
-          `UPDATE tavi_agent_mailbox SET delivery_state = 'delivered', lease_id = ?, lease_expires_at = NULL WHERE message_id IN (${messageIds.map(() => "?").join(", ")})`,
+          `UPDATE tavi_agent_mailbox SET delivery_state = 'delivered', lease_id = ?, read_by = ?, lease_expires_at = NULL WHERE message_id IN (${messageIds.map(() => "?").join(", ")})`,
         )
-        .run(input.leaseId, ...messageIds);
+        .run(input.leaseId, input.leaseId, ...messageIds);
       return {
         envelopes: fresh.map((row) =>
           toAgentMailboxEnvelopeRecord({ ...row, delivery_state: "delivered", lease_id: input.leaseId, lease_expires_at: null }),
@@ -204,7 +207,7 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
     const only = input.messageIds === undefined ? "" : ` AND message_id IN (${input.messageIds.map(() => "?").join(", ")})`;
     this.#store.handle
       .prepare(
-        `UPDATE tavi_agent_mailbox SET delivery_state = 'pending', lease_id = NULL, lease_expires_at = NULL
+        `UPDATE tavi_agent_mailbox SET delivery_state = 'pending', read_by = NULL, lease_id = NULL, lease_expires_at = NULL
           WHERE recipient_task_id = ? AND lease_id = ? AND delivery_state = 'delivered'${only}`,
       )
       .run(input.taskId, input.leaseId, ...(input.messageIds ?? []));
@@ -217,6 +220,13 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
           WHERE recipient_task_id = ? AND delivery_state IN ('pending', 'delivered') AND created_at < ?`,
       )
       .run(taskId, before).changes;
+  }
+
+  listReadBy(leaseId: string): readonly AgentMailboxEnvelopeRecord[] {
+    const rows = this.#store.handle
+      .prepare("SELECT * FROM tavi_agent_mailbox WHERE read_by = ? ORDER BY created_at ASC, rowid ASC")
+      .all(leaseId) as AgentMailboxRow[];
+    return rows.map(toAgentMailboxEnvelopeRecord);
   }
 
   listSent(input: {
@@ -257,6 +267,8 @@ interface AgentMailboxRow {
   readonly lease_expires_at: string | null;
   /** Null on an unlabelled row. */
   readonly label_json: string | null;
+  /** Null between agents. */
+  readonly chat_json: string | null;
 }
 
 function toAgentMailboxEnvelopeRecord(row: AgentMailboxRow): AgentMailboxEnvelopeRecord {
@@ -283,6 +295,7 @@ function toAgentMailboxEnvelopeRecord(row: AgentMailboxRow): AgentMailboxEnvelop
       ...(row.lease_expires_at === null ? {} : { leaseExpiresAt: row.lease_expires_at }),
       // A label that no longer parses reads as untrusted, source unknown: it only ever narrows.
       ...(row.label_json === null ? {} : { label: storedLabelOf(row.label_json) }),
+      ...(row.chat_json === null ? {} : { chat: JSON.parse(row.chat_json) as unknown }),
     },
     "agent mailbox envelope",
   );

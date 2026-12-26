@@ -139,6 +139,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "claimForTurn",
     "releaseClaim",
     "acknowledgeBefore",
+    "listReadBy",
     "listSent",
   ],
   agentWaits: [

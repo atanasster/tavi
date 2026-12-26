@@ -259,6 +259,17 @@ export interface ChatNotices {
    * worker. Best effort.
    */
   postFolderBudget(taskId: string, warning: string): Promise<void>;
+  /**
+   * What the chat `from` wrote to `to`, shown to whoever reads `to`, once for
+   * each message. For people only: the agent there reads it in its mailbox.
+   * Best effort.
+   */
+  postMessage(message: {
+    readonly messageId: string;
+    readonly from: { readonly name: string | undefined; readonly task: Pick<TaskRecord, "taskId" | "principalId"> };
+    readonly to: Pick<TaskRecord, "taskId" | "principalId" | "members">;
+    readonly text: string;
+  }): Promise<void>;
 }
 
 /** An epoch divider's words: Tavi's own, naming the archive or saying there is none. */
@@ -544,6 +555,23 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
         });
       } catch (error) {
         deps.log("a chat's folder budget notice could not be posted", { taskId, reason: errorMessage(error) });
+      }
+    },
+
+    async postMessage({ messageId, from, to, text }) {
+      try {
+        // The chat it came from is opened from here by its own person alone.
+        const opens = to.members === undefined && to.principalId === from.task.principalId;
+        await post({
+          taskId: to.taskId,
+          kind: "message",
+          sourceKey: `message:${messageId}`,
+          ...(opens ? { sourceTaskId: from.task.taskId } : {}),
+          title: from.name === undefined ? textRef("notice.message.unnamed") : textRef("notice.message.title", { name: from.name }),
+          summary: clip(normaliseUntrustedText(text).trim(), NOTICE_SUMMARY_MAX),
+        });
+      } catch (error) {
+        deps.log("a message from another chat could not be shown", { taskId: to.taskId, reason: errorMessage(error) });
       }
     },
 

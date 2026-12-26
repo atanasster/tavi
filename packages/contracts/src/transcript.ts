@@ -220,6 +220,9 @@ export function savedTurnAfter<T extends Pick<TranscriptEntry, "createdAt">>(ent
  * drift, a failure, a budget or
  * a login, in Tavi's own words, keyed `mcp:<noticeId>` so an update edits it
  * in place. Display-only: no turn reads it.
+ *
+ * A `message` notice is what another chat wrote to this one, for its person to
+ * see. Display-only: the agent reads it in its mailbox.
  */
 export const CHAT_NOTICE_KINDS = [
   "run-result",
@@ -233,6 +236,7 @@ export const CHAT_NOTICE_KINDS = [
   "heartbeat",
   "memory",
   "mcp",
+  "message",
 ] as const;
 /**
  * The notice kinds about one run or side chat (`sourceTaskId`): their summary is
@@ -240,7 +244,7 @@ export const CHAT_NOTICE_KINDS = [
  */
 export const SOURCE_TASK_NOTICE_KINDS: ReadonlySet<ChatNoticeKind> = new Set(["run-result", "run-settled", "side-chat-settled"]);
 /** The notice kinds posted read, for the person only: no turn ever claims one. */
-export const DISPLAY_ONLY_NOTICE_KINDS: readonly ChatNoticeKind[] = ["epoch", "folder", "memory", "mcp"];
+export const DISPLAY_ONLY_NOTICE_KINDS: readonly ChatNoticeKind[] = ["epoch", "folder", "memory", "mcp", "message"];
 export type ChatNoticeKind = (typeof CHAT_NOTICE_KINDS)[number];
 /**
  * The kinds of `tavi_memory_marks`: the

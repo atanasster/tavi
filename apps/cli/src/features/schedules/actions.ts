@@ -127,12 +127,16 @@ async function mcpPatternRefusal(mcp: PersistencePort["repositories"]["mcp"], pa
 /** The form-fill tools: a person approves each fill on its own card, so no schedule may list them. */
 const FORM_FILL_TOOLS: ReadonlySet<string> = new Set(["pdf.fill", "pdf.overlay"]);
 
+/** What writes to a person's other chats: the person is there to be asked, or it writes nothing. */
+const isChatTool = (pattern: string): boolean => pattern.startsWith("chats.");
+
 /** Whether `writeSchedule` takes `pattern` in a list without asking the MCP store: an MCP id is checked there. */
 function listableWithoutMcp(pattern: string): boolean {
   return (
     pattern !== "*" &&
     ScheduleToolPatternSchema.safeParse(pattern).success &&
     !FORM_FILL_TOOLS.has(pattern) &&
+    !isChatTool(pattern) &&
     schedulingPatternRefusal(pattern) === undefined
   );
 }
@@ -302,6 +306,7 @@ export async function writeSchedule(
   // whatever the list says, and naming it is refused here, so a schedule never seems to allow it.
   if (input.allow !== undefined)
     for (const pattern of patterns) {
+      if (isChatTool(pattern)) invalid(`--allow "${pattern}" is refused: only a chat that its person is in writes to their other chats`);
       if (FORM_FILL_TOOLS.has(pattern))
         invalid(
           `--allow "${pattern}" is refused: a form fill is approved by a person, once, on its own card; a schedule's fire denies it whatever the list says`,

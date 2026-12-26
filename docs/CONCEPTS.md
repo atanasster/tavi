@@ -19,6 +19,7 @@ codebase's package and runtime design is in [ARCHITECTURE.md](ARCHITECTURE.md).
 - [Workspaces and principals](#workspaces-and-principals)
 - [Chats and turns](#chats-and-turns)
 - [Agents and workers](#agents-and-workers)
+- [Chats that write to each other](#chats-that-write-to-each-other)
 - [Projects](#projects)
 - [Models](#models)
 - [Governed tools](#governed-tools)
@@ -231,6 +232,30 @@ data. Limits, taint and
 approvals are in [AUTOMATION.md](AUTOMATION.md#agents-and-workers); schedules,
 routines, reminders and the heartbeat are in [AUTOMATION.md](AUTOMATION.md)
 and [HEARTBEAT.md](HEARTBEAT.md).
+
+## Chats that write to each other
+
+Give a chat a short name ([`tavi chats`](CLI.md#tavi-chats), or **Other chats**
+in its panel) and another of your chats can leave it a message: "tell the garden
+chat that it will rain". The agent uses `chats.send`, and you are asked first,
+with the message on the card. **Always allow** there means that this chat may
+write to that one from then on, and you take it back in the same places.
+
+- The other chat shows the message to you as a notice, and its agent reads it at
+  the next turn there. Where you let the first chat **wake** the other, the
+  message begins that turn at once, six times in ten minutes at most.
+- A message says which chat wrote it, and carries what that chat had read: one
+  from a chat that read a web page taints the chat that reads it
+  ([SECURITY-MODEL.md](SECURITY-MODEL.md#untrusted-content-and-the-taint-gate)).
+- Messages do not go round. A turn begun by a message writes none back to the
+  chat where it started, and a message goes through three chats at most.
+- One is up to 64 KB, and twenty of one chat's can wait to be read by another. A
+  long one is kept whole beside its start. In a turn that is spoken, the agent
+  reads the start of the newest one alone.
+- Only Home and chats you opened yourself write to others: not a private chat,
+  one that others are in, a run, or a worker. A chat that others are in, yours or
+  somebody else's, can be written to; you are asked each time, whatever you let,
+  and they see the short name of the chat that wrote, and never its title.
 
 ## Projects
 

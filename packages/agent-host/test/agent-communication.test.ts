@@ -17,6 +17,7 @@ import {
   type AgentActor,
   type AgentMailboxRepositoryPort,
   type AgentWaitOutcome,
+  type ChatMessageInput,
   type ArtifactRepositoryPort,
   type ContentLabel,
   type MemoryActor,
@@ -40,7 +41,7 @@ import {
   createInMemoryArtifactRepository,
   createInMemoryTaskRepository,
 } from "@tavi/test-support/fakes";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { sleep } from "@tavi/node-kit";
 
 /**
@@ -52,6 +53,7 @@ import { sleep } from "@tavi/node-kit";
 
 const AT = "2026-01-01T00:00:00.000Z";
 const actor: AgentActor = { principalId: "alice", workspaceId: "w1", runId: "t-orchestrator", caller: "cli" };
+const ORCHESTRATOR = "t-orchestrator";
 const workerA: AgentActor = { principalId: "alice", workspaceId: "w1", agentId: "worker-a", runId: "t-worker-a", caller: "cli" };
 const workerB: AgentActor = { principalId: "alice", workspaceId: "w1", agentId: "worker-b", runId: "t-worker-b", caller: "cli" };
 
@@ -151,11 +153,11 @@ async function admitOrchestratorTask(tasks: TaskRepositoryPort): Promise<void> {
 }
 
 /** Admits an arbitrary task, for peer-messaging tests that need two independent sibling tasks. */
-async function admitTask(tasks: TaskRepositoryPort, taskId: string): Promise<void> {
+async function admitTask(tasks: TaskRepositoryPort, taskId: string, at = AT): Promise<void> {
   await admitFixtureTask(tasks, taskId, fixturePromptPolicy, {
     workspaceId: actor.workspaceId,
     principalId: actor.principalId,
-    now: () => AT,
+    now: () => at,
   });
 }
 
@@ -2935,5 +2937,156 @@ describe("worker and mailbox labels", () => {
     expect(await read(await kept("w1", "t-orchestrator"))).toBe("private");
     for (const foreign of [await kept("w1", "t-bob"), await kept("w2", "t-orchestrator"), "art-none"])
       await expect(read(foreign)).rejects.toThrow(`Artifact ${foreign} does not exist`);
+  });
+});
+
+describe("a message from one chat to another", () => {
+  const chat = { name: "Garden", handle: "garden", hops: 1, origin: { kind: "chat", id: "t-garden" } } as const;
+
+  const message = (more: Partial<ChatMessageInput>): ChatMessageInput => ({
+    actor: { ...actor, runId: ORCHESTRATOR, label: TRUSTED_PUBLIC },
+    messageId: "chat-1",
+    recipientTaskId: "t-trip",
+    content: "it will rain",
+    chat,
+    ...more,
+  });
+
+  it("keeps the whole of a long one beside its start, for the chat it went to", async () => {
+    const artifacts = createInMemoryArtifactRepository();
+    const theirs: ArtifactRepositoryPort = {
+      ...artifacts,
+      getArtifact: async (id) => {
+        const record = await artifacts.getArtifact(id);
+        return record === undefined ? undefined : { ...record, principalId: actor.principalId };
+      },
+    };
+    const { service, tasks, mailbox } = build({ artifacts: theirs });
+    await admitOrchestratorTask(tasks);
+    await admitTask(tasks, "t-trip");
+    const long = message({ content: "w".repeat(MAX_AGENT_ENVELOPE_INLINE_BYTES * 3) });
+    for (let run = 0; run < 2; run += 1) expect(await service.writeToChat(long)).toEqual({ wakes: false });
+    const left = await mailbox.getEnvelope("chat-1");
+    expect(left?.content?.length).toBeLessThanOrEqual(MAX_AGENT_ENVELOPE_INLINE_BYTES);
+    const { chat: _chat, ...between } = left!;
+    await mailbox.insertEnvelope({ ...between, messageId: "agent-1" });
+    // Read by another person, whose chat it went to: the server put it there. An id an agent's message carries is its own word.
+    const reads = async (messageId: string) =>
+      await service.getArtifact({ actor: { ...actor, principalId: "bob", runId: "t-trip" }, messageId });
+    expect(JSON.stringify(await reads("chat-1"))).toContain("wwww");
+    await expect(reads("agent-1")).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("begins the turn it was let begin, when the owner went down before it did", async () => {
+    const { service, tasks, mailbox, workflow } = build();
+    await admitOrchestratorTask(tasks);
+    await tasks.admit({
+      prompt: fixturePromptPolicy,
+      workspaceId: actor.workspaceId,
+      principalId: actor.principalId,
+      operationKey: "op-trip",
+      kind: "start",
+      intent: null,
+      checkpointNamespace: "",
+      executionPolicy: ATTENDED_TASK_POLICY,
+      newTaskId: "t-trip",
+      newAdmissionId: "adm-trip",
+      newThreadId: "thread-trip",
+      now: AT,
+    });
+    await tasks.updateStatus("t-trip", "completed", "");
+    const wakes = message({ chat: { ...chat, wakes: true } });
+    await service.writeToChat(wakes);
+    // The same store, and nothing owed in memory.
+    const after = createAgentCommunicationService({
+      mailbox,
+      tasks,
+      waits: createInMemoryAgentWaitRepository(),
+      delegations: createInMemoryAgentDelegationRepository(tasks),
+      workflow,
+      access: createAccess(),
+      cancelTask: async () => undefined,
+      now: () => AT,
+    });
+    expect(await after.wakeIfOwed("t-trip")).toBe(false);
+    expect(await after.writeToChat(wakes)).toEqual({ wakes: true });
+    expect(await after.wakeIfOwed("t-trip")).toBe(true);
+  });
+
+  it("belongs to the lines of all that its turn read, and of what the turn read that set its worker to work", async () => {
+    const { service, tasks, mailbox, delegations } = build();
+    await admitOrchestratorTask(tasks);
+    const begins = async (key: string, at: string) =>
+      await tasks.admit({
+        prompt: fixturePromptPolicy,
+        workspaceId: actor.workspaceId,
+        principalId: actor.principalId,
+        taskId: ORCHESTRATOR,
+        operationKey: key,
+        kind: "reply",
+        intent: { prompt: "" },
+        checkpointNamespace: "",
+        newTaskId: "unused",
+        newAdmissionId: `adm-${key}`,
+        newThreadId: "unused",
+        now: at,
+      });
+    // Begun by a person, it is part of none.
+    expect(await service.chatChain(ORCHESTRATOR)).toBeUndefined();
+    const from = (id: string, hops: number) => ({ hops, origin: { kind: "chat", id } }) as const;
+    await service.writeToChat(message({ messageId: "m1", recipientTaskId: ORCHESTRATOR, chat: from("a", 1) }));
+    await service.writeToChat(message({ messageId: "m2", recipientTaskId: ORCHESTRATOR, chat: from("b", 2) }));
+    await begins("woken", "2026-01-01T00:01:00.000Z");
+    await mailbox.claimForTurn({ taskId: ORCHESTRATOR, leaseId: "mailbox-adm-woken", limit: 5 });
+    const both = {
+      hops: 2,
+      origin: { kind: "chat", id: "b" },
+      origins: expect.arrayContaining([from("a", 1).origin, from("b", 2).origin]),
+    };
+    expect(await service.chatChain(ORCHESTRATOR)).toEqual(both);
+    // Its worker's result begins the turn after it.
+    await admitTask(tasks, "t-finder", "2026-01-01T00:02:00.000Z");
+    vi.spyOn(delegations, "getByWorkerTaskId").mockImplementation(async (id) =>
+      id === "t-finder" ? ({ parentTaskId: ORCHESTRATOR } as never) : undefined,
+    );
+    const { chat: _chat, ...result } = (await mailbox.getEnvelope("m1"))!;
+    await mailbox.insertEnvelope({ ...result, messageId: "r1", senderTaskId: "t-finder", kind: "result", deliveryState: "pending" });
+    await begins("found", "2026-01-01T00:03:00.000Z");
+    await mailbox.claimForTurn({ taskId: ORCHESTRATOR, leaseId: "mailbox-adm-found", limit: 5, readLeases: ["mailbox-adm-woken"] });
+    expect(await service.chatChain(ORCHESTRATOR)).toEqual(both);
+  });
+
+  it("is told by the name of its chat, and in few words where the reply is spoken", async () => {
+    const envelopes = ["first", "second"].map((word) => ({
+      messageId: `m-${word}`,
+      senderAgentId: "t-garden",
+      senderTaskId: "t-garden",
+      kind: "message" as const,
+      createdAt: AT,
+      artifactId: "a1",
+      content: `${word} ${"x".repeat(900)}`,
+      chat,
+    }));
+    const whole = mailboxContextNote(envelopes)?.text ?? "";
+    expect(whole).toContain('from="the chat garden"');
+    expect(whole).toContain("and from other chats");
+    expect(whole).not.toContain("t-garden");
+    const spoken = mailboxContextNote(envelopes, { spoken: true })?.text ?? "";
+    expect(spoken).toContain("first xxx");
+    expect(spoken).not.toContain("second");
+    expect(spoken).toContain("1 more");
+    expect(spoken).toContain("agents.read_payload");
+    expect(spoken.length).toBeLessThan(1_300);
+    // A worker's result is told as it always was.
+    const { chat: _none, ...result } = { ...envelopes[1]!, kind: "result" as const };
+    expect(mailboxContextNote([envelopes[0]!, result], { spoken: true })?.text).toBe(
+      mailboxContextNote([envelopes[0]!, result])?.text.replace(`first ${"x".repeat(900)}`, `first ${"x".repeat(494)}…`),
+    );
+    // One that has no name for its reader has none, and nothing else is said of it.
+    const unnamed = mailboxContextNote([{ ...envelopes[0]!, chat: { hops: 1, origin: chat.origin } }])?.text;
+    expect(unnamed).toContain('from="another chat"');
+    // Between agents nothing is said of chats.
+    const [{ chat: _chat, ...agents }] = envelopes as [(typeof envelopes)[number]];
+    expect(mailboxContextNote([agents])?.text).not.toContain("other chats");
   });
 });

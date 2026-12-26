@@ -48,12 +48,15 @@ const KIND_LABELS: Readonly<Record<ChatNotice["kind"], UiKey>> = {
   memory: "chat.notice.kind.memory",
   // An MCP server's notice: decided in Center or the CLI.
   mcp: "chat.notice.kind.mcp",
+  // What another chat wrote to this one.
+  message: "chat.notice.kind.message",
 };
 
 /** What a notice's Open button says, by what it opens: a run unless named here. */
 const OPEN_LABELS: Readonly<Partial<Record<ChatNotice["kind"], UiKey>>> = {
   "side-chat-settled": "chat.notice.openSideChat",
   conversation: "chat.notice.openConversation",
+  message: "chat.notice.openChat",
 };
 
 export function NoticeCards({
@@ -124,6 +127,7 @@ export function NoticeCards({
             notice.kind === "folder" ||
             notice.kind === "heartbeat" ||
             notice.kind === "memory" ||
+            notice.kind === "message" ||
             notice.kind === "mcp") ? null : (
             <div className="chat-notice-actions">
               {notice.sourceTaskId !== undefined && onOpen !== undefined ? (
@@ -136,6 +140,7 @@ export function NoticeCards({
               onReply !== undefined &&
               notice.kind !== "conversation" &&
               notice.kind !== "side-chat-settled" &&
+              notice.kind !== "message" &&
               notice.kind !== "folder" ? (
                 <RowAction disabled={!connected} onClick={() => onReply(notice)}>
                   {t("chat.notice.reply")}

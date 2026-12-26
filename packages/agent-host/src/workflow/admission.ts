@@ -602,6 +602,7 @@ export function createAdmit(scope: AdmissionScope) {
           admitted.task.taskId,
           admitted.task.threadId,
           admitted.admission.admissionId,
+          { ...withoutWorkflowFields(callerContext), runId: admitted.task.taskId, ...definedOnly({ turnDevice }) },
           priorState,
         );
         // What plugins' turn observers are told: the turn's kind, then its outcome, usage and tool calls.

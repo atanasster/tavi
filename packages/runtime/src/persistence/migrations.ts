@@ -1059,6 +1059,45 @@ BEGIN DELETE FROM tavi_chat_permits
  WHERE (from_kind = '${kind}' AND from_id = OLD.${key}) OR (to_kind = '${kind}' AND to_id = OLD.${key}); END`);
     },
   },
+  {
+    // Which chat wrote an envelope, on one that goes from chat to chat, and the lease of the turn that was given it to read.
+    id: "0054_chat_messages",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_agent_mailbox ADD COLUMN chat_json TEXT");
+      db.exec("ALTER TABLE tavi_agent_mailbox ADD COLUMN read_by TEXT");
+      db.exec("CREATE INDEX tavi_agent_mailbox_read_by_idx ON tavi_agent_mailbox (read_by) WHERE read_by IS NOT NULL");
+      // A `message` notice shows such an envelope to people: a kind more in the CHECK, which takes a rebuild. Dropping
+      // the table takes every memory card's prompts with it, so they are kept aside.
+      const columns =
+        "notice_id, task_id, source_key, kind, source_task_id, title, summary, after_seq, read_by, created_at, artifact_id, heartbeat_item_id, title_key, title_params_json, summary_key, summary_params_json";
+      db.exec("CREATE TEMP TABLE kept_memory_prompts AS SELECT * FROM tavi_memory_prompts");
+      db.exec(`CREATE TABLE tavi_chat_notices_rebuilt (
+  notice_id           TEXT PRIMARY KEY,
+  task_id             TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,
+  source_key          TEXT NOT NULL,
+  kind                TEXT NOT NULL CHECK (kind IN ('run-result', 'run-settled', 'side-chat-settled', 'earlier-chats', 'reminder', 'conversation', 'epoch', 'folder', 'heartbeat', 'memory', 'mcp', 'message')),
+  source_task_id      TEXT,
+  title               TEXT NOT NULL,
+  summary             TEXT NOT NULL,
+  after_seq           INTEGER NOT NULL CHECK (after_seq >= 0),
+  read_by             TEXT,
+  created_at          TEXT NOT NULL,
+  artifact_id         TEXT,
+  heartbeat_item_id   TEXT,
+  title_key           TEXT,
+  title_params_json   TEXT,
+  summary_key         TEXT,
+  summary_params_json TEXT
+)`);
+      db.exec(`INSERT INTO tavi_chat_notices_rebuilt (rowid, ${columns}) SELECT rowid, ${columns} FROM tavi_chat_notices`);
+      db.exec("DROP TABLE tavi_chat_notices");
+      db.exec("ALTER TABLE tavi_chat_notices_rebuilt RENAME TO tavi_chat_notices");
+      db.exec("CREATE UNIQUE INDEX tavi_chat_notices_source_idx ON tavi_chat_notices (task_id, source_key)");
+      db.exec("CREATE INDEX tavi_chat_notices_task_idx ON tavi_chat_notices (task_id, after_seq, created_at)");
+      db.exec("INSERT INTO tavi_memory_prompts SELECT * FROM kept_memory_prompts");
+      db.exec("DROP TABLE kept_memory_prompts");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

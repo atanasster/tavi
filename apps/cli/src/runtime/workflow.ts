@@ -51,6 +51,7 @@ import {
   sharedSinceOf,
   toolPolicyOrigin,
 } from "./chat-scope.js";
+import { alwaysIsPermit, letAlways } from "../features/chats/tools.js";
 import { workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { workspaceZoneOf } from "../features/memory/owner.js";
 import { turnDeviceOf } from "../features/device/declared.js";
@@ -426,6 +427,8 @@ export function composeWorkflow(composed: AskingContext) {
           grantSession: (grant) => chatGrants.grantSession(grant),
           // Idempotent by id: a resumed node re-applying its decision finds its rule.
           addRule: async (rule) => {
+            // What is always allowed of one chat's writing to another is that chat's permit, and no rule for all of them.
+            if (rule.fromApproval === true && alwaysIsPermit(rule.toolPattern)) return;
             if ((await persistencePort.repositories.toolPolicy.getRule(rule.workspaceId, rule.ruleId)) === undefined)
               await persistencePort.repositories.toolPolicy.putRule(rule);
           },
@@ -466,8 +469,13 @@ export function composeWorkflow(composed: AskingContext) {
           return channelApprovals.announceRound(shown);
         },
         announceReview: (review) => channelApprovals.announceReview(review),
-        onRoundSettled: (settlement) => {
+        onRoundSettled: async (settlement) => {
           pendingBrowserActions.settled(settlement);
+          try {
+            await letAlways(persistencePort.repositories, settlement, clock.now());
+          } catch (error) {
+            logger.warn("what a chat was always allowed could not be kept", { taskId: settlement.taskId, error: errorMessage(error) });
+          }
           return channelApprovals.onRoundSettled(settlement);
         },
         onRoundToolResults: async (report) => channelApprovals.recordToolResults(report),

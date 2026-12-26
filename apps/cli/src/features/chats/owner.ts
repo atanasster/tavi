@@ -11,17 +11,13 @@ import { definedOnly } from "@tavi/contracts/util";
 
 import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
 import type { ChatViewer } from "../tasks/access.js";
-import { isOpenedChat } from "../tasks/sharing.js";
-import { mayWrite, namedChats } from "./names.js";
+import { isPersonsChat, mayWrite, namedChats, titled } from "./names.js";
 
 export interface ChatsDependencies {
   readonly viewer: ChatViewer;
   readonly repositories: Pick<AsyncPersistenceRepositories, "tasks" | "chatReach" | "people">;
   readonly now: () => string;
 }
-
-/** What a chat with no name is shown as: its title, else its id. */
-const titled = ({ title, taskId }: TaskRecord): string => (title === null || title === undefined || title === "" ? taskId : title);
 
 /** `chats`: what a person's own chats are called, and which of them may write to which chat. */
 export async function chatsCommand(deps: ChatsDependencies, payload: ChatsPayload): Promise<IpcAnswer<ChatsAnswer>> {
@@ -45,7 +41,7 @@ export async function chatsCommand(deps: ChatsDependencies, payload: ChatsPayloa
     if (payload.action === "name") {
       const task = await ownChat(payload.chat);
       // A private chat is kept from everything else that is said here, and a cancelled one takes no more turns.
-      if (payload.handle !== null && (!isOpenedChat(task) || task.memoryMode === "private" || task.status === "cancelled"))
+      if (payload.handle !== null && (!isPersonsChat(task) || task.memoryMode === "private" || task.status === "cancelled"))
         return refuseKeyed("CONFLICT", "error.chats.cannotBeNamed");
       await chatReach.name({ taskId: task.taskId, handle: payload.handle }, deps.now());
     }
@@ -73,7 +69,7 @@ export async function chatsCommand(deps: ChatsDependencies, payload: ChatsPayloa
     for (const { from, to, can } of await chatReach.permits()) {
       const writer = from.kind === "chat" && to.kind === "chat" ? await theirs(from.id) : undefined;
       if (writer === undefined) continue;
-      const inForce = mayWrite(writer) && chats.some(({ task }) => task.taskId === to.id);
+      const inForce = mayWrite(writer) && chats.some(({ task }) => task.taskId === to.id && task.members === undefined);
       permits.push({ from, fromName: await called(from), to, toName: await called(to), can: [...can], inForce });
     }
     return {

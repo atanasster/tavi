@@ -278,7 +278,11 @@ export async function getArtifact(ctx: AgentCommunicationContext, input: AgentAr
   }
   const record = await options.artifacts.getArtifact(envelope.artifactId);
   // The id a message carries is its sender's word: it opens a file of the reader's own person, never somebody else's.
-  const readable = record !== undefined && record.workspaceId === envelope.workspaceId && artifactIsFor(record, input.actor.principalId);
+  // One between chats is no such word: the server kept there what did not go in the message itself.
+  const readable =
+    record !== undefined &&
+    record.workspaceId === envelope.workspaceId &&
+    (envelope.chat !== undefined || artifactIsFor(record, input.actor.principalId));
   const body = readable ? await options.artifacts.readArtifactBody(envelope.artifactId) : undefined;
   if (record === undefined || body === undefined) {
     throw new TaviError("NOT_FOUND", `Artifact ${envelope.artifactId} does not exist`);

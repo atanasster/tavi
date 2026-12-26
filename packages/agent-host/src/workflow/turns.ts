@@ -4,16 +4,18 @@ import {
   isQuotedDataMessage,
   mailboxContextNote,
   MAILBOX_NOTE_MAX_MESSAGES,
+  type InvocationContext,
   type WorkflowMessage,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
+import { turnLease } from "../agents/agent-communication/context.js";
 import { rewoundFrom, PENDING_SEEDS_KEPT } from "./admission-input.js";
 import type { CompiledWorkflowGraph, WorkflowThreadState } from "./graph.js";
 import type { WorkflowScope } from "./scope.js";
 
 /** What a turn's admission keeps around it: one task's work at a time, a rewind's hold, the turn's agent mail and a new chat's seed. */
 export function createTurnSupport(scope: WorkflowScope & { readonly compiled: CompiledWorkflowGraph }) {
-  const { compiled, inFlight, options, rewindMarker, workerModelUrls } = scope;
+  const { compiled, inFlight, options, rewindMarker, stepFactsOf, workerModelUrls } = scope;
   /**
    * A rewind's hold goes once the thread's checkpoint holds none of the
    * rewound turns' messages: cut by this turn, or folded away by a
@@ -84,6 +86,8 @@ export function createTurnSupport(scope: WorkflowScope & { readonly compiled: Co
     taskId: string,
     threadId: string,
     admissionId: string,
+    /** What the turn is told of itself, whether its reply is spoken among it. */
+    invocation: InvocationContext,
     readCheckpoint?: () => Promise<WorkflowThreadState>,
   ): Promise<
     | {
@@ -96,11 +100,13 @@ export function createTurnSupport(scope: WorkflowScope & { readonly compiled: Co
     | undefined
   > {
     if (options.mailbox === undefined || input.resume !== undefined || (input.kind !== "start" && input.kind !== "reply")) return undefined;
-    const leaseId = `mailbox-${admissionId}`;
+    const leaseId = turnLease(admissionId);
     try {
       const readLeases = input.taskId === undefined ? [] : [...(await mailboxBlocksIn(threadId, readCheckpoint))];
       const claim = await options.mailbox.claimForTurn({ taskId, leaseId, limit: MAILBOX_NOTE_MAX_MESSAGES, readLeases });
-      const note = mailboxContextNote(claim.envelopes, { more: claim.more });
+      if (claim.envelopes.length === 0) return undefined;
+      const spoken = await stepFactsOf(invocation, taskId).readAloud();
+      const note = mailboxContextNote(claim.envelopes, { more: claim.more, spoken });
       if (note === undefined) return undefined;
       // What the block could not show is handed back, for the next turn.
       const left = claim.envelopes.map((envelope) => envelope.messageId).filter((id) => !note.shown.includes(id));

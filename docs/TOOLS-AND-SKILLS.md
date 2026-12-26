@@ -95,6 +95,7 @@ are marked `deferred` and wait behind `tools.search`:
 | `reminders.update`, `reminders.cancel`, `reminders.snooze` | creating and listing stay listed |
 | `todos.update`, `todos.remove` | adding, listing and ticking off stay listed |
 | `agents.send`, `agents.request`, `agents.reply`, `agents.cancel` | spawning and waiting stay listed |
+| `chats.*` | the whole family, in a chat that [may write to others](CONCEPTS.md#chats-that-write-to-each-other) |
 
 `tools.search`'s description carries one line per deferred family the turn
 could use, and one per MCP server waiting behind it, so the model knows what
@@ -454,6 +455,7 @@ an `agents:message:<agent-id>` grant for the agent they reach.
 | `browser.read` | read-only | none | untrusted | listed | Read the text of a browser session's current page — an article's body, a document — which navigate/observe leave out; for its records (listings, products, a… |
 | `browser.structured` | read-only | none | untrusted | listed | Read the structured data a page publishes for machines — schema.org JSON-LD and microdata — as records: LocalBusiness, Restaurant, MedicalBusiness, Physician… |
 | `browser.vision_act` | external | network | untrusted | listed | Do a sub-task in a browser session by sight, with a vision model that sees the page and clicks, types and scrolls on it — for what element actions cannot do:… |
+| `chats.send` | read-only | none | trusted | search | Leave a message in another of the person's chats, by its short name, as "home" or "garden": to hand over what was found or decided here, or when they ask to… |
 | `collect.daily` | read-only | none | untrusted | listed | Collect every configured project's analytics, billing, subscription and news data into one bounded summary. |
 | `findings.add` | read-only | none | trusted | search | Keep records you gathered for this task — flights, prices, listings — with the page they came from. |
 | `findings.check` | read-only | none | untrusted | search | Check this task's records of a kind against the request's constraints, before answering: each constraint a field, an operator and a value (outbound.durationH… |

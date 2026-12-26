@@ -358,7 +358,8 @@ open.
   **Show earlier notices** for the rest, each with **Open run** and **Reply in a
   side chat**, which opens a side chat of this chat that begins with the run's
   output quoted as background. A side chat's card offers **Open side chat**
-  only, since a side chat is answered in itself. The **Earlier chats** notice
+  only, since a side chat is answered in itself, and a message another of your
+  chats left offers **Open that chat**. The **Earlier chats** notice
   sits above Home's first turn, folded to one line, its list opened on a click.
 - The prompt box says where a message goes: "Message Home…", "Message
   ‹chat›…", or "Queue a message for after this turn…" while a turn runs

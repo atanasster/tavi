@@ -22,6 +22,8 @@ export interface ToolOfferContext {
   readonly workspaceId: string;
   /** The person the tools are offered to, when a turn's list is assembled; absent outside a turn. */
   readonly principalId?: string;
+  /** The task whose turn the tools are offered in; absent outside a turn. */
+  readonly taskId?: string;
   /** The named device whose own chat the tools are offered in; absent anywhere else, a worker of that chat included. */
   readonly deviceId?: string;
   /** The named device whose chat the tools are used for: in that chat, or by a worker of it. */
