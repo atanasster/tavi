@@ -49,6 +49,12 @@ describe("cutting text", () => {
     expect(cutToLines("Supercalifragilisticexpialidocious", 1, 10)).toBe("Supercali…");
   });
 
+  it("cuts no character in half", () => {
+    expect(cutToLines("ab😀😀😀😀 x", 1, 4)).toBe("ab…");
+    expect(cutToLines("ab😀😀😀😀 x", 1, 5)).toBe("ab😀…");
+    expect(cutToBytes("ab😀😀", 8)).toBe("ab…");
+  });
+
   it("cuts at a word to bytes, counted as UTF-8", () => {
     expect(cutToBytes("ясно и просто", 11)).toBe("ясно…");
     expect(cutToBytes("ясно и просто", 10)).toBe("ясн…");
@@ -145,16 +151,44 @@ describe("fitting a frame to a screen", () => {
         slot: "main",
         kind: "message",
         title: "A note",
-        body: "x".repeat(400),
+        body: "xxxxxxxxx ".repeat(40).trim(),
         confirm: "tap",
         armMs: 0,
         ttlMs: 9_000,
         tainted: true,
       },
     };
-    const bare = fitToSink(card, PANEL, { lineBytes: 200 });
+    // Room for it on the screen, and not on the line.
+    const roomy = { ...PANEL, text: { ...PANEL.text, lines: 20, columns: 40 } };
+    const bare = fitToSink(card, roomy, { lineBytes: 200 });
     expect(bare).toMatchObject({ card: { title: "A note" } });
     expect(bare?.type === "card" ? bare.card.body : "kept").toBeUndefined();
+  });
+
+  it("cuts a message to the screen's lines, its title first, and never what a person is asked", () => {
+    const small = { ...PANEL, text: { ...PANEL.text, lines: 3, columns: 12 } } as DisplayCapabilities;
+    const card = (kind: "message" | "approval"): DisplayFrame => ({
+      type: "card",
+      card: {
+        rev: 5,
+        slot: "main",
+        cardId: "m1",
+        kind,
+        title: "The washing machine is done",
+        body: "Take it out before it creases",
+        confirm: "tap",
+        armMs: 300,
+        ttlMs: 30_000,
+        tainted: false,
+      },
+    });
+    // "The washing" and "machine is…": a line is left for the rest.
+    expect(fitToSink(card("message"), small)).toMatchObject({ card: { title: "The washing machine is…", body: "Take it out…" } });
+    expect(fitToSink(card("approval"), small)).toEqual(card("approval"));
+    const line = { ...small, text: { ...small.text, lines: 1 } };
+    const fitted = fitToSink(card("message"), line);
+    expect(fitted).toMatchObject({ card: { title: "The washing…" } });
+    expect(fitted?.type === "card" ? fitted.card.body : "kept").toBeUndefined();
   });
 
   it("fits a scene: cards and marks the screen has, in its script, and a scene too long for the line still sent", () => {

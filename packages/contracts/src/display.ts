@@ -91,12 +91,15 @@ const DisplayIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 const RevSchema = z.number().int().nonnegative();
 const TtlSchema = z.number().int().min(1).max(DISPLAY_MAX_TTL_MS);
 
-/** One size a sink draws its text at, and the grid it holds at that size. */
-export const DisplayTextSizeSchema = z.strictObject({
-  px: z.number().int().min(6).max(200),
+/** How much text a screen holds: its lines, and how many characters fit on one. */
+export const ScreenGridSchema = z.strictObject({
   lines: z.number().int().min(1).max(32),
   columns: z.number().int().min(4).max(200),
 });
+export type ScreenGrid = z.infer<typeof ScreenGridSchema>;
+
+/** One size a sink draws its text at, and the grid it holds at that size. */
+export const DisplayTextSizeSchema = z.strictObject({ px: z.number().int().min(6).max(200), ...ScreenGridSchema.shape });
 export type DisplayTextSize = z.infer<typeof DisplayTextSizeSchema>;
 
 export const DisplayCapabilitiesSchema = z
@@ -117,8 +120,7 @@ export const DisplayCapabilitiesSchema = z
     buttons: z.number().int().min(0).max(16),
     text: z.strictObject({
       scripts: z.array(z.enum(DISPLAY_SCRIPTS)).min(1).max(DISPLAY_SCRIPTS.length),
-      lines: z.number().int().min(1).max(32),
-      columns: z.number().int().min(4).max(200),
+      ...ScreenGridSchema.shape,
       /**
        * Every size it draws text at, smallest first, each with its grid. The first is its default size, whose grid is
        * `lines` and `columns` above. Absent, it has one size, and a learned text size changes nothing on it.

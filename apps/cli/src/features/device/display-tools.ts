@@ -11,10 +11,11 @@ import {
   type DisplayInput,
 } from "@tavi/contracts";
 import { type MemoryProvenance, memoryProvenanceOf, proposedDisplayPreference } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
-import { cutToBytes } from "./display-fit.js";
+import { byRoom, cutToBytes, messageRoom } from "./display-fit.js";
 import type { DisplayHub, HeldSink } from "./display-hub.js";
 import { type DeviceTime, REAL_DEVICE_TIME } from "./device-time.js";
 
@@ -164,9 +165,10 @@ export function registerDisplayTools(tools: ToolRegistry, deps: DisplayToolDepen
     handler: async ({ input, contextLabel }) => {
       const shown = ShowSchema.parse(input);
       const { tainted, isPrivate } = labelOf(contextLabel);
-      const screens = able("card.message", isPrivate).length;
-      if (screens === 0) return { shown: false, note: "No screen here may show this now." };
+      const screens = able("card.message", isPrivate);
+      if (screens.length === 0) return { shown: false, note: "No screen here may show this now." };
       takeMainSlot();
+      const ttlMs = (shown.seconds ?? SHOW_SECONDS.default) * 1_000;
       const id = cardId("m");
       messages.add(id);
       if (messages.size > 16) messages.delete(messages.values().next().value as string);
@@ -182,11 +184,36 @@ export function registerDisplayTools(tools: ToolRegistry, deps: DisplayToolDepen
           ...(shown.text === undefined || shown.text === "" ? {} : { body: cutToBytes(shown.text, DISPLAY_TEXT_BYTES.body) }),
           confirm: "tap",
           armMs: DISPLAY_APPROVAL_ARM_MS,
-          ttlMs: (shown.seconds ?? SHOW_SECONDS.default) * 1_000,
+          ttlMs,
           tainted,
         },
       });
-      return { shown: true, screens };
+      const card = hub.state.cards.find(({ shown: { cardId: one } }) => one === id)?.shown;
+      const asked = { title: shown.title, ...(shown.text === undefined || shown.text === "" ? {} : { body: shown.text }) };
+      const rooms =
+        card === undefined
+          ? []
+          : screens.map(({ capabilities, lineBytes }) =>
+              messageRoom(
+                asked,
+                { ...card, rev: hub.state.rev, ttlMs },
+                capabilities,
+                definedOnly({ lineBytes, textMinPx: hub.state.prefs?.textMinPx }),
+              ),
+            );
+      const [roomiest] = rooms.map(({ grid }) => grid).sort(byRoom);
+      return {
+        shown: true,
+        screens: screens.length,
+        ...(roomiest === undefined || rooms.some(({ whole }) => whole)
+          ? {}
+          : {
+              // Where a grid would have held it, the screen's line did not carry it: the grid's size would mislead.
+              note: rooms.some(({ holds }) => holds)
+                ? "Cut to fit: it is more than the screen is sent."
+                : `Cut to fit: the screen holds ${String(roomiest.lines)} lines of ${String(roomiest.columns)} characters.`,
+            }),
+      };
     },
   });
 

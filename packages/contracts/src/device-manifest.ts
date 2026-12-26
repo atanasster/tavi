@@ -87,6 +87,8 @@ export const ManifestDeviceSchema = z.strictObject({
   /** Until which month its maker updates it. */
   support: z.strictObject({ until: z.string().regex(/^[0-9]{4}-(0[1-9]|1[0-2])$/) }).optional(),
 });
+/** What a screen does with what it does not hold. */
+export const MANIFEST_OVERFLOWS = ["truncate", "page", "scroll"] as const;
 
 /** How a device answers a person: it speaks, it shows, it is typed to, or it has no answer of its own. */
 export const MANIFEST_CHANNELS = ["speech", "screen", "text", "none"] as const;
@@ -114,7 +116,7 @@ export const ManifestCapabilitiesSchema = z.object({
     })
     .optional(),
   /** Its screen, as a screen declares itself, and what becomes of text that does not fit. */
-  shows: DisplayCapabilitiesSchema.safeExtend({ overflow: z.enum(["truncate", "page", "scroll"]).optional() }).optional(),
+  shows: DisplayCapabilitiesSchema.safeExtend({ overflow: z.enum(MANIFEST_OVERFLOWS).optional() }).optional(),
   sees: listOf(DeviceCameraSpecSchema, DEVICE_MAX_CAMERAS).optional(),
   moves: z
     .strictObject({

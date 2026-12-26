@@ -1,6 +1,14 @@
+import type { ModelPort, ModelRequest } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { briefForm, checkedBrief, isPrivateBrief, planBrief } from "../../../src/features/device/brief.js";
+import {
+  briefForm,
+  briefLengths,
+  checkedBrief,
+  createSpokenBriefs,
+  isPrivateBrief,
+  planBrief,
+} from "../../../src/features/device/brief.js";
 import { namedNumbers } from "../../../src/features/device/spoken-numbers.js";
 
 /** A spoken reply's short form: what code settles of it, and what it takes from the model's answer. */
@@ -111,6 +119,82 @@ describe("a checked brief", () => {
     const tesla = source("How is Tesla?", "Down about two point three percent.", "TSLA 412.05 USD (-2.3%)");
     // The model signed it wrongly; the tool has the sign.
     expect(briefOf(tesla, { kind: "change", title: "Tesla", value: "412.05", change: "+2.3%" })).toMatchObject({ up: false });
+  });
+
+  it("is no longer than the screen it is made for", () => {
+    const most = briefLengths({ lines: 4, columns: 10 });
+    const on = (from: ReturnType<typeof source>, answer: Record<string, unknown>) =>
+      checkedBrief(JSON.stringify(answer), planBrief(from, most), from, most);
+    const list = source("What's on my shopping list?", "Milk, wrapping paper, eggs, batteries and bread.");
+    const { kinds, things, more } = planBrief(list, most);
+    expect(more).toBe(true);
+    expect(briefForm(kinds, things, most)).toMatchObject({
+      properties: { title: { maxLength: 11 }, items: { minItems: 3, maxItems: 3, items: { maxLength: 11 } } },
+    });
+    expect(on(list, { kind: "list", title: "Shopping list", items: ["milk", "wrapping paper", "eggs"] })).toEqual({
+      kind: "list",
+      title: "Shopping…",
+      items: ["milk", "wrapping…", "…"],
+    });
+    // A figure is whole or not there.
+    const far = source("How far is the moon?", "384,400 kilometres.");
+    expect(on(far, { kind: "number", title: "Distance", value: "384,400 km", note: "" })).toMatchObject({ value: "384,400 km" });
+    expect(on(far, { kind: "number", title: "Distance", value: "384,400 kms", note: "" })).toBeUndefined();
+    // One with room for more shows no more than any other.
+    expect(briefLengths({ lines: 32, columns: 200 })).toEqual(briefLengths(undefined));
+  });
+
+  it("cuts no figure of a list, and no word that fits", () => {
+    const at = (columns: number, from: ReturnType<typeof source>, items: readonly string[]) => {
+      const most = briefLengths({ lines: 4, columns });
+      return checkedBrief(JSON.stringify({ kind: "list", title: "", items }), planBrief(from, most), from, most);
+    };
+    const times = source("What do I have on tomorrow?", "10:30 dentist, 12:45 lunch, 14:15 a call.");
+    expect(at(5, times, ["10:30", "12:45", "14:15"])).toMatchObject({ items: ["10:30", "12:45", "14:15"] });
+    expect(at(4, times, ["10:30", "12:45", "14:15"])).toBeUndefined();
+    expect(at(8, times, ["10:30 dentist", "12:45 lunch", "14:15"])).toMatchObject({ items: ["10:30…", "12:45…", "14:15"] });
+    const sums = source("What are the two prices?", "10 000 leva, 2 000 leva, 300 leva.");
+    expect(at(4, sums, ["10 000", "2 000", "300"])).toBeUndefined();
+    const food = source("What's on my shopping list?", "Potatoes, wholegrain, eggs.");
+    expect(at(8, food, ["potatoes", "wholegrain", "eggs"])).toMatchObject({ items: ["potatoes", "wholegr…", "eggs"] });
+  });
+
+  it("lists nothing that a screen of one or two lines does not hold", () => {
+    const list = source("What's on my shopping list?", "Milk, paper, eggs, batteries and bread.");
+    const asks = source("Turn on the light.", "Do you mean the hall, the attic or the kitchen?");
+    const [one, two] = [briefLengths({ lines: 1, columns: 16 }), briefLengths({ lines: 2, columns: 16 })];
+    expect(planBrief(list, one).kinds).toEqual(["none"]);
+    expect(planBrief(asks, one).kinds).toEqual(["none"]);
+    expect(planBrief(source("Which colours are there?", "Red and blue."), one).kinds).not.toContain("list");
+    const plan = planBrief(list, two);
+    expect(briefForm(plan.kinds, plan.things, two)).not.toHaveProperty("properties.title");
+    expect(checkedBrief(JSON.stringify({ kind: "list", title: "Shopping", items: ["milk", "paper"] }), plan, list, two)).toEqual({
+      kind: "list",
+      items: ["milk", "…"],
+    });
+    // One of the things left out would be another question.
+    const choice = (items: readonly string[]) => checkedBrief(JSON.stringify({ kind: "choice", items }), planBrief(asks, two), asks, two);
+    expect(choice(["hall", "attic", "kitchen"])).toBeUndefined();
+    expect(choice(["hall", "kitchen"])).toEqual({ kind: "choice", items: ["hall", "kitchen"] });
+  });
+
+  it("is made for the screen of the device the reply was read by", async () => {
+    const asked: ModelRequest[] = [];
+    const answers = ["384,400 kilometres.", JSON.stringify({ kind: "number", title: "Distance", value: "384,400 km", note: "" })];
+    const briefs = createSpokenBriefs({ now: () => "2026-12-25T10:00:00.000Z", newId: () => "1", signal: new AbortController().signal });
+    const models = briefs.recording({
+      stream: async (request: ModelRequest) => {
+        asked.push(request);
+        return { status: "completed", text: answers[asked.length - 1] ?? "", toolCalls: [] };
+      },
+    } as unknown as Pick<ModelPort, "stream">);
+    const screen = { lines: 4, columns: 10, captions: false };
+    await models.stream(
+      { spoken: true, messages: [{ id: "u", role: "user", text: "How far is the moon?" }] } as unknown as ModelRequest,
+      { context: { runId: "chat", turnDevice: { screen } }, site: "chat-step1" } as unknown as Parameters<ModelPort["stream"]>[1],
+    );
+    expect((await briefs.make("chat")).brief).toMatchObject({ kind: "number", value: "384,400 km" });
+    expect(JSON.stringify(asked[1]?.answerForm)).toContain('"value":{"type":"string","maxLength":11}');
   });
 
   it("shows no figure that nobody gave", () => {

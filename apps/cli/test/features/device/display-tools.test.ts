@@ -22,9 +22,9 @@ function setup() {
   const tools = new ToolRegistry();
   const questions = registerDisplayTools(tools, { hub, mayShow: privacy });
   const screens: Record<string, DisplayFrame[]> = {};
-  const attach = (id: string, trust: HeldSink["trust"], capabilities = PANEL) => {
+  const attach = (id: string, trust: HeldSink["trust"], capabilities = PANEL, more: Pick<HeldSink, "lineBytes"> = {}) => {
     screens[id] = [];
-    return hub.attach({ id, trust, capabilities, send: (frame) => screens[id]?.push(frame), close: () => undefined });
+    return hub.attach({ id, trust, capabilities, ...more, send: (frame) => screens[id]?.push(frame), close: () => undefined });
   };
   const call = async (id: string, input: unknown, label: ContentLabel = PUBLIC, signal = new AbortController().signal) =>
     await tools.get(id)?.handler({ input, contextLabel: label, signal, context: {} as never });
@@ -59,6 +59,18 @@ describe("the display tools", () => {
     if (glyph.ok) glyph.detach();
     attach("socket:1", "local");
     expect([...(await offered())].sort()).toEqual(["display.ask", "display.show"]);
+  });
+
+  it("say so when a message is cut by what a screen is sent, though its grid would hold it", async () => {
+    const roomy = { ...PANEL, text: { ...PANEL.text, lines: 32, columns: 40 } };
+    const cut = { shown: true, screens: 1, note: "Cut to fit: it is more than the screen is sent." };
+    const line = setup();
+    line.attach("serial:1", "local", roomy, { lineBytes: 300 });
+    expect(await line.call("display.show", { title: "Tea", text: "word ".repeat(70).trim() })).toEqual(cut);
+    expect(await line.call("display.show", { title: "Tea", text: "It is ready." })).toEqual({ shown: true, screens: 1 });
+    const { attach, call } = setup();
+    attach("socket:1", "local", { ...roomy, text: { ...roomy.text, scripts: ["latin", "cyrillic"] } });
+    expect(await call("display.show", { title: "Чай", text: "дума ".repeat(80).trim() })).toEqual(cut);
   });
 
   it("asks once: the first tap ends the question, and a second answers nothing", async () => {
@@ -159,6 +171,14 @@ describe("the display tools", () => {
     const replaced = call("display.ask", { question: "Which room?", choices: ["Kitchen", "Hall"] });
     await Promise.resolve();
     expect(await call("display.show", { title: "Tea is ready" })).toEqual({ shown: true, screens: 1 });
+    // Whoever shows it is told that not all of it is there, and how much would be.
+    const text = "word ".repeat(60).trim();
+    const { lines, columns } = PANEL.text;
+    expect(await call("display.show", { title: "Tea is ready", text })).toEqual({
+      shown: true,
+      screens: 1,
+      note: `Cut to fit: the screen holds ${String(lines)} lines of ${String(columns)} characters.`,
+    });
     expect((await replaced) as DisplayAnswer).toEqual({ answer: "cancel", reason: "replaced" });
     vi.useFakeTimers();
     try {

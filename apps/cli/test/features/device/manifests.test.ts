@@ -57,6 +57,8 @@ describe("a device's manifest", () => {
         name: "Hall",
         area: null,
         buttons: [],
+        language: null,
+        voice: null,
         manifests: [{ digest, state: "want" }],
       });
       expect(await takeManifest(devices, "hall", { text })).toEqual({ ok: true, result: { state: "pending" } });
@@ -194,10 +196,11 @@ describe("a device's manifest", () => {
       await ask({ action: "approvals", id: "hall", on: true });
       await ask({ action: "rename", id: "hall", name: "Антре" });
       await ask({ action: "area", id: "hall", area: "Upstairs" });
+      const asHome = { language: null, voice: null };
       expect(heard).toEqual([
-        { handle: "hall", name: "Hall", area: null, buttons: [] },
-        { handle: "hall", name: "Антре", area: null, buttons: [] },
-        { handle: "hall", name: "Антре", area: "Upstairs", buttons: [] },
+        { handle: "hall", name: "Hall", area: null, buttons: [], ...asHome },
+        { handle: "hall", name: "Антре", area: null, buttons: [], ...asHome },
+        { handle: "hall", name: "Антре", area: "Upstairs", buttons: [], ...asHome },
       ]);
       expect(await ask({ action: "area", id: "hall", area: "x".repeat(41) })).toMatchObject({
         ok: false,

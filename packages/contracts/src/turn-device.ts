@@ -1,7 +1,8 @@
 import { z } from "zod";
 
-import { MANIFEST_CHANNELS } from "./device-manifest.js";
+import { MANIFEST_CHANNELS, MANIFEST_OVERFLOWS } from "./device-manifest.js";
 import { DEVICE_ABOUT_MAX } from "./device-registry.js";
+import { ScreenGridSchema } from "./display.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
 
 /**
@@ -18,6 +19,13 @@ export const TurnDeviceSchema = z.strictObject({
   speaks: z.boolean(),
   shows: z.boolean(),
   sees: z.boolean(),
+  /** How much its screen holds, of several the roomiest that shows what it is answered. */
+  screen: ScreenGridSchema.extend({
+    /** What becomes of what the screen does not hold. */
+    overflow: z.enum(MANIFEST_OVERFLOWS).optional(),
+    /** It shows the words of a reply, and not only a picture, a card or a short form of it. */
+    captions: z.boolean(),
+  }).optional(),
   /** All it is made of was approved: what is not said of it here, it has not. */
   whole: z.boolean(),
   /** What it is, in the household's words, or else in its maker's, which are no instruction to anybody. */
@@ -28,3 +36,7 @@ export type TurnDevice = z.infer<typeof TurnDeviceSchema>;
 /** Whether what is written in a device's chat is read aloud: so it is while nobody has approved what the device is. */
 export const isReadAloud = (device: Pick<TurnDevice, "channel"> | undefined): boolean =>
   device === undefined || device.channel === "speech";
+
+/** Whether a device's chat is read on a screen whose size is known, which its answers are written to fit: one that shows only a face or cards is not. */
+export const isReadOnScreen = (device: Pick<TurnDevice, "channel" | "screen"> | undefined): boolean =>
+  device?.channel === "screen" && device.screen?.captions === true;

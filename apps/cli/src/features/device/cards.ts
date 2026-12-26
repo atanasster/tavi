@@ -12,8 +12,10 @@ import {
   type ApprovalRecord,
   type DeviceCardAnswer,
   type DeviceClientEvent,
+  type DisplayCapabilities,
   type PersistencePort,
   type Reminder,
+  type ScreenGrid,
   type SourceKind,
   type Todo,
 } from "@tavi/contracts";
@@ -27,6 +29,7 @@ import { z } from "zod";
 
 import { instantOf } from "../reminders/tools.js";
 import { REAL_DEVICE_TIME, type DeviceTimer } from "./device-time.js";
+import { cutToLength, cutToLines, lettersFor } from "./display-fit.js";
 import type { ApprovalRequired } from "./speech-stream.js";
 
 /**
@@ -45,6 +48,9 @@ export type DeviceCard = Omit<
   "protocolVersion" | "epoch" | "sequence" | "runId" | "attemptId" | "at" | "kind"
 >;
 
+/** How much a screen that shows cards holds, and the letters it has: it spells the others in them, which may take more. */
+export type CardGrid = ScreenGrid & Pick<DisplayCapabilities["text"], "scripts">;
+
 /** The round a card's answer decides. */
 export interface CardDecision {
   readonly taskId: string;
@@ -59,6 +65,8 @@ export interface DeviceCardsDependencies {
   readonly tools: Pick<ToolRegistry, "get">;
   /** The language the device speaks by itself. */
   readonly localeOf: (workspaceId: string, deviceId: string) => Promise<Locale>;
+  /** How much each of the device's screens holds that shows cards; none when it does not say. */
+  readonly gridsOf: (deviceId: string) => Promise<readonly CardGrid[]>;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   /** Whether what a call carries reaches screens with its secrets masked (`tools.redactResults`). */
   readonly masks: (workspaceId: string) => Promise<boolean>;
@@ -205,12 +213,16 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
           return undefined;
         })
       : undefined;
+    const room = cardRoom(await deps.gridsOf(deviceId));
     const still = await waitingIn(taskId, steps);
     // Talked over, decided or asked anew while its words were made.
     if (changes.get(deviceId) !== change || still.length !== rows.length) return;
     const cardId = deps.newId();
-    if (words === undefined || !approves(deviceId)) {
-      const title = clip(words?.title ?? events[0]?.display?.title);
+    const web = afterWeb(events);
+    const note =
+      words?.note ?? (words?.careful === true ? coreIn(locale)("card.noUndo") : web ? coreIn(locale)("card.afterWeb") : undefined);
+    if (words === undefined || !approves(deviceId) || !room.holds(words.title, note)) {
+      const title = room.cut(clip(words?.title ?? events[0]?.display?.title));
       put(deviceId, workspaceId, {
         cardId,
         card: "app",
@@ -221,8 +233,6 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
       });
       return;
     }
-    const web = afterWeb(events);
-    const note = words.note ?? (words.careful ? coreIn(locale)("card.noUndo") : web ? coreIn(locale)("card.afterWeb") : undefined);
     const shows = words.note === undefined ? words.title : `${words.title}, ${words.note}`;
     // Its own language where its letters tell it: an English voice cannot read a Bulgarian reminder.
     const lang = scriptLanguage(shows) ?? locale;
@@ -277,16 +287,18 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
     if (deviceId === undefined || watcher?.screen() !== true || watcher.workspaceId !== reminder.workspaceId) return;
     const locale = await deps.localeOf(reminder.workspaceId, deviceId);
     const masks = await deps.masks(reminder.workspaceId);
+    const room = cardRoom(await deps.gridsOf(deviceId));
     const up = shown.get(deviceId);
     // Talked over while it was made; and a question to the person is never taken off for news.
     if (talks.get(deviceId) !== before.get(deviceId) || up?.round !== undefined) return;
     // Several set by one sentence are one thing to take back.
     const set = [...(up?.set ?? []).filter((one) => one.reminderId !== reminder.reminderId), reminder];
     const names = set.map((one) => one.text).join(", ");
-    const title = clip(masks ? redactToolText(names).text : names);
+    const title = room.cut(clip(masks ? redactToolText(names).text : names));
     const at = reminder.nextFireAt;
     const when = at === null ? undefined : momentWords(new Date(at), reminder.timezone, new Date(deps.now()), coreIn(locale));
     const note = set.length > 1 ? coreIn(locale)("card.reminders", { count: set.length }) : when === undefined ? undefined : fits(when);
+    const noted = note !== undefined && room.holds("", note);
     put(
       deviceId,
       reminder.workspaceId,
@@ -294,7 +306,7 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
         cardId: deps.newId(),
         card: "set",
         ...(title === undefined ? {} : { title }),
-        ...(note === undefined ? {} : { note }),
+        ...(noted ? { note } : {}),
         lang: locale,
         seconds: SET_SECONDS,
       },
@@ -438,15 +450,24 @@ const fits = (note: string): string | undefined => (note.length <= DEVICE_CARD_N
 /** Words only shown, cut to the card. */
 function clip(text: string | undefined): string | undefined {
   const one = line(text ?? "");
-  if (one.length === 0 || hasHiddenCharacters(one)) return undefined;
-  if (one.length <= DEVICE_CARD_TITLE_MAX) return one;
-  let cut = "";
-  // A character at a time: one outside the first plane is two units, and half of it is no text.
-  for (const character of one) {
-    if (cut.length + character.length >= DEVICE_CARD_TITLE_MAX) break;
-    cut += character;
-  }
-  return `${cut.trimEnd()}…`;
+  return one.length === 0 || hasHiddenCharacters(one) ? undefined : cutToLength(one, DEVICE_CARD_TITLE_MAX);
+}
+
+/** The lines of a card that its title does not get: its note, and what the buttons do. */
+const CARD_OTHER_LINES = 2;
+
+/** What the screens that show cards hold of one: a question goes on them whole or not at all, and news is cut to them. */
+function cardRoom(grids: readonly CardGrid[]) {
+  const cutTo = (title: string, { lines, columns }: ScreenGrid): string =>
+    cutToLines(title, Math.max(1, lines - CARD_OTHER_LINES), columns);
+  return {
+    holds: (title: string, note: string | undefined): boolean =>
+      grids.every((grid) => {
+        const text = lettersFor(grid.scripts);
+        return grid.lines > CARD_OTHER_LINES && cutTo(text(title), grid) === text(title) && text(note ?? "").length <= grid.columns;
+      }),
+    cut: (title: string | undefined): string | undefined => (title === undefined ? undefined : grids.reduce(cutTo, title)),
+  };
 }
 
 /** The date an instant falls on in `zone`, YYYY-MM-DD. */

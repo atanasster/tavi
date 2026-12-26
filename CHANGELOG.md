@@ -30,8 +30,10 @@ change behaviour or stored data.
   of its own; `tavi setup speech --list` adds voices for some devices only
   ([DEVICE.md](docs/DEVICE.md#how-it-speaks)).
 - A device's own chat is told what the device is: its name, its room, whether it hears,
-  speaks, shows and sees, and that sentence. One you approved as answering on a screen gets
-  the ordinary prompt and as much room as a typed chat, not the voice prompt
+  speaks, shows and sees, and that sentence. One you approved as answering on a screen is
+  asked for plain text that fits it, and is told its size. The cards of any device, and the
+  brief of one that speaks, keep to the size you approved, and `display.show` cuts a message
+  to each screen
   ([DEVICE.md](docs/DEVICE.md#what-a-device-says-it-is)).
   `tavi system-prompt preview --chat <id>` shows the prompt of one chat, a device's too.
 - A board with an id of its own that you remove, turn away or replace is told to erase what your

@@ -14,8 +14,11 @@ import {
   type SensorKind,
   type TurnDevice,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { cleanUntrustedText } from "@tavi/runtime";
 
+import type { CardGrid } from "./cards.js";
+import { byRoom } from "./display-fit.js";
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
 import { confirmButtons } from "./manifest-text.js";
@@ -93,17 +96,38 @@ function channelOf(manifest: DeviceManifest): TurnDevice["channel"] {
 /** Of a device made of several boards, the first of these that one of them answers by. */
 const CHANNELS_FIRST = ["speech", "screen", "text", "none"] as const satisfies readonly TurnDevice["channel"][];
 
+const showsOf = (manifests: Iterable<DeviceManifest>) =>
+  [...manifests].flatMap((manifest) => manifestBodies(manifest).flatMap(({ capabilities }) => capabilities?.shows ?? []));
+
+/** The screen a device is read on: the roomiest of those that show a reply's words, or else of any. */
+function screenOf(manifests: readonly DeviceManifest[]): TurnDevice["screen"] {
+  const [first] = showsOf(manifests)
+    .map(({ catalog, overflow, text: { lines, columns } }) => ({
+      lines,
+      columns,
+      ...definedOnly({ overflow }),
+      captions: catalog.includes("caption"),
+    }))
+    .sort((one, other) => Number(other.captions) - Number(one.captions) || byRoom(one, other));
+  return first;
+}
+
+/** The boards `device` is made of, null for one that is a single thing, and what is in force of them. A device made of boards is what they are; one with a sidecar of its own is what that one says. */
+function manifestsInForce(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>) {
+  const boards = device.parts.length === 0 ? [null] : device.parts.map(({ part }) => part);
+  return { boards, manifests: boards.flatMap((board) => approved.get(board) ?? []) };
+}
+
 /** What a turn in `device`'s own chat is told of it, by what is in force; undefined while nobody has approved anything. */
 function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): TurnDevice | undefined {
-  // A device made of boards is what they are; one with a sidecar of its own is what that one says.
-  const boards = device.parts.length === 0 ? [null] : device.parts.map(({ part }) => part);
-  const manifests = boards.flatMap((board) => approved.get(board) ?? []);
+  const { boards, manifests } = manifestsInForce(device, approved);
   if (manifests.length === 0) return undefined;
   // What a board that waits does is not known: until it is, the device answers aloud, as one nobody approved.
   const whole = manifests.length === boards.length;
   const channels = new Set(whole ? manifests.map(channelOf) : manifests.flatMap(({ style }) => style?.channel ?? []));
   const has = (kind: "hears" | "speaks" | "shows" | "sees"): boolean =>
     manifests.some((manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.[kind] !== undefined));
+  const screen = screenOf(manifests);
   // Cleaning can make it longer than a sentence may be.
   const cleaned = cleanUntrustedText(manifests.find(({ about }) => about !== undefined)?.about ?? "").trim();
   const makers = [...cleaned].slice(0, DEVICE_ABOUT_MAX).join("").trim();
@@ -116,6 +140,7 @@ function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, 
     speaks: has("speaks"),
     shows: has("shows"),
     sees: has("sees"),
+    ...(screen === undefined ? {} : { screen }),
     whole,
     ...(device.about !== null
       ? { about: { by: "household", text: device.about } as const }
@@ -133,6 +158,15 @@ export const turnDeviceIn = async (registry: Pick<DeviceRegistry, "manifests">, 
 export async function turnDeviceOf(registry: Pick<DeviceRegistry, "get" | "manifests">, id: string): Promise<TurnDevice | undefined> {
   const device = registry.get(id);
   return device === undefined ? undefined : await turnDeviceIn(registry, device);
+}
+
+/** How much each screen of the device `id` holds that a card may come up on, by what is in force. */
+export async function cardGridsOf(registry: Pick<DeviceRegistry, "get" | "manifests">, id: string): Promise<readonly CardGrid[]> {
+  const device = registry.get(id);
+  if (device === undefined) return [];
+  return showsOf(manifestsInForce(device, await approvedOf(registry, device)).manifests)
+    .filter(({ catalog }) => catalog.includes("card.approval"))
+    .map(({ text: { lines, columns, scripts } }) => ({ lines, columns, scripts }));
 }
 
 /** The first of `cameras` that `device` may look through for its chat: one that the manifest in force of its own board declares. */

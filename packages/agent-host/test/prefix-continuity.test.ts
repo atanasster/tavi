@@ -1185,12 +1185,36 @@ describe("prefix continuity across a chat's model calls", () => {
         expect(screen.bodies[0]).not.toContain("reads your reply out loud");
         expect(screen.bodies[0]).not.toMatch(/"max_(completion_)?tokens":(512|4096)\b/);
         expect(screen.bodies[1]).toContain('ran\\":\\"web_search');
+        // With the size of its screen known, it is asked for what fits there, and the size is said.
+        const sized = (overflow?: string) => ({ lines: 6, columns: 22, captions: true, ...(overflow === undefined ? {} : { overflow }) });
+        const small = await said(["web_search"], device({ channel: "screen", speaks: false, shows: true, screen: sized("truncate") }));
+        for (const body of small.bodies) {
+          expect(system(body)).toMatch(/^You are Tavi, a personal assistant the person reads on the screen of a device/);
+          expect(system(body)).toContain("Its screen holds 6 lines of 22 characters. What does not fit is cut off.\nIts maker");
+          expect(body).toMatch(/"max_(completion_)?tokens":4096\b/);
+        }
+        // A screen that shows only a face or cards shows nothing of what is written: the ordinary prompt, and no size.
+        const face = await said(
+          ["web_search"],
+          device({ channel: "screen", speaks: false, shows: true, screen: { ...sized(), captions: false } }),
+        );
+        expect(system(face.bodies[0]!)).not.toMatch(/reads on the screen of a device|Its screen holds/);
+        const beside = await said(["web_search"], device({ channel: "speech", shows: true, screen: sized() }));
+        expect(system(beside.bodies[0]!)).toContain("on a small screen beside the voice: 6 lines of 22 characters.\nIts maker");
+        // One that shows only a face or a card, or has room enough, changes nothing of what is said.
+        for (const screen of [
+          { ...sized(), captions: false },
+          { lines: 20, columns: 60, captions: true },
+        ])
+          expect(system((await said(["web_search"], device({ channel: "speech", shows: true, screen }))).bodies[0]!)).not.toContain(
+            "beside the voice",
+          );
         // What is not known of it is not said to be missing.
         const partly = await said(["web_search"], device({ channel: "speech", speaks: false, whole: false }));
-        expect(system(partly.bodies[0]!)).toContain('through "Kitchen 3".\nIt hears.\nIts maker');
+        expect(system(partly.bodies[0]!)).toContain('through "Kitchen 8".\nIt hears.\nIts maker');
         // A base the workspace wrote itself still leads.
         const own = await said(["web_search"], { ...device({ channel: "speech" }), systemPrompt: "Speak as a pirate." });
-        expect(system(own.bodies[0]!)).toMatch(/^Speak as a pirate\.\n\nYou are speaking through "Kitchen 4"/);
+        expect(system(own.bodies[0]!)).toMatch(/^Speak as a pirate\.\n\nYou are speaking through "Kitchen 9"/);
         const held = await said(["web_search"], { ...device({ channel: "screen" }), voiceCoreSet: async () => true });
         expect(names(held.bodies[0]!)).toEqual(["camera_look", "memory_search"]);
         expect(held.bodies[0]).not.toMatch(/"max_(completion_)?tokens":512\b/);

@@ -21,8 +21,11 @@ const directories = temporaryDirectories({ prefix: "tavi-device-time-" });
 afterEach(() => directories.cleanup());
 
 const DEVICE = fileURLToPath(new URL("../../../src/features/device/", import.meta.url));
-/** The port's own default, and the check commands, which measure the real thing and keep the real clock. */
-const EXEMPT = /^(device-time|line-check|sidecar-check|controller-check|display-check)\.ts$/u;
+/**
+ * The port's own default; the check commands, which measure the real thing and keep the real clock; and the commands that
+ * wait at a person's terminal for the owner to see a board, whose tests give them their waits.
+ */
+const EXEMPT = /^(device-time|line-check|sidecar-check|controller-check|display-check|join-unit|plug-port)\.ts$/u;
 
 /** A clock a test moves by hand: timers fire as it passes them. */
 function steppedTime(): DeviceTime & { advance(ms: number): void } {

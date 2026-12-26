@@ -11,7 +11,13 @@ import { loadCoreLocales } from "@tavi/contracts/locales/core-server";
 import type { ToolRegistry } from "@tavi/runtime";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDeviceCards, type CardDecision, type DeviceCard, type DeviceCardsDependencies } from "../../../src/features/device/cards.js";
+import {
+  createDeviceCards,
+  type CardDecision,
+  type CardGrid,
+  type DeviceCard,
+  type DeviceCardsDependencies,
+} from "../../../src/features/device/cards.js";
 
 /** The cards of a named device's small screen: what one shows, what its answer decides, and what it never may. */
 
@@ -54,7 +60,7 @@ const REMINDER = {
 const more = (reminderId: string, text: string, rest: object = {}): Reminder => ({ ...REMINDER, reminderId, text, ...rest });
 const TODO = { todoId: "todo-1", workspaceId: "default", principalId: "operator", text: "Eggs", timezone: "Europe/Sofia", updatedAt: "a" };
 
-function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, masks = false } = {}) {
+function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, masks = false, grids = [] as readonly CardGrid[] } = {}) {
   let approving = approves;
   const rows: ApprovalRecord[] = [];
   const cancelled: string[] = [];
@@ -98,6 +104,7 @@ function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, m
     } as unknown as DeviceCardsDependencies["repositories"],
     tools: { get: (id: string) => TOOLS[id] } as unknown as Pick<ToolRegistry, "get">,
     localeOf: async (_workspaceId, deviceId) => (deviceId === "mini" ? locale : "en"),
+    gridsOf: async () => grids,
     zoneOf: async () => "Europe/Sofia",
     masks: async () => masks,
     now: () => new Date().toISOString(),
@@ -170,9 +177,39 @@ function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, m
   };
 }
 
+const grid = (lines: number, columns: number, ...more: "cyrillic"[]): CardGrid => ({ lines, columns, scripts: ["latin", ...more] });
+const SMALL = grid(4, 16);
 const spoken = (more: object) => ["reminders.spoken", { text: "Call Ana", operationKey: "k", ...more }] as const;
 
 describe("a card that asks", () => {
+  it("is shown only on a screen that holds the whole of it, and the app decides the rest", async () => {
+    // Two lines for its words, and one for when.
+    expect(await setUp({ grids: [SMALL] }).ask([spoken({ inMinutes: 2 })])).toMatchObject({
+      card: "ask",
+      title: "Remind me: Call Ana",
+      note: "In 2 minutes",
+    });
+    const long = ["todos.add", { text: "eggs and a loaf of bread", operationKey: "k" }] as const;
+    expect(await setUp({ grids: [SMALL] }).ask([long])).toMatchObject({ card: "app", title: "Add “eggs and a loaf of bread”…" });
+    expect(await setUp({ grids: [grid(12, 40)] }).ask([long])).toMatchObject({ card: "ask" });
+    // On every one of its screens, and with the word of caution beside it.
+    expect(await setUp({ grids: [grid(12, 40), SMALL] }).ask([long])).toMatchObject({ card: "app" });
+    const note = spoken({ at: "2027-01-05T08:00" });
+    expect(await setUp({ grids: [SMALL] }).ask([note])).toMatchObject({ card: "app" });
+    // Its words, its note and its buttons are a line each at the least.
+    const eggs = ["todos.add", { text: "eggs", operationKey: "k" }] as const;
+    expect(await setUp({ grids: [grid(3, 40)] }).ask([eggs])).toMatchObject({ card: "ask" });
+    for (const lines of [1, 2]) expect(await setUp({ grids: [grid(lines, 40)] }).ask([eggs])).toMatchObject({ card: "app" });
+  });
+
+  it("is measured in the letters the screen has", async () => {
+    const add = ["todos.add", { text: "щипка", operationKey: "k" }] as const;
+    const asked = async (one: CardGrid) => (await setUp({ locale: "bg", grids: [one] }).ask([add]))?.card;
+    const { title = "" } = (await setUp({ locale: "bg" }).ask([add])) ?? {};
+    expect(await asked(grid(3, title.length, "cyrillic"))).toBe("ask");
+    expect(await asked(grid(3, title.length))).toBe("app");
+  });
+
   it("shows the whole of what a call does, in the person's terms", async () => {
     const { ask } = setUp();
     const shows = async (toolId: string, input: object) => {
@@ -431,6 +468,19 @@ describe("a reminder just set", () => {
     expect(await answer("no")).toBe(true);
     expect(cancelled).toEqual(["rem-1"]);
     expect(last()).toMatchObject({ card: "undone", title: "Take the bins out" });
+  });
+
+  it("is cut to a small screen, and its note left out where there is no line for it", async () => {
+    const set = async (one: CardGrid) => {
+      const { cards, last } = setUp({ grids: [one] });
+      cards.reminderSet(REMINDER);
+      await vi.advanceTimersByTimeAsync(2_000);
+      return last();
+    };
+    expect(await set(grid(4, 12))).toMatchObject({ card: "set", title: "Take the bins out", note: "Today, 16:35" });
+    const tight = await set(grid(2, 12));
+    expect(tight).toMatchObject({ card: "set", title: "Take the…" });
+    expect(tight).not.toHaveProperty("note");
   });
 
   it("is one card with the others of its sentence, which a no takes back together", async () => {

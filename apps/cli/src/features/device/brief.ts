@@ -7,9 +7,11 @@ import {
   type InvocationContext,
   type ModelPort,
   type ModelRequest,
+  type ScreenGrid,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
+import { cutToLength } from "./display-fit.js";
 import { namedNumbers, type NamedNumber, plainDashes } from "./spoken-numbers.js";
 
 /**
@@ -81,23 +83,70 @@ function pictureOf(text: string, night: boolean): Picture | undefined {
   return found === "sun" && night ? "moon" : found;
 }
 
+/** How long each part of a brief may be: as the protocol has it, and shorter where the screen holds less. */
+export interface BriefLengths {
+  readonly title: number;
+  readonly value: number;
+  readonly note: number;
+  readonly words: number;
+  readonly item: number;
+  readonly items: number;
+  /** Whether a list has a line for its title. */
+  readonly listTitle: boolean;
+  readonly choice: number;
+  readonly choices: number;
+  readonly change: number;
+}
+const LENGTHS: BriefLengths = {
+  title: 16,
+  value: 12,
+  note: 24,
+  words: 40,
+  item: 22,
+  items: 6,
+  listTitle: true,
+  choice: 12,
+  choices: 3,
+  change: 8,
+};
+/** The fewest things there are in a list or a choice. */
+const LEAST_THINGS = 2;
+/** A title, a figure, a note or a listed thing is one line, and a few words are two; a list's title takes one where there are three. */
+export function briefLengths(grid: ScreenGrid | undefined): BriefLengths {
+  if (grid === undefined) return LENGTHS;
+  const line = (most: number): number => Math.min(most, grid.columns);
+  return {
+    title: line(LENGTHS.title),
+    value: line(LENGTHS.value),
+    note: line(LENGTHS.note),
+    words: Math.min(LENGTHS.words, grid.columns * Math.min(2, grid.lines)),
+    item: line(LENGTHS.item),
+    items: Math.min(LENGTHS.items, grid.lines > LEAST_THINGS ? grid.lines - 1 : grid.lines),
+    listTitle: grid.lines > LEAST_THINGS,
+    choice: line(LENGTHS.choice),
+    choices: Math.min(LENGTHS.choices, grid.lines),
+    change: line(LENGTHS.change),
+  };
+}
+
 /** A reply that lists things, and how many: a comma stands between each two. */
-function listOf(said: string): BriefPlan {
+function listOf(said: string, most: number): BriefPlan {
+  if (most < LEAST_THINGS) return { kinds: ["none"] };
   const parts = said.split(/[,;\n]\s*(?=\S)/u);
   // "indigo and violet": one more, or the "and" of a time said in words, so it is not counted on.
   const last = /\S\s(and|и)\s/iu.test(parts.at(-1) ?? "") ? 1 : 0;
-  return { kinds: ["list"], things: parts.length, more: parts.length + last > LIST_MOST };
+  return { kinds: ["list"], things: parts.length, more: parts.length + last > most };
 }
 
 /** What code can tell of the brief by itself. */
-export function planBrief({ question, reply, tools }: BriefSource): BriefPlan {
+export function planBrief({ question, reply, tools }: BriefSource, { items: most, choices }: BriefLengths = LENGTHS): BriefPlan {
   const said = reply.trim();
   const asked = question.trim();
   const thanks = /^(да|yes)[,\s]+(знам|i know)/iu.test(said);
   // "Yes, they lost" to "did they win": the reply crosses itself, so no big "yes" is made of it.
   const crossed = YES.test(said) && WON.test(asked) && LOST.test(said);
   if (!thanks && !crossed && ASKS_YES_NO.test(asked) && (YES.test(said) || NO.test(said))) return { kinds: ["yesno"], yes: YES.test(said) };
-  if (said.endsWith("?") && /(?<![\p{L}])(or|или)(?![\p{L}])/iu.test(said)) return { kinds: ["choice"] };
+  if (said.endsWith("?") && /(?<![\p{L}])(or|или)(?![\p{L}])/iu.test(said)) return { kinds: [choices < LEAST_THINGS ? "none" : "choice"] };
   // It asks back: the question is the voice's, and nothing is answered yet.
   if (said.endsWith("?")) return { kinds: ["none"] };
   if (DEGREES.test(said) || WEATHER.test(said)) {
@@ -109,15 +158,16 @@ export function planBrief({ question, reply, tools }: BriefSource): BriefPlan {
   if (thanks || ofItself || (tools === "" && !ASKS.test(asked) && !ASKS_YES_NO.test(asked) && namedNumbers(said).length === 0))
     return { kinds: ["none"] };
   const times = said.match(/(?<!\d)\d{1,2}:\d\d(?!\d)/gu)?.length ?? 0;
-  if (((times >= 2 && !ASKS_YES_NO.test(asked)) || LISTS.test(asked)) && (said.match(/[,;\n]/gu)?.length ?? 0) >= 2) return listOf(said);
+  if (((times >= 2 && !ASKS_YES_NO.test(asked)) || LISTS.test(asked)) && (said.match(/[,;\n]/gu)?.length ?? 0) >= 2)
+    return listOf(said, most);
   const moved = /%|percent|процент/iu.test(said) || (tools.length <= SHORT_TOOL_TEXT && tools.includes("%"));
-  if (!moved && ASKS_WHICH_THINGS.test(asked) && ENUMERATED.test(said) && !SCORE.test(`${asked} ${said}`)) return listOf(said);
-  const several = /[,;\n]\s|\s(and|и)\s/iu.test(said);
+  if (!moved && ASKS_WHICH_THINGS.test(asked) && ENUMERATED.test(said) && !SCORE.test(`${asked} ${said}`)) return listOf(said, most);
+  const several = most >= LEAST_THINGS && /[,;\n]\s|\s(and|и)\s/iu.test(said);
   return { kinds: ["none", ...(several ? (["list"] as const) : []), ...(moved ? (["change"] as const) : []), "number", "words"] };
 }
 
-const LIST_MOST = 6;
-const text = (most: number) => ({ type: "string", maxLength: most });
+/** One character more than is shown: what fills the screen is told from what the form stopped. */
+const text = (most: number) => ({ type: "string", maxLength: most + 1 });
 const items = (most: number, from: number, to: number) => ({
   type: "array",
   items: { ...text(most), minLength: 1 },
@@ -125,16 +175,16 @@ const items = (most: number, from: number, to: number) => ({
   maxItems: to,
 });
 /** Each kind's fields as the model fills them; code adds a yes or no, a picture and which way a price went. */
-const FIELDS: Readonly<Record<Kind, Readonly<Record<string, unknown>>>> = {
+const fieldsOf = (most: BriefLengths, things: number): Readonly<Record<Kind, Readonly<Record<string, unknown>>>> => ({
   none: {},
-  number: { title: text(16), value: text(12), note: text(24) },
-  change: { title: text(16), value: text(12), change: text(8) },
-  weather: { value: text(6), note: text(24) },
-  yesno: { note: text(24) },
-  words: { text: text(40) },
-  list: { title: text(16), items: items(22, 2, LIST_MOST) },
-  choice: { items: items(12, 2, 3) },
-};
+  number: { title: text(most.title), value: text(most.value), note: text(most.note) },
+  change: { title: text(most.title), value: text(most.value), change: text(most.change) },
+  weather: { value: text(6), note: text(most.note) },
+  yesno: { note: text(most.note) },
+  words: { text: text(most.words) },
+  list: { ...(most.listTitle ? { title: text(most.title) } : {}), items: items(most.item, Math.min(things, most.items), most.items) },
+  choice: { items: items(most.choice, LEAST_THINGS, LENGTHS.choices) },
+});
 const MEANINGS: Readonly<Record<Kind, string>> = {
   none: "greetings, thanks, jokes, small talk.",
   number: "one figure, time, date, score or length that was asked for; title is its name.",
@@ -147,15 +197,15 @@ const MEANINGS: Readonly<Record<Kind, string>> = {
 };
 
 /** The JSON form the model's answer is held to. */
-export function briefForm(kinds: readonly Kind[], things = 2): Record<string, unknown> {
+export function briefForm(kinds: readonly Kind[], things = 2, most: BriefLengths = LENGTHS): Record<string, unknown> {
+  const fields = fieldsOf(most, things);
   const forms = kinds.map((kind) => ({
     type: "object",
     properties: {
       kind: { const: kind },
-      ...FIELDS[kind],
-      ...(kind === "list" ? { items: items(22, Math.min(things, LIST_MOST), LIST_MOST) } : {}),
+      ...fields[kind],
     },
-    required: ["kind", ...Object.keys(FIELDS[kind])],
+    required: ["kind", ...Object.keys(fields[kind])],
     additionalProperties: false,
   }));
   return forms.length === 1 ? (forms[0] ?? {}) : { anyOf: forms };
@@ -233,12 +283,15 @@ function shown(said: unknown): string | undefined {
     .replace(/[.,;:]+$/u, "");
   return clean === "" ? undefined : clean;
 }
-/** `said` cut at a word when it filled its field to the end, where the form stopped the model mid-word. */
-function whole(said: string, most: number): string {
-  if (said.length < most) return said;
-  const cut = said.slice(0, most - 1);
-  const space = cut.lastIndexOf(" ");
-  return `${(space > 0 ? cut.slice(0, space) : cut).replace(/[\s.,;:-]+$/u, "")}…`;
+/** `said` in at most `most` characters, cut at a word. A figure is never cut: undefined when one is all there is room for. */
+function whole(said: string, most: number): string | undefined {
+  if (said.length <= most) return said;
+  const words = said.slice(0, most).split(" ").slice(0, -1);
+  // "10 000" is one figure.
+  while (/^\d/u.test(said.split(" ")[words.length] ?? "") && /\d$/u.test(words.at(-1) ?? "")) words.pop();
+  if (words.length > 0) return `${words.join(" ").replace(/[\s.,;:-]+$/u, "")}…`;
+  const [first = ""] = said.split(" ");
+  return /\d/u.test(first) ? undefined : cutToLength(first, most);
 }
 
 const CURRENCIES: readonly (readonly [string, RegExp])[] = [
@@ -266,7 +319,7 @@ function scoreOf(value: string, { question, reply }: BriefSource): string {
  * The model's `answer` as a brief, with what code settled put in and everything ungrounded left out: undefined when it
  * is no JSON, there is nothing to show, or what the brief is for does not hold.
  */
-export function checkedBrief(answer: string, plan: BriefPlan, source: BriefSource): DeviceBrief | undefined {
+export function checkedBrief(answer: string, plan: BriefPlan, source: BriefSource, most: BriefLengths = LENGTHS): DeviceBrief | undefined {
   let given: Record<string, unknown>;
   try {
     const parsed: unknown = JSON.parse(answer);
@@ -288,11 +341,13 @@ export function checkedBrief(answer: string, plan: BriefPlan, source: BriefSourc
     // A title may name what the reply did not ("Boiling time"); it says nothing false, but it holds no figure of its own.
     const plain =
       clean !== undefined && figuresHold(clean, evidence) && /^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{Zs}]+$/u.test(clean);
-    return plain ? { title: whole(clean, 16) } : {};
+    return plain ? definedOnly({ title: whole(clean, most.title) }) : {};
   })();
   const note: { readonly note?: string } = (() => {
     const clean = shown(given["note"]);
-    return clean !== undefined && clean.length < 24 && figuresHold(clean, evidence) && wordsHold(clean, evidence) ? { note: clean } : {};
+    return clean !== undefined && clean.length <= most.note && figuresHold(clean, evidence) && wordsHold(clean, evidence)
+      ? { note: clean }
+      : {};
   })();
   const brief = ((): unknown => {
     switch (kind) {
@@ -312,8 +367,8 @@ export function checkedBrief(answer: string, plan: BriefPlan, source: BriefSourc
           size === undefined
             ? undefined
             : evidence.numbers.filter((one) => namedNumbers(size).some((n) => Math.abs(n.size - one.size) < 1e-6));
-        // No move it can stand behind: the price alone.
-        if (change === undefined || size === undefined || held === undefined || held.length === 0)
+        // No move it can stand behind, or none that fits: the price alone.
+        if (change === undefined || size === undefined || held === undefined || held.length === 0 || size.length >= most.change)
           return { kind: "number", ...title, value: priced };
         return { kind, ...title, value: priced, change: `${size}%`, up: rose(change, held, source.reply) };
       }
@@ -328,11 +383,11 @@ export function checkedBrief(answer: string, plan: BriefPlan, source: BriefSourc
         const words = shown(given["text"]);
         return words === undefined || !wordsHold(words, evidence) || !figuresHold(words, evidence)
           ? undefined
-          : { kind, text: whole(words, 40) };
+          : { kind, text: whole(words, most.words) };
       }
       case "list":
       case "choice": {
-        const most = kind === "list" ? 22 : 12;
+        const longest = kind === "list" ? most.item : most.choice;
         const all = Array.isArray(given["items"]) ? given["items"] : [];
         const held = all.flatMap((item) => {
           const clean = shown(item);
@@ -342,19 +397,22 @@ export function checkedBrief(answer: string, plan: BriefPlan, source: BriefSourc
           const kept = words.filter((word) => wordsHold(word, evidence));
           return kept.length === 0 || kept.length * 2 < words.length || !/[\p{L}\p{N}]/u.test(kept.join(""))
             ? []
-            : [whole(kept.join(" "), most)];
+            : (whole(kept.join(" "), longest) ?? []);
         });
         const once = [...new Set(held)];
         // A list with a thing missing would mislead: every item holds, or there is none.
         if (once.length < 2 || once.length < all.length) return undefined;
+        if (kind === "choice" && once.length > most.choices) return undefined;
         // More was said than the screen holds: the last row says that there is more.
-        if (kind === "list" && plan.more === true) once.splice(LIST_MOST - 1, once.length, "…");
-        return { kind, ...(kind === "list" ? title : {}), items: once };
+        if (kind === "list" && (plan.more === true || once.length > most.items)) once.splice(most.items - 1, once.length, "…");
+        return { kind, ...(kind === "list" && most.listTitle ? title : {}), items: once };
       }
     }
   })();
   const checked = DeviceBriefSchema.safeParse(brief);
-  return checked.success ? checked.data : undefined;
+  if (!checked.success) return undefined;
+  // A figure is never cut: one that is longer than the screen is none.
+  return "value" in checked.data && checked.data.value.length > most.value ? undefined : checked.data;
 }
 
 /** Whether `note` only says `value`'s figures over again ("Arsenal won 3 to 1" under "3-1"). */
@@ -504,7 +562,8 @@ async function makeBrief(
   signal: AbortSignal,
 ): Promise<DeviceBriefResult> {
   const { source, toolNames, remembered } = sourceOf(reply);
-  const plan = planBrief(source);
+  const most = briefLengths(reply.context.turnDevice?.screen);
+  const plan = planBrief(source, most);
   if (plan.kinds.every((kind) => kind === "none")) return {};
   const attemptId = `brief-${deps.newId()}`;
   const at = deps.now();
@@ -517,7 +576,7 @@ async function makeBrief(
       purpose: "summary",
       maxOutputTokens: BRIEF_MAX_OUTPUT_TOKENS,
       toolChoice: "none",
-      answerForm: { name: "screen", schema: briefForm(plan.kinds, plan.things) },
+      answerForm: { name: "screen", schema: briefForm(plan.kinds, plan.things, most) },
       messages: [
         ...request.messages,
         { id: `${attemptId}-assistant`, role: "assistant", text: reply.text, createdAt: at },
@@ -527,7 +586,7 @@ async function makeBrief(
     { signal, onEvent: () => {}, context: reply.context, site: "brief" },
   );
   if (outcome.status !== "completed" || signal.aborted) return {};
-  const brief = checkedBrief(outcome.text, plan, source);
+  const brief = checkedBrief(outcome.text, plan, source, most);
   if (brief === undefined) return {};
   return isPrivateBrief(brief, toolNames, remembered, source) ? { brief, private: true } : { brief };
 }

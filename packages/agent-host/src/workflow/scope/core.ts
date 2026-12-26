@@ -22,7 +22,6 @@ import {
   SESSIONS_SEARCH_TOOL_ID,
   type TaskRecord,
   type TaskRepositoryPort,
-  isReadAloud,
   type TurnDevice,
   turnReader,
 } from "@tavi/contracts";
@@ -33,7 +32,7 @@ import {
   HEARTBEAT_SYSTEM_PROMPT,
   HEARTBEAT_SYSTEM_PROMPT_VERSION,
   SHIPPED_SYSTEM_PROMPT_VERSION,
-  shippedSystemPrompt,
+  deviceSystemPrompt,
 } from "../../prompts/system-prompt.js";
 import {
   DEFAULT_COMPACTION_KEEP_RECENT_MESSAGES,
@@ -107,7 +106,7 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     builtin: { text: HEARTBEAT_SYSTEM_PROMPT, version: HEARTBEAT_SYSTEM_PROMPT_VERSION },
   };
   /** A named device's chat: the preset of how the device answers in place of the owner's own default. */
-  const promptPolicyOf = (device: TurnDevice | undefined) => ({ ...promptPolicy, builtin: shippedSystemPrompt(isReadAloud(device)) });
+  const promptPolicyOf = (device: TurnDevice | undefined) => ({ ...promptPolicy, builtin: deviceSystemPrompt(device) });
 
   /**
    * The base a task runs under, read from its durable snapshot.

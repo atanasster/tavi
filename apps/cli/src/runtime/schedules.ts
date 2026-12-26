@@ -16,6 +16,7 @@ import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
 import { createDeviceCards } from "../features/device/cards.js";
+import { cardGridsOf } from "../features/device/declared.js";
 import { noticeWaitingManifests } from "../features/device/manifest-notice.js";
 import { createDeviceNotices } from "../features/device/notices.js";
 import { finnhubReader } from "../features/prices/finnhub.js";
@@ -203,6 +204,7 @@ export function composeSchedules(composed: RoutinesContext) {
     repositories: persistencePort.repositories,
     tools,
     localeOf: deviceLocaleOf,
+    gridsOf: async (deviceId) => await cardGridsOf(devices, deviceId),
     zoneOf: reader.zoneOf,
     masks: async (workspaceId) => await redactionOn(workspaceId),
     now: () => clock.now(),

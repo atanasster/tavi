@@ -1,13 +1,23 @@
-import type { DisplayCapabilities, DisplayCard, DisplayCatalogEntry, DisplayFrame, DisplayPrefs, DisplayScene } from "@tavi/contracts";
+import type {
+  DisplayCapabilities,
+  DisplayCard,
+  DisplayCatalogEntry,
+  DisplayFrame,
+  DisplayPrefs,
+  DisplayScene,
+  DisplayScript,
+  ScreenGrid,
+} from "@tavi/contracts";
 import { textSizeFor, utf8Bytes } from "@tavi/contracts";
 import { CYRILLIC_LATIN } from "@tavi/contracts/util";
 
 /**
  * Fits the scene's frames to one screen, as a pure function: nothing for a catalog entry the screen lacks; a caption
  * cut at a word to its lines and columns, and to the bytes its line carries; Bulgarian transliterated for a screen
- * with no Cyrillic glyphs; and no `attend` or `speech` to a screen that does not animate. A screen that takes the
- * person's preferences (`preferences`) is told the size of its own it draws text at, and its caption is cut to that
- * size's grid; one that does not is sent no `prefs` and keeps its one grid. What a screen may see at all
+ * with no Cyrillic glyphs; and no `attend` or `speech` to a screen that does not animate. A message is cut to the grid
+ * as a caption is; a card that is answered is not. A screen that takes the person's preferences (`preferences`) is
+ * told the size of its own it draws text at, and its captions and messages are cut to that size's grid; one that does
+ * not is sent no `prefs` and keeps its one grid. What a screen may see at all
  * (private words, a room with more than one person) is decided before this, by the hub.
  */
 
@@ -31,6 +41,20 @@ export function transliterate(text: string): string {
 }
 
 const ELLIPSIS = "…";
+
+/** `text` in at most `most` units, an ellipsis where it was cut: a character at a time, since half of one of two units is no text. */
+export function cutToLength(text: string, most: number): string {
+  if (text.length <= most) return text;
+  let cut = "";
+  for (const character of text) {
+    if (cut.length + character.length >= most) break;
+    cut += character;
+  }
+  return `${cut.trimEnd()}${ELLIPSIS}`;
+}
+
+/** The roomiest first. */
+export const byRoom = (one: ScreenGrid, other: ScreenGrid): number => other.lines * other.columns - one.lines * one.columns;
 
 /** `text` cut at a word to `lines` lines of `columns` characters, an ellipsis where it was cut. */
 export function cutToLines(text: string, lines: number, columns: number): string {
@@ -58,8 +82,7 @@ export function cutToLines(text: string, lines: number, columns: number): string
       line = [word];
     }
     while (line.length > 1 && width(line) + 1 > columns) line.pop();
-    const last = line.join(" ");
-    return [...done, `${last.slice(0, columns - 1)}${ELLIPSIS}`].filter((part) => part !== "").join(" ");
+    return [...done, cutToLength(`${line.join(" ")}${ELLIPSIS}`, columns)].filter((part) => part !== "").join(" ");
   }
   return [...done, line.join(" ")].filter((part) => part !== "").join(" ");
 }
@@ -73,9 +96,55 @@ export function cutToBytes(text: string, bytes: number): string {
     const cut = `${words.join(" ")}${ELLIPSIS}`;
     if (utf8Bytes(cut) <= bytes) return cut;
   }
-  let one = words[0] ?? "";
-  while (one !== "" && utf8Bytes(`${one}${ELLIPSIS}`) > bytes) one = one.slice(0, -1);
-  return one === "" ? "" : `${one}${ELLIPSIS}`;
+  const one = [...(words[0] ?? "")];
+  while (one.length > 0 && utf8Bytes(`${one.join("")}${ELLIPSIS}`) > bytes) one.pop();
+  return one.length === 0 ? "" : `${one.join("")}${ELLIPSIS}`;
+}
+
+/** `value` in letters a screen with these has. */
+export const lettersFor =
+  (scripts: readonly DisplayScript[]) =>
+  (value: string): string =>
+    scripts.includes("cyrillic") ? value : transliterate(value);
+
+/** How many lines `text` takes, broken at words. */
+function linesOf(text: string, columns: number): number {
+  let lines = 1;
+  let used = 0;
+  for (const word of text.split(" ")) {
+    if (used > 0 && used + 1 + word.length > columns) {
+      lines += 1;
+      used = word.length;
+    } else used += (used === 0 ? 0 : 1) + word.length;
+  }
+  return lines;
+}
+
+/** A message's words as a grid holds them: its title first, and its text on the lines that are left. */
+function fitMessage(
+  title: string,
+  body: string | undefined,
+  { lines, columns }: ScreenGrid,
+): { readonly title: string; readonly body?: string } {
+  const head = cutToLines(title, body === undefined ? lines : Math.max(1, lines - 1), columns);
+  const left = lines - linesOf(head, columns);
+  return { title: head, ...(body === undefined || left < 1 ? {} : { body: cutToLines(body, left, columns) }) };
+}
+
+/** What a screen shows of the words `asked` once they are the message `card`: whether all, and whether its grid holds them. */
+export function messageRoom(
+  asked: Pick<DisplayCard, "title" | "body">,
+  card: DisplayCard,
+  capabilities: DisplayCapabilities,
+  options: FitOptions,
+): { readonly whole: boolean; readonly holds: boolean; readonly grid: ScreenGrid } {
+  const text = lettersFor(capabilities.text.scripts);
+  const grid = textGrid(capabilities, options.textMinPx);
+  const [title, body] = [text(asked.title), asked.body === undefined ? undefined : text(asked.body)];
+  const plain = (words: string | undefined): string | undefined => words?.trim().split(/\s+/u).join(" ");
+  const same = (one: Pick<DisplayCard, "title" | "body">): boolean => plain(one.title) === plain(title) && plain(one.body) === plain(body);
+  const sent = fitToSink({ type: "card", card }, capabilities, options);
+  return { whole: sent?.type === "card" && same(sent.card), holds: same(fitMessage(title, body, grid)), grid };
 }
 
 /** The catalog entry a card needs. */
@@ -112,19 +181,20 @@ function fitPrefs(prefs: DisplayPrefs, capabilities: DisplayCapabilities): Displ
 /** Fits one frame to a screen: the frame as that screen is to be sent it, or nothing for it. */
 export function fitToSink(frame: DisplayFrame, capabilities: DisplayCapabilities, options: FitOptions = {}): DisplayFrame | undefined {
   const has = (entry: DisplayCatalogEntry) => capabilities.catalog.includes(entry);
-  const latinOnly = !capabilities.text.scripts.includes("cyrillic");
   const animates = capabilities.update === "fast";
   const takesPrefs = capabilities.preferences === true;
-  const text = (value: string) => (latinOnly ? transliterate(value) : value);
+  const text = lettersFor(capabilities.text.scripts);
   const grid = textGrid(capabilities, options.textMinPx);
   const fitCaption = (caption: NonNullable<DisplayScene["caption"]>) => ({
     ...caption,
     text: cutToLines(text(caption.text), grid.lines, grid.columns),
   });
-  const fitCard = (card: DisplayCard): DisplayCard => ({
+  // What is answered is not cut to the grid: a question with words missing is another question. A serial line may shorten it.
+  const fitCard = ({ body, ...card }: DisplayCard): DisplayCard => ({
     ...card,
-    title: text(card.title),
-    ...(card.body === undefined ? {} : { body: text(card.body) }),
+    ...(card.kind === "message"
+      ? fitMessage(text(card.title), body === undefined ? undefined : text(body), grid)
+      : { title: text(card.title), ...(body === undefined ? {} : { body: text(body) }) }),
     ...(card.choices === undefined ? {} : { choices: card.choices.map((choice) => ({ ...choice, label: text(choice.label) })) }),
   });
 

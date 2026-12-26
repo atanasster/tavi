@@ -7,6 +7,7 @@ import {
   tasksHomeGuidance,
   HEARTBEAT_SYSTEM_PROMPT,
   HEARTBEAT_SYSTEM_PROMPT_VERSION,
+  SCREEN_SYSTEM_PROMPT,
   VOICE_SYSTEM_PROMPT,
   VOICE_SYSTEM_PROMPT_VERSION,
   DEFAULT_SYSTEM_PROMPT,
@@ -763,9 +764,11 @@ describe("the versioned template registry", () => {
       "tavi-default-2-heartbeat",
       "tavi-voice-1",
       "tavi-voice-2",
+      "tavi-screen-1",
     ]);
     expect(systemPromptTemplate(HEARTBEAT_SYSTEM_PROMPT_VERSION)?.text).toBe(HEARTBEAT_SYSTEM_PROMPT);
     expect(systemPromptTemplate(VOICE_SYSTEM_PROMPT_VERSION)?.text).toBe(VOICE_SYSTEM_PROMPT);
+    expect(systemPromptTemplate("tavi-screen-1")?.text).toBe(SCREEN_SYSTEM_PROMPT);
     // tavi-voice-2 is tavi-voice-1 with numbers written in digits, which the device says in words.
     expect(VOICE_SYSTEM_PROMPT.replace(/^Write numbers.*$/m, "")).toBe(
       systemPromptTemplate("tavi-voice-1")?.text.replace(/^Say numbers.*$/m, ""),

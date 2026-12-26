@@ -8,6 +8,7 @@ import {
   TaviError,
   DEVICE_CHAT_MAX_OUTPUT_TOKENS,
   VOICE_MAX_OUTPUT_TOKENS,
+  isReadOnScreen,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { TOOL_SEARCH_ID, toolRevision, toolSearchDescriptorFor } from "../../../tools/tool-routing.js";
@@ -68,10 +69,11 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
 
   const signal = admission?.signal ?? config?.signal ?? new AbortController().signal;
   const configuredCap = await options.maxOutputTokensFor?.(current.runId, current.invocation.workspaceId);
-  // A reply read aloud is capped lower than a typed one: lowest under a voice core.
+  // A reply read aloud is capped lower than a typed one: lowest under a voice core. So is one a device's screen shows.
   const voice = await step.facts.readAloud();
   const spokenCap = (await step.facts.spoken()) ? VOICE_MAX_OUTPUT_TOKENS : DEVICE_CHAT_MAX_OUTPUT_TOKENS;
-  const outputCap = voice ? Math.min(configuredCap ?? spokenCap, spokenCap) : configuredCap;
+  const deviceCap = voice ? spokenCap : isReadOnScreen(current.invocation.turnDevice) ? DEVICE_CHAT_MAX_OUTPUT_TOKENS : undefined;
+  const outputCap = deviceCap === undefined ? configuredCap : Math.min(configuredCap ?? deviceCap, deviceCap);
   // The ledger's site for this call: the adapter's own (a routine's), else the task's origin, else the call's place in its turn.
   const site: ModelCallSite = options.callSite ?? originSite(turnOrigin) ?? turnStepSite(finalStep, turnStepsSoFar);
   const cache = options.cacheFor?.(current.runId);

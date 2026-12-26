@@ -9,7 +9,7 @@ import type {
   SystemPromptPreview,
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
-import { shippedSystemPrompt, SYSTEM_PROMPT_TEMPLATES } from "@tavi/agent-host/system-prompt";
+import { SCREEN_SYSTEM_PROMPT, shippedSystemPrompt, SYSTEM_PROMPT_TEMPLATES } from "@tavi/agent-host/system-prompt";
 import { fixturePromptPolicy } from "../support/prompt-policy.js";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { capture, temporaryDirectories } from "@tavi/test-support";
@@ -192,6 +192,34 @@ describe("chat-context on a live owner", () => {
     // The fixed prompt, measured against the owner's context budget.
     expect(preview.budget?.maxTokens).toBe(8000);
     expect(preview.budget?.fixedTokens).toBeGreaterThan(0);
+  });
+
+  it("previews the chat of a device that is read on a screen under the prompt for one, with its size", async () => {
+    const { handle, client } = await owner();
+    const { devices } = handle.runtime;
+    const shows = {
+      catalog: ["caption"],
+      face: "none",
+      width: 128,
+      height: 64,
+      shape: "rect",
+      color: "mono",
+      update: "slow",
+      pointer: "none",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 4, columns: 20 },
+    };
+    const text = canonicalJson({ manifest: 1, device: { model: "panel" }, capabilities: { shows } });
+    await devices.add("hall", "Hall");
+    await devices.describe("hall", null, text);
+    await devices.approve("hall", null, sha256Hex(text));
+    await chat(handle, "t1", "default", fixturePromptPolicy, "device:hall:first");
+    const preview = result<SystemPromptPreview>(
+      await client.request("system-prompt", { action: "preview", workspaceId: "default", taskId: "t1" }, "preview"),
+    );
+    expect(preview.baseText).toBe(SCREEN_SYSTEM_PROMPT);
+    expect(preview.layers.find(({ kind, active }) => kind === "base" && active)).toMatchObject({ templateVersion: "tavi-screen-1" });
+    expect(preview.layers.find(({ kind }) => kind === "device")?.detail).toContain("Its screen holds 4 lines of 20 characters.");
   });
 
   it("previews a chat's next turn under a workspace edit made since it started", async () => {

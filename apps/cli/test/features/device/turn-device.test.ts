@@ -1,10 +1,10 @@
 import { canonicalJson, DEVICE_ABOUT_MAX, TurnDeviceSchema, type DeviceRecord, type TurnDevice } from "@tavi/contracts";
-import { composeSystemPromptLayers, shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
+import { composeSystemPromptLayers, deviceSystemPrompt, SCREEN_SYSTEM_PROMPT, VOICE_SYSTEM_PROMPT } from "@tavi/agent-host/system-prompt";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { turnDeviceOf } from "../../../src/features/device/declared.js";
+import { cardGridsOf, turnDeviceOf } from "../../../src/features/device/declared.js";
 import type { DeviceRegistry } from "../../../src/features/device/registry.js";
 import { withDevices } from "../../support/named-devices.js";
 
@@ -92,6 +92,34 @@ describe("what a turn is told of its device", () => {
     });
   });
 
+  it("is how much its screen holds, of several the roomiest that shows a reply's words", async () => {
+    await withDevices(directories.create(), async (devices) => {
+      const shows = (lines: number, columns: number, more: object) => ({
+        capabilities: { shows: { ...SHOWS.shows, ...more, text: { scripts: ["latin"], lines, columns } } },
+      });
+      await devices.add("desk", "Desk");
+      for (const [index, part] of ["big", "small", "tiny"].entries()) await devices.admit("desk", part, String(index).repeat(64));
+      await approved(devices, "desk", manifest("big", shows(20, 40, { catalog: ["face", "card.approval"] })), "big");
+      await approved(
+        devices,
+        "desk",
+        manifest("small", shows(6, 22, { catalog: ["caption", "card.approval"], overflow: "page" })),
+        "small",
+      );
+      await approved(devices, "desk", manifest("tiny", shows(2, 16, { catalog: ["caption"] })), "tiny");
+      expect((await turnDeviceOf(devices, "desk"))?.screen).toEqual({ lines: 6, columns: 22, overflow: "page", captions: true });
+      // A question may come up on any that shows cards.
+      expect(await cardGridsOf(devices, "desk")).toEqual([
+        { lines: 20, columns: 40, scripts: ["latin"] },
+        { lines: 6, columns: 22, scripts: ["latin"] },
+      ]);
+      await devices.removeBoard("desk", "small");
+      await devices.removeBoard("desk", "tiny");
+      expect((await turnDeviceOf(devices, "desk"))?.screen).toEqual({ lines: 20, columns: 40, captions: false });
+      expect(await cardGridsOf(devices, "attic")).toEqual([]);
+    });
+  });
+
   it("fits what a turn may be told, whatever its maker wrote", async () => {
     await withDevices(directories.create(), async (devices) => {
       await devices.add("hall", "Hall");
@@ -118,7 +146,7 @@ describe("what a turn is told of its device", () => {
         await approved(devices, id, manifest("box", { capabilities, about: "Made in one factory." }));
         const device = await turnDeviceOf(devices, id);
         if (device === undefined) throw new Error("nothing is approved");
-        const base = shippedSystemPrompt(device.channel === "speech");
+        const base = deviceSystemPrompt(device);
         prompts.push(
           composeSystemPromptLayers({ base: { text: base.text, source: "shipped" }, device: { ...device, name: "Kitchen" } }).text,
         );
@@ -126,11 +154,14 @@ describe("what a turn is told of its device", () => {
       const [speaker, screen, both] = prompts;
       expect(new Set(prompts).size).toBe(3);
       expect(speaker).toContain("It hears and speaks. It has no screen.");
-      expect(screen).toContain("It has a screen. It has no speaker.");
-      expect(both).toContain("It hears, speaks and has a screen.");
+      expect(screen).toContain("It has a screen. It has no speaker.\nIts screen holds 6 lines of 16 characters.");
+      expect(both).toContain(
+        "It hears, speaks and has a screen.\nThe person also reads you on a small screen beside the voice: 6 lines of 16 characters.",
+      );
+      expect(both?.startsWith(VOICE_SYSTEM_PROMPT)).toBe(true);
       expect(both).not.toContain("It has no");
-      expect(speaker?.startsWith(shippedSystemPrompt(true).text)).toBe(true);
-      expect(screen?.startsWith(shippedSystemPrompt(false).text)).toBe(true);
+      expect(speaker?.startsWith(VOICE_SYSTEM_PROMPT)).toBe(true);
+      expect(screen?.startsWith(SCREEN_SYSTEM_PROMPT)).toBe(true);
     });
   });
 });

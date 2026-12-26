@@ -55,7 +55,6 @@ import {
   englishOf,
   navPath,
   deviceOfChat,
-  isReadAloud,
   keepsShippedTemplate,
   type TurnDevice,
 } from "@tavi/contracts";
@@ -66,6 +65,7 @@ import {
   composeSystemPromptLayers,
   sampleRuntimeFacts,
   snapshotBase,
+  deviceSystemPrompt,
   shippedSystemPrompt,
   type ShippedSystemPrompt,
 } from "@tavi/agent-host/system-prompt";
@@ -1414,7 +1414,7 @@ export async function systemPromptPreviewFor(
     deviceId = deviceOfChat(task);
     if (deviceId !== undefined) {
       device = await turnDevice?.(deviceId);
-      shippedPrompt = shippedSystemPrompt(isReadAloud(device));
+      shippedPrompt = deviceSystemPrompt(device);
     }
   }
   // With no override, a chat on a shipped template runs its next turn on that template, which may be older.
