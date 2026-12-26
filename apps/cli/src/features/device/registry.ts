@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   DEVICE_ABOUT_MAX,
@@ -37,7 +38,7 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { serialLock, sha256Hex } from "@tavi/node-kit";
 import type { DatabaseClient } from "@tavi/runtime";
 
-import { namedDeviceStateFolder, readListedDevices } from "./named.js";
+import { DEVICE_TIMERS_FILE, namedDeviceFolder, namedDeviceStateFolder, readListedDevices } from "./named.js";
 
 /** Set once the list an earlier release kept in a file was read into the database. */
 const IMPORTED_SETTING = "devices.imported";
@@ -250,6 +251,11 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badTools", { most: String(VOICE_CORE_MAX) });
     return parsed.data;
   };
+  /** What was kept of a device that is gone: one added under its id later is another. */
+  const forgets = (id: string): void => {
+    rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
+    rmSync(join(namedDeviceFolder(dataDirectory, id), DEVICE_TIMERS_FILE), { force: true });
+  };
   /** A device under an id and a name that are both free, its folder empty of any before it. */
   const fresh = (
     id: string,
@@ -265,7 +271,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       about: about === undefined ? null : aboutOf(about),
     });
     // Whatever a removal that was cut short left of the one before it.
-    rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
+    forgets(id);
     return device;
   };
   /** A unit waits no more: whoever holds its connection is told. */
@@ -383,7 +389,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         unknown.delete(id);
         removals.set(id, (removals.get(id) ?? 0) + 1);
         const device = await kept("removed", removed);
-        rmSync(namedDeviceStateFolder(dataDirectory, id), { recursive: true, force: true });
+        forgets(id);
         return device;
       }),
     admit: async (id, part, tokenSha256, { replaces, unitId = null } = {}) =>

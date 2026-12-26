@@ -59,6 +59,8 @@ export interface BoardBellsOptions {
   /** What is said when a timer runs out. */
   readonly timerWords: () => { readonly text: string; readonly lang: Locale } | undefined;
   readonly said: (noticeId: string) => void;
+  /** The timers that ran when the door ended, and what is told of each change of them. All on `nowMs`'s clock. */
+  readonly kept?: { readonly dueMs: readonly number[]; readonly changed: (dueMs: readonly number[]) => void } | undefined;
   readonly log: (line: string) => void;
   /** On a clock that never goes back. */
   readonly nowMs: () => number;
@@ -77,6 +79,8 @@ export interface BoardBells {
   readonly hush: () => boolean;
   /** A timer runs, or rings. */
   readonly waits: () => boolean;
+  /** The device is gone for good: no timer of it will ring. */
+  readonly forget: () => void;
   readonly close: () => void;
 }
 
@@ -93,9 +97,10 @@ interface Ring {
   drops: (() => void)[];
 }
 
-export function boardBells({ mouth, speaks, says, talking, answering, timerWords, said, log, nowMs }: BoardBellsOptions): BoardBells {
+export function boardBells({ mouth, speaks, says, talking, answering, timerWords, said, kept, log, nowMs }: BoardBellsOptions): BoardBells {
   /** When each runs out, in the order they were set. */
-  let timers: number[] = [];
+  let timers: number[] = kept?.dueMs.slice(-KEPT_MAX) ?? [];
+  let told = [...timers];
   let ring: Ring | undefined;
   const reminders: (Reminder & { readonly sinceMs: number })[] = [];
   /** The one said last, or being said: the owner sends it again until it hears that it was. */
@@ -192,11 +197,14 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
     if (closed) return;
     const now = nowMs();
     const next = Math.min(askNext(now), ringOut(now), remindNext(now));
+    if (timers.length !== told.length || timers.some((dueMs, at) => dueMs !== told[at])) kept?.changed((told = [...timers]));
     if (next === Number.POSITIVE_INFINITY) return;
     looks = setTimeout(look, Math.min(SLEEP_MAX_MS, Math.max(1, next - nowMs())));
     looks.unref();
   };
 
+  // Not before whoever has these has them.
+  if (timers.length > 0) looks = setTimeout(look, 0).unref();
   return {
     take: (effects) => {
       for (const effect of effects) {
@@ -247,6 +255,11 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
       return true;
     },
     waits: () => timers.length > 0,
+    forget: () => {
+      timers = [];
+      ring = undefined;
+      kept?.changed([]);
+    },
     close: () => {
       closed = true;
       clearTimeout(looks);

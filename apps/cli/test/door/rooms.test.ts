@@ -45,7 +45,7 @@ const SETTINGS = {
 const unsaid = () => ({ done: Promise.reject(new Error("not to be said")), drop: () => {} });
 
 /** The door's rooms over endpoints that write down what they are asked. */
-function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" | "speech"> = {}) {
+function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" | "speech" | "timersOf"> = {}) {
   const sessions: {
     folder: string;
     asked: DevicePayload[];
@@ -1257,7 +1257,7 @@ describe("a board that speaks", () => {
   /** A device whose speech says each character in a hundred milliseconds, a clause at each comma, and hears "Hello". */
   async function speaking(
     capabilities: readonly LinkCapability[] = [speaker, microphone, talk],
-    options: Pick<RoomsOptions, "heldMs"> = {},
+    options: Pick<RoomsOptions, "heldMs" | "timersOf"> = {},
   ) {
     const hears = { held: Promise.resolve() };
     const said: string[] = [];
@@ -1512,6 +1512,36 @@ describe("a board that speaks", () => {
     } as unknown as DeviceUtteranceResult;
     await ask();
     expect([said, listens()]).toEqual([["en Set."], 2]);
+  });
+
+  it("writes down when a timer runs out by the time of day, whatever its own clock says", async () => {
+    const written: (readonly number[])[] = [];
+    const { owner, clock, ask } = await speaking(undefined, {
+      timersOf: () => ({ read: () => [], write: (dueAt) => written.push(dueAt) }),
+    });
+    clock.ms = 5_000;
+    owner.answers = {
+      kind: "intent",
+      intent: "timer",
+      text: "Set.",
+      lang: "en",
+      effects: [{ kind: "timer.set", seconds: 60 }],
+    } as unknown as DeviceUtteranceResult;
+    await ask();
+    await waitFor(() => written.length === 1);
+    expect(written).toEqual([[clock.wall + 65_000]]);
+  });
+
+  it("rings a timer that ran when the door was started again, and keeps none of a device that is gone", async () => {
+    const file: { dueAt: readonly number[] } = { dueAt: [Date.parse("2026-07-01T09:00:01Z")] };
+    const { rooms, board, pass } = await speaking(undefined, {
+      timersOf: () => ({ read: () => file.dueAt, write: (dueAt) => (file.dueAt = dueAt) }),
+    });
+    await pass(1_500);
+    await waitFor(() => board.frames.length > 5);
+    expect(file.dueAt).toHaveLength(1);
+    rooms.keep([]);
+    expect(file.dueAt).toEqual([]);
   });
 
   it("says a reminder and tells the owner once, though a screen shows it too", async () => {

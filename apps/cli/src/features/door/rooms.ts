@@ -31,7 +31,7 @@ import type { IpcClient } from "@tavi/runtime";
 
 import { measuredLevels } from "../device/speech-track.js";
 import { allowance } from "./allowance.js";
-import { boardBells, type BoardBells } from "./bells.js";
+import { boardBells, type BoardBells, type BoardBellsOptions } from "./bells.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
@@ -40,6 +40,7 @@ import { openControllerTunnels, type ControllerTunnel } from "./motion-tunnel.js
 import { limitScreens, openScreenTunnel } from "./screen-tunnel.js";
 import type { ScreenSocket } from "../../server/display-relay.js";
 import type { LinkTimes } from "./pulse.js";
+import type { KeptTimers } from "./timers-file.js";
 import { manifestClaimOf, manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
 import { boardLooks, camerasOf, type BoardLooks, type Eyes } from "./looks.js";
 import { madeAhead } from "./made-ahead.js";
@@ -107,6 +108,8 @@ export interface RoomsOptions {
   readonly clockCheckMs?: number | undefined;
   readonly heldMs?: number | undefined;
   readonly retryMs?: number | undefined;
+  /** Where a device's timers are kept over a restart of the door; in memory alone while this is not said. */
+  readonly timersOf?: ((folder: string) => KeptTimers) | undefined;
   /** Takes a board whose lines another board carries, by the port that is. */
   readonly onCarried?: ((connection: LinkConnection, port: string) => void) | undefined;
   /** Brings a screen whose frames a board carries to the owner; one is let go at once while there is no way there. */
@@ -215,6 +218,7 @@ export function openRooms({
   speech = () => undefined,
   nowMs = () => performance.now(),
   wallMs = () => Date.now(),
+  timersOf,
   clockCheckMs = CLOCK_CHECK_MS,
   onCarried = () => undefined,
   relayScreen = (screen) => screen.close(0, "no owner"),
@@ -323,6 +327,7 @@ export function openRooms({
         answering: replies.answering,
         timerWords: () => (room.spokenTo === undefined ? undefined : timerWords(room.spokenTo)),
         said: screens.said,
+        kept: keptTimers(folder),
         log: (line) => log(`door: ${deviceId}: ${line}`),
         nowMs,
       }),
@@ -385,6 +390,16 @@ export function openRooms({
     };
     rooms.set(deviceId, room);
     return room;
+  };
+  /** Kept by the time of day, and run on a clock that no change of it moves. */
+  const keptTimers = (folder: string): BoardBellsOptions["kept"] => {
+    const kept = timersOf?.(folder);
+    if (kept === undefined) return undefined;
+    const aheadMs = wallMs() - nowMs();
+    return {
+      dueMs: kept.read().map((dueAt) => dueAt - aheadMs),
+      changed: (dueMs) => kept.write(dueMs.map((due) => Math.round(due + wallMs() - nowMs()))),
+    };
   };
   const end = ({ leaving, session, lights, looks, ears, mouth, bells }: Room): void => {
     clearTimeout(leaving);
@@ -757,7 +772,9 @@ export function openRooms({
     keep: (deviceIds) => {
       for (const [deviceId, room] of [...rooms]) {
         room.isLeft = !deviceIds.includes(deviceId);
-        if (room.isLeft) leave(deviceId, room);
+        if (!room.isLeft) continue;
+        room.bells.forget();
+        leave(deviceId, room);
       }
     },
     close: () => {

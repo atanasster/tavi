@@ -6,7 +6,8 @@ import type { ToSay } from "../../src/features/door/mouth.js";
 const SAYS_MS = 1_000;
 
 /** A device's bells, over a mouth that takes a second to say anything. */
-function bells() {
+function bells(dueMs: readonly number[] = []) {
+  const kept: (readonly number[])[] = [];
   const beganMs = Date.now();
   const said: string[] = [];
   const told: string[] = [];
@@ -55,12 +56,13 @@ function bells() {
     answering: () => state.answering,
     timerWords: () => ({ text: "Time is up.", lang: "en" }),
     said: (noticeId) => told.push(noticeId),
+    kept: { dueMs, changed: (now) => kept.push(now) },
     log: (line) => log.push(line),
     nowMs: () => Date.now(),
   });
   const timer = (seconds: number): void => mine.take([{ kind: "timer.set", seconds }]);
   const remind = (noticeId: string): void => mine.remind({ noticeId, say: `Mind ${noticeId}.`, lang: "en" });
-  return { mine, mouth, said, told, log, state, timer, remind };
+  return { mine, mouth, said, told, kept, log, state, timer, remind };
 }
 
 const seconds = async (count: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(count * 1_000));
@@ -160,6 +162,32 @@ describe("a timer", () => {
     mine.close();
     await seconds(200);
     expect([said, vi.getTimerCount()]).toEqual([[], 0]);
+  });
+
+  it("is told of as it is set and gone, and one that ran before rings when it is due, or is let go an hour after", async () => {
+    const startMs = Date.now();
+    const { mine, said, kept, timer } = bells([startMs - 61 * 60_000, startMs - 60_000, startMs + 90_000]);
+    expect(kept).toEqual([]);
+    await seconds(1);
+    expect(said).toHaveLength(2);
+    expect(kept).toEqual([[startMs - 60_000, startMs + 90_000]]);
+    expect(mine.hush()).toBe(true);
+    timer(30);
+    mine.take([{ kind: "timer.cancel" }]);
+    const later = startMs + 90_000;
+    expect(kept.slice(1)).toEqual([[later], [later, startMs + 31_000], [later]]);
+    await seconds(90);
+    expect(said.slice(2)[0]).toMatch(/^chime .* 90/);
+    mine.forget();
+    expect([kept.at(-1), mine.waits()]).toEqual([[], false]);
+  });
+
+  it("takes up no more timers than it keeps, the latest set", async () => {
+    const startMs = Date.now();
+    const { mine, kept } = bells(Array.from({ length: 33 }, (_, at) => startMs + (at === 1 ? 500 : 100_000 + at)));
+    await seconds(1);
+    mine.hush();
+    expect([kept.at(-1)?.length, kept.at(-1)?.includes(startMs + 100_000)]).toEqual([31, false]);
   });
 
   it("may be set for longer than Node's own timers run", async () => {

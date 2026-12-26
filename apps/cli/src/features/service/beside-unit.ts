@@ -1,13 +1,18 @@
+import { join } from "node:path/posix";
+
 import { TaviError } from "@tavi/contracts";
 
+import { NAMED_DEVICES_DIRECTORY } from "../device/named.js";
 import {
   assertUnitText,
+  isUnderHome,
   LOW_MEMORY_NODE_OPTIONS,
   renderLaunchAgent,
   renderLogonTask,
   systemdCommand,
   systemdLimits,
   systemdLogs,
+  systemdPathEscape,
   systemdWord,
   type RenderServiceUnitInput,
   type SystemdServiceOptions,
@@ -15,8 +20,8 @@ import {
 
 /**
  * The units of what runs beside the owner, as the same account: the web UI (`tavi ui --service`) and the door for the
- * home's boards (`tavi door serve`). Each is a client of the owner, reads the owner's token in the data directory, and
- * writes nothing.
+ * home's boards (`tavi door serve`). Each is a client of the owner and reads the owner's token in the data directory. The
+ * web UI writes nothing, and the door only when the timers of the home's devices run out.
  */
 
 interface Beside {
@@ -31,6 +36,8 @@ interface Beside {
   readonly logFiles: readonly [string, string];
   /** What it writes, for whoever reads the unit. */
   readonly writes: string;
+  /** The one folder of the data directory it writes in. */
+  readonly writable?: string;
   /** What of this computer's devices a system unit lets it open. */
   readonly devices: readonly string[];
   /** What a system unit starts after and wants, besides the owner. */
@@ -63,7 +70,8 @@ export const BESIDE = {
     description: "Tavi door for the home's boards",
     command: ["door", "serve"],
     logFiles: ["tavi-door.log", "tavi-door.err"],
-    writes: "It writes nothing: what a board says, the owner keeps.",
+    writes: "It writes only when the timers of the home's devices run out: what a board says, the owner keeps.",
+    writable: NAMED_DEVICES_DIRECTORY,
     devices: [
       "# The serial ports that boards are plugged into, which its account reads as a member of their group (dialout, or uucp).",
       "DevicePolicy=closed",
@@ -101,7 +109,8 @@ export interface BesideUnitInput extends Omit<RenderServiceUnitInput, "serveArgs
 
 export function renderBesideUnit(input: BesideUnitInput): string {
   const { which, kind, label, nodePath, executablePath, dataDirectory, logDirectory, ownerLabel, port, lowMemory } = input;
-  const { flag, name, description, command, logFiles, writes, devices, after, memory, memoryMax, tunables }: Beside = BESIDE[which];
+  const { flag, name, description, command, logFiles, writes, devices, after, memory, memoryMax, tunables, writable }: Beside =
+    BESIDE[which];
   assertUnitText({ nodePath, executablePath, dataDirectory, label, ownerLabel, logDirectory });
   const args = [...command, "--data-dir", dataDirectory, ...(port === undefined ? [] : ["--port", String(port)])];
   if (kind === "task" && logDirectory !== undefined) throw new TaviError("INVALID_INPUT", noTaskLogs(which));
@@ -136,6 +145,21 @@ export function renderBesideUnit(input: BesideUnitInput): string {
         ...(group === undefined ? [] : [`Group=${systemdWord("Group=", group)}`]),
       ]
     : [];
+  const written = writable === undefined ? undefined : join(dataDirectory, writable);
+  if (system && written !== undefined && /\s/u.test(written))
+    throw new TaviError(
+      "INVALID_INPUT",
+      `a unit cannot name a folder to write with a space in it: move ${dataDirectory} to a path without`,
+    );
+  const opened =
+    written === undefined
+      ? ["ProtectHome=read-only"]
+      : [
+          // Made before it starts: a folder that is not there then stays closed to it.
+          `ExecStartPre=-+/usr/bin/install -d ${root ? "" : `-o ${user ?? ""} `}${group === undefined ? "" : `-g ${group} `}-m 0750 ${systemdPathEscape(written)}`,
+          `ReadWritePaths=-${systemdPathEscape(written)}`,
+          ...(isUnderHome(written) ? ["# ProtectHome= is left out: the folder it writes is under /home"] : ["ProtectHome=read-only"]),
+        ];
   // A user manager's units cannot take the mount directives without a user namespace.
   const confined = system
     ? [
@@ -143,7 +167,7 @@ export function renderBesideUnit(input: BesideUnitInput): string {
         ...devices,
         `# ${writes}`,
         "ProtectSystem=strict",
-        "ProtectHome=read-only",
+        ...opened,
         "ProtectKernelModules=yes",
         ...tunables,
         "ProtectControlGroups=yes",

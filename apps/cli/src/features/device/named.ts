@@ -15,7 +15,7 @@ import { DEVICE_STATE_DIRECTORY } from "./state.js";
 /** The list of devices an earlier release kept, under the data directory: read into the database once, and left as it is. */
 export const LISTED_DEVICES_FILE = "devices.json";
 /** The folder of the devices' own device folders, under the data directory. */
-const NAMED_DEVICES_DIRECTORY = "devices";
+export const NAMED_DEVICES_DIRECTORY = "devices";
 interface ListedDevice {
   readonly id: string;
   readonly name: string;
@@ -30,6 +30,9 @@ const ListedDevicesSchema = z.object({
 
 /** The folder device `id`'s sidecar connects through: its socket, cookie and discovery record. */
 export const namedDeviceFolder = (dataDirectory: string, id: string): string => join(dataDirectory, NAMED_DEVICES_DIRECTORY, id);
+
+/** When device `id`'s timers run out, which the door keeps in the folder it connects through. */
+export const DEVICE_TIMERS_FILE = "timers.json";
 
 /** The folder the owner alone keeps device `id`'s chat and mute switch in. Apart from the main device's files, whose names an id could take. */
 export const namedDeviceStateFolder = (dataDirectory: string, id: string): string =>

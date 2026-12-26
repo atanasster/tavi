@@ -30,6 +30,7 @@ import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 import type { LinkTimes } from "./pulse.js";
 import { limitScreens } from "./screen-tunnel.js";
+import { timersIn } from "./timers-file.js";
 import { openRooms } from "./rooms.js";
 import { type DoorSpeechOptions, keepDoorSpeech } from "./speech.js";
 
@@ -59,7 +60,8 @@ export interface DoorHooks {
 /**
  * `tavi door serve`: a client of the owner that listens where the owner says, while it says so. It waits for an owner
  * that is not there, whoever starts it, and reads nothing of the data directory but where that owner is found, what it
- * recorded that its children may not read, and what `speech/` says of the models.
+ * recorded that its children may not read, what `speech/` says of the models, and when each device's timers run out, which
+ * is all it writes there.
  */
 export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHooks = {}): Promise<number> {
   const { readRemoteMirror } = await import("@tavi/runtime/owner-attach");
@@ -114,6 +116,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
   const rooms = openRooms({
     connect: connectToDevice,
     speech: speech.now,
+    timersOf: (folder) => timersIn(folder, log),
     log,
     retryMs: hooks.retryMs,
     times: hooks.times,

@@ -120,6 +120,19 @@ describe("tavi service unit --door", () => {
     expect(asked.match(/^MemoryMax=.*$/gm)).toEqual(["MemoryMax=3G"]);
   });
 
+  it("may write in the devices' folder alone, for their timers", async () => {
+    const own = (await doorUnit("--kind", "systemd", "--user", "ana")).out;
+    expect(own).toContain("\nExecStartPre=-+/usr/bin/install -d -o ana -m 0750 /var/lib/tavi/data/devices\n");
+    expect(own.match(/^(ReadWritePaths|ProtectHome|ProtectSystem)=.*$/gm)).toEqual([
+      "ProtectSystem=strict",
+      "ReadWritePaths=-/var/lib/tavi/data/devices",
+      "ProtectHome=read-only",
+    ]);
+    const inHome = renderBesideUnit({ ...BASE, which: "door", dataDirectory: "/home/ana/.tavi" });
+    expect(inHome).not.toMatch(/^ProtectHome=/m);
+    expect(() => renderBesideUnit({ ...BASE, which: "door", dataDirectory: "/srv/our tavi" })).toThrow(/with a space in it/);
+  });
+
   it("refuses another unit's flags, and a port, which `tavi door on` chooses", async () => {
     for (const args of [
       ["--ui"],

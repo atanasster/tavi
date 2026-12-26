@@ -148,7 +148,10 @@ tavi service unit --ui --kind systemd --scope user --out ~/.config/systemd/user/
 listener for the home's own boards. Install it as the web UI's is, with
 `--door` in place of `--ui`: all of the above holds for it but the port, which
 `tavi door on --port` chooses and which it follows without a restart. Its log
-files are `tavi-door.log` and `tavi-door.err`.
+files are `tavi-door.log` and `tavi-door.err`. It also writes in
+`<data-dir>/devices`, where it keeps when the timers of a device run out. A
+system unit rendered before Tavi did so has that folder closed to it: render it
+again, or a timer is lost when the door restarts.
 
 **Shutdown.** `tavi serve` shuts down on Ctrl-C or `SIGTERM`: it stops
 admitting, lets running turns finish within `--drain-deadline` (10000 ms), then

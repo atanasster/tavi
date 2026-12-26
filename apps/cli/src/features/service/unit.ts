@@ -518,7 +518,7 @@ function renderSystemdUnit(input: RenderServiceUnitInput, args: readonly string[
       "INVALID_INPUT",
       "--credential and --credential-encrypted are for a system unit; a user unit reads its secrets as the operator does",
     );
-  const underHome = writable.some((path) => path === "/home" || path.startsWith("/home/") || path === "/root" || path.startsWith("/root/"));
+  const underHome = writable.some(isUnderHome);
   const credentials = (options.credentials ?? []).map(
     (credential) =>
       `${credential.encrypted === true ? "LoadCredentialEncrypted" : "LoadCredential"}=${systemdWord("a credential name", credential.name)}:${systemdPathEscape(systemdWord("a credential path", credential.path))}`,
@@ -731,7 +731,10 @@ function systemdCommandEscape(value: string): string {
  * silently broke `--log-dir` for any path containing `$`, which is the exact
  * "named a directory nothing created" failure this command was just fixed for.
  */
-function systemdPathEscape(value: string): string {
+/** Whether `ProtectHome=read-only` would close a folder that is to be written. */
+export const isUnderHome = (path: string): boolean => ["/home", "/root"].some((home) => path === home || path.startsWith(`${home}/`));
+
+export function systemdPathEscape(value: string): string {
   return value.replace(/%/g, "%%");
 }
 

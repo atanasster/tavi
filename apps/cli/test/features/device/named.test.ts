@@ -1,5 +1,5 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { DEVICES_MAX, deviceOperationKey, isDeviceChat, isOwnersHardwareTool } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { EXIT } from "../../../src/cli/exit.js";
 import type { ResolvedDataDirectory } from "../../../src/cli/store.js";
 import { type DeviceCliHost, deviceCliCommand } from "../../../src/features/device/client.js";
-import { LISTED_DEVICES_FILE, namedDeviceStateFolder } from "../../../src/features/device/named.js";
+import { DEVICE_TIMERS_FILE, LISTED_DEVICES_FILE, namedDeviceFolder, namedDeviceStateFolder } from "../../../src/features/device/named.js";
 import { serveNamedDevice, startDeviceTurn, type DeviceChatDependencies } from "../../../src/features/device/named-owner.js";
 import { type DeviceCliOptions, parseDevice } from "../../../src/features/device/parse.js";
 import { withDevices } from "../../support/named-devices.js";
@@ -256,7 +256,12 @@ describe("a named device's chat", () => {
         );
       const turn = say();
       await waitFor(() => started === 1);
+      // The door that kept these does not run now: the next of the name is another device.
+      const timers = join(namedDeviceFolder(directory, "hall"), DEVICE_TIMERS_FILE);
+      mkdirSync(dirname(timers), { recursive: true });
+      writeFileSync(timers, "[1]");
       await devices.remove("hall");
+      expect(existsSync(timers)).toBe(false);
       await devices.add("hall");
       admit();
       await turn;
