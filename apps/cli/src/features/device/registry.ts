@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   type ChatReachRepositoryPort,
@@ -457,10 +458,11 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       await alone(async () => {
         const seen: boolean[] = [];
         for (const { part = null, digest } of claims) seen.push((await taken(id, part, digest)) !== undefined);
-        unknown.set(
-          id,
-          claims.filter((_, index) => seen[index] === false),
-        );
+        const before = unknown.get(id) ?? [];
+        const after = claims.filter((_, index) => seen[index] === false);
+        unknown.set(id, after);
+        // Until the text comes nothing goes by what was approved before, and once it is back at that all does.
+        if (!isDeepStrictEqual(before, after)) await kept("changed", existing(id));
         return seen;
       }),
     describe: async (id, part, text) =>

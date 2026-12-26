@@ -222,6 +222,7 @@ export const chat = {
   "chat.approval.always.notice": `„Разреши винаги“ запазва правило за твоите чатове, което разрешава точно: {rules}. Отмени го от ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.permissions")}.`,
   "chat.approval.always.theirs.notice": `„Разреши винаги“ запазва правило за чатовете на човека, чийто е този чат, което разрешава точно: {rules}. Отмени го от ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.permissions")}.`,
   "chat.approval.always.device": `Ако разрешиш винаги, чатовете на този, чийто е този чат, правят такива неща с устройството, без да питат; отмени го от ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.hardware")}.`,
+  "chat.approval.always.deviceSet": `Ако разрешиш винаги, чатовете на този, чийто е този чат, променят такива настройки на устройството, без да питат; отмени го от ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.hardware")}.`,
   "chat.approval.always.chat": "Ако разрешиш винаги, този чат го прави, без да пита; отмени го от панела му, в „Други чатове“.",
   "chat.approval.rule.any": "всяко извикване на {tool}",
   "chat.approval.confirm.calls": "Потвърди тези действия. Одобрените извиквания може да променят локални данни.",

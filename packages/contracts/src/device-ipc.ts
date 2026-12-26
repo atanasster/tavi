@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { callAccept, callProgress, callResult, catalogPiece } from "./device-calls.js";
+import { settingApplied } from "./device-settings.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { utf8Bytes } from "./content-label.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
@@ -63,6 +64,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   accept: { id: 15 },
   progress: { id: 15 },
   catalog: { id: 15 },
+  applied: { id: 15 },
   result: { id: 15 },
   card: { cardId: 13 },
   manifest: { text: 14 },
@@ -878,6 +880,11 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   /** What a list that its manifest, or that of its board `part`, declares holds now (device protocol 15). */
   sinceDeviceProtocol(15, z.strictObject({ action: z.literal("catalog"), part: LinkNameSchema.optional(), ...catalogPiece })),
   /**
+   * What is in force of a setting that its manifest, or that of its board `part`, declares: of each as the device begins
+   * to watch, of one that was changed at the device, and in answer to each `device.set` (device protocol 15).
+   */
+  sinceDeviceProtocol(15, z.strictObject({ action: z.literal("applied"), part: LinkNameSchema.optional(), ...settingApplied })),
+  /**
    * The person answered an approval Home's turn waits on, the one an
    * `approval.required` on a device subscription named, and no other: by its
    * confirm button, by voice ("yes", "no"), or by touch on the device's own
@@ -1163,6 +1170,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   accept: DeviceCallAnswerResultSchema,
   progress: DeviceCallAnswerResultSchema,
   catalog: DeviceCallAnswerResultSchema,
+  applied: DeviceCallAnswerResultSchema,
   result: DeviceCallAnswerResultSchema,
   manifest: DeviceManifestResultSchema,
   simulate: DeviceSimulateResultSchema,

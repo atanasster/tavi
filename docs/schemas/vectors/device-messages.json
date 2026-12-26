@@ -615,7 +615,7 @@
     },
     {
       "name": "a volume wanted",
-      "definition": "DraftSetMessage",
+      "definition": "SetMessage",
       "value": {
         "type": "set",
         "id": "volume",
@@ -625,14 +625,50 @@
       "valid": true
     },
     {
+      "name": "one of its values",
+      "definition": "SetMessage",
+      "value": {
+        "type": "set",
+        "id": "strength",
+        "value": "max",
+        "n": 1
+      },
+      "valid": true
+    },
+    {
       "name": "a volume in force",
-      "definition": "DraftAppliedMessage",
+      "definition": "AppliedMessage",
       "value": {
         "type": "applied",
         "id": "volume",
         "value": 3,
         "status": "applied",
         "n": 9
+      },
+      "valid": true
+    },
+    {
+      "name": "one changed at the device",
+      "definition": "AppliedMessage",
+      "value": {
+        "type": "applied",
+        "id": "volume",
+        "value": 5,
+        "status": "local",
+        "n": 9
+      },
+      "valid": true
+    },
+    {
+      "name": "one it does not take",
+      "definition": "AppliedMessage",
+      "value": {
+        "type": "applied",
+        "id": "volume",
+        "value": 3,
+        "status": "refused",
+        "reason": "not_now",
+        "n": 10
       },
       "valid": true
     }

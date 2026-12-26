@@ -7,6 +7,7 @@ import {
   type HardwareManifestReview,
   type HardwarePayload,
   type HardwareRules,
+  type HardwareSettings,
   type HardwareShown,
   type HardwareUnit,
   MANIFEST_MAX_BYTES,
@@ -37,6 +38,7 @@ const declares = {
   readings: ["air.temp"],
   events: [],
   tools: ["pose"],
+  settings: [],
   confirms: [],
 };
 const pending: HardwareManifestReview = {
@@ -91,6 +93,7 @@ async function hardware({
   permits = [],
   named = [],
   rules = { rules: [], offers: { when: [], suggested: [], asks: false, devices: [], chats: [] } },
+  settings = { settings: [], connected: true },
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -110,6 +113,8 @@ async function hardware({
   named?: ChatsAnswer["chats"];
   /** What the devices set off by themselves, and can. */
   rules?: Pick<HardwareRules, "rules" | "offers">;
+  /** What the devices are set to. */
+  settings?: Pick<HardwareSettings, "settings" | "connected">;
 } = {}) {
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
@@ -130,6 +135,7 @@ async function hardware({
       return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review], voices, permits } };
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
     if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };
+    if (payload.action === "settings") return { ok: true, result: { device: one, ...settings } };
     if (payload.action === "ports") return { ok: true, result: { ports } };
     asked.push(payload);
     const error = refuse[payload.action];
@@ -159,6 +165,7 @@ async function hardware({
       };
     }
     if (payload.action === "add-rule" || payload.action === "remove-rule") return { ok: true, result: { device: one, ...rules } };
+    if (payload.action === "set") return { ok: true, result: { device: one, ...settings } };
     if (payload.action === "listen") return { ok: true, result: { port: payload.cable.port, until: soon() } };
     return { ok: true, result: { device: one } };
   };
@@ -313,6 +320,68 @@ describe("Settings → Hardware", () => {
     const alone = await hardware({ devices: [HALL] });
     await alone.press("Manage Hall");
     expect(alone.view.textContent).toContain("There is no other device yet, and none of your chats has a short name.");
+  });
+
+  it("sets how loud a device is, shows what is in force beside what was wanted, and leaves alone what is changed at it", async () => {
+    const plain = { board: null, restarts: false, pinned: false, waits: false, held: false } as const;
+    const lets = { level: "preference", leastLevel: "preference" } as const;
+    const { view, asked, press } = await hardware({
+      settings: {
+        connected: false,
+        settings: [
+          {
+            ...{ ...plain, ...lets, id: "volume", type: "integer", min: 0, max: 100, unit: "%", wanted: 95 },
+            said: { value: 80, status: "clamped", at: AT },
+          },
+          { ...plain, ...lets, id: "colour", title: "Glow", type: "string", values: ["warm", "cold"], default: "warm", board: "ear" },
+          {
+            ...plain,
+            id: "greets",
+            type: "boolean",
+            level: "behaviour",
+            leastLevel: "behaviour",
+            default: true,
+            wanted: false,
+            waits: true,
+          },
+          { ...plain, id: "camera_on", type: "boolean", level: "private", leastLevel: "private", default: false },
+        ],
+      },
+    });
+    await press("Manage Hall");
+    const section = view.querySelector<HTMLElement>('section[aria-label="How Hall is set"]');
+    const groups = [...(section?.querySelectorAll("fieldset") ?? [])];
+    expect(section?.textContent).toContain("It is not connected: this is what it said last.");
+    expect(groups.map((group) => group.querySelector("legend")?.textContent)).toEqual(["Volume", "Glow, on ear", "greets", "camera_on"]);
+    expect(groups.map((group) => group.querySelector("p")?.textContent)).toEqual([
+      "In force: 80\u00a0%. That is the nearest it allows. You wanted 95\u00a0%.",
+      "The device has not said yet what is in force.",
+      "The device has not said yet what is in force. Off is wanted, once the device takes it.",
+      "The device has not said yet what is in force. It is changed at the device alone, for privacy.",
+    ]);
+    const choice = (group: number, label: string) =>
+      document.getElementById(
+        [...(groups[group]?.querySelectorAll("label") ?? [])].find((one) => one.textContent === label)?.htmlFor ?? "",
+      );
+    await fill(groups[0]?.querySelector("input"), "40");
+    await press("Set Volume");
+    // Whoever is at it with the keyboard stays there.
+    expect(groups[0]?.isConnected).toBe(true);
+    expect(groups[0]?.disabled).toBe(false);
+    await clickSettled(groups[0]?.querySelector('input[type="checkbox"]') as HTMLElement);
+    await pick(choice(1, "Set to"), "cold");
+    await pick(choice(2, "Set to"), "true");
+    await pick(choice(0, "Who may change it"), "behaviour");
+    expect(choice(3, "Set to")).toBeNull();
+    expect(groups[3]?.querySelector('input[type="checkbox"]')).toBeNull();
+    const set = { action: "set", id: "hall" };
+    expect(asked).toEqual([
+      { ...set, setting: "volume", value: 40 },
+      { ...set, setting: "volume", pinned: true },
+      { ...set, setting: "colour", board: "ear", value: "cold" },
+      { ...set, setting: "greets", value: true },
+      { ...set, setting: "volume", level: "behaviour" },
+    ]);
   });
 
   it("has a button stop another device, and somebody who arrives be told something there", async () => {

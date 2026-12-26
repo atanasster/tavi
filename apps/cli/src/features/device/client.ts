@@ -19,6 +19,8 @@ import {
   type HardwarePairing,
   type HardwarePermit,
   type HardwareRules,
+  type HardwareSettings,
+  keyedError,
   type HardwarePermitted,
   type HardwarePlugged,
   type HardwarePorts,
@@ -40,6 +42,7 @@ import {
   gatewayOf,
   type BoardCable,
 } from "@tavi/contracts";
+import { settingText } from "./setting-words.js";
 import { ruleText, suggestionText } from "./rule-words.js";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { makePrivateDirectory, ownedHere, privacyProblem, privateRemedy } from "@tavi/node-kit";
@@ -197,6 +200,32 @@ export async function deviceCliCommand(
               options,
               rules,
               `${[...(rules.length === 0 ? [`${device.id} sets nothing off`] : rules.map(ruleText)), ...(rule === undefined && removesRule === undefined ? offers.suggested.map(suggestionText) : [])].join("\n")}\n`,
+            );
+          },
+        );
+      }
+      case "setting": {
+        const { changes, ...asked } = options.setting ?? { changes: false };
+        return await changeHardware(
+          options,
+          io,
+          host,
+          "setting" in asked && changes ? { action: "set", id, ...asked } : { action: "settings", id },
+          (result) => {
+            const { settings, connected } = result as HardwareSettings;
+            const shown = settings.filter(
+              (one) => !("setting" in asked) || (one.id === asked.setting && (asked.board === undefined || one.board === asked.board)),
+            );
+            if ("setting" in asked && shown.length === 0)
+              throw keyedError("NOT_FOUND", "error.settings.unknown", { id, setting: asked.setting });
+            print(
+              io,
+              options,
+              shown,
+              `${[
+                ...(shown.length === 0 ? [`${id} has no settings`] : shown.map(settingText)),
+                ...(shown.length === 0 || connected ? [] : [`${id} is not connected: this is what it said last`]),
+              ].join("\n")}\n`,
             );
           },
         );
@@ -379,6 +408,7 @@ async function changeHardware(
           ticket: undefined,
           joiner: undefined,
           rules: undefined,
+          settings: undefined,
           repositories,
           now: nowTimestamp,
           by: (await repositories.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId,
@@ -797,6 +827,7 @@ const PERMIT_WORDS = {
   read: "reads it",
   operate: "has it say, show and do things without asking",
   look: "looks through its camera without asking",
+  configure: "changes its settings without asking",
   presence: "learns whether somebody is there",
 } as const satisfies Record<Permit, string>;
 /** Whose chats may be told of a device. Nobody but an admin and a device could be. */

@@ -14,11 +14,13 @@ import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import {
   AcceptMessageSchema,
+  AppliedMessageSchema,
   CallMessageSchema,
   CancelMessageSchema,
   CatalogMessageSchema,
   ProgressMessageSchema,
   ResultMessageSchema,
+  SetMessageSchema,
 } from "./device-messages.js";
 import { LINK_HEALTH } from "./link-health.js";
 import {
@@ -184,6 +186,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   AcceptMessageSchema,
   ProgressMessageSchema,
   ResultMessageSchema,
+  /** What is in force of a setting its manifest declares. */
+  AppliedMessageSchema,
   /** A control moved. `heldMs`, with a release and only then, is by the board's own clock, so a slow network makes no tap a hold. */
   z.discriminatedUnion("event", [
     z.strictObject({ ...moved, event: z.enum(["press", "on", "off"]) }),
@@ -263,6 +267,8 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   /** Run one of the tools its manifest declares, or stop one under way. */
   CallMessageSchema,
   CancelMessageSchema,
+  /** The value wanted for one of the settings its manifest declares. */
+  SetMessageSchema,
   z.strictObject({ type: z.literal("sub"), client: LinkNameSchema, line: subLine }),
   z.strictObject({ type: z.literal("line"), id: LinkNameSchema, text: tunnelled }),
   /** The owner's end of a tunnel closed. */

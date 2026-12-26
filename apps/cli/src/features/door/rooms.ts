@@ -21,9 +21,11 @@ import {
   type LinkChannel,
   type LinkErrorCode,
   type LinkRefused,
+  type LinkServerMessage,
   type LinkSlot,
   type MeasuredSpeech,
   type RecognitionHints,
+  type SettingApplied,
   controllerName,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
@@ -35,7 +37,7 @@ import { catalogPieces } from "../device/catalogs.js";
 import { measuredLevels } from "../device/speech-track.js";
 import { allowance } from "./allowance.js";
 import { boardBells, type Announced, type BoardBells, type BoardBellsOptions } from "./bells.js";
-import { boardCalls, boardLists, type BoardCalls, type BoardLists } from "./calls.js";
+import { boardCalls, boardLists, boardSettings, type BoardCalls, type BoardLists, type BoardSettings } from "./calls.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
@@ -165,11 +167,17 @@ interface Member extends RoomBoard, Screen, Eyes {
   readonly calls: BoardCalls;
   /** What its lists hold: said again to an owner that begins anew. */
   readonly lists: BoardLists;
+  /** What it says is in force of its settings: the same. */
+  readonly settings: BoardSettings;
+  /** What it was asked to take since it came, by the setting. */
+  readonly asked: Map<string, SetMessage>;
   welcomed: boolean;
   named: Pick<DeviceNamed, "handle" | "name" | "area"> | undefined;
   /** The other devices it was told that its device may reach: nothing yet, on this connection. */
   peers: readonly DevicePeer[] | undefined;
 }
+
+type SetMessage = Extract<LinkServerMessage, { readonly type: "set" }>;
 
 /** Says each of them in a message of its own, with as much of what it takes as the board's line holds. */
 function sendPeers(connection: Pick<LinkConnection, "send">, peers: readonly DevicePeer[]): void {
@@ -219,6 +227,11 @@ interface Room {
   known: DeviceSettingsResult["device"];
   /** The other devices that a person let it reach, as the owner last said, if it did: in memory only, and in no log. */
   peers: readonly DevicePeer[] | undefined;
+  /**
+   * The value the owner last said is wanted of each setting, by the board and the setting: handed to a board as it comes
+   * back with the firmware that was approved.
+   */
+  readonly wanted: Map<string, Map<string, SetMessage>>;
   /** Where the mute switch of each board that has moved one is: any that is on mutes the device. */
   readonly switches: Map<Member, boolean>;
   /** What the owner is to be told of them, until it has taken it. */
@@ -368,6 +381,7 @@ export function openRooms({
       isLeft: false,
       known: undefined,
       peers: undefined,
+      wanted: new Map(),
       switches: new Map(),
       muting: undefined,
       deafSaid: false,
@@ -380,14 +394,21 @@ export function openRooms({
           room.known = settings.device;
           // As the owner counts them from its start, a list from one that begins anew is newer whatever its count.
           if (begins) room.hints = undefined;
+          // It says all that is wanted as it is watched, and may want less than the one before.
+          if (begins) room.wanted.clear();
           hinted(room, settings.hints);
           room.settledAtMs = nowMs();
           room.spokenTo = settings;
           prepare(room);
           tell(room);
+          for (const board of boards) handSettings(room, board);
           screens.settings(settings);
           for (const { senses } of boards) senses.again();
-          if (begins) for (const { lists } of boards) lists.again();
+          if (begins)
+            for (const board of boards) {
+              board.lists.again();
+              board.settings.again();
+            }
           // A switch that is on is on to an owner that begins anew, whatever that one kept.
           if (begins && muted(room)) room.muting ??= { on: true };
           void mute(room);
@@ -416,6 +437,16 @@ export function openRooms({
           if (event.kind === "device.cancel") {
             room.announced.get(event.id)?.();
             for (const { calls } of boards) calls.cancel(event.id);
+          }
+          if (event.kind === "device.set") {
+            const { part = "", id, value, n } = event;
+            const wanted = room.wanted.get(part) ?? new Map<string, SetMessage>();
+            room.wanted.set(part, wanted);
+            if (value === undefined) return void wanted.delete(id);
+            const message: SetMessage = { type: "set", id, value, n };
+            wanted.set(id, message);
+            // The owner looked at what it has, once it was told of it.
+            for (const board of boards) if (board.part === part && manifestKnown(room, board) !== undefined) handSetting(board, message);
           }
           if (event.kind === "device.peers") {
             room.peers = event.peers;
@@ -563,6 +594,33 @@ export function openRooms({
       pieces.ask();
       connection.send({ type: "want", digest });
     }
+  };
+  /** How the owner said the manifest stands that `board` has, if it was told of that one. */
+  const manifestKnown = (
+    { known }: Room,
+    { part, slots }: Member,
+  ): NonNullable<Room["known"]>["manifests"][number]["state"] | undefined => {
+    const digest = manifestClaimOf(slots)?.digest;
+    return known?.manifests.find((one) => one.part === part && one.digest === digest)?.state;
+  };
+  const handSetting = (board: Member, message: SetMessage): void => {
+    if (!board.welcomed || board.asked.get(message.id) === message) return;
+    board.asked.set(message.id, message);
+    board.send(message);
+  };
+  /** Asks a board for what is wanted of its settings that it was not asked for yet. Firmware nobody approved may take a value for anything. */
+  const handSettings = (room: Room, board: Member): void => {
+    if (manifestKnown(room, board) !== "approved") return;
+    for (const message of room.wanted.get(board.part)?.values() ?? []) handSetting(board, message);
+  };
+  /** One that was changed at the board is handed back as it is there: the owner wants that now. */
+  const changedThere = (room: Room, board: Member, { id, value, status, n = 0 }: SettingApplied): void => {
+    const wanted = room.wanted.get(board.part);
+    const before = wanted?.get(id);
+    if (status !== "local" || before === undefined || n < before.n) return;
+    const message: SetMessage = { type: "set", id, value, n };
+    wanted?.set(id, message);
+    board.asked.set(id, message);
   };
   /** The next question that is counted here: a button's, or one that was spoken. */
   const nextAsked = (): number => {
@@ -750,6 +808,8 @@ export function openRooms({
             void room.session.ask({ action: "catalog", part: board.part, id, version, n: 0, last: true, entries: [...entries] }),
           nowMs,
         ),
+        settings: boardSettings((said) => void room.session.ask({ action: "applied", part: board.part, ...said }), nowMs),
+        asked: new Map(),
         named: undefined,
         peers: undefined,
       };
@@ -816,6 +876,13 @@ export function openRooms({
                 mine.lists.holds(whole);
                 return;
               }
+              case "applied": {
+                if (pieces === undefined) return refuse("unknown");
+                const { type: _type, ...said } = message;
+                changedThere(room, mine, said);
+                mine.settings.holds(said);
+                return;
+              }
               case "say":
                 if (!mine.shows("text")) refuse("unknown");
                 else if (maySay()) void askOwner(room, mine, message);
@@ -862,6 +929,7 @@ export function openRooms({
             senses.close();
             mine.calls.close();
             mine.lists.close();
+            mine.settings.close();
             for (const carried of [...carriedScreens.values(), ...movers.values()]) carried.close();
             for (const [name, tunnel] of controllersHere) if ([...movers.values()].includes(tunnel)) controllersHere.delete(name);
             room.boards.delete(mine);
@@ -881,6 +949,7 @@ export function openRooms({
         welcomed: () => {
           mine.welcomed = true;
           tell(room);
+          handSettings(room, mine);
           light(room, mine);
           room.screens.joined(mine);
           prepare(room);

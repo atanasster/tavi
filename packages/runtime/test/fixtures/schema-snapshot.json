@@ -200,6 +200,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_settings_1",
+      "tbl_name": "tavi_device_settings",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_device_units_1",
       "tbl_name": "tavi_device_units",
       "sql": null
@@ -2222,6 +2228,12 @@
     },
     {
       "type": "table",
+      "name": "tavi_device_settings",
+      "tbl_name": "tavi_device_settings",
+      "sql": "CREATE TABLE tavi_device_settings (\n  device_id    TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part         TEXT NOT NULL,\n  setting      TEXT NOT NULL,\n  wanted_json  TEXT,\n  n            INTEGER NOT NULL,\n  pinned       INTEGER NOT NULL,\n  level        TEXT,\n  said_json    TEXT,\n  changed_at   TEXT NOT NULL,\n  PRIMARY KEY (device_id, part, setting)\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_device_units",
       "tbl_name": "tavi_device_units",
       "sql": "CREATE TABLE tavi_device_units (\n  unit_id          TEXT PRIMARY KEY,\n  client           TEXT NOT NULL,\n  board            TEXT NOT NULL,\n  kind             TEXT NOT NULL,\n  store            TEXT NOT NULL,\n  token_sha256     TEXT NOT NULL UNIQUE,\n  came_at          TEXT NOT NULL,\n  seen_at          TEXT NOT NULL,\n  manifest_digest  TEXT,\n  manifest_text    TEXT,\n  manifest_at      TEXT\n, port TEXT, baud INTEGER)"
@@ -3609,6 +3621,10 @@
       },
       {
         "migration_id": "0055_device_rules",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0056_device_settings",
         "applied_at": "<timestamp>"
       }
     ]

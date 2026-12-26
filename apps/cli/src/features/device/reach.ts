@@ -14,6 +14,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder } from "@tavi/runtime";
 
+import { isTold } from "./declared-settings.js";
 import { doesFor } from "./does.js";
 import type { DeviceRegistry } from "./registry.js";
 import {
@@ -49,6 +50,14 @@ export interface ReachDependencies {
 export interface ReachedDevice extends WatchedDevice {
   readonly can: readonly Permit[];
 }
+
+/** Who holds what this chat may do: its device, or else its person. */
+export const holderOfAsker = ({ forDeviceId, principalId }: Pick<Asker, "forDeviceId" | "principalId">): PermitHolder | undefined =>
+  forDeviceId !== undefined
+    ? { kind: "device", id: forDeviceId }
+    : principalId === undefined
+      ? undefined
+      : { kind: "person", id: principalId };
 
 export interface DeviceReach {
   readonly asker: (context: InvocationContext) => Promise<Asker>;
@@ -166,7 +175,17 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
     return { ...onBoard(board), somebodyThere: last.kind === "presence.entered", heard: agoOf(last.ageMs), status: "ok" };
   });
 
-  if (only !== undefined && readings.length + battery.length + presence.length === 0) return undefined;
+  const settings = (can.includes("read") ? (reached.settings ?? []).filter(isTold) : [])
+    .filter(({ setting }) => wants(setting.id))
+    .map(({ setting, board, record }) => {
+      const { said, wanted } = record ?? {};
+      const what = { ...onBoard(board), setting: setting.id, ...("unit" in setting ? definedOnly({ unit: setting.unit }) : {}) };
+      // Chosen here, and the device has not said yet that it took it.
+      const waits = wanted !== undefined && wanted !== said?.value && (said?.n ?? -1) < (record?.n ?? 0) ? { wanted } : {};
+      return said === undefined ? { ...what, ...waits, status: "unknown" } : { ...what, inForce: said.value, ...waits };
+    });
+
+  if (only !== undefined && readings.length + battery.length + presence.length + settings.length === 0) return undefined;
   const old = [...readings, ...battery, ...presence].some(({ status }) => status !== "ok");
   return {
     device: device.handle,
@@ -176,6 +195,7 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
     readings,
     ...(battery.length === 0 ? {} : { battery }),
     ...(presence.length === 0 ? {} : { presence }),
+    ...(settings.length === 0 ? {} : { settings }),
     ...(old
       ? {
           note: "What is stale or unavailable is not known now: say so, and when it was last heard. Give no figure for it, nor one from before.",
@@ -269,8 +289,7 @@ export function deviceReach({ registry, repositories, look }: ReachDependencies)
     // Nor does a device's chat reach any for somebody who may not.
     const mayNot = principalId !== undefined && !reachesDevices(await repositories.people.get(workspaceId, principalId));
     if (mayNot) return undefined;
-    if (forDeviceId !== undefined) return { kind: "device", id: forDeviceId };
-    return principalId === undefined ? undefined : { kind: "person", id: principalId };
+    return holderOfAsker(definedOnly({ forDeviceId, principalId }));
   };
   const reach: DeviceReach = {
     asker: async ({ workspaceId, principalId, memoryReach, chatTaskId, runId }) => {

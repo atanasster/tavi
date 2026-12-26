@@ -1115,6 +1115,25 @@ BEGIN DELETE FROM tavi_chat_permits
       db.exec("CREATE INDEX tavi_device_rules_device ON tavi_device_rules (device_id)");
     },
   },
+  {
+    // What is wanted of the devices' settings, and what each last said is in force. `part`: the board that has it, '' for a
+    // device that is one thing.
+    id: "0056_device_settings",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_device_settings (
+  device_id    TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  part         TEXT NOT NULL,
+  setting      TEXT NOT NULL,
+  wanted_json  TEXT,
+  n            INTEGER NOT NULL,
+  pinned       INTEGER NOT NULL,
+  level        TEXT,
+  said_json    TEXT,
+  changed_at   TEXT NOT NULL,
+  PRIMARY KEY (device_id, part, setting)
+)`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1429,6 +1448,7 @@ export const APPLICATION_TABLES = [
   "tavi_chat_names",
   "tavi_chat_permits",
   "tavi_device_rules",
+  "tavi_device_settings",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

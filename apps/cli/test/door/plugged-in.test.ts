@@ -156,6 +156,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
         ticket: undefined,
         joiner: undefined,
         rules: undefined,
+        settings: undefined,
         // Nothing here asks who may read a board.
         repositories: {} as never,
         now: nowTimestamp,

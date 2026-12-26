@@ -841,7 +841,7 @@
           "maxItems": 16,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/DraftManifestSetting"
+            "$ref": "#/$defs/ManifestSetting"
           }
         },
         "questions": {
@@ -2460,7 +2460,7 @@
       ],
       "additionalProperties": false
     },
-    "DraftManifestSetting": {
+    "ManifestSetting": {
       "oneOf": [
         {
           "type": "object",

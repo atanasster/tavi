@@ -276,6 +276,11 @@ export interface CallAssessment {
    */
   readonly askWhenTainted?: boolean;
   /**
+   * Why the call is refused where the conversation holds untrusted content, asked about or not: what somebody else wrote
+   * there is not to choose it. Said by the gate, as `askWhenTainted` is, and where that enforces.
+   */
+  readonly refuseWhenTainted?: string;
+  /**
    * Everything the call keeps beyond the chat, and a person may read later, is this text: a plain reminder's words.
    * Where they are what a person just said to a device (`GateEvaluationInput.deviceWords`), the taint step lets the
    * call through. Absent: it asks.
@@ -1636,6 +1641,9 @@ export function evaluateGate(given: GateEvaluationInput): GateVerdict {
 
   if (assessment?.hardDeny !== undefined) {
     return { ...base, decision: "deny", ruleId: "hard-deny", reason: assessment.hardDeny.slice(0, 500) };
+  }
+  if (assessment?.refuseWhenTainted !== undefined && input.tainted && (input.taintMode ?? "enforce") === "enforce") {
+    return { ...base, decision: "deny", ruleId: "hard-deny", reason: assessment.refuseWhenTainted.slice(0, 500) };
   }
   if (unnameable) {
     return {

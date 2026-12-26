@@ -949,7 +949,7 @@ describe("devices served by name", () => {
     );
     expect((await device("permit", "kitchen", "--to", "hall")).err).toContain("--to <who> and --can <what> together");
     expect((await device("permit", "kitchen", "--to", "hall", "--can", "dance")).err).toContain(
-      "--can takes see, read, operate, look, presence",
+      "--can takes see, read, operate, look, presence, configure",
     );
     expect((await device("permit", "kitchen", "--to", "Zed", "--can", "see")).err).toContain("No admin and no device here is called Zed");
     for (const id of ["kitchen", "hall"]) expect((await device("remove", id)).code).toBe(EXIT.ok);

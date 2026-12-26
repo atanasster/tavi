@@ -23,6 +23,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { manifestFlags } from "@tavi/runtime";
 
 import type { CardGrid } from "./cards.js";
+import { movesBy, settingsIn, settingsOf, type DeclaredSetting } from "./declared-settings.js";
 import { callMsOf } from "./declared-tools.js";
 import { byRoom } from "./display-fit.js";
 import type { DeviceAnswer } from "./owner.js";
@@ -97,6 +98,8 @@ interface ReadManifests {
   readonly changed: ReadonlyMap<string | null, ReadonlySet<string>>;
   /** The same of its tools: what it does when it is called by those names. */
   readonly changedTools: ReadonlyMap<string | null, ReadonlySet<string>>;
+  /** The same of its settings. */
+  readonly changedSettings: ReadonlyMap<string | null, ReadonlySet<string>>;
 }
 
 function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
@@ -114,8 +117,15 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
   const approved = new Map<string | null, DeviceManifest>();
   const changed = new Map<string | null, ReadonlySet<string>>();
   const changedTools = new Map<string | null, ReadonlySet<string>>();
-  for (const { part, ...one } of texts) {
-    const [now, next] = [read(one.approved), read(one.waiting)];
+  const changedSettings = new Map<string | null, ReadonlySet<string>>();
+  const settingsBy = (manifest: DeviceManifest, moves: boolean) =>
+    new Map(
+      settingsIn(manifest, moves).map(({ setting: { title: _title, ...setting }, leastLevel }) => [setting.id, { setting, leastLevel }]),
+    );
+  const boards = texts.map(({ part, ...one }) => ({ part, now: read(one.approved), next: read(one.waiting) }));
+  // What a setting's name asks for goes by whether any board of the device moves.
+  const moves = boards.some(({ now }) => now !== undefined && movesBy(now));
+  for (const { part, now, next } of boards) {
     if (now === undefined) continue;
     approved.set(part, now);
     if (next === undefined) continue;
@@ -128,8 +138,11 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
     const toolsAfter = new Map(toolsIn(next).map((tool) => [tool.name, runs(next, tool)]));
     const otherwise = toolsIn(now).filter((tool) => !isDeepStrictEqual(toolsAfter.get(tool.name), runs(now, tool)));
     if (otherwise.length > 0) changedTools.set(part, new Set(otherwise.map(({ name }) => name)));
+    const settingsAfter = settingsBy(next, moves || movesBy(next));
+    const set = [...settingsBy(now, moves)].filter(([id, one]) => !isDeepStrictEqual(settingsAfter.get(id), one));
+    if (set.length > 0) changedSettings.set(part, new Set(set.map(([id]) => id)));
   }
-  return { approved, changed, changedTools };
+  return { approved, changed, changedTools, changedSettings };
 }
 
 /** What is in force of each board, read once for each state of its device's record. */
@@ -159,6 +172,14 @@ export const changedToolsOf = async (
   registry: Pick<DeviceRegistry, "manifests">,
   device: DeviceRecord,
 ): Promise<ReadManifests["changedTools"]> => (await manifestsOf(registry, device)).changedTools;
+
+/** The settings of `device`, by what is in force of each board. */
+export async function settingsInForce(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+): Promise<readonly DeclaredSetting[]> {
+  return settingsOf({ device, ...(await manifestsOf(registry, device)) });
+}
 
 /** How `manifest` says its device answers, or how one with those parts does. */
 function channelOf(manifest: DeviceManifest): TurnDevice["channel"] {

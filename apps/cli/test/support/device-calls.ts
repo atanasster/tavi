@@ -8,6 +8,7 @@ import {
   DEVICE_TOKEN_FILE,
   DeviceDiscoverySchema,
   DEVICES_CALL_TOOL_ID,
+  DEVICES_SET_TOOL_ID,
   type ClientEvent,
   type ModelOutcome,
   type ModelPort,
@@ -30,8 +31,8 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** Has a device do what `inputs` says next, once in each turn, then says what came of it. */
-const announces = (requests: ModelRequest[], next: () => object): ModelPort => ({
+/** Has a tool do what `next` says, once in each turn, then says what came of it. */
+const usesTool = (requests: ModelRequest[], name: string, next: () => object): ModelPort => ({
   stream: async (request): Promise<ModelOutcome> => {
     requests.push(request);
     const { attemptId, messages } = request;
@@ -40,12 +41,16 @@ const announces = (requests: ModelRequest[], next: () => object): ModelPort => (
     if (messages.slice(asked + 1).some(({ role }) => role === "tool"))
       return { ...base, text: "Told them.", toolCalls: [], finishReason: "stop" };
     const input = next();
-    return { ...base, text: "", toolCalls: [{ id: "call-a", name: DEVICES_CALL_TOOL_ID, input }], finishReason: "tool-calls" };
+    return { ...base, text: "", toolCalls: [{ id: "call-a", name, input }], finishReason: "tool-calls" };
   },
 });
 
-/** The device's own program, at the door the owner gave it. */
-export async function programOf(directory: string, id: string, speaks?: number) {
+const announces = (requests: ModelRequest[], next: () => object): ModelPort => usesTool(requests, DEVICES_CALL_TOOL_ID, next);
+/** The same, of a device's settings. */
+export const changesSettings = (requests: ModelRequest[], next: () => object): ModelPort => usesTool(requests, DEVICES_SET_TOOL_ID, next);
+
+/** The device's own program, at the door the owner gave it. With `digest` it says first that its firmware has that manifest. */
+export async function programOf(directory: string, id: string, speaks?: number, digest?: string) {
   const folder = namedDeviceFolder(directory, id);
   const { endpoint, sessionId, protocolVersion } = DeviceDiscoverySchema.parse(
     JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")),
@@ -62,12 +67,15 @@ export async function programOf(directory: string, id: string, speaks?: number) 
   running.push(() => client.close());
   const events: ClientEvent[] = [];
   client.onEvent(({ event }) => void events.push(event as ClientEvent));
+  const manifests = digest === undefined ? [] : [{ digest, bytes: 640 }];
+  if (digest !== undefined) await client.request("device", { action: "settings", capabilities: { kinds: [], manifests } }, "settings");
   await client.request("device", { action: "watch" }, "watch");
   return {
     client,
     said: () => events.flatMap((event) => (event.kind === "device.say" ? [event] : [])),
     shown: () => events.flatMap((event) => (event.kind === "device.show" ? [event] : [])),
     called: () => events.flatMap((event) => (event.kind === "device.call" ? [event] : [])),
+    set: () => events.flatMap((event) => (event.kind === "device.set" ? [event] : [])),
     peers: () => events.flatMap((event) => (event.kind === "device.peers" ? [event.peers] : [])),
     captures: () => events.flatMap((event) => (event.kind === "camera.capture" ? [event] : [])),
   };

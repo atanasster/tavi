@@ -768,6 +768,11 @@ covers:
   as a group once the run also holds private data (below). The scheduler's own
   alert there quotes the run's final words with every address disarmed, and
   goes to Home instead when the destination refuses it or cannot be reached.
+- **Changing how a device is set** (`devices.set`): a preference, such as its volume, is asked
+  about though you let the chat change it. How a device behaves is not asked about but refused,
+  attended or not: what somebody else wrote is never to choose that. And in any chat, tainted or
+  not, what keeps somebody safe or unseen (a speed limit, a camera, a microphone) is changed at
+  the device alone ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)).
 - **Any call with a stored credential.**
 - **Opening the browser signed in** — a `browser.create_session` on the
   workspace's profile (the default), whatever the page: it carries your

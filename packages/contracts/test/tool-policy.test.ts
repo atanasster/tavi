@@ -79,6 +79,23 @@ const base: GateEvaluationInput = {
   tainted: false,
 };
 
+describe("a call that nothing from outside may choose", () => {
+  const call = { ...assessment(["hall"]), refuseWhenTainted: "read something from outside" };
+  const verdict = (more: Partial<GateEvaluationInput>) => evaluateGate({ ...base, assessment: call, ...more });
+
+  it("is refused in a chat that holds something of it, whatever a rule or a person allowed, and else is as any other", () => {
+    const rules = [rule({ ruleId: "let", toolPattern: "sandbox.run", decision: "allow" })];
+    expect(verdict({ rules }).decision).toBe("allow");
+    expect(verdict({ rules, tainted: true })).toMatchObject({
+      decision: "deny",
+      ruleId: "hard-deny",
+      reason: "read something from outside",
+    });
+    // Where what is from outside is only watched, it is watched here too.
+    for (const taintMode of ["observe", "off"] as const) expect(verdict({ tainted: true, taintMode }).decision).toBe("ask");
+  });
+});
+
 describe("tool patterns and globs", () => {
   it("matches a dotted glob one segment at a time", () => {
     expect(toolPatternMatches("browser.*", "browser.act")).toBe(true);

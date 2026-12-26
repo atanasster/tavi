@@ -66,6 +66,7 @@ export function HardwareReview({
               declares.readings.length > 0 && [t("settings.hardware.readings"), declares.readings.join(", ")],
               declares.events.length > 0 && [t("settings.hardware.events"), declares.events.join(", ")],
               declares.tools.length > 0 && [t("settings.hardware.tools"), declares.tools.join(", ")],
+              declares.settings.length > 0 && [t("settings.hardware.settings"), declares.settings.join(", ")],
               declares.confirms.length > 0 && [
                 t("settings.hardware.confirms"),
                 t("settings.hardware.confirmsBy", { buttons: declares.confirms.join(", ") }),

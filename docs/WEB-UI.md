@@ -206,10 +206,15 @@ for you come first.
   kept beside its maker's sentence, the language and the voice it speaks with and the only
   tools its chat may use ([DEVICE.md](DEVICE.md#how-it-speaks)), gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
-  stays. Under **Whose chats are told of it** you say, for each admin and each other
+  stays. **How it is set** shows each setting the device has, such as its volume: the value it
+  says is in force, what was wanted where that is another, and a control to change it, also
+  while the device is away. You can pin a value, so that it comes back when it is changed at the
+  device, and say who may change it. What keeps somebody safe or unseen is only shown
+  ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)). Under **Whose chats are told of it** you say, for each admin and each other
   device, whether their chats know the device is there, read what it measures, have it
   say, show and do things without asking you first, look through its camera without asking
-  you first (where it has one), and learn whether it senses somebody there; each tick is saved as you make it
+  you first (where it has one), change its preferences without asking you first (where it has
+  settings), and learn whether it senses somebody there; each tick is saved as you make it
   ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Under **What its own chat may write
   to** you say which other devices, and which chats with a short name, it may tell or ask something
   ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)). **What it sets off** has a button of it, somebody

@@ -905,6 +905,65 @@
           "additionalProperties": false
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "applied"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                }
+              ]
+            },
+            "status": {
+              "type": "string",
+              "enum": [
+                "applied",
+                "pending",
+                "clamped",
+                "refused",
+                "local"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "read_only",
+                "out_of_range",
+                "not_now",
+                "level",
+                "unknown"
+              ]
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "value",
+            "status"
+          ],
+          "additionalProperties": false
+        },
+        {
           "oneOf": [
             {
               "type": "object",
@@ -1776,6 +1835,45 @@
           "required": [
             "type",
             "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "set"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
+                }
+              ]
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "value",
+            "n"
           ],
           "additionalProperties": false
         },

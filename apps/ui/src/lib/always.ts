@@ -1,6 +1,7 @@
 /** What "Always allow" of these tools gives is a permit, not a rule: the words that say so, and where it is taken back. */
 const PERMITS = {
   "devices.call": "chat.approval.always.device",
+  "devices.set": "chat.approval.always.deviceSet",
   "chats.send": "chat.approval.always.chat",
   "chats.ask": "chat.approval.always.chat",
 } as const;

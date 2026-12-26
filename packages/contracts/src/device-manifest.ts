@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { canonicalJson } from "./canonical-json.js";
 import { DEVICE_MAX_CAMERAS, DeviceCameraSpecSchema } from "./device-ipc.js";
+import { SETTING_LEVELS } from "./device-settings.js";
 import { DisplayCapabilitiesSchema } from "./display.js";
 import {
   LinkNameSchema,
@@ -186,13 +187,13 @@ const settingBase = {
   id,
   title: title.optional(),
   /** Who may change it over the wire: nobody, for `safety` and `private`. A server may raise it and never lower it. */
-  level: z.enum(["preference", "behaviour", "safety", "private"]),
+  level: z.enum(SETTING_LEVELS),
   /** Whether the device holds it over a restart. */
   keeps: z.boolean().optional(),
   applies: z.enum(["now", "restart"]).optional(),
 };
-/** A draft. A value others may choose, with its range and its default. Never free text. */
-export const DraftManifestSettingSchema = z.discriminatedUnion("type", [
+/** A value others may choose, with its range and its default. Never free text. */
+export const ManifestSettingSchema = z.discriminatedUnion("type", [
   z.strictObject({
     ...settingBase,
     type: z.literal("integer"),
@@ -312,6 +313,7 @@ export const ManifestToolSchema = z.strictObject({
   exec: ManifestExecSchema,
 });
 export type ManifestTool = z.infer<typeof ManifestToolSchema>;
+export type ManifestSetting = z.infer<typeof ManifestSettingSchema>;
 
 /** One part of a device made of several boards, each with its own hardware. */
 export const ManifestPartSchema = z.strictObject({
@@ -504,7 +506,7 @@ const ManifestShapeSchema = z.strictObject({
   /** A draft. The codes it may report as faults. */
   faults: listOf(id, MANIFEST_COUNTS.faults).optional(),
   catalogs: listOf(ManifestCatalogSchema, MANIFEST_COUNTS.catalogs).optional(),
-  settings: listOf(DraftManifestSettingSchema, MANIFEST_COUNTS.settings).optional(),
+  settings: listOf(ManifestSettingSchema, MANIFEST_COUNTS.settings).optional(),
   questions: listOf(DraftManifestQuestionSchema, MANIFEST_COUNTS.questions).optional(),
   tools: listOf(ManifestToolSchema, MANIFEST_COUNTS.tools).optional(),
   /** What its maker would have it set off by itself: a person who agrees makes a rule of it, with a device of theirs. */

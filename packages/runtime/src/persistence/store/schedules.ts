@@ -34,6 +34,7 @@ import {
   type ScheduleSpec,
   ScheduleSpecSchema,
   type ScheduledSpend,
+  MAX_SCHEDULE_TOOLS,
   SCHEDULE_TOOL_PATTERN,
 } from "@tavi/contracts";
 import type { StoreContext } from "./context.js";
@@ -893,7 +894,7 @@ function tryScheduleRecord(row: ScheduleRow): ScheduleRecord | undefined {
   const missedRunPolicy = MissedRunPolicySchema.safeParse(row.missed_run_policy);
   // The syntax alone: a stale `web.*` entry saved before such patterns were
   // refused matches nothing, and must not make its schedule unreadable.
-  const tools = z.array(z.string().min(1).max(128).regex(SCHEDULE_TOOL_PATTERN)).max(128).safeParse(toolsRaw);
+  const tools = z.array(z.string().min(1).max(128).regex(SCHEDULE_TOOL_PATTERN)).max(MAX_SCHEDULE_TOOLS).safeParse(toolsRaw);
   const alert = alertRaw === undefined ? undefined : ScheduleAlertTargetSchema.safeParse(alertRaw);
   // Anything but the one value it can hold is a hand edit: unreadable, never read as asking.
   const checkpoints = row.human_checkpoints === null ? undefined : z.enum(SCHEDULE_HUMAN_CHECKPOINTS).safeParse(row.human_checkpoints);

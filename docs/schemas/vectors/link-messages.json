@@ -335,6 +335,36 @@
       }
     },
     {
+      "name": "a volume wanted",
+      "from": "hub",
+      "message": {
+        "type": "set",
+        "id": "volume",
+        "value": 40,
+        "n": 3
+      }
+    },
+    {
+      "name": "a switch wanted off",
+      "from": "hub",
+      "message": {
+        "type": "set",
+        "id": "night_light",
+        "value": false,
+        "n": 4294967295
+      }
+    },
+    {
+      "name": "one of a setting's values",
+      "from": "hub",
+      "message": {
+        "type": "set",
+        "id": "strength",
+        "value": "max",
+        "n": 0
+      }
+    },
+    {
       "name": "a call taken",
       "from": "client",
       "message": {
@@ -399,6 +429,50 @@
         "outcome": "interrupted",
         "reason": "person",
         "latched": true
+      }
+    },
+    {
+      "name": "a setting in force, of one nobody chose at the server",
+      "from": "client",
+      "message": {
+        "type": "applied",
+        "id": "volume",
+        "value": 60,
+        "status": "applied"
+      }
+    },
+    {
+      "name": "one it took as near as it could",
+      "from": "client",
+      "message": {
+        "type": "applied",
+        "id": "volume",
+        "value": 80,
+        "status": "clamped",
+        "n": 3
+      }
+    },
+    {
+      "name": "one it did not take, and why",
+      "from": "client",
+      "message": {
+        "type": "applied",
+        "id": "volume",
+        "value": 60,
+        "status": "refused",
+        "reason": "not_now",
+        "n": 4
+      }
+    },
+    {
+      "name": "one changed at the device",
+      "from": "client",
+      "message": {
+        "type": "applied",
+        "id": "night_light",
+        "value": true,
+        "status": "local",
+        "n": 4
       }
     },
     {

@@ -125,6 +125,7 @@ export function deviceWireVectors({
   const result = { action: "result", id: "call_2", outcome: "interrupted", reason: "person" };
   const progress = { action: "progress", id: "call_4", pct: 50 };
   const catalog = { action: "catalog", part: "arm", id: "poses", version: 3, n: 0, last: true, entries: [{ id: "wave", title: "Wave" }] };
+  const applied = { action: "applied", part: "ear", id: "volume", value: 80, status: "clamped", n: 3 };
   const settings = { action: "settings", capabilities: { kinds: ["presence.entered"], hints: true } };
   /** A request `payload`, and the owner's answer at device protocol 9: a field a later version added is refused. */
   const refusedAt9 = (requestId, payload, field, since = 10) => [
@@ -267,6 +268,28 @@ export function deviceWireVectors({
       valid: true,
       frame: { type: "event", subscriptionId: "sub-1", event: { ...envelope, sequence: 10, kind: "device.cancel", id: "call_3" } },
     },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: { ...envelope, sequence: 11, kind: "device.set", part: "ear", id: "volume", value: 90, n: 3 },
+      },
+    },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: { ...envelope, sequence: 11, kind: "device.set", part: "ear", id: "volume", n: 3 },
+      },
+    },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "v1", command: "device", payload: applied } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "v1", ok: true, result: { recorded: true } } },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "l1", command: "device", payload: catalog } },
     { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "l1", ok: true, result: { recorded: true } } },
     {

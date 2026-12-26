@@ -9,6 +9,7 @@ import {
 import { sha256Hex } from "@tavi/node-kit";
 import { manifestFlags, untrustedLine } from "@tavi/runtime";
 
+import { settingsIn } from "./declared-settings.js";
 import { confirmButtons, madeAs, manifestWords, offersText } from "./manifest-text.js";
 
 /**
@@ -40,17 +41,17 @@ export function checkManifest(path: string, bytes: Uint8Array): ManifestReport {
   return { ...report, digest: sha256Hex(bytes), manifest: read.manifest, flags: manifestFlags(read.manifest) };
 }
 
-const offers = ({
-  capabilities,
-  readings,
-  events,
-  tools,
-}: Pick<DeviceManifest, "capabilities" | "readings" | "events" | "tools">): string =>
+/** What the device, or a part of it, declares; the device's settings are said with the device. */
+const offers = (
+  { capabilities, readings, events, tools }: Pick<DeviceManifest, "capabilities" | "readings" | "events" | "tools">,
+  settings: readonly string[] = [],
+): string =>
   offersText({
     capabilities: Object.entries(capabilities ?? {}).flatMap(([kind, value]) => (value === undefined ? [] : [kind])),
     readings: (readings ?? []).map(({ id }) => id),
     events: (events ?? []).map(({ id }) => id),
     tools: (tools ?? []).map(({ name }) => name),
+    settings,
     confirms: confirmButtons(capabilities),
   });
 
@@ -82,7 +83,10 @@ export function manifestReportText(report: ManifestReport): string {
   lines.push(
     `  ${madeAs(device)}`,
     ...(about === undefined ? [] : [`  "${manifestWords(about)}"`]),
-    `  declares ${offers(manifest)}`,
+    `  declares ${offers(
+      manifest,
+      settingsIn(manifest).map(({ setting }) => setting.id),
+    )}`,
     ...(parts ?? []).map((part) => `  part ${part.id}: ${offers(part)}`),
     `  ${String(report.bytes)} of ${String(MANIFEST_MAX_BYTES)} bytes, digest ${report.digest ?? ""}`,
     ...report.flags.map((flag) => `  marked for the person who approves it, as it reads like an instruction or hides characters: ${flag}`),

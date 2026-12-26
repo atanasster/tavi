@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
+  MAX_SCHEDULE_TOOLS,
   hostTimeZone,
   IPC_MAX_PROMPT_CHARS,
   MISSED_RUN_POLICIES,
@@ -127,8 +128,8 @@ export function ScheduleForm({
       setError(t("center.scheduleForm.badTool"));
       return;
     }
-    if (tools.length >= 128) {
-      setError(t("center.scheduleForm.tooManyTools", { max: 128 }));
+    if (tools.length >= MAX_SCHEDULE_TOOLS) {
+      setError(t("center.scheduleForm.tooManyTools", { max: MAX_SCHEDULE_TOOLS }));
       return;
     }
     setTools((before) => [...new Set([...before, value])]);

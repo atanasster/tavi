@@ -344,6 +344,9 @@ export const MissedRunPolicySchema = z.enum(MISSED_RUN_POLICIES);
  */
 export const SCHEDULE_TOOL_PATTERN = /^(\*|web_\*|[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(\.\*)?)$/;
 
+/** The most of them one schedule lists: more than Tavi has tools of its own, so that each can be named. */
+export const MAX_SCHEDULE_TOOLS = 256;
+
 export const ScheduleToolPatternSchema = z
   .string()
   .min(1)

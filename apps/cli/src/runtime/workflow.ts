@@ -54,6 +54,7 @@ import {
 import { chatsTold, openChats } from "../features/chats/reach.js";
 import { alwaysIsPermit, letAlways } from "../features/chats/tools.js";
 import { alwaysIsOperate } from "../features/device/call-tool.js";
+import { alwaysIsConfigure } from "../features/device/set-tool.js";
 import { workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { workspaceZoneOf } from "../features/memory/owner.js";
 import { turnDeviceOf } from "../features/device/declared.js";
@@ -434,7 +435,11 @@ export function composeWorkflow(composed: AskingContext) {
           // Idempotent by id: a resumed node re-applying its decision finds its rule.
           addRule: async (rule) => {
             // What is always allowed of one chat's writing to another, or of one device, is a permit, and no rule for all of them.
-            if (rule.fromApproval === true && (alwaysIsPermit(rule.toolPattern) || alwaysIsOperate(rule.toolPattern))) return;
+            if (
+              rule.fromApproval === true &&
+              [alwaysIsPermit, alwaysIsOperate, alwaysIsConfigure].some((isPermit) => isPermit(rule.toolPattern))
+            )
+              return;
             if ((await persistencePort.repositories.toolPolicy.getRule(rule.workspaceId, rule.ruleId)) === undefined)
               await persistencePort.repositories.toolPolicy.putRule(rule);
           },

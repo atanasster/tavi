@@ -252,7 +252,8 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       if (replaces !== part) {
         // Under another name, and with what was approved: a board like the one before it is asked about no second time.
         this.#dropPart(deviceId, part);
-        this.#db().prepare("UPDATE tavi_device_manifests SET part = ? WHERE device_id = ? AND part = ?").run(part, deviceId, replaces);
+        for (const table of ["tavi_device_manifests", "tavi_device_settings"])
+          this.#db().prepare(`UPDATE ${table} SET part = ? WHERE device_id = ? AND part = ?`).run(part, deviceId, replaces);
         this.#dropPart(deviceId, replaces);
       }
       const { parts } = this.#existing(deviceId);
@@ -274,6 +275,8 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
              port = excluded.port, baud = excluded.baud`,
         )
         .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
+      // What was wanted of the board before it is wanted of this one, which has not said yet what it has.
+      this.#db().prepare("UPDATE tavi_device_settings SET said_json = NULL WHERE device_id = ? AND part = ?").run(deviceId, part);
       if (cable !== undefined) this.#db().prepare("DELETE FROM tavi_device_units WHERE port = ?").run(cable.port);
       if (unitId !== null) {
         // It waits no more, and has this token now.
@@ -561,9 +564,10 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return row?.text;
   }
 
-  /** Takes a board out with its manifest; false when there was none of that name. */
+  /** Takes a board out with its manifest and settings; false when there was none of that name. */
   #dropPart(deviceId: string, part: string): boolean {
-    this.#db().prepare("DELETE FROM tavi_device_manifests WHERE device_id = ? AND part = ?").run(deviceId, part);
+    for (const table of ["tavi_device_manifests", "tavi_device_settings"])
+      this.#db().prepare(`DELETE FROM ${table} WHERE device_id = ? AND part = ?`).run(deviceId, part);
     return this.#db().prepare("DELETE FROM tavi_device_parts WHERE device_id = ? AND part = ?").run(deviceId, part).changes > 0;
   }
 

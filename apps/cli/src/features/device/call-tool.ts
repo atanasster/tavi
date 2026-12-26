@@ -12,7 +12,6 @@ import {
   type CallRefusal,
   type InvocationContext,
   type Permit,
-  type PermitHolder,
   type PersistenceRepositories,
   type TaviErrorCode,
   MANIFEST_CALL_MAX_MS,
@@ -29,7 +28,7 @@ import { DeviceLookSchema, type DeviceLook } from "./camera-tool.js";
 import type { DeviceAct } from "./declared.js";
 import { inputOf, takesWords, toolForModel, wordsOfName, type DeviceTool, type ToolInput } from "./declared-tools.js";
 import { doesFor } from "./does.js";
-import { findReached, type DeviceReach, type ReachedDevice } from "./reach.js";
+import { findReached, holderOfAsker, type DeviceReach, type ReachedDevice } from "./reach.js";
 
 /**
  * `devices.call`: a chat has one of the home's devices do something, by the device's name: say or show something, look
@@ -387,18 +386,12 @@ export async function letOperateAlways(
   if (always.length === 0) return;
   const asker = await reach.asker(invocation);
   const devices = await reach.devices(asker);
-  const { forDeviceId, principalId } = asker;
-  const holder: PermitHolder | undefined =
-    forDeviceId !== undefined
-      ? { kind: "device", id: forDeviceId }
-      : principalId === undefined
-        ? undefined
-        : { kind: "person", id: principalId };
+  const holder = holderOfAsker(asker);
   if (holder === undefined) return;
   for (const { bindingHash } of always) {
     // The one on the card, whatever is called by its handle since.
     const [on] = devices.flatMap((target) => {
-      const { acts, tools } = doesFor(target, forDeviceId);
+      const { acts, tools } = doesFor(target, asker.forDeviceId);
       return [...acts, ...tools].flatMap((does) => (boundTo(target, does) === bindingHash ? [{ target, does }] : []));
     });
     if (on === undefined) continue;

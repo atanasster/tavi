@@ -15,8 +15,9 @@ import type { AsyncRepository } from "./persistence-types.js";
  * - `operate`: have it say or show something with nobody asked first. Without it a person is, each time.
  * - `look`: look through its camera with nobody asked first. No other gives it: a picture of a room says more than all it measures.
  * - `presence`: whether it senses somebody there, which is no reading of a room: it says who is home.
+ * - `configure`: change its settings, such as its volume, with nobody asked about one that is only a preference.
  */
-export const PERMITS = ["see", "read", "operate", "look", "presence"] as const;
+export const PERMITS = ["see", "read", "operate", "look", "presence", "configure"] as const;
 export type Permit = (typeof PERMITS)[number];
 
 export const PermitHolderSchema = z.discriminatedUnion("kind", [

@@ -109,7 +109,7 @@ describe("the link, as a board that knows only what is published speaks it", () 
       // Nor was it asked to do anything.
       const answers = ["accept", "progress", "result"].includes(message.type);
       expect(await say(board, message), name).toEqual(unasked ? refusal("malformed") : answers ? refusal("unknown") : []);
-      if (["say", "answer", "line", "reading", "catalog"].includes(message.type))
+      if (["say", "answer", "line", "reading", "catalog", "applied"].includes(message.type))
         expect(await say(plain, message), name).toEqual(refusal("unknown"));
     }
     const later = fromBoards(refuse).filter(({ message }) => message.type !== "hello" && message.type !== "cap");

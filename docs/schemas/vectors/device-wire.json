@@ -644,6 +644,84 @@
       "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":10,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.cancel\",\"id\":\"call_3\"}}"
     },
     {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 11,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.set",
+          "part": "ear",
+          "id": "volume",
+          "value": 90,
+          "n": 3
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":11,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.set\",\"part\":\"ear\",\"id\":\"volume\",\"value\":90,\"n\":3}}"
+    },
+    {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 11,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.set",
+          "part": "ear",
+          "id": "volume",
+          "n": 3
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":11,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.set\",\"part\":\"ear\",\"id\":\"volume\",\"n\":3}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "v1",
+        "command": "device",
+        "payload": {
+          "action": "applied",
+          "part": "ear",
+          "id": "volume",
+          "value": 80,
+          "status": "clamped",
+          "n": 3
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"v1\",\"command\":\"device\",\"payload\":{\"action\":\"applied\",\"part\":\"ear\",\"id\":\"volume\",\"value\":80,\"status\":\"clamped\",\"n\":3}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "v1",
+        "ok": true,
+        "result": {
+          "recorded": true
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"v1\",\"ok\":true,\"result\":{\"recorded\":true}}"
+    },
+    {
       "from": "device",
       "definition": "Request",
       "valid": true,

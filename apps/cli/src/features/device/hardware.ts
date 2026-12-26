@@ -31,6 +31,7 @@ import { namedDeviceFolder } from "./named.js";
 import { permitsOf, setPermit, type PermitRepositories } from "./permits.js";
 import type { DeviceRegistry } from "./registry.js";
 import type { DeviceRules } from "./rules.js";
+import type { DeviceSettings } from "./settings.js";
 
 export interface HardwareDependencies {
   readonly registry: DeviceRegistry;
@@ -67,6 +68,8 @@ export interface HardwareDependencies {
   readonly repositories: PermitRepositories;
   /** What the devices set off by themselves; undefined as `pair` is. */
   readonly rules: Pick<DeviceRules, "shown" | "offers" | "add" | "remove"> | undefined;
+  /** What the devices are set to; undefined as `pair` is. */
+  readonly settings: Pick<DeviceSettings, "shown" | "change"> | undefined;
   readonly now: () => string;
   /** The person who asks: a device they let in may be asked about in their chats. */
   readonly by: string | undefined;
@@ -249,6 +252,15 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
         const permits = await setPermit(deps.repositories, registry.list(), { device: id, who, can }, deps.now());
         return { ok: true, result: { device: await shown(device), permits } };
+      }
+      case "settings":
+      case "set": {
+        const { id } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        if (deps.settings === undefined) return refuseKeyed("UNAVAILABLE", "error.settings.needOwner");
+        if (payload.action === "set") await deps.settings.change(device, payload);
+        return { ok: true, result: { device: await shown(device), ...(await deps.settings.shown(device)) } };
       }
       case "rules":
       case "add-rule":

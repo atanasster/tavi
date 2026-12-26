@@ -17,6 +17,7 @@ import {
 import { ProjectSchema } from "./projects.js";
 import { SEARCH_PROVIDER_ID_PATTERN, WEB_SEARCH_KINDS } from "./web-search.js";
 import {
+  MAX_SCHEDULE_TOOLS,
   SCHEDULE_DELIVERY_TARGETS,
   SCHEDULE_HUMAN_CHECKPOINTS,
   SCHEDULE_MAX_EVERY_HOURS,
@@ -333,7 +334,7 @@ export const SchedulesPayloadSchema = z.object({
   /** The spec's `until`, the last date it runs on (`until` here is the agenda's window); `null` clears it. */
   untilDate: z.iso.date().nullable().optional(),
   missed: z.string().max(64).optional(),
-  allow: z.array(z.string().max(4096)).max(128).optional(),
+  allow: z.array(z.string().max(4096)).max(MAX_SCHEDULE_TOOLS).optional(),
   agentId: z.string().min(1).max(128).nullable().optional(),
   alertConnection: z.string().min(1).max(128).nullable().optional(),
   alertDestination: z.string().min(1).max(256).nullable().optional(),

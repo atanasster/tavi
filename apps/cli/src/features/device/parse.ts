@@ -11,6 +11,9 @@ import {
   PERMITS,
   type Permit,
   SENSOR_EVENTS,
+  SETTING_LEVELS,
+  type SettingLevel,
+  type SettingValue,
   gatewayOf,
 } from "@tavi/contracts";
 import { isLocale, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
@@ -52,6 +55,7 @@ const DEVICE_ACTIONS = [
   "button",
   "permit",
   "rule",
+  "setting",
   "approvals",
   "plug",
   "describe",
@@ -87,6 +91,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   speech: ["the device's id"],
   permit: ["the device's id"],
   rule: ["the device's id"],
+  setting: ["the device's id"],
   button: ["the device's id", "the button"],
   plug: ["the device's id", "the port its board is on"],
   describe: ["the device's id", "the board", "its description's file"],
@@ -98,12 +103,13 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
 const UNIT_ACTIONS: ReadonlySet<string> = new Set<DeviceActionName>(["accept", "decline"]);
 /** Those whose second word is one of the device's boards. */
 const BOARD_SECOND: ReadonlySet<string> = new Set<DeviceActionName>(["approve", "describe", "replace", "forget"]);
-/** The one more that some of them take. */
-const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, string | undefined>> = {
-  approve: "one of its boards",
-  area: "the place",
-  about: "what it is, in your words",
-  button: "what it asks",
+/** What more some of them take. */
+const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, readonly string[] | undefined>> = {
+  approve: ["one of its boards"],
+  area: ["the place"],
+  about: ["what it is, in your words"],
+  button: ["what it asks"],
+  setting: ["the setting", "its value"],
 };
 
 /** How long `test-mic` listens by default, and at most, in seconds. */
@@ -245,7 +251,7 @@ Actions:
                              the device's chat, as if you had typed it, once
                              it is held for 0.3 s and let go; with no question
                              it asks nothing. Such a press approves nothing
-  permit <id> [--to <who> --can see,read,operate,look,presence|none]
+  permit <id> [--to <who> --can see,read,operate,look,presence,configure|none]
                              Say what the chats of an admin (their name), or the
                              chat of another device (its name or id), may be told
                              of it: that it is there, what it measures, and
@@ -265,6 +271,12 @@ Actions:
                              does. The test: "<device>/<reading> above <n>" (or
                              below), "<device> somebody" (or nobody). With no
                              flag, says which rules there are
+  setting <id> [<setting> [<value>]] [--board <board>] [--pin|--unpin] [--level <level>]
+                             What a device is set to, such as its volume: the value
+                             it says is in force, what is wanted where that is
+                             another, and what each takes. With a value, sets it; a
+                             device that is away has it once it is back. --pin holds
+                             it to that when it is changed at the device
   approvals <id> on|off      Whether a device with a screen may approve what
                              waits for you, with its buttons: changes to your
                              own reminders and to-dos, and nothing else. Off
@@ -324,7 +336,13 @@ Options:
   --name <name>              (add) What to call the device, and its chat, in
                              any script (default: its id)
   --board <name>             (plug) What to call the board, or the one that is
-                             on another port now (default: cable, cable-2, …)
+                             on another port now (default: cable, cable-2, …);
+                             (setting) which board, where several have it
+  --level <level>            (setting) Who may change it: ${SETTING_LEVELS.slice(0, 2).join(" (a chat you let), ")} (you are
+                             asked each time), ${SETTING_LEVELS.slice(2).join(" or ")} (at the device alone).
+                             Never looser than its name or its maker asks for
+  --pin, --unpin             (setting) Hold what was chosen here though it is
+                             changed at the device, or do so no more
   --area <place>             (accept) Where the device stands
   --about <sentence>         (accept) What it is, in your words
   --cable <port>             (join, check-link) The serial port the unit or the
@@ -479,6 +497,16 @@ export interface DeviceCliOptions {
   /** (rule) The rule to make, or the id of the one to take away. */
   readonly rule?: DeviceRuleAsked;
   readonly removesRule?: string;
+  /** (setting) The one to show, or to change. */
+  readonly setting?: {
+    readonly setting: string;
+    /** It is changed, and not only shown. */
+    readonly changes: boolean;
+    readonly board?: string;
+    readonly value?: SettingValue;
+    readonly pinned?: boolean;
+    readonly level?: SettingLevel;
+  };
   /** (button) The button, what it asks, in which language, and that a short press asks it. */
   readonly deviceButton?: string;
   readonly question?: string;
@@ -612,6 +640,38 @@ function speechOf(flags: ReadonlyMap<string, string>): DeviceCliOptions["speaks"
   });
 }
 
+/** What `device setting` changes: undefined where it only shows them. */
+function settingSaid(
+  [setting, value]: readonly string[],
+  flags: ReadonlyMap<string, string>,
+  switches: ReadonlySet<string>,
+): DeviceCliOptions["setting"] {
+  if (switches.has("--pin") && switches.has("--unpin"))
+    throw new UsageError("device setting takes --pin or --unpin, not both", DEVICE_USAGE);
+  const level = flags.get("--level");
+  if (level !== undefined && !(SETTING_LEVELS as readonly string[]).includes(level))
+    throw new UsageError(`--level must be ${SETTING_LEVELS.join(", ")}`, DEVICE_USAGE);
+  const changes = value !== undefined || level !== undefined || switches.has("--pin") || switches.has("--unpin");
+  if (setting === undefined && (changes || flags.has("--board")))
+    throw new UsageError("--board, --level, --pin and --unpin are of one setting: say which", DEVICE_USAGE);
+  if (setting === undefined) return undefined;
+  return {
+    setting,
+    changes,
+    ...definedOnly({
+      board: flags.get("--board"),
+      value: value === undefined ? undefined : settingValue(value),
+      pinned: switches.has("--pin") ? true : switches.has("--unpin") ? false : undefined,
+      level: level as SettingLevel | undefined,
+    }),
+  };
+}
+/** A figure and a yes or no are those; anything else is one of the setting's names. */
+function settingValue(text: string): SettingValue {
+  if (text === "true" || text === "false") return text === "true";
+  return text.trim() !== "" && Number.isFinite(Number(text)) ? Number(text) : text;
+}
+
 /** What `device permit` lets the chats of `--to` be told. */
 function permitsOf(flags: ReadonlyMap<string, string>): readonly Permit[] | undefined {
   if ((flags.get("--can") === undefined) !== (flags.get("--to") === undefined))
@@ -669,6 +729,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
     permit: ["--to", "--can", "--format", "--data-dir"],
     rule: [...RULE_FLAGS, "--format", "--data-dir"],
+    setting: ["--board", "--level", "--format", "--data-dir"],
     button: ["--lang", "--format", "--data-dir"],
     plug: ["--board", "--baud", "--format", "--data-dir"],
     describe: ["--format", "--data-dir"],
@@ -691,27 +752,29 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         ? ["--decisions"]
         : action === "approve" || action === "accept"
           ? ["--marked"]
-          : action === "button"
-            ? ["--tap"]
-            : action === "simulate"
-              ? ["--cues", "--measured-track", "--partials"]
-              : action === "check-controller"
-                ? ["--reboot"]
-                : action === "check-sidecar"
-                  ? ["--unattended"]
-                  : action === "check-link"
-                    ? ["--unattended", "--join"]
-                    : action === "simulate-controller"
-                      ? ["--screen-only", "--touch"]
-                      : action === "simulate-clock"
-                        ? ["--reset"]
-                        : [],
+          : action === "setting"
+            ? ["--pin", "--unpin"]
+            : action === "button"
+              ? ["--tap"]
+              : action === "simulate"
+                ? ["--cues", "--measured-track", "--partials"]
+                : action === "check-controller"
+                  ? ["--reboot"]
+                  : action === "check-sidecar"
+                    ? ["--unattended"]
+                    : action === "check-link"
+                      ? ["--unattended", "--join"]
+                      : action === "simulate-controller"
+                        ? ["--screen-only", "--touch"]
+                        : action === "simulate-clock"
+                          ? ["--reset"]
+                          : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       NAMED_DEVICE_ARGUMENTS[action] !== undefined
-        ? taken.length < NAMED_DEVICE_ARGUMENTS[action].length + (NAMED_DEVICE_OPTIONAL[action] === undefined ? 0 : 1)
+        ? taken.length < NAMED_DEVICE_ARGUMENTS[action].length + (NAMED_DEVICE_OPTIONAL[action]?.length ?? 0)
           ? undefined
-          : `device ${action} takes ${[...NAMED_DEVICE_ARGUMENTS[action], ...(NAMED_DEVICE_OPTIONAL[action] === undefined ? [] : [NAMED_DEVICE_OPTIONAL[action]])].join(" and ")} only`
+          : `device ${action} takes ${[...NAMED_DEVICE_ARGUMENTS[action], ...(NAMED_DEVICE_OPTIONAL[action] ?? [])].join(" and ")} only`
         : UNIT_ACTIONS.has(action)
           ? taken.length === 0
             ? undefined
@@ -932,6 +995,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         permits: permitsOf(flags),
         rule: action === "rule" ? ruleSaid(flags, DEVICE_USAGE) : undefined,
         removesRule: flags.get("--remove"),
+        setting: action === "setting" ? settingSaid(positionals.slice(1), flags, switches) : undefined,
         deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,

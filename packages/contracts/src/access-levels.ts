@@ -423,6 +423,8 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     rules: "admin",
     "add-rule": "admin",
     "remove-rule": "admin",
+    settings: "admin",
+    set: "admin",
     approve: "admin",
     pair: "admin",
     describe: "admin",

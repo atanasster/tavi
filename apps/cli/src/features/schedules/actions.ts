@@ -2,6 +2,7 @@ import { alignedColumns } from "../../shared/terminal-text.js";
 import { scheduleWebhookUrl } from "./webhook.js";
 import { emailTriggerIdle } from "./email-trigger.js";
 import {
+  MAX_SCHEDULE_TOOLS,
   DEFAULT_WORKSPACE_ID,
   TaviError,
   hostTimeZone,
@@ -295,7 +296,7 @@ export async function writeSchedule(
   for (const pattern of patterns)
     if (!ScheduleToolPatternSchema.safeParse(pattern).success)
       invalid(`--allow ${JSON.stringify(pattern)} is not a tool id, a \`prefix.*\` family, or \`*\``);
-  if (patterns.length > 128) invalid("At most 128 tool patterns are allowed.");
+  if (patterns.length > MAX_SCHEDULE_TOOLS) invalid(`At most ${String(MAX_SCHEDULE_TOOLS)} tool patterns are allowed.`);
   // Checked when the list is written; an MCP tool's effect changed since is denied at the fire.
   if (input.allow !== undefined)
     for (const pattern of patterns) {

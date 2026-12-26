@@ -87,6 +87,7 @@ import { matchDeviceCommand, type DeviceCommand } from "./commands.js";
 import { type deviceDirectionsLog, roundedAzimuth, sectorToLearn, VOICE_DISMISS_WINDOW_MS } from "./voice-learning.js";
 import type { GoalRequest } from "./motion.js";
 import type { HappenedThere } from "./rules.js";
+import type { Loudness, LoudnessChange } from "./settings.js";
 
 /**
  * A spoken device's `device` command, on the owner: an utterance is a fast
@@ -244,6 +245,10 @@ export interface DeviceCommandDependencies {
   readonly answerCall?: (answer: DeviceCallAnswer) => boolean;
   /** Keeps what a list of a named device's own holds; false for one that does not follow the last, or is of no board of its. */
   readonly takeCatalog?: (piece: Extract<DevicePayload, { readonly action: "catalog" }>) => boolean;
+  /** Keeps what is in force of a setting of a named device's; false for one that nobody approved of that board. */
+  readonly takeSetting?: (said: Extract<DevicePayload, { readonly action: "applied" }>) => Promise<boolean>;
+  /** Changes how loud a named device is, and answers how loud it is then; undefined where it has no setting for it, and is told to do it itself. */
+  readonly loudness?: (change: LoudnessChange) => Promise<Loudness | undefined>;
   /** What the person made of a card the watch brought (`device card`); absent for a device that is sent none. */
   readonly answerCard?: (cardId: string, answer: DeviceCardAnswer) => Promise<boolean>;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
@@ -461,6 +466,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "accept" || input.action === "progress" || input.action === "result")
     return { ok: true, result: { recorded: deps.answerCall?.(input) ?? false } };
   if (input.action === "catalog") return { ok: true, result: { recorded: deps.takeCatalog?.(input) ?? false } };
+  if (input.action === "applied") return { ok: true, result: { recorded: (await deps.takeSetting?.(input)) ?? false } };
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;
     // A report that measured nothing writes no line.
@@ -667,12 +673,21 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     await stopAll(deps, home);
   }
   const now = deps.now();
-  const answer = answerFastIntent(intent, {
+  const plain = answerFastIntent(intent, {
     locale: matched.locale,
     now,
     timeZone: await deps.zoneOf(workspaceId),
     ...(intent.kind === "repeat" && home !== undefined ? definedReply(await lastReply(deps, home)) : {}),
   });
+  // One served by name keeps how loud it is as a setting, which is changed for it.
+  const loudness = intent.kind === "volume" ? await deps.loudness?.({ step: intent.step }) : undefined;
+  const isSet = loudness !== undefined;
+  const effects = isSet ? plain.effects.filter(({ kind }) => kind !== "volume") : plain.effects;
+  // The figure that the device says is in force, where it said one.
+  const answer =
+    loudness?.level === undefined
+      ? plain
+      : { ...plain, text: coreIn(matched.locale)("command.volumeSet", { level: String(loudness.level) }) };
   // Saved in Home's history when there is a Home; before the first turn there is none to save it in.
   if (home !== undefined) {
     await recordFastIntentTurn(deps.transcripts, {
@@ -693,11 +708,17 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   });
   if (!halts) deps.embody?.({ kind: "spoken" });
   // A timer the device now runs, or no longer does: a mark beside the face.
-  for (const effect of answer.effects) {
+  for (const effect of effects) {
     if (effect.kind === "timer.set") deps.cards?.timer(effect.seconds);
     else if (effect.kind === "timer.cancel") deps.cards?.timer(undefined);
   }
-  return { ok: true, result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects: answer.effects } };
+  const done: DeviceAnswer = {
+    ok: true,
+    result: { kind: "intent", intent: intent.kind, text: answer.text, lang: matched.locale, effects },
+  };
+  // Said again after a dropped connection, it makes nothing louder a second time.
+  if (isSet) remember(deps.sensors.commands, operationKey, done);
+  return done;
 }
 
 /** A device command in `first`, else in `then`, and the language it was read in: none while nothing is known of the model. */
@@ -759,9 +780,14 @@ async function commandOnDevice(
   const t = coreIn(locale);
   let answer: { readonly text: string; readonly effects: readonly DeviceEffect[] };
   switch (command.kind) {
-    case "volume.set":
-      answer = { text: t("command.volumeSet", { level: String(command.level) }), effects: [{ kind: "volume.set", level: command.level }] };
+    case "volume.set": {
+      const loudness = await deps.loudness?.({ level: command.level });
+      answer = {
+        text: t("command.volumeSet", { level: String(loudness?.level ?? command.level) }),
+        effects: loudness === undefined ? [{ kind: "volume.set", level: command.level }] : [],
+      };
       break;
+    }
     case "mute": {
       // The owner mutes itself as the switch does, so the next utterance is refused whether or not the sidecar acts
       // on the effect and reports `mute.on` (SER8 DEV-3).

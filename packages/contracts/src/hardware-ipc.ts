@@ -3,6 +3,7 @@ import { z } from "zod";
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
 import { DeviceRuleAskedSchema, DeviceRuleOffersSchema, ShownDeviceRuleSchema } from "./device-rules.js";
+import { SETTING_LEVELS, SettingValueSchema, ShownDeviceSettingSchema } from "./device-settings.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
@@ -64,6 +65,18 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("rules"), id: said }),
   z.strictObject({ action: z.literal("add-rule"), id: said, rule: DeviceRuleAskedSchema }),
   z.strictObject({ action: z.literal("remove-rule"), id: said, rule: said }),
+  /** Its settings, which only an owner that runs can say: no more than that, or once one is changed. */
+  z.strictObject({ action: z.literal("settings"), id: said }),
+  /** One of them, of its board where it has several with that setting: another value, whether that holds when it is changed at the device, or who may change it. */
+  z.strictObject({
+    action: z.literal("set"),
+    id: said,
+    board: said.optional(),
+    setting: said,
+    value: SettingValueSchema.optional(),
+    pinned: z.boolean().optional(),
+    level: z.enum(SETTING_LEVELS).optional(),
+  }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
   z.strictObject({ action: z.literal("remove"), id: said, password: AskedAgainSchema }),
@@ -158,6 +171,7 @@ const manifest = {
       readings: z.array(z.string()).readonly(),
       events: z.array(z.string()).readonly(),
       tools: z.array(z.string()).readonly(),
+      settings: z.array(z.string()).readonly(),
       /** Its buttons that may say yes to a card, once it is approved and while the board is on this computer's cable. */
       confirms: z.array(z.string()).readonly(),
     })
@@ -291,6 +305,13 @@ export const HardwareRulesSchema = HardwareChangeSchema.extend({
   offers: DeviceRuleOffersSchema,
 });
 export type HardwareRules = z.infer<typeof HardwareRulesSchema>;
+/** What `settings` and `set` answer. */
+export const HardwareSettingsSchema = HardwareChangeSchema.extend({
+  settings: z.array(ShownDeviceSettingSchema).readonly(),
+  /** Something of it is connected, to take another value now. */
+  connected: z.boolean(),
+});
+export type HardwareSettings = z.infer<typeof HardwareSettingsSchema>;
 /** What `permit` answers: `permits` as `show` has it. */
 export const HardwarePermittedSchema = HardwareChangeSchema.extend({ permits: HardwareShownSchema.shape.permits });
 export type HardwarePermitted = z.infer<typeof HardwarePermittedSchema>;

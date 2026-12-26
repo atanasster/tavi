@@ -36,6 +36,7 @@ import { buttonWords, nowWords, pluggedWords } from "./hardware-now.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
 import { DeviceChats } from "./DeviceChats.js";
 import { DeviceRules } from "./DeviceRules.js";
+import { DeviceSettings } from "./DeviceSettings.js";
 import { DevicePermits } from "./DevicePermits.js";
 import { DeviceSpeech } from "./DeviceSpeech.js";
 import { FindUnits } from "./FindUnits.js";
@@ -237,6 +238,7 @@ export function Hardware() {
                       return undefined;
                     }}
                   />
+                  <DeviceSettings device={device} />
                   <DevicePermits device={device} save={async (permit) => await askHardware<HardwarePermitted>(permit)} />
                   <DeviceChats device={device} />
                   <DeviceRules device={device} />

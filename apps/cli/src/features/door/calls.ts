@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-import type { CallRefusal, ClientEvent, DevicePayload, LinkClientMessage, LinkServerMessage } from "@tavi/contracts";
+import type { CallRefusal, ClientEvent, DevicePayload, LinkClientMessage, LinkServerMessage, SettingApplied } from "@tavi/contracts";
 
 import { keepNewest, type WholeCatalog } from "../device/catalogs.js";
 import { allowance } from "./allowance.js";
@@ -9,7 +9,7 @@ import { allowance } from "./allowance.js";
  * The calls that chats make of one board's own tools, at the door: each is given a short id of the board's own and the
  * next count, since a cable's line is short and a board passes over a call that comes twice; what the board answers goes
  * back to the owner under the id it gave. A call is not said again: one whose board went away has no end that is known.
- * And the lists those tools draw on, which the owner is told as they change.
+ * And the lists those tools draw on, and what is in force of its settings, which the owner is told as they change.
  */
 
 type Called = Extract<ClientEvent, { readonly kind: "device.call" }>;
@@ -23,6 +23,11 @@ const PROGRESS_EVERY_MS = 1_000;
 /** The owner is told of so many changes of a board's lists at once, and then of one in this time. */
 const LISTS_BURST = 8;
 const LIST_EVERY_MS = 5_000;
+/** The same of what is in force of its settings: all of them as it connects, and then as a knob is turned. */
+const SETTINGS_BURST = 24;
+const SETTING_EVERY_MS = 500;
+/** The most settings of one board that are listened to: more than a manifest may declare. */
+const SETTINGS_MAX = 24;
 
 export interface BoardCalls {
   /** Has the board run it, or tells the owner why not. */
@@ -97,17 +102,39 @@ export function boardCalls(send: (message: LinkServerMessage) => boolean, tell: 
   };
 }
 
-export interface BoardLists {
-  /** A list has all come: the owner is told of it, unless it holds what it did. */
-  readonly holds: (list: WholeCatalog) => void;
+/** What a board said last of each of several things. */
+interface NewestOf<One> {
+  /** The owner is told of it, unless it is what it was told. */
+  readonly holds: (one: One) => void;
   /** The owner begins anew, and knows none of them. */
   readonly again: () => void;
   readonly close: () => void;
 }
+interface Kept<One> {
+  readonly what: One;
+  told: boolean;
+}
 
-export function boardLists(tell: (list: WholeCatalog) => void, nowMs: () => number): BoardLists {
-  const kept = new Map<string, { readonly list: WholeCatalog; told: boolean }>();
-  const may = allowance(LISTS_BURST, LIST_EVERY_MS, nowMs);
+/** The lists of a board, each once it has all come. */
+export type BoardLists = NewestOf<WholeCatalog>;
+export const boardLists = (tell: (list: WholeCatalog) => void, nowMs: () => number): BoardLists =>
+  newestOf(tell, allowance(LISTS_BURST, LIST_EVERY_MS, nowMs), LIST_EVERY_MS, keepNewest);
+
+/** What a board says is in force of its settings, passed on as its lists are: the last of each. */
+export type BoardSettings = NewestOf<SettingApplied>;
+export const boardSettings = (tell: (said: SettingApplied) => void, nowMs: () => number): BoardSettings =>
+  newestOf(tell, allowance(SETTINGS_BURST, SETTING_EVERY_MS, nowMs), SETTING_EVERY_MS, (kept, id, one) => {
+    // A board has no more of them than its manifest may declare: what it says beyond that is of none.
+    if (kept.has(id) || kept.size < SETTINGS_MAX) kept.set(id, one);
+  });
+
+function newestOf<One extends { readonly id: string }>(
+  tell: (one: One) => void,
+  may: () => boolean,
+  everyMs: number,
+  keep: (kept: Map<string, Kept<One>>, id: string, one: Kept<One>) => void,
+): NewestOf<One> {
+  const kept = new Map<string, Kept<One>>();
   let later: NodeJS.Timeout | undefined;
   const tellAll = (): void => {
     for (const one of kept.values()) {
@@ -117,17 +144,17 @@ export function boardLists(tell: (list: WholeCatalog) => void, nowMs: () => numb
         later ??= setTimeout(() => {
           later = undefined;
           tellAll();
-        }, LIST_EVERY_MS).unref();
+        }, everyMs).unref();
         return;
       }
       one.told = true;
-      tell(one.list);
+      tell(one.what);
     }
   };
   return {
-    holds: (list) => {
-      if (isDeepStrictEqual(kept.get(list.id)?.list, list)) return;
-      keepNewest(kept, list.id, { list, told: false });
+    holds: (what) => {
+      if (isDeepStrictEqual(kept.get(what.id)?.what, what)) return;
+      keep(kept, what.id, { what, told: false });
       tellAll();
     },
     again: () => {

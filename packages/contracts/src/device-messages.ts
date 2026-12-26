@@ -14,6 +14,7 @@ import {
   u32,
 } from "./device-calls.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
+import { settingApplied, settingAsked } from "./device-settings.js";
 import { SetupCodeSchema } from "./join.js";
 import {
   LinkNameSchema,
@@ -41,8 +42,6 @@ import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNI
  *
  * A shape whose name begins `Draft` is not in use yet and may change before it is.
  */
-
-const scalar = z.union([z.number(), z.boolean(), declared]);
 
 /** Call one of its tools. */
 export const CallMessageSchema = z.strictObject({
@@ -147,17 +146,10 @@ export const DraftConditionMessageSchema = z.strictObject({
   /** Its own declared states, by id. */
   states: z.record(declared, declared).optional(),
 });
-/** A draft. The value wanted for one setting; `n` goes up with each change. */
-export const DraftSetMessageSchema = z.strictObject({ type: z.literal("set"), id: declared, value: scalar, n: u32 });
-/** A draft. The value in force. */
-export const DraftAppliedMessageSchema = z.strictObject({
-  type: z.literal("applied"),
-  id: declared,
-  value: scalar,
-  status: z.enum(["applied", "pending", "clamped", "refused", "local"]),
-  reason: z.enum(["read_only", "out_of_range", "not_now", "level"]).optional(),
-  n: u32.optional(),
-});
+/** The value wanted for one of the settings its manifest declares. */
+export const SetMessageSchema = z.strictObject({ type: z.literal("set"), ...settingAsked });
+/** The value in force. */
+export const AppliedMessageSchema = z.strictObject({ type: z.literal("applied"), ...settingApplied });
 /** A draft. One of its declared questions, asked now. The answer is a call of the tool `answer`. */
 export const DraftQuestionMessageSchema = z.strictObject({
   type: z.literal("question"),
@@ -206,6 +198,8 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("progress", "ProgressMessage", ProgressMessageSchema, "device", both, "how far a call is"),
   entry("result", "ResultMessage", ResultMessageSchema, "device", both, "how a call ended"),
   entry("catalog", "CatalogMessage", CatalogMessageSchema, "device", both, "what a list of its own holds"),
+  entry("set", "SetMessage", SetMessageSchema, "server", both, "the value wanted for a setting"),
+  entry("applied", "AppliedMessage", AppliedMessageSchema, "device", both, "the value in force"),
   entry("released", "ReleasedMessage", ReleasedMessageSchema, "server", ["link"], "the household removed it"),
   entry("who", "JoinWho", JoinWhoSchema, "server", ["join"], "ask a unit what it is"),
   entry("unit", "JoinUnit", JoinUnitSchema, "device", ["join"], "what a unit says of itself"),
@@ -214,6 +208,4 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("label", "JoinLabel", JoinLabelSchema, "device", ["join"], "a new setup code, said over the unit's cable alone"),
   entry("condition", "DraftConditionMessage", DraftConditionMessageSchema, "device", both, "what it is doing"),
   entry("question", "DraftQuestionMessage", DraftQuestionMessageSchema, "device", both, "it asks a person"),
-  entry("set", "DraftSetMessage", DraftSetMessageSchema, "server", both, "the value wanted for a setting"),
-  entry("applied", "DraftAppliedMessage", DraftAppliedMessageSchema, "device", both, "the value in force"),
 ];

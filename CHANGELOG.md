@@ -63,6 +63,10 @@ change behaviour or stored data.
   at its next turn. With `chats.ask` it puts a question to that chat and quotes what it answers ([CONCEPTS](docs/CONCEPTS.md#chats-that-write-to-each-other)).
   A device served by name can be written to and asked as well, says its answer aloud where it stands,
   and may write to another device or a chat of yours once you let it ([DEVICE](docs/DEVICE.md#a-devices-chat-and-the-others)).
+- What a device is set to, such as its volume, is changed from a chat ("quieter in the kitchen"), on the
+  device's page in Settings → **Hardware**, with `tavi device setting` or at the device, and shows
+  the value the device says is in force. One that was asleep has it once it is back. What keeps somebody
+  safe or unseen is changed at the device alone ([DEVICE](docs/DEVICE.md#what-a-device-is-set-to)).
 - A button of a device, somebody arriving, a tap or a fall can do one thing with no agent asked:
   stop another device, have it say or do something, or tell a chat. You make each rule on the device's page
   in Settings → **Hardware** or with `tavi device rule`, or complete one that the device's maker suggests

@@ -22,6 +22,7 @@ import { cleanUntrustedText, cleanUntrustedValue, manifestFlags, manifestTexts, 
 
 import { definitionDiff } from "../../shared/definition-diff.js";
 import { confirmsInForce } from "./declared.js";
+import { settingsIn } from "./declared-settings.js";
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
 import { confirmButtons } from "./manifest-text.js";
@@ -191,6 +192,7 @@ function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["decla
     readings: bodies.flatMap(({ readings }) => (readings ?? []).map(({ id }) => id)),
     events: bodies.flatMap(({ events }) => (events ?? []).map(({ id }) => id)),
     tools: bodies.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name)),
+    settings: settingsIn(manifest).map(({ setting }) => setting.id),
     confirms: bodies.flatMap(({ capabilities }) => confirmButtons(capabilities)),
   };
 }

@@ -401,6 +401,91 @@ describe("a device made of boards", () => {
     expect(back.got.filter(({ type }) => type === "peers")).toEqual([none]);
   });
 
+  it("hands each board what is wanted of its settings, also as it comes back, and tells the owner what is in force", async () => {
+    const { sessions, join, clock, owner } = door();
+    owner.knows = true;
+    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 };
+    const [ear, eye, old] = [join([claim]), join([claim], "hall", "eye"), join([], "hall", "old")];
+    for (const board of [ear, eye, old]) board.welcomed();
+    await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
+    const wants = (part: string, value: number, n: number) => sessions[0]?.push({ kind: "device.set", part, id: "volume", value, n });
+    const told = ({ got }: { readonly got: readonly { readonly type: string }[] }) => got.filter(({ type }) => type === "set");
+    const set = (value: number, n: number) => ({ type: "set", id: "volume", value, n });
+    wants("ear", 40, 1);
+    expect([ear, eye, old].map(told)).toEqual([[set(40, 1)], [], []]);
+    // One that is away has the last, once.
+    ear.reader.closed();
+    for (const [value, n] of [
+      [50, 2],
+      [60, 3],
+    ] as const)
+      wants("ear", value, n);
+    wants("old", 10, 1);
+    const back = join([claim]);
+    expect(told(back)).toEqual([]);
+    back.welcomed();
+    await waitFor(() => told(back).length > 0);
+    expect(told(back)).toEqual([set(60, 3)]);
+    expect(told(old)).toEqual([]);
+
+    const said = () => sessions[0]?.asked.filter(({ action }) => action === "applied");
+    const applied = { type: "applied", id: "volume", value: 60, status: "applied", n: 3 } as const;
+    back.reader.message(applied);
+    back.reader.message(applied);
+    expect(said()).toEqual([{ action: "applied", part: "ear", id: "volume", value: 60, status: "applied", n: 3 }]);
+    old.reader.message(applied);
+    expect(old.got.at(-1)).toEqual({ type: "error", error: "unknown", fatal: false });
+    // A knob that is turned fast is told as far as the owner's line has room, and where it came to rest in the end.
+    for (let value = 1; value <= 40; value += 1) back.reader.message({ ...applied, value, status: "local" });
+    expect(said()?.length).toBeLessThanOrEqual(24);
+    clock.ms += 1_000;
+    await waitFor(() => JSON.stringify(said()?.at(-1)).includes('"value":40'));
+
+    // An owner that begins anew is told all of it again.
+    const [before, session] = [sessions.length, sessions.at(-1)];
+    session?.drop();
+    await waitFor(() => sessions.length > before && sessions.at(-1)?.asked.some(({ action }) => action === "applied") === true);
+    expect(sessions.at(-1)?.asked.find(({ action }) => action === "applied")).toMatchObject({ value: 40, status: "local", n: 3 });
+  });
+
+  it("hands a board nothing that is wanted no more, nor firmware that nobody approved what was wanted before", async () => {
+    const { sessions, join, owner } = door();
+    owner.knows = true;
+    const claim = (digest: string): LinkCapability => ({ type: "cap", cap: "manifest", digest: digest.repeat(32), bytes: 40 });
+    const told = ({ got }: { readonly got: readonly { readonly type: string }[] }) => got.filter(({ type }) => type === "set");
+    const settings = () => sessions[0]?.asked.filter(({ action }) => action === "settings").length ?? 0;
+    const push = (asked: object) => sessions[0]?.push({ kind: "device.set", part: "ear", ...asked });
+    /** A board that is told all that it is to be. */
+    const comes = async (digest: string) => {
+      const before = settings();
+      const board = join([claim(digest)]);
+      board.welcomed();
+      await waitFor(() => settings() > before);
+      await delay(20);
+      return board;
+    };
+    // Another board keeps the room open while the ear is away.
+    join([claim("aa")], "hall", "eye").welcomed();
+    const first = await comes("5e");
+    push({ id: "volume", value: 40, n: 1 });
+    push({ id: "glow", value: 7, n: 1 });
+    expect(told(first)).toHaveLength(2);
+    // Turned at the board since: that is what it is handed back.
+    first.reader.message({ type: "applied", id: "glow", value: 9, status: "local", n: 1 });
+    first.reader.closed();
+    push({ id: "volume", n: 1 });
+    const second = await comes("5e");
+    expect(told(second)).toEqual([{ type: "set", id: "glow", value: 9, n: 1 }]);
+    second.reader.closed();
+    // Its firmware is another now, of which the owner has not seen what it says of itself.
+    owner.knows = false;
+    const third = await comes("6f");
+    expect(told(third)).toEqual([]);
+    third.reader.closed();
+    owner.knows = true;
+    expect(told(await comes("6f"))).toEqual([{ type: "set", id: "glow", value: 9, n: 1 }]);
+  });
+
   it("leaves out of what another device takes what a board's line has no room for", async () => {
     const { sessions, join } = door();
     const short = join([{ type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 }], "hall", "ear", 128);

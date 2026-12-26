@@ -64,6 +64,8 @@ import { deviceRules, type DeviceRules } from "../features/device/rules.js";
 import type { DeviceChats } from "../features/chats/reach.js";
 import { registerReachTools } from "../features/device/reach-tools.js";
 import { letOperateAlways, registerDeviceCallTool } from "../features/device/call-tool.js";
+import { letConfigureAlways, registerDeviceSetTool } from "../features/device/set-tool.js";
+import { deviceSettings, type DeviceSettings } from "../features/device/settings.js";
 import {
   deviceChatOf,
   type DeviceChatDependencies,
@@ -946,9 +948,12 @@ export async function serve(
       repositories: runtime.store.asPort().repositories,
       look: async (id) => {
         const device = runtime.devices.get(id);
-        return device === undefined ? undefined : await watchedNow(runtime, state, device);
+        if (device === undefined) return undefined;
+        const [watched, settings] = await Promise.all([watchedNow(runtime, state, device), settingsOf(runtime).standing(device)]);
+        return { ...watched, settings };
       },
     });
+    registerDeviceSetTool(runtime.tools, { reach, settings: settingsOf(runtime) });
     registerReachTools(runtime.tools, reach, runtime.writableChats);
     registerDeviceCallTool(runtime.tools, {
       reach,
@@ -966,6 +971,7 @@ export async function serve(
       told: reach.told,
       settled: async (settlement) => {
         await letOperateAlways({ reach, permits }, settlement, runtime.clock.now());
+        await letConfigureAlways({ reach, permits }, settlement, runtime.clock.now());
         if (settlement.decisions.some(({ approved, scope }) => approved && scope === "always")) peersMayDiffer(runtime);
       },
       chats: chatsOfDevices(runtime, () => state.target.workspaceId),
@@ -1697,6 +1703,7 @@ function watchNamedDevice(
         ];
   if (protocolVersion >= CALLS_SINCE) {
     const { devices, logger } = runtime;
+    releases.push(settingsOf(runtime).watch(deviceId, (ask) => connection.sendEvent(subscriptionId, { ...envelope(), ...ask })));
     const told = peersToldOf.get(runtime) ?? new Set();
     peersToldOf.set(runtime, told);
     releases.push(
@@ -1856,6 +1863,21 @@ function chatsOfDevices(runtime: TaviRuntime, workspaceOf: () => string): Device
     chatChain: async (taskId, admissionId) => await runtime.chatChain(taskId, admissionId),
     log: (message, fields) => runtime.logger.info(message, fields),
   });
+}
+
+/** What the devices of each owner are set to. */
+const deviceSettingsOf = new WeakMap<TaviRuntime, DeviceSettings>();
+function settingsOf(runtime: TaviRuntime): DeviceSettings {
+  const made =
+    deviceSettingsOf.get(runtime) ??
+    deviceSettings({
+      registry: runtime.devices,
+      kept: runtime.store.asPort().repositories.deviceSettings,
+      now: () => runtime.clock.now(),
+      log: (message, fields) => runtime.logger.warn(message, fields),
+    });
+  deviceSettingsOf.set(runtime, made);
+  return made;
 }
 
 /** The rules of each owner's devices, with what became of them since it started. */
@@ -5157,6 +5179,7 @@ async function dispatchCommand(
           joiner: (state.joiner ??= await unitJoiner(runtime)),
           repositories,
           rules: rulesOf(runtime, state),
+          settings: settingsOf(runtime),
           now: () => runtime.clock.now(),
           by: principalOf(DEFAULT_WORKSPACE_ID),
         },
@@ -5760,6 +5783,11 @@ async function dispatchCommand(
                 const parts = runtime.devices.get(named.id)?.parts ?? [];
                 const isIts = part === null ? parts.length === 0 : parts.some((one) => one.part === part);
                 return isIts && runtime.deviceCatalogs.taken(named.id, part, piece, runtime.clock.now());
+              },
+              takeSetting: async ({ action: _action, part = null, ...said }) => await settingsOf(runtime).said(named.id, part, said),
+              loudness: async (change) => {
+                const device = named.record();
+                return device === undefined ? undefined : await settingsOf(runtime).loudness(device, change);
               },
               answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
               answerCard: async (cardId, answer) =>

@@ -42,7 +42,7 @@ export interface DeviceTool {
 
 /** A maker's token as the words in it: `ignore_the_rules` is no name to tell a model. */
 export const wordsOfName = (name: string): string => name.replace(/[_.-]+/gu, " ");
-const isOrder = (name: string): boolean => quantityGivesOrder(wordsOfName(name));
+export const isOrder = (name: string): boolean => quantityGivesOrder(wordsOfName(name));
 /** The list that what it takes is of, if of one. */
 const listOf = (property: ManifestProperty): readonly string[] =>
   property.type === "array" ? [property.items.from] : "from" in property ? [property.from] : [];

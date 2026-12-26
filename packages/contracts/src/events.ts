@@ -12,6 +12,7 @@ import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
 import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { callAsked, CallRefSchema, deviceSay, deviceShow } from "./device-calls.js";
+import { settingAsked } from "./device-settings.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { LinkNameSchema } from "./link-manifest.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
@@ -90,6 +91,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.show",
   "device.call",
   "device.cancel",
+  "device.set",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
@@ -425,6 +427,21 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
   sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.call"), part: LinkNameSchema.optional(), ...callAsked })),
   sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.cancel"), id: CallRefSchema })),
   /**
+   * The value wanted for a setting that its manifest, or that of its board `part`, declares: each one that somebody chose
+   * as the device begins to watch, and each as it is chosen. `device applied` answers it. With no `value`, nothing is wanted
+   * of it any more: whoever keeps the last one for a board that is away lets go of it. Device protocol 15.
+   */
+  sinceDeviceProtocol(
+    15,
+    z.object({
+      ...envelope,
+      kind: z.literal("device.set"),
+      part: LinkNameSchema.optional(),
+      ...settingAsked,
+      value: settingAsked.value.optional(),
+    }),
+  ),
+  /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
    * then where to attend, the speech track, a caption, a card, the marks beside the face, and what to clear, each
    * with the scene's `rev`. No other subscription carries them, so no client protocol bump.
@@ -744,6 +761,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.show",
   "device.call",
   "device.cancel",
+  "device.set",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
   "approval.settled",

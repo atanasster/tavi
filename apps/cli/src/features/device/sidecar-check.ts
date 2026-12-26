@@ -388,6 +388,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
       case "progress":
       case "result":
       case "catalog":
+      case "applied":
         return { recorded: false };
       case "decide": {
         const waiting = pendingApproval;

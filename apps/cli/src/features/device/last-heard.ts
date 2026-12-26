@@ -16,6 +16,7 @@ import type { LastReport } from "@tavi/sensors";
 
 import type { BoardHealth } from "../door/owner.js";
 import type { CatalogsOf } from "./catalogs.js";
+import type { StandingSetting } from "./settings.js";
 
 /**
  * What the devices served by name last measured, and how long ago: for the device's page, for Home, and for the
@@ -239,6 +240,8 @@ export interface WatchedDevice extends AskedDevice {
   readonly heardAt?: (part: string) => number | undefined;
   /** The tools of each board that its next manifest, which waits, makes another thing of. */
   readonly changedTools?: ReadonlyMap<string | null, ReadonlySet<string>>;
+  /** Its settings, with what is wanted of each and in force; none where a chat is not what asks. */
+  readonly settings?: readonly StandingSetting[];
 }
 
 /** When the devices were looked at, and since when they could have been heard. */

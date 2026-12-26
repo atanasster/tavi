@@ -276,8 +276,11 @@ export const MESSAGE_VECTORS = [
     entries: [{ id: "wave", title: "Wave" }, { id: "rest" }],
   }),
   taken("DraftQuestionMessage", "a question of its own", { type: "question", ref: "q1", question: "drop_it", task: "t1" }),
-  taken("DraftSetMessage", "a volume wanted", { type: "set", id: "volume", value: 3, n: 9 }),
-  taken("DraftAppliedMessage", "a volume in force", { type: "applied", id: "volume", value: 3, status: "applied", n: 9 }),
+  taken("SetMessage", "a volume wanted", { type: "set", id: "volume", value: 3, n: 9 }),
+  taken("SetMessage", "one of its values", { type: "set", id: "strength", value: "max", n: 1 }),
+  taken("AppliedMessage", "a volume in force", { type: "applied", id: "volume", value: 3, status: "applied", n: 9 }),
+  taken("AppliedMessage", "one changed at the device", { type: "applied", id: "volume", value: 5, status: "local", n: 9 }),
+  taken("AppliedMessage", "one it does not take", { type: "applied", id: "volume", value: 3, status: "refused", reason: "not_now", n: 10 }),
 ];
 
 const deep = (levels) => `${"[".repeat(levels)}${"]".repeat(levels)}`;

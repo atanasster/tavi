@@ -22,11 +22,21 @@ export function offersText({
   readings,
   events,
   tools,
+  settings,
   confirms,
 }: Omit<NonNullable<HardwareManifest["declares"]>, "device">): string {
   const listed = (names: readonly string[], one: string): string[] =>
     names.length === 0 ? [] : [`${String(names.length)} ${one}${names.length === 1 ? "" : "s"} (${names.join(", ")})`];
   const kinds = capabilities.length === 0 ? [] : [capabilities.join(", ")];
   const yes = confirms.length === 0 ? [] : [`${confirms.join(", ")} may say yes to a card, on a cable of Tavi's computer`];
-  return [...kinds, ...listed(readings, "reading"), ...listed(events, "event"), ...listed(tools, "tool"), ...yes].join("; ") || "nothing";
+  return (
+    [
+      ...kinds,
+      ...listed(readings, "reading"),
+      ...listed(events, "event"),
+      ...listed(tools, "tool"),
+      ...listed(settings, "setting"),
+      ...yes,
+    ].join("; ") || "nothing"
+  );
 }

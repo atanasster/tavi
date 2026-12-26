@@ -21,6 +21,7 @@ const WORDS = {
   see: "settings.hardware.permitSee",
   read: "settings.hardware.permitRead",
   operate: "settings.hardware.permitOperate",
+  configure: "settings.hardware.permitConfigure",
   look: "settings.hardware.permitLook",
   presence: "settings.hardware.permitPresence",
 } as const satisfies Record<Permit, string>;
@@ -35,10 +36,11 @@ export function DevicePermits({
   const t = useT();
   /** Its own chat says and shows what it answers: only a tool of the device's own is asked about there. */
   const runsItsOwn = manifests.some(({ declares }) => (declares?.tools.length ?? 0) > 0);
+  const isSet = manifests.some(({ declares }) => (declares?.settings.length ?? 0) > 0);
   const sees = manifests.some(({ declares }) => declares?.capabilities.includes("sees") === true);
   /** Whether there is anything to let: its own chat looks through its own camera anyway. */
   const applies = (permit: Permit, itself: boolean): boolean =>
-    permit === "operate" ? !itself || runsItsOwn : permit === "look" ? !itself && sees : true;
+    permit === "operate" ? !itself || runsItsOwn : permit === "configure" ? isSet : permit === "look" ? !itself && sees : true;
   const { client } = useWorkspace();
   const { data, error, loading, reload } = useLoaded(() => ask<HardwareShown>(client, "hardware", { action: "show", id }), [id]);
   /** What the last change left, until the device is another. */
