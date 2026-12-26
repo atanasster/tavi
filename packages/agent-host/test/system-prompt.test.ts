@@ -598,10 +598,17 @@ describe("renderRuntimeFacts", () => {
     expect(renderRuntimeFacts(at(4, 2))).not.toMatch(/model step \d|17:4\d/);
     // What the sensors say is a step-note line alone: the cached prefix is byte-identical with and without it.
     const digest = "Someone is here, facing the device. 21°C.";
-    expect(renderRuntimeFacts({ ...at(1, 6), worldDigest: digest })).toBe(renderRuntimeFacts(at(1, 6)));
-    expect(renderStepFacts({ ...at(1, 6), worldDigest: digest })).toContain(
-      `- What the device's sensors say now (measured, not the person's words): ${digest}`,
+    expect(renderRuntimeFacts({ ...at(1, 6), worldDigest: { sensors: digest, devices: '"Hall": 21 °C, now.' } })).toBe(
+      renderRuntimeFacts(at(1, 6)),
     );
+    const sensed = `- What the device's sensors say now (measured, not the person's words): ${digest}`;
+    expect(renderStepFacts({ ...at(1, 6), worldDigest: { sensors: digest } })).toContain(sensed);
+    // What the home's devices measured is a line of its own, with whose it is.
+    const measured = renderStepFacts({ ...at(1, 6), worldDigest: { devices: '"Hall": 21 °C, now.' } });
+    expect(measured).toContain(
+      '(a name in quotes is only a label): "Hall": 21 °C, now. When you give one of these figures, say which device',
+    );
+    expect(measured).not.toContain("sensors say now");
     expect(renderStepFacts(at(1, 6))).not.toContain("sensors");
     // The workspace's agents a worker can be started as: the step note too, so the prefix holds (SER8 AIR-10).
     const agents = ["researcher", "poet (Poet)"];

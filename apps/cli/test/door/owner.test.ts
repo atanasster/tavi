@@ -24,6 +24,7 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
   recognise: async () => undefined,
   arrivedOn: async () => undefined,
   comesOnCable: async () => undefined,
+  wasHere: async () => {},
   awaits: async () => expect.fail("no unit joins here"),
   waitingUnit: async () => undefined,
   describeUnit: async () => undefined,
@@ -40,7 +41,7 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
 const KNOWN = { server: expect.stringMatching(/^[0-9a-f]{16}$/), root: expect.stringMatching(/^[0-9a-f]{64}$/) };
 
 /** An owner's door over settings and a store a test can look into. */
-async function owner(devices?: DoorOptions["devices"]) {
+async function owner(devices?: DoorOptions["devices"], clock = { ms: Date.parse("2027-01-01T00:00:00Z") }) {
   const settings = new Map<string, string>();
   const secrets = new Map<string, string>();
   const net = { address: "192.168.1.20", listable: true };
@@ -55,7 +56,7 @@ async function owner(devices?: DoorOptions["devices"]) {
       },
       setSecret: async (ref, secret) => void secrets.set(ref, secret),
     },
-    now: () => new Date("2027-01-01T00:00:00Z"),
+    now: () => new Date(clock.ms),
     newId: (prefix) => `${prefix}-1`,
     folderOf: (id) => `/devices/${id}`,
     onError: (message) => errors.push(message),
@@ -462,14 +463,19 @@ describe("how a board is", () => {
   it("is shown while it says so, and no longer once it left or was taken out", async () => {
     const hall = { id: "hall", parts: [{ part: "ear" }, { part: "eye" }] };
     let changed = (_change: object): unknown => undefined;
-    const { door, ask } = await owner({
+    const left: string[] = [];
+    const start = Date.parse("2027-01-01T00:00:00Z");
+    const clock = { ms: start };
+    const devices: DoorOptions["devices"] = {
       ...NO_DEVICES,
+      wasHere: async (id, part) => void left.push(`${id}/${part}`),
       get: (id) => (id === "hall" ? (hall as never) : undefined),
       onChange: (listener) => {
         changed = listener as never;
         return () => {};
       },
-    });
+    };
+    const { door, ask } = await owner(devices, clock);
     const says = async (part: string, health: { uptime: number } | null) => await ask({ action: "health", deviceId: "hall", part, health });
     await says("ear", { uptime: 5 });
     await says("eye", { uptime: 6 });
@@ -479,6 +485,10 @@ describe("how a board is", () => {
     ]);
     await says("ear", null);
     expect(door.healthOf("hall").map(({ part }) => part)).toEqual(["eye"]);
+    // It was here until then; one that never said how it is was not.
+    await says("ear", null);
+    expect(left).toEqual(["hall/ear"]);
+    expect(door.heardSince()).toBeUndefined();
     await expect(says("nose", { uptime: 1 })).rejects.toThrow("no board nose");
     // A door that died said goodbye of nobody.
     const [first, second] = [
@@ -492,12 +502,24 @@ describe("how a board is", () => {
     }
     first.leave();
     expect(door.healthOf("hall")).toHaveLength(1);
+    expect(door.heardSince()).toBe(start);
+    // A computer that slept heard nobody meanwhile, and a board that says nothing now was heard then.
+    clock.ms += 8 * 3_600_000;
+    expect(door.heardSince()).toBe(clock.ms);
+    expect(door.healthOf("hall")).toEqual([]);
+    expect([door.heardAt("hall", "eye"), door.heardAt("hall", "nose")]).toEqual([start, undefined]);
+    clock.ms += 1;
+    expect(door.heardSince()).toBe(clock.ms - 1);
     second.leave();
     expect(door.healthOf("hall")).toEqual([]);
+    expect(door.heardAt("hall", "eye")).toBe(start);
+    // While no door listens, nobody can be said to be quiet.
+    expect(door.heardSince()).toBeUndefined();
     await says("eye", { uptime: 6 });
     // One paired later under the same name begins with nothing.
     await changed({ kind: "changed", device: { ...hall, parts: [{ part: "ear" }] } });
     expect(door.healthOf("hall")).toEqual([]);
+    expect(door.heardAt("hall", "eye")).toBeUndefined();
   });
 });
 

@@ -284,7 +284,11 @@ A device, or a board of it, may report what the [manifest](#what-a-device-says-i
 | An input (a button or a touch pad) by its id, or an event `button.pressed` | `button.pressed`, with the button's id |
 | `power` with the source `battery` | `power.battery` |
 
-Until you approve it, and for anything else, the owner refuses what it reports; the door tries again each half a minute, so an approved board is heard soon after. Each report is kept by the board it came from (`device:greenhouse/ear`), in memory only and for half an hour at most, and is forgotten when the board leaves. `tavi device show greenhouse` and Settings → **Hardware** show the last readings, and of a board that is connected its battery and signal. They do not show whether somebody is there, nor does the device answer it. No model is told any of it, and none of it begins a turn.
+Until you approve it, and for anything else, the owner refuses what it reports; the door tries again each half a minute, so an approved board is heard soon after. The last of each is kept by the board it came from (`device:greenhouse/ear`), in the owner's memory only: until the owner stops, or the board is taken out or replaced. None of it begins a turn.
+
+- **On its page.** `tavi device show greenhouse` and Settings → **Hardware** show the last readings, the last press and the battery, each with when it was, and of a board that is connected its signal. A reading is marked too old to go by after half an hour, or after two of the longest waits the manifest declares (`everyS.max`), whichever is longer. They do not show whether somebody is there, nor does the device answer it.
+- **In Home.** Home is told what each device last measured, by the name you gave it, and how long ago, so "How warm is it?" is answered with the greenhouse's reading and says that it is the greenhouse's. A reading too old to go by is told as how long the device has said nothing, with no figure. With many devices it is told less of each, and then of fewer, and that there are more. A device's own chat is not told it.
+- **In the heartbeat.** It hears of a device that has [gone quiet](HEARTBEAT.md#the-homes-devices), and of a battery under 15%.
 
 **What a board sends.** A board at the door sends what it reads, and the door works out the rest, so a small one need not:
 

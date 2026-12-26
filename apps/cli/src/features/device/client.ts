@@ -666,9 +666,11 @@ const buttonLine = ({ button, say, lang, on }: DeviceButton): string =>
 /** What a board says now: `temperatureC 21.5 at …; battery 80%, charging, signal -61 dBm, up 3600 s`. */
 function nowText(report: HardwareReport | undefined): string {
   if (report === undefined) return "";
-  const { readings, health } = report;
+  const { readings, pressed, battery, health } = report;
   return [
-    ...readings.map(({ quantity, value, at }) => `${quantity} ${String(value)} at ${at}`),
+    ...readings.map(({ quantity, value, at, stale }) => `${quantity} ${String(value)} at ${at}${stale ? " (too old to go by)" : ""}`),
+    ...(pressed === undefined ? [] : [`button ${pressed.button} pressed at ${pressed.at}`]),
+    ...(battery === undefined ? [] : [`battery ${String(battery.pct)}%${battery.charging === true ? ", charging" : ""} at ${battery.at}`]),
     ...(health === undefined
       ? []
       : [

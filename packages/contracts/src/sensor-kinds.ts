@@ -56,6 +56,9 @@ export const ENV_QUANTITIES = [
   "pressureHpa",
 ] as const;
 
+/** Below this, a battery that is not charging is nearly empty. */
+export const BATTERY_LOW_PCT = 15;
+
 /** What measured a `range.distance`: a time-of-flight ranger, an ultrasonic one, or a lidar's nearest return in a sector. */
 export const RANGE_SENSORS = ["tof", "ultrasonic", "lidar"] as const;
 /** The furthest a `range.distance` reports, in millimetres: past any ranger a home device carries. */

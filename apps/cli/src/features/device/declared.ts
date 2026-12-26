@@ -73,7 +73,7 @@ function readApproved(texts: readonly DeviceManifestTexts[]): ReadonlyMap<string
 
 /** What is in force of each board, read once for each state of its device's record. */
 const inForce = new WeakMap<DeviceRecord, Promise<ReadonlyMap<string | null, DeviceManifest>>>();
-async function approvedOf(
+export async function approvedOf(
   registry: Pick<DeviceRegistry, "manifests">,
   device: DeviceRecord,
 ): Promise<ReadonlyMap<string | null, DeviceManifest>> {

@@ -385,11 +385,13 @@ export function composeWorkflow(composed: AskingContext) {
         reachableChannels,
         // What the device's sensors say now, in Home's step note alone: nothing is read for any other chat.
         worldDigest: async (workspaceId, taskId) => {
-          const digest = late.world?.digest(workspaceId);
-          if (digest === undefined) return undefined;
+          const world = late.world;
+          if (world === undefined || !world.senses(workspaceId)) return undefined;
           const principalId = access.resolveWorkspace(workspaceId)?.principalId;
           const home = principalId === undefined ? undefined : await persistencePort.repositories.tasks.homeOf(workspaceId, principalId);
-          return home === taskId ? digest : undefined;
+          if (home !== taskId) return undefined;
+          const said = definedOnly({ sensors: world.digest(workspaceId), devices: await world.measured(workspaceId) });
+          return Object.keys(said).length === 0 ? undefined : said;
         },
         askUser: askUserDelivery,
         tellConnect,

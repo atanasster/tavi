@@ -58,6 +58,8 @@ interface KeptRoot extends HouseholdRoot {
 
 /** How often this computer's own addresses are looked at again: a laptop changes networks, a router its leases. */
 const LOOK_EVERY_MS = 30_000;
+/** This many of them left out: the computer slept. */
+const LOOKS_MISSED = 4;
 
 export interface DoorOptions {
   readonly settings: {
@@ -78,6 +80,7 @@ export interface DoorOptions {
     | "onChange"
     | "awaits"
     | "waitingUnit"
+    | "wasHere"
     | "describeUnit"
     | "onSettled"
     | "units"
@@ -121,6 +124,10 @@ export interface Door {
   readonly listenNoMore: (port: string) => void;
   /** How each board of device `id` is, of those that are connected. */
   readonly healthOf: (id: string) => readonly BoardHealth[];
+  /** Since when a door has listened for boards without a break, in ms; undefined while none does. */
+  readonly heardSince: () => number | undefined;
+  /** When board `part` of device `id` last said how it is since the owner started, in ms, however long ago. */
+  readonly heardAt: (id: string, part: string) => number | undefined;
   readonly close: () => void;
 }
 
@@ -160,6 +167,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const tickets = createTickets(() => options.now().getTime());
   /** By device and board, as each last said. */
   const health = new Map<string, Map<string, { readonly atMs: number; readonly said: DeviceHealth }>>();
+  /** When each board, `device/board`, last said how it is, also of those that say it no more. */
+  const saidAt = new Map<string, number>();
   /** The board whose place a device's code gives, when it gives one. */
   const replacing = new Map<string, string | undefined>();
   /** The ports a person had it listen on, until a board says there who it is. */
@@ -186,12 +195,22 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     }
   };
   let addresses = addressesOf(settings);
+  let heardSince: number | undefined;
+  const lookEveryMs = options.lookEveryMs ?? LOOK_EVERY_MS;
+  let lookedAt = options.now().getTime();
+  /** Looks at the clock: after a sleep, when nobody looked for long, boards are listened to from now on. */
+  const awake = (): void => {
+    const now = options.now().getTime();
+    if (heardSince !== undefined && now - lookedAt > LOOKS_MISSED * lookEveryMs) heardSince = now;
+    lookedAt = now;
+  };
   const looking = setInterval(() => {
+    awake();
     const now = addressesOf(settings);
     if (isDeepStrictEqual(now, addresses)) return;
     addresses = now;
     doors.changed();
-  }, options.lookEveryMs ?? LOOK_EVERY_MS);
+  }, lookEveryMs);
   looking.unref();
 
   const status = (): IpcAnswer<DoorStatus> => {
@@ -306,6 +325,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     if (kind === "added") return;
     const heard = health.get(device.id);
     for (const part of heard?.keys() ?? []) if (!parts.includes(part)) heard?.delete(part);
+    for (const board of saidAt.keys())
+      if (board.startsWith(`${device.id}/`) && !parts.includes(board.slice(device.id.length + 1))) saidAt.delete(board);
     doors.changed();
     if (kind === "removed") {
       boardsOf.delete(device.id);
@@ -406,6 +427,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     });
     served.set(connection, door);
     reading.push(door);
+    heardSince ??= options.now().getTime();
     stop = () => {
       door.gone();
       const at = reading.indexOf(door);
@@ -413,7 +435,10 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       // The next one reads them now.
       if (at === 0 && reading.length > 0) doors.changed();
       // Nobody is left to say that a board has gone. A door that comes back says how each is within a minute or so.
-      if (!doors.any()) health.clear();
+      if (!doors.any()) {
+        health.clear();
+        heardSince = undefined;
+      }
     };
     connection.onClose(() => stop());
     return { ok: true, result: { subscriptionId } };
@@ -449,11 +474,14 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           if (devices?.get(deviceId)?.parts.some((board) => board.part === part) !== true)
             return refuseKeyed("NOT_FOUND", "error.hardware.noBoard", { id: deviceId, board: part });
           if (said === null) {
-            health.get(deviceId)?.delete(part);
+            // It was here until now, which is when it was last connected.
+            if (health.get(deviceId)?.delete(part) === true) await devices.wasHere(deviceId, part);
             return { ok: true, result: {} };
           }
           const boards = health.get(deviceId) ?? new Map<string, { readonly atMs: number; readonly said: DeviceHealth }>();
-          health.set(deviceId, boards.set(part, { atMs: options.now().getTime(), said }));
+          const atMs = options.now().getTime();
+          health.set(deviceId, boards.set(part, { atMs, said }));
+          saidAt.set(`${deviceId}/${part}`, atMs);
           return { ok: true, result: {} };
         }
         case "serving":
@@ -514,6 +542,11 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       }
     },
     running: () => doors.any(),
+    heardSince: () => {
+      awake();
+      return heardSince;
+    },
+    heardAt: (id, part) => saidAt.get(`${id}/${part}`),
     state: reachable,
     healthOf: (id) => {
       const now = options.now().getTime();

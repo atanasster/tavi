@@ -56,6 +56,8 @@ const SOURCE_LABELS: Readonly<Record<string, UiKey>> = {
   pages: "center.heartbeatOptions.source.pages",
   rooms: "center.heartbeatOptions.source.rooms",
   storage: "center.heartbeatOptions.source.storage",
+  sensors: "center.heartbeatOptions.source.sensors",
+  devices: "center.heartbeatOptions.source.devices",
 };
 
 /** A built-in signal source's name, in the page's language; undefined for one that is not built in. */

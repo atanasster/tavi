@@ -1,4 +1,4 @@
-import type { CameraZone } from "@tavi/contracts";
+import { BATTERY_LOW_PCT, type CameraZone } from "@tavi/contracts";
 
 import type { WorldSnapshot } from "./world-state.js";
 
@@ -38,8 +38,6 @@ export const WORLD_DIGEST_MAX_CHARS = 160;
 
 /** How long a door or window is open before the heartbeat hears of it. */
 export const OPEN_TOO_LONG_MS = 10 * 60_000;
-/** Below this, a battery not charging is nearly empty. */
-export const BATTERY_LOW_PCT = 15;
 
 /**
  * One short line for Home's step note: who is here, whether they face the device or are on a call, an alarm, an

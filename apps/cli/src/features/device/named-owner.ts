@@ -10,7 +10,7 @@ import { reportRefusal } from "./declared.js";
 import { namedDeviceStateFolder } from "./named.js";
 import type { DeviceAnswer, DeviceCommandDependencies } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
-import { sourceOf } from "./reports.js";
+import { sourceOf } from "./last-heard.js";
 import { readSwitches, saveSwitches, sensorHubOf, sensorStateOf } from "./sensors.js";
 
 /**

@@ -140,6 +140,22 @@ const settled = async (handle: ServeHandle, taskId: string, status = "completed"
   const { tasks } = handle.runtime.store.asPort().repositories;
   await waitFor(async () => (await tasks.get(taskId))?.status === status);
 };
+/** Says `prompt` in the person's Home, from this computer, and waits for its answer. */
+async function saysInHome(handle: ServeHandle, operationKey: string, prompt: string): Promise<string> {
+  const { tasks } = handle.runtime.store.asPort().repositories;
+  const home = await tasks.homeOf("default", "operator");
+  await handle.runtime.workflow?.admit({
+    context: { workspaceId: "default", principalId: "operator", caller: "ipc", runId: home ?? "pending-admission" },
+    ...(home === undefined
+      ? { kind: "start", chatKind: "home", executionPolicy: ATTENDED_TASK_POLICY, origin: "ipc" }
+      : { kind: "reply", taskId: home }),
+    operationKey,
+    prompt,
+  });
+  const chat = home ?? (await tasks.homeOf("default", "operator")) ?? "";
+  await settled(handle, chat);
+  return chat;
+}
 const titled = async (handle: ServeHandle, taskId: string) => {
   const page = await handle.runtime.store.listTaskSessions({ workspaceId: "default", principalId: "operator", limit: 50 });
   return page.rows.find((row) => row.taskId === taskId)?.title;
@@ -648,7 +664,7 @@ describe("devices served by name", () => {
       }
     });
     const { model, requests } = recording();
-    await start(directory, model);
+    const handle = await start(directory, model);
     const door = await named(directory, "hall");
     let sent = 0;
     const says = async (source: string | undefined, kind: string, data?: Record<string, unknown>) => {
@@ -682,19 +698,42 @@ describe("devices served by name", () => {
       return (JSON.parse(io.out()) as HardwareShown).device.reports;
     };
     // Whether somebody is there is no reading, and nothing of this began a turn.
-    expect(await reports()).toEqual([{ board: "ear", readings: [{ ...warm, at: expect.any(String) }] }]);
+    const at = expect.any(String) as string;
+    const ear = { board: "ear", readings: [{ ...warm, at, stale: false }] };
+    const eye = { board: "eye", readings: [], pressed: { button: "b1", at }, battery: { pct: 80, at } };
+    expect(await reports()).toEqual([ear, eye]);
     expect(requests).toEqual([]);
     // Nor is it told to whoever asks the device, whose chat would keep it.
     expect(await door.say("Is anybody there?", "who")).toMatchObject({ kind: "turn" });
-    // What a board that is gone last said is no longer so, though one of its name comes back.
+    // What a board last said is kept with when it was, while it is away and after its connection dropped.
     const settings = { action: "settings", capabilities: { kinds: [], cards: false, manifests: [] } };
     await door.request("device", settings as never, "gone");
-    expect(await reports()).toEqual([]);
-    expect(await says("ear", "env.reading", { quantity: "co2Ppm", value: 500 })).toBe("taken");
-    expect(await reports()).toEqual([{ board: "ear", readings: [{ quantity: "co2Ppm", value: 500, at: expect.any(String) }] }]);
     await door.request("device", { action: "watch", camera: false } as never, "watch");
     await door.close();
-    await waitFor(async () => (await reports()).length === 0);
+    expect(await reports()).toEqual([ear, eye]);
+    const text = async () => {
+      const io = capture();
+      await main(["device", "show", "hall", "--data-dir", directory], { io: io.io });
+      return io.out();
+    };
+    expect(await text()).toMatch(/temperatureC 21\.5 at \S+\n[\s\S]*button b1 pressed at \S+; battery 80% at \S+\n/u);
+    // Home is told of it by the device's name; its own chat, and whoever is there, are not.
+    const before = requests.length;
+    expect(JSON.stringify(requests)).not.toContain("21.5 °C");
+    await saysInHome(handle, "warm-1", "How warm is it?");
+    const asked = JSON.stringify(requests.slice(before));
+    expect(asked).toContain(JSON.stringify('"Hall": 21.5 °C, now.').slice(1, -1));
+    expect(asked).not.toContain("Someone is here");
+    // Another name for the device is the same device; another board under a board's name is not the same board.
+    const { devices } = handle.runtime;
+    await devices.rename("hall", "Entry");
+    expect(await reports()).toEqual([ear, eye]);
+    await devices.removeBoard("hall", "eye");
+    expect(await reports()).toEqual([ear]);
+    await devices.admit("hall", "ear", "e".repeat(64), { replaces: "ear" });
+    expect(await reports()).toEqual([]);
+    await devices.admit("hall", "eye", "f".repeat(64));
+    expect(await reports()).toEqual([]);
   });
 
   it("serves a device added while it runs at once, and another under the id of one taken out", async () => {

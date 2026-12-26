@@ -1,0 +1,285 @@
+import {
+  BATTERY_LOW_PCT,
+  manifestBodies,
+  type DeviceManifest,
+  type DeviceRecord,
+  type ENV_QUANTITIES,
+  type HeartbeatSignal,
+  type HeartbeatSignalBatch,
+  type HeartbeatSignalSource,
+} from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
+import type { LastReport } from "@tavi/sensors";
+
+import type { BoardHealth } from "../door/owner.js";
+
+/**
+ * What the devices served by name last measured, and how long ago: for the device's page, for Home, and for the
+ * heartbeat, which is told of one that went quiet. Who is there is told to none of them. A device's name and place are
+ * the household's words for it, and a board's may be its own: each is quoted. Nothing else its maker wrote comes from here.
+ */
+
+/** Who a report of device `handle` is from, when `part` of it made it. */
+export const sourceOf = (handle: string, part: string | undefined): string => `device:${handle}${part === undefined ? "" : `/${part}`}`;
+
+/** A device that is asked after. */
+export interface AskedDevice {
+  readonly device: Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "parts">;
+  /** The last its sources said (`WorldState.last`). */
+  readonly last: readonly LastReport[];
+  /** What was approved of each of its boards, or of the whole. */
+  readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+}
+
+interface LastReading {
+  readonly quantity: string;
+  readonly value: number;
+  readonly ageMs: number;
+  /** It is older than such a reading holds, and than two of the longest waits its device declared between them. */
+  readonly stale: boolean;
+}
+
+/** What one board last said, or a device that is one thing. */
+export interface LastOfBoard {
+  readonly board: string | null;
+  readonly readings: readonly LastReading[];
+  readonly pressed?: { readonly button: string; readonly ageMs: number };
+  readonly battery?: { readonly pct: number; readonly charging?: boolean; readonly ageMs: number };
+}
+
+/** The longest a device said it lets pass between two reports of `quantity`. */
+function longestWaitMs(manifest: DeviceManifest | undefined, quantity: string): number {
+  const waits = (manifest === undefined ? [] : manifestBodies(manifest)).flatMap(({ readings = [] }) =>
+    readings.flatMap((reading) => (reading.quantity === quantity && reading.everyS !== undefined ? [reading.everyS.max] : [])),
+  );
+  return Math.max(0, ...waits) * 1_000;
+}
+
+const newest = <T extends { readonly ageMs: number }>(all: readonly T[]): T | undefined =>
+  all.toSorted((one, other) => one.ageMs - other.ageMs)[0];
+
+/** What each board of a device last said, those that said nothing left out. */
+export function lastOfBoards({ device: { handle, parts }, last, approved }: AskedDevice): readonly LastOfBoard[] {
+  const boards = parts.length === 0 ? [null] : parts.map(({ part }) => part);
+  return boards.flatMap((board): LastOfBoard[] => {
+    const source = sourceOf(handle, board ?? undefined);
+    const said = last.filter((report) => report.source === source || (board === null && report.source.startsWith(`${source}/`)));
+    const readings = said.flatMap(({ kind, data: { quantity, value }, ageMs, holds }): LastReading[] =>
+      kind === "env.reading" && typeof quantity === "string" && typeof value === "number"
+        ? [{ quantity, value, ageMs, stale: !holds && ageMs > 2 * longestWaitMs(approved.get(board), quantity) }]
+        : [],
+    );
+    const pressed = newest(
+      said.flatMap(({ kind, data: { button }, ageMs }) =>
+        kind === "button.pressed" && typeof button === "string" ? [{ button, ageMs }] : [],
+      ),
+    );
+    const battery = newest(
+      said.flatMap(({ kind, data: { pct, charging }, ageMs }) =>
+        kind === "power.battery" && typeof pct === "number" ? [{ pct, ...(typeof charging === "boolean" ? { charging } : {}), ageMs }] : [],
+      ),
+    );
+    return readings.length === 0 && pressed === undefined && battery === undefined
+      ? []
+      : [{ board, readings, ...definedOnly({ pressed, battery }) }];
+  });
+}
+
+/** The longest that Home is told of all the devices together, in characters: some eighty tokens of English. */
+export const MEASURED_MAX_CHARS = 320;
+
+/** Each quantity as a figure with its unit, the one asked after most first. */
+const FIGURES: Readonly<Record<string, (value: string) => string>> = {
+  temperatureC: (value) => `${value} °C`,
+  humidityPct: (value) => `humidity ${value}%`,
+  co2Ppm: (value) => `CO₂ ${value} ppm`,
+  illuminanceLux: (value) => `light ${value} lx`,
+  airQualityIndex: (value) => `air quality index ${value}`,
+  noiseDb: (value) => `noise ${value} dB`,
+  pressureHpa: (value) => `pressure ${value} hPa`,
+} satisfies Record<(typeof ENV_QUANTITIES)[number], (value: string) => string>;
+const ORDER = Object.keys(FIGURES);
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** How long that is, in the largest unit that says it. */
+function lengthOf(ms: number): string {
+  if (ms < HOUR_MS) return `${String(Math.max(1, Math.round(ms / MINUTE_MS)))} min`;
+  if (ms < 48 * HOUR_MS) return `${String(Math.round(ms / HOUR_MS))} h`;
+  return `${String(Math.round(ms / (24 * HOUR_MS)))} days`;
+}
+
+/**
+ * One device in the line: at most `most` of its quantities and `figuresMax` figures, how old the oldest of them is, and none
+ * too old to go by.
+ */
+function measuredBy(asked: AskedDevice, most: number, figuresMax: number): string | undefined {
+  const { name, area } = asked.device;
+  const boards = lastOfBoards(asked);
+  const readings = boards.flatMap(({ board, readings: all }) => all.map((reading) => ({ ...reading, board })));
+  const latest = newest(readings);
+  if (latest === undefined) return undefined;
+  const who = `${JSON.stringify(name)}${area === null ? "" : ` in ${JSON.stringify(area)}`}`;
+  const fresh = readings
+    .filter(({ stale, quantity }) => !stale && FIGURES[quantity] !== undefined)
+    .toSorted((one, other) => ORDER.indexOf(one.quantity) - ORDER.indexOf(other.quantity));
+  if (fresh.length === 0) return `${who}: nothing for ${lengthOf(latest.ageMs)}`;
+  const quantities = [...new Set(fresh.map(({ quantity }) => quantity))].slice(0, most);
+  const all = fresh.filter(({ quantity }) => quantities.includes(quantity));
+  const shown = all.slice(0, figuresMax);
+  const figures = shown.map(({ quantity, value, board }) => {
+    const figure = FIGURES[quantity]?.(String(Math.round(value * 10) / 10)) ?? "";
+    // Two of its boards may measure the same.
+    return all.filter((one) => one.quantity === quantity).length > 1 && board !== null ? `${figure} (${JSON.stringify(board)})` : figure;
+  });
+  if (all.length > shown.length) figures.push(`${String(all.length - shown.length)} more boards`);
+  const age = Math.max(...shown.map(({ ageMs }) => ageMs));
+  return `${who}: ${figures.join(", ")}, ${age < MINUTE_MS ? "now" : `${lengthOf(age)} ago`}`;
+}
+
+/**
+ * One line for Home's step note: what each device last measured, by the name the household gave it, and how long ago. Where
+ * that is too much, of each its first quantities alone, and then the devices there is room for. Undefined when none
+ * measured anything.
+ */
+export function measuredLine(devices: readonly AskedDevice[]): string | undefined {
+  const said = (most: number, figuresMax = Infinity): string[] => devices.flatMap((asked) => measuredBy(asked, most, figuresMax) ?? []);
+  if (said(1).length === 0) return undefined;
+  const line = (parts: readonly string[], more = 0): string =>
+    `${parts.join("; ")}${more === 0 ? "" : `; and ${String(more)} more not shown`}.`;
+  for (const most of [ORDER.length, 2, 1]) {
+    const whole = line(said(most));
+    if (whole.length <= MEASURED_MAX_CHARS) return whole;
+  }
+  const all = said(1, 2);
+  let kept = all.length;
+  while (kept > 1 && line(all.slice(0, kept), all.length - kept).length > MEASURED_MAX_CHARS) kept -= 1;
+  return line(all.slice(0, kept), all.length - kept);
+}
+
+const DAY_MS = 24 * HOUR_MS;
+/** How long a device that is always there is not heard from before it is said to be quiet. */
+const QUIET_AFTER_MS = HOUR_MS;
+
+/** A device the heartbeat looks after: what it last said, and which of its boards are connected now. */
+export interface WatchedDevice extends AskedDevice {
+  readonly health: readonly BoardHealth[];
+  /** A sidecar of its own is connected. */
+  readonly connected: boolean;
+  /** When a board last said how it is, in ms, also one that says it no more. */
+  readonly heardAt?: (part: string) => number | undefined;
+}
+
+/** When the devices were looked at, and since when they could have been heard. */
+export interface Listened {
+  readonly nowMs: number;
+  /** When boards began to be listened to, undefined while nobody does. */
+  readonly heardSinceMs: number | undefined;
+  /** When the owner started, which knows nothing that a device said before. */
+  readonly startedMs: number;
+}
+
+/** That instant to the minute, so that the same one is said the same way each time. */
+const minuteOf = (ms: number): string => new Date(Math.round(ms / MINUTE_MS) * MINUTE_MS).toISOString();
+
+const runsOnBattery = (manifest: DeviceManifest | undefined): boolean =>
+  manifest !== undefined && manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery");
+
+/** How often a board that sleeps said it wakes. */
+const wakesEveryMs = (manifest: DeviceManifest | undefined): number =>
+  Math.max(
+    0,
+    ...(manifest === undefined ? [] : manifestBodies(manifest)).map(({ capabilities }) => capabilities?.reach?.wakes?.everyS ?? 0),
+  ) * 1_000;
+
+/**
+ * What the heartbeat should hear of the devices at `nowMs`: a board that has not connected for an hour, or two of the
+ * waits it said it sleeps for; one that measured, has stopped and is no longer connected; and a battery nearly empty.
+ * Each is one signal while it lasts. None is quiet for a time when nobody was listening. While one that is away cannot
+ * be judged, by that or because the owner has just started, what was said of the devices still stands (`incomplete`).
+ */
+export function deviceSignals(
+  devices: readonly WatchedDevice[],
+  { nowMs, heardSinceMs, startedMs }: Listened,
+): { readonly signals: readonly Omit<HeartbeatSignal, "at" | "source">[]; readonly incomplete: boolean } {
+  let incomplete = false;
+  const isNew = nowMs - startedMs < DAY_MS;
+  const found = devices.flatMap((watched) => {
+    const { device, health, approved, connected } = watched;
+    const lasts = lastOfBoards(watched);
+    const boards = device.parts.length === 0 ? [undefined] : device.parts;
+    return boards.flatMap((board) => {
+      const part = board?.part ?? null;
+      // It was reset, and is no longer the board it was.
+      if (board !== undefined && board.goneAt !== null) return [];
+      const key = part === null ? device.id : `${device.id}/${part}`;
+      const named = { device: device.name, ...(part === null || device.parts.length < 2 ? {} : { board: part }) };
+      const last = lasts.find((one) => one.board === part);
+      const well = health.find((one) => one.part === part)?.health;
+      const signals: Omit<HeartbeatSignal, "at" | "source">[] = [];
+
+      const pct = well?.batteryPct ?? last?.battery?.pct;
+      const charging = well?.batteryPct === undefined ? last?.battery?.charging : well.charging;
+      if (pct !== undefined && pct < BATTERY_LOW_PCT && charging !== true) {
+        // A figure from long ago is none to go by: then when it was said is told in its place.
+        const agoMs = well?.batteryPct === undefined ? (last?.battery?.ageMs ?? 0) : 0;
+        signals.push({
+          key: `device:battery:${key}`,
+          hash: "low",
+          title: "A device's battery is nearly empty",
+          data: { ...named, ...(agoMs > QUIET_AFTER_MS ? { lastHeard: minuteOf(nowMs - agoMs) } : { batteryPct: Math.round(pct) }) },
+        });
+      }
+
+      const read = newest(last?.readings ?? []);
+      const waitsMs = Math.max(
+        QUIET_AFTER_MS,
+        2 * wakesEveryMs(approved.get(part)),
+        read === undefined ? 0 : 2 * longestWaitMs(approved.get(part), read.quantity),
+      );
+      const readMs = read === undefined ? undefined : nowMs - read.ageMs;
+      // One that dials in says how it is all the time. Of any other, only one that measures is known to have stopped.
+      const dials = board !== undefined && board.cable === null;
+      const seenMs = board?.seenAt == null ? undefined : Date.parse(board.seenAt);
+      const saidMs = board === undefined ? undefined : watched.heardAt?.(board.part);
+      // What was said under its name before it came was another board's.
+      const wellMs = saidMs !== undefined && board !== undefined && saidMs >= Date.parse(board.addedAt) ? saidMs : 0;
+      const heardMs = dials ? (seenMs === undefined ? undefined : Math.max(seenMs, readMs ?? 0, wellMs)) : readMs;
+      const isHere = board === undefined ? connected : well !== undefined;
+      if (isHere) return signals;
+      if (heardMs !== undefined && nowMs - heardMs > waitsMs) {
+        if (board === undefined || (heardSinceMs !== undefined && nowMs - heardSinceMs > waitsMs))
+          signals.push({
+            key: `device:quiet:${key}`,
+            hash: "quiet",
+            title: "A device has gone quiet",
+            data: { ...named, lastHeard: minuteOf(heardMs) },
+          });
+        else incomplete = true;
+      }
+      // Its owner heard nothing of it since it started, and may have said something of it before.
+      const manifest = approved.get(part);
+      const measures = manifest !== undefined && manifestBodies(manifest).some(({ readings = [] }) => readings.length > 0);
+      if (isNew && ((runsOnBattery(manifest) && pct === undefined) || (!dials && measures && read === undefined))) incomplete = true;
+      return signals;
+    });
+  });
+  return { signals: found, incomplete };
+}
+
+/** The devices' signals (`deviceSignals`) of one workspace; a device's name in them is a label, untrusted as a page's text is. */
+export function deviceSignalsSource(
+  look: (workspaceId: string) => Promise<Parameters<typeof deviceSignals> | undefined>,
+): HeartbeatSignalSource {
+  return {
+    id: "devices",
+    offer: "A device in your home that has gone quiet, or whose battery is running out",
+    async collect({ workspaceId, now }): Promise<readonly HeartbeatSignal[] | HeartbeatSignalBatch> {
+      const seen = await look(workspaceId);
+      if (seen === undefined) return [];
+      const { signals: found, incomplete } = deviceSignals(...seen);
+      const signals = found.map((signal) => ({ ...signal, at: now, source: "Devices" }));
+      return incomplete ? { signals, incomplete } : signals;
+    },
+  };
+}

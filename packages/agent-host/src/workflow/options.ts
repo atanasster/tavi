@@ -1,4 +1,4 @@
-import type { ShippedSystemPrompt } from "../prompts/system-prompt.js";
+import type { ShippedSystemPrompt, WorldDigest } from "../prompts/system-prompt.js";
 import type { BaseCheckpointSaver } from "@langchain/langgraph-checkpoint";
 import type { EpochFlushProvider } from "../memory/epoch-flush.js";
 import type { WorkflowInspect } from "./nodes/model/inspect.js";
@@ -437,11 +437,10 @@ export interface WorkflowAdapterOptions {
    */
   readonly reachableChannels?: (workspaceId: string) => readonly ReachableChannel[];
   /**
-   * One short line of what the owner's sensors say now (who is here, an alarm, the temperature), for a Home turn's
-   * step note; undefined when no sensor source is live, nothing is known, or `taskId` is not the person's Home.
-   * Measured words with no source's names in them. Read per call, after the conversation, so the cached prefix holds.
+   * What is measured around the person now, for a Home turn's step note (`WorldDigest`); undefined when nothing is
+   * known, or `taskId` is not the person's Home. Read per call, after the conversation, so the cached prefix holds.
    */
-  readonly worldDigest?: (workspaceId: string, taskId: string) => Promise<string | undefined>;
+  readonly worldDigest?: (workspaceId: string, taskId: string) => Promise<WorldDigest | undefined>;
   /**
    * The workspace's agents a worker can be started as, `id` or `id (name)` each, for the step note of a call offered
    * `agents.spawn`: without them a model knows only the built-in `worker` and starts it for a named agent. Undefined

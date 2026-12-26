@@ -1,5 +1,5 @@
 import { SENSOR_FLOOD_BURST, SENSOR_FLOOD_PER_SECOND, type SensorObservation } from "@tavi/contracts";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   ABSENCE_BEFORE_AWAY_MS,
@@ -168,6 +168,35 @@ describe("the world state", () => {
     expect(world.snapshot().sources).toEqual({ live: [], stale: ["ha:binary_sensor.front_door"] });
     world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.front_door" }));
     expect(world.snapshot().sources).toEqual({ live: ["ha:binary_sensor.front_door"], stale: [] });
+  });
+
+  it("keeps the last of each thing a source said with its age, past when it held and when its source left", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "env.reading", { source: "ear", data: { quantity: "temperatureC", value: 20 } }));
+    world.observe(stamped(time, "env.reading", { source: "ear", data: { quantity: "temperatureC", value: 21 }, ttlMs: 5_000 }));
+    world.down(["ear"]);
+    time.advance(4_000);
+    const said = { source: "ear", kind: "env.reading", data: { quantity: "temperatureC", value: 21 } };
+    expect(world.last()).toEqual([{ ...said, ageMs: 4_000, holds: true }]);
+    time.advance(86_400_000);
+    expect(world.last()).toEqual([{ ...said, ageMs: 86_404_000, holds: false }]);
+    expect(world.snapshot().ambient.readings).toEqual({});
+    world.forget(["ear"]);
+    expect(world.last()).toEqual([]);
+  });
+
+  it("counts the time its computer slept in the age of the last a source said", () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const time = clock();
+      const world = createWorldState(time);
+      world.observe(stamped(time, "env.reading", { source: "ear", data: { quantity: "temperatureC", value: 20 } }));
+      vi.advanceTimersByTime(8 * 3_600_000);
+      expect(world.last()).toMatchObject([{ ageMs: 8 * 3_600_000, holds: false }]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("forgets a source that is gone, so that another of its name has nothing of it", () => {

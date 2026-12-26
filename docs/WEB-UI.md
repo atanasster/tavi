@@ -198,8 +198,9 @@ for you come first.
   **Approve** puts in force what you see, and nothing that came since. A text that
   reads like an instruction, or hid characters, is marked, and you say that you have
   read it first.
-- An opened device also shows what each of its boards measured last, its battery and
-  signal while it is connected, and what its buttons ask. That is set at Tavi's
+- An opened device also shows what each of its boards measured last and when, or that it
+  is too old to go by, its last button press, its battery, its signal while it is connected,
+  and what its buttons ask. That is set at Tavi's
   computer, with `tavi device button`. A board on a cable says which port it is on.
 - **Manage** also changes its name, where it stands and what it is in your own words,
   kept beside its maker's sentence, the language and the voice it speaks with and the only

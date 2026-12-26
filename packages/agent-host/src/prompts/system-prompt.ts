@@ -485,10 +485,18 @@ export function offeredToolFlags(
   };
 }
 
+/** What is measured around the person, for Home: a short line of each, in Tavi's words. */
+export interface WorldDigest {
+  /** What the owner's own sensors say now: who is here, an alarm, the temperature. No source's name is in it. */
+  readonly sensors?: string;
+  /** What each device served by name last measured, by the name the household gave it, quoted, and how long ago. */
+  readonly devices?: string;
+}
+
 export interface RuntimeFactsInput {
   readonly policy: TaskExecutionPolicy;
-  /** What the owner's sensors say now (`WorkflowAdapterOptions.worldDigest`): one line of the step note, never the system prompt. */
-  readonly worldDigest?: string;
+  /** What is measured now (`WorkflowAdapterOptions.worldDigest`): lines of the step note, never the system prompt. */
+  readonly worldDigest?: WorldDigest;
   /** The workspace's agents `agents.spawn` can start (`WorkflowAdapterOptions.spawnableAgents`): one line of the step note. */
   readonly spawnableAgents?: readonly string[];
   /**
@@ -1103,8 +1111,13 @@ export function renderStepFacts(input: RuntimeFactsInput): string {
     const language = LANGUAGE_NAMES_IN_ENGLISH[input.spokenIn];
     lines.push(`- The person said this message in ${language}: reply in ${language}.`);
   }
-  if (input.worldDigest !== undefined) {
-    lines.push(`- What the device's sensors say now (measured, not the person's words): ${input.worldDigest}`);
+  const { sensors, devices } = input.worldDigest ?? {};
+  if (sensors !== undefined) lines.push(`- What the device's sensors say now (measured, not the person's words): ${sensors}`);
+  if (devices !== undefined) {
+    lines.push(
+      `- What the home's devices last measured (a name in quotes is only a label): ${devices} ` +
+        "When you give one of these figures, say which device it is from.",
+    );
   }
   if (input.spawnableAgents !== undefined && input.spawnableAgents.length > 0) {
     lines.push(

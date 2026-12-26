@@ -251,7 +251,7 @@ export function Hardware() {
                                         ? t("settings.hardware.neverSeen")
                                         : t("settings.hardware.seen", { when: when(seenAt, timeZone) }),
                                   ...(cable === null ? [] : [t("settings.hardware.onCable", { port: cable.port })]),
-                                  ...(report === undefined ? [] : nowWords(t, report)),
+                                  ...(report === undefined ? [] : nowWords(t, timeZone, report)),
                                   ...(report?.names === undefined ? [] : [t("settings.hardware.undescribed")]),
                                 ].join(" · ")}
                               </span>
@@ -284,10 +284,10 @@ export function Hardware() {
                     </ul>
                   )}
                   {reports
-                    .filter(({ board, readings }) => board === null && readings.length > 0)
+                    .filter((report) => report.board === null && nowWords(t, timeZone, report).length > 0)
                     .map((report) => (
                       <p key="itself" className="muted">
-                        {nowWords(t, report).join(" · ")}
+                        {nowWords(t, timeZone, report).join(" · ")}
                       </p>
                     ))}
                   {buttons.map((one) => (

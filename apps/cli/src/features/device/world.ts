@@ -113,7 +113,12 @@ export function registerSensorsSnapshotTool(
  * nobody has touched it for ten minutes, present while it is used. A call, and Do Not Disturb, a Focus or a meeting,
  * come through as they are.
  */
-export function worldPortOf(workspaceId: () => string, hub: () => SensorHub | undefined): RuntimeWorldPort {
+export function worldPortOf(
+  workspaceId: () => string,
+  hub: () => SensorHub | undefined,
+  /** Whether any device is served by name, and what they last measured (`measuredLine`). */
+  devices: { readonly any: () => boolean; readonly measured: () => Promise<string | undefined> },
+): RuntimeWorldPort {
   const mine = (asked: string): SensorHub | undefined => (asked === workspaceId() ? hub() : undefined);
   return {
     reading(asked): PresenceReading | undefined {
@@ -125,6 +130,8 @@ export function worldPortOf(workspaceId: () => string, hub: () => SensorHub | un
       return { presence, ...(micInUse === undefined ? {} : { micInUse }), ...(busy === undefined ? {} : { busy }) };
     },
     digest: (asked) => mine(asked)?.digest(),
+    senses: (asked) => asked === workspaceId() && (hub() !== undefined || devices.any()),
+    measured: async (asked) => (asked === workspaceId() ? await devices.measured() : undefined),
   };
 }
 

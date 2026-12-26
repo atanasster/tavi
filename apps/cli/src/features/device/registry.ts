@@ -118,6 +118,8 @@ export interface DeviceRegistry {
   readonly manifests: (id: string) => Promise<readonly DeviceManifestTexts[]>;
   /** The board whose token has this digest, which is connected now. */
   readonly recognise: (tokenSha256: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
+  /** Notes that a board was connected until now. */
+  readonly wasHere: (id: string, part: string) => Promise<void>;
   /** The board of a device that is on this port, which is here now. */
   readonly arrivedOn: (port: string) => Promise<{ readonly deviceId: string; readonly part: string } | undefined>;
   /**
@@ -302,6 +304,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     return device === undefined ? undefined : await kept("changed", device);
   };
 
+  /** Notes that a board is here, or was until now. */
   const came = async (id: string, part: string): Promise<void> => {
     await repository.seen(id, part, now());
     // Nobody is told: that a board is here is no change to its device.
@@ -474,6 +477,12 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       if (found !== undefined) await came(found.deviceId, found.part);
       return found;
     },
+    wasHere: async (id, part) =>
+      await alone(async () => {
+        const known = devices.find((device) => device.id === id)?.parts.find((one) => one.part === part);
+        // One that was reset has said that it is gone, and another in its place was not here yet.
+        if (known !== undefined && known.seenAt !== null && known.goneAt === null) await came(id, part);
+      }),
     arrivedOn: async (port) => {
       for (const { id, parts } of devices) {
         const board = parts.find(({ cable }) => cable?.port === port);

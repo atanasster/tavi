@@ -15,6 +15,7 @@ import type {
   PluginCommandsAnswer,
   RecognitionHints,
   SandboxStatus,
+  DeviceRecord,
   DeviceSettingsResult,
 } from "@tavi/contracts";
 import { DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
@@ -49,11 +50,11 @@ import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch }
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
-import { cameraInForce } from "../features/device/declared.js";
+import { approvedOf, cameraInForce } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
-import { sourceOf } from "../features/device/reports.js";
+import { deviceSignalsSource, measuredLine, sourceOf, type AskedDevice } from "../features/device/last-heard.js";
 import {
   deviceChatOf,
   type DeviceChatDependencies,
@@ -913,6 +914,26 @@ export async function serve(
       },
       ownership,
     );
+    // The devices served by name are looked after on any owner: none of them can say that it has gone quiet.
+    const startedMs = Date.parse(runtime.clock.now());
+    runtime.heartbeat.signals.install(
+      "devices",
+      deviceSignalsSource(async (workspaceId) => {
+        const devices = runtime.devices.list();
+        if (workspaceId !== state.target.workspaceId || devices.length === 0) return undefined;
+        const door = await doorOf(runtime, state);
+        const watched = await Promise.all(
+          devices.map(async (one) => ({
+            ...(await askedAfter(runtime, one)),
+            health: door.healthOf(one.id),
+            connected: (await state.namedEndpoints)?.has(one.id) === true && runtime.deviceCards.watched(one.id),
+            heardAt: (part: string) => door.heardAt(one.id, part),
+          })),
+        );
+        return [watched, { nowMs: Date.parse(runtime.clock.now()), heardSinceMs: door.heardSince(), startedMs }];
+      }),
+      "builtin",
+    );
     // On an owner with no device, what its sensors say reaches the heartbeat as signals: a device says it itself.
     if (!runtime.memoryProfile.deviceProfile) {
       runtime.heartbeat.signals.install(
@@ -926,6 +947,7 @@ export async function serve(
         worldPortOf(
           () => state.target.workspaceId,
           () => loadedSensorHub(runtime),
+          { any: () => runtime.devices.list().length > 0, measured: async () => await measuredByDevices(runtime) },
         ),
       );
       await refreshOsProbes(runtime, state);
@@ -966,6 +988,7 @@ export async function serve(
         worldPortOf(
           () => state.target.workspaceId,
           () => loadedSensorHub(runtime),
+          { any: () => runtime.devices.list().length > 0, measured: async () => await measuredByDevices(runtime) },
         ),
       );
       offerSnapshotTool(runtime);
@@ -1430,16 +1453,47 @@ const namedConnections = new WeakMap<IpcConnection, ServedDevice>();
 /** The connection each device served by name watches on last. */
 const watchedOn = new WeakMap<ServedDevice, IpcConnection>();
 
-/** What `device` was told by a source of its that is none of `here` is no longer so: its board, or all of it, is gone. */
+/** What `device` was told by a source of its that is none of `here` is no longer so: its board, or all of it, is away. The last it said is kept. */
 function letGoOfSources(device: ServedDevice, here: readonly (string | undefined)[]): void {
   const handle = device.record()?.handle;
   const world = loadedSensorHub(device)?.world;
-  if (handle === undefined || world === undefined) return;
-  const whole = here.includes(undefined);
+  if (handle === undefined || world === undefined || here.includes(undefined)) return;
   const kept = new Set(here.map((part) => sourceOf(handle, part)));
-  if (whole) return;
   const { live, stale } = world.snapshot().sources;
-  world.forget([...live, ...stale].filter((source) => !kept.has(source)));
+  world.down([...live, ...stale].filter((source) => !kept.has(source)));
+  // One that was replaced may have said something more until it was let go, which it is now.
+  const replaced = [...(replacedSources.get(device) ?? [])].filter((source) => !kept.has(source));
+  world.forget(replaced);
+  for (const source of replaced) replacedSources.get(device)?.delete(source);
+}
+
+/** Of each device, the sources whose board was taken out or replaced, until that one is let go. */
+const replacedSources = new WeakMap<ServedDevice, Set<string>>();
+
+/** Forgets what a board said that was taken out, or that another took the place of, whatever that one is called. */
+function forgetBoardsGone(runtime: TaviRuntime): () => void {
+  const boardsOf = new Map(runtime.devices.list().map(({ id, parts }) => [id, parts]));
+  return runtime.devices.onChange(({ device: { id, handle, parts } }) => {
+    const gone = (boardsOf.get(id) ?? []).filter((was) => !parts.some(({ part, addedAt }) => part === was.part && addedAt === was.addedAt));
+    boardsOf.set(id, parts);
+    const served = servedDevices.get(runtime)?.get(id);
+    if (served === undefined || gone.length === 0) return;
+    const sources = gone.map(({ part }) => sourceOf(handle, part));
+    replacedSources.set(served, new Set([...(replacedSources.get(served) ?? []), ...sources]));
+    loadedSensorHub(served)?.world.forget(sources);
+  });
+}
+
+/** `device` as it is asked after: what it last said, and what is approved of it. */
+async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<AskedDevice> {
+  const served = servedDevices.get(runtime)?.get(device.id);
+  const hub = served === undefined ? undefined : loadedSensorHub(served);
+  return { device, last: hub?.world.last() ?? [], approved: await approvedOf(runtime.devices, device) };
+}
+
+/** What the devices served by name last measured, for Home. */
+async function measuredByDevices(runtime: TaviRuntime): Promise<string | undefined> {
+  return measuredLine(await Promise.all(runtime.devices.list().map(async (device) => await askedAfter(runtime, device))));
 }
 
 /** Opens an endpoint for each device served by name, now and whenever one is added. */
@@ -1453,6 +1507,7 @@ async function openNamedDevices(
   ownership: OwnershipProof,
 ): Promise<NamedEndpoints> {
   const { devices, logger } = runtime;
+  forgetBoardsGone(runtime);
   return await openNamedEndpoints(
     devices,
     async (id) => {
@@ -4579,10 +4634,8 @@ async function dispatchCommand(
             caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined,
           reports: async (device) => {
             const { deviceReports } = await import("../features/device/reports.js");
-            const served = servedDevices.get(runtime)?.get(device.id);
             return deviceReports(
-              device,
-              served === undefined ? undefined : loadedSensorHub(served),
+              await askedAfter(runtime, device),
               (await doorOf(runtime, state)).healthOf(device.id),
               runtime.devices.named(device.id),
               runtime.clock.now(),

@@ -29,14 +29,23 @@ function hubAt(start = 1_000) {
 }
 
 describe("what the sensors say beside the device", () => {
-  it("reads presence and the digest for the device's workspace alone, and nothing before a sensor spoke", () => {
+  it("reads presence and the digest for the device's workspace alone, and nothing before a sensor spoke", async () => {
     const { hub, observe } = hubAt();
     let loaded: typeof hub | undefined;
     const port = worldPortOf(
       () => "default",
       () => loaded,
+      { any: () => true, measured: async () => '"Hall": 21 °C, now.' },
     );
     expect(port.reading("default")).toBeUndefined();
+    // Another workspace has nothing to ask, nor has one with neither a sensor nor a device.
+    expect([port.senses("default"), port.senses("other")]).toEqual([true, false]);
+    const bare = worldPortOf(
+      () => "default",
+      () => undefined,
+      { any: () => false, measured: async () => undefined },
+    );
+    expect(bare.senses("default")).toBe(false);
     loaded = hub;
     expect(port.reading("default")).toEqual({ presence: "unknown" });
     observe("presence.entered");
@@ -45,6 +54,8 @@ describe("what the sensors say beside the device", () => {
     expect(port.digest("default")).toBe("Someone is here. They are on a call.");
     expect(port.reading("other")).toBeUndefined();
     expect(port.digest("other")).toBeUndefined();
+    expect(await port.measured("default")).toBe('"Hall": 21 °C, now.');
+    expect(await port.measured("other")).toBeUndefined();
   });
 
   it("reads presence from this computer's idle time when no presence sensor says, and a Focus as busy", () => {
@@ -52,6 +63,7 @@ describe("what the sensors say beside the device", () => {
     const port = worldPortOf(
       () => "default",
       () => hub,
+      { any: () => false, measured: async () => undefined },
     );
     observe("os.idle", { seconds: 900 }, "os");
     expect(port.reading("default")).toEqual({ presence: "away" });

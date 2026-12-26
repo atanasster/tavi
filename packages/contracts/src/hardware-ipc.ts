@@ -175,8 +175,12 @@ export type HardwareManifestReview = z.infer<typeof HardwareManifestReviewSchema
 export const HardwareReportSchema = z.strictObject({
   /** Null for a device that is one thing. */
   board: LinkNameSchema.nullable(),
-  /** The room's readings it was let report, each with when it was taken. */
-  readings: z.array(z.strictObject({ quantity: z.string(), value: z.number(), at: z.string() })).readonly(),
+  /** The last of each of the room's readings it was let report, with when it was taken; `stale` once it is too old to go by. */
+  readings: z.array(z.strictObject({ quantity: z.string(), value: z.number(), at: z.string(), stale: z.boolean() })).readonly(),
+  /** The last press of a button or a pad. */
+  pressed: z.strictObject({ button: z.string(), at: z.string() }).optional(),
+  /** The last it said of its battery, of one that does not say how it is now. */
+  battery: z.strictObject({ pct: z.number(), charging: z.boolean().optional(), at: z.string() }).optional(),
   /** How it is, of a board that is connected. */
   health: DeviceHealthSchema.extend({ at: z.string() }).optional(),
   /** The digest of the manifest it names, while nobody has given its text. */

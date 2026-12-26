@@ -163,6 +163,16 @@ export interface SourceReading {
   readonly ageMs: number;
 }
 
+/** The last a source said of one thing, in force or not. */
+export interface LastReport {
+  readonly source: string;
+  readonly kind: string;
+  readonly data: Readonly<Record<string, unknown>>;
+  readonly ageMs: number;
+  /** It is no older than such a thing holds, whether or not its source is still heard from. */
+  readonly holds: boolean;
+}
+
 export interface WorldState {
   /** An observation that passed the ingress. */
   observe(observation: StampedObservation): void;
@@ -180,6 +190,8 @@ export interface WorldState {
   device(): DeviceSlice;
   /** Each room reading in force, and which source took it. */
   readings(): readonly SourceReading[];
+  /** The last of each thing each source said, however long ago: for whoever tells its age beside it. */
+  last(): readonly LastReport[];
   /** What the camera sees; with `source`, only what that camera's detector said (`device:<camera id>`). */
   visual(source?: string): VisualSlice;
   snapshot(): WorldSnapshot;
@@ -278,6 +290,8 @@ interface Entry {
   readonly observation: StampedObservation;
   /** Until when it holds, on the owner's monotonic clock; undefined: until replaced or its source goes stale. */
   readonly untilMs: number | undefined;
+  /** When it came by the clock on the wall, which goes on while the computer sleeps. */
+  readonly cameAt: number;
 }
 
 export function createWorldState(options: { readonly monotonicMs: () => number }): WorldState {
@@ -365,7 +379,13 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
       const ttl = observation.ttlMs ?? DEFAULT_TTL_MS[observation.kind];
       const id = `${source}\u0000${key}`;
       entries.delete(id);
-      entries.set(id, { source, key, observation, untilMs: ttl === undefined ? undefined : observation.observedMs + ttl });
+      entries.set(id, {
+        source,
+        key,
+        observation,
+        untilMs: ttl === undefined ? undefined : observation.observedMs + ttl,
+        cameAt: Date.now(),
+      });
       if (entries.size > MAX_WORLD_ENTRIES) {
         const oldest = entries.keys().next().value;
         if (oldest !== undefined) entries.delete(oldest);
@@ -472,6 +492,21 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         return entry.observation.kind === "env.reading" && typeof quantity === "string" && typeof value === "number"
           ? [{ source: entry.source, quantity, value, ageMs: Math.max(0, nowMs - entry.observation.observedMs) }]
           : [];
+      });
+    },
+    last() {
+      const nowMs = options.monotonicMs();
+      return [...entries.values()].map(({ source, observation, untilMs, cameAt }) => {
+        // Where the monotonic clock stops as the computer sleeps, the other one says how long that was.
+        const sinceMs = Math.max(nowMs - observation.arrivedMs, Date.now() - cameAt);
+        const ageMs = Math.max(0, sinceMs + observation.arrivedMs - observation.observedMs);
+        return {
+          source,
+          kind: observation.kind,
+          data: observation.data ?? {},
+          ageMs,
+          holds: untilMs === undefined || observation.observedMs + ageMs < untilMs,
+        };
       });
     },
     ambient() {

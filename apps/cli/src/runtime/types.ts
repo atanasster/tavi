@@ -477,9 +477,13 @@ export interface BrowserBoundary {
   readonly install?: string;
 }
 
-/** What the owner's sensors say of a workspace: its person's presence (`PresencePort`), and Home's one-line digest. */
+/** What the owner's sensors say of a workspace: its person's presence (`PresencePort`), and Home's one-line digests. */
 export interface RuntimeWorldPort extends PresencePort {
+  /** Whether there is anything to ask: a sensor, or a device served by name. */
+  senses(workspaceId: string): boolean;
   digest(workspaceId: string): string | undefined;
+  /** What the devices served by name last measured, each by its name (`measuredLine`). */
+  measured(workspaceId: string): Promise<string | undefined>;
 }
 
 export interface TaviRuntime {

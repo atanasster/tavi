@@ -878,6 +878,8 @@ export const center = {
   "center.heartbeatOptions.source.pages": "Watched pages",
   "center.heartbeatOptions.source.rooms": "Rooms waiting to be added or left",
   "center.heartbeatOptions.source.storage": "Storage running low",
+  "center.heartbeatOptions.source.sensors": "Alarms, doors left open and sensors running low",
+  "center.heartbeatOptions.source.devices": "Home devices that go quiet or run low",
   /** How often, as a choice in a list: "Every 30m". */
   "center.heartbeatOptions.every": "Every {interval}",
   "center.heartbeatOptions.interval.hours": "{count}h",

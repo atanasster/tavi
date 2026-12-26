@@ -365,13 +365,16 @@ describe("Settings → Hardware", () => {
           ...GREENHOUSE,
           parts: [ear, eye, { ...eye, part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } }],
           reports: [
+            { board: "eye", readings: [], battery: { pct: 9, at: "2026-01-02T03:04:00.000Z" } },
             { board: "uno", readings: [], names: DIGEST },
             {
               board: "ear",
               readings: [
-                { quantity: "temperatureC", value: 21.46, at: AT },
-                { quantity: "radonBq", value: 3, at: AT },
+                { quantity: "temperatureC", value: 21.46, at: AT, stale: false },
+                { quantity: "humidityPct", value: 41, at: "2026-01-02T03:04:00.000Z", stale: true },
+                { quantity: "radonBq", value: 3, at: AT, stale: false },
               ],
+              pressed: { button: "top", at: AT },
               health: { uptime: 60, batteryPct: 80, charging: true, rssi: -61, at: AT },
             },
           ],
@@ -381,8 +384,10 @@ describe("Settings → Hardware", () => {
     });
     await press("Look at it: Greenhouse");
     const rows = [...view.querySelectorAll(".household-detail .rows > li .credential-name")].map((row) => row.textContent);
-    expect(rows[0]).toBe("earConnected now · 21.5\u00a0°C · battery 80%, charging · signal -61\u00a0dBm");
-    expect(rows[1]).toMatch(/^eyeLast connected /);
+    expect(rows[0]).toMatch(
+      /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · signal -61\u00a0dBm$/u,
+    );
+    expect(rows[1]).toMatch(/^eyeLast connected .+ · battery 9% \(.+\)$/u);
     // One on a cable says where, and is replaced by plugging another in.
     expect(rows[2]).toContain(" · On the cable at /dev/ttyACM0 · Its description is not here yet");
     expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();

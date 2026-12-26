@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { canonicalJson, DEVICE_PARTS_MAX, IPC_PASSWORD_NEEDED, type HardwarePayload, type JoinUnit } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import { SPEECH_SETUP_FILE, speechDirectory } from "../../../src/features/door/speech-files.js";
@@ -13,7 +13,10 @@ import { refuseKeyed } from "../../../src/shared/ipc-decisions.js";
 import { NO_PORTS, withDevices } from "../../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-hardware-" });
-afterEach(() => directories.cleanup());
+afterEach(() => {
+  vi.useRealTimers();
+  directories.cleanup();
+});
 
 const refusedWith = (key: string, code: string) => ({ ok: false, error: { code, i18n: { key: `error.${key}` } } });
 const DIGEST = "5e".repeat(32);
@@ -351,6 +354,29 @@ describe("the devices of a home, from a page", () => {
         result: { device: { id: "bell", name: "Bell", manifests: [] } },
       });
       expect(settled).toHaveLength(5);
+    });
+  });
+
+  it("know when a board of theirs was last connected, not when it came, and not of one that was reset", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    await withDevices(directories.create(), async (registry) => {
+      await registry.add("hall", "Hall");
+      const [token, unitId] = [sha256Hex("ear"), "5f".repeat(16)];
+      await registry.admit("hall", "ear", token, { unitId });
+      const at = (time: string) => void vi.setSystemTime(time);
+      const ear = () => registry.get("hall")?.parts[0];
+      at("2027-01-01T08:00:00Z");
+      await registry.wasHere("hall", "ear");
+      await registry.wasHere("hall", "eye");
+      expect(ear()).toMatchObject({ seenAt: null });
+      await registry.recognise(token);
+      at("2027-01-01T10:00:00Z");
+      await registry.wasHere("hall", "ear");
+      expect(Date.parse(ear()?.seenAt ?? "")).toBe(Date.parse("2027-01-01T10:00:00Z"));
+      await registry.left(token);
+      at("2027-01-01T11:00:00Z");
+      await registry.wasHere("hall", "ear");
+      expect(Date.parse(ear()?.goneAt ?? "")).toBe(Date.parse("2027-01-01T10:00:00Z"));
     });
   });
 

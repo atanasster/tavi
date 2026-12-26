@@ -36,6 +36,10 @@ change behaviour or stored data.
   to each screen
   ([DEVICE.md](docs/DEVICE.md#what-a-device-says-it-is)).
   `tavi system-prompt preview --chat <id>` shows the prompt of one chat, a device's too.
+- What the home's devices last measured is kept with when it was: on their page, in `tavi device show`
+  and in Home, which answers "How warm is it?" with the device it is from. The heartbeat hears of a
+  device that has gone quiet or whose battery is nearly empty
+  ([DEVICE.md](docs/DEVICE.md#what-a-named-device-senses)).
 - A board with an id of its own that you remove, turn away or replace is told to erase what your
   home gave it, your Wi-Fi's password too, at once or when it next connects. One that was reset
   is marked as gone, and gets its old place back when it joins again

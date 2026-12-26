@@ -266,6 +266,13 @@ they send Tavi keeps only the kind of thing that happened and its numbers,
 never a name or other text; it sends them only its token or password and
 what it subscribes to.
 
+What a board of your home's devices measures, and its last button press, is
+kept in the owner's memory, never on disk. The last figures of each device, with
+its name and place, are part of what Home sends the model you chose; whether
+somebody is there is not, and is not shown. When a device goes quiet or its battery
+is nearly empty, the heartbeat gives its model, or a heartbeat plugin you allowed to
+receive signals, the device's name, that figure and when it was last heard.
+
 The OS probes you turn on (`tavi config set sensor.os idle,mic,power,focus`)
 read only an answer from this computer's own tools: idle seconds, whether the
 microphone is in use, battery and heat, Do Not Disturb. They never read a
