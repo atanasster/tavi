@@ -221,6 +221,8 @@ export interface DeviceCommandDependencies {
     /** Chunk `chunkIndex` of the turn in `taskId` was said to its end (`device spoken`'s `done`). */
     readonly ended?: (taskId: string, chunkIndex: number) => void;
   };
+  /** Words were said or typed at the device, before anything is made of them: whoever did is there, and what moves holds still. */
+  readonly spokenTo?: () => void;
   /** Stops a spoken move still under way (`motionCommand`), as talking over it does: false when none was. */
   readonly stopSpokenMove?: () => boolean;
   /** Whether Home has a turn running now. */
@@ -588,6 +590,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       ok: true,
       result: { kind: "intent", intent: "didNotCatch", text: devicePhrasesIn(heardIn).didNotCatch, lang: heardIn, effects: [] },
     };
+  if (before === undefined) deps.spokenTo?.();
   const fast = matchedIntent(input.text, heardIn, locale);
   // Not a fast intent: perhaps a command said another way, read with no model (`commands.ts`).
   const command = fast === undefined ? await matchedCommand(deps, input.text, heardIn, locale) : undefined;

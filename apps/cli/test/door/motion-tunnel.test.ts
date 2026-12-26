@@ -1,16 +1,20 @@
-import { existsSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createConnection, type Socket } from "node:net";
+import { dirname } from "node:path";
 
 import { LINK_TUNNEL_MAX_BYTES, type LinkServerMessage } from "@tavi/contracts";
 import { needsPosix, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { startSimulatedController } from "../../src/features/device/motion-sim.js";
+import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { controllerCheckSocket, controllerSocket, openControllerTunnels } from "../../src/features/door/motion-tunnel.js";
+import { movingHome, SPEAKS } from "../support/moving-home.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-mt-" });
 const running: (() => unknown)[] = [];
-afterEach(() => {
-  for (const undo of running.splice(0).reverse()) undo();
+afterEach(async () => {
+  for (const undo of running.splice(0).reverse()) await undo();
   directories.cleanup();
 });
 
@@ -116,4 +120,89 @@ describe.skipIf(needsPosix(import.meta.url))("a motion controller behind a board
     tunnel.line("nobody's");
     expect([existsSync(windows.check), existsSync(windows.owner), windows.log.length]).toEqual([false, false, 1]);
   });
+});
+
+const HEAD = {
+  manifest: 1,
+  device: { model: "desk-head" },
+  style: { channel: "speech" },
+  capabilities: { moves: { kind: "head", goals: ["look_at"], limits: { panDeg: 60, tiltDeg: 20 }, stopMs: 300 }, speaks: SPEAKS },
+  events: [{ id: "lifted", kind: "motion.pickup" }],
+};
+describe.skipIf(needsPosix(import.meta.url))("a head that a chat in another room points", () => {
+  it("points its head by name, once it was said there, and stops it with the turn", async () => {
+    let input: object = { panDeg: 25 };
+    const { directory, runtime, asks, statusIs, approves, terminal, desk, tells, told } = await movingHome(
+      () => ({ device: "desk", tool: "look_at", input }),
+      HEAD,
+    );
+    const socketPath = controllerSocket(namedDeviceFolder(directory, "desk"), "pi", "head");
+    mkdirSync(dirname(socketPath), { recursive: true });
+    const said: string[] = [];
+    const controller = await startSimulatedController({ socketPath, msPer: 40, log: (line) => said.push(line) });
+    running.push(controller.close);
+    const goals = () => said.filter((line) => line.startsWith("look"));
+
+    // Its controller passed no check: it has no head that anybody may point.
+    await statusIs(await asks("move-0"), "completed");
+    expect(told()).toMatch(/desk has no [^a-z]+look_at/);
+    expect(await runtime.devices.controllerChecked("desk", "pi", "head", true)).toEqual({ stopMs: 300 });
+
+    const chat = await asks("move-1");
+    await statusIs(chat, "waiting");
+    expect(goals()).toEqual([]);
+    await approves(chat, "once");
+    await waitFor(() => desk.said().length === 1);
+    expect(desk.said()[0]).toMatchObject({ text: "Careful, please. I am about to move." });
+    expect(goals()).toEqual([]);
+    await tells({ action: "result", id: desk.said()[0]?.id, outcome: "done" });
+    await waitFor(() => goals().length > 0);
+    await statusIs(chat, "completed");
+    expect(told()).toContain("the device measured that it was");
+
+    // A turn that is taken back takes its movement with it, sooner than the line would by falling silent.
+    input = { panDeg: -60 };
+    const second = await asks("move-2");
+    await statusIs(second, "waiting");
+    await approves(second, "once");
+    await waitFor(() => desk.said().length === 2);
+    said.splice(0);
+    await tells({ action: "result", id: desk.said()[1]?.id, outcome: "done" });
+    await waitFor(() => goals().length > 0);
+    const from = performance.now();
+    expect(await terminal.ask("cancel", { taskId: second, reason: "not now", operator: "operator" })).toMatchObject({ ok: true });
+    await waitFor(() => said.some((line) => line.includes("stopped")));
+    expect(performance.now() - from).toBeLessThan(500);
+  }, 40_000);
+
+  it("holds still as it is lifted, and as somebody stops it, where the owner itself holds its line", async () => {
+    const pathOf = (directory: string) => controllerSocket(namedDeviceFolder(directory, "desk"), "pi", "head");
+    const { directory, runtime, asks, statusIs, approves, desk, tells, told } = await movingHome(
+      () => ({ device: "desk", tool: "look_at", input: { panDeg: -60 } }),
+      HEAD,
+      pathOf,
+    );
+    const socketPath = pathOf(directory);
+    mkdirSync(dirname(socketPath), { recursive: true });
+    const said: string[] = [];
+    const controller = await startSimulatedController({ socketPath, msPer: 60, log: (line) => said.push(line) });
+    running.push(controller.close);
+    await runtime.devices.controllerChecked("desk", "pi", "head", true);
+    const goals = () => said.filter((line) => line.startsWith("look"));
+    for (const [at, ends] of [
+      () => controller.pickup(),
+      async () => await tells({ action: "utterance", text: "stop", utteranceId: "s" }),
+    ].entries()) {
+      said.splice(0);
+      const chat = await asks(`own-${String(at)}`);
+      await statusIs(chat, "waiting");
+      await approves(chat, "once");
+      await waitFor(() => desk.said().length === at + 1);
+      await tells({ action: "result", id: desk.said().at(-1)?.id, outcome: "done" });
+      await waitFor(() => goals().length > 0);
+      await ends();
+      await statusIs(chat, "completed");
+      expect(told()).toContain("It was stopped before its end.");
+    }
+  }, 40_000);
 });

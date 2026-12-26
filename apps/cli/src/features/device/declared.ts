@@ -272,6 +272,12 @@ export function actsOf(device: DeviceRecord, approved: ReadonlyMap<string | null
   return DEVICE_ACTS.filter((one) => does[one]);
 }
 
+const MOVES = {
+  head: "its head",
+  arm: "an arm",
+  base: "it drives about, and no chat may drive it: a person does that at the device",
+} as const;
+
 /**
  * What a chat that reaches `device` is told it is: what a person approved of each of its boards, but for the tools it
  * has, which are told apart (`toolForModel`). Its maker's words are left out where they read like an order.
@@ -300,13 +306,14 @@ export function describedForModel(
         }),
         ...Object.fromEntries(
           manifestBodies(manifest).flatMap(({ capabilities, readings, events }, index): (readonly [string, unknown])[] => {
-            const { hears, speaks, shows, sees, inputs, power, reach } = capabilities ?? {};
+            const { hears, speaks, shows, sees, moves, inputs, power, reach } = capabilities ?? {};
             const does = {
               ...definedOnly({
                 hears: hears === undefined ? undefined : hears.trigger,
                 speaks: speaks === undefined ? undefined : true,
                 screen: shows === undefined ? undefined : `${String(shows.text.lines)} lines of ${String(shows.text.columns)}`,
                 cameras: sees?.length,
+                moves: moves === undefined ? undefined : MOVES[moves.kind],
                 buttons: inputs?.map(({ id }) => id),
                 power: power?.source,
                 sleeps: reach?.mode === "sleeps" ? true : undefined,

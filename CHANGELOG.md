@@ -67,6 +67,11 @@ change behaviour or stored data.
   device's page in Settings → **Hardware**, with `tavi device setting` or at the device, and shows
   the value the device says is in force. One that was asleep has it once it is back. What keeps somebody
   safe or unseen is changed at the device alone ([DEVICE](docs/DEVICE.md#what-a-device-is-set-to)).
+- A chat points the head of a device and moves its arm by name. You are asked each time, but for a head
+  in the device's own chat once you permit that. An arm moves only while somebody is known to be there, a
+  head once it was said there first. Lifting it, talking to it or a "stop", there or where it was asked
+  for, ends the movement, and any chat can have a device `stop`. What
+  drives about is not driven from a chat ([DEVICE](docs/DEVICE.md#having-a-device-move)).
 - A button of a device, somebody arriving, a tap or a fall can do one thing with no agent asked:
   stop another device, have it say or do something, or tell a chat. You make each rule on the device's page
   in Settings → **Hardware** or with `tavi device rule`, or complete one that the device's maker suggests

@@ -12,6 +12,7 @@ import { manifestFlags, quantityGivesOrder } from "@tavi/runtime";
 import { z } from "zod";
 
 import type { CatalogEntry, CatalogsOf } from "./catalogs.js";
+import { movementOf, type DeviceMoves, type Movement } from "./movers.js";
 
 /**
  * The tools that a device's boards declare, as a chat may call them: which there are, what each takes, and whether a
@@ -36,6 +37,12 @@ export interface DeviceTool {
   readonly maxMs: number;
   /** What its maker says it does, unless that reads like an order. */
   readonly does?: string;
+  /** How it moves the device, if it does. */
+  readonly movement?: Movement;
+  /** How soon it says that it stops, once a call of it is taken back. */
+  readonly stopMs?: number;
+  /** Its body says that it notices people by itself, which nobody has checked. */
+  readonly detectsPeople?: true;
   /** What the lists it draws on hold now, by their ids. */
   readonly entries: ReadonlyMap<string, readonly CatalogEntry[]>;
 }
@@ -62,12 +69,22 @@ const CALL_MS = 10_000;
 /** How long a call of `tool` may take, once it began: as it says, or else as its board does of them all. */
 export const callMsOf = ({ exec }: ManifestTool, { limits }: DeviceManifest): number => exec.maxMs ?? limits?.callMs ?? CALL_MS;
 
+/** Whether it moves an arm or a head, and ends when it is taken back: what drives about is moved by nobody from a chat. */
+const canBeStopped = ({ exec }: ManifestTool, moves: DeviceMoves | undefined): boolean =>
+  (moves?.kind === "arm" || moves?.kind === "head") && exec.cancel === true;
+
 /**
- * What a chat may be told of: not what only a person may call, nor what moves the device about, or starts something that
+ * What a chat may be told of: not what only a person may call, nor what drives the device about, or starts something that
  * outlasts the call; nor one that its new firmware does another way, until a person approved that. Of two boards that
- * name a tool alike the first has it, and `taken` are the names that mean something else of this device.
+ * name a tool alike the first has it, and `taken` are the names that mean something else of this device. `moving`: also
+ * what moves an arm or a head, which a person is asked about each time, so nothing else is told of it, and nothing that
+ * a rover does on the spot, which only a rule that a person made sets off.
  */
-export function toolsOf({ device, approved, changedTools, catalogs }: DeclaredBy, taken: readonly string[] = []): readonly DeviceTool[] {
+export function toolsOf(
+  { device, approved, changedTools, catalogs }: DeclaredBy,
+  taken: readonly string[] = [],
+  { moving = false }: { readonly moving?: boolean } = {},
+): readonly DeviceTool[] {
   const names = new Set(taken);
   const boards = device.parts.length === 0 ? [null] : device.parts.map(({ part }) => part);
   return boards.flatMap((board) => {
@@ -81,15 +98,27 @@ export function toolsOf({ device, approved, changedTools, catalogs }: DeclaredBy
         (held.find((one) => one.id === id)?.entries ?? []).filter((entry) => !isOrder(entry.id)).slice(0, max),
       ]),
     );
-    return manifestBodies(manifest).flatMap(({ tools = [] }, body) =>
+    return manifestBodies(manifest).flatMap(({ capabilities, tools = [] }, body) =>
       tools.flatMap((tool, at): DeviceTool[] => {
         const { name, description, exec } = tool;
-        if (exec.class === "move" || exec.audience === "person" || exec.task !== undefined) return [];
+        const moves = capabilities?.moves;
+        if (exec.class === "move" && !(moving && canBeStopped(tool, moves))) return [];
+        // Its wheels turn for that too.
+        if (exec.class === "gesture" && moving && moves?.kind === "base") return [];
+        if (exec.audience === "person" || exec.task !== undefined) return [];
         if (names.has(name) || changedTools?.get(board)?.has(name) === true || givesOrder(tool)) return [];
         names.add(name);
         const where = `${body === 0 ? "" : `/parts/${String(body - 1)}`}/tools/${String(at)}/`;
         return [
-          { board, tool, maxMs: callMsOf(tool, manifest), entries, ...(flags.has(`${where}description`) ? {} : { does: description }) },
+          {
+            ...{ board, tool, maxMs: callMsOf(tool, manifest), entries },
+            ...definedOnly({
+              movement: movementOf(board, tool, moves),
+              stopMs: moves?.stopMs,
+              detectsPeople: moves?.detectsPeople === true ? (true as const) : undefined,
+              does: flags.has(`${where}description`) ? undefined : description,
+            }),
+          },
         ];
       }),
     );

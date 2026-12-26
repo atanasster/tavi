@@ -536,12 +536,12 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         case "controller":
           if (devices === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
           try {
-            await devices.controllerChecked(payload.deviceId, payload.part, payload.id, payload.passed);
+            const said = await devices.controllerChecked(payload.deviceId, payload.part, payload.id, payload.passed);
+            await doors.settled();
+            return { ok: true, result: said };
           } catch (error) {
             return refusalFrom(error);
           }
-          await doors.settled();
-          return { ok: true, result: {} };
         case "trusts":
           await devices?.trusts(payload.tokenSha256, payload.root);
           return { ok: true, result: {} };

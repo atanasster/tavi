@@ -15,7 +15,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder } from "@tavi/runtime";
 
 import { isTold } from "./declared-settings.js";
-import { doesFor } from "./does.js";
+import { doesForChat } from "./does.js";
 import type { DeviceRegistry } from "./registry.js";
 import {
   agoOf,
@@ -123,6 +123,17 @@ const sensing = (watched: WatchedDevice): readonly (string | null)[] =>
       manifest !== undefined && manifestBodies(manifest).some(({ events = [] }) => events.some(({ kind }) => PRESENCE_KINDS.includes(kind)))
     );
   });
+
+/** Whether one of its boards senses somebody there now; undefined while that is not known. Nobody is, only when every one says so. */
+export function somebodyIsAt(watched: WatchedDevice): boolean | undefined {
+  const read = readDevice({ ...watched, can: ["presence"] }, "presence") as
+    | { readonly presence?: readonly Record<string, unknown>[] }
+    | undefined;
+  const all = read?.presence ?? [];
+  const known = all.filter(({ status }) => status === "ok");
+  if (known.some(({ somebodyThere }) => somebodyThere === true)) return true;
+  return known.length > 0 && known.length === all.length ? false : undefined;
+}
 
 /** What whoever holds `can` may read of a device, by name: quantities, `battery`, `presence`. */
 export function readable(reached: ReachedDevice): readonly string[] {
@@ -242,7 +253,7 @@ const ACT_NAMES_MAX = 6;
 /** What a chat can have the devices do, as a list: `hall: say, show; arm: pose`. Undefined when nothing. */
 export function actsLine(reached: readonly ReachedDevice[], itself: string | undefined): string | undefined {
   const all = reached.flatMap((one) => {
-    const { acts, tools } = doesFor(one, itself);
+    const { acts, tools } = doesForChat(one, itself);
     const more = tools.length - ACT_NAMES_MAX;
     const names = [
       ...acts,

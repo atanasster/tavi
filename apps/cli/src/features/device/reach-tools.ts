@@ -3,11 +3,11 @@ import { quantityGivesOrder, type ToolRegistration, type ToolRegistry } from "@t
 import { z } from "zod";
 
 import { othersRead, isLet, type ReachedChat } from "../chats/reach.js";
-import { ACT_TAKES, nobodyIsAsked } from "./call-tool.js";
+import { actTakes, nobodyIsAsked } from "./call-tool.js";
 import { describedForModel, offersOf } from "./declared.js";
 import { takesOfSetting } from "./declared-settings.js";
 import { toolForModel } from "./declared-tools.js";
-import { doesFor } from "./does.js";
+import { doesForChat } from "./does.js";
 import { readable, readDevice, reachedAs, type DeviceReach, type ReachedDevice } from "./reach.js";
 import { settable, toldSettings } from "./set-tool.js";
 import type { StandingSetting } from "./settings.js";
@@ -127,10 +127,10 @@ export function registerReachTools(
     handler: async ({ input, context }) => {
       const { devices, itself } = await reached(context);
       const found = reachedAs(devices, parse(DEVICES_DESCRIBE_TOOL_ID, DescribeSchema, input).device);
-      const { acts, tools } = doesFor(found, itself);
+      const { acts, tools, head } = doesForChat(found, itself);
       const told = toldSettings(found);
       const can = [
-        ...acts.map((act) => [act, ACT_TAKES[act]] as const),
+        ...acts.map((act) => [act, actTakes(act, head)] as const),
         ...tools.map((one) => [one.tool.name, toolForModel(one, true)] as const),
       ];
       return {
@@ -163,7 +163,7 @@ export function registerReachTools(
                 const reads = readable(one);
                 const does = [...(reads.length === 0 ? [] : ["reads"]), ...offersOf(one.device, one.approved)];
                 if (can !== undefined && !does.includes(can)) return [];
-                const { acts, tools } = doesFor(one, itself);
+                const { acts, tools } = doesForChat(one, itself);
                 const canSet = settable(one);
                 const takes = tools.map((own) => [own.tool.name, toolForModel(own, false).takes] as const);
                 return [

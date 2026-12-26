@@ -88,6 +88,8 @@ export async function homeWith(
   manifest: object,
   next: () => object,
   modelFor: (requests: ModelRequest[], next: () => object) => ModelPort = announces,
+  /** The controller that the owner itself holds the line to, in the home's directory. */
+  motionController?: (directory: string) => string,
 ) {
   const directory = directories.create();
   const requests: ModelRequest[] = [];
@@ -100,7 +102,10 @@ export async function homeWith(
         await registry.approve(id, null, sha256Hex(text));
       }),
     runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false },
-    overrides: { modelOverride: modelFor(requests, next) },
+    overrides: {
+      modelOverride: modelFor(requests, next),
+      ...(motionController === undefined ? {} : { motionController: motionController(directory) }),
+    },
   });
   const { caller } = await household.signIn("Laptop");
   const { runtime } = household.owner.handle;
@@ -131,12 +136,13 @@ export async function homeWith(
       await household.bridge.ask("approve", { workspaceId: "default", taskId, expectedSteps, verdict: "approve", scope }, caller),
     ).toMatchObject({ ok: true });
   };
-  /** Another device, let in while the owner runs, with its `manifest` approved. */
-  const adds = async (id: string, name: string, manifest: object): Promise<void> => {
+  /** Another device, let in while the owner runs, with its `manifest` approved: as that of its `board`, if it is made of one. */
+  const adds = async (id: string, name: string, manifest: object, board: string | null = null): Promise<void> => {
     const described = canonicalJson(manifest);
     await runtime.devices.add(id, name, "operator");
-    await runtime.devices.describe(id, null, described);
-    await runtime.devices.approve(id, null, sha256Hex(described));
+    if (board !== null) await runtime.devices.admit(id, board, sha256Hex(`${id}/${board}`));
+    await runtime.devices.describe(id, board, described);
+    await runtime.devices.approve(id, board, sha256Hex(described));
     await waitFor(async () => {
       const opened = await connectToDevice(namedDeviceFolder(directory, id)).catch(() => undefined);
       opened?.close();

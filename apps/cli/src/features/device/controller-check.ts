@@ -64,8 +64,8 @@ export interface ControllerReport {
 export interface ControllerCheckOptions {
   /** Its line crosses the network, whose loss only its own deadman notices: it has to name a short one, whatever it moves. */
   readonly networked?: boolean;
-  /** It answered, and nothing has moved yet. What this resolves to is why nothing may, and ends the check there. */
-  readonly begins?: () => Promise<string | undefined>;
+  /** It answered, and nothing has moved yet. `barred` is why nothing may, and ends the check there; `stopMs` is the time that whoever made it says it stops within. */
+  readonly begins?: () => Promise<{ readonly barred: string } | { readonly stopMs?: number | undefined }>;
   readonly baud?: number;
   /** Asks for a reset mid-goal and waits this long for it; without it the reboot check is skipped. */
   readonly rebootWithinMs?: number;
@@ -127,7 +127,6 @@ async function centre(session: CheckSession, limits: MotionLimits, answerMs: num
 export async function checkController(path: string, options: ControllerCheckOptions = {}): Promise<ControllerReport> {
   const say = options.say ?? (() => {});
   const answerMs = options.answerMs ?? DEFAULT_ANSWER_MS;
-  const stopTargetMs = options.stopTargetMs ?? STOP_ANSWER_TARGET_MS;
   const slackMs = options.deadmanSlackMs ?? DEADMAN_SLACK_MS;
   const checks: ControllerCheck[] = [];
   const { session, listen, handshake, greet } = await openCheckSession(path, options.baud, "the controller");
@@ -167,11 +166,15 @@ export async function checkController(path: string, options: ControllerCheckOpti
     // One before version 3 keeps a second, whatever it names.
     const tooOld = networked && session.version < 3;
     const crosses = `version ${String(hello.version)}, but ${networked ? "its line crosses the network" : "its wheels can move"}`;
-    const barred = await options.begins?.();
-    if (barred !== undefined) {
-      checks.push({ name: "handshake", result: "fail", detail: barred, ms: helloMs });
+    const begun = (await options.begins?.()) ?? {};
+    if ("barred" in begun) {
+      checks.push({ name: "handshake", result: "fail", detail: begun.barred, ms: helloMs });
       return report(controller);
     }
+    const { stopMs } = begun;
+    // What it says of itself is what it is held to, but for one that says it takes longer than anything on a network may.
+    const stopTargetMs =
+      options.stopTargetMs ?? (stopMs === undefined ? STOP_ANSWER_TARGET_MS : Math.min(stopMs, MOTION_V3_MAX_DEADMAN_MS));
     checks.push({
       name: "handshake",
       result: deadmanTooLong || tooOld ? "fail" : "pass",
@@ -263,7 +266,7 @@ export async function checkController(path: string, options: ControllerCheckOpti
           : {
               name: "stop",
               result: slowestStop <= stopTargetMs ? "pass" : "fail",
-              detail: `answered in ${String(round(median(stops)))} ms (slowest ${String(round(slowestStop))} ms, at most ${String(stopTargetMs)} ms)`,
+              detail: `answered in ${String(round(median(stops)))} ms (slowest ${String(round(slowestStop))} ms, at most ${String(stopTargetMs)} ms${stopMs === undefined ? "" : ", by what it says of itself"})`,
               ms: round(median(stops)),
             },
       );

@@ -64,6 +64,7 @@ export const device = {
   "command.ended.blocked": "Нещо ми пречи.",
   "command.ended.limit": "Не мога да отида по-далеч.",
   "command.ended.failed": "Не успях да довърша движението.",
+  "motion.soon": "Внимание, ей сега ще се раздвижа.",
   "motion.fault.stall": "Нещо държи главата ми.",
   "motion.fault.overheat": "Моторите ми са твърде горещи, за да се движа.",
   "motion.fault.undervoltage": "Батерията ми е твърде слаба, за да се движа.",

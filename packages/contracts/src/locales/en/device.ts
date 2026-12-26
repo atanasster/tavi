@@ -72,6 +72,8 @@ export const device = {
   "command.ended.blocked": "Something is in my way.",
   "command.ended.limit": "That's as far as I can go.",
   "command.ended.failed": "I couldn't finish that move.",
+  /** Said, or shown, in a room before something there moves that nobody there asked for. */
+  "motion.soon": "Careful, please. I am about to move.",
   /** Said once when the motion controller reports a fault (motion protocol 3). */
   "motion.fault.stall": "Something is holding my head.",
   "motion.fault.overheat": "My motors are too hot to move.",

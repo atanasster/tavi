@@ -23,7 +23,7 @@ const ROVER = {
   manifest: 1,
   device: { model: "rover" },
   style: { channel: "speech" },
-  capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
+  capabilities: { moves: { kind: "base", goals: [], warnS: 1 }, speaks: { rateHz: 16_000, duplex: "half" } },
   events: [{ id: "lifted", kind: "motion.pickup" }],
   tools: [
     { name: "stop", description: "Stops the wheels.", inputSchema: NOTHING, exec: { class: "gesture", maxMs: 1_000 } },

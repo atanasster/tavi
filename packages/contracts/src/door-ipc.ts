@@ -107,6 +107,10 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
 ]);
 export type DoorPayload = z.infer<typeof DoorPayloadSchema>;
 
+/** `controller`: the time that its board's approved manifest says it stops within, for a check to hold it to. */
+export const DoorControllerResultSchema = z.strictObject({ stopMs: z.number().int().nonnegative().optional() });
+export type DoorControllerResult = Readonly<z.infer<typeof DoorControllerResultSchema>>;
+
 /** What controller `id` of a board goes by at a terminal, and between the owner and the door. */
 export const controllerName = (deviceId: string, board: string, id: string): string => `${deviceId}/${board}/${id}`;
 

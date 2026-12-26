@@ -63,7 +63,12 @@ import { deviceChats } from "../features/device/device-chats.js";
 import { deviceRules, type DeviceRules } from "../features/device/rules.js";
 import type { DeviceChats } from "../features/chats/reach.js";
 import { registerReachTools } from "../features/device/reach-tools.js";
-import { letOperateAlways, registerDeviceCallTool } from "../features/device/call-tool.js";
+import { ANNOUNCE_MAX_MS, letOperateAlways, noteDeniedMoves, registerDeviceCallTool } from "../features/device/call-tool.js";
+import type { DeviceCallEnd } from "../features/device/calls.js";
+import { deviceBodies, type DeviceBodies } from "../features/device/bodies.js";
+import { doesFor } from "../features/device/does.js";
+import { deviceMovers, type Movers } from "../features/device/movers.js";
+import { controllerSocket } from "../features/door/motion-tunnel.js";
 import { letConfigureAlways, registerDeviceSetTool } from "../features/device/set-tool.js";
 import { deviceSettings, type DeviceSettings } from "../features/device/settings.js";
 import {
@@ -964,12 +969,21 @@ export async function serve(
         const whose = `the camera of ${runtime.devices.get(deviceId)?.handle ?? deviceId}`;
         return await lookOutside(lookDependenciesOf(runtime, state.target.workspaceId), eyes, input, whose);
       },
+      movers: motionOf(runtime, state).movers,
+      lookAt: async ({ deviceId, board, controller }, goal, signal) =>
+        await motionOf(runtime, state).bodies.lookAt(
+          { deviceId, path: controllerPathOf(runtime, deviceId, board, controller) },
+          goal,
+          signal,
+        ),
+      stop: async (deviceId, key, stopping) => await rulesOf(runtime, state).stop(deviceId, key, stopping),
     });
     const { permits } = runtime.store.asPort().repositories;
     const named: Parameters<typeof worldPortOf>[2] = {
       any: () => runtime.devices.list().length > 0,
       told: reach.told,
       settled: async (settlement) => {
+        await noteDeniedMoves({ reach, movers: motionOf(runtime, state).movers }, settlement);
         await letOperateAlways({ reach, permits }, settlement, runtime.clock.now());
         await letConfigureAlways({ reach, permits }, settlement, runtime.clock.now());
         if (settlement.decisions.some(({ approved, scope }) => approved && scope === "always")) peersMayDiffer(runtime);
@@ -1133,10 +1147,12 @@ export async function serve(
         // A version 4 board's screen, on the same line: a sink at the device, whose touches pass the one gate.
         ...lineScreenOf(runtime, state, options.motionController, (reason) => requestShutdown(reason)),
         reflexesOf: async () => await motionReflexesOf(runtime, state.target.workspaceId),
-        onTelemetry: (telemetry) =>
+        onTelemetry: (telemetry) => {
+          if (telemetry.event === "pickup") liftedBehind(runtime, state, options.motionController);
           void motionTelemetry(runtime, state.target.workspaceId, link, telemetry).catch((error: unknown) =>
             runtime.logger.warn("the motion controller's telemetry could not be taken in", { error: errorMessage(error) }),
-          ),
+          );
+        },
         onAttached: (attached) => void sensorHubOf(runtime).then((hub) => hub.world.note({ kind: "controllerAttached", attached })),
         reconnectMs: MOTION_RECONNECT_MS,
         onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
@@ -1148,7 +1164,15 @@ export async function serve(
       const detachHead = attachBoardBody(runtime, link);
       ensureQuietWatch(runtime, state.target.workspaceId);
       motionBodies.set(runtime, detachHead);
-      registerMotionTools(runtime.tools, link);
+      registerMotionTools(runtime.tools, link, () =>
+        runtime.devices
+          .list()
+          .some(
+            (one) =>
+              deviceMotions.get(runtime)?.movers.moving(one.id) === true &&
+              controllerPathsOf(runtime, one).includes(options.motionController ?? ""),
+          ),
+      );
       void link
         .open()
         .catch((error: unknown) => runtime.logger.warn("the motion controller is not reachable yet", { error: errorMessage(error) }));
@@ -1283,6 +1307,7 @@ export async function serve(
         quietWatchStops.get(runtime)?.();
         quietWatchStops.delete(runtime);
         motionLinks.get(runtime)?.close();
+        deviceMotions.get(runtime)?.bodies.close();
         displayLinks.get(runtime)?.detach();
         displayLinks.get(runtime)?.link.close();
         pluginScreenBinds.get(runtime)?.();
@@ -1880,6 +1905,88 @@ function settingsOf(runtime: TaviRuntime): DeviceSettings {
   return made;
 }
 
+/** What moves of each owner's devices served by name: who may move it now, and the lines to its motors. */
+const deviceMotions = new WeakMap<TaviRuntime, { readonly movers: Movers; readonly bodies: DeviceBodies }>();
+
+/** Where the door serves a controller that a board carries. */
+const controllerPathOf = (runtime: TaviRuntime, deviceId: string, board: string, controller: string): string =>
+  controllerSocket(namedDeviceFolder(runtime.dataDirectory, deviceId), board, controller);
+
+/** The same, of each controller that a board of the device carries and that passed its check. */
+const controllerPathsOf = (runtime: TaviRuntime, { id, parts }: Pick<DeviceRecord, "id" | "parts">): readonly string[] =>
+  parts.flatMap(({ part, controllers = [] }) => controllers.map((one) => controllerPathOf(runtime, id, part, one)));
+
+/** How long whoever is there has, once it was said that something is about to move: one who reads it has longer. */
+const STEP_BACK_MS = { say: 1_000, show: 3_000 } as const;
+
+function motionOf(runtime: TaviRuntime, state: DispatchState): { readonly movers: Movers; readonly bodies: DeviceBodies } {
+  const made = deviceMotions.get(runtime);
+  if (made !== undefined) return made;
+  const calls = callsWithScreens(runtime);
+  const sayWith = (target: WatchedDevice) => (["say", "show"] as const).filter((act) => doesFor(target, undefined).acts.includes(act));
+  const movers = deviceMovers({
+    now: () => Date.parse(runtime.clock.now()),
+    canSay: (target) => sayWith(target).length > 0,
+    say: async (target, key, signal) => {
+      const { id: deviceId, language } = target.device;
+      const text = coreIn(language ?? (await deviceReader(runtime).localeOf(DEFAULT_WORKSPACE_ID)))("motion.soon");
+      const until = AbortSignal.any([signal, AbortSignal.timeout(ANNOUNCE_MAX_MS)]);
+      let end: DeviceCallEnd = { how: "refused", refused: "not_ready" };
+      for (const act of sayWith(target)) {
+        const call = { deviceId, key: `${key}:${act}`, text, signal: until };
+        end = act === "say" ? await calls.say({ ...call, workspaceId: DEFAULT_WORKSPACE_ID }) : await calls.show(call);
+        if (end.how === "ended" && end.outcome === "done") await sleep(STEP_BACK_MS[act], signal);
+        // One whose speaker is not there may still have a screen to read it on.
+        if (end.how !== "refused" || end.refused !== "not_ready") break;
+      }
+      return end;
+    },
+  });
+  const bodies = deviceBodies({
+    sharedLink: (path) => (motionPortOf(runtime) === path ? motionLinks.get(runtime) : undefined),
+    onPickup: (deviceId) => stopMoving(runtime, state, deviceId),
+    log: (message, fields) => runtime.logger.warn(message, fields),
+  });
+  const motion = { movers, bodies };
+  deviceMotions.set(runtime, motion);
+  return motion;
+}
+
+const pathsOfDevice = (runtime: TaviRuntime, deviceId: string): readonly string[] => {
+  const device = runtime.devices.get(deviceId);
+  return device === undefined ? [] : controllerPathsOf(runtime, device);
+};
+
+/** Whether anything of a device moves as far as is known, by whichever chat or by Home on the owner's own line. */
+const mayMove = (runtime: TaviRuntime, state: DispatchState, deviceId: string): boolean =>
+  motionOf(runtime, state).movers.mayMove(deviceId) ||
+  (pathsOfDevice(runtime, deviceId).includes(motionPortOf(runtime) ?? "") && motionLinks.get(runtime)?.movedWithin(0) === true);
+
+/**
+ * Ends the turn of a chat that somebody talked over, or told to stop. Such a stop lets a call that was allowed run to its
+ * end (`bargeInStop`), but none that moves something, in whichever room that is.
+ */
+function endTurnOf(runtime: TaviRuntime, chat: string): boolean {
+  deviceMotions.get(runtime)?.movers.haltAskedBy(chat);
+  return runtime.abortRegistry.abort(chat, { bargeIn: true });
+}
+
+/** Ends whatever moves of a device, whoever asked for it: it was lifted, somebody there talked over it, or said "stop". */
+function stopMoving(runtime: TaviRuntime, state: DispatchState, deviceId: string): void {
+  const { movers, bodies } = motionOf(runtime, state);
+  movers.halt(deviceId);
+  bodies.stop(deviceId, pathsOfDevice(runtime, deviceId));
+  rulesOf(runtime, state)
+    .stopMoving(deviceId, runtime.clock.newId("halt"))
+    .catch((error: unknown) => runtime.logger.warn("a device could not be told to stop", { device: deviceId, error: errorMessage(error) }));
+}
+
+/** The owner's own controller was lifted: a device whose board carries it holds still too. */
+function liftedBehind(runtime: TaviRuntime, state: DispatchState, path: string | undefined): void {
+  for (const device of runtime.devices.list())
+    if (path !== undefined && controllerPathsOf(runtime, device).includes(path)) stopMoving(runtime, state, device.id);
+}
+
 /** The rules of each owner's devices, with what became of them since it started. */
 const deviceRulesOf = new WeakMap<TaviRuntime, DeviceRules>();
 
@@ -1909,13 +2016,22 @@ function rulesOf(runtime: TaviRuntime, state: DispatchState): DeviceRules {
     },
     workspaceId: () => DEFAULT_WORKSPACE_ID,
     mainPerson: main,
-    calls: { ...callsWithScreens(runtime), stop: runtime.deviceCalls.stop },
+    calls: {
+      ...callsWithScreens(runtime),
+      stop: (deviceId) => {
+        const { movers, bodies } = motionOf(runtime, state);
+        movers.halt(deviceId);
+        bodies.stop(deviceId, pathsOfDevice(runtime, deviceId));
+        runtime.deviceCalls.stop(deviceId);
+      },
+    },
+    move: async (asked, run) => await motionOf(runtime, state).movers.move(asked, run),
     hush: async (deviceId) => {
       const device = servedDevices.get(runtime)?.get(deviceId);
       if (device === undefined) return;
       namedHushOf.get(device)?.forEach((hush) => hush());
       const chat = await deviceChatOf(deviceChatDependencies(runtime, DEFAULT_WORKSPACE_ID), device, DEFAULT_WORKSPACE_ID, main());
-      if (chat !== undefined) runtime.abortRegistry.abort(chat, { bargeIn: true });
+      if (chat !== undefined) endTurnOf(runtime, chat);
     },
     ask: async (deviceId, words, key) => {
       const { taskId, workspaceId, principalId } = await chatOf(deviceId);
@@ -3124,7 +3240,7 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
   const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
   const home = principal === undefined ? undefined : await runtime.store.asPort().repositories.tasks.homeOf(workspace, principal);
   link.stop();
-  if (home !== undefined && runtime.abortRegistry.has(home)) runtime.abortRegistry.abort(home, { bargeIn: true });
+  if (home !== undefined && runtime.abortRegistry.has(home)) endTurnOf(runtime, home);
 }
 
 /** Each sidecar connection's camera subscription (`device watch`), so a repeated watch replaces it. */
@@ -5510,7 +5626,7 @@ async function dispatchCommand(
           return { ok: true, result: { ...replay, subscriptionId: subscription.subscriptionId } };
         },
         // As `abort`, as a barge-in: the turn ends `task.stopped`, a side-effecting tool already running finishing.
-        stopTurn: async (home) => runtime.abortRegistry.abort(home, { bargeIn: true }),
+        stopTurn: async (home) => endTurnOf(runtime, home),
         stopMotion: () => {
           spokenMoveStop(runtime).abort();
           spokenMoveStops.delete(runtime);
@@ -5596,7 +5712,7 @@ async function dispatchCommand(
           if (running === undefined) return false;
           const admission = await repositories.tasks.getAdmission(home, operationKey);
           if (admission?.state !== "claimed" || runtime.abortRegistry.signalFor(home) !== running) return false;
-          return runtime.abortRegistry.abort(home, { bargeIn: true });
+          return endTurnOf(runtime, home);
         },
         sensorPromptOf: async (workspace, event) =>
           (await repositories.workspaceSettings.get(workspace)).settings[SENSOR_PROMPT_SETTINGS[event]],
@@ -5744,6 +5860,20 @@ async function dispatchCommand(
                 runtime.deviceCards.talked(named.id);
                 return await deps.startTurn(...turn);
               },
+              // One that moves as somebody talks to it holds still, whoever moves it.
+              spokenTo: () => {
+                motionOf(runtime, state).movers.spoken(named.id);
+                if (mayMove(runtime, state, named.id)) stopMoving(runtime, state, named.id);
+              },
+              stopMotion: () => {
+                stopMoving(runtime, state, named.id);
+                return true;
+              },
+              stopSpokenMove: () => {
+                const moves = mayMove(runtime, state, named.id);
+                if (moves) stopMoving(runtime, state, named.id);
+                return moves;
+              },
               stopTurn: async (home) => {
                 // "Stop" is no yes either: what waits is the app's from now on.
                 runtime.deviceCards.talked(named.id);
@@ -5778,7 +5908,10 @@ async function dispatchCommand(
                 (await namedCameraOf(runtime, named.id)) !== undefined &&
                 (await seesFrames(workspace, await deviceChatOf(deviceChats, named, workspace, principal))),
               answerCall: (answer) => runtime.deviceCalls.answered(named.id, answer),
-              happened: (event) => rulesOf(runtime, state).happened(named.id, event),
+              happened: (event) => {
+                if (event.kind === "motion.pickup") stopMoving(runtime, state, named.id);
+                rulesOf(runtime, state).happened(named.id, event);
+              },
               takeCatalog: ({ action: _action, part = null, ...piece }) => {
                 const parts = runtime.devices.get(named.id)?.parts ?? [];
                 const isIts = part === null ? parts.length === 0 : parts.some((one) => one.part === part);

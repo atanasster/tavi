@@ -1,4 +1,4 @@
-import { type CallAssessment, evaluateGate, type InvocationContext, type MotionOutcome, type ToolRule } from "@tavi/contracts";
+import { type CallAssessment, evaluateGate, type InvocationContext, type MotionOutcome, TaviError, type ToolRule } from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
@@ -110,7 +110,7 @@ export function assessMotion(toolId: string, input: unknown, context?: Invocatio
   return motionCard(tool !== undefined && parsed?.success === true ? tool.card(parsed.data, t) : t("approval.card.motion.any"));
 }
 
-const goalTool = (tools: ToolRegistry, link: MotionLink, tool: MotionGoalTool<unknown>) =>
+const goalTool = (tools: ToolRegistry, link: MotionLink, movedByName: () => boolean, tool: MotionGoalTool<unknown>) =>
   tools.register({
     id: tool.id,
     sink: "none",
@@ -122,14 +122,18 @@ const goalTool = (tools: ToolRegistry, link: MotionLink, tool: MotionGoalTool<un
     inputSchema: tool.inputSchema,
     assess: (input, context) => assessMotion(tool.id, input, context),
     handler: async ({ input, signal }) => {
+      if (movedByName()) throw new TaviError("UNAVAILABLE", "another chat moves it now, by its name: nothing was done");
       const outcome = await link.goal(tool.goalOf(tool.inputSchema.parse(input)), { timeoutMs: MOTION_GOAL_TIMEOUT_MS, signal });
       return { outcome, note: NOTES[outcome] };
     },
   });
 
-/** Offered while the board that last said hello has something to move, or before any has: a screen alone has none. */
-export function registerMotionTools(tools: ToolRegistry, link: MotionLink): void {
-  for (const tool of MOTION_GOAL_TOOLS) goalTool(tools, link, tool);
+/**
+ * Offered while the board that last said hello has something to move, or before any has: a screen alone has none.
+ * `movedByName`: a chat moves what is on this line now, as a device served by name.
+ */
+export function registerMotionTools(tools: ToolRegistry, link: MotionLink, movedByName: () => boolean = () => false): void {
+  for (const tool of MOTION_GOAL_TOOLS) goalTool(tools, link, movedByName, tool);
   tools.register({
     id: "motion.stop",
     sink: "none",

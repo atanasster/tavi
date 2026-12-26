@@ -26,6 +26,8 @@ import {
   type DeviceManifestTexts,
   type DeviceRecord,
   type DeviceRegistryPort,
+  type DoorControllerResult,
+  manifestBodies,
   TaviError,
   UNITS_WAITING_MAX,
   type BoardCable,
@@ -43,6 +45,7 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { serialLock, sha256Hex } from "@tavi/node-kit";
 import type { DatabaseClient } from "@tavi/runtime";
 
+import { approvedOf } from "./declared.js";
 import { DEVICE_TIMERS_FILE, namedDeviceFolder, namedDeviceStateFolder, readListedDevices } from "./named.js";
 
 /** Set once the list an earlier release kept in a file was read into the database. */
@@ -139,7 +142,7 @@ export interface DeviceRegistry {
     cable: () => BoardCable | undefined,
   ) => Promise<WaitingUnit | undefined>;
   /** Notes how the last check of a board's motion controller ended. */
-  readonly controllerChecked: (id: string, board: string, controller: string, passed: boolean) => Promise<void>;
+  readonly controllerChecked: (id: string, board: string, controller: string, passed: boolean) => Promise<DoorControllerResult>;
   /** Notes that the board with this token trusts the root of this digest, which is to take the place of the household's. */
   readonly trusts: (tokenSha256: string, root: string) => Promise<void>;
   /** The boards that said so of it. */
@@ -530,7 +533,13 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     controllerChecked: async (id, part, controller, passed) =>
       await alone(async () => {
         board(id, part);
-        await kept("changed", await repository.setController(id, part, controller, passed));
+        const device = await repository.setController(id, part, controller, passed);
+        await kept("changed", device);
+        const manifest = (await approvedOf({ manifests: async (of) => await repository.manifests(of) }, device)).get(part);
+        const says = (manifest === undefined ? [] : manifestBodies(manifest)).flatMap(
+          ({ capabilities }) => capabilities?.moves?.stopMs ?? [],
+        );
+        return says.length === 0 ? {} : { stopMs: Math.min(...says) };
       }),
     trusts: async (tokenSha256, root) => await repository.putTrust(tokenSha256, root),
     trusting: async (root) => await repository.trusting(root),

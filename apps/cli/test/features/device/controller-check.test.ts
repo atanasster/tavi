@@ -120,8 +120,29 @@ describe("tavi device check-controller", () => {
     });
 
     const { socketPath } = await controller();
-    const barred = await checkController(socketPath, { ...LOADED, networked: true, begins: async () => "nobody notes it" });
+    const barred = await checkController(socketPath, {
+      deadmanSlackMs: LOADED.deadmanSlackMs,
+      networked: true,
+      begins: async () => ({ barred: "nobody notes it" }),
+    });
     expect(barred).toMatchObject({ ok: false, checks: [{ name: "handshake", result: "fail", detail: "nobody notes it" }] });
+    // Nothing stops at once, whatever it says of itself, and nothing on a network may take longer than half a second.
+    for (const [stopMs, atMost] of [
+      [0, 0],
+      [9_000, 500],
+    ] as const) {
+      const again = await controller();
+      const { checks } = await checkController(again.socketPath, {
+        deadmanSlackMs: LOADED.deadmanSlackMs,
+        networked: true,
+
+        begins: async () => ({ stopMs }),
+      });
+      expect(checks.find(({ name }) => name === "stop")).toMatchObject({
+        result: atMost === 0 ? "fail" : "pass",
+        detail: expect.stringContaining(`at most ${String(atMost)} ms, by what it says of itself`) as string,
+      });
+    }
   }, 60_000);
 
   it("opens the line again when a reset drops it, as a native-USB board's does, and says hello again", async () => {

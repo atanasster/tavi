@@ -103,6 +103,7 @@ describe("a chat that has a device say something", () => {
       {
         manifest: 1,
         device: { model: "desk-arm" },
+        capabilities: { moves: { kind: "arm", goals: [], warnS: 2 } },
         catalogs: [{ id: "poses", title: "Poses", max: 8 }],
         tools: [
           {
@@ -133,7 +134,7 @@ describe("a chat that has a device say something", () => {
 
     const chat = await asks("pose-1");
     await statusIs(chat, "waiting");
-    expect(JSON.stringify(requests[0])).toContain("arm: pose.");
+    expect(JSON.stringify(requests[0])).toContain("arm: stop, pose.");
     await approves(chat, "once");
     await ends(1);
     expect(called()[0]).toMatchObject({ tool: "pose", input: { name: "wave" }, n: 1 });

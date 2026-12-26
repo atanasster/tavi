@@ -39,6 +39,7 @@ import {
   doorLink,
   UNIT_SHOWN,
   controllerName,
+  DoorControllerResultSchema,
   gatewayOf,
   type BoardCable,
 } from "@tavi/contracts";
@@ -1542,6 +1543,7 @@ async function checkControllerAtDoor(
     );
     return EXIT.unavailable;
   }
+  let stopMs: number | undefined;
   const note = async (passed: boolean): Promise<number | undefined> =>
     await attachToOwner(
       options.dataDirectory,
@@ -1550,7 +1552,7 @@ async function checkControllerAtDoor(
       io,
       () => EXIT.ok,
       undefined,
-      () => undefined,
+      (result) => void ({ stopMs } = DoorControllerResultSchema.parse(result)),
     );
   let began = false;
   const report = await checkController(path, {
@@ -1558,11 +1560,11 @@ async function checkControllerAtDoor(
     // An earlier pass ends as this check begins: whatever cuts it short, it is not served on what was true before.
     begins: async () => {
       const noted = await note(false);
-      if (noted === undefined) return "nothing was moved: no owner is running to note how it ends";
-      if (noted !== EXIT.ok) return "nothing was moved: the owner would not note how it ends";
+      if (noted === undefined) return { barred: "nothing was moved: no owner is running to note how it ends" };
+      if (noted !== EXIT.ok) return { barred: "nothing was moved: the owner would not note how it ends" };
       began = true;
       io.stderr("it needs an emergency stop that cuts its power in hardware: have it at hand, for it moves now\n");
-      return undefined;
+      return { stopMs };
     },
     ...(options.reboot === undefined ? {} : { rebootWithinMs: REBOOT_WAIT_MS }),
     say: (line) => io.stderr(`${line}\n`),
@@ -1585,7 +1587,9 @@ async function checkControllerAtDoor(
   }
   const noted = await note(true);
   if (noted === EXIT.ok) {
-    io.stderr(`start \`tavi serve\` with --motion-controller ${controllerSocket(folder, part, id)} for Tavi to move it\n`);
+    io.stderr(
+      `start \`tavi serve\` with --motion-controller ${controllerSocket(folder, part, id)} for Home to move it. The head of a device is pointed by name from a chat too, once you approved that it has one\n`,
+    );
     return EXIT.ok;
   }
   io.stderr("device: it passed, but that could not be noted: start `tavi serve` without --motion-controller, and check again\n");

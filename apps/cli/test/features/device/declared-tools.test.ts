@@ -87,7 +87,7 @@ describe("the tools a chat is told of", () => {
       const told = await tools.get("reach.list")?.handler({ input: {}, context: { runId: "chat" } } as never);
       return (told as { readonly devices: readonly { readonly acts: unknown; readonly asksFirst: unknown }[] }).devices[0];
     };
-    expect(await listed(["see"])).toMatchObject({ acts: ["pose", "tare", "weigh"], asksFirst: ["pose", "tare", "weigh"] });
+    expect(await listed(["see"])).toMatchObject({ acts: ["stop", "pose", "tare", "weigh"], asksFirst: ["pose", "tare", "weigh"] });
     expect(await listed(["see", "read"])).toMatchObject({ asksFirst: ["pose", "tare"] });
     expect(await listed(["see", "read", "operate"])).toMatchObject({ asksFirst: ["pose"] });
     expect(await listed(["see", "read", "operate"], "arm")).toMatchObject({ asksFirst: [] });

@@ -1290,6 +1290,18 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   asked with the main admin's memory, and answered aloud. A stop so sent goes
   through the network and this server, and is no emergency stop
   ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)).
+- **What moves is not moved on somebody who does not know.**
+  An arm is asked about each time, everywhere: no permit, rule or grant lets a chat move it unasked,
+  and no run that nobody attends moves it. A head, or a movement in place, is asked about each time
+  from another chat; in the device's own chat its `operate` permit is enough, and a rule you made may
+  set off a movement in place. Besides, somebody has to be known to be there: by a press or words
+  within two minutes, or by a sensor that says so now. For a head or a movement in place it is
+  enough that it was said there first, or that the device's maker declares that it gives notice
+  itself (`warnS`), which Tavi takes at its word. That a device says it notices people
+  allows nothing. What drives about is driven by no chat. Every chat that is told of a device can
+  stop it, tainted or not, with nobody asked. The stops are ordinary ones: they cross the network
+  and this server, so anything that can hurt somebody needs a switch that cuts its power
+  ([DEVICE.md](DEVICE.md#having-a-device-move)).
 - **A device is told of no other but those you let it reach.** Its boards get the
   handle, the kind and the abilities of each, and no place, no chat and not the
   name you call it now, though a handle is made from the name you added it under.

@@ -68,7 +68,7 @@ const DONE: DeviceCallEnd = { how: "ended", outcome: "done" };
 function home(rules: DeviceRule[] = []) {
   const manifests: Record<string, DeviceManifest> = { box: BOX, hall: HALL };
   const did: string[] = [];
-  const broken = new Set<"hush" | "look">();
+  const broken = new Set<"hush" | "look" | "move" | "away">();
   let nowMs = 0;
   let end: () => Promise<DeviceCallEnd> = async () => DONE;
   const says = (what: string) => async (call: { readonly deviceId: string; readonly text?: string; readonly tool?: string }) => {
@@ -103,13 +103,17 @@ function home(rules: DeviceRule[] = []) {
               device: record(id),
               approved: new Map([[null, manifests[id]]]),
               changedTools: new Map(),
-              connected: true,
+              connected: !broken.has("away"),
               last: [],
               health: [],
             } as unknown as WatchedDevice),
     workspaceId: () => "default",
     mainPerson: () => "operator",
     calls: { say: says("say"), show: says("show"), call: says("call"), stop: (id) => void did.push(`cancel ${id}`) },
+    move: async ({ target }, run) => {
+      did.push(`moves ${target.device.id}`);
+      return broken.has("move") ? { how: "held", why: "nobody" } : await run(new AbortController().signal);
+    },
     hush: async (id) => {
       if (broken.has("hush")) throw new Error("no voice");
       did.push(`hush ${id}`);
@@ -219,6 +223,28 @@ describe("a rule of a device", () => {
     expect(did).toEqual(["cancel hall", "hush hall"]);
   });
 
+  it("says of a stop whether it was confirmed, only sent, or reached nothing", async () => {
+    const { engine, approves, ends, broken } = home();
+    const stops = async () => await engine.stop("hall", "k");
+    // It says and shows, which has ended.
+    expect(await stops()).toBe("confirmed");
+    approves("hall", { capabilities: { moves: { kind: "head", goals: ["look_at"] } } });
+    expect(await stops()).toBe("told");
+    broken.add("away");
+    expect(await stops()).toBe("nothing");
+    const stop = { name: "stop", description: "Stops.", inputSchema: { type: "object", properties: {} }, exec: { class: "write" } };
+    approves("hall", { tools: [stop] });
+    for (const [end, said] of [
+      [{ how: "away" }, "nothing"],
+      [{ how: "unknown" }, "told"],
+      [DONE, "confirmed"],
+    ] as const) {
+      ends(async () => end);
+      expect(await stops()).toBe(said);
+    }
+    expect(await engine.stop("attic", "k")).toBe("nothing");
+  });
+
   it("stops what it can where one part of a stop fails, and tells a busy board again", async () => {
     const { makes, happens, approves, did, broken, ends, last } = home();
     const stop = { name: "stop", description: "Stops.", inputSchema: { type: "object", properties: {} }, exec: { class: "move" } };
@@ -239,6 +265,19 @@ describe("a rule of a device", () => {
     broken.add("look");
     await happens("button.pressed", { button: "red" });
     expect(did).toEqual(["cancel hall", "hush hall"]);
+  });
+
+  it("moves what it calls in place as whatever else moves it is moved, and not where nobody could be told", async () => {
+    const { makes, happens, approves, broken, did, last } = home();
+    const nod = { name: "nod", description: "Nods.", inputSchema: { type: "object", properties: {} }, exec: { class: "gesture" } };
+    approves("hall", { tools: [nod] } as never);
+    expect(await makes(RED, { do: "call", device: "hall", tool: "nod" })).toBe("made");
+    const pressed = async () => await happens("button.pressed", { button: "red" });
+    await pressed();
+    expect([did.splice(0), await last()]).toEqual([["moves hall", "call hall nod"], "done"]);
+    broken.add("move");
+    await pressed();
+    expect([did, await last()]).toEqual([["moves hall"], "could-not"]);
   });
 
   it("shows no other admin which chat of the main admin's it tells, nor what", async () => {

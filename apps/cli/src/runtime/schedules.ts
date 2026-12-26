@@ -214,7 +214,15 @@ export function composeSchedules(composed: RoutinesContext) {
     warn: (message, fields) => logger.warn(message, fields),
   });
   // What a chat has a named device say, show or do, wherever the chat is.
-  const deviceCalls = createDeviceCalls({ newId: () => clock.newId("call"), localeOf: deviceLocaleOf });
+  const deviceCalls = createDeviceCalls({
+    newId: () => clock.newId("call"),
+    localeOf: deviceLocaleOf,
+    stoppedLate: ({ deviceId, ...late }) =>
+      logger.warn("a device stopped later than it says it does, or did not say that it did, once a movement was taken back", {
+        device: deviceId,
+        ...late,
+      }),
+  });
   const deviceCatalogs = createDeviceCatalogs();
   // To-dos share the reminders store, and where a due time is said.
   registerTodoTools(tools, {

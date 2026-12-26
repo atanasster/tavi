@@ -24,11 +24,12 @@ import { ACTS } from "./call-tool.js";
 import type { DeviceCallEnd, DeviceCalls } from "./calls.js";
 import { hasChat, reportedBy, turnDeviceOf } from "./declared.js";
 import { inputOf } from "./declared-tools.js";
-import { doesFor } from "./does.js";
+import { doesFor, stopsOf } from "./does.js";
 import type { WatchedDevice } from "./last-heard.js";
+import { movesAtAll, type Movement, type Movers } from "./movers.js";
 import { confirmButtons } from "./manifest-text.js";
 import { isOfKind } from "./peers.js";
-import { readable, readDevice } from "./reach.js";
+import { readable, readDevice, somebodyIsAt } from "./reach.js";
 import { RULE_KEY } from "./device-chats.js";
 import type { DeviceRegistry } from "./registry.js";
 
@@ -64,6 +65,8 @@ export interface DeviceRulesDependencies {
   /** Whom the devices speak for. */
   readonly mainPerson: () => string;
   readonly calls: Pick<DeviceCalls, "say" | "show" | "call" | "stop">;
+  /** Moves something in place, once somebody is known to be there or it was said there. */
+  readonly move: Movers["move"];
   /** Ends what the device says, and the turn of its own chat. */
   readonly hush: (deviceId: string) => Promise<void>;
   /** Says it to the device's own chat, whose answer is said there. `key` names the one time it is for. */
@@ -94,12 +97,26 @@ export interface DeviceRules {
   /** Makes a rule for the person `by`, or says why it could never act. */
   readonly add: (device: DeviceRecord, asked: DeviceRuleAsked, by: string | undefined) => Promise<void>;
   readonly remove: (deviceId: string, id: string) => Promise<boolean>;
+  /**
+   * Stops a device, whoever asks: what it was asked to do is taken back, what it says is ended but for `hush: false`, and
+   * each board that declares a `stop` is told to.
+   */
+  readonly stop: (deviceId: string, key: string, options?: { readonly hush?: boolean }) => Promise<DeviceStopped>;
+  /** Only what moves of it: somebody lifted it, or talked over it. One that moves nothing goes on. */
+  readonly stopMoving: (deviceId: string, key: string) => Promise<void>;
 }
+
+/** What came of a stop: whatever can say that it stopped did, it was told to and did not say that it did, or nothing of it was there to be told. */
+export type DeviceStopped = "confirmed" | "told" | "nothing";
 
 /** What `input` a call of a rule is given, or why it cannot be made. */
 type Callable =
   | { readonly how: "words"; readonly act: "say" | "show"; readonly text: string }
-  | { readonly how: "own"; readonly call: Pick<Parameters<DeviceCalls["call"]>[0], "board" | "tool" | "input" | "maxMs"> }
+  | {
+      readonly how: "own";
+      readonly call: Pick<Parameters<DeviceCalls["call"]>[0], "board" | "tool" | "input" | "maxMs" | "moves">;
+      readonly movement?: Movement | undefined;
+    }
   | { readonly how: "not"; readonly why: "noTool" | "badInput" };
 
 function callable(target: WatchedDevice, { tool, input = {} }: Extract<DeviceRuleAction, { readonly do: "call" }>): Callable {
@@ -110,7 +127,11 @@ function callable(target: WatchedDevice, { tool, input = {} }: Extract<DeviceRul
     if (own.tool.exec.class === "read") return { how: "not", why: "noTool" };
     const taken = inputOf(own).safeParse(input);
     return taken.success
-      ? { how: "own", call: { board: own.board, tool, input: taken.data, maxMs: own.maxMs } }
+      ? {
+          how: "own",
+          call: { board: own.board, tool, input: taken.data, maxMs: own.maxMs, moves: own.movement && { stopMs: own.stopMs } },
+          movement: own.movement,
+        }
       : { how: "not", why: "badInput" };
   }
   if ((tool !== "say" && tool !== "show") || !acts.includes(tool)) return { how: "not", why: "noTool" };
@@ -118,17 +139,6 @@ function callable(target: WatchedDevice, { tool, input = {} }: Extract<DeviceRul
   return taken.success ? { how: "words", act: tool, text: taken.data.text } : { how: "not", why: "badInput" };
 }
 
-/** The `stop` that a device's boards declare for themselves, of whatever class: each that takes nothing it must be given. */
-const stopsOf = (approved: ReadonlyMap<string | null, DeviceManifest>, { parts }: Pick<DeviceRecord, "parts">) =>
-  (parts.length === 0 ? [null] : parts.map(({ part }) => part)).filter((board) => {
-    const manifest = approved.get(board);
-    return (
-      manifest !== undefined &&
-      manifestBodies(manifest).some(({ tools = [] }) =>
-        tools.some(({ name, inputSchema }) => name === "stop" && (inputSchema.required ?? []).length === 0),
-      )
-    );
-  });
 /** How long a device has to say that it stopped. */
 const STOP_MS = 5_000;
 /** How often, and how long after, a board that is busy is told to stop again: what it does was only just taken back. */
@@ -137,16 +147,7 @@ const STOP_AGAIN_MS = 200;
 
 /** Whether what is remembered of a device says yes. What is not known now says no, whichever way it is asked. */
 export function testHolds(watched: WatchedDevice, test: DeviceRuleTest): boolean {
-  if ("somebody" in test) {
-    const read = readDevice({ ...watched, can: ["presence"] }, "presence") as
-      | { readonly presence?: readonly Record<string, unknown>[] }
-      | undefined;
-    const known = (read?.presence ?? []).filter(({ status }) => status === "ok");
-    // Somebody is there when one of its boards senses them; nobody is, only when every one says so.
-    return test.somebody
-      ? known.some(({ somebodyThere }) => somebodyThere === true)
-      : known.length > 0 && known.length === read?.presence?.length && known.every(({ somebodyThere }) => somebodyThere === false);
-  }
+  if ("somebody" in test) return somebodyIsAt(watched) === test.somebody;
   const read = readDevice({ ...watched, can: ["read"] }, test.reading) as
     | { readonly readings: readonly Record<string, unknown>[]; readonly battery?: readonly Record<string, unknown>[] }
     | undefined;
@@ -195,12 +196,10 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
     return false;
   };
 
-  /** Everything at once, and nothing waits for another: a voice that will not end must not keep a wheel turning. */
-  const stop = async (deviceId: string, key: string): Promise<DeviceRuleEnd> => {
+  /** Calls the `stop` of each board that declares one. */
+  const stopBoards = async (deviceId: string, key: string): Promise<DeviceStopped> => {
     const device = registry.get(deviceId);
-    if (device === undefined) return "could-not";
-    stops.set(deviceId, stopsOfDevice(deviceId) + 1);
-    calls.stop(deviceId);
+    if (device === undefined) return "nothing";
     const stopBoard = async (board: string | null): Promise<DeviceCallEnd> => {
       const again = { deviceId, board, tool: "stop", input: {}, maxMs: STOP_MS, key: `${key}:${board ?? ""}` };
       let end = await calls.call(again);
@@ -210,12 +209,20 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
       }
       return end;
     };
-    const own = async (): Promise<readonly DeviceCallEnd[]> => {
-      const target = await deps.look(deviceId);
-      return await Promise.all(stopsOf(target?.approved ?? new Map(), device).map(stopBoard));
-    };
-    const [stopped] = await Promise.all([own(), deps.hush(deviceId)]);
-    return stopped.every(wasDone) ? "done" : "could-not";
+    const target = await deps.look(deviceId);
+    const ends = await Promise.all(stopsOf(target?.approved ?? new Map(), device).map(stopBoard));
+    if (ends.length > 0) return ends.every(wasDone) ? "confirmed" : ends.every(({ how }) => how === "away") ? "nothing" : "told";
+    if (target?.connected !== true) return "nothing";
+    // What says or shows something has ended that. What moves, and declares no stop, says nothing of having stopped.
+    return [...target.approved.values()].some(movesAtAll) ? "told" : "confirmed";
+  };
+  /** Everything at once, and nothing waits for another: a voice that will not end must not keep a wheel turning. */
+  const stop: DeviceRules["stop"] = async (deviceId, key, { hush = true } = {}) => {
+    if (registry.get(deviceId) === undefined) return "nothing";
+    stops.set(deviceId, stopsOfDevice(deviceId) + 1);
+    calls.stop(deviceId);
+    const [stopped] = await Promise.all([stopBoards(deviceId, key), hush ? deps.hush(deviceId) : undefined]);
+    return stopped;
   };
 
   /** `stopped`: how often what it acts on had been stopped as it was set off; what was stopped since does nothing more. */
@@ -237,7 +244,15 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
         const what = target === undefined ? undefined : callable(target, does);
         if (what === undefined || what.how === "not" || stopsOfDevice(does.device) !== stopped) return "could-not";
         const to = { deviceId: does.device, key };
-        if (what.how === "own") return wasDone(await calls.call({ ...to, ...what.call })) ? "done" : "could-not";
+        if (what.how === "own") {
+          const { movement } = what;
+          const calling = async (signal?: AbortSignal) => await calls.call({ ...to, ...what.call, ...definedOnly({ signal }) });
+          if (movement === undefined || target === undefined) return wasDone(await calling()) ? "done" : "could-not";
+          // It may well be in another room than what set it off.
+          const turn = { id: key, startedMs: Date.parse(deps.now()) };
+          const end = await deps.move({ target, movement, knows: true, turn, key }, calling);
+          return end.how !== "held" && wasDone(end) ? "done" : "could-not";
+        }
         const { act: saysOrShows, text } = what;
         const end =
           saysOrShows === "say" ? await calls.say({ ...to, workspaceId: deps.workspaceId(), text }) : await calls.show({ ...to, text });
@@ -252,7 +267,7 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
     const key = `${RULE_KEY}${rule.id}:${event.eventId}`;
     const { does } = rule;
     // Whatever else was going on, and however late it came.
-    if (does.do === "stop") return await stop(does.device, key);
+    if (does.do === "stop") return (await stop(does.device, key)) === "confirmed" ? "done" : "could-not";
     if (event.stopsOnly === true || (event.ageMs ?? 0) > STALE_MS) return undefined;
     const nowMs = deps.monotonicMs();
     while (state.runs[0] !== undefined && nowMs - state.runs[0] >= RUNS_WINDOW_MS) state.runs.shift();
@@ -498,6 +513,14 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
       const gone = await rules.remove(deviceId, id);
       if (gone) states.delete(id);
       return gone;
+    },
+    stop,
+    stopMoving: async (deviceId, key) => {
+      // Counted at once: what the same event sets off is counted from here.
+      stops.set(deviceId, stopsOfDevice(deviceId) + 1);
+      const target = await deps.look(deviceId);
+      if (target === undefined || ![...target.approved.values()].some(movesAtAll)) return;
+      await stopBoards(deviceId, key);
     },
   };
 }

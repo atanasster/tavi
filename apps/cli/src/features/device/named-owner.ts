@@ -252,6 +252,9 @@ export function namedDeviceDependencies(
     | "homeOf"
     | "startTurn"
     | "stopTurn"
+    | "stopMotion"
+    | "stopSpokenMove"
+    | "spokenTo"
     | "camera"
     | "watchCamera"
     | "homeSeesFrames"
@@ -301,6 +304,8 @@ export function namedDeviceDependencies(
     stopTurn: own.stopTurn,
     watchCamera: own.watchCamera,
     ...definedOnly({
+      stopSpokenMove: own.stopSpokenMove,
+      spokenTo: own.spokenTo,
       answerNotice: own.answerNotice,
       answerCard: own.answerCard,
       answerCall: own.answerCall,
@@ -328,8 +333,8 @@ export function namedDeviceDependencies(
     },
     camera: own.camera,
     ...(own.homeSeesFrames === undefined ? {} : { homeSeesFrames: own.homeSeesFrames }),
-    // The owner's motors, and what it asks when a sensor of its own speaks, are not this device's.
-    stopMotion: () => false,
+    // Its own motors: the owner's, and what it asks when a sensor of its own speaks, are not this device's.
+    stopMotion: own.stopMotion,
     sensorPromptOf: async () => undefined,
     prefill: async () => false,
     approvalOf: base.approvalOf,

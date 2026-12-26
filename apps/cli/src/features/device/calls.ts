@@ -63,6 +63,11 @@ export interface DeviceCalls {
       readonly tool: string;
       readonly input: Extract<Asked, { readonly kind: "device.call" }>["input"];
       readonly maxMs: number;
+      /**
+       * It moves the device, which says that it stops so soon once a call is taken back. Taken back, it is over as the
+       * device says that it is, or once that has had its time: whoever took it back is told how it ended.
+       */
+      readonly moves?: { readonly stopMs?: number | undefined } | undefined;
     },
   ): Promise<DeviceCallEnd>;
   /**
@@ -89,13 +94,35 @@ const SHOW_WAIT_MS = 10_000;
 export const DEVICE_CALL_START_MS = 5_000;
 /** What an answer may take to come, once it is due: that it was taken, or its end. */
 const END_SLACK_MS = 2_000;
+/** How soon what moves is taken to stop, where the device does not say. */
+const STOPS_MS = 1_000;
 /** How many calls' ends are kept, for one that is run again. */
 const KEPT_MAX = 256;
+
+/** Runs what has a key once: the same key again is answered as it was, unless `undone` says that nothing was done. */
+export function onlyOnce<End>(undone: (end: End) => boolean): (key: string, run: () => Promise<End>) => Promise<End> {
+  const sent = new Map<string, Promise<End>>();
+  return async (key, run) => {
+    const before = sent.get(key);
+    if (before !== undefined) return await before;
+    const running = run();
+    sent.set(key, running);
+    if (sent.size > KEPT_MAX) sent.delete(sent.keys().next().value ?? "");
+    try {
+      const end = await running;
+      if (undone(end)) sent.delete(key);
+      return end;
+    } catch (error) {
+      sent.delete(key);
+      throw error;
+    }
+  };
+}
 
 interface Open {
   readonly deviceId: string;
   readonly settle: (end: DeviceCallEnd) => void;
-  /** Undefined for what no stop takes back: a stop. */
+  /** Undefined for what no stop takes back: a stop. Once is enough. */
   readonly cancel: (() => void) | undefined;
   /** The device has begun it. */
   readonly begun: () => void;
@@ -104,18 +131,24 @@ interface Open {
 export function createDeviceCalls({
   newId,
   localeOf,
+  stoppedLate,
   time = REAL_DEVICE_TIME,
 }: {
   /** A new id for a call, unique while the owner runs. */
   readonly newId: () => string;
   /** The language the device speaks by itself. */
   readonly localeOf: (workspaceId: string, deviceId: string) => Promise<Locale>;
+  /** A movement that was taken back ended later than the device says it stops: so long after, or not that it said. */
+  readonly stoppedLate?: (late: {
+    readonly deviceId: string;
+    readonly tool: string;
+    readonly tookMs?: number;
+    readonly withinMs: number;
+  }) => void;
   readonly time?: DeviceTime;
 }): DeviceCalls {
   const watching = new Map<string, (ask: DeviceAsk) => boolean>();
   const open = new Map<string, Open>();
-  /** By their keys, the calls that were sent, and what became of them. */
-  const sent = new Map<string, Promise<DeviceCallEnd>>();
 
   /** How many calls were sent: a device passes over one whose count is not above the last it took. */
   let count = 0;
@@ -131,61 +164,78 @@ export function createDeviceCalls({
     takenMs?: number,
     /** It is a stop itself: another takes it back no more. */
     isStop = false,
+    moves?: { readonly tool: string; readonly stopMs?: number | undefined },
   ): Promise<DeviceCallEnd> => {
     signal?.throwIfAborted();
     const send = watching.get(deviceId);
     if (send === undefined) return { how: "away" };
     const id = newId();
     let timer: DeviceTimer | undefined;
-    const cancel = (): void => {
-      // Whichever connection there is now: a device that knows nothing of it passes it over.
-      watching.get(deviceId)?.({ kind: "device.cancel", id });
-      open.get(id)?.settle({ how: "unknown" });
+    const waits = (then: () => void, ms: number): void => {
+      time.clearTimeout(timer);
+      timer = time.setTimeout(then, ms);
+      timer.unref?.();
     };
+    let taken = takenMs === undefined;
+    let backAtMs: number | undefined;
+    let forget: (() => void) | undefined;
     const ended = new Promise<DeviceCallEnd>((settle) => {
-      const wait = (ms: number): void => {
-        time.clearTimeout(timer);
-        timer = time.setTimeout(cancel, ms);
-        timer.unref?.();
+      const over = (end: DeviceCallEnd): void => {
+        if (open.delete(id)) settle(end);
       };
-      let taken = takenMs === undefined;
-      const begun = (): void => {
-        if (!taken) wait(waitMs);
-        taken = true;
+      /** How long the device took to say that it stopped, where it had begun and says how long that takes. */
+      const measured = (tookMs?: number): void => {
+        const withinMs = moves?.stopMs;
+        if (moves === undefined || withinMs === undefined || !taken || (tookMs !== undefined && tookMs <= withinMs)) return;
+        stoppedLate?.({ deviceId, tool: moves.tool, withinMs, ...definedOnly({ tookMs }) });
       };
-      open.set(id, { deviceId, settle, cancel: isStop ? undefined : cancel, begun });
-      wait(takenMs ?? waitMs);
+      const cancel = (): void => {
+        // It is over, or was taken back already.
+        if (!open.has(id) || backAtMs !== undefined) return;
+        backAtMs = time.monotonicMs();
+        // Whichever connection there is now: a device that knows nothing of it passes it over.
+        watching.get(deviceId)?.({ kind: "device.cancel", id });
+        if (moves === undefined) return over({ how: "unknown" });
+        // It may move still: nothing else moves it, and nobody is told that it stopped, until it says so.
+        waits(
+          () => {
+            measured();
+            over({ how: "unknown" });
+          },
+          (moves.stopMs ?? STOPS_MS) + END_SLACK_MS,
+        );
+      };
+      open.set(id, {
+        deviceId,
+        cancel: isStop ? undefined : cancel,
+        begun: () => {
+          if (!taken && backAtMs === undefined) waits(cancel, waitMs);
+          taken = true;
+        },
+        settle: (end) => {
+          if (backAtMs !== undefined && end.how === "ended" && end.outcome !== "expired")
+            measured(Math.round(time.monotonicMs() - backAtMs));
+          over(end);
+        },
+      });
+      waits(cancel, takenMs ?? waitMs);
       signal?.addEventListener("abort", cancel, { once: true });
-      if (!send(make(id))) settle({ how: "away" });
+      forget = () => signal?.removeEventListener("abort", cancel);
+      if (!send(make(id))) over({ how: "away" });
     });
     try {
       const end = await ended;
-      signal?.throwIfAborted();
+      if (moves === undefined) signal?.throwIfAborted();
       return end;
     } finally {
-      open.delete(id);
       time.clearTimeout(timer);
-      signal?.removeEventListener("abort", cancel);
+      forget?.();
     }
   };
 
   /** Whether nothing was done, so that it may be asked for again. */
   const undone = (end: DeviceCallEnd): boolean => (end.how === "ended" ? end.outcome === "expired" : end.how !== "unknown");
-  const once = async (key: string, run: () => Promise<DeviceCallEnd>): Promise<DeviceCallEnd> => {
-    const before = sent.get(key);
-    if (before !== undefined) return await before;
-    const running = run();
-    sent.set(key, running);
-    if (sent.size > KEPT_MAX) sent.delete(sent.keys().next().value ?? "");
-    try {
-      const end = await running;
-      if (undone(end)) sent.delete(key);
-      return end;
-    } catch (error) {
-      sent.delete(key);
-      throw error;
-    }
-  };
+  const once = onlyOnce(undone);
 
   return {
     watch: (deviceId, send) => {
@@ -214,7 +264,7 @@ export function createDeviceCalls({
         const end = await ask(deviceId, (id) => ({ kind: "device.show", id, text }), SHOW_WAIT_MS, signal);
         return drawn ? { how: "ended", outcome: "done" } : end;
       }),
-    call: async ({ deviceId, board, tool, input, maxMs, key, signal }) =>
+    call: async ({ deviceId, board, tool, input, maxMs, moves, key, signal }) =>
       await once(key, async () => {
         count += 1;
         const asked = { n: count, tool, input, ttlMs: DEVICE_CALL_START_MS, ...definedOnly({ part: board ?? undefined }) };
@@ -225,6 +275,7 @@ export function createDeviceCalls({
           signal,
           DEVICE_CALL_START_MS + END_SLACK_MS,
           tool === "stop",
+          moves === undefined ? undefined : { tool, ...moves },
         );
       }),
     stop: (deviceId) => {

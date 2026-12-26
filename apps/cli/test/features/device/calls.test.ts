@@ -13,10 +13,15 @@ const one = (text: string, key = `key_${String((keys += 1))}`) => ({ deviceId: H
 
 function calls() {
   let next = 0;
-  const mine = createDeviceCalls({ newId: () => `call_${String((next += 1))}`, localeOf: async () => "bg" });
+  const late: object[] = [];
+  const mine = createDeviceCalls({
+    newId: () => `call_${String((next += 1))}`,
+    localeOf: async () => "bg",
+    stoppedLate: (one) => late.push(one),
+  });
   const asked: DeviceAsk[] = [];
   const away = mine.watch(HALL, (ask) => asked.push(ask) > 0);
-  return { mine, asked, away };
+  return { mine, asked, away, late };
 }
 
 describe("what a device is asked to do", () => {
@@ -80,6 +85,47 @@ describe("what a device is asked to do", () => {
     expect(asked[1]).toEqual({ kind: "device.cancel", id: "call_1" });
     await expect(mine.show({ ...one("Dinner"), signal: turn.signal })).rejects.toThrow("stopped");
     expect(asked).toHaveLength(2);
+  });
+
+  it("is told to stop once, and is told of where that took longer than the device says it does", async () => {
+    const { mine, asked, late } = calls();
+    const reach = { board: "pi", tool: "reach", input: {}, maxMs: 9_000, moves: { stopMs: 400 } };
+    for (const [id, tookMs] of [
+      ["call_1", 400],
+      ["call_2", 401],
+    ] as const) {
+      const turn = new AbortController();
+      const moving = mine.call({ ...one("", `reach ${id}`), ...reach, signal: turn.signal });
+      await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ id, kind: "device.call" }));
+      mine.answered(HALL, { action: "accept", id });
+      turn.abort(new Error("stopped"));
+      mine.stop(HALL);
+      await vi.advanceTimersByTimeAsync(tookMs);
+      // Somebody else's word for it, and the device's own, which ends nothing more.
+      mine.answered("attic", { action: "result", id, outcome: "stopped" });
+      mine.answered(HALL, { action: "result", id, outcome: "stopped" });
+      mine.answered(HALL, { action: "result", id, outcome: "stopped" });
+      // It is over when the device says so, and whoever took it back is told how.
+      expect(await moving).toEqual({ how: "ended", outcome: "stopped" });
+    }
+    expect(asked.filter(({ kind }) => kind === "device.cancel").map(({ id }) => id)).toEqual(["call_1", "call_2"]);
+    expect(late).toEqual([{ deviceId: HALL, tool: "reach", tookMs: 401, withinMs: 400 }]);
+  });
+
+  it("is waited for a while to say that it stopped, which only what had begun is late with", async () => {
+    const { mine, asked, late } = calls();
+    for (const [id, begins] of [
+      ["call_1", true],
+      ["call_2", false],
+    ] as const) {
+      const moving = mine.call({ ...one("", id), board: null, tool: "reach", input: {}, maxMs: 9_000, moves: { stopMs: 400 } });
+      await vi.waitFor(() => expect(asked.at(-1)).toMatchObject({ id, kind: "device.call" }));
+      if (begins) mine.answered(HALL, { action: "accept", id });
+      mine.stop(HALL);
+      await vi.advanceTimersByTimeAsync(2_400);
+      expect(await moving).toEqual({ how: "unknown" });
+    }
+    expect(late).toEqual([{ deviceId: HALL, tool: "reach", withinMs: 400 }]);
   });
 
   it("is not done again when the step that called for it is run again, but for what was not done", async () => {

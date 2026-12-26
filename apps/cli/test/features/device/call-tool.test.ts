@@ -17,9 +17,11 @@ import {
 import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
-import { letOperateAlways, registerDeviceCallTool, ruleIdOf } from "../../../src/features/device/call-tool.js";
+import { letOperateAlways, noteDeniedMoves, registerDeviceCallTool, ruleIdOf } from "../../../src/features/device/call-tool.js";
 import type { DeviceCallEnd } from "../../../src/features/device/calls.js";
+import { deviceMovers } from "../../../src/features/device/movers.js";
 import { actsLine, type DeviceReach, type ReachedDevice } from "../../../src/features/device/reach.js";
+import type { DeviceStopped } from "../../../src/features/device/rules.js";
 
 /** `devices.call`: which devices take what, whether a person is asked, and what the model is told came of it. */
 
@@ -41,6 +43,7 @@ const device = (id: string, can: readonly Permit[], approved: DeviceManifest): R
 function home(can: readonly Permit[] = ["see"], itself?: string) {
   const state = { devices: [device("front-hall", can, SPEAKS), device("crate", ["see", "operate"], manifest({}))] };
   let end: DeviceCallEnd = { how: "ended", outcome: "done" };
+  let stopped: DeviceStopped = "confirmed";
   const did: unknown[] = [];
   const keys: string[] = [];
   const reach = {
@@ -49,9 +52,18 @@ function home(can: readonly Permit[] = ["see"], itself?: string) {
     listed: () => ({ devices: state.devices, ...(itself === undefined ? {} : { itself }) }),
   } as unknown as DeviceReach;
   const tools = new ToolRegistry();
+  const at = { nowMs: Date.parse("2026-12-26T10:00:00.000Z") };
+  const movers = deviceMovers({
+    now: () => at.nowMs,
+    canSay: ({ approved }) => JSON.stringify([...approved.values()]).includes('"speaks"'),
+    say: async ({ device: { id } }) => (did.push(["soon", id]), { how: "ended", outcome: "done" }),
+  });
   const look = { seen: async (): Promise<Record<string, unknown> | undefined> => ({ note: "A picture." }) };
   registerDeviceCallTool(tools, {
     reach,
+    movers,
+    lookAt: async ({ deviceId, board, controller }, goal) => (did.push(["look_at", deviceId, board, controller, goal]), end),
+    stop: async (deviceId, _key, { hush }) => (did.push(["stop", deviceId, hush]), stopped),
     look: async (deviceId, input) => {
       did.push(["look", deviceId, input]);
       const seen = await look.seen();
@@ -63,12 +75,24 @@ function home(can: readonly Permit[] = ["see"], itself?: string) {
       call: async ({ deviceId, board, tool, input, maxMs }) => (did.push([tool, deviceId, board, input, maxMs]), end),
     },
   });
-  const context = { workspaceId: "default", principalId: "operator", runId: "chat" } as InvocationContext;
+  const context = {
+    workspaceId: "default",
+    principalId: "operator",
+    runId: "chat",
+    turnStartedAt: "2026-12-26T09:59:00.000Z",
+  } as InvocationContext;
   const tool = tools.get(DEVICES_CALL_TOOL_ID);
   const assess = (input: unknown) => tool?.assess?.(input, context) as CallAssessment;
+  let calledTimes = 0;
   /** Runs it as a call a person was asked about, or as one that was let. */
   const call = async (input: unknown, asked: object = {}) =>
-    await tool?.handler({ input, context, signal: new AbortController().signal, ...asked } as never);
+    await tool?.handler({
+      input,
+      context,
+      callId: `call-${String((calledTimes += 1))}`,
+      signal: new AbortController().signal,
+      ...asked,
+    } as never);
   const offered = async (more: object = {}) =>
     (await tools.listOffered({ workspaceId: "default", principalId: "operator", ...more })).length;
   return {
@@ -82,7 +106,10 @@ function home(can: readonly Permit[] = ["see"], itself?: string) {
     offered,
     reach,
     context,
+    movers,
+    at,
     ends: (how: DeviceCallEnd) => void (end = how),
+    stops: (how: DeviceStopped) => void (stopped = how),
   };
 }
 const say = (text = "Dinner is ready", more: object = {}) => ({ device: "front-hall", tool: "say", input: { text }, ...more });
@@ -311,7 +338,7 @@ describe("having a device run a tool of its own", () => {
     inputSchema: { type: "object", properties: { speed: { type: "number", minimum: 0, maximum: 1 } } },
   });
   const ARM = {
-    ...manifest({}),
+    ...manifest({ moves: { kind: "arm", goals: [], warnS: 2 } }),
     catalogs: [{ id: "poses", max: 4 }],
     tools: [pose, tool("tare", "write"), tool("weigh", "read"), find, spin],
   } as unknown as DeviceManifest;
@@ -448,9 +475,149 @@ describe("having a device run a tool of its own", () => {
 
   it("is named where a chat is told what the devices do, some of them where it has many", () => {
     const { state, arm } = armed(["see"]);
-    expect(actsLine(state.devices, "front-hall")).toBe("front-hall: pose, tare, weigh, find, turn");
+    expect(actsLine(state.devices, "front-hall")).toBe("front-hall: stop, pose, tare, weigh, find, turn");
     const many = { ...ARM, tools: Array.from({ length: 9 }, (_, n) => tool(`act${String(n)}`, "write")) } as unknown as DeviceManifest;
-    expect(actsLine([arm({}, many)], undefined)).toBe("front-hall: act0, act1, act2, act3, act4, act5, 3 more: use reach.list");
+    expect(actsLine([arm({}, many)], undefined)).toBe("front-hall: stop, act0, act1, act2, act3, act4, act5, 3 more: use reach.list");
+  });
+});
+
+describe("having a device move", () => {
+  const LIMITS = { panDeg: 60, tiltDeg: 20 };
+  const HEAD = manifest({ moves: { kind: "head", goals: ["look_at"], limits: LIMITS, detectsPeople: true }, sees: [{ id: "cam0" }] });
+  const reaches = (name: string, moves: string, more: object = {}, kind = "move") => ({
+    ...{ name, description: `Does ${name}.`, inputSchema: { type: "object", properties: {} } },
+    ...{ exec: { class: kind, maxMs: 8_000, cancel: true, ...more }, moves },
+  });
+  const armOf = (moves: object, ...tools: object[]) => ({ ...manifest({ moves }), tools }) as unknown as DeviceManifest;
+  const moved = (can: readonly Permit[], approved: DeviceManifest, itself?: string, parts?: object[]) => {
+    const mine = home(can, itself);
+    const one = device("desk", can, approved);
+    const board = parts === undefined ? null : "pi";
+    mine.state.devices = [
+      {
+        ...one,
+        device: { ...one.device, parts: parts ?? [] },
+        approved: new Map([[board, approved]]),
+      } as unknown as ReachedDevice,
+    ];
+    return mine;
+  };
+  const CHECKED = [{ part: "pi", controllers: ["head"] }];
+  const lookAt = (input: object = { panDeg: -20 }) => ({ device: "desk", tool: "look_at", input });
+  const act = (tool: string) => ({ device: "desk", tool });
+
+  it("points the head that passed its check, within what was approved, and asks each time", async () => {
+    const { assess, call, did, movers, state, context } = moved(["see", "operate", "presence"], HEAD, undefined, CHECKED);
+    expect(actsLine(state.devices, undefined)).toBe("desk: look, look_at, stop");
+    // Nobody is known to be there, and it has nothing to say it with.
+    expect(assess(lookAt()).hardDeny).toContain("nothing is moved from afar where nobody is known to be");
+    movers.spoken("desk");
+    const card = assess(lookAt());
+    expect(card).toMatchObject({ effect: "external", attendedOnly: true, sink: "none", display: { title: "Point the head of “DESK”" } });
+    expect(card.reasons.join("; ")).toBe(
+      "it moves where it stands; its camera then sees what is there; somebody spoke to it a moment ago; it says that it notices people, which nobody has checked",
+    );
+    for (const input of [{ panDeg: 61 }, { tiltDeg: -21 }, { degrees: 5 }])
+      expect(assess(lookAt(input)).hardDeny).toContain("At most 60 to either side, and 20 up or down");
+    const approved = { effectKey: "k", expectedBindingHash: card.bindingHash };
+    expect(await call(lookAt(), approved)).toMatchObject({ device: "desk", tool: "look_at", outcome: "done" });
+    expect(did).toEqual([["look_at", "desk", "pi", "head", { panDeg: -20, tiltDeg: 0 }]]);
+    // Without a person's yes, however much this chat may.
+    await expect(call(lookAt())).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+    // A person who says no three times is not asked a fourth.
+    const no = { callId: "c", toolName: DEVICES_CALL_TOOL_ID, approved: false, bindingHash: card.bindingHash };
+    for (const _ of [1, 2, 3]) await noteDeniedMoves({ reach: home().reach, movers }, { invocation: context, decisions: [no] } as never);
+    expect(assess(lookAt())).not.toHaveProperty("hardDeny");
+    const { reach } = moved(["see"], HEAD, undefined, CHECKED);
+    for (const _ of [1, 2, 3]) await noteDeniedMoves({ reach, movers }, { invocation: context, decisions: [no] } as never);
+    expect(assess(lookAt()).hardDeny).toContain("refused three times");
+  });
+
+  it("says it there first where nobody is known to be, and does it unasked in the device's own chat", async () => {
+    const speaks = { ...HEAD, capabilities: { ...HEAD.capabilities, speaks: { rateHz: 16_000, duplex: "half" } } } as DeviceManifest;
+    const far = moved(["see"], speaks, undefined, CHECKED);
+    expect(far.assess(lookAt()).reasons).toContain("nobody is known to be there: it is said there first");
+    await far.call(lookAt(), { effectKey: "k" });
+    expect(far.did.map((one) => (one as string[])[0])).toEqual(["soon", "look_at"]);
+    const itself = moved(["see", "operate"], speaks, "desk", CHECKED);
+    itself.movers.spoken("desk");
+    expect(itself.assess(lookAt())).not.toHaveProperty("effect");
+    await itself.call(lookAt());
+    expect(itself.did.map((one) => (one as string[])[0])).toEqual(["look_at"]);
+  });
+
+  it("has no head to point where the controller passed no check, or nobody approved that it is one", () => {
+    for (const parts of [[{ part: "pi" }], [{ part: "pi", controllers: [] }]])
+      expect(moved(["see"], HEAD, undefined, parts).assess(lookAt()).hardDeny).toContain('desk has no "look_at"');
+    const base = armOf({ kind: "base", goals: ["turn", "move"] }, reaches("dash", "base"), reaches("spin", "base", {}, "gesture"));
+    const { assess, state } = moved(["see", "operate"], base, undefined, CHECKED);
+    expect(actsLine(state.devices, undefined)).toBe("desk: stop");
+    for (const one of [lookAt(), act("dash"), act("spin"), act("turn")]) expect(assess(one).hardDeny).toContain("it has: stop");
+  });
+
+  it("asks about an arm each time, in its own chat too, and only where somebody is known to be there", async () => {
+    const arm = armOf(
+      { kind: "arm", goals: [], stopMs: 400, warnS: 3 },
+      reaches("reach", "arm"),
+      reaches("fling", "arm", { cancel: false }),
+    );
+    for (const itself of [undefined, "desk"]) {
+      const { assess, call, did, movers, ends } = moved(["see", "read", "operate", "presence"], arm, itself);
+      expect(assess(act("fling")).hardDeny).toContain('desk has no "fling"');
+      expect(assess(act("reach")).hardDeny).toContain("nobody is known to be");
+      movers.spoken("desk");
+      const { effect, attendedOnly, bindingHash } = assess(act("reach"));
+      expect([effect, attendedOnly]).toEqual(["external", true]);
+      const approved = { effectKey: "k", expectedBindingHash: bindingHash };
+      ends({ how: "ended", outcome: "blocked", reason: "obstacle" });
+      expect(await call(act("reach"), approved)).toMatchObject({
+        outcome: "blocked",
+        note: expect.stringContaining("Do not try it again") as string,
+      });
+      expect(did).toEqual([["reach", "desk", null, {}, 8_000]]);
+      expect(assess(act("reach")).hardDeny).toContain("something was in its way");
+    }
+  });
+
+  it("tells a chat that may not know who is there what would help it, and not that somebody is", () => {
+    const { assess, movers, state } = moved(["see", "operate"], armOf({ kind: "arm", goals: [] }, reaches("reach", "arm")));
+    const why = assess(act("reach")).hardDeny;
+    expect(why).toContain("a person lets it with the permit `presence`");
+    movers.spoken("desk");
+    movers.halt("desk");
+    expect(assess(act("reach")).hardDeny).toBe(why);
+    state.devices = state.devices.map((one) => ({ ...one, connected: false }));
+    expect(assess(act("reach")).hardDeny).toContain("it is not connected now");
+  });
+
+  it("does not begin what was approved before somebody stopped it there", async () => {
+    const { assess, call, movers, did } = moved(["see", "presence"], HEAD, undefined, CHECKED);
+    movers.spoken("desk");
+    const { bindingHash } = assess(lookAt());
+    movers.halt("desk");
+    await expect(call(lookAt(), { effectKey: "k", expectedBindingHash: bindingHash })).rejects.toThrow("it was stopped there since");
+    expect(did).toEqual([]);
+  });
+
+  it("is stopped by any chat that is told of it, with nobody asked", async () => {
+    const { assess, call, did, stops } = moved(["see"], HEAD, undefined, CHECKED);
+    expect(assess(act("stop"))).not.toHaveProperty("effect");
+    expect(await call(act("stop"))).toMatchObject({ outcome: "done", note: expect.stringContaining("no emergency stop") as string });
+    for (const [how, note] of [
+      ["told", "did not say that it did"],
+      ["nothing", "It is not connected now, so it was told nothing"],
+    ] as const) {
+      stops(how);
+      expect(await call(act("stop"))).toMatchObject({ outcome: "unknown", note: expect.stringContaining(note) as string });
+    }
+    await moved(["see"], HEAD, "desk", CHECKED).call(act("stop"));
+    expect(did).toEqual([
+      ["stop", "desk", true],
+      ["stop", "desk", true],
+      ["stop", "desk", true],
+    ]);
+    // What neither moves nor has a stop of its own has nothing to stop.
+    expect(home().assess({ device: "front-hall", tool: "stop" }).hardDeny).toContain('no "stop"');
   });
 });
 

@@ -575,7 +575,9 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       } else if (frame.seq !== undefined && sentGoals.has(frame.seq)) {
         // A refused goal: the frame it names never reached the motors.
         const goalId = sentGoals.get(frame.seq) as string;
-        waiting.get(goalId)?.(new TaviError("UNAVAILABLE", `the motion controller refused the goal (${frame.error})`));
+        waiting.get(goalId)?.(
+          new TaviError("UNAVAILABLE", `the motion controller refused the goal (${frame.error})`, { details: { notMoved: "refused" } }),
+        );
         waiting.delete(goalId);
       } else {
         // A frame refused that the owner cannot name (its checksum failed, so its number is unknown): it may
@@ -805,7 +807,11 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
         const seq = link.send({ type: "goal", goal: { ...request, goalId } as MotionGoal });
         if (seq === undefined) {
           link.waiting.delete(goalId);
-          finish(new TaviError("UNAVAILABLE", "the motion controller's line is busy, so the goal was not sent"));
+          finish(
+            new TaviError("UNAVAILABLE", "the motion controller's line is busy, so the goal was not sent", {
+              details: { notMoved: "busy" },
+            }),
+          );
           return;
         }
         link.sentGoals.set(seq, goalId);
