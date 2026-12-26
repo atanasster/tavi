@@ -16,6 +16,7 @@ import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
 import { createDeviceCalls } from "../features/device/calls.js";
+import { createDeviceCatalogs } from "../features/device/catalogs.js";
 import { createDeviceCards } from "../features/device/cards.js";
 import { cardGridsOf } from "../features/device/declared.js";
 import { noticeWaitingManifests } from "../features/device/manifest-notice.js";
@@ -212,8 +213,9 @@ export function composeSchedules(composed: RoutinesContext) {
     newId: () => clock.newId("card"),
     warn: (message, fields) => logger.warn(message, fields),
   });
-  // What a chat has a named device say or show, wherever the chat is.
+  // What a chat has a named device say, show or do, wherever the chat is.
   const deviceCalls = createDeviceCalls({ newId: () => clock.newId("call"), localeOf: deviceLocaleOf });
+  const deviceCatalogs = createDeviceCatalogs();
   // To-dos share the reminders store, and where a due time is said.
   registerTodoTools(tools, {
     repositories: persistencePort.repositories,
@@ -479,6 +481,7 @@ export function composeSchedules(composed: RoutinesContext) {
     deviceLive,
     deviceNotices,
     deviceCalls,
+    deviceCatalogs,
     deviceCards,
     reminderTargets,
     scheduleDependencies,

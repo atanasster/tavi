@@ -51,7 +51,7 @@ describe("the check of a client on the network", () => {
     expect(Object.keys(rows)).toEqual([
       ...["certificate", "pair", "round trip", "still eye", "stream eye", "sound mic", "speaker mouth", "sensor air", "input top", "cue"],
       ...["gateway", "motion wheels", "text", "clock", "brief", "remind", "live", "live, taken off", "card", "manifest"],
-      ...["reading soil", "reading rain"],
+      ...["calls", "reading soil", "reading rain"],
       ...["health", "battery", "messages", "reconnection", "token refused"],
     ]);
     // A tone as the door says anything: frames of 20 ms, and silence for the last.
@@ -77,6 +77,12 @@ describe("the check of a client on the network", () => {
     );
     expect(rows.get("reading soil")).toMatch(/^fail: none in /u);
     expect(rows.get("reading sol")).toBe("fail: its manifest declares none of that id");
+  });
+
+  it("fails one that answers a call of a tool it does not have as one it has, or not at all", async () => {
+    const caps = EVERYTHING.filter(({ cap }) => cap === "manifest");
+    expect((await checked(caps, { calls: "takes" })).get("calls")).toBe("fail: it answered a tool it does not have with yes, not unknown");
+    expect((await checked(caps, { calls: "silent" })).get("calls")).toMatch(/^fail: a call was not answered in /u);
   });
 
   it("asks nobody when nobody is there", async () => {

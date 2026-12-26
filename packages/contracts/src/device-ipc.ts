@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { callAccept, callResult } from "./device-calls.js";
+import { callAccept, callProgress, callResult, catalogPiece } from "./device-calls.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { utf8Bytes } from "./content-label.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
@@ -61,6 +61,8 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   brief: { taskId: 11 },
   notice: { noticeId: 12 },
   accept: { id: 15 },
+  progress: { id: 15 },
+  catalog: { id: 15 },
   result: { id: 15 },
   card: { cardId: 13 },
   manifest: { text: 14 },
@@ -695,7 +697,10 @@ export type DeviceCardAnswer = (typeof DEVICE_CARD_ANSWERS)[number];
 /** What `device card` answers. `recorded: false`: the card is not this device's, is over, or was settled elsewhere. */
 export const DeviceCardResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceCardResult = z.infer<typeof DeviceCardResultSchema>;
-/** What `device accept` and `device result` answer. `recorded: false`: nothing of that id is open for this device. */
+/**
+ * What `device accept`, `device progress`, `device result` and `device catalog` answer. `recorded: false`: nothing of that
+ * id is open for this device; or, of a list, the piece does not follow the last.
+ */
 export const DeviceCallAnswerResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceCallAnswerResult = z.infer<typeof DeviceCallAnswerResultSchema>;
 
@@ -858,11 +863,14 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    */
   sinceDeviceProtocol(13, z.strictObject({ action: z.literal("card"), cardId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_CARD_ANSWERS) })),
   /**
-   * What became of something the watch asked it to do (`device.say`, `device.show`, device protocol 15): not taken, and
-   * why, or how it ended, once.
+   * What became of something the watch asked it to do (`device.say`, `device.show`, `device.call`, device protocol 15):
+   * not taken, and why, or taken; how far it is; and how it ended, once.
    */
   sinceDeviceProtocol(15, z.strictObject({ action: z.literal("accept"), ...callAccept })),
+  sinceDeviceProtocol(15, z.strictObject({ action: z.literal("progress"), ...callProgress })),
   sinceDeviceProtocol(15, z.strictObject({ action: z.literal("result"), ...callResult })),
+  /** What a list that its manifest, or that of its board `part`, declares holds now (device protocol 15). */
+  sinceDeviceProtocol(15, z.strictObject({ action: z.literal("catalog"), part: LinkNameSchema.optional(), ...catalogPiece })),
   /**
    * The person answered an approval Home's turn waits on, the one an
    * `approval.required` on a device subscription named, and no other: by its
@@ -1133,6 +1141,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
   notice: DeviceNoticeResultSchema,
   card: DeviceCardResultSchema,
   accept: DeviceCallAnswerResultSchema,
+  progress: DeviceCallAnswerResultSchema,
+  catalog: DeviceCallAnswerResultSchema,
   result: DeviceCallAnswerResultSchema,
   manifest: DeviceManifestResultSchema,
   simulate: DeviceSimulateResultSchema,
@@ -1163,7 +1173,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   what the household calls it, and the time zone it keeps, in the settings answer (`device`) and, when its name
  *   changes, by the `device.named` event on its watch.
  * - 15: a named device does something for a chat that need not be its own: the `device.say`, `device.show` and
- *   `device.cancel` events on its watch, and what became of it (`device accept`, `device result`).
+ *   `device.cancel` events on its watch, and what became of it (`device accept`, `device result`). It runs a tool that
+ *   its manifest declares (`device.call`, `device progress`), and says what its lists hold (`device catalog`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */

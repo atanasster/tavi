@@ -2,6 +2,7 @@ import type { SpokenBriefs } from "../features/device/brief.js";
 import type { LiveNumbers } from "../features/device/live.js";
 import type { DeviceCalls } from "../features/device/calls.js";
 import type { DeviceCards } from "../features/device/cards.js";
+import type { DeviceCatalogs } from "../features/device/catalogs.js";
 import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
 import type { ReachedChat } from "../features/chats/reach.js";
@@ -738,6 +739,8 @@ export interface TaviRuntime {
   readonly deviceCards: DeviceCards;
   /** What the chats have the devices served by name do now. */
   readonly deviceCalls: DeviceCalls;
+  /** What the lists of the devices served by name hold now. */
+  readonly deviceCatalogs: DeviceCatalogs;
   /** The devices served by name, as they are now. */
   readonly devices: DeviceRegistry;
   /** The person's other chats that the chat of `taskId` can write to in the turn it takes now. */

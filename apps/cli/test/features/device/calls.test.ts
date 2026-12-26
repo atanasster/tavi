@@ -1,7 +1,7 @@
 import { CLIENT_PROTOCOL_VERSION, DeviceClientEventSchema } from "@tavi/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createDeviceCalls, DEVICE_SAY_WAIT_MS, type DeviceAsk } from "../../../src/features/device/calls.js";
+import { createDeviceCalls, DEVICE_CALL_START_MS, DEVICE_SAY_WAIT_MS, type DeviceAsk } from "../../../src/features/device/calls.js";
 
 /** What a chat has a device do, from the owner's side: sent once, and answered once or not at all. */
 
@@ -118,6 +118,39 @@ describe("what a device is asked to do", () => {
     expect(DeviceClientEventSchema.safeParse({ ...envelope, ...ask }).error?.issues).toBeUndefined();
     expect(await mine.say({ ...one(figures(60)), workspaceId: "default" })).toEqual({ how: "long" });
     expect(asked).toHaveLength(1);
+  });
+
+  it("is a tool of its own on the board that has it, waited for as long as that may take once it is taken", async () => {
+    const { mine, asked } = calls();
+    const pose = (key: string, board: string | null = "arm") =>
+      mine.call({ deviceId: HALL, board, tool: "pose", input: { name: "wave" }, maxMs: 60_000, key });
+    const done = pose("k1");
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    expect(asked[0]).toEqual({
+      ...{ kind: "device.call", id: "call_1", n: 1, part: "arm", tool: "pose", input: { name: "wave" } },
+      ttlMs: DEVICE_CALL_START_MS,
+    });
+    mine.answered(HALL, { action: "accept", id: "call_1" });
+    await vi.advanceTimersByTimeAsync(30_000);
+    // How far it is makes its end come no later.
+    expect(mine.answered(HALL, { action: "progress", id: "call_1", pct: 50 })).toBe(true);
+    await vi.advanceTimersByTimeAsync(30_000);
+    mine.answered(HALL, { action: "result", id: "call_1", outcome: "done", verified: "measured" });
+    expect(await done).toEqual({ how: "ended", outcome: "done", verified: "measured" });
+
+    const late = pose("k2", null);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(asked[1]).toMatchObject({ n: 2 });
+    expect(asked[1]).not.toHaveProperty("part");
+    mine.answered(HALL, { action: "progress", id: "call_2", pct: 1 });
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(await late).toEqual({ how: "unknown" });
+    // One that is not taken at once is taken back.
+    const untaken = pose("k3");
+    await vi.waitFor(() => expect(asked).toHaveLength(4));
+    await vi.advanceTimersByTimeAsync(DEVICE_CALL_START_MS + 2_000);
+    expect(await untaken).toEqual({ how: "unknown" });
+    expect(asked.filter(({ kind }) => kind === "device.cancel").map(({ id }) => id)).toEqual(["call_2", "call_3"]);
   });
 
   it("is told at once of a connection that takes nothing more", async () => {

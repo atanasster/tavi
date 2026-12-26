@@ -528,8 +528,25 @@
       "valid": true
     },
     {
+      "name": "an entry whose id is a sentence",
+      "definition": "CatalogMessage",
+      "value": {
+        "type": "catalog",
+        "id": "poses",
+        "version": 3,
+        "n": 0,
+        "last": true,
+        "entries": [
+          {
+            "id": "wave at me"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
       "name": "two poses",
-      "definition": "DraftCatalogMessage",
+      "definition": "CatalogMessage",
       "value": {
         "type": "catalog",
         "id": "poses",

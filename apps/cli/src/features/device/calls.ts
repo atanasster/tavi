@@ -1,25 +1,19 @@
-import {
-  DEVICE_SAY_TTL_MS,
-  DEVICE_SPOKEN_MAX,
-  type CallOutcome,
-  type CallReason,
-  type CallRefusal,
-  type DeviceClientEvent,
-  type DevicePayload,
-} from "@tavi/contracts";
+import { DEVICE_SAY_TTL_MS, DEVICE_SPOKEN_MAX, type CallRefusal, type DeviceClientEvent, type DevicePayload } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
+import { definedOnly } from "@tavi/contracts/util";
 import { scriptLanguage, speakable } from "@tavi/plugin-device/speech";
 
 import { REAL_DEVICE_TIME, type DeviceTime, type DeviceTimer } from "./device-time.js";
 
 /**
- * What the chats have a named device do: say something, or show it (`device.say`, `device.show`). The owner sends it to
+ * What the chats have a named device do: say something, show it (`device.say`, `device.show`), or run a tool that its
+ * manifest declares (`device.call`). The owner sends it to
  * the device that watches, and waits for the one answer that says how it ended. Nothing is kept for a device that is
  * away, and nothing is sent twice, though the step that called for it is run again: words that come an hour late are
  * worse than none.
  */
 
-type AskedKind = "device.say" | "device.show" | "device.cancel";
+type AskedKind = "device.say" | "device.show" | "device.call" | "device.cancel";
 type Asked = Extract<DeviceClientEvent, { readonly kind: AskedKind }>;
 /** One of those events, without the envelope its connection gives it. */
 export type DeviceAsk = Asked extends infer One
@@ -28,13 +22,17 @@ export type DeviceAsk = Asked extends infer One
     : never
   : never;
 
+/** What a device answers to one of them. */
+export type DeviceCallAnswer = Extract<DevicePayload, { readonly action: "accept" | "progress" | "result" }>;
+type Result = Extract<DevicePayload, { readonly action: "result" }>;
+
 /** What became of it: `away` and `long`, nothing was sent; `unknown`, it was, and whether it was done nobody can say. */
 export type DeviceCallEnd =
   | { readonly how: "away" }
   | { readonly how: "long" }
   | { readonly how: "unknown" }
   | { readonly how: "refused"; readonly refused: CallRefusal }
-  | { readonly how: "ended"; readonly outcome: CallOutcome; readonly reason?: CallReason };
+  | (Omit<Result, "action" | "id" | "ref"> & { readonly how: "ended" });
 
 export interface DeviceCalls {
   /**
@@ -49,8 +47,17 @@ export interface DeviceCalls {
   say(call: DeviceCall & { readonly workspaceId: string }): Promise<DeviceCallEnd>;
   /** Shows it on the device's screens. */
   show(call: DeviceCall): Promise<DeviceCallEnd>;
+  /** Runs a tool of the device's own, on the board that has it. One that is not taken at once, or not over in `maxMs`, is taken back. */
+  call(
+    call: Omit<DeviceCall, "text"> & {
+      readonly board: string | null;
+      readonly tool: string;
+      readonly input: Extract<Asked, { readonly kind: "device.call" }>["input"];
+      readonly maxMs: number;
+    },
+  ): Promise<DeviceCallEnd>;
   /** What the device answered; false when nothing of that id is open for it. */
-  answered(deviceId: string, answer: Extract<DevicePayload, { readonly action: "accept" | "result" }>): boolean;
+  answered(deviceId: string, answer: DeviceCallAnswer): boolean;
 }
 
 interface DeviceCall {
@@ -64,12 +71,18 @@ interface DeviceCall {
 const SAYING_MS = 150_000;
 export const DEVICE_SAY_WAIT_MS = DEVICE_SAY_TTL_MS + SAYING_MS;
 const SHOW_WAIT_MS = 10_000;
+/** How long a call of a tool of the device's own stays worth beginning. */
+export const DEVICE_CALL_START_MS = 5_000;
+/** What an answer may take to come, once it is due: that it was taken, or its end. */
+const END_SLACK_MS = 2_000;
 /** How many calls' ends are kept, for one that is run again. */
 const KEPT_MAX = 256;
 
 interface Open {
   readonly deviceId: string;
   readonly settle: (end: DeviceCallEnd) => void;
+  /** The device has begun it. */
+  readonly begun: () => void;
 }
 
 export function createDeviceCalls({
@@ -88,7 +101,16 @@ export function createDeviceCalls({
   /** By their keys, the calls that were sent, and what became of them. */
   const sent = new Map<string, Promise<DeviceCallEnd>>();
 
-  const ask = async (deviceId: string, make: (id: string) => DeviceAsk, waitMs: number, signal?: AbortSignal): Promise<DeviceCallEnd> => {
+  /** How many calls were sent: a device passes over one whose count is not above the last it took. */
+  let count = 0;
+  const ask = async (
+    deviceId: string,
+    make: (id: string) => DeviceAsk,
+    waitMs: number,
+    signal?: AbortSignal,
+    /** How long it is waited for to be taken, where that is said. */
+    takenMs?: number,
+  ): Promise<DeviceCallEnd> => {
     signal?.throwIfAborted();
     const send = watching.get(deviceId);
     if (send === undefined) return { how: "away" };
@@ -100,9 +122,18 @@ export function createDeviceCalls({
       open.get(id)?.settle({ how: "unknown" });
     };
     const ended = new Promise<DeviceCallEnd>((settle) => {
-      open.set(id, { deviceId, settle });
-      timer = time.setTimeout(cancel, waitMs);
-      timer.unref?.();
+      const wait = (ms: number): void => {
+        time.clearTimeout(timer);
+        timer = time.setTimeout(cancel, ms);
+        timer.unref?.();
+      };
+      let taken = takenMs === undefined;
+      const begun = (): void => {
+        if (!taken) wait(waitMs);
+        taken = true;
+      };
+      open.set(id, { deviceId, settle, begun });
+      wait(takenMs ?? waitMs);
       signal?.addEventListener("abort", cancel, { once: true });
       if (!send(make(id))) settle({ how: "away" });
     });
@@ -155,12 +186,26 @@ export function createDeviceCalls({
       }),
     show: async ({ deviceId, text, key, signal }) =>
       await once(key, async () => await ask(deviceId, (id) => ({ kind: "device.show", id, text }), SHOW_WAIT_MS, signal)),
+    call: async ({ deviceId, board, tool, input, maxMs, key, signal }) =>
+      await once(key, async () => {
+        count += 1;
+        const asked = { n: count, tool, input, ttlMs: DEVICE_CALL_START_MS, ...definedOnly({ part: board ?? undefined }) };
+        return await ask(
+          deviceId,
+          (id) => ({ kind: "device.call", id, ...asked }),
+          maxMs + END_SLACK_MS,
+          signal,
+          DEVICE_CALL_START_MS + END_SLACK_MS,
+        );
+      }),
     answered: (deviceId, answer) => {
       const one = open.get(answer.id);
       if (one?.deviceId !== deviceId) return false;
-      if (answer.action === "result")
-        one.settle({ how: "ended", outcome: answer.outcome, ...(answer.reason === undefined ? {} : { reason: answer.reason }) });
-      else if (answer.refused !== undefined) one.settle({ how: "refused", refused: answer.refused });
+      if (answer.action === "result") {
+        const { action: _action, id: _id, ref: _ref, ...end } = answer;
+        one.settle({ how: "ended", ...end });
+      } else if (answer.action === "accept" && answer.refused !== undefined) one.settle({ how: "refused", refused: answer.refused });
+      else one.begun();
       return true;
     },
   };

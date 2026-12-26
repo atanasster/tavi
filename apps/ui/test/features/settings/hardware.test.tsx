@@ -267,7 +267,7 @@ describe("Settings → Hardware", () => {
     ]);
     await clickSettled(boxes(1)[1] as HTMLElement);
     expect(boxes(1).map(({ checked }) => checked)).toEqual([true, true, false, false]);
-    expect(groups[1]?.textContent).toContain("Has it say and show things without asking you first");
+    expect(groups[1]?.textContent).toContain("Has it say, show and do things without asking you first");
     expect(view.textContent).toContain("Saved for Greenhouse.");
     // Nothing is read of what one is not told is there.
     await clickSettled(boxes(0)[0] as HTMLElement);
@@ -276,6 +276,22 @@ describe("Settings → Hardware", () => {
       { action: "permit", id: "hall", who: "device:greenhouse", can: ["see", "read"] },
       { action: "permit", id: "hall", who: "person:operator", can: [] },
     ]);
+  });
+
+  it("asks whether a device's own chat may use what the device does itself, where it does something", async () => {
+    const own = { holder: { kind: "device", id: "greenhouse" }, name: "Greenhouse", can: ["see", "read"] } as const;
+    const { view, asked, press } = await hardware({ permits: [own] });
+    await press("Look at it: Greenhouse");
+    const boxes = () => [...view.querySelectorAll<HTMLInputElement>('section[aria-label="Whose chats are told of Greenhouse"] input')];
+    expect(boxes().map(({ checked, disabled }) => [checked, disabled])).toEqual([
+      [true, true],
+      [true, true],
+      [false, false],
+      [false, false],
+    ]);
+    const does = boxes().findIndex((box) => box.closest("label")?.textContent?.includes("say, show and do") === true);
+    await clickSettled(boxes()[does] as HTMLElement);
+    expect(asked).toEqual([{ action: "permit", id: "greenhouse", who: "device:greenhouse", can: ["see", "read", "operate"] }]);
   });
 
   it("takes the name of a voice for a device that speaks for itself", async () => {
@@ -446,6 +462,10 @@ describe("Settings → Hardware", () => {
                 { quantity: "soilMoisture", id: "soil", unit: "%", value: 31.5, at: AT, stale: false },
               ],
               pressed: { button: "top", at: AT },
+              lists: [
+                { name: "Poses", entries: ["Wave", "Rest"], added: ["Rest"], changedAt: AT },
+                { name: "Rooms", entries: [], added: [] },
+              ],
               health: { uptime: 60, batteryPct: 80, charging: true, rssi: -61, at: AT },
             },
           ],
@@ -456,7 +476,7 @@ describe("Settings → Hardware", () => {
     await press("Look at it: Greenhouse");
     const rows = [...view.querySelectorAll(".household-detail .rows > li .credential-name")].map((row) => row.textContent);
     expect(rows[0]).toMatch(
-      /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · soil 31\.5 % · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · signal -61\u00a0dBm$/u,
+      /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · soil 31\.5 % · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · Poses: Wave, Rest; new: Rest \(.+\) · Rooms: – · signal -61\u00a0dBm$/u,
     );
     expect(rows[1]).toMatch(
       /^eyeLast connected .+ · nearest thing 81\u00a0cm away \(.+\) · no floor under it \(.+\) · tipped over \(.+\) · tapped \(.+\) · battery 9% \(.+\)$/u,

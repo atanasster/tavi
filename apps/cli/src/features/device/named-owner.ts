@@ -43,7 +43,9 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "notice",
   "card",
   "accept",
+  "progress",
   "result",
+  "catalog",
   "manifest",
   "sensor",
   "frame",
@@ -217,7 +219,16 @@ export function namedDeviceDependencies(
   device: ServedDevice,
   own: Pick<
     DeviceCommandDependencies,
-    "homeOf" | "startTurn" | "stopTurn" | "camera" | "watchCamera" | "homeSeesFrames" | "answerNotice" | "answerCard" | "answerCall"
+    | "homeOf"
+    | "startTurn"
+    | "stopTurn"
+    | "camera"
+    | "watchCamera"
+    | "homeSeesFrames"
+    | "answerNotice"
+    | "answerCard"
+    | "answerCall"
+    | "takeCatalog"
   > & {
     readonly warn: DeviceChatDependencies["warn"];
   },
@@ -248,7 +259,12 @@ export function namedDeviceDependencies(
     startTurn: own.startTurn,
     stopTurn: own.stopTurn,
     watchCamera: own.watchCamera,
-    ...definedOnly({ answerNotice: own.answerNotice, answerCard: own.answerCard, answerCall: own.answerCall }),
+    ...definedOnly({
+      answerNotice: own.answerNotice,
+      answerCard: own.answerCard,
+      answerCall: own.answerCall,
+      takeCatalog: own.takeCatalog,
+    }),
     sensors: sensorStateOf(device),
     sensorHub: async () => await sensorHubOf(device),
     saveSwitches: async (switches) => {

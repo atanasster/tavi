@@ -23,18 +23,17 @@ const WORDS = {
   operate: "settings.hardware.permitOperate",
   presence: "settings.hardware.permitPresence",
 } as const satisfies Record<Permit, string>;
-/** What there is to say of a device's own chat, whose answers are what it says and shows. */
-const ITS_OWN = PERMITS.filter((permit) => permit !== "operate");
-
 /** Whose chats may be told of a device, and what of it: each admin of the household, each other device, and its own. */
 export function DevicePermits({
-  device: { id, name },
+  device: { id, name, manifests },
   save,
 }: {
   readonly device: ServedDeviceInfo;
   readonly save: (permit: Extract<HardwarePayload, { readonly action: "permit" }>) => Promise<Outcome<HardwarePermitted>>;
 }) {
   const t = useT();
+  /** Its own chat says and shows what it answers: only a tool of the device's own is asked about there. */
+  const runsItsOwn = manifests.some(({ declares }) => (declares?.tools.length ?? 0) > 0);
   const { client } = useWorkspace();
   const { data, error, loading, reload } = useLoaded(() => ask<HardwareShown>(client, "hardware", { action: "show", id }), [id]);
   /** What the last change left, until the device is another. */
@@ -67,13 +66,13 @@ export function DevicePermits({
                 ? t("settings.hardware.permitItself")
                 : t(holder.kind === "person" ? "settings.hardware.permitPerson" : "settings.hardware.permitDevice", { who })}
             </legend>
-            {(itself ? ITS_OWN : PERMITS).map((permit) => (
+            {PERMITS.filter((permit) => !itself || permit !== "operate" || runsItsOwn || can.includes(permit)).map((permit) => (
               <label key={permit}>
                 <input
                   type="checkbox"
                   checked={can.includes(permit)}
                   // It is always told of itself.
-                  disabled={busy !== undefined || (itself && permit !== "presence")}
+                  disabled={busy !== undefined || (itself && (permit === "see" || permit === "read"))}
                   onChange={({ target }) => void set(one, permit, target.checked)}
                 />{" "}
                 {t(WORDS[permit])}

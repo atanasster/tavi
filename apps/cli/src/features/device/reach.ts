@@ -14,7 +14,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder } from "@tavi/runtime";
 
-import { actsOf } from "./declared.js";
+import { doesFor } from "./does.js";
 import type { DeviceRegistry } from "./registry.js";
 import {
   agoOf,
@@ -217,11 +217,19 @@ export function reachLine(reached: readonly ReachedDevice[]): string | undefined
   return line(shown);
 }
 
-/** What a chat can have the other devices do, as a list: `hall: say, show; kitchen: say`. Undefined when nothing. */
+/** How many of the tools of one device's own that line names. */
+const ACT_NAMES_MAX = 6;
+/** What a chat can have the devices do, as a list: `hall: say, show; arm: pose`. Undefined when nothing. */
 export function actsLine(reached: readonly ReachedDevice[], itself: string | undefined): string | undefined {
-  const all = reached.flatMap(({ device, approved }) => {
-    const acts = device.id === itself ? [] : actsOf(device, approved);
-    return acts.length === 0 ? [] : [`${device.handle}: ${acts.join(", ")}`];
+  const all = reached.flatMap((one) => {
+    const { acts, tools } = doesFor(one, itself);
+    const more = tools.length - ACT_NAMES_MAX;
+    const names = [
+      ...acts,
+      ...tools.slice(0, ACT_NAMES_MAX).map(({ tool }) => tool.name),
+      ...(more > 0 ? [`${String(more)} more: use reach.list`] : []),
+    ];
+    return names.length === 0 ? [] : [`${one.device.handle}: ${names.join(", ")}`];
   });
   return all.length === 0
     ? undefined

@@ -639,6 +639,272 @@
           "additionalProperties": false
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "catalog"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "last": {
+              "type": "boolean"
+            },
+            "entries": {
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  },
+                  "title": {
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      }
+                    ]
+                  },
+                  "version": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 4294967295
+                  }
+                },
+                "required": [
+                  "id"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "version",
+            "n",
+            "last",
+            "entries"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "accept"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            },
+            "refused": {
+              "type": "string",
+              "enum": [
+                "busy",
+                "refused",
+                "invalid",
+                "unknown",
+                "limit",
+                "not_ready",
+                "wrong_mode",
+                "not_in_control",
+                "stale"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "progress"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            },
+            "stage": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "of": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "leftS": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "pct": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "result"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            },
+            "outcome": {
+              "type": "string",
+              "enum": [
+                "done",
+                "started",
+                "failed",
+                "cancelled",
+                "expired",
+                "blocked",
+                "limit",
+                "stopped",
+                "replaced",
+                "interrupted"
+              ]
+            },
+            "ref": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "obstacle",
+                "edge",
+                "lifted",
+                "stall",
+                "fault",
+                "deadman",
+                "timeout",
+                "unreachable",
+                "battery",
+                "safety",
+                "person",
+                "app",
+                "schedule",
+                "newer",
+                "link"
+              ]
+            },
+            "output": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  }
+                ]
+              },
+              "maxProperties": 8,
+              "x-tavi-rules": [
+                {
+                  "rule": "max-keys",
+                  "text": "At most the stated number of keys."
+                }
+              ]
+            },
+            "applied": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                  }
+                ]
+              },
+              "maxProperties": 8,
+              "x-tavi-rules": [
+                {
+                  "rule": "max-keys",
+                  "text": "At most the stated number of keys."
+                }
+              ]
+            },
+            "verified": {
+              "type": "string",
+              "enum": [
+                "measured",
+                "judged",
+                "none"
+              ]
+            },
+            "latched": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "outcome"
+          ],
+          "additionalProperties": false
+        },
+        {
           "oneOf": [
             {
               "type": "object",
@@ -1371,6 +1637,105 @@
           },
           "required": [
             "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "call"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            },
+            "n": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "tool": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]{0,31}$"
+            },
+            "input": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
+              },
+              "additionalProperties": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{0,128}$"
+                  },
+                  {
+                    "maxItems": 16,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+                    }
+                  }
+                ]
+              },
+              "maxProperties": 8,
+              "x-tavi-rules": [
+                {
+                  "rule": "max-keys",
+                  "text": "At most the stated number of keys."
+                },
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "ttlMs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 600000
+            },
+            "epoch": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "n",
+            "tool",
+            "input",
+            "ttlMs"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "cancel"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_-]{1,32}$"
+            }
+          },
+          "required": [
+            "type",
+            "id"
           ],
           "additionalProperties": false
         },

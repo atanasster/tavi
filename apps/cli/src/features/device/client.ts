@@ -729,7 +729,7 @@ const figureText = (value: number, declared: string | undefined): string => {
 /** What a board says now: `temperatureC 21.5 at …; battery 80%, charging, signal -61 dBm, up 3600 s`. */
 function nowText(report: HardwareReport | undefined): string {
   if (report === undefined) return "";
-  const { readings, noticed = [], pressed, battery, health } = report;
+  const { readings, noticed = [], pressed, battery, lists = [], health } = report;
   return [
     ...readings.map(
       ({ quantity, id, unit, value, at, stale }) =>
@@ -738,6 +738,10 @@ function nowText(report: HardwareReport | undefined): string {
     ...noticed.map((one) => `${noticedText(one)} at ${one.at}`),
     ...(pressed === undefined ? [] : [`button ${pressed.button} pressed at ${pressed.at}`]),
     ...(battery === undefined ? [] : [`battery ${String(battery.pct)}%${battery.charging === true ? ", charging" : ""} at ${battery.at}`]),
+    ...lists.map(
+      ({ name, entries, added, changedAt }) =>
+        `${name}: ${entries.join(", ") || "nothing"}${changedAt === undefined ? "" : ` (${added.length === 0 ? "changed" : `new: ${added.join(", ")}`} at ${changedAt})`}`,
+    ),
     ...(health === undefined
       ? []
       : [
@@ -765,7 +769,7 @@ const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): read
 const PERMIT_WORDS = {
   see: "knows it is there",
   read: "reads it",
-  operate: "has it say and show things without asking",
+  operate: "has it say, show and do things without asking",
   presence: "learns whether somebody is there",
 } as const satisfies Record<Permit, string>;
 /** Whose chats may be told of a device. Nobody but an admin and a device could be. */

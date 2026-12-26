@@ -2,7 +2,7 @@
 
 A manifest is what a model of device declares of itself: what it is, what it can hear, say, show, see and do, what it measures, and the tools a model may call on it. Its maker writes it, or a build tool does, and builds it into the firmware, so it is the same on every unit of that model at one firmware version.
 
-**What works today.** The contract is fixed and exported, and `tavi device check-manifest <file>` checks a manifest against it. A device [served by name](DEVICE.md#devices-by-name) sends its manifest, over its own endpoint or, a board, over the link, and you [approve it](DEVICE.md#what-a-device-says-it-is). Of what it declares, the readings Tavi has a name for, presence, what is near, edges, how the device is moved, buttons, a battery and [cameras](DEVICE.md#what-a-named-device-sees) are [used](DEVICE.md#what-a-named-device-senses): the device may report those, and nothing it did not declare. Its other readings and events, its tools and the rest reach neither a model nor a page yet.
+**What works today.** The contract is fixed and exported, and `tavi device check-manifest <file>` checks a manifest against it. A device [served by name](DEVICE.md#devices-by-name) sends its manifest, over its own endpoint or, a board, over the link, and you [approve it](DEVICE.md#what-a-device-says-it-is). Of what it declares, the readings Tavi has a name for, presence, what is near, edges, how the device is moved, buttons, a battery and [cameras](DEVICE.md#what-a-named-device-sees) are [used](DEVICE.md#what-a-named-device-senses): the device may report those, and nothing it did not declare. A chat that may do so has it run the [tools](DEVICE.md#having-a-device-say-show-or-do-something) it declares, but for those that move it about (`move`), are tasks (`exec.task`) or are for a person alone. Its other events and the rest reach neither a model nor a page yet.
 
 ## Checking one
 
@@ -54,7 +54,8 @@ One for a sensor board, spread over lines here to be read:
 - **`readings`** and **`events`**: what it measures, with its unit and range, and what it reports as having happened. A reading's `quantity` is one of Tavi's own (`temperatureC`, `humidityPct`, `co2Ppm` and the rest) where one fits, in the unit it is kept in (`Cel`, `%`, `[ppm]`, and `lx`, `dB`, `hPa` or `1`). Any other, such as `soilMoisture`, is sent by its `id` in a [`reading`](#the-messages-about-it) and told in the `unit` given here; say in `everyS` how often it comes, or it is too old to go by a minute after it came.
 - **`tools`**: at most 16. A tool has a name, a description of at most 200 characters, an input that is a flat object of at most 8 typed values, and `exec`, which says how it runs: whether it only reads, writes, makes a gesture or moves, which part it moves, how long it may take, and whether it can be cancelled. A tool with no annotations is taken for a write that may not be repeated safely, and `readOnlyHint` may be true only on one whose class is `read`. A string is a value from a list, an id from a catalog, or text with a `maxLength`; its `pattern` may be only one set of characters, repeated (`^[a-z0-9]{1,16}$`).
 - **`parts`**: for a device made of several boards, each one's own hardware, readings, events and tools. A message names a reading, an event or a tool alone, so no two parts may use one name.
-- **`states`, `faults`, `catalogs`, `settings`, `questions`**, and a tool's `exec.task`, are **drafts**: they are read and checked, nothing runs them yet, and a later version may change their shape.
+- **`catalogs`**: at most 4 lists of the device's own (an arm's poses, a robot's rooms), each with the most entries it may hold (`max`). What it holds is no part of the manifest: the device says it in a [`catalog`](#the-messages-about-it), and a pose taught later needs no new approval. A tool's input takes one of its ids with `from`.
+- **`states`, `faults`, `settings`, `questions`**, and a tool's `exec.task`, are **drafts**: they are read and checked, nothing runs them yet, and a later version may change their shape.
 - **`ext`**: anything else, under names of the maker's own. Passed over.
 
 **Nothing of a household is ever in it**: no name or place a person gave the device, no network, no server, no credential, no language and no time zone. A device is told those when it joins a household and keeps them apart. A field with such a name (`area`, `ssid`, `server`, `token`, `timeZone` and the rest of the list in the schema's `x-tavi-household-fields`) is refused wherever it is, inside `ext` too, but for a tool's own `name` and the names of its inputs. Case and punctuation make no difference (`Wi-Fi` is `wifi`), and a key with `password`, `token`, `secret` or another of `x-tavi-household-words` anywhere in it is refused too.
@@ -63,7 +64,7 @@ The schema is [schemas/device-manifest.schema.json](schemas/device-manifest.sche
 
 ## The messages about it
 
-What a device and its server say to each other about a manifest, and while a device joins a household. `link` is the [link](LINK.md) between a thin client and the server; `endpoint` is a sidecar's own socket, where the same fields are an action's or an event's; `join` is the exchange that adds a device. The shapes are in [schemas/device-messages.schema.json](schemas/device-messages.schema.json). The first four, `reading` and `released` are in use on the link; over the endpoint, `device settings`, `device manifest`, the `device.named` event and a `device sensor` of the kind `device.reading` say the same, and `accept`, `result` and `cancel` are in use there for what a chat has a device say or show ([IPC.md](IPC.md)). Those carried by `join` are in use too ([JOIN.md](JOIN.md)). The rest are not served yet, and those marked as drafts may still change.
+What a device and its server say to each other about a manifest, and while a device joins a household. `link` is the [link](LINK.md) between a thin client and the server; `endpoint` is a sidecar's own socket, where the same fields are an action's or an event's; `join` is the exchange that adds a device. The shapes are in [schemas/device-messages.schema.json](schemas/device-messages.schema.json). The first four, `reading`, `call`, `cancel`, `accept`, `progress`, `result`, `catalog` and `released` are in use on the link; over the endpoint, `device settings`, `device manifest`, the `device.named` event and a `device sensor` of the kind `device.reading` say what the first of them do, `device.call` is `call`, and `accept`, `result` and `cancel` are also for what a chat has a device say or show ([IPC.md](IPC.md)). Those carried by `join` are in use too ([JOIN.md](JOIN.md)). The rest are not served yet, and those marked as drafts may still change.
 
 | Message | From | Carried by | Fields | For |
 | :--- | :--- | :--- | :--- | :--- |
@@ -78,6 +79,7 @@ What a device and its server say to each other about a manifest, and while a dev
 | `accept` | device | link, endpoint | `id`, `refused` | a call is taken, or why not |
 | `progress` | device | link, endpoint | `id`, `stage`, `index`, `of`, `leftS`, `pct` | how far a call is |
 | `result` | device | link, endpoint | `id`, `outcome`, `ref`, `reason`, `output`, `applied`, `verified`, `latched` | how a call ended |
+| `catalog` | device | link, endpoint | `id`, `version`, `n`, `last`, `entries` | what a list of its own holds |
 | `released` | server | link | none | the household removed it |
 | `who` | server | join | none | ask a unit what it is |
 | `unit` | device | join | `join`, `unit`, `device`, `manifest`, `kind`, `store`, `channels`, `suites`, `proof`, `state`, `network` | what a unit says of itself |
@@ -85,7 +87,6 @@ What a device and its server say to each other about a manifest, and while a dev
 | `kept` | device | join | `refused` | the ticket is kept, or why not |
 | `label` | device | join | `unit`, `code` | a new setup code, said over the unit's cable alone |
 | `condition` (draft) | device | link, endpoint | `mode`, `control`, `epoch`, `halt`, `task`, `faults`, `area`, `states` | what it is doing |
-| `catalog` (draft) | device | link, endpoint | `id`, `version`, `n`, `last`, `entries` | what a list of its own holds |
 | `question` (draft) | device | link, endpoint | `ref`, `question`, `task` | it asks a person |
 | `set` (draft) | server | link, endpoint | `id`, `value`, `n` | the value wanted for a setting |
 | `applied` (draft) | device | link, endpoint | `id`, `value`, `status`, `reason`, `n` | the value in force |

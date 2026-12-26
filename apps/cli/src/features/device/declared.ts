@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   DEVICE_CONFIRMS_MAX,
   isRoomQuantity,
@@ -11,6 +13,7 @@ import {
   type DevicePayload,
   type DeviceWatchedCamera,
   type DeviceRecord,
+  type ManifestTool,
   type SensorKind,
   type TurnDevice,
   gatewayOf,
@@ -19,6 +22,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { manifestFlags } from "@tavi/runtime";
 
 import type { CardGrid } from "./cards.js";
+import { callMsOf } from "./declared-tools.js";
 import { byRoom } from "./display-fit.js";
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
@@ -86,6 +90,8 @@ interface ReadManifests {
   readonly approved: ReadonlyMap<string | null, DeviceManifest>;
   /** Of each board whose next manifest waits, the readings that are another thing in it, or none: what it sends by those ids is that now. */
   readonly changed: ReadonlyMap<string | null, ReadonlySet<string>>;
+  /** The same of its tools: what it does when it is called by those names. */
+  readonly changedTools: ReadonlyMap<string | null, ReadonlySet<string>>;
 }
 
 function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
@@ -94,8 +100,15 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
     return manifest?.ok === true ? manifest.manifest : undefined;
   };
   const readingsOf = (manifest: DeviceManifest) => manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
+  const toolsIn = (manifest: DeviceManifest) => manifestBodies(manifest).flatMap(({ tools = [] }) => tools);
+  // Another title, or other words on what it does, make it no other tool; to be let run longer does.
+  const runs = (manifest: DeviceManifest, { title: _title, description: _description, ...tool }: ManifestTool) => ({
+    ...tool,
+    maxMs: callMsOf(tool as ManifestTool, manifest),
+  });
   const approved = new Map<string | null, DeviceManifest>();
   const changed = new Map<string | null, ReadonlySet<string>>();
+  const changedTools = new Map<string | null, ReadonlySet<string>>();
   for (const { part, ...one } of texts) {
     const [now, next] = [read(one.approved), read(one.waiting)];
     if (now === undefined) continue;
@@ -107,8 +120,11 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
       return then?.quantity !== quantity || then.unit !== unit;
     });
     if (others.length > 0) changed.set(part, new Set(others.map(({ id }) => id)));
+    const toolsAfter = new Map(toolsIn(next).map((tool) => [tool.name, runs(next, tool)]));
+    const otherwise = toolsIn(now).filter((tool) => !isDeepStrictEqual(toolsAfter.get(tool.name), runs(now, tool)));
+    if (otherwise.length > 0) changedTools.set(part, new Set(otherwise.map(({ name }) => name)));
   }
-  return { approved, changed };
+  return { approved, changed, changedTools };
 }
 
 /** What is in force of each board, read once for each state of its device's record. */
@@ -132,6 +148,12 @@ export const changedReadingsOf = async (
   registry: Pick<DeviceRegistry, "manifests">,
   device: DeviceRecord,
 ): Promise<ReadManifests["changed"]> => (await manifestsOf(registry, device)).changed;
+
+/** The same of its tools. */
+export const changedToolsOf = async (
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+): Promise<ReadManifests["changedTools"]> => (await manifestsOf(registry, device)).changedTools;
 
 /** How `manifest` says its device answers, or how one with those parts does. */
 function channelOf(manifest: DeviceManifest): TurnDevice["channel"] {
@@ -224,8 +246,8 @@ export function actsOf(device: DeviceRecord, approved: ReadonlyMap<string | null
 }
 
 /**
- * What a chat that reaches `device` is told it is: what a person approved of each of its boards, but for the tools it says it
- * has, which no chat can call yet. Its maker's words are left out where they read like an order.
+ * What a chat that reaches `device` is told it is: what a person approved of each of its boards, but for the tools it
+ * has, which are told apart (`toolForModel`). Its maker's words are left out where they read like an order.
  */
 export function describedForModel(
   device: DeviceRecord,

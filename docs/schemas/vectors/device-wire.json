@@ -646,6 +646,102 @@
     {
       "from": "device",
       "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "l1",
+        "command": "device",
+        "payload": {
+          "action": "catalog",
+          "part": "arm",
+          "id": "poses",
+          "version": 3,
+          "n": 0,
+          "last": true,
+          "entries": [
+            {
+              "id": "wave",
+              "title": "Wave"
+            }
+          ]
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"l1\",\"command\":\"device\",\"payload\":{\"action\":\"catalog\",\"part\":\"arm\",\"id\":\"poses\",\"version\":3,\"n\":0,\"last\":true,\"entries\":[{\"id\":\"wave\",\"title\":\"Wave\"}]}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "l1",
+        "ok": true,
+        "result": {
+          "recorded": true
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"l1\",\"ok\":true,\"result\":{\"recorded\":true}}"
+    },
+    {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 11,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.call",
+          "part": "arm",
+          "id": "call_4",
+          "n": 1,
+          "tool": "pose",
+          "input": {
+            "name": "wave"
+          },
+          "ttlMs": 5000
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":11,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.call\",\"part\":\"arm\",\"id\":\"call_4\",\"n\":1,\"tool\":\"pose\",\"input\":{\"name\":\"wave\"},\"ttlMs\":5000}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "p1",
+        "command": "device",
+        "payload": {
+          "action": "progress",
+          "id": "call_4",
+          "pct": 50
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"p1\",\"command\":\"device\",\"payload\":{\"action\":\"progress\",\"id\":\"call_4\",\"pct\":50}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "p1",
+        "ok": true,
+        "result": {
+          "recorded": true
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"p1\",\"ok\":true,\"result\":{\"recorded\":true}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
       "valid": false,
       "frame": {
         "type": "request",
@@ -974,6 +1070,77 @@
         }
       },
       "line": "{\"type\":\"response\",\"requestId\":\"e1\",\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"id is device protocol 15; this connection agreed 9\"}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "p1",
+        "command": "device",
+        "payload": {
+          "action": "progress",
+          "id": "call_4",
+          "pct": 50
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"p1\",\"command\":\"device\",\"payload\":{\"action\":\"progress\",\"id\":\"call_4\",\"pct\":50}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "p1",
+        "ok": false,
+        "error": {
+          "code": "INVALID_INPUT",
+          "message": "id is device protocol 15; this connection agreed 9"
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"p1\",\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"id is device protocol 15; this connection agreed 9\"}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "l1",
+        "command": "device",
+        "payload": {
+          "action": "catalog",
+          "part": "arm",
+          "id": "poses",
+          "version": 3,
+          "n": 0,
+          "last": true,
+          "entries": [
+            {
+              "id": "wave",
+              "title": "Wave"
+            }
+          ]
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"l1\",\"command\":\"device\",\"payload\":{\"action\":\"catalog\",\"part\":\"arm\",\"id\":\"poses\",\"version\":3,\"n\":0,\"last\":true,\"entries\":[{\"id\":\"wave\",\"title\":\"Wave\"}]}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "l1",
+        "ok": false,
+        "error": {
+          "code": "INVALID_INPUT",
+          "message": "id is device protocol 15; this connection agreed 9"
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"l1\",\"ok\":false,\"error\":{\"code\":\"INVALID_INPUT\",\"message\":\"id is device protocol 15; this connection agreed 9\"}}"
     }
   ],
   "screenSession": [

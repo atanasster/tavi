@@ -53,7 +53,7 @@ function noticedWords(t: Translate, { kind, distanceMm, edge, upright }: NonNull
 export function nowWords(
   t: Translate,
   timeZone: string | undefined,
-  { readings, noticed = [], pressed, battery, health }: HardwareReport,
+  { readings, noticed = [], pressed, battery, lists = [], health }: HardwareReport,
 ): readonly string[] {
   const shown = readings.map(({ quantity, id, unit, value, at, stale }): { readonly words: string; readonly at?: string } => {
     const own = makersFigure(value, unit);
@@ -79,6 +79,12 @@ export function nowWords(
     ...noticed.map((one) => t("settings.hardware.saidAt", { what: noticedWords(t, one), when: when(one.at, timeZone) })),
     ...(charge === undefined ? [] : [charged(charge)]),
     ...(pressed === undefined ? [] : [t("settings.hardware.pressed", { button: pressed.button, when: when(pressed.at, timeZone) })]),
+    ...lists.map(({ name, entries, added, changedAt }) => {
+      const held = `${name}: ${entries.join(", ") || "–"}`;
+      if (changedAt === undefined) return held;
+      const what = added.length === 0 ? held : t("settings.hardware.listNew", { list: held, added: added.join(", ") });
+      return t("settings.hardware.saidAt", { what, when: when(changedAt, timeZone) });
+    }),
     ...(health?.rssi === undefined ? [] : [t("settings.hardware.signal", { value: formatCount(health.rssi) })]),
   ];
 }

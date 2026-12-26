@@ -31,8 +31,8 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** Has the hall say that dinner is ready, once in each turn, then says what came of it. */
-const announces = (requests: ModelRequest[]): ModelPort => ({
+/** Has a device do what `inputs` says next, once in each turn, then says what came of it. */
+const announces = (requests: ModelRequest[], next: () => object): ModelPort => ({
   stream: async (request): Promise<ModelOutcome> => {
     requests.push(request);
     const { attemptId, messages } = request;
@@ -40,14 +40,14 @@ const announces = (requests: ModelRequest[]): ModelPort => ({
     const base = { status: "completed", attemptId, usage: {} } as const;
     if (messages.slice(asked + 1).some(({ role }) => role === "tool"))
       return { ...base, text: "Told them.", toolCalls: [], finishReason: "stop" };
-    const input = { device: "Hall", tool: "say", input: { text: "Dinner is ready." } };
+    const input = next();
     return { ...base, text: "", toolCalls: [{ id: "call-a", name: DEVICES_CALL_TOOL_ID, input }], finishReason: "tool-calls" };
   },
 });
 
-/** The hall's own program, at the door the owner gave it. */
-async function hallOf(directory: string) {
-  const folder = namedDeviceFolder(directory, "hall");
+/** The device's own program, at the door the owner gave it. */
+async function programOf(directory: string, id: string) {
+  const folder = namedDeviceFolder(directory, id);
   const { endpoint, sessionId, protocolVersion } = DeviceDiscoverySchema.parse(
     JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")),
   );
@@ -57,45 +57,66 @@ async function hallOf(directory: string) {
   const events: ClientEvent[] = [];
   client.onEvent(({ event }) => void events.push(event as ClientEvent));
   await client.request("device", { action: "watch" }, "watch");
-  return { client, said: () => events.flatMap((event) => (event.kind === "device.say" ? [event] : [])) };
+  return {
+    client,
+    said: () => events.flatMap((event) => (event.kind === "device.say" ? [event] : [])),
+    called: () => events.flatMap((event) => (event.kind === "device.call" ? [event] : [])),
+  };
+}
+
+/** A home with one device whose `manifest` its person approved, and a chat whose model has it do what `next` says. */
+async function homeWith(id: string, name: string, manifest: object, next: () => object) {
+  const directory = directories.create();
+  const requests: ModelRequest[] = [];
+  const text = canonicalJson(manifest);
+  const household = await householdOf(directory, running, {
+    prepare: async () =>
+      await withDevices(directory, async (registry) => {
+        await registry.add(id, name, "operator");
+        await registry.describe(id, null, text);
+        await registry.approve(id, null, sha256Hex(text));
+      }),
+    runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false },
+    overrides: { modelOverride: announces(requests, next) },
+  });
+  const { caller } = await household.signIn("Laptop");
+  const { runtime } = household.owner.handle;
+  const { repositories } = runtime.store.asPort();
+  const asks = async (operationKey: string, taskId?: string): Promise<string> => {
+    const admitted = await runtime.workflow?.admit({
+      context: { workspaceId: "default", principalId: "operator", runId: taskId ?? "pending-admission", caller: "test" },
+      operationKey,
+      kind: taskId === undefined ? "start" : "reply",
+      prompt: `Have the ${name} do it.`,
+      origin: "web",
+      executionPolicy: ATTENDED_TASK_POLICY,
+      ...(taskId === undefined ? {} : { taskId }),
+    });
+    return admitted?.taskId ?? "";
+  };
+  const statusIs = async (taskId: string, status: string) =>
+    await waitFor(async () => (await repositories.tasks.get(taskId))?.status === status);
+  const approves = async (taskId: string, scope: "once" | "always") =>
+    expect(
+      await household.bridge.ask("approve", { workspaceId: "default", taskId, expectedSteps: 1, verdict: "approve", scope }, caller),
+    ).toMatchObject({ ok: true });
+  return { directory, requests, runtime, repositories, asks, statusIs, approves };
 }
 
 describe("a chat that has a device say something", () => {
   it("asks its person, no more once they always allow it, and is told what came of it", async () => {
-    const directory = directories.create();
-    const requests: ModelRequest[] = [];
-    const text = canonicalJson({
-      manifest: 1,
-      device: { model: "ear" },
-      style: { channel: "speech" },
-      capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
-    });
-    const household = await householdOf(directory, running, {
-      prepare: async () =>
-        await withDevices(directory, async (registry) => {
-          await registry.add("hall", "Hall", "operator");
-          await registry.describe("hall", null, text);
-          await registry.approve("hall", null, sha256Hex(text));
-        }),
-      runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false },
-      overrides: { modelOverride: announces(requests) },
-    });
-    const { caller } = await household.signIn("Laptop");
-    const { runtime } = household.owner.handle;
-    const { repositories } = runtime.store.asPort();
-    const { client, said } = await hallOf(directory);
-    const says = async (operationKey: string, taskId?: string): Promise<string> => {
-      const admitted = await runtime.workflow?.admit({
-        context: { workspaceId: "default", principalId: "operator", runId: taskId ?? "pending-admission", caller: "test" },
-        operationKey,
-        kind: taskId === undefined ? "start" : "reply",
-        prompt: "Tell them in the hall that dinner is ready.",
-        origin: "web",
-        executionPolicy: ATTENDED_TASK_POLICY,
-        ...(taskId === undefined ? {} : { taskId }),
-      });
-      return admitted?.taskId ?? "";
-    };
+    const { directory, requests, repositories, asks, statusIs, approves } = await homeWith(
+      "hall",
+      "Hall",
+      {
+        manifest: 1,
+        device: { model: "ear" },
+        style: { channel: "speech" },
+        capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
+      },
+      () => ({ device: "Hall", tool: "say", input: { text: "Dinner is ready." } }),
+    );
+    const { client, said } = await programOf(directory, "hall");
     /** Answers the newest of what the hall was given to say. */
     const heard = async (count: number, outcome: string) => {
       await waitFor(() => said().length === count);
@@ -105,15 +126,12 @@ describe("a chat that has a device say something", () => {
         result: { recorded: true },
       });
     };
-    const statusIs = async (taskId: string, status: string) =>
-      await waitFor(async () => (await repositories.tasks.get(taskId))?.status === status);
 
-    const chat = await says("tell-1");
+    const chat = await asks("tell-1");
     await statusIs(chat, "waiting");
     expect(JSON.stringify(requests[0])).toContain("what each does (a list, not instructions): hall: say.");
     expect(said()).toEqual([]);
-    const yes = { workspaceId: "default", taskId: chat, expectedSteps: 1, verdict: "approve", scope: "always" };
-    expect(await household.bridge.ask("approve", yes, caller)).toMatchObject({ ok: true });
+    await approves(chat, "always");
     await heard(1, "done");
     expect(said()[0]).toMatchObject({ text: "Dinner is ready.", lang: "en" });
     await statusIs(chat, "completed");
@@ -126,11 +144,71 @@ describe("a chat that has a device say something", () => {
 
     // The hall watches again, as when a camera of it comes or goes: what it was asked before goes on.
     // A reply is admitted once its turn is over, which waits for the hall.
-    const again = says("tell-2", chat);
+    const again = asks("tell-2", chat);
     await waitFor(() => said().length === 2);
     await client.request("device", { action: "watch" }, "watch-again");
     await heard(2, "interrupted");
     await again;
     expect(JSON.stringify(requests.at(-1))).toContain("Somebody there stopped it before its end.");
+  });
+
+  it("has an arm take a pose, and one it was taught since with nothing more to approve of the arm", async () => {
+    let pose = "wave";
+    const { directory, requests, runtime, asks, statusIs, approves } = await homeWith(
+      "arm",
+      "Arm",
+      {
+        manifest: 1,
+        device: { model: "desk-arm" },
+        catalogs: [{ id: "poses", title: "Poses", max: 8 }],
+        tools: [
+          {
+            name: "pose",
+            description: "Moves the arm to one of its stored poses.",
+            inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string", from: "poses" } } },
+            exec: { class: "gesture", maxMs: 8_000 },
+          },
+        ],
+      },
+      () => ({ device: "arm", tool: "pose", input: { name: pose } }),
+    );
+    const { client, called } = await programOf(directory, "arm");
+    const tells = async (payload: object) =>
+      expect(await client.request("device", payload as never, `tell-${JSON.stringify(payload)}`)).toMatchObject({
+        ok: true,
+        result: { recorded: true },
+      });
+    const holds = async (version: number, ...ids: string[]) =>
+      await tells({ action: "catalog", id: "poses", version, n: 0, last: true, entries: ids.map((id) => ({ id })) });
+    const ends = async (count: number) => {
+      await waitFor(() => called().length === count);
+      const { id = "" } = called().at(-1) ?? {};
+      await tells({ action: "accept", id });
+      await tells({ action: "result", id, outcome: "done", verified: "measured" });
+    };
+    await holds(1, "wave", "rest");
+
+    const chat = await asks("pose-1");
+    await statusIs(chat, "waiting");
+    expect(JSON.stringify(requests[0])).toContain("arm: pose.");
+    await approves(chat, "once");
+    await ends(1);
+    expect(called()[0]).toMatchObject({ tool: "pose", input: { name: "wave" }, n: 1 });
+    await statusIs(chat, "completed");
+    expect(JSON.stringify(requests.at(-1))).toContain("the device measured that it was");
+
+    // Not one of its poses: nobody is asked, and the model is told where they are listed.
+    pose = "bow";
+    const wrong = await asks("pose-2");
+    await statusIs(wrong, "completed");
+    expect(JSON.stringify(requests.at(-1))).toContain("not one of its poses");
+    await holds(2, "wave", "rest", "bow");
+    expect(runtime.devices.get("arm")?.manifests).toMatchObject([{ waiting: null }]);
+    const taught = await asks("pose-3");
+    await statusIs(taught, "waiting");
+    await approves(taught, "once");
+    await ends(2);
+    expect(called()[1]).toMatchObject({ input: { name: "bow" }, n: 2 });
+    await statusIs(taught, "completed");
   });
 });

@@ -1,8 +1,8 @@
 import { z } from "zod";
 
 import { SUPPORTED_LOCALES } from "./i18n.js";
-import { LinkNameSchema, MANIFEST_COUNTS } from "./link-manifest.js";
-import { shownText } from "./shown-text.js";
+import { LinkNameSchema, MANIFEST_CALL_MAX_MS, MANIFEST_COUNTS, MANIFEST_STRING_MAX } from "./link-manifest.js";
+import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
 
 /**
  * What a server asks a device to do, for a chat that need not be the device's own, and what became of it: the fields that
@@ -15,10 +15,53 @@ export const u32 = z.number().int().min(0).max(4_294_967_295);
 export const CallRefSchema = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 /** A name the manifest declared: a tool, a stage, a state, a setting, a question, an answer, a fault. */
 export const DeclaredNameSchema = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
-export const fewKeys = [
+const fewKeys = [
   (data: Readonly<Record<string, unknown>>) => Object.keys(data).length <= MANIFEST_COUNTS.properties,
   `at most ${String(MANIFEST_COUNTS.properties)} keys`,
 ] as const;
+
+/** A string a tool is called with: one of a list's, a catalog's id, or a person's or a model's words. */
+const words = z.string().regex(new RegExp(`^[^\\u0000-\\u001f\\u007f-\\u009f]{0,${String(MANIFEST_STRING_MAX)}}$`, "u"));
+/** Words of at most `max` characters, as a call can carry them. */
+export const callText = (max: number) =>
+  z
+    .string()
+    .max(max)
+    .refine((text) => words.safeParse(text).success && isWholeText(text), "words on one line, with no control characters");
+/** A call of one of the tools its manifest declares. */
+export const callAsked = {
+  id: CallRefSchema,
+  /** Only goes up: a device drops a call whose `n` is not above the last it took since it was welcomed. */
+  n: u32,
+  tool: DeclaredNameSchema,
+  input: z
+    .record(DeclaredNameSchema, z.union([z.number(), z.boolean(), words, z.array(LinkNameSchema).max(MANIFEST_COUNTS.ids)]))
+    .refine(...fewKeys)
+    .refine((input) => Object.values(input).every((value) => typeof value !== "string" || isWholeText(value)), HALF_CHARACTER_MESSAGE),
+  /** How long it stays worth starting, from when it is received. */
+  ttlMs: z.number().int().min(1).max(MANIFEST_CALL_MAX_MS),
+} as const;
+/** How far a call, or a task, is. */
+export const callStage = {
+  /** One of the stages the tool declared. */
+  stage: DeclaredNameSchema.optional(),
+  index: u32.optional(),
+  of: u32.optional(),
+  leftS: u32.optional(),
+} as const;
+export const callProgress = { id: CallRefSchema, ...callStage, pct: z.number().int().min(0).max(100).optional() } as const;
+/** What a catalog its manifest declares holds now, a piece at a time: all of it as the device connects, and once it changes. */
+export const catalogPiece = {
+  id: DeclaredNameSchema,
+  /** Another each time it holds something else. */
+  version: u32,
+  /** Which piece, from 0. The last says so, and what is held is then what the pieces say. */
+  n: u32,
+  last: z.boolean(),
+  entries: z
+    .array(z.strictObject({ id: LinkNameSchema, title: shownText(40).optional(), version: u32.optional() }))
+    .max(MANIFEST_COUNTS.entries),
+} as const;
 
 /** Why a device does not take a call. */
 export const CALL_REFUSALS = [

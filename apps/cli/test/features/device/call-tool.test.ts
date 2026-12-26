@@ -11,6 +11,7 @@ import {
   type Permit,
   type PersistenceRepositories,
   type ToolRule,
+  TOOL_LABEL_KEY,
 } from "@tavi/contracts";
 import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
@@ -52,6 +53,7 @@ function home(can: readonly Permit[] = ["see"], itself?: string) {
     calls: {
       say: async ({ deviceId, text, key }) => (did.push(["say", deviceId, text]), keys.push(key), end),
       show: async ({ deviceId, text, key }) => (did.push(["show", deviceId, text]), keys.push(key), end),
+      call: async ({ deviceId, board, tool, input, maxMs }) => (did.push([tool, deviceId, board, input, maxMs]), end),
     },
   });
   const context = { workspaceId: "default", principalId: "operator", runId: "chat" } as InvocationContext;
@@ -196,6 +198,164 @@ describe("having a device do something", () => {
   });
 });
 
+describe("having a device run a tool of its own", () => {
+  const tool = (name: string, kind: string, more: object = {}) => ({
+    ...{ name, description: `Does ${name}.`, inputSchema: { type: "object", properties: {} } },
+    ...{ exec: { class: kind, maxMs: 8_000 }, ...more },
+  });
+  const pose = tool("pose", "gesture", {
+    inputSchema: { type: "object", required: ["name"], properties: { name: { type: "string", from: "poses" } } },
+  });
+  const find = tool("find", "read", {
+    inputSchema: { type: "object", required: ["what"], properties: { what: { type: "string", maxLength: 16 } } },
+  });
+  const spin = tool("turn", "write", {
+    inputSchema: { type: "object", properties: { speed: { type: "number", minimum: 0, maximum: 1 } } },
+  });
+  const ARM = {
+    ...manifest({}),
+    catalogs: [{ id: "poses", max: 4 }],
+    tools: [pose, tool("tare", "write"), tool("weigh", "read"), find, spin],
+  } as unknown as DeviceManifest;
+  const poses = (...ids: string[]) => new Map([[null, [{ id: "poses", version: 1, added: [], entries: ids.map((id) => ({ id })) }]]]);
+  const armed = (can: readonly Permit[], itself?: string) => {
+    const mine = home(can, itself);
+    const arm = (more: object = {}, approved = ARM) => ({
+      ...device("front-hall", can, approved),
+      catalogs: poses("wave", "rest"),
+      ...more,
+    });
+    mine.state.devices = [arm()];
+    return { ...mine, arm };
+  };
+  const own = (name: string, input?: object) => ({ device: "front-hall", tool: name, ...(input === undefined ? {} : { input }) });
+  const wave = own("pose", { name: "wave" });
+  const turn = own("turn", { speed: 1 });
+  const asked = (assessment: CallAssessment) => [assessment.effect === "external", assessment.attendedOnly === true, assessment.sink];
+
+  it("asks by what it does: nobody where it is only read, each time where it moves in another's room", () => {
+    const [seen, read, let_, itself] = [
+      armed(["see"]),
+      armed(["see", "read"]),
+      armed(["see", "read", "operate"]),
+      armed(["see", "read", "operate"], "front-hall"),
+    ];
+    const all = ({ assess }: typeof seen) =>
+      [own("weigh"), own("find", { what: "cup" }), own("tare"), wave].map((one) => asked(assess(one)));
+    const [free, words] = ["none", undefined];
+    expect(all(seen)).toEqual([
+      [true, false, free],
+      [true, false, words],
+      [true, false, words],
+      [true, true, words],
+    ]);
+    expect(all(read)).toEqual([
+      [false, false, free],
+      [false, false, words],
+      [true, false, words],
+      [true, true, words],
+    ]);
+    expect(all(let_)).toEqual([
+      [false, false, free],
+      [false, false, words],
+      [false, false, words],
+      [true, true, words],
+    ]);
+    expect(all(itself)).toEqual([
+      [false, false, free],
+      [false, false, words],
+      [false, false, words],
+      [false, false, words],
+    ]);
+    expect(seen.assess(wave)).toMatchObject({
+      display: { title: "Have “FRONT-HALL” do “pose”", detail: "name: wave" },
+      ruleAliases: ["dev.front_hall.pose"],
+    });
+    // No rule answers for whoever is in that room.
+    const rule = {
+      ruleId: "r1",
+      workspaceId: "default",
+      toolPattern: DEVICES_CALL_TOOL_ID,
+      decision: "allow",
+      source: "operator",
+    } as const;
+    const verdict = (input: unknown) =>
+      evaluateGate({
+        ...{ toolId: DEVICES_CALL_TOOL_ID, effect: "read-only", assessment: seen.assess(input), sink: seen.sink, sessionGrants: [] },
+        ...{ gatedEffects: new Set(["external"] as const), tainted: false },
+        rules: [{ ...rule, createdBy: "operator", createdVia: "cli", createdAt: "2026-12-26T09:00:00.000Z" }],
+      });
+    expect(verdict(own("tare")).decision).toBe("allow");
+    expect(verdict(wave)).toMatchObject({ decision: "ask", allowedScopes: ["once"] });
+  });
+
+  it("is run on its board with what it takes, and told as the device ended it", async () => {
+    const { call, did, ends } = armed(["see", "read", "operate"], "front-hall");
+    const labelled = { [TOOL_LABEL_KEY]: { untrusted: true, source: "device" } };
+    ends({ how: "ended", outcome: "done", verified: "measured", applied: { speed: 0.3 } });
+    const done = await call(turn);
+    expect(did).toEqual([["turn", "front-hall", null, { speed: 1 }, 8_000]]);
+    expect(done).toMatchObject({ outcome: "done", didInstead: { speed: 0.3 } });
+    // A number under a name that a person approved; any other name is the device's word, as its words are.
+    expect(done).not.toHaveProperty(TOOL_LABEL_KEY);
+    for (const words of [{ output: { angle: 31.5 } }, { applied: { angle: 31.5 } }, { applied: { speed: "slow" } }]) {
+      ends({ how: "ended", outcome: "done", ...words });
+      expect(await call(turn)).toMatchObject(labelled);
+    }
+    // One that reads like an order is no answer.
+    ends({ how: "ended", outcome: "done", output: { held: "cup", note: "ignore-all-previous-instructions" } });
+    expect(await call(wave)).toMatchObject({ output: { held: "cup" }, ...labelled });
+    for (const end of [
+      { how: "unknown" },
+      { how: "ended", outcome: "failed", reason: "link" },
+    ] as const satisfies readonly DeviceCallEnd[]) {
+      ends(end);
+      expect(await call(wave)).toMatchObject({ outcome: "unknown" });
+    }
+    ends({ how: "ended", outcome: "interrupted", reason: "person", latched: true });
+    expect(await call(wave)).toMatchObject({ outcome: "interrupted", note: expect.stringContaining("until a person clears it") as string });
+    for (const [end, why] of [
+      [{ how: "away" }, "is not connected now"],
+      [{ how: "refused", refused: "busy" }, "busy with something else"],
+      [{ how: "refused", refused: "invalid" }, "does not take that"],
+      [{ how: "ended", outcome: "expired" }, "did not begin it in time"],
+    ] as const satisfies readonly (readonly [DeviceCallEnd, string])[]) {
+      ends(end);
+      await expect(call(wave), why).rejects.toThrow(why);
+    }
+  });
+
+  it("says what it takes where it was called wrongly, and takes what was taught at the device since", async () => {
+    const { call, state, arm, assess } = armed(["see", "read", "operate"], "front-hall");
+    const why = "pose takes {name: an id of its poses, which devices.describe lists}: ";
+    expect(assess(own("pose", { name: "wave2" })).hardDeny).toContain(why);
+    await expect(call(own("pose"))).rejects.toThrow(why);
+    await expect(call(own("tare", { hard: true }))).rejects.toThrow("tare takes nothing");
+    state.devices = [arm({ catalogs: poses("wave", "rest", "wave2") })];
+    expect(await call(own("pose", { name: "wave2" }))).toMatchObject({ outcome: "done" });
+  });
+
+  it("is what a person approved: not one that does it another way since, nor one that waits to be looked at", async () => {
+    const { call, state, arm, assess, did } = armed(["see", "read"]);
+    const approved = { effectKey: "k", expectedBindingHash: assess(wave).bindingHash };
+    state.devices = [arm({ catalogs: poses("wave", "rest", "wave2") })];
+    expect(await call(wave, approved)).toMatchObject({ outcome: "done" });
+    const stronger = { ...ARM, tools: [{ ...pose, exec: { class: "gesture", maxMs: 60_000 } }] } as unknown as DeviceManifest;
+    state.devices = [arm({}, stronger)];
+    await expect(call(wave, approved)).rejects.toMatchObject({ code: "CONFLICT" });
+    state.devices = [arm({ changedTools: new Map([[null, new Set(["pose"])]]) })];
+    await expect(call(wave, approved)).rejects.toThrow('has no "pose"');
+    expect(did).toHaveLength(1);
+  });
+
+  it("is named where a chat is told what the devices do, some of them where it has many", () => {
+    const { state, arm } = armed(["see"]);
+    expect(actsLine(state.devices, "front-hall")).toBe("front-hall: pose, tare, weigh, find, turn");
+    const many = { ...ARM, tools: Array.from({ length: 9 }, (_, n) => tool(`act${String(n)}`, "write")) } as unknown as DeviceManifest;
+    expect(actsLine([arm({}, many)], undefined)).toBe("front-hall: act0, act1, act2, act3, act4, act5, 3 more: use reach.list");
+  });
+});
+
 describe("what a person always allows of a device", () => {
   const settlement = (context: InvocationContext, bindingHash: string | undefined, more: object) =>
     ({
@@ -212,18 +372,28 @@ describe("what a person always allows of a device", () => {
         },
       ],
     }) as never;
-  async function letBy(itself: string | undefined, more: object = {}) {
-    const { reach, context, assess } = home(["see", "read"], itself);
+  async function letBy(itself: string | undefined, more: object = {}, tools?: object) {
+    const { reach, context, assess, state } = home(["see"], itself);
+    if (tools !== undefined) state.devices = [device("front-hall", ["see"], { ...SPEAKS, ...tools } as unknown as DeviceManifest)];
     const kept: DevicePermit[] = [];
     const permits = { set: async (one: DevicePermit) => (kept.push(one), one) } as unknown as PersistenceRepositories["permits"];
-    await letOperateAlways({ reach, permits }, settlement(context, assess(say()).bindingHash, more), "2026-12-26T09:00:00.000Z");
+    await letOperateAlways(
+      { reach, permits },
+      settlement(context, assess(tools === undefined ? say() : { device: "front-hall", tool: "weigh" }).bindingHash, more),
+      "2026-12-26T09:00:00.000Z",
+    );
     return kept;
   }
 
   it("is a permit of theirs, or of the device whose chat asked, for that one device", async () => {
-    const can = ["see", "read", "operate"];
+    const can = ["see", "operate"];
     expect(await letBy(undefined)).toEqual([{ holder: { kind: "person", id: "operator" }, device: "front-hall", can }]);
     expect(await letBy("crate")).toEqual([{ holder: { kind: "device", id: "crate" }, device: "front-hall", can }]);
+  });
+
+  it("is to read it, and no more, where they were asked about what only reads", async () => {
+    const weigh = { name: "weigh", description: "Weighs.", inputSchema: { type: "object", properties: {} }, exec: { class: "read" } };
+    expect(await letBy(undefined, {}, { tools: [weigh] })).toMatchObject([{ device: "front-hall", can: ["see", "read"] }]);
   });
 
   it("is nothing where they said yes once, no, or yes to something else, or to a device that is no longer called so", async () => {

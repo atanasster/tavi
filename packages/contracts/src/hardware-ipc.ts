@@ -225,6 +225,18 @@ export const HardwareReportSchema = z.strictObject({
   pressed: z.strictObject({ button: z.string(), at: z.string() }).optional(),
   /** The last it said of its battery, of one that does not say how it is now. */
   battery: z.strictObject({ pct: z.number(), charging: z.boolean().optional(), at: z.string() }).optional(),
+  /** What its lists of its own hold, in words, of those its description in force has: `added` is new since `changedAt`. */
+  lists: z
+    .array(
+      z.strictObject({
+        name: z.string(),
+        entries: z.array(z.string()).readonly(),
+        added: z.array(z.string()).readonly(),
+        changedAt: z.string().optional(),
+      }),
+    )
+    .readonly()
+    .optional(),
   /** How it is, of a board that is connected. */
   health: DeviceHealthSchema.extend({ at: z.string() }).optional(),
   /** The digest of the manifest it names, while nobody has given its text. */

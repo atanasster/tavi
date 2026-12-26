@@ -754,7 +754,8 @@ covers:
   or any form-submitting control outside a strict search form) and acting by
   sight (`browser.vision_act`) ask once, and are refused where nobody attends.
 - **Sending elsewhere** — `messaging.send_to`, `devices.call` (whoever is near
-  the device hears or reads it), `routines.run` and
+  the device hears, reads or sees it; not a tool of the device's own that
+  only reads and is given no words), `routines.run` and
   `routines.retry_delivery` — except a schedule's own brief: a fire's
   `messaging.send_to` to the schedule's alert destination
   (`--alert-connection`/`--alert-destination`, no other thread or topic) is

@@ -176,6 +176,9 @@ async function playTone({ sendFrame }: LinkConnection, slot: number): Promise<vo
   }
 }
 
+/** A tool that no manifest may declare to do anything: the check has it run. */
+const NO_TOOL = "tavi_has_none";
+
 /**
  * Judges what the client on `connection` declared, a row at a time. `trips` are the round trips of the pings it was sent
  * since it came, which the connection adds to.
@@ -265,6 +268,28 @@ export async function checkClient(
     const sent = new Set(heard.flatMap((one) => ("message" in one && one.message.type === "reading" ? [one.message.id] : [])));
     for (const id of sent)
       if (!declared.some((one) => one.id === id)) checks.push(judged(`reading ${id}`, false, "its manifest declares none of that id"));
+  };
+
+  /** One whose manifest declares tools answers a call at once: here, of one that no manifest has. None of its own is run. */
+  const judgeCalls = async (): Promise<void> => {
+    const id = "check";
+    send({ type: "call", id, n: 1, tool: NO_TOOL, input: {}, ttlMs: WAIT_MS });
+    const came = await next(
+      saidOf("accept", (message) => message.id === id),
+      WAIT_MS,
+    );
+    const { refused: why } = came?.message ?? {};
+    checks.push(
+      judged(
+        "calls",
+        why === "unknown",
+        came === undefined
+          ? `a call was not answered in ${seconds(WAIT_MS)}`
+          : why === "unknown"
+            ? "it refuses a tool that it does not have"
+            : `it answered a tool it does not have with ${why ?? "yes"}, not unknown`,
+      ),
+    );
   };
 
   const judge = async (capability: LinkCapability, slot: number): Promise<void> => {
@@ -436,7 +461,9 @@ export async function checkClient(
           );
         const report = checkManifest("manifest", Buffer.from(text.text));
         checks.push(judged("manifest", report.ok, report.ok ? "a server takes it" : (report.why ?? "a server does not take it")));
-        return report.manifest === undefined ? undefined : await judgeDeclared(report.manifest);
+        if (report.manifest === undefined) return;
+        if (manifestBodies(report.manifest).some(({ tools = [] }) => tools.length > 0)) await judgeCalls();
+        return await judgeDeclared(report.manifest);
       }
       case "text": {
         if (person === undefined) return void checks.push(skipped("text", "a person types on it, and nobody is asked"));

@@ -1612,6 +1612,73 @@ describe("a board that speaks", () => {
     expect([hushes(board) > before, asked().filter(({ action }) => action === "result").length]).toEqual([true, 2]);
   });
 
+  it("has a board run a tool of its own, and says its lists again to an owner that begins anew", async () => {
+    const mine = door();
+    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "0a".repeat(32), bytes: 900 };
+    const plain = mine.join([], "hall", "ear");
+    const arm = mine.join([claim], "hall", "arm");
+    for (const board of [plain, arm]) board.welcomed();
+    const session = () => mine.sessions.at(-1);
+    await waitFor(() => (session()?.asked.length ?? 0) >= 2);
+    const asked = (...actions: string[]) => (session()?.asked ?? []).filter(({ action }) => actions.includes(action));
+    const calls = () => asked("accept", "progress", "result");
+    const call = (id: string, part?: string) =>
+      session()?.push({
+        kind: "device.call",
+        id,
+        n: 4,
+        tool: "pose",
+        input: { name: "wave" },
+        ttlMs: 5_000,
+        ...(part === undefined ? {} : { part }),
+      });
+    call("call_1", "arm");
+    expect(arm.got.at(-1)).toEqual({ type: "call", id: "c1", n: 1, tool: "pose", input: { name: "wave" }, ttlMs: 5_000 });
+    // One that declares nothing runs nothing, nor one that is not there.
+    for (const part of ["ear", "eye", undefined]) call("call_2", part);
+    expect(calls()).toEqual(Array.from({ length: 3 }, () => ({ action: "accept", id: "call_2", refused: "not_ready" })));
+    arm.reader.message({ type: "accept", id: "c1" });
+    arm.reader.message({ type: "result", id: "c1", outcome: "done" });
+    expect(calls().slice(3)).toEqual([
+      { action: "accept", id: "call_1" },
+      { action: "result", id: "call_1", outcome: "done" },
+    ]);
+    call("call_3", "arm");
+    session()?.push({ kind: "device.cancel", id: "call_3" });
+    expect(arm.got.at(-1)).toEqual({ type: "cancel", id: "c2" });
+
+    const piece = (n: number, last: boolean, id: string): Extract<LinkClientMessage, { readonly type: "catalog" }> => ({
+      type: "catalog",
+      ...{ id: "poses", version: 1, n, last },
+      entries: [{ id }],
+    });
+    arm.reader.message(piece(0, false, "wave"));
+    expect(asked("catalog")).toEqual([]);
+    arm.reader.message(piece(1, true, "rest"));
+    const list = { action: "catalog", part: "arm", id: "poses", version: 1, n: 0, last: true, entries: [{ id: "wave" }, { id: "rest" }] };
+    expect(asked("catalog")).toEqual([list]);
+    const refusals = (got: readonly object[]) => got.filter((one) => "error" in one);
+    arm.reader.message(piece(2, true, "nod"));
+    plain.reader.message(piece(0, true, "wave"));
+    arm.reader.message({ type: "result", id: "c9", outcome: "done" });
+    expect([refusals(arm.got), refusals(plain.got)]).toMatchObject([
+      [{ error: "malformed" }, { error: "unknown" }],
+      [{ error: "unknown" }],
+    ]);
+
+    call("call_4", "arm");
+    const before = mine.sessions.length;
+    mine.sessions.at(-1)?.drop();
+    // Nobody is left who could stop it.
+    await waitFor(() => arm.got.some((one) => "type" in one && one.type === "cancel" && one.id === "c3"));
+    await waitFor(() => mine.sessions.length > before && asked("catalog").length > 0);
+    expect(asked("catalog")).toEqual([list]);
+    // Its end is known to nobody once the board is gone.
+    call("call_5", "arm");
+    arm.reader.closed();
+    expect(calls().at(-1)).toEqual({ action: "result", id: "call_5", outcome: "failed", reason: "link" });
+  });
+
   it("refuses what no board of it can say or show, and more than a few things to say at once", async () => {
     const mute = await speaking([{ type: "cap", cap: "text" }]);
     mute.push("device.say", { id: "call_1", text: "Dinner.", lang: "en", ttlMs: 30_000 });

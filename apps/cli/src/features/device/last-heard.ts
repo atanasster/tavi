@@ -15,6 +15,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { LastReport } from "@tavi/sensors";
 
 import type { BoardHealth } from "../door/owner.js";
+import type { CatalogsOf } from "./catalogs.js";
 
 /**
  * What the devices served by name last measured, and how long ago: for the device's page, for Home, and for the
@@ -33,6 +34,8 @@ export interface AskedDevice {
   readonly last: readonly LastReport[];
   /** What was approved of each of its boards, or of the whole. */
   readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+  /** What the lists of each of its boards hold now. */
+  readonly catalogs?: CatalogsOf;
 }
 
 export interface LastReading {
@@ -234,6 +237,8 @@ export interface WatchedDevice extends AskedDevice {
   readonly connected: boolean;
   /** When a board last said how it is, in ms, also one that says it no more. */
   readonly heardAt?: (part: string) => number | undefined;
+  /** The tools of each board that its next manifest, which waits, makes another thing of. */
+  readonly changedTools?: ReadonlyMap<string | null, ReadonlySet<string>>;
 }
 
 /** When the devices were looked at, and since when they could have been heard. */

@@ -260,7 +260,8 @@ export const MESSAGE_VECTORS = [
     epoch: 4,
     task: { ref: "t1", tool: "clean", status: "running", stage: "sweeping", targets: [{ id: "kitchen", status: "working" }], by: "home" },
   }),
-  taken("DraftCatalogMessage", "two poses", {
+  refused("CatalogMessage", "an entry whose id is a sentence", { type: "catalog", id: "poses", version: 3, n: 0, last: true, entries: [{ id: "wave at me" }] }),
+  taken("CatalogMessage", "two poses", {
     type: "catalog",
     id: "poses",
     version: 3,

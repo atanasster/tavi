@@ -37,7 +37,7 @@ import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcRe
 import { LinkClientMessageSchema, LinkServerMessageSchema } from "./link.js";
 import {
   DeviceManifestSchema,
-  DraftManifestCatalogSchema,
+  ManifestCatalogSchema,
   DraftManifestQuestionSchema,
   DraftManifestSettingSchema,
   DraftManifestStateSchema,
@@ -337,7 +337,7 @@ export const SCHEMA_FILES: readonly SchemaFile[] = [
     defs: {
       DeviceManifest: DeviceManifestSchema,
       DraftManifestState: DraftManifestStateSchema,
-      DraftManifestCatalog: DraftManifestCatalogSchema,
+      ManifestCatalog: ManifestCatalogSchema,
       DraftManifestSetting: DraftManifestSettingSchema,
       DraftManifestQuestion: DraftManifestQuestionSchema,
     },

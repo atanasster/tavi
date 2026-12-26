@@ -50,7 +50,7 @@ import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch }
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
-import { approvedOf, cameraInForce, changedReadingsOf } from "../features/device/declared.js";
+import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
@@ -1494,10 +1494,12 @@ const replacedSources = new WeakMap<ServedDevice, Set<string>>();
  */
 function forgetBoardsGone(runtime: TaviRuntime): () => void {
   const boardsOf = new Map(runtime.devices.list().map(({ id, parts }) => [id, parts]));
-  return runtime.devices.onChange(({ device }) => {
+  return runtime.devices.onChange(({ kind, device }) => {
     const { id, handle, parts } = device;
     const gone = (boardsOf.get(id) ?? []).filter((was) => !parts.some(({ part, addedAt }) => part === was.part && addedAt === was.addedAt));
     boardsOf.set(id, parts);
+    if (kind === "removed") runtime.deviceCatalogs.forget(id);
+    else for (const { part } of gone) runtime.deviceCatalogs.forget(id, part);
     const served = servedDevices.get(runtime)?.get(id);
     if (served === undefined) return;
     if (device.manifests.some(({ approved, waiting }) => approved !== null && waiting !== null))
@@ -1526,7 +1528,12 @@ function forgetBoardsGone(runtime: TaviRuntime): () => void {
 async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<AskedDevice> {
   const served = servedDevices.get(runtime)?.get(device.id);
   const hub = served === undefined ? undefined : loadedSensorHub(served);
-  return { device, last: hub?.world.last() ?? [], approved: await approvedOf(runtime.devices, device) };
+  return {
+    device,
+    last: hub?.world.last() ?? [],
+    approved: await approvedOf(runtime.devices, device),
+    catalogs: runtime.deviceCatalogs.of(device.id),
+  };
 }
 
 /** The same, with which of its boards are connected now, and when each was last heard. */
@@ -1537,6 +1544,7 @@ async function watchedNow(runtime: TaviRuntime, state: DispatchState, device: De
     device,
     health: door.healthOf(device.id),
     connected: (await state.namedEndpoints)?.has(device.id) === true && runtime.deviceCards.watched(device.id),
+    changedTools: await changedToolsOf(runtime.devices, device),
     heardAt: (part) => door.heardAt(device.id, part),
   };
 }
@@ -5337,6 +5345,11 @@ async function dispatchCommand(
                 (await namedCameraOf(runtime, named.id)) !== undefined &&
                 (await seesFrames(workspace, await deviceChatOf(deviceChats, named, workspace, principal))),
               answerCall: (answer) => runtime.deviceCalls.answered(named.id, answer),
+              takeCatalog: ({ action: _action, part = null, ...piece }) => {
+                const parts = runtime.devices.get(named.id)?.parts ?? [];
+                const isIts = part === null ? parts.length === 0 : parts.some((one) => one.part === part);
+                return isIts && runtime.deviceCatalogs.taken(named.id, part, piece, runtime.clock.now());
+              },
               answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
               answerCard: async (cardId, answer) =>
                 await runtime.deviceCards.answer(named.id, workspaceId, cardId, answer, async ({ taskId, steps, approved }) => {

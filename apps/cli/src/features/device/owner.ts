@@ -65,6 +65,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { bargeInRefusal, isBackchannel } from "./barge-in.js";
 import type { DisplayCaptions } from "./display-captions.js";
 import type { DisplayQuestions } from "./display-tools.js";
+import type { DeviceCallAnswer } from "./calls.js";
 import type { DisplayCards } from "./display-cards.js";
 import type { DisplayInputGate } from "./display-input.js";
 import type { DisplaySceneState } from "./display-scene.js";
@@ -226,7 +227,9 @@ export interface DeviceCommandDependencies {
   /** What came of a notice the watch brought (`device notice`); absent for a device that is sent none. */
   readonly answerNotice?: (noticeId: string, answer: DeviceNoticeAnswer) => Promise<boolean>;
   /** What became of something the watch asked it to do (`device accept`, `device result`); absent for a device that is asked nothing. */
-  readonly answerCall?: (answer: Extract<DevicePayload, { readonly action: "accept" | "result" }>) => boolean;
+  readonly answerCall?: (answer: DeviceCallAnswer) => boolean;
+  /** Keeps what a list of a named device's own holds; false for one that does not follow the last, or is of no board of its. */
+  readonly takeCatalog?: (piece: Extract<DevicePayload, { readonly action: "catalog" }>) => boolean;
   /** What the person made of a card the watch brought (`device card`); absent for a device that is sent none. */
   readonly answerCard?: (cardId: string, answer: DeviceCardAnswer) => Promise<boolean>;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
@@ -440,7 +443,9 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "notice")
     return { ok: true, result: { recorded: (await deps.answerNotice?.(input.noticeId, input.answer)) ?? false } };
   if (input.action === "card") return { ok: true, result: { recorded: (await deps.answerCard?.(input.cardId, input.answer)) ?? false } };
-  if (input.action === "accept" || input.action === "result") return { ok: true, result: { recorded: deps.answerCall?.(input) ?? false } };
+  if (input.action === "accept" || input.action === "progress" || input.action === "result")
+    return { ok: true, result: { recorded: deps.answerCall?.(input) ?? false } };
+  if (input.action === "catalog") return { ok: true, result: { recorded: deps.takeCatalog?.(input) ?? false } };
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;
     // A report that measured nothing writes no line.

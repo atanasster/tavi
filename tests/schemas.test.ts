@@ -112,8 +112,8 @@ describe("the contracts as JSON Schema", () => {
     expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":13/g)).toHaveLength(4);
   });
 
-  it("mark what device protocol 15 added: what a chat has it say or show, one taken back, and what became of it", () => {
-    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":15/g)).toHaveLength(5);
+  it("mark what device protocol 15 added: what a chat has it say, show or do, one taken back, what became of it, and what its lists hold", () => {
+    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":15/g)).toHaveLength(8);
   });
 
   it("are valid draft 2020-12, and every definition compiles", () => {
@@ -272,7 +272,17 @@ describe("the wire vectors", () => {
       const field = contracts.newerDeviceFieldOf(payload, contracts.DEVICE_PROTOCOL_MIN_VERSION);
       return field === undefined ? [] : [field];
     });
-    expect(newer.map((field) => field.field)).toEqual(["source", "capabilities.hints", "taskId", "noticeId", "cardId", "id", "id"]);
+    expect(newer.map((field) => field.field)).toEqual([
+      "source",
+      "capabilities.hints",
+      "taskId",
+      "noticeId",
+      "cardId",
+      "id",
+      "id",
+      "id",
+      "id",
+    ]);
     expect(refusals).toEqual(
       newer.map((field) => ({
         code: "INVALID_INPUT",
@@ -439,7 +449,7 @@ describe("the link's vectors", () => {
     validator.addSchema(exported);
     const passes = (from: LinkSide, message: unknown): boolean | undefined =>
       validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
-    expect(accept.length + refuse.length).toBe(202);
+    expect(accept.length + refuse.length).toBe(215);
     for (const { name, from, message } of accept) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
       expect(passes(from, message), `${name} (ajv)`).toBe(true);

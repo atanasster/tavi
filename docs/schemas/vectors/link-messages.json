@@ -234,6 +234,174 @@
       }
     },
     {
+      "name": "a list of its own, its first piece",
+      "from": "client",
+      "message": {
+        "type": "catalog",
+        "id": "poses",
+        "version": 3,
+        "n": 0,
+        "last": false,
+        "entries": [
+          {
+            "id": "wave",
+            "title": "Wave"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a list's last piece, taught at the device",
+      "from": "client",
+      "message": {
+        "type": "catalog",
+        "id": "poses",
+        "version": 3,
+        "n": 1,
+        "last": true,
+        "entries": [
+          {
+            "id": "wave2",
+            "title": "Махане",
+            "version": 1
+          }
+        ]
+      }
+    },
+    {
+      "name": "a list that holds nothing",
+      "from": "client",
+      "message": {
+        "type": "catalog",
+        "id": "poses",
+        "version": 4294967295,
+        "n": 0,
+        "last": true,
+        "entries": []
+      }
+    },
+    {
+      "name": "a call of a tool its manifest declares",
+      "from": "hub",
+      "message": {
+        "type": "call",
+        "id": "c1",
+        "n": 1,
+        "tool": "pose",
+        "input": {
+          "name": "wave",
+          "speed": 0.5,
+          "hold": true
+        },
+        "ttlMs": 5000
+      }
+    },
+    {
+      "name": "one with a list, and words",
+      "from": "hub",
+      "message": {
+        "type": "call",
+        "id": "c2",
+        "n": 4294967295,
+        "tool": "sort",
+        "input": {
+          "bins": [
+            "red",
+            "blue"
+          ],
+          "note": "щ \"a\\b\""
+        },
+        "ttlMs": 1
+      }
+    },
+    {
+      "name": "a call that takes nothing",
+      "from": "hub",
+      "message": {
+        "type": "call",
+        "id": "c3",
+        "n": 3,
+        "tool": "tare",
+        "input": {},
+        "ttlMs": 5000
+      }
+    },
+    {
+      "name": "a call taken back",
+      "from": "hub",
+      "message": {
+        "type": "cancel",
+        "id": "c1"
+      }
+    },
+    {
+      "name": "a call taken",
+      "from": "client",
+      "message": {
+        "type": "accept",
+        "id": "c1"
+      }
+    },
+    {
+      "name": "a call not taken",
+      "from": "client",
+      "message": {
+        "type": "accept",
+        "id": "c2",
+        "refused": "busy"
+      }
+    },
+    {
+      "name": "half way",
+      "from": "client",
+      "message": {
+        "type": "progress",
+        "id": "c1",
+        "stage": "sorting",
+        "index": 2,
+        "of": 4,
+        "leftS": 30,
+        "pct": 50
+      }
+    },
+    {
+      "name": "a call done",
+      "from": "client",
+      "message": {
+        "type": "result",
+        "id": "c1",
+        "outcome": "done"
+      }
+    },
+    {
+      "name": "one done another way, and measured",
+      "from": "client",
+      "message": {
+        "type": "result",
+        "id": "c1",
+        "outcome": "done",
+        "output": {
+          "width_mm": 41.5,
+          "held": true
+        },
+        "applied": {
+          "speed": 0.3
+        },
+        "verified": "measured"
+      }
+    },
+    {
+      "name": "one a person stopped",
+      "from": "client",
+      "message": {
+        "type": "result",
+        "id": "c1",
+        "outcome": "interrupted",
+        "reason": "person",
+        "latched": true
+      }
+    },
+    {
       "name": "a press",
       "from": "client",
       "message": {

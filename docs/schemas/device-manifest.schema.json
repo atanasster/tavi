@@ -833,7 +833,7 @@
           "maxItems": 4,
           "type": "array",
           "items": {
-            "$ref": "#/$defs/DraftManifestCatalog"
+            "$ref": "#/$defs/ManifestCatalog"
           }
         },
         "settings": {
@@ -2392,7 +2392,7 @@
       ],
       "additionalProperties": false
     },
-    "DraftManifestCatalog": {
+    "ManifestCatalog": {
       "type": "object",
       "properties": {
         "id": {

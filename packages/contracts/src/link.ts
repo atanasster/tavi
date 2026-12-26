@@ -12,6 +12,14 @@ import {
 } from "./device-ipc.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import {
+  AcceptMessageSchema,
+  CallMessageSchema,
+  CancelMessageSchema,
+  CatalogMessageSchema,
+  ProgressMessageSchema,
+  ResultMessageSchema,
+} from "./device-messages.js";
 import { LINK_HEALTH } from "./link-health.js";
 import {
   LINK_MAX_LINE,
@@ -170,6 +178,11 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("sensor"), part: LinkNameSchema, ageMs: u32, reading: z.looseObject({ type: z.string() }) }),
   /** A reading that its manifest declares, by its id there: for what no family of parts reads. */
   ReadingMessageSchema,
+  /** What a list of its own holds, and what became of a call: only from a client whose manifest declares the tool. */
+  CatalogMessageSchema,
+  AcceptMessageSchema,
+  ProgressMessageSchema,
+  ResultMessageSchema,
   /** A control moved. `heldMs`, with a release and only then, is by the board's own clock, so a slow network makes no tap a hold. */
   z.discriminatedUnion("event", [
     z.strictObject({ ...moved, event: z.enum(["press", "on", "off"]) }),
@@ -245,6 +258,9 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("listen"), on: z.boolean() }),
   /** Stop what the speaker is playing, now. */
   z.strictObject({ type: z.literal("hush") }),
+  /** Run one of the tools its manifest declares, or stop one under way. */
+  CallMessageSchema,
+  CancelMessageSchema,
   z.strictObject({ type: z.literal("sub"), client: LinkNameSchema, line: subLine }),
   z.strictObject({ type: z.literal("line"), id: LinkNameSchema, text: tunnelled }),
   /** The owner's end of a tunnel closed. */

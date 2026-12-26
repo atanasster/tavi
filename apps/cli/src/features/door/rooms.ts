@@ -30,9 +30,11 @@ import { definedOnly } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
 
+import { catalogPieces } from "../device/catalogs.js";
 import { measuredLevels } from "../device/speech-track.js";
 import { allowance } from "./allowance.js";
 import { boardBells, type Announced, type BoardBells, type BoardBellsOptions } from "./bells.js";
+import { boardCalls, boardLists, type BoardCalls, type BoardLists } from "./calls.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
@@ -158,6 +160,10 @@ interface Member extends RoomBoard, Screen, Eyes {
   readonly pieces: ManifestPieces | undefined;
   readonly senses: BoardSenses;
   readonly speakers: readonly Speaker[];
+  /** The tools of its own that chats have it run. */
+  readonly calls: BoardCalls;
+  /** What its lists hold: said again to an owner that begins anew. */
+  readonly lists: BoardLists;
   welcomed: boolean;
   named: Pick<DeviceNamed, "handle" | "name" | "area"> | undefined;
 }
@@ -366,6 +372,7 @@ export function openRooms({
           tell(room);
           screens.settings(settings);
           for (const { senses } of boards) senses.again();
+          if (begins) for (const { lists } of boards) lists.again();
           // A switch that is on is on to an owner that begins anew, whatever that one kept.
           if (begins && muted(room)) room.muting ??= { on: true };
           void mute(room);
@@ -373,6 +380,7 @@ export function openRooms({
         onLost: () => {
           replies.lost();
           screens.lost();
+          for (const { calls } of boards) calls.stop();
         },
         onEvent: (event, subscriptionId) => {
           replies.event(event, subscriptionId);
@@ -383,7 +391,11 @@ export function openRooms({
           if (event.kind === "device.hints") hinted(room, event.hints);
           if (event.kind === "device.say") announce(room, event);
           if (event.kind === "device.show") showWords(room, event);
-          if (event.kind === "device.cancel") room.announced.get(event.id)?.();
+          if (event.kind === "device.call") run(room, event);
+          if (event.kind === "device.cancel") {
+            room.announced.get(event.id)?.();
+            for (const { calls } of boards) calls.cancel(event.id);
+          }
           if (event.kind !== "device.named" || room.known === undefined) return;
           const { handle, name, area, buttons, confirms, language, voice: called } = event;
           const speaksOtherwise = room.known.language !== language || room.known.voice !== called;
@@ -604,6 +616,12 @@ export function openRooms({
     );
     void room.session.ask(sent.length > 0 ? { action: "result", id, outcome: "done" } : { action: "accept", id, refused: "not_ready" });
   };
+  /** Has the board that a tool is of run it. Only one that has a manifest declares any. */
+  const run = (room: Room, event: Extract<ClientEvent, { readonly kind: "device.call" }>): void => {
+    const board = [...room.boards].find((one) => one.welcomed && one.pieces !== undefined && one.part === event.part);
+    if (board === undefined) void room.session.ask({ action: "accept", id: event.id, refused: "not_ready" });
+    else board.calls.call(event);
+  };
   /** Tells the owner where the mute switch is; one it was not there to hear of is told as it is back. */
   const mute = async (room: Room): Promise<void> => {
     const { muting } = room;
@@ -687,8 +705,19 @@ export function openRooms({
         send: (message) => board.connection.send(message),
         speakers: slots.flatMap(({ slot, capability }) => (capability.cap === "audio.out" ? [speakerOf(board.connection, slot)] : [])),
         welcomed: false,
+        calls: boardCalls(
+          (message) => board.connection.send(message),
+          (told) => void room.session.ask(told),
+          nowMs,
+        ),
+        lists: boardLists(
+          ({ id, version, entries }) =>
+            void room.session.ask({ action: "catalog", part: board.part, id, version, n: 0, last: true, entries: [...entries] }),
+          nowMs,
+        ),
         named: undefined,
       };
+      const listed = catalogPieces();
       const { halfTripMs } = board.connection;
       const relayed = limitScreens(relayScreen, BOARD_SCREENS_MAX);
       const carriedScreens = new Map(
@@ -739,6 +768,18 @@ export function openRooms({
               case "reading":
                 if (!senses.declared(message, halfTripMs())) refuse("unknown");
                 return;
+              case "accept":
+              case "progress":
+              case "result":
+                if (!mine.calls.answer(message)) refuse("unknown");
+                return;
+              case "catalog": {
+                const whole = pieces === undefined ? "wrong" : listed(message);
+                if (whole === "wrong") refuse(pieces === undefined ? "unknown" : "malformed");
+                if (typeof whole === "string") return;
+                mine.lists.holds(whole);
+                return;
+              }
               case "say":
                 if (!mine.shows("text")) refuse("unknown");
                 else if (maySay()) void askOwner(room, mine, message);
@@ -783,6 +824,8 @@ export function openRooms({
           closed: () => {
             gateway?.close();
             senses.close();
+            mine.calls.close();
+            mine.lists.close();
             for (const carried of [...carriedScreens.values(), ...movers.values()]) carried.close();
             for (const [name, tunnel] of controllersHere) if ([...movers.values()].includes(tunnel)) controllersHere.delete(name);
             room.boards.delete(mine);

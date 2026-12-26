@@ -123,6 +123,8 @@ export function deviceWireVectors({
   const card = { action: "card", cardId: "card-0001", answer: "yes" };
   const accept = { action: "accept", id: "call_1", refused: "not_ready" };
   const result = { action: "result", id: "call_2", outcome: "interrupted", reason: "person" };
+  const progress = { action: "progress", id: "call_4", pct: 50 };
+  const catalog = { action: "catalog", part: "arm", id: "poses", version: 3, n: 0, last: true, entries: [{ id: "wave", title: "Wave" }] };
   const settings = { action: "settings", capabilities: { kinds: ["presence.entered"], hints: true } };
   /** A request `payload`, and the owner's answer at device protocol 9: a field a later version added is refused. */
   const refusedAt9 = (requestId, payload, field, since = 10) => [
@@ -265,6 +267,20 @@ export function deviceWireVectors({
       valid: true,
       frame: { type: "event", subscriptionId: "sub-1", event: { ...envelope, sequence: 10, kind: "device.cancel", id: "call_3" } },
     },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "l1", command: "device", payload: catalog } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "l1", ok: true, result: { recorded: true } } },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: { ...envelope, sequence: 11, kind: "device.call", part: "arm", id: "call_4", n: 1, tool: "pose", input: { name: "wave" }, ttlMs: 5_000 },
+      },
+    },
+    { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "p1", command: "device", payload: progress } },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "p1", ok: true, result: { recorded: true } } },
     { from: "device", definition: "Request", valid: false, frame: { type: "request", requestId: "r1", command: "doctor", payload: {} } },
     {
       from: "owner",
@@ -301,6 +317,8 @@ export function deviceWireVectors({
       ...refusedAt9("c1", card, "cardId", 13),
       ...refusedAt9("a1", accept, "id", 15),
       ...refusedAt9("e1", result, "id", 15),
+      ...refusedAt9("p1", progress, "id", 15),
+      ...refusedAt9("l1", catalog, "id", 15),
     ]),
     screenSession: lines([
       { from: "device", definition: "Hello", valid: true, frame: { type: "hello", protocolVersion: DEVICE_PROTOCOL_VERSION, token, sessionId, client: "display" } },

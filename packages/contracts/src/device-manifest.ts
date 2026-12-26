@@ -175,8 +175,8 @@ export const ManifestEventSchema = z.strictObject({
 
 /** A draft. A state of its own, from a fixed list of values. */
 export const DraftManifestStateSchema = z.strictObject({ id, values: listOf(id, MANIFEST_COUNTS.values) });
-/** A draft. A list the device fills while it is connected (its poses, its rooms). */
-export const DraftManifestCatalogSchema = z.strictObject({
+/** A list the device fills while it is connected (its poses, its rooms). */
+export const ManifestCatalogSchema = z.strictObject({
   id,
   title: title.optional(),
   max: z.number().int().min(1).max(MANIFEST_COUNTS.entries),
@@ -494,7 +494,7 @@ const ManifestShapeSchema = z.strictObject({
   states: listOf(DraftManifestStateSchema, MANIFEST_COUNTS.states).optional(),
   /** A draft. The codes it may report as faults. */
   faults: listOf(id, MANIFEST_COUNTS.faults).optional(),
-  catalogs: listOf(DraftManifestCatalogSchema, MANIFEST_COUNTS.catalogs).optional(),
+  catalogs: listOf(ManifestCatalogSchema, MANIFEST_COUNTS.catalogs).optional(),
   settings: listOf(DraftManifestSettingSchema, MANIFEST_COUNTS.settings).optional(),
   questions: listOf(DraftManifestQuestionSchema, MANIFEST_COUNTS.questions).optional(),
   tools: listOf(ManifestToolSchema, MANIFEST_COUNTS.tools).optional(),

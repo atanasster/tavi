@@ -3,10 +3,13 @@ import { z } from "zod";
 import {
   CALL_REASONS,
   callAccept,
+  callAsked,
+  callProgress,
   CallRefSchema as ref,
   callResult,
+  callStage as progress,
+  catalogPiece,
   DeclaredNameSchema as declared,
-  fewKeys,
   flatValues as flat,
   u32,
 } from "./device-calls.js";
@@ -14,9 +17,6 @@ import { ManifestDeviceSchema } from "./device-manifest.js";
 import { SetupCodeSchema } from "./join.js";
 import {
   LinkNameSchema,
-  MANIFEST_CALL_MAX_MS,
-  MANIFEST_COUNTS,
-  MANIFEST_STRING_MAX,
   ManifestCapabilitySchema,
   ManifestPartIdSchema,
   ManifestPieceMessageSchema,
@@ -26,7 +26,6 @@ import {
   ReleasedMessageSchema,
   manifestClaim,
 } from "./link-manifest.js";
-import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
 import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNIT_STORES, UnitIdSchema } from "./units.js";
 
 /**
@@ -43,21 +42,10 @@ import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNI
 
 const scalar = z.union([z.number(), z.boolean(), declared]);
 
-/** A string a tool is called with: one of a list's, a catalog's id, or a person's or a model's words. */
-const words = z.string().regex(new RegExp(`^[^\\u0000-\\u001f\\u007f-\\u009f]{0,${String(MANIFEST_STRING_MAX)}}$`, "u"));
-
-/** Call one of its tools. `n` only goes up: a device drops a call whose `n` is not above the last it took. */
+/** Call one of its tools. */
 export const CallMessageSchema = z.strictObject({
   type: z.literal("call"),
-  id: ref,
-  n: u32,
-  tool: declared,
-  input: z
-    .record(declared, z.union([z.number(), z.boolean(), words, z.array(LinkNameSchema).max(MANIFEST_COUNTS.ids)]))
-    .refine(...fewKeys)
-    .refine((input) => Object.values(input).every((value) => typeof value !== "string" || isWholeText(value)), HALF_CHARACTER_MESSAGE),
-  /** How long it stays worth starting, from when it is received. */
-  ttlMs: z.number().int().min(1).max(MANIFEST_CALL_MAX_MS),
+  ...callAsked,
   /** The last control epoch the server saw, for a device that others command too. */
   epoch: u32.optional(),
 });
@@ -65,23 +53,14 @@ export const CallMessageSchema = z.strictObject({
 export const CancelMessageSchema = z.strictObject({ type: z.literal("cancel"), id: ref });
 /** Its first answer to a call, at once: taken, or with `refused` not, and then nothing more follows. */
 export const AcceptMessageSchema = z.strictObject({ type: z.literal("accept"), ...callAccept });
-const progress = {
-  /** One of the stages the tool declared. */
-  stage: declared.optional(),
-  index: u32.optional(),
-  of: u32.optional(),
-  leftS: u32.optional(),
-};
-export const ProgressMessageSchema = z.strictObject({
-  type: z.literal("progress"),
-  id: ref,
-  ...progress,
-  pct: z.number().int().min(0).max(100).optional(),
-});
+export const ProgressMessageSchema = z.strictObject({ type: z.literal("progress"), ...callProgress });
 /** The end of a call that was taken: exactly one. */
 export const ResultMessageSchema = z.strictObject({ type: z.literal("result"), ...callResult });
 /** A declared event. */
 export const EventMessageSchema = z.strictObject({ type: z.literal("event"), id: LinkNameSchema, ageMs: u32, data: flat.optional() });
+
+/** What one of its catalogs holds now. */
+export const CatalogMessageSchema = z.strictObject({ type: z.literal("catalog"), ...catalogPiece });
 
 /** The key exchanges a join may run. The first is Espressif's provisioning session, its security 2, unchanged. */
 export const JOIN_SUITES = ["esp-security2"] as const;
@@ -166,15 +145,6 @@ export const DraftConditionMessageSchema = z.strictObject({
   /** Its own declared states, by id. */
   states: z.record(declared, declared).optional(),
 });
-/** A draft. What a declared catalog holds now, a piece at a time. */
-export const DraftCatalogMessageSchema = z.strictObject({
-  type: z.literal("catalog"),
-  id: declared,
-  version: u32,
-  n: u32,
-  last: z.boolean(),
-  entries: z.array(z.strictObject({ id: LinkNameSchema, title: shownText(40).optional(), version: u32.optional() })).max(64),
-});
 /** A draft. The value wanted for one setting; `n` goes up with each change. */
 export const DraftSetMessageSchema = z.strictObject({ type: z.literal("set"), id: declared, value: scalar, n: u32 });
 /** A draft. The value in force. */
@@ -238,6 +208,7 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("accept", "AcceptMessage", AcceptMessageSchema, "device", both, "a call is taken, or why not"),
   entry("progress", "ProgressMessage", ProgressMessageSchema, "device", both, "how far a call is"),
   entry("result", "ResultMessage", ResultMessageSchema, "device", both, "how a call ended"),
+  entry("catalog", "CatalogMessage", CatalogMessageSchema, "device", both, "what a list of its own holds"),
   entry("released", "ReleasedMessage", ReleasedMessageSchema, "server", ["link"], "the household removed it"),
   entry("who", "JoinWho", JoinWhoSchema, "server", ["join"], "ask a unit what it is"),
   entry("unit", "JoinUnit", JoinUnitSchema, "device", ["join"], "what a unit says of itself"),
@@ -245,7 +216,6 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("kept", "JoinKept", JoinKeptSchema, "device", ["join"], "the ticket is kept, or why not"),
   entry("label", "JoinLabel", JoinLabelSchema, "device", ["join"], "a new setup code, said over the unit's cable alone"),
   entry("condition", "DraftConditionMessage", DraftConditionMessageSchema, "device", both, "what it is doing"),
-  entry("catalog", "DraftCatalogMessage", DraftCatalogMessageSchema, "device", both, "what a list of its own holds"),
   entry("question", "DraftQuestionMessage", DraftQuestionMessageSchema, "device", both, "it asks a person"),
   entry("set", "DraftSetMessage", DraftSetMessageSchema, "server", both, "the value wanted for a setting"),
   entry("applied", "DraftAppliedMessage", DraftAppliedMessageSchema, "device", both, "the value in force"),

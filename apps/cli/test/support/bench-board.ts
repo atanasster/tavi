@@ -11,6 +11,7 @@ const MANIFEST = canonicalJson({
     { id: "soil", quantity: "soilMoisture", unit: "%", everyS: { min: 1, max: 1 } },
     { id: "rain", quantity: "rainfallMm", unit: "mm", everyS: { min: 1, max: 3_600 } },
   ],
+  tools: [{ name: "tare", description: "Sets it to zero.", inputSchema: { type: "object", properties: {} }, exec: { class: "write" } }],
 });
 export const EVERYTHING = [
   { cap: "camera", id: "eye", width: 640, height: 480, fps: 5 },
@@ -44,6 +45,8 @@ export interface Faults {
   readonly level?: boolean;
   /** It sends its reading under an id its manifest does not have. */
   readonly misnames?: boolean;
+  /** What it answers a call of a tool it does not have: nothing at all, or that it takes it. */
+  readonly calls?: "silent" | "takes";
   /** No fault: its pad is touched before anybody is asked to. */
   readonly touched?: boolean;
 }
@@ -101,6 +104,8 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
               frame("sound-in", 1, (tick += 1 + (faults.loses ?? 0)), 1, new Uint8Array(640));
           });
       }
+      if (message.type === "call" && faults.calls !== "silent")
+        now.send({ type: "accept", id: message["id"], ...(faults.calls === "takes" ? {} : { refused: "unknown" }) });
       if (message.type === "want") now.send({ type: "manifest", n: 0, text: MANIFEST, last: true });
     });
   };

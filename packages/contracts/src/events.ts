@@ -10,8 +10,9 @@ import { ConnectRequestSchema, ConnectSettlementSchema } from "./app-connect.js"
 import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
 import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
-import { CallRefSchema, deviceSay, deviceShow } from "./device-calls.js";
+import { callAsked, CallRefSchema, deviceSay, deviceShow } from "./device-calls.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { LinkNameSchema } from "./link-manifest.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { CAMERA_ZONES } from "./sensor-kinds.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, SpeechTrackSchema } from "./embodiment.js";
@@ -85,6 +86,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.named",
   "device.say",
   "device.show",
+  "device.call",
   "device.cancel",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
@@ -409,6 +411,8 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
    */
   sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.say"), ...deviceSay })),
   sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.show"), ...deviceShow })),
+  /** Run one of the tools that its manifest, or that of its board `part`, declares: what comes of it is answered alike. */
+  sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.call"), part: LinkNameSchema.optional(), ...callAsked })),
   sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.cancel"), id: CallRefSchema })),
   /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
@@ -727,6 +731,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.named",
   "device.say",
   "device.show",
+  "device.call",
   "device.cancel",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
