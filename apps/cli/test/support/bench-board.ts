@@ -17,6 +17,7 @@ export const EVERYTHING = [
   ...["battery", "text", "clock", "brief", "remind", "live", "card"].map((cap) => ({ cap })),
   { cap: "manifest", digest: sha256Hex(MANIFEST), bytes: Buffer.byteLength(MANIFEST) },
 ];
+const TOUCH = { type: "sensor", part: "pad", ageMs: 0, reading: { type: "pad", pressed: true } };
 /** What a client that conforms to nothing gets wrong, each a part of it. */
 export interface Faults {
   readonly trustsAnyone?: boolean;
@@ -34,6 +35,8 @@ export interface Faults {
   readonly loses?: number;
   readonly pressAgeMs?: number;
   readonly level?: boolean;
+  /** No fault: its pad is touched before anybody is asked to. */
+  readonly touched?: boolean;
 }
 
 /** A client on the network that does what the link asks of it, but for its faults. */
@@ -62,6 +65,7 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
       now.send({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 20 } }),
     );
     every(40, () => now.send({ type: "health", uptime: 1, ...(faults.level === false ? {} : { batteryPct: 80 }) }));
+    if (faults.touched === true) now.send(TOUCH);
     if (faults.garbles === true) {
       now.send({ type: "shout", text: "a secret" });
       now.socket.send(Uint8Array.of(1, 2));
@@ -136,7 +140,7 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
         send({ type: "input", id: "top", event: "release", ageMs: 0, heldMs: 5 });
         send({ type: "input", id: "top", event: "press", ageMs: faults.pressAgeMs ?? 3 });
       }
-      if (text === "Touch pad now.") send({ type: "sensor", part: "pad", ageMs: 0, reading: { type: "pad", pressed: true } });
+      if (text === "Touch pad now.") send(TOUCH);
       if (text.startsWith("Type or choose")) send({ type: "say", id: 1, text: "Hello" });
       if (text.startsWith("It shows a reminder")) send({ type: "answer", id: "check-remind", answer: "later" });
       if (text.startsWith("It asks")) send({ type: "answer", id: "check-card", answer: "yes" });

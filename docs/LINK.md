@@ -221,7 +221,7 @@ A board that declared `battery` has its level reported as a reading too, once it
 | `round trip` | The middle one of five `ping`s is answered within 500 ms |
 | `still <camera>` | A still comes within 1.5 s of its `look`, and is at most 2 s old |
 | `stream <camera>` | Over 5 s the small stream runs within 30% of the rate asked for |
-| `sensor <part>` | A reading of its family comes within three of its periods, and 2 s at least; of a `touch` part, once a person touches it |
+| `sensor <part>` | A reading of its family comes within three of its periods, and 2 s at least; of a `touch` part, once a person touches it, or if it says one by itself when nobody is asked |
 | `input <id>` | A person's press is here within 250 ms |
 | `sound <mic>` | Listened to for a minute, it is heard within 2 s and to the end, at most 1% of its frames are lost, its clock runs within 2000 millionths of the server's, and it is silent a second after it is told to stop |
 | `speaker <id>`, `cue`, `clock`, `brief`, `live` | A person hears or sees what it was sent, and that the numbers go again. The speaker plays a second of a tone, in frames of 20 ms at most 300 ms ahead |

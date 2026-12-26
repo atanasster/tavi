@@ -116,12 +116,17 @@ describe("the check of a client on the network", () => {
     expect(dead.get("messages")).toBe("fail: 2 of what it sent could not be read (malformed)");
     expect(dead.get("wake")).toMatch(/^skipped: the door does not take it yet/u);
     expect(dead.get("token refused")).toBe("fail: it dialled again with the same token");
-    const loud = await checked([{ cap: "sensor", id: "pad", family: "touch", rateHz: 10 }, mic] as readonly object[], { goesOn: true });
+    const pad = { cap: "sensor", id: "pad", family: "touch", rateHz: 10 };
+    const loud = await checked([pad, mic] as readonly object[], { goesOn: true });
     expect(loud.get("sound mic")).toMatch(/^fail: .*, and it went on after it was told to stop$/u);
     expect(loud.get("sensor pad")).toBe("pass: it reads");
-    expect(
-      (await checked([{ cap: "sensor", id: "pad", family: "touch", rateHz: 10 }], {}, { person: undefined })).get("sensor pad"),
-    ).toMatch(/^skipped/u);
+    for (const [touched, row] of [
+      [false, /^skipped/u],
+      [true, /^pass/u],
+    ] as const)
+      expect((await checked([pad], { touched }, { person: undefined })).get("sensor pad")).toMatch(row);
+    const other = await checked([{ ...pad, id: "air" }], {}, { person: undefined });
+    expect(other.get("sensor air")).toMatch(/^fail: no reading in .*, but quantity, which is none of touch$/u);
   });
 
   it("judges the one it let in, whoever else dials", async () => {

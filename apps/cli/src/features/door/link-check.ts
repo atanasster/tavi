@@ -272,9 +272,9 @@ export async function checkClient(
       case "sensor": {
         const { id, rateHz, family } = capability;
         const name = `sensor ${id}`;
-        // A pad is heard of as it is touched, and not before.
-        const isTouched = family === "touch";
-        if (isTouched && person === undefined) return void checks.push(skipped(name, "a person touches it, and nobody is asked"));
+        // A pad is heard of as it is touched, and not before. With nobody to ask, what it said before counts, or says while any
+        // sensor would be waited for.
+        const isTouched = family === "touch" && person !== undefined;
         if (isTouched) person?.say(`Touch ${id} now.`);
         const within = isTouched ? personMs : Math.max(2_000, 3_000 / rateHz);
         const others = new Set<string>();
@@ -290,6 +290,8 @@ export async function checkClient(
           within,
           isTouched ? heard.length : 0,
         );
+        if (family === "touch" && reading === undefined && person === undefined && others.size === 0)
+          return void checks.push(skipped(name, "a person touches it, and nobody is asked"));
         const other = others.size === 0 ? "" : `, but ${[...others].join(", ")}, which is none of ${family}`;
         checks.push(judged(name, reading !== undefined, reading === undefined ? `no reading in ${seconds(within)}${other}` : "it reads"));
         return;
