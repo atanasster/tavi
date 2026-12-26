@@ -251,7 +251,7 @@ function toldOwn(handle: string, { tool: { name, inputSchema } }: DeviceTool, en
 export interface DeviceCallToolDependencies {
   readonly reach: DeviceReach;
   readonly calls: Pick<DeviceCalls, "say" | "show" | "call">;
-  /** One picture through a device's camera, or the text in it, as the model is given it; undefined where it has none that is connected now. */
+  /** One picture through a device's camera, or the text in it, as the model is given it and labelled as read from outside; undefined where it has none that is connected now. */
   readonly look: (deviceId: string, input: DeviceLook) => Promise<Record<string, unknown> | undefined>;
 }
 
@@ -358,8 +358,7 @@ export function registerDeviceCallTool(registry: ToolRegistry, { reach, calls, l
             throw error instanceof TaviError ? refused(error.code, error.message) : error;
           });
           if (seen === undefined) throw refused("UNAVAILABLE", `${handle} has no camera that is connected now and approved`);
-          // Whoever is in that room may hold up words to it.
-          return { device: handle, tool: "look", ...seen, [TOOL_LABEL_KEY]: { untrusted: true, source: "device" } };
+          return { device: handle, tool: "look", ...seen };
         }
         case "words": {
           const { does: act, input: text } = called;

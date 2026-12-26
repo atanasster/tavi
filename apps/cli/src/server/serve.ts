@@ -101,7 +101,7 @@ import {
   SIMULATED_QOS_READINGS,
   simulatingOwners,
 } from "../features/device/qos.js";
-import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration, lookWith, type Eyes, type LookDependencies } from "../features/device/camera-tool.js";
+import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration, lookOutside, type Eyes, type LookDependencies } from "../features/device/camera-tool.js";
 import { homeCameraSnapshot } from "../features/device/home-cameras.js";
 import { glanceEdgeOf } from "../features/device/glance.js";
 import { homeVisionOf } from "../features/device/home-vision.js";
@@ -953,7 +953,7 @@ export async function serve(
         const eyes = await namedEyesOf(runtime, deviceId);
         if (eyes === undefined) return undefined;
         const whose = `the camera of ${runtime.devices.get(deviceId)?.handle ?? deviceId}`;
-        return await lookWith(lookDependenciesOf(runtime, state.target.workspaceId), eyes, input, whose);
+        return await lookOutside(lookDependenciesOf(runtime, state.target.workspaceId), eyes, input, whose);
       },
     });
     const { permits } = runtime.store.asPort().repositories;

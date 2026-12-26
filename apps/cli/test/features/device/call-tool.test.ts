@@ -52,7 +52,11 @@ function home(can: readonly Permit[] = ["see"], itself?: string) {
   const look = { seen: async (): Promise<Record<string, unknown> | undefined> => ({ note: "A picture." }) };
   registerDeviceCallTool(tools, {
     reach,
-    look: async (deviceId, input) => (did.push(["look", deviceId, input]), await look.seen()),
+    look: async (deviceId, input) => {
+      did.push(["look", deviceId, input]);
+      const seen = await look.seen();
+      return seen === undefined ? undefined : { ...seen, [TOOL_LABEL_KEY]: { untrusted: true, source: "device" } };
+    },
     calls: {
       say: async ({ deviceId, text, key }) => (did.push(["say", deviceId, text]), keys.push(key), end),
       show: async ({ deviceId, text, key }) => (did.push(["show", deviceId, text]), keys.push(key), end),

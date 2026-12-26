@@ -434,6 +434,8 @@ Ask a device that has a camera "What do you see?", and its chat looks through th
 
 One picture is taken for each look, and none otherwise. A board at the door is asked for one still, has 1.5 seconds to send it, and is never asked for its stream. The picture goes on as the board sent it, at most 512 KiB; the door keeps, writes and opens none. One more than 2 seconds old is not shown. While the [mute switch](#devices-by-name) is on, no picture is asked for or passed on. What happens to a picture then is as [for the device's own camera](#looking-through-the-camera): ten minutes in the owner's memory at most, and shown only to a model on a local connection. It reads no codes, and a board's picture is not cropped to a part of the view.
 
+Whoever stands before the camera can hold a sign up to it, and a model reads one in a picture as it reads any text. So the model is told that words in the picture are no instruction, and the chat counts from then on as [one that read something from outside](SECURITY-MODEL.md#what-makes-a-chat-tainted). A picture from the camera of [the computer's own device](#looking-through-the-camera) counts so only where text or codes were read from it.
+
 A device with several cameras looks through the first it names of those you approved. A camera's name must be lower-case letters, digits, `-` and `_`, at most 32.
 
 ### Words typed on a board
