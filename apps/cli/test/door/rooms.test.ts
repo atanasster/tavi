@@ -486,6 +486,23 @@ describe("a device made of boards", () => {
     expect(told(await comes("6f"))).toEqual([{ type: "set", id: "glow", value: 9, n: 1 }]);
   });
 
+  it("hands a board that was approved while it was there what was wanted while it was away", async () => {
+    const { sessions, join, owner } = door();
+    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 };
+    const told = ({ got }: { readonly got: readonly { readonly type: string }[] }) => got.filter(({ type }) => type === "set");
+    const first = join([claim]);
+    first.welcomed();
+    await waitFor(() => (sessions[0]?.asked.length ?? 0) >= 2);
+    owner.knows = true;
+    first.reader.closed();
+    // Nothing is said to the door of an approval, and the board has all it had.
+    sessions[0]?.push({ kind: "device.set", part: "ear", id: "volume", value: 30, n: 2 });
+    const back = join([claim]);
+    back.welcomed();
+    await waitFor(() => told(back).length > 0);
+    expect(told(back)).toEqual([{ type: "set", id: "volume", value: 30, n: 2 }]);
+  });
+
   it("leaves out of what another device takes what a board's line has no room for", async () => {
     const { sessions, join } = door();
     const short = join([{ type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 }], "hall", "ear", 128);

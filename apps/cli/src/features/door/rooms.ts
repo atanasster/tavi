@@ -950,6 +950,8 @@ export function openRooms({
           mine.welcomed = true;
           tell(room);
           handSettings(room, mine);
+          // The owner says nothing of an approval by itself: what is wanted is handed over as it answers.
+          if (room.wanted.has(mine.part) && manifestKnown(room, mine) !== "approved") room.session.offersChanged();
           light(room, mine);
           room.screens.joined(mine);
           prepare(room);
