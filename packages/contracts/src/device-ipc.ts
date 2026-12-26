@@ -67,6 +67,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   card: { cardId: 13 },
   manifest: { text: 14 },
   watch: { "cameras.source": 14 },
+  display: { part: 15 },
 };
 
 /** A payload field a later device protocol added: its name and the version. */
@@ -934,7 +935,15 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * from `watch`, so the sidecar keeps its effects, its camera and its load. A connection that has sent `display` may
    * send only `display`, `input` and `unsubscribe` from then on: a screen cannot speak as the sidecar.
    */
-  z.strictObject({ action: z.literal("display"), capabilities: DisplayCapabilitiesSchema }),
+  z.strictObject({
+    action: z.literal("display"),
+    capabilities: DisplayCapabilitiesSchema,
+    /**
+     * Device protocol 15: the board of a device served by name that has the screen; none for a device that is one thing.
+     * Taken where the board's approved manifest declares a screen, and shown no more than that one says.
+     */
+    part: sinceDeviceProtocol(15, LinkNameSchema.optional()),
+  }),
   /** What a person did on the screen (`DisplayInputSchema`), through the owner's one gate (`DeviceInputResult`). */
   z.strictObject({ action: z.literal("input"), input: DisplayInputSchema }),
   /**

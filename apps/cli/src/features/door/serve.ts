@@ -19,7 +19,7 @@ import type { z } from "zod";
 
 import { EXIT } from "../../cli/exit.js";
 import { followOwner } from "../../server/follow-owner.js";
-import { relayDisplayScreen } from "../../server/display-relay.js";
+import { relayDisplayScreen, type ScreenSocket } from "../../server/display-relay.js";
 import { discoveryDialer, type OwnerDialer } from "../../server/owner-dialer.js";
 import { every, startServiceOutputTrim } from "../../server/service-output.js";
 import { onInterrupt } from "../../shared/interrupt.js";
@@ -29,7 +29,7 @@ import { openBoards } from "./boards.js";
 import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 import type { LinkTimes } from "./pulse.js";
-import { limitScreens } from "./screen-tunnel.js";
+import { limitDials, limitScreens, type ScreenOf } from "./screen-tunnel.js";
 import { timersIn } from "./timers-file.js";
 import { openRooms } from "./rooms.js";
 import { type DoorSpeechOptions, keepDoorSpeech } from "./speech.js";
@@ -113,6 +113,15 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     if (!answer.ok) throw new Error(answer.error?.message ?? "the owner did not answer");
     return schema.parse(answer.result);
   };
+  const dialPaired = limitDials(dial, DISPLAY_MAX_SINKS);
+  const relayScreen = (screen: ScreenSocket, { folder, part }: ScreenOf): void =>
+    relayDisplayScreen(screen, {
+      dial: dialPaired,
+      carriedBy: { part, dial: async () => await connectToDevice(folder, "display").catch(() => undefined) },
+      log: (line) => log(`door: ${line}`),
+    });
+  /** By the device's folder: each has as many places as one owner's device does. */
+  const relays = new Map<string, typeof relayScreen>();
   const rooms = openRooms({
     connect: connectToDevice,
     speech: speech.now,
@@ -120,8 +129,12 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     log,
     retryMs: hooks.retryMs,
     times: hooks.times,
-    // Each on a connection of its own: to the owner it is one more screen on the network.
-    relayScreen: limitScreens((screen) => relayDisplayScreen(screen, { dial, log: (line) => log(`door: ${line}`) }), DISPLAY_MAX_SINKS),
+    // Each on a connection of its own: to the owner it is its device's, or one more screen on the network.
+    relayScreen: (screen, of) => {
+      const relay = relays.get(of.folder) ?? limitScreens(relayScreen, DISPLAY_MAX_SINKS);
+      relays.set(of.folder, relay);
+      relay(screen, of);
+    },
     onCarried: (connection, port) => boards.take(connection, { port, baud: DEFAULT_CABLE_BAUD }),
     onHealth: (deviceId, part, health) => {
       // Said again in a minute, so one the owner did not hear is no loss.

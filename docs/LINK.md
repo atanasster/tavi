@@ -133,7 +133,7 @@ The error codes:
 | `brief` | none | It shows the short form of a spoken reply |
 | `wake` | `word` (1 to 32 printable ASCII) | It hears the wake word itself and streams only the turn. Refused `later` today |
 | `gateway` | `max` (1 to 8) | It carries the lines of serial clients plugged into it, each under a `client` name of its choosing that stays the same. The door reads each as it reads a cable (4), checksum and all, so that a line cannot change unseen on the way. A line for one more than `max` is refused `malformed` |
-| `display` | `id` | A screen that speaks [the screen protocol](DEVICE.md#a-screen) itself, its frames carried by `line`, as over a [WebSocket](DEVICE.md#a-screen-on-the-network). It is [paired](DEVICE.md#a-screen-a-board-carries) with the owner by itself |
+| `display` | `id` | A screen that speaks [the screen protocol](DEVICE.md#a-screen) itself, its frames carried by `line`, as over a [WebSocket](DEVICE.md#a-screen-on-the-network). Its `hello` with no token makes it [its own device's screen](DEVICE.md#a-screen-a-board-carries), once the board's manifest was approved with one; with a code, and then its token, it is [paired](DEVICE.md#a-screen-on-the-network) with the owner by itself |
 | `motion` | `id` | A [motion controller](DEVICE.md#moving), its lines carried by `line`. It is the owner's only once a person has [checked it](DEVICE.md#a-controller-a-board-carries) through the door, and names a deadman of 500 ms or less |
 
 A client names each `id` once. A capability a client has at most one of (`wake`, `cue`, `gateway`, `battery`, `text`, `clock`, `brief`, `remind`, `live`, `card`, `manifest`) is named by its `cap`. A `cap` too malformed to read is named by its slot, as `cap-2`, and refused `malformed`; the rest of the client is still taken.
@@ -242,7 +242,7 @@ A board that declared `battery` has its level reported as a reading too, once it
 | `calls` | Of a client whose manifest declares tools: a call of a tool it does not have is refused as `unknown`, within 5 s. None of its own is run |
 | `gateway` | A line of a client it carries comes; skipped with nothing plugged in |
 | `wake` | Always skipped: the door refuses it with `later`, and listens to that client's microphone as to any other |
-| `display`, `motion` | Always skipped: a screen is [paired](DEVICE.md#a-screen-a-board-carries) and a controller [checked](DEVICE.md#a-controller-a-board-carries) at the door |
+| `display`, `motion` | Always skipped: a screen is [approved or paired](DEVICE.md#a-screen-a-board-carries) and a controller [checked](DEVICE.md#a-controller-a-board-carries) at the door |
 | `health`, `battery` | Two `health` come at most 12 s apart; one gives the level, of a board with a battery |
 | `messages` | All it sent could be read |
 | `maxLine` (serial) | A `ping` in a line longer than its `maxLine` is not answered, and the next one is |

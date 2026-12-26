@@ -7,10 +7,36 @@ import { allowance } from "./allowance.js";
 const OPENS_BURST = 5;
 const OPEN_EVERY_MS = 2_000;
 
-/** Relays at most `most` screens at a time, each of which is one of the owner's few connections: one more is let go. */
-export function limitScreens(relay: (screen: ScreenSocket) => void, most: number): (screen: ScreenSocket) => void {
+/** Whose screen a board carries: its device's folder, and which of the device's boards it is. */
+export interface ScreenOf {
+  readonly folder: string;
+  readonly part: string;
+}
+
+/** Dials for at most `most` screens at a time: for one more it answers `full`. */
+export function limitDials<Owner extends { readonly onClose: (listener: () => void) => unknown }>(
+  dial: () => Promise<Owner | undefined>,
+  most: number,
+): () => Promise<Owner | "full" | undefined> {
   let open = 0;
-  return (screen) => {
+  return async () => {
+    if (open >= most) return "full";
+    open += 1;
+    const over = (): void => void (open -= 1);
+    const owner = await dial().catch(() => undefined);
+    if (owner === undefined) over();
+    else owner.onClose(over);
+    return owner;
+  };
+}
+
+/** Relays at most `most` screens at a time, each of which is one of the owner's few connections: one more is let go. */
+export function limitScreens<Args extends readonly unknown[]>(
+  relay: (screen: ScreenSocket, ...args: Args) => void,
+  most: number,
+): (screen: ScreenSocket, ...args: Args) => void {
+  let open = 0;
+  return (screen, ...args) => {
     if (open >= most) return screen.close(4_401, "full");
     open += 1;
     let counted = true;
@@ -18,18 +44,21 @@ export function limitScreens(relay: (screen: ScreenSocket) => void, most: number
       if (counted) open -= 1;
       counted = false;
     };
-    relay({
-      ...screen,
-      close: (code, reason) => {
-        over();
-        screen.close(code, reason);
-      },
-      onClose: (listener) =>
-        screen.onClose(() => {
+    relay(
+      {
+        ...screen,
+        close: (code, reason) => {
           over();
-          listener();
-        }),
-    });
+          screen.close(code, reason);
+        },
+        onClose: (listener) =>
+          screen.onClose(() => {
+            over();
+            listener();
+          }),
+      },
+      ...args,
+    );
   };
 }
 
@@ -47,7 +76,7 @@ export interface ScreenTunnelOptions {
   /** What its board calls the screen. */
   readonly id: string;
   readonly send: (message: LinkServerMessage) => boolean;
-  /** Relays a screen to the owner, which knows it by the code it was paired with, and then by its token. */
+  /** Relays a screen to the owner: as the one its board was approved with, or by the code it was paired with and then its token. */
   readonly relay: (screen: ScreenSocket) => void;
   readonly log: (line: string) => void;
   /** How long one that may not come to the owner now waits to be told so: it may say hello again at once. */
@@ -55,8 +84,9 @@ export interface ScreenTunnelOptions {
 }
 
 /**
- * A screen whose frames a board carries. To the owner it is any paired screen on the network, with no approval card and
- * nothing private: that its board is let in says nothing of who may see what is on it. The door reads of its frames only
+ * A screen whose frames a board carries. To the owner it is a screen of the board's device, where that was approved with
+ * one, or any paired screen on the network: with no approval card and nothing private either way, since that its board is
+ * let in says nothing of who may see what is on it. The door reads of its frames only
  * whether one begins its time with the owner.
  */
 export interface ScreenTunnel {

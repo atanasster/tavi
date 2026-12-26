@@ -481,17 +481,18 @@ describe("the device endpoint", () => {
     expect(await findLiveOwner(directory)).toBeDefined();
   });
 
-  it("takes the sidecar, a reconnect overlapping it and the device's screen, and refuses a fourth connection", async () => {
+  it("takes the sidecar, a reconnect overlapping it and the device's screens, and refuses a connection more", async () => {
     const directory = directories.create();
     await startDevice(directory);
-    const held = [await attachDevice(directory), await attachDevice(directory), await attachDevice(directory)];
+    const held: Awaited<ReturnType<typeof attachDevice>>[] = [];
+    while (held.length < 2 + DISPLAY_MAX_SINKS) held.push(await attachDevice(directory));
     for (const [index, client] of held.entries())
       expect((await client.request("device", { action: "settings" }, `s${String(index)}`)).ok).toBe(true);
-    const fourth = await attachDevice(directory).then(
-      async (client) => (await client.request("device", { action: "settings" }, "s4")).ok,
+    const further = await attachDevice(directory).then(
+      async (client) => (await client.request("device", { action: "settings" }, "further")).ok,
       () => false,
     );
-    expect(fourth).toBe(false);
+    expect(further).toBe(false);
   });
 
   it("takes a sidecar in each version from the oldest to the newest, refuses a newer one, and stamps every event alike", async () => {

@@ -49,6 +49,8 @@ export interface Replies {
    * still, the owner is told; each reply ends as the owner ends it.
    */
   readonly cut: (sounding: boolean) => void;
+  /** The owner ended what is said: what still comes of it is in text alone. */
+  readonly silence: () => void;
   /** How many presses there were: a reply is not said aloud when one came after its question was. */
   readonly presses: () => number;
   /** Something was asked whose reply has not ended, and that waits for nobody. */
@@ -157,6 +159,11 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
     }
   };
 
+  const silence = (): void => {
+    presses += 1;
+    for (const reply of open.values()) reply.silent = true;
+  };
+
   return {
     asked: async (question) => {
       if (asking + open.size >= UNDER_WAY_MAX) return tell(question, { type: "said", id: question.id, result: "failed" });
@@ -186,9 +193,9 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
     event: (event, subscriptionId) => {
       if (subscriptionId !== undefined) follow(event, subscriptionId);
     },
+    silence,
     cut: (sounding) => {
-      presses += 1;
-      for (const reply of open.values()) reply.silent = true;
+      silence();
       if (stopping !== undefined || (asking + open.size === 0 && !sounding)) return;
       const mine = {};
       stopping = mine;

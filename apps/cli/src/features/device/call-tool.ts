@@ -333,7 +333,7 @@ export function registerDeviceCallTool(registry: ToolRegistry, { reach, calls, l
     timeoutMs: Math.max(DEVICE_SAY_WAIT_MS, DEVICE_CALL_START_MS + MANIFEST_CALL_MAX_MS) + 15_000,
     offered: async (context) => (await reach.devices(context)).some((one) => doesAny(one, context.forDeviceId)),
     assess,
-    handler: async ({ input, context, callId, effectKey, expectedBindingHash, signal }) => {
+    handler: async ({ input, context, contextLabel, callId, effectKey, expectedBindingHash, signal }) => {
       const asker = await reach.asker(context);
       const called = calledOn(await reach.devices(asker), asker.forDeviceId, input);
       if (called.kind === "wrong") throw refused("INVALID_INPUT", `${DEVICES_CALL_TOOL_ID}: ${called.why}`);
@@ -364,7 +364,9 @@ export function registerDeviceCallTool(registry: ToolRegistry, { reach, calls, l
         case "words": {
           const { does: act, input: text } = called;
           const end =
-            act === "say" ? await calls.say({ ...call, text, workspaceId: context.workspaceId }) : await calls.show({ ...call, text });
+            act === "say"
+              ? await calls.say({ ...call, text, workspaceId: context.workspaceId })
+              : await calls.show({ ...call, text, tainted: contextLabel?.integrity === "untrusted" });
           return told(handle, act, end);
         }
       }

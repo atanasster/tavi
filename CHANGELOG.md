@@ -50,6 +50,9 @@ change behaviour or stored data.
   asked first, until you let it, of a look apart from the rest, and of a movement each time;
   the answer says what came of it. A pose taught at an arm can be used at once
   ([DEVICE.md](docs/DEVICE.md#having-a-device-say-show-look-or-do-something)).
+- A screen that a board carries shows the device the board is of, its face, its words as it says them and its cards,
+  with no code to type, once you approved what the board says it is
+  ([DEVICE.md](docs/DEVICE.md#a-screen-a-board-carries)).
 - `tavi chats`, and **Other chats** in a chat's panel, give a chat a short name that your other
   chats know it by, and say which of them it may leave a message or ask something without
   asking you ([CLI](docs/CLI.md#tavi-chats)). A chat's agent then leaves another a message with

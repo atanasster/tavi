@@ -9,6 +9,7 @@ import type { Connection } from "@tavi/client/node";
 import {
   canonicalJson,
   decodeLinkLine,
+  DISPLAY_MAX_SINKS,
   encodeLinkFrame,
   encodeLinkLine,
   encodeMotionFrame,
@@ -389,9 +390,9 @@ describe("tavi door", () => {
     sidecar.close();
     // The door watches for the device, as its sidecar would: its reminders and cards have somewhere to go.
     await waitFor(() => runtime.deviceCards.watched("greenhouse"));
-    // Three connections fit on a device's endpoint, and two boards take one of them.
-    const others = [await connectToDevice(namedDeviceFolder(directory, "greenhouse"))];
-    others.push(await connectToDevice(namedDeviceFolder(directory, "greenhouse")));
+    // Of the connections that fit on a device's endpoint, two boards take one.
+    const others: Awaited<ReturnType<typeof connectToDevice>>[] = [];
+    while (others.length < 1 + DISPLAY_MAX_SINKS) others.push(await connectToDevice(namedDeviceFolder(directory, "greenhouse")));
     await expect(connectToDevice(namedDeviceFolder(directory, "greenhouse"))).rejects.toThrow();
     for (const other of others) other.close();
     await runtime.devices.remove("greenhouse");
@@ -741,6 +742,56 @@ describe("tavi door", () => {
     const there = await listed();
     board.socket.close();
     await waitFor(async () => (await listed()) !== there);
+  });
+
+  it("shows a device on the screen its board was approved with, with no code, for as long as that is in force", async () => {
+    const home = await greenhouse();
+    const { device } = home;
+    const capabilities = {
+      catalog: ["face", "caption", "card.message", "status"],
+      face: "procedural",
+      width: 240,
+      height: 240,
+      shape: "round",
+      color: "rgb565",
+      update: "fast",
+      pointer: "coarse",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 2, columns: 20 },
+    };
+    const text = canonicalJson({ manifest: 1, device: { model: "panel-one" }, capabilities: { shows: capabilities } });
+    const board = await joined(home, "Pi.Panel", [
+      { cap: "display", id: "face" },
+      { cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
+    ]);
+    const says = (message: object): void => board.send({ type: "line", id: "face", text: JSON.stringify(message) });
+    const heard = (type: string) =>
+      board.messages
+        .flatMap((message) => (message.type === "line" ? [JSON.parse(String(message["text"])) as Record<string, unknown>] : []))
+        .filter((message) => message["type"] === type);
+    const closed = () => board.messages.filter(({ type }) => type === "closed").length;
+    await declares(board, text);
+    await waitFor(async () => (await device("show", "greenhouse")).out.includes("waits for you"));
+    says({ type: "hello", capabilities });
+    await waitFor(() => closed() === 1);
+    expect(heard("refused")).toEqual([
+      expect.objectContaining({ reason: "unpaired", message: expect.stringContaining("was not approved with a screen") as string }),
+    ]);
+
+    expect((await device("approve", "greenhouse")).code).toBe(EXIT.ok);
+    says({ type: "hello", capabilities });
+    await waitFor(() => heard("scene").length === 1);
+    expect(heard("attached")).toEqual([{ type: "attached", name: "pi-panel" }]);
+    await waitFor(() => heard("beat").length > 1);
+    says({ type: "input", input: { inputId: "i1", rev: 9_999, action: "stop" } });
+    await waitFor(() => heard("answer").length === 1);
+    expect(heard("answer")).toEqual([{ type: "answer", inputId: "i1", accepted: true }]);
+
+    // New firmware says that it has no screen, and a person takes its word for it.
+    const later = canonicalJson({ manifest: 1, device: { model: "panel-one" } });
+    await home.runtime.devices.describe("greenhouse", "Pi.Panel", later);
+    expect((await device("approve", "greenhouse")).code).toBe(EXIT.ok);
+    await waitFor(() => closed() === 2);
   });
 
   it("opens two screens of one board at a time, so that the owner has room for whoever else asks", async () => {

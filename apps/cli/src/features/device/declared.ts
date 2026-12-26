@@ -13,6 +13,7 @@ import {
   type DevicePayload,
   type DeviceWatchedCamera,
   type DeviceRecord,
+  type DisplayCatalogEntry,
   type ManifestTool,
   type SensorKind,
   type TurnDevice,
@@ -320,6 +321,28 @@ export async function cardGridsOf(registry: Pick<DeviceRegistry, "get" | "manife
   return showsOf(manifestsInForce(device, await approvedOf(registry, device)).manifests)
     .filter(({ catalog }) => catalog.includes("card.approval"))
     .map(({ text: { lines, columns, scripts } }) => ({ lines, columns, scripts }));
+}
+
+/**
+ * What the screens of `device`'s board `part`, null for a device that is one thing, may show: all that the manifest in
+ * force of that board says they do, but for approvals, which such a screen is never asked. Undefined where it declares none.
+ */
+export async function screenInForce(
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+  part: string | null,
+): Promise<ReadonlySet<DisplayCatalogEntry> | undefined> {
+  if (device.parts.length === 0 ? part !== null : !device.parts.some((one) => one.part === part)) return undefined;
+  const manifest = (await approvedOf(registry, device)).get(part);
+  const shows = manifest === undefined ? [] : showsOf([manifest]);
+  if (shows.length === 0) return undefined;
+  return new Set(shows.flatMap(({ catalog }) => catalog).filter((entry) => entry !== "card.approval"));
+}
+
+/** Whether a board of `device` that a person approved has a speaker. */
+export async function speaksInForce(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord | undefined): Promise<boolean> {
+  if (device === undefined) return false;
+  return offersOf(device, await approvedOf(registry, device)).includes("speaks");
 }
 
 /** The first of `cameras` that `device` may look through for its chat: one that the manifest in force of its own board declares. */

@@ -121,6 +121,11 @@ describe("a screen on the LAN", () => {
     stranger.send({ type: "hello", token: "t".repeat(43), capabilities: TABLET });
     expect(await stranger.closed).toBe(4401);
     expect(stranger.said).toEqual([expect.objectContaining({ type: "refused", reason: "unpaired" })]);
+    // Only one that a board at the door carries may come without a token.
+    const nobodys = await screen(bridge);
+    nobodys.send({ type: "hello", capabilities: TABLET });
+    expect(await nobodys.closed).toBe(4401);
+    expect(nobodys.said).toEqual([expect.objectContaining({ type: "refused", reason: "unpaired" })]);
     const guesser = await screen(bridge);
     guesser.send({ type: "pair", code: "000000" });
     await waitFor(() => guesser.said.length > 0);

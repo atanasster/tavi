@@ -198,7 +198,9 @@ question you gave a button, which is asked as if you had typed it. Words
 typed on a board go to the device's chat, as what you type in the app does, and
 the process that takes them from the board keeps none. A board with a small
 screen is sent your reminders and what waits for your approval, for anyone in
-the room to read.
+the room to read. A board that carries a screen of its own shows what the device
+says and the cards its chat makes, once you approved it with one, and nothing
+private.
 
 Small boards reach Tavi over your home network, through a door that is off
 until you turn it on ([`tavi door`](CLI.md#tavi-door)): encrypted, and only

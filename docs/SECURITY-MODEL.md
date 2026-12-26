@@ -325,7 +325,9 @@ out, what they asked and is not finished is stopped.
   came since is refused. A changed one waits while the approved one stays.
   Typed words, answers to a reminder or a card and a board's health reach the
   owner with no manifest. A picture that was asked for needs an approved one
-  too. Sound does not reach it at all.
+  too, and so does a screen of the board's that shows the device: it is sent what
+  that manifest lists, never an approval or anything private, and is let go once
+  the approval no longer holds. Sound does not reach it at all.
 - **Who may do it on a page.** Admins only. One who signed in more than fifteen
   minutes ago gives their password again to let a board in, approve what one says
   it is, or take a board or a device out. Which devices may approve on their own

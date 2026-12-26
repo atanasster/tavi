@@ -45,8 +45,11 @@ export interface DeviceCalls {
    * the same one again is answered as it was, and not said again.
    */
   say(call: DeviceCall & { readonly workspaceId: string }): Promise<DeviceCallEnd>;
-  /** Shows it on the device's screens. */
-  show(call: DeviceCall): Promise<DeviceCallEnd>;
+  /**
+   * Shows it on the device's screens: on those that the device shows words on itself, and on those the owner draws on, which
+   * `draw` does, answering whether there was one. Shown on any, it was shown. `tainted`: the chat had read something from outside.
+   */
+  show(call: DeviceCall & { readonly draw?: () => boolean; readonly tainted?: boolean }): Promise<DeviceCallEnd>;
   /** Runs a tool of the device's own, on the board that has it. One that is not taken at once, or not over in `maxMs`, is taken back. */
   call(
     call: Omit<DeviceCall, "text"> & {
@@ -184,8 +187,13 @@ export function createDeviceCalls({
         if (text.length > DEVICE_SPOKEN_MAX) return { how: "long" };
         return await ask(deviceId, (id) => ({ kind: "device.say", id, text, lang, ttlMs: DEVICE_SAY_TTL_MS }), DEVICE_SAY_WAIT_MS, signal);
       }),
-    show: async ({ deviceId, text, key, signal }) =>
-      await once(key, async () => await ask(deviceId, (id) => ({ kind: "device.show", id, text }), SHOW_WAIT_MS, signal)),
+    show: async ({ deviceId, text, key, signal, draw }) =>
+      await once(key, async () => {
+        signal?.throwIfAborted();
+        const drawn = draw?.() === true;
+        const end = await ask(deviceId, (id) => ({ kind: "device.show", id, text }), SHOW_WAIT_MS, signal);
+        return drawn ? { how: "ended", outcome: "done" } : end;
+      }),
     call: async ({ deviceId, board, tool, input, maxMs, key, signal }) =>
       await once(key, async () => {
         count += 1;

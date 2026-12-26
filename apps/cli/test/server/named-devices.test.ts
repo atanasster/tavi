@@ -11,6 +11,7 @@ import {
   DeviceDiscoverySchema,
   pendingRoundFromAdmission,
   TODO_ALLOW_RULE_ID,
+  DISPLAY_MAX_SINKS,
   type ClientEvent,
   type DeviceSettingsResult,
   type DeviceUtteranceResult,
@@ -550,17 +551,17 @@ describe("devices served by name", () => {
     expect((await transcripts.page(chat, { limit: 10 })).entries).toHaveLength(1);
   });
 
-  it("takes one device's session, a reconnect overlapping it and a screen, and each device's own beside them", async () => {
+  it("takes one device's session, a reconnect overlapping it and its screens, and each device's own beside them", async () => {
     const directory = directories.create();
     await addDevices(directory, ["mini-tavi", "kitchen"]);
     await start(directory);
     const reads = async (client: IpcClient, id: string) => (await client.request("device", { action: "settings" }, id)).ok;
-    for (const id of ["a", "b", "c"]) expect(await reads(await named(directory, "mini-tavi"), id)).toBe(true);
-    const fourth = await named(directory, "mini-tavi").then(
+    for (let n = 0; n < 2 + DISPLAY_MAX_SINKS; n += 1) expect(await reads(await named(directory, "mini-tavi"), `a${String(n)}`)).toBe(true);
+    const further = await named(directory, "mini-tavi").then(
       async (client) => await reads(client, "d"),
       () => false,
     );
-    expect(fourth).toBe(false);
+    expect(further).toBe(false);
     expect(await reads(await named(directory, "kitchen"), "e")).toBe(true);
   });
 

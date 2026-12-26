@@ -1,7 +1,7 @@
 import { LINK_TUNNEL_MAX_BYTES, type LinkServerMessage } from "@tavi/contracts";
 import { describe, expect, it, vi } from "vitest";
 
-import { limitScreens, openScreenTunnel } from "../../src/features/door/screen-tunnel.js";
+import { limitDials, limitScreens, openScreenTunnel } from "../../src/features/door/screen-tunnel.js";
 import type { ScreenSocket } from "../../src/server/display-relay.js";
 
 const HELLO = JSON.stringify({ type: "hello" });
@@ -104,5 +104,19 @@ describe("a screen behind a board", () => {
     gone[1]?.();
     come();
     expect(relayed).toHaveLength(4);
+  });
+
+  it("is one of so many that go to the owner's own device, however many go to their own", async () => {
+    const gone: (() => void)[] = [];
+    let there = true;
+    const dial = limitDials(async () => (there ? { onClose: (listener: () => void) => gone.push(listener) } : undefined), 2);
+    expect((await Promise.all([dial(), dial(), dial()])).map((owner) => owner === "full")).toEqual([false, false, true]);
+    gone[0]?.();
+    there = false;
+    // No owner took that place, so it is free again.
+    expect([await dial(), await dial()]).toEqual([undefined, undefined]);
+    there = true;
+    expect(await dial()).not.toBe("full");
+    expect(await dial()).toBe("full");
   });
 });

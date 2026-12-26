@@ -1378,6 +1378,23 @@ describe("a board that speaks", () => {
     expect(hushes(board)).toBe(0);
   });
 
+  it("is silent at once when it is stopped on a screen of its own, and what still comes of the reply is not said", async () => {
+    const { owner, board, push, pass, ask, asked, said } = await speaking();
+    owner.answers = turn;
+    await ask();
+    push("speech.chunk", chunk("Ten, past.", 0), "sub");
+    await pass(500);
+    push("device.effect", { text: "", lang: "en", effects: [{ kind: "interrupt" }] });
+    expect(hushes(board)).toBe(1);
+    const sent = board.frames.length;
+    push("speech.chunk", chunk("Bye.", 1), "sub");
+    push("task.stopped", {}, "sub");
+    await pass(500);
+    expect([board.frames.length, said]).toEqual([sent, ["en Ten, past."]]);
+    // The owner stopped the turn itself: it is not asked to.
+    expect(asked().at(-1)).toEqual({ action: "spoken", taskId: "t1", chunkIndex: 0, chars: 4, done: false });
+  });
+
   it("is silent at once at a press, and the owner hears how far it came though its turn was over", async () => {
     const { owner, board, push, pass, press, ask, asked } = await speaking();
     owner.answers = turn;

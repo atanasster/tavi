@@ -1192,6 +1192,11 @@
                   "text": "The first text size is the default one: its lines and columns are text.lines and text.columns."
                 }
               ]
+            },
+            "part": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9_.-]{1,32}$",
+              "x-tavi-since": 15
             }
           },
           "required": [

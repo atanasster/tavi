@@ -18,7 +18,7 @@ import type {
   DeviceRecord,
   DeviceSettingsResult,
 } from "@tavi/contracts";
-import { DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText } from "@tavi/contracts";
+import { DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText, TRUSTED_PUBLIC } from "@tavi/contracts";
 import { channelsCommand, newlySpokenFor } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled } from "../features/plugins/catalog.js";
@@ -50,7 +50,7 @@ import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch }
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
-import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf } from "../features/device/declared.js";
+import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf, screenInForce, speaksInForce } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
@@ -163,6 +163,7 @@ import { routineAction, routineFromChat } from "../features/routines/actions.js"
 import type { EmbodimentCue, MotionFault, RoutinesPayload } from "@tavi/contracts";
 import { chmodSync, lstatSync, mkdirSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   ARTIFACT_STAGING_DIRECTORY,
@@ -256,7 +257,9 @@ import {
   type DisplayQuestions,
   type DisplayPreferenceProposal,
   type DisplayToolDependencies,
+  createDisplayScreens,
   registerDisplayTools,
+  type DisplayScreens,
 } from "../features/device/display-tools.js";
 import {
   attachLineSink,
@@ -275,7 +278,7 @@ import {
 } from "../features/device/display-lan.js";
 import { type EmbodimentEvent, embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
-import type { Locale } from "@tavi/contracts/i18n";
+import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import { isPipeEndpoint, newPipeEndpoint, ownedHere, prefixedId, privacyProblem, protectPipe, sha256Hex } from "@tavi/node-kit";
 import {
   type IpcConnection,
@@ -931,7 +934,21 @@ export async function serve(
     registerReachTools(runtime.tools, reach, runtime.writableChats);
     registerDeviceCallTool(runtime.tools, {
       reach,
-      calls: runtime.deviceCalls,
+      calls: {
+        say: runtime.deviceCalls.say,
+        call: runtime.deviceCalls.call,
+        show: async (call) =>
+          await runtime.deviceCalls.show({
+            ...call,
+            draw: () => {
+              const device = servedDevices.get(runtime)?.get(call.deviceId);
+              if (device === undefined) return false;
+              // Who let it be shown there let whoever stands there read it: of its label, only where it came from is told.
+              const label = call.tainted === true ? { ...TRUSTED_PUBLIC, integrity: "untrusted" as const } : TRUSTED_PUBLIC;
+              return namedScreensOf(runtime, device).show({ title: call.text, seconds: SHOWN_SECONDS }, label)["shown"] === true;
+            },
+          }),
+      },
       look: async (deviceId, input) => {
         const eyes = await namedEyesOf(runtime, deviceId);
         if (eyes === undefined) return undefined;
@@ -1139,16 +1156,10 @@ export async function serve(
         .catch((error: unknown) => runtime.logger.warn("the screen's board is not reachable yet", { error: errorMessage(error) }));
     }
     // What the agent may ask of a screen: offered only while one that can show it is attached.
-    if (!displayQuestions.has(runtime)) {
-      const workspaceId = state.target.workspaceId;
-      displayQuestions.set(
-        runtime,
-        registerDisplayTools(runtime.tools, {
-          ...displayToolDepsOf(runtime),
-          proposePreference: async (proposal) => await proposeDisplayPreference(runtime, workspaceId, proposal),
-        }),
-      );
-    }
+    const { workspaceId } = state.target;
+    offerDisplayTools(runtime, {
+      proposePreference: async (proposal) => await proposeDisplayPreference(runtime, workspaceId, proposal),
+    });
     // What approved display preferences ask of the screens, kept current as memories change.
     keepDisplayPreferences(runtime, state.target.workspaceId);
     // Plugins' screens: attached now, and each after as its plugin starts.
@@ -1602,6 +1613,8 @@ const CALLS_SINCE = 15;
 
 /** What lets go of all that a named device's watch on a connection holds. */
 const namedWatchOf = new WeakMap<object, () => void>();
+/** How to have a device served by name end what it says, on each connection that watches for it. */
+const namedHushOf = new WeakMap<ServedDevice, Set<() => void>>();
 
 /** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`) and have it do (`device.say`, `device.show`), and the pictures its own chat asks for. */
 function watchNamedDevice(
@@ -1671,10 +1684,24 @@ function watchNamedDevice(
         ];
   const ask: CaptureRequest = (captureId, capture) =>
     connection.sendEvent(subscriptionId, { ...envelope(), kind: "camera.capture", captureId, ...capture });
+  const device = namedConnections.get(connection);
+  const hushes = device === undefined ? undefined : (namedHushOf.get(device) ?? new Set<() => void>());
+  if (device !== undefined && hushes !== undefined) namedHushOf.set(device, hushes);
+  const hush = (): void => {
+    connection.sendEvent(subscriptionId, {
+      ...envelope(),
+      kind: "device.effect",
+      text: "",
+      lang: DEFAULT_LOCALE,
+      effects: [{ kind: "interrupt" }],
+    });
+  };
+  hushes?.add(hush);
   const release = (): void => {
     for (const stop of releases) stop();
     stopCalls?.();
     camera.detach(ask);
+    hushes?.delete(hush);
   };
   connection.createSubscription({ subscriptionId, requestId, onDropped: release });
   // A closed connection drops its subscriptions without `onDropped`.
@@ -1820,8 +1847,11 @@ function openSubscription(
     for (const id of ended) connection.dropSubscription(id);
     ended.clear();
   }
+  /** The device served by name that the turn is said on, whose screens then show it; none for the owner's own. */
+  const device = transform === undefined ? undefined : namedConnections.get(connection);
+  const body = device ?? runtime;
   /** How many turns were cut (a barge-in, a stop) before this one began: once that moves, this turn was cut. */
-  const cutBefore = turnsCutOf(runtime);
+  const cutBefore = turnsCutOf(body);
   /** The device turn's task, once the subscription is attached: what its chunks are timed under. */
   let spokenTask: string | undefined;
   /** The last chunk of words the turn sent the device: what it has said all of once it reports that chunk done. */
@@ -1829,33 +1859,29 @@ function openSubscription(
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
   const sendSpoken = (spoken: SpokenEvents): boolean => {
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
-    // What a named device says is its own: the owner's bodies, captions and cards show nothing of it.
-    const device = namedConnections.get(connection);
-    if (device !== undefined) {
-      // However it was settled, here or in the app, its card is over.
-      if (spoken.done || spoken.events.some((out) => out.kind === "approval.settled")) runtime.deviceCards.settled(device.id);
-      if (spoken.done) ended.add(subscriptionId);
-      return sent && !spoken.done;
-    }
+    // However it was settled, here or in the app, a named device's card is over.
+    if (device !== undefined && (spoken.done || spoken.events.some((out) => out.kind === "approval.settled")))
+      runtime.deviceCards.settled(device.id);
     // A turn talked over or stopped: the words it still sends the device flushes, so they are neither timed, captioned
     // nor shown, and the bodies are not sent back to speaking for them (SER8 DEV-4). Only its end is told.
-    const cut = turnsCutOf(runtime) !== cutBefore;
+    const cut = turnsCutOf(body) !== cutBefore;
     // When each chunk of the reply went to the device: it sounds a little later (`playback.ts`).
     for (const out of spoken.events)
       if (!cut && out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined && spokenTask !== undefined)
-        notePlaybackSent(runtime, spokenTask, out.chunkIndex, out.text, out.lang);
+        notePlaybackSent(runtime, body, spokenTask, out.chunkIndex, out.text, out.lang);
     for (const out of spoken.events)
       if (!cut && out.kind === "speech.chunk" && out.filler === undefined && out.phrase === undefined) lastChunk = out.chunkIndex;
     for (const event of embodimentOfSpeech(spoken)) {
       if (cut && (event.kind === "replyStarted" || event.kind === "replyMood")) continue;
       // The turn is over, but its last words may still be queued on the device: the bodies go idle as they end.
       if ((event.kind === "spoken" || event.kind === "turnFailed") && spokenTask !== undefined && lastChunk !== undefined)
-        holdUntilSaid(runtime, spokenTask, lastChunk, event);
-      else embodimentOf(runtime).dispatch(event);
+        holdUntilSaid(runtime, body, spokenTask, lastChunk, event);
+      else embodimentOf(body).dispatch(event);
     }
-    // An approval the device was asked is a card on its screens, until its call is decided or the turn ends.
+    // An approval the device was asked is a card on its screens, until its call is decided or the turn ends. A named
+    // device's is asked with a card of its own (`device.card`): nobody answers one on a screen that others may reach.
     for (const out of spoken.events)
-      if (out.kind === "approval.required" && spokenTask !== undefined) cardsOf(runtime).asked(spokenTask, out);
+      if (device === undefined && out.kind === "approval.required" && spokenTask !== undefined) cardsOf(runtime).asked(spokenTask, out);
     if (spoken.done) ended.add(subscriptionId);
     return sent && !spoken.done;
   };
@@ -2210,6 +2236,9 @@ async function namedCameraOf(runtime: TaviRuntime, deviceId: string): Promise<{ 
 const aNamedCamera = (runtime: TaviRuntime): boolean =>
   [...(servedDevices.get(runtime)?.values() ?? [])].some((device) => deviceCameraOf(device).attached);
 
+/** How long a screen shows the words another chat had shown on it: about as long as a board shows them itself. */
+const SHOWN_SECONDS = 20;
+
 /** The owners whose `camera.look` knows that a named device has a camera. */
 const namedCameraOffered = new WeakSet<object>();
 
@@ -2344,6 +2373,12 @@ async function deviceQuietHoursOf(runtime: TaviRuntime, workspace: string): Prom
 /** How often the owner looks whether quiet hours began or ended, for the embodiment arbiter. */
 const QUIET_HOURS_CHECK_MS = 60_000;
 
+/**
+ * Whose body a spoken turn moves: the owner's own device, which is the runtime itself, or one served by name, which has
+ * screens, captions and a voice to follow of its own. What is kept of each below is kept under it.
+ */
+type Body = TaviRuntime | ServedDevice;
+
 /** Each owner's playback clock, the device folder its stage log is in, and the lag learnt from it. */
 const playbacks = new WeakMap<object, { readonly clock: PlaybackClock; lagMs?: number }>();
 const playbackDirectories = new WeakMap<object, string>();
@@ -2402,12 +2437,12 @@ function chunkTurnOf(runtime: object, taskId: string, chunkIndex: number): numbe
  * A chunk of `taskId`'s reply went to the device now: its loudness track, derived from its words (`speech-track.ts`),
  * goes to every body at once, timed by when it will begin to sound.
  */
-function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: number, text: string, lang: Locale): void {
-  const clock = playbackOf(runtime);
+function notePlaybackSent(runtime: TaviRuntime, body: Body, taskId: string, chunkIndex: number, text: string, lang: Locale): void {
+  const clock = playbackOf(body);
   const now = monotonicMs();
   if (chunkIndex === 0) {
-    const turns = spokenTurns.get(runtime) ?? new Map<string, number>();
-    spokenTurns.set(runtime, turns);
+    const turns = spokenTurns.get(body) ?? new Map<string, number>();
+    spokenTurns.set(body, turns);
     // The task's first turn is 0, which its chunk ids do not show.
     const known = turns.get(taskId);
     const turn = known === undefined ? 0 : known + 1;
@@ -2418,21 +2453,21 @@ function notePlaybackSent(runtime: TaviRuntime, taskId: string, chunkIndex: numb
     if (turns.size > 64) {
       const oldest = turns.keys().next().value as string;
       turns.delete(oldest);
-      chunkTurns.get(runtime)?.delete(oldest);
+      chunkTurns.get(body)?.delete(oldest);
     }
   }
-  const turn = spokenTurnOf(runtime, taskId);
-  const byTask = chunkTurns.get(runtime) ?? new Map<string, Map<number, number>>();
-  chunkTurns.set(runtime, byTask);
+  const turn = spokenTurnOf(body, taskId);
+  const byTask = chunkTurns.get(body) ?? new Map<string, Map<number, number>>();
+  chunkTurns.set(body, byTask);
   // The previous turn's chunks keep their turn until this one sends a chunk of the same index.
   const sentChunks = byTask.get(taskId) ?? new Map<number, number>();
   byTask.set(taskId, sentChunks);
   sentChunks.set(chunkIndex, turn);
   clock.sent(taskId, chunkIndex, now, text);
   // Its caption is shown as it begins to sound.
-  captionsOf(runtime).sent(taskId, chunkIndex, text, lang, turn);
-  if (chunkIndex === 0) refreshPlaybackLag(runtime);
-  dispatchSpeechTrack(runtime, taskId, chunkIndex);
+  captionsOf(runtime, body).sent(taskId, chunkIndex, text, lang, turn);
+  if (chunkIndex === 0 && body === runtime) refreshPlaybackLag(runtime);
+  dispatchSpeechTrack(body, taskId, chunkIndex);
 }
 
 /** The chunks whose track is to go to the bodies at the end of this tick, for each owner. */
@@ -2487,11 +2522,11 @@ function presenceChangedOn(runtime: TaviRuntime, workspaceId: string): void {
 }
 
 /**
- * Each owner's display hub, reporting to its log, with the owner's privacy rule: nothing private to a screen a room
- * may read.
+ * The display hub of the owner, or of one of its devices, reporting to its log, with the owner's privacy rule: nothing
+ * private to a screen a room may read.
  */
-function screensOf(runtime: TaviRuntime): DisplayHub {
-  return displayHubOf(runtime, (message, fields) => runtime.logger.warn(message, fields), screenPrivacyOf(runtime));
+function screensOf(runtime: TaviRuntime, body: Body = runtime): DisplayHub {
+  return displayHubOf(body, (message, fields) => runtime.logger.warn(message, fields), screenPrivacyOf(runtime));
 }
 
 /** The owner's privacy rule for its screens: nothing private while someone else is in the room. */
@@ -2601,9 +2636,9 @@ function standInScreenConnection(what: string): IpcConnection {
   return connection;
 }
 
-/** Each owner's captions, on its display hub, which reports to the owner's log. */
-function captionsOf(runtime: TaviRuntime): DisplayCaptions {
-  return displayCaptionsOf(runtime, screensOf(runtime));
+/** The captions of the owner, or of one of its devices, on its display hub, which reports to the owner's log. */
+function captionsOf(runtime: TaviRuntime, body: Body = runtime): DisplayCaptions {
+  return displayCaptionsOf(body, screensOf(runtime, body));
 }
 
 const inputGates = new WeakMap<object, DisplayInputGate>();
@@ -2618,41 +2653,45 @@ function inputGateOf(runtime: object): DisplayInputGate {
   return gate;
 }
 
-const cardsByRuntime = new WeakMap<object, DisplayCards>();
+const cardsByBody = new WeakMap<object, DisplayCards>();
 
-/** Each owner's cards and status marks, on its display hub; the marks follow the arbiter's mute and quiet hours. */
-function cardsOf(runtime: TaviRuntime): DisplayCards {
-  let cards = cardsByRuntime.get(runtime);
+/** The cards and status marks of the owner, or of one of its devices, on its display hub; the marks follow its arbiter's mute and quiet hours. */
+function cardsOf(runtime: TaviRuntime, body: Body = runtime): DisplayCards {
+  let cards = cardsByBody.get(body);
   if (cards === undefined) {
-    const made = createDisplayCards(screensOf(runtime), embodimentOf(runtime), (taskId, deliver) => {
+    const made = createDisplayCards(screensOf(runtime, body), embodimentOf(body), (taskId, deliver) => {
       const { subscription } = runtime.runEventBus.subscribe({ taskId, deliver });
       return () => subscription.unsubscribe();
     });
     cards = made;
-    cardsByRuntime.set(runtime, made);
-    embodimentOf(runtime).attach(() => made.syncStatus());
+    cardsByBody.set(body, made);
+    embodimentOf(body).attach(() => made.syncStatus());
   }
   return cards;
 }
 
 /** The owner's side of `device spoken`'s `started` and `track`: the clock knows, and the bodies are told the track again. */
-function playbackDepsOf(runtime: TaviRuntime): NonNullable<DeviceCommandDependencies["playback"]> {
+function playbackDepsOf(runtime: TaviRuntime, body: Body = runtime): NonNullable<DeviceCommandDependencies["playback"]> {
   return {
     started: (taskId, chunkIndex, atMs) => {
-      reportsPlayback.add(runtime);
-      playbackOf(runtime).started(taskId, chunkIndex, atMs);
-      captionsOf(runtime).started(taskId, chunkIndex);
-      dispatchSpeechTrack(runtime, taskId, chunkIndex);
+      reportsPlayback.add(body);
+      heardOf.set(body, taskId);
+      const held = endsHeld.get(body);
+      // Its voice is late, but there: the end waits for it as long as for any.
+      if (held?.taskId === taskId) holdEnd(body, held, SAID_WAIT_MS);
+      playbackOf(body).started(taskId, chunkIndex, atMs);
+      captionsOf(runtime, body).started(taskId, chunkIndex);
+      dispatchSpeechTrack(body, taskId, chunkIndex);
     },
     measured: (taskId, chunkIndex, track) => {
-      playbackOf(runtime).measured(taskId, chunkIndex, track);
-      dispatchSpeechTrack(runtime, taskId, chunkIndex);
+      playbackOf(body).measured(taskId, chunkIndex, track);
+      dispatchSpeechTrack(body, taskId, chunkIndex);
     },
     ended: (taskId, chunkIndex) => {
-      const said = saidThrough.get(runtime);
-      if (said === undefined || said.taskId !== taskId || chunkIndex > said.chunkIndex) saidThrough.set(runtime, { taskId, chunkIndex });
-      const held = endsHeld.get(runtime);
-      if (held !== undefined && held.taskId === taskId && chunkIndex >= held.lastChunk) releaseSaid(runtime);
+      const said = saidThrough.get(body);
+      if (said === undefined || said.taskId !== taskId || chunkIndex > said.chunkIndex) saidThrough.set(body, { taskId, chunkIndex });
+      const held = endsHeld.get(body);
+      if (held !== undefined && held.taskId === taskId && chunkIndex >= held.lastChunk) releaseSaid(body);
     },
   };
 }
@@ -2668,6 +2707,14 @@ const reportsPlayback = new WeakSet<object>();
 
 /** How long a turn's end waits on the device to say its last words, at most: a device that went quiet is not waited on. */
 const SAID_WAIT_MS = 30_000;
+/**
+ * The same of a device served by name while nothing of the turn has begun to sound. It says some replies in text alone,
+ * those to typed words or after a press, and reports nothing of them.
+ */
+const FIRST_SOUND_WAIT_MS = 5_000;
+
+/** The task of the current turn, once a chunk of it began to sound: forgotten as the next turn's first words come. */
+const heardOf = new WeakMap<object, string>();
 
 /** Each owner's turn end that waits on the device to finish saying it: dispatched once it has, or a new turn begins. */
 const endsHeld = new WeakMap<
@@ -2680,17 +2727,28 @@ const endsHeld = new WeakMap<
  * to its end, so a face does not go idle while the voice still speaks; dispatched at once while the device has not
  * reported when a chunk began to sound (`device spoken`'s `started`), as an older sidecar does not.
  */
-function holdUntilSaid(runtime: TaviRuntime, taskId: string, lastChunk: number, event: EmbodimentEvent): void {
-  releaseSaid(runtime);
-  const said = saidThrough.get(runtime);
-  // A device that reports nothing of its playback, or has said the last chunk already: the end comes now.
-  if (!reportsPlayback.has(runtime) || (said?.taskId === taskId && said.chunkIndex >= lastChunk)) {
-    embodimentOf(runtime).dispatch(event);
+function holdUntilSaid(runtime: TaviRuntime, body: Body, taskId: string, lastChunk: number, event: EmbodimentEvent): void {
+  releaseSaid(body);
+  const said = saidThrough.get(body);
+  // The owner's device reports nothing of its playback, or either has said the last chunk already: the end comes now.
+  if ((body === runtime && !reportsPlayback.has(body)) || (said?.taskId === taskId && said.chunkIndex >= lastChunk)) {
+    embodimentOf(body).dispatch(event);
     return;
   }
-  const timer = setTimeout(() => releaseSaid(runtime), SAID_WAIT_MS);
+  const mayBeSilent = body !== runtime && heardOf.get(body) !== taskId;
+  holdEnd(body, { taskId, lastChunk, event }, mayBeSilent ? FIRST_SOUND_WAIT_MS : SAID_WAIT_MS);
+}
+
+/** Holds a turn's end for `body`, in place of what was held of it, for `waitMs` at most. */
+function holdEnd(
+  body: Body,
+  { taskId, lastChunk, event }: { readonly taskId: string; readonly lastChunk: number; readonly event: EmbodimentEvent },
+  waitMs: number,
+): void {
+  clearTimeout(endsHeld.get(body)?.timer);
+  const timer = setTimeout(() => releaseSaid(body), waitMs);
   timer.unref();
-  endsHeld.set(runtime, { taskId, lastChunk, event, timer });
+  endsHeld.set(body, { taskId, lastChunk, event, timer });
 }
 
 /** Dispatches the turn end held for `runtime`, if one is. */
@@ -2700,6 +2758,28 @@ function releaseSaid(runtime: object): void {
   endsHeld.delete(runtime);
   clearTimeout(held.timer);
   embodimentOf(runtime).dispatch(held.event);
+}
+
+/** Tells the arbiter of the owner, or of one of its devices, what happened there. */
+const embodyOn =
+  (runtime: TaviRuntime, body: Body = runtime) =>
+  (event: EmbodimentEvent): void => {
+    // A new turn, or the person over the voice: the last turn's end, still waiting on its words, comes first.
+    if (TURN_OPENERS.has(event.kind)) releaseSaid(body);
+    if (event.kind === "bargeIn" || event.kind === "stop") turnsCut.set(body, turnsCutOf(body) + 1);
+    embodimentOf(body, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event);
+  };
+
+/** What a screen of the owner, or of one of its devices, sends its touches with; `does` is what the device does for one. */
+function screenTouchedOn(
+  runtime: TaviRuntime,
+  connection: IpcConnection,
+  body: Body,
+  does: Pick<NonNullable<DeviceCommandDependencies["screen"]>, "listen" | "hush">,
+): NonNullable<DeviceCommandDependencies["screen"]> {
+  const hub = screensOf(runtime, body);
+  // Its inputs are named by its subscription, so a screen that attaches again counts afresh.
+  return { ...screenIdentityOf(connection), gate: inputGateOf(body), scene: () => hub.state, now: () => hub.now(), ...does };
 }
 
 /** Each owner's quiet-hours check, while its watch runs (a device or a motion controller attached). */
@@ -2811,6 +2891,8 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
 const cameraWatchOf = new WeakMap<object, string>();
 /** The connections that attached as a screen (`device display`), and each one's subscription and its release. */
 const displayConnections = new WeakSet<object>();
+/** Each connection that asked to be a named device's screen: it may never do what a sidecar does, though it was let go. */
+const asScreen = new WeakSet<object>();
 const displayHeldOf = new WeakMap<
   object,
   {
@@ -2863,10 +2945,17 @@ function attachConnectionScreen(
   connection: IpcConnection,
   requestId: string,
   make: (subscriptionId: string) => Pick<DisplaySink, "id" | "trust" | "capabilities">,
-  options: { readonly keepSubscription?: boolean; readonly beat?: boolean } = {},
+  options: {
+    readonly keepSubscription?: boolean;
+    readonly beat?: boolean;
+    /** The device served by name that it is a screen of. */
+    readonly body?: ServedDevice;
+    /** Asked before each beat: one that may be held no more is let go, and hears no beat again. */
+    readonly mayHold?: () => Promise<boolean>;
+  } = {},
 ): { readonly ok: true; readonly subscriptionId: string } | IpcRefusal {
   const keepSubscription = options.keepSubscription ?? false;
-  const hub = screensOf(runtime);
+  const hub = screensOf(runtime, options.body);
   const earlier = displayHeldOf.get(connection);
   const kept = keepSubscription ? earlier?.subscriptionId : undefined;
   const subscriptionId = kept ?? prefixedId("sub");
@@ -2924,7 +3013,25 @@ function attachConnectionScreen(
   }
   detach = attached.detach;
   if (options.beat === true) {
-    beat = setInterval(() => connection.sendEvent(subscriptionId, { ...envelope(), kind: "display.beat" }), SOCKET_SCREEN_BEAT_MS);
+    const { mayHold } = options;
+    const sendBeat = () => connection.sendEvent(subscriptionId, { ...envelope(), kind: "display.beat" });
+    const letGo = () => {
+      if (displayHeldOf.get(connection)?.release !== release) return;
+      release();
+      connection.dropSubscription(subscriptionId);
+      displayConnections.delete(connection);
+    };
+    beat = setInterval(() => {
+      if (mayHold === undefined) sendBeat();
+      else
+        mayHold().then(
+          (may) => (may ? sendBeat() : letGo()),
+          (error: unknown) => {
+            runtime.logger.warn("whether a screen may still be held could not be told: it is let go", { error: errorMessage(error) });
+            letGo();
+          },
+        );
+    }, SOCKET_SCREEN_BEAT_MS);
     beat.unref();
   }
   displayConnections.add(connection);
@@ -2936,6 +3043,48 @@ function attachConnectionScreen(
     },
   });
   return { ok: true, subscriptionId };
+}
+
+/**
+ * A screen of `device`, on the board `part` of it, attached on its connection: it is shown the device's own face, captions
+ * and cards, of those that the board was approved with, and nothing private nor an approval, since anybody in the room
+ * may read it. It is let go once what it was approved with is no longer in force, and may then attach again as what is.
+ */
+async function attachNamedScreen(
+  runtime: TaviRuntime,
+  device: ServedDevice,
+  part: string | null,
+  connection: IpcConnection,
+  requestId: string,
+  capabilities: DisplayCapabilities,
+): Promise<{ readonly ok: true; readonly subscriptionId: string } | IpcRefusal> {
+  // From here on it is a screen's, whatever comes of this.
+  asScreen.add(connection);
+  const inForce = async () => {
+    const record = device.record();
+    return record === undefined ? undefined : await screenInForce(runtime.devices, record, part);
+  };
+  const shows = await inForce();
+  if (shows === undefined) {
+    const whose = part === null ? device.id : `the board ${part} of ${device.id}`;
+    const message = `${whose} was not approved with a screen: approve what it says it is, or pair the screen (tavi display pair)`;
+    return { ok: false, error: { code: "NOT_AUTHORIZED", message } };
+  }
+  // Its marks as they are now: the mute switch may have been on since before this owner started.
+  const { muted } = sensorStateOf(device);
+  if (embodimentOf(device).state.muted !== muted) embodimentOf(device).dispatch({ kind: "mute", on: muted });
+  cardsOf(runtime, device).syncStatus();
+  return attachConnectionScreen(
+    runtime,
+    connection,
+    requestId,
+    (subscriptionId) => ({
+      id: `socket:${subscriptionId}`,
+      trust: "paired",
+      capabilities: { ...capabilities, catalog: capabilities.catalog.filter((entry) => shows.has(entry)) },
+    }),
+    { body: device, beat: true, mayHold: async () => isDeepStrictEqual(await inForce(), shows) },
+  );
 }
 
 /** Each connection that attached a screen paired on the LAN (`display attach`), by the screen's name. */
@@ -2979,7 +3128,8 @@ function screenIdentityOf(connection: IpcConnection): { readonly id: string; rea
   if (plugin !== undefined) return { id: plugin, trust: "paired" };
   const lan = lanScreenOf.get(connection);
   if (lan !== undefined) return { id: `lan:${lan}`, trust: "paired" };
-  return { id: lineScreenIds.get(connection) ?? `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`, trust: "local" };
+  const id = lineScreenIds.get(connection) ?? `socket:${displayHeldOf.get(connection)?.subscriptionId ?? ""}`;
+  return { id, trust: namedConnections.has(connection) ? "paired" : "local" };
 }
 
 /**
@@ -2990,8 +3140,45 @@ function awayScreensBesides(runtime: TaviRuntime, id: string): number {
   return screensOf(runtime).sinks.filter((sink) => sink.trust !== "local" && sink.id !== id).length;
 }
 
-/** Each owner's questions on its screens (`display.ask`), answered by a tap or by voice. */
+/** The questions on the screens of each owner, and of each of its devices (`display.ask`), answered by a tap or by voice. */
 const displayQuestions = new WeakMap<object, DisplayQuestions>();
+const namedScreens = new WeakMap<ServedDevice, DisplayScreens>();
+
+/** The screens of a device served by name, as the tools use them. */
+function namedScreensOf(runtime: TaviRuntime, device: ServedDevice): DisplayScreens {
+  let screens = namedScreens.get(device);
+  if (screens === undefined) {
+    screens = createDisplayScreens({ hub: screensOf(runtime, device), mayShow: screenPrivacyOf(runtime) });
+    namedScreens.set(device, screens);
+  }
+  return screens;
+}
+
+/**
+ * Offers what the agent may ask of a screen, once: in the chat of a device served by name of that device's screens, and
+ * anywhere else of the owner's own. Each only while a screen that can show it is attached. `more` is of the owner's own device.
+ */
+function offerDisplayTools(runtime: TaviRuntime, more: Pick<DisplayToolDependencies, "proposePreference"> = {}): void {
+  if (displayQuestions.has(runtime)) return;
+  const { tasks } = runtime.store.asPort().repositories;
+  displayQuestions.set(
+    runtime,
+    registerDisplayTools(runtime.tools, {
+      ...displayToolDepsOf(runtime),
+      ...more,
+      named: {
+        deviceOf: async (taskId) => {
+          const chat = await tasks.get(taskId);
+          return chat === undefined ? undefined : deviceOfChat(chat);
+        },
+        screensOf: (deviceId) => {
+          const device = servedDevices.get(runtime)?.get(deviceId);
+          return device === undefined ? undefined : namedScreensOf(runtime, device);
+        },
+      },
+    }),
+  );
+}
 
 /** The display tools' view of the owner's screens: its hub, and its privacy rule. */
 function displayToolDepsOf(runtime: TaviRuntime): DisplayToolDependencies {
@@ -3516,9 +3703,10 @@ function spokenOptions(
             // A new turn's chunks are numbered from 0 under Home's task, which every turn shares: the last turn's are
             // forgotten as its first words come, so this one's are timed and tracked from their own words. A device
             // rejoining a turn under way names no operation key, and keeps what was noted of it.
-            playbackOf(runtime).forget(taskId);
+            playbackOf(device ?? runtime).forget(taskId);
             // What the device said of the last turn's chunks is not this turn's: they are numbered from 0 again.
-            if (!named) saidThrough.delete(runtime);
+            saidThrough.delete(device ?? runtime);
+            heardOf.delete(device ?? runtime);
             return runtime.spokenReplies.begin(taskId, operationKey);
           },
         }),
@@ -4818,7 +5006,10 @@ async function dispatchCommand(
       if (lanScreenOf.has(connection) && action !== "input")
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: "a paired screen's connection may send only its input" } };
       // A screen's connection speaks as a screen only: never as the sidecar.
-      if (displayConnections.has(connection) && !(DEVICE_SCREEN_ACTIONS as readonly unknown[]).includes(action))
+      if (
+        (displayConnections.has(connection) || asScreen.has(connection)) &&
+        !(DEVICE_SCREEN_ACTIONS as readonly unknown[]).includes(action)
+      )
         return {
           ok: false,
           error: { code: "NOT_AUTHORIZED", message: "a screen's connection may send only display, input and unsubscribe" },
@@ -5092,12 +5283,7 @@ async function dispatchCommand(
           spokenMoveStops.delete(runtime);
           return motionLinks.get(runtime)?.stop() ?? false;
         },
-        embody: (event) => {
-          // A new turn, or the person over the voice: the last turn's end, still waiting on its words, comes first.
-          if (TURN_OPENERS.has(event.kind)) releaseSaid(runtime);
-          if (event.kind === "bargeIn" || event.kind === "stop") turnsCut.set(runtime, turnsCutOf(runtime) + 1);
-          embodimentOf(runtime, (message, fields) => runtime.logger.warn(message, fields)).dispatch(event);
-        },
+        embody: embodyOn(runtime),
         playback: playbackDepsOf(runtime),
         captions: captionsOf(runtime),
         cards: cardsOf(runtime),
@@ -5106,15 +5292,9 @@ async function dispatchCommand(
         // device was asked. One paired on the LAN may wake, stop and answer a question, never an approval.
         ...(displayConnections.has(connection)
           ? {
-              screen: {
-                // Its inputs are named by its subscription, so a screen that attaches again counts afresh.
-                ...screenIdentityOf(connection),
-                gate: inputGateOf(runtime),
-                scene: () => screensOf(runtime).state,
-                now: () => screensOf(runtime).now(),
-                listen: (lang: Locale) =>
-                  devicePushes.get(runtime)?.({ kind: "effect", text: "", lang, effects: [{ kind: "listen" }] }) ?? false,
-              },
+              screen: screenTouchedOn(runtime, connection, runtime, {
+                listen: (lang) => devicePushes.get(runtime)?.({ kind: "effect", text: "", lang, effects: [{ kind: "listen" }] }) ?? false,
+              }),
             }
           : {}),
         stopSpokenMove: () => {
@@ -5383,6 +5563,35 @@ async function dispatchCommand(
                     runtime.logger.warn("a card's answer was not taken", { device: named.id, taskId, code: decided.error.code });
                   return decided.ok;
                 }),
+              attachDisplay: async (capabilities, part) => {
+                const attached = await attachNamedScreen(runtime, named, part ?? null, connection, requestId, capabilities);
+                if (!attached.ok) return attached;
+                return { ok: true, result: { subscriptionId: attached.subscriptionId } satisfies DeviceDisplayResult };
+              },
+              ...(displayConnections.has(connection)
+                ? {
+                    screen: screenTouchedOn(runtime, connection, named, {
+                      // It has no way to have a board listen: that is a button's there.
+                      listen: () => false,
+                      hush: () => namedHushOf.get(named)?.forEach((hush) => hush()),
+                    }),
+                  }
+                : {}),
+              questions: namedScreensOf(runtime, named),
+              embody: embodyOn(runtime, named),
+              playback: playbackDepsOf(runtime, named),
+              captions: captionsOf(runtime, named),
+              cards: {
+                timer: (seconds) => {
+                  const { timer } = cardsOf(runtime, named);
+                  if (seconds === undefined) return timer(undefined);
+                  // One that nothing there can ring was not begun.
+                  void speaksInForce(runtime.devices, named.record()).then(
+                    (rings) => rings && timer(seconds),
+                    (error: unknown) => runtime.logger.warn("a timer could not be shown", { error: errorMessage(error) }),
+                  );
+                },
+              },
               warn: deviceChats.warn,
             }),
             value,

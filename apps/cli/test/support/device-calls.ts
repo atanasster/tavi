@@ -1,0 +1,112 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import {
+  ATTENDED_TASK_POLICY,
+  canonicalJson,
+  DEVICE_DISCOVERY_FILE,
+  DEVICE_TOKEN_FILE,
+  DeviceDiscoverySchema,
+  DEVICES_CALL_TOOL_ID,
+  type ClientEvent,
+  type ModelOutcome,
+  type ModelPort,
+  type ModelRequest,
+} from "@tavi/contracts";
+import { sha256Hex } from "@tavi/node-kit";
+import { createIpcClient } from "@tavi/runtime";
+import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { afterEach, expect } from "vitest";
+
+import { namedDeviceFolder } from "../../src/features/device/named.js";
+import { householdOf } from "./household.js";
+import { withDevices } from "./named-devices.js";
+
+const directories = temporaryDirectories({ prefix: "tavi-call-" });
+export const running: (() => unknown)[] = [];
+afterEach(async () => {
+  for (const stop of running.splice(0).reverse()) await stop();
+  directories.cleanup();
+});
+
+/** Has a device do what `inputs` says next, once in each turn, then says what came of it. */
+const announces = (requests: ModelRequest[], next: () => object): ModelPort => ({
+  stream: async (request): Promise<ModelOutcome> => {
+    requests.push(request);
+    const { attemptId, messages } = request;
+    const asked = messages.findLastIndex(({ role, text }) => role === "user" && !text.startsWith("Runtime facts"));
+    const base = { status: "completed", attemptId, usage: {} } as const;
+    if (messages.slice(asked + 1).some(({ role }) => role === "tool"))
+      return { ...base, text: "Told them.", toolCalls: [], finishReason: "stop" };
+    const input = next();
+    return { ...base, text: "", toolCalls: [{ id: "call-a", name: DEVICES_CALL_TOOL_ID, input }], finishReason: "tool-calls" };
+  },
+});
+
+/** The device's own program, at the door the owner gave it. */
+export async function programOf(directory: string, id: string) {
+  const folder = namedDeviceFolder(directory, id);
+  const { endpoint, sessionId, protocolVersion } = DeviceDiscoverySchema.parse(
+    JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")),
+  );
+  const token = readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8");
+  const client = await createIpcClient({ endpoint, sessionId, token, speaks: protocolVersion, protocolVersion, maxAttempts: 1 });
+  running.push(() => client.close());
+  const events: ClientEvent[] = [];
+  client.onEvent(({ event }) => void events.push(event as ClientEvent));
+  await client.request("device", { action: "watch" }, "watch");
+  return {
+    client,
+    said: () => events.flatMap((event) => (event.kind === "device.say" ? [event] : [])),
+    called: () => events.flatMap((event) => (event.kind === "device.call" ? [event] : [])),
+    captures: () => events.flatMap((event) => (event.kind === "camera.capture" ? [event] : [])),
+  };
+}
+
+/** A home with one device whose `manifest` its person approved, and a chat whose model has it do what `next` says. */
+export async function homeWith(
+  id: string,
+  name: string,
+  manifest: object,
+  next: () => object,
+  modelFor: (requests: ModelRequest[], next: () => object) => ModelPort = announces,
+) {
+  const directory = directories.create();
+  const requests: ModelRequest[] = [];
+  const text = canonicalJson(manifest);
+  const household = await householdOf(directory, running, {
+    prepare: async () =>
+      await withDevices(directory, async (registry) => {
+        await registry.add(id, name, "operator");
+        await registry.describe(id, null, text);
+        await registry.approve(id, null, sha256Hex(text));
+      }),
+    runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false },
+    overrides: { modelOverride: modelFor(requests, next) },
+  });
+  const { caller } = await household.signIn("Laptop");
+  const { runtime } = household.owner.handle;
+  const { repositories } = runtime.store.asPort();
+  const asks = async (operationKey: string, taskId?: string): Promise<string> => {
+    const admitted = await runtime.workflow?.admit({
+      context: { workspaceId: "default", principalId: "operator", runId: taskId ?? "pending-admission", caller: "test" },
+      operationKey,
+      kind: taskId === undefined ? "start" : "reply",
+      prompt: `Have the ${name} do it.`,
+      origin: "web",
+      executionPolicy: ATTENDED_TASK_POLICY,
+      ...(taskId === undefined ? {} : { taskId }),
+    });
+    return admitted?.taskId ?? "";
+  };
+  const statusIs = async (taskId: string, status: string) =>
+    await waitFor(async () => (await repositories.tasks.get(taskId))?.status === status);
+  const approves = async (taskId: string, scope: "once" | "always") => {
+    const waiting = (await repositories.approvals.listForTask(taskId)).findLast(({ state }) => state === "pending");
+    const expectedSteps = waiting?.steps ?? 0;
+    expect(
+      await household.bridge.ask("approve", { workspaceId: "default", taskId, expectedSteps, verdict: "approve", scope }, caller),
+    ).toMatchObject({ ok: true });
+  };
+  return { directory, requests, runtime, repositories, asks, statusIs, approves };
+}

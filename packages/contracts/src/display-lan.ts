@@ -85,7 +85,11 @@ export const DISPLAY_LAN_PATH = "/display/socket";
 /** What a screen sends on its WebSocket: a code to pair with, its token and capabilities to attach, then its inputs. */
 export const DisplayLanClientMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("pair"), code: PairingCodeSchema }),
-  z.strictObject({ type: z.literal("hello"), token: ScreenTokenSchema, capabilities: DisplayCapabilitiesSchema }),
+  /**
+   * Its token, once it was paired. A screen that a board at the door carries says none where it is the screen its board's
+   * approved manifest declares: it then shows the device that board is of. On the network one without a token is refused.
+   */
+  z.strictObject({ type: z.literal("hello"), token: ScreenTokenSchema.optional(), capabilities: DisplayCapabilitiesSchema }),
   z.strictObject({ type: z.literal("input"), input: DisplayInputSchema }),
 ]);
 export type DisplayLanClientMessage = z.infer<typeof DisplayLanClientMessageSchema>;

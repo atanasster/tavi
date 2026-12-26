@@ -15,6 +15,7 @@ import {
   DEVICE_TOKEN_FILE,
   TaviError,
   type DeviceDiscovery,
+  DISPLAY_MAX_SINKS,
 } from "@tavi/contracts";
 import {
   makePrivateDirectory,
@@ -55,8 +56,8 @@ import {
  * finds the socket.
  */
 
-/** Connections the device endpoint takes: the sidecar, a reconnect overlapping it, and the device's screen. */
-const DEVICE_MAX_CONNECTIONS = 3;
+/** Connections the device endpoint takes: the sidecar, a reconnect overlapping it, and as many screens as a device may have. */
+const DEVICE_MAX_CONNECTIONS = 2 + DISPLAY_MAX_SINKS;
 
 export interface DeviceEndpoint {
   readonly endpoint: string;

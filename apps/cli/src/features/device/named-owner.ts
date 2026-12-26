@@ -17,7 +17,8 @@ import { readSwitches, saveSwitches, sensorHubOf, sensorStateOf } from "./sensor
 /**
  * The owner's side of a named device (`named.ts`): what it may send, the chat that is its own, and the state no other
  * device shares. It has a voice, reports what a person approved it to and looks through the cameras they
- * approved (`declared.ts`); of the owner's own camera, screen, motors and sensors it has nothing.
+ * approved, and shows itself on the screens they approved (`declared.ts`); of the owner's own camera, screen, motors and
+ * sensors it has nothing.
  */
 
 /** A named device the owner serves. It is also what the device's own state is kept under (`sensorStateOf`, `sensorHubOf`). */
@@ -30,7 +31,7 @@ export interface ServedDevice {
 
 /**
  * What a named device may send: of `sensor`, its mute switch and what it was approved to report; of its cameras, a
- * picture it was asked for, which it is only of one it was approved to have.
+ * picture it was asked for, which it is only of one it was approved to have; and a screen, the same, and what is touched on it.
  */
 const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "settings",
@@ -49,6 +50,8 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "manifest",
   "sensor",
   "frame",
+  "display",
+  "input",
 ];
 
 /** Takes up device `id`, muted when it was muted before the owner stopped. */
@@ -229,6 +232,13 @@ export function namedDeviceDependencies(
     | "answerCard"
     | "answerCall"
     | "takeCatalog"
+    | "attachDisplay"
+    | "screen"
+    | "questions"
+    | "embody"
+    | "playback"
+    | "captions"
+    | "cards"
   > & {
     readonly warn: DeviceChatDependencies["warn"];
   },
@@ -264,6 +274,13 @@ export function namedDeviceDependencies(
       answerCard: own.answerCard,
       answerCall: own.answerCall,
       takeCatalog: own.takeCatalog,
+      attachDisplay: own.attachDisplay,
+      screen: own.screen,
+      questions: own.questions,
+      embody: own.embody,
+      playback: own.playback,
+      captions: own.captions,
+      cards: own.cards,
     }),
     sensors: sensorStateOf(device),
     sensorHub: async () => await sensorHubOf(device),

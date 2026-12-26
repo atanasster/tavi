@@ -198,6 +198,8 @@ export interface DeviceCommandDependencies {
     readonly scene: () => DisplaySceneState;
     readonly now: () => number;
     readonly listen: (lang: Locale) => boolean;
+    /** Ends what the device is saying: a stop on its screen says so, where nothing else tells the device. */
+    readonly hush?: () => void;
   };
   /** The question the agent asked on the screens (`display-tools.ts`), answered by a tap or by voice, once. */
   readonly questions?: Pick<DisplayQuestions, "answerCard" | "answerByVoice">;
@@ -311,9 +313,10 @@ export interface DeviceCommandDependencies {
   readonly watchCamera: (camera: boolean, cameras?: readonly DeviceWatchedCamera[]) => DeviceWatchResult;
   /**
    * Attaches this connection as a screen (`device display`): a subscription carrying the scene, fitted to
-   * `capabilities`. Refused when the owner holds as many screens as it may. Absent: the owner holds no screens.
+   * `capabilities`. Refused when the owner holds as many screens as it may. Absent: the owner holds no screens. `part` is the
+   * board that has it, of a device served by name.
    */
-  readonly attachDisplay?: (capabilities: DisplayCapabilities) => DeviceAnswer;
+  readonly attachDisplay?: (capabilities: DisplayCapabilities, part?: string) => DeviceAnswer | Promise<DeviceAnswer>;
   readonly camera: DeviceCamera;
   /** The approval row `device decide` names, to check it is Home's and pending. */
   readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
@@ -504,7 +507,12 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   }
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   if (input.action === "display")
-    return deps.attachDisplay?.(input.capabilities) ?? { ok: false, error: { code: "UNSUPPORTED", message: "this owner holds no screen" } };
+    return (
+      (await deps.attachDisplay?.(input.capabilities, input.part)) ?? {
+        ok: false,
+        error: { code: "UNSUPPORTED", message: "this owner holds no screen" },
+      }
+    );
   if (input.action === "input") return await screenInput(deps, principalId, locale, input);
   if (input.action === "sensor") return await sensorOnDevice(deps, principalId, locale, input);
   if (input.action === "report") return await reportedByPerson(deps, input);
@@ -1453,7 +1461,10 @@ async function screenInput(
     asked: deps.asked,
     decide: async (approvalId, approved) =>
       (await decideOnDevice(deps, principalId, { action: "decide", approvalId, approved, by: "touch" })).ok,
-    stop: async () => await stopAll(deps, await deps.homeOf(deps.workspaceId, principalId)),
+    stop: async () => {
+      screen.hush?.();
+      await stopAll(deps, await deps.homeOf(deps.workspaceId, principalId));
+    },
     ...(deps.questions === undefined ? {} : { answerCard: deps.questions.answerCard }),
     wake: () => {
       // As the wake word: muted, the microphones are off and nothing is heard.

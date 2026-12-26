@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DeviceEffectSchema, DevicePayloadSchema } from "../src/device-ipc.js";
+import { DeviceEffectSchema, DevicePayloadSchema, newerDeviceFieldOf } from "../src/device-ipc.js";
 import { CLIENT_PROTOCOL_VERSION, ClientEventSchema } from "../src/events.js";
 
 const CAPABILITIES = {
@@ -29,6 +29,11 @@ describe("a screen on the device's socket", () => {
   it("attaches with its capabilities, and nothing else", () => {
     expect(DevicePayloadSchema.safeParse({ action: "display", capabilities: CAPABILITIES }).success).toBe(true);
     expect(DevicePayloadSchema.safeParse({ action: "display" }).success).toBe(false);
+    // Or as the screen of one board of a device that has several, from the protocol that says which.
+    const ofBoard = { action: "display", part: "panel", capabilities: CAPABILITIES };
+    expect(DevicePayloadSchema.safeParse(ofBoard).success).toBe(true);
+    expect(DevicePayloadSchema.safeParse({ ...ofBoard, part: "no name" }).success).toBe(false);
+    expect([newerDeviceFieldOf(ofBoard, 14)?.field, newerDeviceFieldOf(ofBoard, 15)]).toEqual(["part", undefined]);
     expect(DevicePayloadSchema.safeParse({ action: "display", capabilities: { ...CAPABILITIES, face: "video" } }).success).toBe(false);
   });
 

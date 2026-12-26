@@ -40,7 +40,7 @@ import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
 import { openGateway } from "./gateway.js";
 import { openControllerTunnels, type ControllerTunnel } from "./motion-tunnel.js";
-import { limitScreens, openScreenTunnel } from "./screen-tunnel.js";
+import { limitScreens, openScreenTunnel, type ScreenOf } from "./screen-tunnel.js";
 import type { ScreenSocket } from "../../server/display-relay.js";
 import type { LinkTimes } from "./pulse.js";
 import type { KeptTimers } from "./timers-file.js";
@@ -116,7 +116,7 @@ export interface RoomsOptions {
   /** Takes a board whose lines another board carries, by the port that is. */
   readonly onCarried?: ((connection: LinkConnection, port: string) => void) | undefined;
   /** Brings a screen whose frames a board carries to the owner; one is let go at once while there is no way there. */
-  readonly relayScreen?: ((screen: ScreenSocket) => void) | undefined;
+  readonly relayScreen?: ((screen: ScreenSocket, of: ScreenOf) => void) | undefined;
   readonly times?: LinkTimes | undefined;
 }
 
@@ -389,6 +389,12 @@ export function openRooms({
           // One that a screen shows is not kept for a speaker the device does not have.
           if (event.kind === "device.notice" && (has(boards, "audio.out") || !has(boards, "remind"))) room.bells.remind(event);
           if (event.kind === "device.hints") hinted(room, event.hints);
+          // Stopped on a screen of the device's.
+          if (event.kind === "device.effect" && event.effects.some(({ kind }) => kind === "interrupt")) {
+            room.bells.hush();
+            room.mouth.hush();
+            room.replies.silence();
+          }
           if (event.kind === "device.say") announce(room, event);
           if (event.kind === "device.show") showWords(room, event);
           if (event.kind === "device.call") run(room, event);
@@ -719,7 +725,7 @@ export function openRooms({
       };
       const listed = catalogPieces();
       const { halfTripMs } = board.connection;
-      const relayed = limitScreens(relayScreen, BOARD_SCREENS_MAX);
+      const relayed = limitScreens((screen) => relayScreen(screen, { folder: device.folder, part: board.part }), BOARD_SCREENS_MAX);
       const carriedScreens = new Map(
         slots.flatMap(({ capability }) =>
           capability.cap === "display"
