@@ -31,9 +31,9 @@ import {
   DEFAULT_PROMPT_LAYOUT,
   parseKeptModelRequests,
   DEFAULT_VOICE_CORE,
-  VOICE_CORE_MAX,
   voiceCoreOf,
 } from "../src/workspace-settings.js";
+import { VOICE_CORE_MAX } from "../src/voice-core.js";
 import { DEFAULT_KEPT_MODEL_REQUESTS, MAX_KEPT_MODEL_REQUESTS } from "../src/model-accounting.js";
 
 describe("isValidTimeZone", () => {

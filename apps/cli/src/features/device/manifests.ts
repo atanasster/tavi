@@ -35,9 +35,9 @@ import { confirmButtons } from "./manifest-text.js";
 export const MANIFESTS_SINCE = 14;
 
 async function namedAs(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<DeviceNamed> {
-  const { handle, name, area, buttons } = device;
+  const { handle, name, area, buttons, language, voice } = device;
   const confirms = await confirmsInForce(registry, device);
-  return { handle, name, area, buttons, ...(confirms.length === 0 ? {} : { confirms }) };
+  return { handle, name, area, buttons, language, voice, ...(confirms.length === 0 ? {} : { confirms }) };
 }
 
 const recordOf = (device: Pick<DeviceRecord, "manifests">, part: string | null): DeviceManifestRecord | undefined =>

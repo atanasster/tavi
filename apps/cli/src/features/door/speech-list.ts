@@ -1,10 +1,11 @@
 import { readFileSync } from "node:fs";
 
 import { TaviError } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { SUPPORTED_LOCALES } from "@tavi/contracts/i18n";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { z } from "zod";
 
-import { whyNot } from "./speech-files.js";
+import { namedVoices, whyNot } from "./speech-files.js";
 
 /**
  * The models speech at the door runs on: where each file is published, how large it is and what it must be, and whose
@@ -48,9 +49,12 @@ const SpeechListSchema = z.strictObject({
   }),
   detector: z.strictObject({ ...CREDIT, model: FileSchema }),
   voices: z.strictObject({ bg: VoiceSchema.optional(), en: VoiceSchema.optional() }),
+  /** Voices for some devices only, by the names they are given them by (`tavi device speech`). */
+  moreVoices: namedVoices(VoiceSchema.extend({ lang: z.enum(SUPPORTED_LOCALES) })).optional(),
 });
 export type SpeechList = z.infer<typeof SpeechListSchema>;
 
+/** A person's own list: what it does not name is as in Tavi's. */
 export function readSpeechList(path: string): SpeechList {
   let raw: unknown;
   try {
@@ -58,8 +62,8 @@ export function readSpeechList(path: string): SpeechList {
   } catch (error) {
     throw new TaviError("INVALID_INPUT", `the list of models ${path} is not readable JSON: ${errorMessage(error)}`);
   }
-  const parsed = SpeechListSchema.safeParse(raw);
-  if (parsed.success) return parsed.data;
+  const parsed = SpeechListSchema.partial().safeParse(raw);
+  if (parsed.success) return { ...SPEECH_LIST, ...definedOnly(parsed.data) };
   throw new TaviError("INVALID_INPUT", `the list of models ${path}: ${whyNot(parsed.error)}`);
 }
 

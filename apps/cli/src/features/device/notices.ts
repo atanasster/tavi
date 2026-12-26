@@ -47,7 +47,8 @@ const SaidSchema = z.array(DeviceNoticeIdSchema);
 export interface DeviceNoticesDependencies {
   readonly dataDirectory: string;
   readonly repositories: Pick<PersistencePort["repositories"], "reminders" | "tasks">;
-  readonly localeOf: (workspaceId: string) => Promise<Locale>;
+  /** The language the device speaks by itself. */
+  readonly localeOf: (workspaceId: string, deviceId: string) => Promise<Locale>;
   readonly now: () => string;
   /** Whether the person still acts in the workspace: one who does not has nothing said for them. */
   readonly ownerAllowed: (workspaceId: string, principalId: string) => boolean;
@@ -102,9 +103,9 @@ export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNoti
     return chat === undefined ? undefined : deviceOfChat(chat);
   };
 
-  const noticeOf = async (reminder: Reminder, fire: ReminderFire, noticeId: string): Promise<DeviceNotice> => {
+  const noticeOf = async (deviceId: string, reminder: Reminder, fire: ReminderFire, noticeId: string): Promise<DeviceNotice> => {
     const text = reminderText(reminder, fire);
-    const locale = await deps.localeOf(reminder.workspaceId);
+    const locale = await deps.localeOf(reminder.workspaceId, deviceId);
     // Its own language where its letters tell it: an English voice cannot read a Bulgarian reminder.
     const lang = scriptLanguage(text) ?? locale;
     const late = fire.late === true || Date.parse(deps.now()) - Date.parse(fire.fireAt) > LATE_AFTER_MS;
@@ -125,7 +126,7 @@ export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNoti
 
   const send = async (deviceId: string, reminder: Reminder, fire: ReminderFire): Promise<void> => {
     if (fire.token === undefined || saidOn(deviceId).includes(fire.token)) return;
-    const notice = await noticeOf(reminder, fire, fire.token);
+    const notice = await noticeOf(deviceId, reminder, fire, fire.token);
     watching.get(deviceId)?.send(notice);
   };
 

@@ -1750,6 +1750,12 @@
             "bg"
           ]
         },
+        "voice": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+          "x-tavi-since": 14
+        },
         "followUpMs": {
           "type": "integer",
           "minimum": 0,
@@ -2360,6 +2366,32 @@
                   "on"
                 ]
               }
+            },
+            "language": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "en",
+                    "bg"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "voice": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "confirms": {
               "maxItems": 16,
@@ -3863,6 +3895,32 @@
                   "on"
                 ]
               }
+            },
+            "language": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "en",
+                    "bg"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "voice": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 40,
+                  "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "confirms": {
               "maxItems": 16,

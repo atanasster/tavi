@@ -195,12 +195,14 @@ export function composeSchedules(composed: RoutinesContext) {
   });
   // A named device speaks to the workspace's own principal.
   const reader = mainReader(persistencePort.repositories.workspaceSettings, access);
+  const deviceLocaleOf = async (workspaceId: string, deviceId: string) =>
+    devices.get(deviceId)?.language ?? (await reader.localeOf(workspaceId));
   // What a named device's small screen asks the person there, and shows them of what they just set.
   const deviceCards = createDeviceCards({
     approves: (deviceId) => devices.get(deviceId)?.approves === true,
     repositories: persistencePort.repositories,
     tools,
-    localeOf: reader.localeOf,
+    localeOf: deviceLocaleOf,
     zoneOf: reader.zoneOf,
     masks: async (workspaceId) => await redactionOn(workspaceId),
     now: () => clock.now(),
@@ -283,7 +285,7 @@ export function composeSchedules(composed: RoutinesContext) {
   const deviceNotices = createDeviceNotices({
     dataDirectory: options.dataDirectory,
     repositories: persistencePort.repositories,
-    localeOf: reader.localeOf,
+    localeOf: deviceLocaleOf,
     now: () => clock.now(),
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),

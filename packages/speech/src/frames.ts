@@ -22,8 +22,15 @@ export type SpeechLanguage = "bg" | "en";
 export type SpeechRequest =
   /** The sound of one turn, whole: answered by `heard`. */
   | { readonly t: "hear"; readonly id: number }
-  /** Answered by one `clause` or more, the last marked. `ahead`: made before it is needed, after whatever is wanted now. */
-  | { readonly t: "say"; readonly id: number; readonly lang: SpeechLanguage; readonly text: string; readonly ahead?: true }
+  /** Answered by one `clause` or more, the last marked. `voice`: one of its own name that speaks `lang`, else the language's. `ahead`: made before it is needed, after whatever is wanted now. */
+  | {
+      readonly t: "say";
+      readonly id: number;
+      readonly lang: SpeechLanguage;
+      readonly voice?: string;
+      readonly text: string;
+      readonly ahead?: true;
+    }
   /** Nobody waits for this one any more: nothing is answered. */
   | { readonly t: "drop"; readonly id: number };
 

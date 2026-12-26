@@ -170,7 +170,8 @@ turns, workers and unattended runs keep the full list.
 
 The chat of a [device served by name](DEVICE.md#devices-by-name) lists its
 tools as `compact` does, whatever the profile, and is read aloud. Set
-`tools.voiceCore`, or `tools.profile voice`, and it is a `voice` chat instead.
+`tools.voiceCore`, `tools.profile voice`, or [tools of its own](DEVICE.md#how-it-speaks)
+for that device, and it is a `voice` chat instead.
 
 ### The 128-tool limit and the MCP budget
 

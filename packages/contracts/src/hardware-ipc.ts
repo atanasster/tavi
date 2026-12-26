@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
+import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
@@ -31,6 +32,17 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("area"), id: said, area: said.nullable() }),
   /** What it is, in the household's own words, kept beside its maker's sentence; null for none. */
   z.strictObject({ action: z.literal("about"), id: said, about: z.string().max(1_024).nullable() }),
+  /**
+   * How it speaks and what its chat may use: what is named is changed, the rest stays, and null is as the household has it.
+   * `voice` is one that is set up for the door, or for a device with a sidecar of its own one that the sidecar knows.
+   */
+  z.strictObject({
+    action: z.literal("speech"),
+    id: said,
+    language: z.enum(SUPPORTED_LOCALES).nullable().optional(),
+    voice: said.nullable().optional(),
+    tools: z.array(said).max(64).nullable().optional(),
+  }),
   /** What one of its buttons asks in its chat when a person presses it; null for nothing. */
   z.strictObject({
     action: z.literal("button"),
@@ -191,6 +203,8 @@ export type HardwareList = z.infer<typeof HardwareListSchema>;
 export const HardwareShownSchema = z.strictObject({
   device: ServedDeviceSchema,
   reviews: z.array(HardwareManifestReviewSchema).readonly(),
+  /** The voices that are set up for the door beside each language's own. */
+  voices: z.array(z.strictObject({ name: DeviceVoiceSchema, lang: z.enum(SUPPORTED_LOCALES) })).readonly(),
 });
 export type HardwareShown = z.infer<typeof HardwareShownSchema>;
 /** What every action that changes a device answers: the device as it is now, or as it was when it was taken out. */

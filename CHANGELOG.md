@@ -26,6 +26,9 @@ change behaviour or stored data.
   whoever makes a board ([JOIN.md](docs/JOIN.md)).
 - `tavi device about` says what a device is in your own words, before its maker's
   sentence ([CLI](docs/CLI.md#tavi-device)).
+- `tavi device speech`, and Settings → **Hardware**, give a device a language, a voice and tools
+  of its own; `tavi setup speech --list` adds voices for some devices only
+  ([DEVICE.md](docs/DEVICE.md#how-it-speaks)).
 - A device's own chat is told what the device is: its name, its room, whether it hears,
   speaks, shows and sees, and that sentence. One you approved as answering on a screen gets
   the ordinary prompt and as much room as a typed chat, not the voice prompt

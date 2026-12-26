@@ -29,6 +29,7 @@ function speech({ encoder = "encoder", ...over }: Partial<SpeechOptions> & { rea
       bg: { model: at("bg"), tokens: at("bg.txt"), phonemes: "bg-old", noiseScale: 0.5 },
       en: { model: at("en"), tokens: at("en.txt"), noiseScale: 0.5 },
     },
+    moreVoices: { ivan: { lang: "bg", model: at("ivan"), tokens: at("ivan.txt"), phonemes: "bg-ivan", noiseScale: 0.5 } },
     phonemiser: { program: fixture("phonemes.sh") },
     threads: 1,
   };
@@ -94,6 +95,19 @@ describe.skipIf(needsPosix(import.meta.url))("speech for the home's boards", () 
     await expect(say("bad", "x".repeat(2_001), "en").done).rejects.toThrow("too long");
     await say("good", "five", "en").done;
     expect(said.at(-1)?.[0]).toBe("good");
+  });
+
+  it("says it in the voice that was asked for when that one speaks the language, and else in the language's own", async () => {
+    const { speaks } = speech();
+    const lengths: number[] = [];
+    for (const [text, lang, voice] of [
+      ["да.", "bg", "ivan"],
+      ["да.", "bg", "maria"],
+      ["да.", "bg", "constructor"],
+      ["one", "en", "ivan"],
+    ] as const)
+      await speaks.say(text, lang, ({ samples }) => lengths.push(samples.length), { voice }).done;
+    expect(lengths).toEqual(["bg-ivan:да.", "bg-old:да.", "bg-old:да.", "en-us:ONE"].map((said) => 100 * said.length));
   });
 
   it("is sent nothing more of what it dropped", async () => {

@@ -34,6 +34,10 @@ interface DeviceRow {
   readonly area: string | null;
   readonly about: string | null;
   readonly approves: number;
+  readonly language: string | null;
+  readonly voice: string | null;
+  /** A JSON list of tool ids. */
+  readonly voice_core: string | null;
   readonly added_at: string;
 }
 
@@ -135,6 +139,9 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         area: row.area,
         about: row.about,
         approves: row.approves === 1,
+        language: row.language,
+        voice: row.voice,
+        voiceCore: row.voice_core === null ? null : (JSON.parse(row.voice_core) as unknown),
         addedAt: row.added_at,
         parts: parts
           .filter((part) => part.device_id === row.id)
@@ -165,7 +172,11 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   }
 
   add(device: Parameters<DeviceRegistryPort["add"]>[0], now: string): DeviceRecord {
-    const made = DeviceRecordSchema.parse({ ...device, addedAt: now, parts: [], manifests: [], buttons: [] });
+    const made = DeviceRecordSchema.parse({
+      ...device,
+      ...{ language: null, voice: null, voiceCore: null },
+      ...{ addedAt: now, parts: [], manifests: [], buttons: [] },
+    });
     return this.#transaction(() => {
       if (this.list().length >= DEVICES_MAX)
         throw new TaviError("CONFLICT", `one tavi serves at most ${String(DEVICES_MAX)} devices: remove one first`);
@@ -195,8 +206,14 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       const next = DeviceRecordSchema.parse({ ...this.#existing(id), ...change });
       this.#unique(next, () =>
         this.#db()
-          .prepare("UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, about = ?, approves = ? WHERE id = ?")
-          .run(next.handle, next.name, deviceKey(next.name), next.area, next.about, next.approves ? 1 : 0, id),
+          .prepare(
+            `UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, about = ?, approves = ?,
+               language = ?, voice = ?, voice_core = ? WHERE id = ?`,
+          )
+          .run(
+            ...[next.handle, next.name, deviceKey(next.name), next.area, next.about, next.approves ? 1 : 0],
+            ...[next.language, next.voice, next.voiceCore === null ? null : JSON.stringify(next.voiceCore), id],
+          ),
       );
       return next;
     });

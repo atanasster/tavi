@@ -1,7 +1,7 @@
 import type { ModelOutcome, ModelPort, ModelRequest } from "@tavi/contracts";
 
 type ModelStreamOptions = Parameters<ModelPort["stream"]>[1];
-import { readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { delay, temporaryDirectories } from "@tavi/test-support";
@@ -12,6 +12,7 @@ import {
   readVoicePrefix,
   recordingVoicePrefix,
   speculativePrefill,
+  warmDevicePrompts,
   warmVoicePrompt,
   type SpokenReplyHolder,
 } from "../../src/runtime/voice-warm-up.js";
@@ -118,6 +119,47 @@ describe("the prefix a spoken turn opens with", () => {
     );
     expect(warm.calls[0]?.request.tools).toEqual([tool]);
     expect(warm.calls[0]?.request.messages[0]?.text).toBe("You are Tavi, spoken.\n\nRuntime facts for this response:\n- x");
+  });
+
+  it("is kept for each device with tools of its own in that device's folder, and warmed from there", async () => {
+    const directory = directories.create();
+    const hall = join(directory, "device", "named", "hall");
+    let there = true;
+    const recorded = recordingVoicePrefix(
+      recording().models,
+      directory,
+      async (called) => called.runId === "home",
+      undefined,
+      undefined,
+      async (called) => (called.runId === "hall" ? { folder: hall, stillThere: () => there } : undefined),
+    );
+    const opts = { signal: new AbortController().signal, onEvent: () => {}, site: "chat-step1" as const };
+    for (const runId of ["home", "hall", "typed"])
+      await recorded.stream(turnRequest(`the prompt of ${runId}`), { ...opts, context: { ...context, runId } });
+    await expect.poll(async () => (await readVoicePrefix(hall))?.system).toBe("the prompt of hall");
+    expect((await readVoicePrefix(directory))?.system).toBe("the prompt of home");
+    // Taken out with its folder: a call still on its way brings it back for nobody, and for the next one under its id.
+    const call = async () => await recorded.stream(turnRequest("the prompt of hall"), { ...opts, context: { ...context, runId: "hall" } });
+    rmSync(hall, { recursive: true });
+    there = false;
+    await call();
+    await delay(50);
+    expect(existsSync(hall)).toBe(false);
+    there = true;
+    await call();
+    await expect.poll(async () => (await readVoicePrefix(hall))?.system).toBe("the prompt of hall");
+
+    const warm = recording();
+    const warms = async (target: string) =>
+      await warmDevicePrompts(
+        { ...base, models: warm.models, target: async () => ({ connectionId: "local", model: target }) },
+        [join(directory, "none"), hall],
+        new AbortController().signal,
+      );
+    // Another model has read none of it, and is told nothing.
+    expect([await warms("other"), warm.calls.length]).toEqual([0, 0]);
+    expect(await warms("qwen3-4b")).toBe(1);
+    expect(warm.calls[0]?.request).toMatchObject({ tools: [tool], messages: [{ text: "the prompt of hall" }, {}] });
   });
 
   it("is not sent for another model, and a kept file that is not a prefix is ignored", async () => {

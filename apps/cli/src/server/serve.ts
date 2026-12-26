@@ -5180,67 +5180,81 @@ async function dispatchCommand(
       if (named !== undefined && value.action === "manifest" && protocolVersion >= MANIFESTS_SINCE)
         return await takeManifest(runtime.devices, named.id, value);
       if (named !== undefined) {
-        const answer = await deviceCommand(
-          namedDeviceDependencies(deps, named, {
-            homeOf: async (workspace, principal) => await deviceChatOf(deviceChats, named, workspace, principal),
-            startTurn: async (...turn) => {
-              // Something new was said: what waited for a yes is refused by it, and its card goes at once.
-              runtime.deviceCards.talked(named.id);
-              return await deps.startTurn(...turn);
-            },
-            stopTurn: async (home) => {
-              // "Stop" is no yes either: what waits is the app's from now on.
-              runtime.deviceCards.talked(named.id);
-              return await deps.stopTurn(home);
-            },
-            watchCamera: (withCamera, cameras) => {
-              watchedOn.set(named, connection);
-              connection.onClose(() => {
-                if (watchedOn.get(named) === connection) letGoOfSources(named, []);
-              });
-              const watch = watchNamedDevice(
-                runtime,
-                connection,
-                requestId,
-                named.id,
-                workspaceId,
-                protocolVersion,
-                () => sensorStateOf(named).cardsTaken,
-                deviceCameraOf(named),
-                withCamera ? cameras : [],
-              );
-              // Offered in this device's own chat alone, once a person approved the camera (`offeredOn`).
-              if (aNamedCamera(runtime) && !namedCameraOffered.has(runtime))
-                offerCameraTool(runtime, state).catch((error: unknown) =>
-                  runtime.logger.warn("a device's camera could not be offered to its chat", { error: errorMessage(error) }),
-                );
-              return watch;
-            },
-            camera: deviceCameraOf(named),
-            homeSeesFrames: async (workspace, principal) =>
-              (await namedCameraOf(runtime, named.id)) !== undefined &&
-              (await seesFrames(workspace, await deviceChatOf(deviceChats, named, workspace, principal))),
-            answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
-            answerCard: async (cardId, answer) =>
-              await runtime.deviceCards.answer(named.id, workspaceId, cardId, answer, async ({ taskId, steps, approved }) => {
-                const decided = await decideRound(decisionDependencies(runtime, await ownerTarget()), {
-                  taskId,
-                  workspaceId,
-                  expectedSteps: steps,
-                  verdict: approved ? "approve" : "reject",
-                  decidedBy: `device:${named.id}`,
-                  via: "device",
+        const spokenAs = (): string => {
+          const { language, voice } = runtime.devices.get(named.id) ?? {};
+          return JSON.stringify([language, voice]);
+        };
+        let asked = spokenAs();
+        const answers = async () =>
+          await deviceCommand(
+            namedDeviceDependencies(deps, named, {
+              homeOf: async (workspace, principal) => await deviceChatOf(deviceChats, named, workspace, principal),
+              startTurn: async (...turn) => {
+                // Something new was said: what waited for a yes is refused by it, and its card goes at once.
+                runtime.deviceCards.talked(named.id);
+                return await deps.startTurn(...turn);
+              },
+              stopTurn: async (home) => {
+                // "Stop" is no yes either: what waits is the app's from now on.
+                runtime.deviceCards.talked(named.id);
+                return await deps.stopTurn(home);
+              },
+              watchCamera: (withCamera, cameras) => {
+                watchedOn.set(named, connection);
+                connection.onClose(() => {
+                  if (watchedOn.get(named) === connection) letGoOfSources(named, []);
                 });
-                if (!decided.ok)
-                  runtime.logger.warn("a card's answer was not taken", { device: named.id, taskId, code: decided.error.code });
-                return decided.ok;
-              }),
-            warn: deviceChats.warn,
-          }),
-          value,
-        );
+                const watch = watchNamedDevice(
+                  runtime,
+                  connection,
+                  requestId,
+                  named.id,
+                  workspaceId,
+                  protocolVersion,
+                  () => sensorStateOf(named).cardsTaken,
+                  deviceCameraOf(named),
+                  withCamera ? cameras : [],
+                );
+                // Offered in this device's own chat alone, once a person approved the camera (`offeredOn`).
+                if (aNamedCamera(runtime) && !namedCameraOffered.has(runtime))
+                  offerCameraTool(runtime, state).catch((error: unknown) =>
+                    runtime.logger.warn("a device's camera could not be offered to its chat", { error: errorMessage(error) }),
+                  );
+                return watch;
+              },
+              camera: deviceCameraOf(named),
+              homeSeesFrames: async (workspace, principal) =>
+                (await namedCameraOf(runtime, named.id)) !== undefined &&
+                (await seesFrames(workspace, await deviceChatOf(deviceChats, named, workspace, principal))),
+              answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
+              answerCard: async (cardId, answer) =>
+                await runtime.deviceCards.answer(named.id, workspaceId, cardId, answer, async ({ taskId, steps, approved }) => {
+                  const decided = await decideRound(decisionDependencies(runtime, await ownerTarget()), {
+                    taskId,
+                    workspaceId,
+                    expectedSteps: steps,
+                    verdict: approved ? "approve" : "reject",
+                    decidedBy: `device:${named.id}`,
+                    via: "device",
+                  });
+                  if (!decided.ok)
+                    runtime.logger.warn("a card's answer was not taken", { device: named.id, taskId, code: decided.error.code });
+                  return decided.ok;
+                }),
+              warn: deviceChats.warn,
+            }),
+            value,
+          );
+        let answer = await answers();
         if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
-        const device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
+        let device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
+        // Given another language or voice meanwhile: the words and the name are of one and the same moment.
+        while (spokenAs() !== asked) {
+          asked = spokenAs();
+          answer = await answers();
+          if (!answer.ok) return answer;
+          device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
+        }
         letGoOfSources(named, value.capabilities?.manifests?.map(({ part }) => part) ?? []);
         const settings = answer.result as DeviceSettingsResult;
         if (device === undefined) return { ok: true, result: settings };

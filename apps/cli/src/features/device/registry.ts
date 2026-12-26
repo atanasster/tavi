@@ -28,8 +28,12 @@ import {
   type NewWaitingUnit,
   type WaitingUnit,
   UNIT_SHOWN,
+  DeviceVoiceSchema,
+  VOICE_CORE_MAX,
+  VoiceCoreSchema,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import type { Locale } from "@tavi/contracts/i18n";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { serialLock, sha256Hex } from "@tavi/node-kit";
 import type { DatabaseClient } from "@tavi/runtime";
 
@@ -39,6 +43,13 @@ import { namedDeviceStateFolder, readListedDevices } from "./named.js";
 const IMPORTED_SETTING = "devices.imported";
 
 type DeviceRegistryEvent = { readonly kind: "added" | "changed" | "removed"; readonly device: DeviceRecord };
+
+/** What `speaks` is given, as a person wrote it. */
+interface DeviceSpeech {
+  readonly language?: Locale | null | undefined;
+  readonly voice?: string | null | undefined;
+  readonly tools?: readonly string[] | null | undefined;
+}
 
 /** What a unit that waits is to be: a board of `into`, or a device of its own. */
 interface UnitPlace {
@@ -70,6 +81,8 @@ export interface DeviceRegistry {
   readonly place: (id: string, area: string | null) => Promise<DeviceRecord>;
   /** Keeps the household's sentence on it, beside its maker's; none with null. */
   readonly tell: (id: string, about: string | null) => Promise<DeviceRecord>;
+  /** How it speaks, and the only tools its chat may use: what is given changes, and null is as the household has it. */
+  readonly speaks: (id: string, next: DeviceSpeech) => Promise<DeviceRecord>;
   readonly setApprovals: (id: string, on: boolean) => Promise<DeviceRecord>;
   /** Takes it out, and forgets which chat was its own: the chat stays, and a device added under the same id later begins another. */
   readonly remove: (id: string) => Promise<DeviceRecord>;
@@ -223,6 +236,16 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badAbout", { most: String(DEVICE_ABOUT_MAX) });
     return parsed.data;
   };
+  const voiceOf = (voice: string): string => {
+    const parsed = DeviceVoiceSchema.safeParse(voice);
+    if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badVoice");
+    return parsed.data;
+  };
+  const coreOf = (tools: readonly string[]): string[] => {
+    const parsed = VoiceCoreSchema.safeParse([...new Set(tools)]);
+    if (!parsed.success) throw keyedError("INVALID_INPUT", "error.hardware.badTools", { most: String(VOICE_CORE_MAX) });
+    return parsed.data;
+  };
   /** A device under an id and a name that are both free, its folder empty of any before it. */
   const fresh = (
     id: string,
@@ -339,6 +362,14 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     rename: async (id, name) => await change(id, () => ({ name: nameOf(name, id) })),
     place: async (id, area) => await change(id, () => ({ area: area === null ? null : areaOf(area) })),
     tell: async (id, about) => await change(id, () => ({ about: about === null ? null : aboutOf(about) })),
+    speaks: async (id, { language, voice, tools }) =>
+      await change(id, () =>
+        definedOnly({
+          language,
+          voice: voice === undefined || voice === null ? voice : voiceOf(voice),
+          voiceCore: tools === undefined || tools === null ? tools : coreOf(tools),
+        }),
+      ),
     setApprovals: async (id, on) => await change(id, () => ({ approves: on })),
     remove: async (id) =>
       await alone(async () => {

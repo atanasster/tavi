@@ -1,11 +1,14 @@
 import { z } from "zod";
 
 import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceButton, type DeviceManifestState } from "./device-ipc.js";
+import { SUPPORTED_LOCALES } from "./i18n.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { shownText } from "./shown-text.js";
 import type { NewWaitingUnit, WaitingUnit } from "./units.js";
+import { DeviceVoiceSchema } from "./device-voice.js";
+import { VoiceCoreSchema } from "./voice-core.js";
 
 /**
  * The devices an owner serves, as it keeps them: one record for each, whatever it is made of. A device that brings its
@@ -85,6 +88,12 @@ export const DeviceRecordSchema = z.strictObject({
   about: DeviceAboutSchema.nullable(),
   /** Its screen may approve what stays on this machine (`tavi device approvals`). */
   approves: z.boolean(),
+  /** The language it speaks by itself and is answered in; null for the household's. */
+  language: z.enum(SUPPORTED_LOCALES).nullable(),
+  /** The voice it is given, by its name where voices are set up; null for its language's own. */
+  voice: DeviceVoiceSchema.nullable(),
+  /** The only tools its chat may use, whatever `tools.voiceCore` says; null for as that says. */
+  voiceCore: VoiceCoreSchema.nullable(),
   addedAt: z.string(),
   parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
   /** Of its boards, and of itself when it brings its own sidecar. */
@@ -94,7 +103,9 @@ export const DeviceRecordSchema = z.strictObject({
 export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 
 /** What a person changes of a device. */
-export type DeviceChange = Partial<Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves">>;
+export type DeviceChange = Partial<
+  Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore">
+>;
 
 /** A board let in, and what it proves itself with from now on: the token is the board's alone, and its digest is kept. */
 export interface NewDevicePart {

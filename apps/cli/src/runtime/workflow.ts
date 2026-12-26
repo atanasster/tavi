@@ -31,7 +31,7 @@ import {
 import { maskedRoundRequest, withRunEvents } from "../features/run/run-events.js";
 import { handOnSteers } from "../server/reply.js";
 import { admitScheduledWorker, continueScheduledTask } from "@tavi/agent-host/schedule-scheduler";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { messagingTurnsOf } from "../features/memory/idle-review.js";
 import { HEARTBEAT_TURN_MAX_OUTPUT_TOKENS, HEARTBEAT_TURN_MAX_STEPS } from "../features/heartbeat/turns.js";
 import { noticesLabelOf, withChatNotices } from "../features/tasks/notices.js";
@@ -369,6 +369,11 @@ export function composeWorkflow(composed: AskingContext) {
         voiceCore: async (workspaceId) => effectiveVoiceCore((await readMemos.workspaceSettings.get(workspaceId)).settings, tools),
         // Set by the person, it holds a named device's chat too, which otherwise has what a typed chat has.
         voiceCoreSet: async (workspaceId) => (await readMemos.workspaceSettings.get(workspaceId)).settings.voiceCore !== undefined,
+        // A device's own language and tools hold whether or not anybody approved what it says it is.
+        deviceSpeech: (deviceId) => {
+          const { language, voiceCore } = devices.get(deviceId) ?? {};
+          return definedOnly({ language: language ?? undefined, voiceCore: voiceCore ?? undefined });
+        },
         // What a named device is, as a person approved it: its own chat's base, how long it answers and what it is told of it.
         turnDevice: async (deviceId) => await turnDeviceOf(devices, deviceId),
         // `voice.moodTag`: a spoken turn's reply begins with a mood tag, which the device's speech takes off.

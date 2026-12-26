@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { TaviError } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
 import { writeFileAtomic } from "@tavi/node-kit";
 
@@ -50,13 +51,19 @@ interface Listed {
 /** Another version of a file is another file, so what is in use is never written over. */
 const named = (kind: string, file: SpeechFile, end: string): Listed => ({ as: `${kind}-${file.sha256.slice(0, 12)}${end}`, file });
 /** What this command calls its files, and so may clear away. */
-const OURS = /^(encoder|weights|decoder|joiner|tokens|detector|voice-bg|voice-en)-[0-9a-f]{12}\.(onnx|bin|txt|json|tokens\.txt)$/;
+const OURS =
+  /^(encoder|weights|decoder|joiner|tokens|detector|voice-bg|voice-en|voice-x-[a-z0-9-]{1,40})-[0-9a-f]{12}\.(onnx|bin|txt|json|tokens\.txt)$/;
 /** What a download that was stopped left of one. */
 const LEFT = /^\.(.+)\.[0-9a-f]{12}\.partial$/;
 
 /** Every file of the list, by what it is for. */
-function filesOf({ recogniser, detector, voices }: SpeechList) {
+function filesOf({ recogniser, detector, voices, moreVoices = {} }: SpeechList) {
   const { weights } = recogniser;
+  /** `called`: the name a device is given it by; a language's own voice has none. */
+  const voiceFiles = (kind: string, lang: Locale, voice: NonNullable<SpeechList["voices"]["bg"]>, called?: string) => {
+    const config = named(kind, voice.config, ".json");
+    return { lang, called, voice, config, model: named(kind, voice.model, ".onnx"), tokens: config.as.replace(/\.json$/, ".tokens.txt") };
+  };
   return {
     recogniser: {
       encoder: named("encoder", recogniser.encoder, ".onnx"),
@@ -66,14 +73,13 @@ function filesOf({ recogniser, detector, voices }: SpeechList) {
       tokens: named("tokens", recogniser.tokens, ".txt"),
     },
     detector: named("detector", detector.model, ".onnx"),
-    voices: (["bg", "en"] as const).flatMap((lang) => {
-      const voice = voices[lang];
-      if (voice === undefined) return [];
-      const config = named(`voice-${lang}`, voice.config, ".json");
-      return [
-        { lang, voice, config, model: named(`voice-${lang}`, voice.model, ".onnx"), tokens: config.as.replace(/\.json$/, ".tokens.txt") },
-      ];
-    }),
+    voices: [
+      ...(["bg", "en"] as const).flatMap((lang) => {
+        const voice = voices[lang];
+        return voice === undefined ? [] : [voiceFiles(`voice-${lang}`, lang, voice)];
+      }),
+      ...Object.entries(moreVoices).map(([name, voice]) => voiceFiles(`voice-x-${name}`, voice.lang, voice, name)),
+    ],
   };
 }
 type ListedFiles = ReturnType<typeof filesOf>;
@@ -111,11 +117,14 @@ function readable(directory: string): { readonly files?: SpeechFiles | undefined
 function inUse(directory: string, setUp: SpeechFiles | undefined, { recogniser, detector, voices }: ListedFiles): boolean {
   if (setUp === undefined) return false;
   const names = Object.fromEntries(Object.entries(recogniser).map(([part, { as }]) => [part, as]));
-  const said = Object.entries(setUp.voices).flatMap(([lang, voice]) => (voice === undefined ? [] : [[lang, voice.model, voice.tokens]]));
+  const said = [
+    ...Object.entries(setUp.voices).flatMap(([lang, voice]) => (voice === undefined ? [] : [[lang, "", voice.model, voice.tokens]])),
+    ...Object.entries(setUp.moreVoices ?? {}).map(([name, { lang, model, tokens }]) => [lang, name, model, tokens]),
+  ];
   return (
     isDeepStrictEqual({ ...setUp.recogniser }, names) &&
     setUp.detector === detector.as &&
-    isDeepStrictEqual(said.sort(), voices.map(({ lang, model, tokens }) => [lang, model.as, tokens]).sort()) &&
+    isDeepStrictEqual(said.sort(), voices.map(({ lang, called = "", model, tokens }) => [lang, called, model.as, tokens]).sort()) &&
     voices.every(({ tokens }) => existsSync(join(directory, tokens)))
   );
 }
@@ -147,7 +156,10 @@ export async function speechSetupCommand(
   const parts = await Promise.all([
     partOf(list.recogniser, Object.values(files.recogniser)),
     partOf(list.detector, [files.detector]),
-    ...files.voices.map(async ({ voice, config, model }) => await partOf(voice, [config, model], model)),
+    ...files.voices.map(async ({ voice, called, config, model }) => ({
+      ...(await partOf(voice, [config, model], model)),
+      ...definedOnly({ voice: called }),
+    })),
   ]);
   const toFetch = parts.reduce((sum, part) => sum + part.toFetch, 0);
   const say = (line: string): void => {
@@ -155,8 +167,17 @@ export async function speechSetupCommand(
   };
   say("Speech for the boards at your door, on this computer: nothing said or heard leaves it.");
   for (const part of parts)
-    say(`  ${part.name}: ${megabytes(part.bytes)}, ${part.toFetch === 0 ? "in place" : "to fetch"}. ${part.licence}, by ${part.credit}.`);
+    say(
+      `  ${part.name}${"voice" in part && part.voice !== undefined ? ` (the voice ${part.voice})` : ""}: ${megabytes(part.bytes)}, ${part.toFetch === 0 ? "in place" : "to fetch"}. ${part.licence}, by ${part.credit}.`,
+    );
   const fetches = options.yes === true;
+  const goes = Object.keys(readable(directory).files?.moreVoices ?? {}).filter(
+    (name) => !files.voices.some(({ called }) => called === name),
+  );
+  if (goes.length > 0)
+    say(
+      `This list does not name ${goes.join(", ")}, set up here before: ${fetches ? "removed" : "--yes removes that"}. A device given one speaks with its language's own voice.`,
+    );
   if (fetches) await fetchSpeech(directory, list, files, { fetch: host.fetch, say });
   const { files: setUp, broken } = readable(directory);
   const used = inUse(directory, setUp, files) && (fetches || toFetch === 0);
@@ -225,8 +246,9 @@ async function fetchSpeech(
     return as;
   };
   const voices: SpeechFiles["voices"] = {};
+  const moreVoices: NonNullable<SpeechFiles["moreVoices"]> = {};
   const kept: string[] = [];
-  for (const { lang, voice, config, model, tokens } of files.voices) {
+  for (const { lang, called, voice, config, model, tokens } of files.voices) {
     await get(`the settings of ${voice.name}`, config);
     let piper: PiperVoice;
     try {
@@ -237,7 +259,9 @@ async function fetchSpeech(
     await get(voice.name, model, piper.trailer);
     writeFileAtomic(join(directory, tokens), piper.tokens);
     const { noiseScale, noiseScaleW, lengthScale, phonemes } = piper;
-    voices[lang] = { model: model.as, tokens, phonemes, noiseScale, noiseScaleW, lengthScale };
+    const made = { model: model.as, tokens, phonemes, noiseScale, noiseScaleW, lengthScale };
+    if (called === undefined) voices[lang] = made;
+    else moreVoices[called] = { ...made, lang };
     kept.push(model.as, config.as, tokens);
   }
   const { name } = list.recogniser;
@@ -256,6 +280,7 @@ async function fetchSpeech(
     recogniser: { ...recogniser, ...definedOnly({ weights: weights?.as }) },
     detector,
     voices,
+    ...(Object.keys(moreVoices).length === 0 ? {} : { moreVoices }),
     ...definedOnly({ phonemiser: before?.phonemiser, threads: before?.threads }),
   };
   // What the door would refuse is not put in place of what it runs on.

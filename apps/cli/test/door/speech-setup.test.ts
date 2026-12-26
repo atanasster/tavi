@@ -211,6 +211,32 @@ describe("tavi setup speech", () => {
     expect((await run()).out).toContain("All of them are here. Put them to use with");
   });
 
+  it("fetches a voice for some devices beside each language's own, from a list that names no more than that", async () => {
+    const own = list();
+    const { run, fetched, directory, relist } = setup(own);
+    await run({ yes: true });
+    const another = { name: "Ivan", ...credit, lang: "bg", model: publish("ivan", "ivan"), config: publish("config", PIPER) } as const;
+    relist({ ...own, moreVoices: { ivan: another } });
+    const { out } = await run({ yes: true });
+    expect(out).toContain("Ivan (the voice ivan):");
+    expect(fetched.slice(7)).toEqual(expect.arrayContaining(["ivan"]));
+    const files = readSpeechFiles(directory);
+    expect(files?.moreVoices).toMatchObject({ ivan: { lang: "bg", phonemes: "bg", noiseScale: 0.5 } });
+    expect(files?.voices.bg?.model).not.toBe(files?.moreVoices?.["ivan"]?.model);
+    expect((await run()).out).toContain("Speech is set up.");
+    relist({ ...own, moreVoices: { home: another } });
+    await expect(run()).rejects.toThrow("a voice cannot be called home");
+    // What it left out is Tavi's own.
+    relist({ moreVoices: { ivan: another } } as unknown as SpeechList);
+    expect((await run()).out).toContain(`${SPEECH_LIST.recogniser.name}: `);
+    // It goes with the list that named it, and that is said first.
+    relist(own);
+    expect((await run()).out).toContain("This list does not name ivan, set up here before: --yes removes that.");
+    expect((await run({ yes: true })).out).toContain("This list does not name ivan, set up here before: removed.");
+    expect(readSpeechFiles(directory)?.moreVoices).toBeUndefined();
+    expect(existsSync(join(directory, files?.moreVoices?.["ivan"]?.model ?? ""))).toBe(false);
+  });
+
   it("says that speech.json cannot be read, and sets it aside before it writes another", async () => {
     const { run, directory } = setup();
     await run({ yes: true });

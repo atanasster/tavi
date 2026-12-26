@@ -160,8 +160,8 @@ interface Room {
   readonly bells: BoardBells;
   /** The part of a reply that a press just stopped, for the owner to be told. */
   stopped: SpokenPart | undefined;
-  /** In what language and words the household is spoken to. */
-  spokenTo: Pick<DeviceSettingsResult, "language" | "phrases" | "fillers"> | undefined;
+  /** In what language, voice and words the household is spoken to. */
+  spokenTo: Pick<DeviceSettingsResult, "language" | "voice" | "phrases" | "fillers"> | undefined;
   /** The names the household gave, as they are misheard: the last list the owner sent. */
   hints: RecognitionHints | undefined;
   /** When the owner last said what the household keeps. */
@@ -237,7 +237,9 @@ export function openRooms({
     }, lights.saw);
     const mouth = boardMouth({
       speakers: () => welcomed().flatMap(({ speakers }) => speakers),
-      speech: voice,
+      speech: {
+        say: (text, lang, onSound, options) => voice.say(text, lang, onSound, { ...options, voice: room.spokenTo?.voice }),
+      },
       saw: lights.sounds,
       log: (line) => log(`door: ${deviceId}: ${line}`),
       nowMs,
@@ -342,8 +344,11 @@ export function openRooms({
           if (event.kind === "device.notice" && (has(boards, "audio.out") || !has(boards, "remind"))) room.bells.remind(event);
           if (event.kind === "device.hints") hinted(room, event.hints);
           if (event.kind !== "device.named" || room.known === undefined) return;
-          const { handle, name, area, buttons, confirms } = event;
-          room.known = { ...room.known, handle, name, area, buttons, confirms };
+          const { handle, name, area, buttons, confirms, language, voice: called } = event;
+          const speaksOtherwise = room.known.language !== language || room.known.voice !== called;
+          room.known = { ...room.known, handle, name, area, buttons, confirms, language, voice: called };
+          // The words of that language are the owner's to give.
+          if (speaksOtherwise) room.session.offersChanged();
           tell(room);
           // Each of them, since a button that may no longer say yes has its light on still.
           if (screens.asks()) for (const board of room.boards) if (board.welcomed) light(room, board);
@@ -391,10 +396,12 @@ export function openRooms({
   const prepare = ({ boards, spokenTo }: Room): void => {
     if (spokenTo === undefined || !has(boards, "audio.out")) return;
     const { language, phrases, fillers } = spokenTo;
-    voice.prepare([
-      ...PHRASES.flatMap((name) => lineOf(phrases[name], language)),
-      ...SUPPORTED_LOCALES.flatMap((lang) => Object.values(fillers[lang] ?? {}).flatMap((text) => lineOf(text, lang))),
-    ]);
+    voice.prepare(
+      [
+        ...PHRASES.flatMap((name) => lineOf(phrases[name], language)),
+        ...SUPPORTED_LOCALES.flatMap((lang) => Object.values(fillers[lang] ?? {}).flatMap((text) => lineOf(text, lang))),
+      ].map((line) => ({ ...line, voice: spokenTo.voice })),
+    );
   };
   /** Says `text` on the device's speakers, when it has any and there is speech. */
   const sayAloud = (room: Room, text: string, lang: Locale | undefined, seen: Omit<ToSay, "what"> = {}): void => {

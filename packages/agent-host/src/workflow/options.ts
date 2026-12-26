@@ -60,6 +60,14 @@ import type { Locale } from "@tavi/contracts/i18n";
 import type { WorkspacePromptSettingsPort } from "../prompts/system-prompt.js";
 import type { EpochRollover } from "./epoch.js";
 
+/** What the household set for one named device alone. */
+export interface DeviceSpeech {
+  /** The language its chat is answered in. */
+  readonly language?: Locale;
+  /** The only tools its chat may use. */
+  readonly voiceCore?: readonly string[];
+}
+
 export interface WorkflowAdapterOptions {
   readonly taskRouting?: TaskRoutingPort;
   readonly routing?: { readonly service: RouterPort; readonly repository: RouterRepositoryPort };
@@ -407,6 +415,8 @@ export interface WorkflowAdapterOptions {
    * a chat may use what a typed one may, except on an owner under `tools.profile` `voice`.
    */
   readonly voiceCoreSet?: (workspaceId: string) => Promise<boolean>;
+  /** What was set for the named device of this id. */
+  readonly deviceSpeech?: (deviceId: string) => DeviceSpeech | undefined;
   /**
    * What device `deviceId` is, as a person approved it: read once at each admission to its own chat. Absent, or
    * undefined: nobody has said, and its chat is read aloud with nothing said of it.

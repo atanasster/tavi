@@ -225,7 +225,9 @@ export function namedDeviceDependencies(
     workspaceId: base.workspaceId,
     principalId: base.principalId,
     protocolVersion: base.protocolVersion,
-    localeOf: base.localeOf,
+    // Its own, where the household gave it one.
+    localeOf: async (workspaceId) => device.record()?.language ?? (await base.localeOf(workspaceId)),
+    voice: () => device.record()?.voice ?? undefined,
     turnTakingOf: base.turnTakingOf,
     ...(base.replyWithinMsOf === undefined ? {} : { replyWithinMsOf: base.replyWithinMsOf }),
     zoneOf: base.zoneOf,

@@ -105,6 +105,11 @@ export const errors = {
   "error.hardware.badButton": "A button's question is words on one line, at most 512 bytes, and its id is as the board names it",
   "error.hardware.tooManyButtons": "At most {most} buttons of one device ask something: clear one first",
   "error.hardware.badAbout": "What a device is, in your words, is 1 to {most} characters on one line",
+  "error.hardware.badVoice": "A voice's name is 1 to 40 lower-case letters and digits, with hyphens between",
+  "error.hardware.noVoice": "No voice called {voice} is set up here, only {voices}: name it in a list for `tavi setup speech --list`",
+  "error.hardware.noVoices":
+    "No voice called {voice} is set up here, only each language's own: name it in a list for `tavi setup speech --list`",
+  "error.hardware.badTools": "What its chat may use is 1 to {most} tool ids, such as reminders.list",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",
   "error.hardware.nothingWaits": `Nothing of {id} waits for you: see ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `That description of {id} does not wait: it is approved, or another came since. See ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,

@@ -31,6 +31,7 @@ describe("the registry of devices", () => {
     await devices.add(device("Hall_1", "Hall"), AT);
     await devices.add(device("kitchen", "Кухня"), LATER);
     await devices.change("Hall_1", { name: "The hall", area: "Hall", about: "Watches the coats.", handle: "hall", approves: true });
+    await devices.change("Hall_1", { language: "bg", voice: "ivan", voiceCore: ["reminders.list"] });
     expect(await devices.list()).toEqual([
       {
         id: "Hall_1",
@@ -39,6 +40,9 @@ describe("the registry of devices", () => {
         area: "Hall",
         about: "Watches the coats.",
         approves: true,
+        language: "bg",
+        voice: "ivan",
+        voiceCore: ["reminders.list"],
         addedAt: AT,
         parts: [],
         manifests: [],
@@ -51,6 +55,9 @@ describe("the registry of devices", () => {
         area: null,
         about: null,
         approves: false,
+        language: null,
+        voice: null,
+        voiceCore: null,
         addedAt: LATER,
         parts: [],
         manifests: [],

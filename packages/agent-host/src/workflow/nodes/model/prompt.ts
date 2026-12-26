@@ -51,7 +51,10 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
   // `tasks.home`: a task app of the person's own takes their to-dos.
   const tasksHome = await options.tasksHomeServer?.(current.invocation.workspaceId);
   // The person's language: other than English, the facts ask for replies in it and write the local time in its words.
-  const locale = await options.workspaceLocale?.(current.invocation.workspaceId, turnReader(current.invocation));
+  // A device's chat is answered in the device's own, where it was given one.
+  const locale =
+    (await facts.deviceSpeech())?.language ??
+    (await options.workspaceLocale?.(current.invocation.workspaceId, turnReader(current.invocation)));
   const contextBudget = memorySettings.limits.contextTokens;
   // A chat with memory off, or a private one, is a no-memory call too.
   const chatMemoryOff = (await facts.chatMemory()).mode !== undefined;

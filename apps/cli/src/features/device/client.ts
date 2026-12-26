@@ -224,6 +224,26 @@ export async function deviceCliCommand(
         return await changeDevice(options, io, host, { action: "about", id, about: options.deviceAbout ?? null }, (device) =>
           device.about === null ? `${device.id} has no sentence of yours\n` : `${device.id}: ${device.about}\n`,
         );
+      case "speech":
+        return Object.keys(options.speaks ?? {}).length === 0
+          ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
+              const { device, voices } = result as HardwareShown;
+              const { language, voice, voiceCore } = device;
+              const there = voices.length === 0 ? "none" : voices.map(({ name, lang }) => `${name} (${lang})`).join(", ");
+              print(
+                io,
+                options,
+                { language, voice, voiceCore, voices },
+                `${speechLines(device).join("\n")}\n  voices set up here: ${there}\n`,
+              );
+            })
+          : await changeDevice(
+              options,
+              io,
+              host,
+              { action: "speech", id, ...options.speaks },
+              (device) => `${speechLines(device).join("\n")}\n`,
+            );
       case "join": {
         const { joinUnitCommand } = await import("./join-unit.js");
         return await joinUnitCommand(options, io, asksHardware(options, io, host), unitLines, host.joining);
@@ -665,6 +685,14 @@ function nowText(report: HardwareReport | undefined): string {
   ].join("; ");
 }
 
+/** How a device speaks, and what its chat may use. */
+const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): readonly string[] => [
+  `${id}:`,
+  `  language: ${language ?? "as the rest of your home"}`,
+  `  voice: ${voice ?? "its language's own"}`,
+  `  tools: ${voiceCore === null ? "as the rest of your home" : `only ${voiceCore.join(", ")}`}`,
+];
+
 async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
   return await changeHardware(options, io, host, { action: "show", id }, (result, atOwner) => {
     const shown = result as HardwareShown;
@@ -674,6 +702,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       ...(device.about === null ? [] : [`  ${device.about}`]),
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
+      ...(device.language === null && device.voice === null && device.voiceCore === null ? [] : speechLines(device).slice(1)),
       ...device.parts.flatMap(({ part, seenAt, goneAt, cable }) => {
         const report = device.reports.find(({ board }) => board === part);
         const now = nowText(report);

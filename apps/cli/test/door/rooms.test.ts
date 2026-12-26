@@ -4,6 +4,7 @@ import {
   type DeviceButton,
   type DeviceNamed,
   type DevicePayload,
+  type DeviceSettingsResult,
   type DeviceUtteranceResult,
   type LinkCapability,
   type LinkClientMessage,
@@ -19,6 +20,7 @@ import { delay, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { LinkConnection } from "../../src/features/door/connection.js";
+import type { Speaking } from "../../src/features/door/speech.js";
 import { openRooms, type Rooms, type RoomsOptions } from "../../src/features/door/rooms.js";
 
 const open: Rooms[] = [];
@@ -63,6 +65,7 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
     flooded: false,
     answers: undefined as DeviceUtteranceResult | undefined,
     hints: undefined as RecognitionHints | undefined,
+    speaks: {} as Partial<Pick<DeviceSettingsResult, "language" | "voice">>,
   };
   const connect = async (folder: string): Promise<IpcClient> => {
     if (owner.away) throw new Error("no owner answers");
@@ -100,6 +103,7 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
           ok: true,
           result: {
             ...SETTINGS,
+            ...owner.speaks,
             hints: owner.hints,
             device: {
               handle: "hall",
@@ -109,6 +113,7 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
               manifests,
               buttons: owner.buttons,
               confirms: owner.confirms,
+              ...owner.speaks,
             },
           },
         };
@@ -1052,6 +1057,26 @@ describe("a board that is talked to", () => {
     sessions[0]?.push({ kind: "device.hints", hints: { revision: 5, phrases: [] } });
     await turn();
     expect(says()).toEqual(["Call Zlatina", "Call Zlatina", "Call Slatina"]);
+  });
+
+  it("speaks in the voice its device was given, and in another once it is given that", async () => {
+    const spoken: string[] = [];
+    const say: Speaking["say"] = (text, lang, _onSound, { voice, ahead } = {}) => {
+      if (ahead === true && text === "timerDone") spoken.push(`${lang}/${voice ?? ""}`);
+      return { done: Promise.resolve(), drop: () => {} };
+    };
+    const { sessions, join, owner } = door({ speech: () => ({ hear: async () => ({ text: "" }), say }) });
+    owner.speaks = { language: "bg", voice: "ivan" };
+    join([{ type: "cap", cap: "audio.out", id: "speaker", rate: 16_000 } as LinkCapability]).welcomed();
+    await waitFor(() => spoken.length === 1);
+    const named = { kind: "device.named", handle: "hall", name: "Hall", area: null, buttons: [] };
+    const settled = () => sessions[0]?.asked.filter(({ action }) => action === "settings").length;
+    sessions[0]?.push({ ...named, language: "bg", voice: "ivan" });
+    sessions[0]?.push({ ...named, name: "The hall", language: "bg", voice: "ivan" });
+    owner.speaks = { language: "en" };
+    sessions[0]?.push({ ...named, name: "The hall", language: "en", voice: null });
+    await waitFor(() => spoken.length === 2);
+    expect([spoken, settled()]).toEqual([["bg/ivan", "en/"], 2]);
   });
 
   it("is not listened to while the device is muted", async () => {

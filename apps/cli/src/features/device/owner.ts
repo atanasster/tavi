@@ -97,6 +97,9 @@ type DeviceTurnAnswer =
     }
   | { readonly ok: false; readonly error: { readonly code: string; readonly message: string } };
 
+/** The device protocol from which a device is told the voice it was given. */
+const NAMED_VOICE_SINCE = 14;
+
 export interface DeviceCommandDependencies {
   /**
    * The named device the request came from (`named-owner.ts`), which speaks in a chat of its own: `homeOf` answers
@@ -109,6 +112,8 @@ export interface DeviceCommandDependencies {
   /** The workspace's owner: who the device speaks for. Undefined when the workspace has none. */
   readonly principalId: string | undefined;
   readonly localeOf: (workspaceId: string) => Promise<Locale>;
+  /** The voice a device served by name was given. */
+  readonly voice?: () => string | undefined;
   /** The workspace's turn-taking settings (`voiceTurnTakingOf`). */
   readonly turnTakingOf: (workspaceId: string) => Promise<VoiceTurnTaking>;
   /** How long a reply may take to begin on the workspace's local chat model (`DeviceSettingsResult.replyWithinMs`). */
@@ -392,6 +397,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       ok: true,
       result: {
         language: locale,
+        ...(deps.protocolVersion < NAMED_VOICE_SINCE ? {} : definedOnly({ voice: deps.voice?.() })),
         ...(await deps.turnTakingOf(workspaceId)),
         phrases: devicePhrasesIn(locale),
         fillers: deviceFillers(),

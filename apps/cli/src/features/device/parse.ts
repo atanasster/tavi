@@ -6,9 +6,10 @@ import {
   DEVICE_CLOCK_ADVANCE_MAX_MS,
   DEVICE_QOS_LEVELS,
   DeviceClockTimeSchema,
+  type HardwarePayload,
   SENSOR_EVENTS,
 } from "@tavi/contracts";
-import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
+import { isLocale, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
@@ -41,6 +42,7 @@ const DEVICE_ACTIONS = [
   "rename",
   "area",
   "about",
+  "speech",
   "button",
   "approvals",
   "plug",
@@ -74,6 +76,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   approve: ["the device's id"],
   area: ["the device's id"],
   about: ["the device's id"],
+  speech: ["the device's id"],
   button: ["the device's id", "the button"],
   plug: ["the device's id", "the port its board is on"],
   describe: ["the device's id", "the board", "its description's file"],
@@ -210,6 +213,13 @@ Actions:
                              stands nowhere in particular
   about <id> [<sentence>]    Say what a device is in your own words, kept beside
                              its maker's sentence; with none, it is taken away
+  speech <id> [--language en|bg|home] [--voice <name>|home] [--tools <a,b>|home]
+                             The language a device says things in by itself and
+                             has typed words answered in (what you say to it is
+                             answered in the language you said it in), the voice
+                             it speaks with, and the only tools its chat may use,
+                             each home for as the rest of your home. With none of
+                             them, says how they are and which voices there are
   button <id> <button> [<question>]
                              Give a button of its boards something to ask in
                              the device's chat, as if you had typed it, once
@@ -408,6 +418,8 @@ export interface DeviceCliOptions {
   readonly replaces?: string;
   /** (area, accept) Where it stands. */
   readonly deviceArea?: string;
+  /** (speech) How it speaks, and the only tools its chat may use; null for as the rest of the home. */
+  readonly speaks?: Omit<Extract<HardwarePayload, { readonly action: "speech" }>, "action" | "id">;
   /** (about, accept) What it is, in the household's words. */
   readonly deviceAbout?: string;
   /** (button) The button, what it asks, in which language, and that a short press asks it. */
@@ -522,6 +534,27 @@ function listenAddressOf(listen: string | undefined): string | undefined {
   return address;
 }
 
+/** What `device speech` is told of each: `home` is as the rest of the home. */
+function speechOf(flags: ReadonlyMap<string, string>): DeviceCliOptions["speaks"] {
+  const [language, voice, tools] = ["--language", "--voice", "--tools"].map((flag) => {
+    const said = flags.get(flag)?.trim();
+    return said === "home" ? null : said;
+  });
+  if (typeof language === "string" && !isLocale(language))
+    throw new UsageError(`--language must be ${SUPPORTED_LOCALES.join(" or ")}, or home`, DEVICE_USAGE);
+  return definedOnly({
+    language,
+    voice,
+    tools:
+      typeof tools === "string"
+        ? tools
+            .split(",")
+            .map((one) => one.trim())
+            .filter((one) => one !== "")
+        : tools,
+  });
+}
+
 /** An account or group name, as `useradd` takes one. */
 const ACCOUNT_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/;
 /** An ALSA device name: `default`, `plughw:1,0`, `hw:CARD=Device,DEV=0`. */
@@ -568,6 +601,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     approve: ["--digest", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
+    speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
     button: ["--lang", "--format", "--data-dir"],
     plug: ["--board", "--baud", "--format", "--data-dir"],
     describe: ["--format", "--data-dir"],
@@ -806,6 +840,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         into: flags.get("--into"),
         replaces: flags.get("--replace"),
         deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
+        speaks: action === "speech" ? speechOf(flags) : undefined,
         deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,

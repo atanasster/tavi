@@ -69,7 +69,7 @@ export interface SpeechTiming {
 
 const TIMING: SpeechTiming = { startMs: 60_000, answerMs: 30_000, backoffMs: 500, backoffMostMs: 60_000, stableMs: 60_000 };
 
-/** The most it may hold. The recogniser and two voices stay under two gigabytes. */
+/** The most it may hold. The recogniser and two voices stay under two gigabytes, and each voice more is about a tenth of one. */
 export const SPEECH_RSS_KB = 3 * 1024 * 1024;
 /** How often that is looked at: all day long, so not as often as of a child with one task. */
 const RSS_EVERY_MS = 5_000;
@@ -93,8 +93,16 @@ export interface Speech {
   readonly ready: () => boolean;
   /** The words of one turn's sound; waits for the models to load. */
   readonly hear: (sound: Int16Array) => Promise<EarsHeard>;
-  /** Makes `text` into sound, clause by clause. `ahead` when it is not to be said yet: whatever is comes before it. */
-  readonly say: (text: string, lang: SpeechLanguage, onSound: (sound: SaidSound) => void, options?: { readonly ahead?: boolean }) => Saying;
+  /**
+   * Makes `text` into sound, clause by clause. `ahead` when it is not to be said yet: whatever is comes before it. `voice`: the
+   * one of that name, when there is one that speaks `lang`.
+   */
+  readonly say: (
+    text: string,
+    lang: SpeechLanguage,
+    onSound: (sound: SaidSound) => void,
+    options?: { readonly ahead?: boolean; readonly voice?: string | undefined },
+  ) => Saying;
   readonly close: () => Promise<void>;
 }
 
@@ -149,8 +157,8 @@ export function speechLaunch(setup: SpeechSetup, engine?: string): SpeechLaunch 
     files.push(path);
     return path;
   };
-  const { recogniser, voices, phonemiser } = setup;
-  const voice = (of: VoiceFiles): VoiceFiles => ({ ...of, model: real(of.model), tokens: real(of.tokens) });
+  const { recogniser, voices, moreVoices = {}, phonemiser } = setup;
+  const voice = <Voice extends VoiceFiles>(of: Voice): Voice => ({ ...of, model: real(of.model), tokens: real(of.tokens) });
   const resolved: SpeechSetup = {
     recogniser: {
       encoder: real(recogniser.encoder),
@@ -164,6 +172,7 @@ export function speechLaunch(setup: SpeechSetup, engine?: string): SpeechLaunch 
       ...(voices.bg === undefined ? {} : { bg: voice(voices.bg) }),
       ...(voices.en === undefined ? {} : { en: voice(voices.en) }),
     },
+    moreVoices: Object.fromEntries(Object.entries(moreVoices).map(([name, of]) => [name, voice(of)])),
     ...(phonemiser === undefined
       ? {}
       : { phonemiser: { program: real(phonemiser.program), ...(phonemiser.data === undefined ? {} : { data: real(phonemiser.data) }) } }),
@@ -398,7 +407,7 @@ export function openSpeech(options: SpeechOptions): Speech {
           lost: (why) => reject(new Error(why)),
         });
       }),
-    say: (text, lang, onSound, { ahead = false } = {}) => {
+    say: (text, lang, onSound, { ahead = false, voice } = {}) => {
       const id = nextId();
       let settle: { readonly resolve: () => void; readonly reject: (error: Error) => void } | undefined;
       const done = new Promise<void>((resolve, reject) => (settle = { resolve, reject }));
@@ -407,7 +416,7 @@ export function openSpeech(options: SpeechOptions): Speech {
         return { done, drop: () => undefined };
       }
       ask({
-        request: { t: "say", id, lang, text, ...(ahead ? { ahead: true as const } : {}) },
+        request: { t: "say", id, lang, text, ...(voice === undefined ? {} : { voice }), ...(ahead ? { ahead: true as const } : {}) },
         answered: (answer, sound) => {
           if (answer.t === "refused") {
             forget(id);

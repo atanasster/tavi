@@ -1196,6 +1196,15 @@ describe("prefix continuity across a chat's model calls", () => {
         expect(held.bodies[0]).not.toMatch(/"max_(completion_)?tokens":512\b/);
       });
 
+      it("is held to the tools it was given, in place of the workspace's and with nothing added", async () => {
+        const deviceSpeech = () => ({ voiceCore: ["web_search"] });
+        for (const extra of [{}, { voiceCoreSet: async () => true }, { toolProfile: async () => "voice" }]) {
+          const { bodies } = await said(["web_search"], { ...extra, deviceSpeech });
+          expect(names(bodies[0]!)).toEqual(["web_search"]);
+          expect(bodies[0]).toMatch(/"max_(completion_)?tokens":512\b/);
+        }
+      });
+
       it("is held to the voice tools the person set, and on an owner whose every chat is", async () => {
         for (const extra of [{ voiceCoreSet: async () => true }, { toolProfile: async () => "voice" }]) {
           const { bodies } = await said(["web_search"], extra);

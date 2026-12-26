@@ -10,8 +10,8 @@ function engine() {
   const asked: string[] = [];
   const state = { fails: false };
   const speech: Speaking = {
-    say: (text, lang, onSound, { ahead = false } = {}) => {
-      asked.push(`${lang} ${text}${ahead ? " ahead" : ""}`);
+    say: (text, lang, onSound, { ahead = false, voice } = {}) => {
+      asked.push(`${lang}${voice === undefined ? "" : `/${voice}`} ${text}${ahead ? " ahead" : ""}`);
       if (!state.fails) onSound(sound);
       return { done: state.fails ? Promise.reject(new Error("no voice")) : Promise.resolve(), drop: () => {} };
     },
@@ -65,10 +65,21 @@ describe("words made into sound ahead", () => {
     expect(second.asked).toEqual(["en Hm.", "en Hm. ahead"]);
   });
 
-  it("are the last sixty-four", async () => {
+  it("are made in each voice they are said in", async () => {
     const { speech, asked } = engine();
     const voice = madeAhead(() => speech);
-    voice.prepare(Array.from({ length: 65 }, (_, at) => ({ text: String(at), lang: "en" as const })));
+    voice.prepare([{ text: "Hm.", lang: "bg", voice: "ivan" }]);
+    await delay(1);
+    voice.prepare([{ text: "Hm.", lang: "bg" }]);
+    await delay(1);
+    for (const one of ["ivan", undefined, "maria"]) await voice.say("Hm.", "bg", () => {}, { voice: one }).done;
+    expect(asked).toEqual(["bg/ivan Hm. ahead", "bg Hm. ahead", "bg/maria Hm."]);
+  });
+
+  it("are the last two hundred and fifty-six", async () => {
+    const { speech, asked } = engine();
+    const voice = madeAhead(() => speech);
+    voice.prepare(Array.from({ length: 257 }, (_, at) => ({ text: String(at), lang: "en" as const })));
     await delay(1);
     asked.length = 0;
     await said(voice, "0");

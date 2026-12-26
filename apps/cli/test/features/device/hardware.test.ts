@@ -1,9 +1,13 @@
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { canonicalJson, DEVICE_PARTS_MAX, IPC_PASSWORD_NEEDED, type HardwarePayload, type JoinUnit } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
+import { SPEECH_SETUP_FILE, speechDirectory } from "../../../src/features/door/speech-files.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
 import { refuseKeyed } from "../../../src/shared/ipc-decisions.js";
 import { NO_PORTS, withDevices } from "../../support/named-devices.js";
@@ -156,6 +160,45 @@ describe("the devices of a home, from a page", () => {
         refusedWith("hardware.badAbout", "INVALID_INPUT"),
       );
       expect(await ask({ action: "about", id: "hall", about: null })).toMatchObject({ result: { device: { about: null } } });
+    });
+  });
+
+  it("speak as the household says, in a voice that is set up where their boards are heard", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry) => {
+      await registry.add("hall", "Hall");
+      const deps = { registry, dataDirectory: directory } as unknown as HardwareDependencies;
+      const reports = async () => [];
+      const ask = async (payload: HardwarePayload) =>
+        await hardwareCommand({ ...deps, reports, answers: async () => true, hasSidecar: () => false }, payload, hostCaller(true));
+      const speech = async (next: object) => await ask({ action: "speech", id: "hall", ...next });
+      // What a sidecar of its own has for voices is not known here.
+      expect(await speech({ language: "bg", voice: "piper-ivan", tools: ["reminders.list", "reminders.list"] })).toMatchObject({
+        result: { device: { language: "bg", voice: "piper-ivan", voiceCore: ["reminders.list"] } },
+      });
+      expect(await speech({ voice: null })).toMatchObject({ result: { device: { language: "bg", voice: null } } });
+      await expect(speech({ voice: "Iván" })).resolves.toMatchObject(refusedWith("hardware.badVoice", "INVALID_INPUT"));
+      for (const tools of [[], ["no tool"], Array.from({ length: 9 }, (_, at) => `a.t${String(at)}`)])
+        expect(await speech({ tools })).toMatchObject(refusedWith("hardware.badTools", "INVALID_INPUT"));
+      await registry.admit("hall", "ear", DIGEST);
+      expect(await speech({ voice: "ivan" })).toMatchObject(refusedWith("hardware.noVoices", "INVALID_INPUT"));
+      const file = { model: "x.onnx", tokens: "x.txt" };
+      mkdirSync(speechDirectory(directory));
+      writeFileSync(
+        join(speechDirectory(directory), SPEECH_SETUP_FILE),
+        JSON.stringify({
+          recogniser: { encoder: "e", decoder: "d", joiner: "j", tokens: "t" },
+          detector: "v",
+          voices: {},
+          moreVoices: { ivan: { ...file, lang: "bg" } },
+        }),
+      );
+      expect(await speech({ voice: "maria" })).toMatchObject(refusedWith("hardware.noVoice", "INVALID_INPUT"));
+      expect(await speech({ voice: "ivan" })).toMatchObject({ result: { device: { voice: "ivan" } } });
+      expect(await ask({ action: "show", id: "hall" })).toMatchObject({ result: { voices: [{ name: "ivan", lang: "bg" }] } });
+      expect(await speech({ language: null, voice: null, tools: null })).toMatchObject({
+        result: { device: { language: null, voice: null, voiceCore: null } },
+      });
     });
   });
 

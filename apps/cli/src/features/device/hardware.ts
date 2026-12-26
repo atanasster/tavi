@@ -21,6 +21,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { socketPathTooLong } from "../../server/device-endpoint.js";
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { Door } from "../door/owner.js";
+import { voicesSetUp } from "../door/speech-files.js";
 import type { UnitJoiner } from "../join/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
@@ -210,7 +211,14 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       case "show": {
         const device = registry.get(payload.id);
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id: payload.id });
-        return { ok: true, result: { device: await shown(device), reviews: await manifestReviews(registry, device) } };
+        return {
+          ok: true,
+          result: {
+            device: await shown(device),
+            reviews: await manifestReviews(registry, device),
+            voices: voicesSetUp(deps.dataDirectory),
+          },
+        };
       }
       case "add": {
         const { id, name } = payload;
@@ -223,6 +231,18 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return await changed(registry.place(payload.id, payload.area));
       case "about":
         return await changed(registry.tell(payload.id, payload.about));
+      case "speech": {
+        const { id, language, voice, tools } = payload;
+        // Those of a device with a sidecar of its own are in it: nobody here knows them.
+        if (typeof voice === "string" && (registry.get(id)?.parts.length ?? 0) > 0) {
+          const names = voicesSetUp(deps.dataDirectory).map(({ name }) => name);
+          if (!names.includes(voice))
+            return names.length === 0
+              ? refuseKeyed("INVALID_INPUT", "error.hardware.noVoices", { voice })
+              : refuseKeyed("INVALID_INPUT", "error.hardware.noVoice", { voice, voices: names.join(", ") });
+        }
+        return await changed(registry.speaks(id, { language, voice, tools }));
+      }
       case "button": {
         const { id, button, say, lang = null, on = "hold" } = payload;
         return await changed(say === null ? registry.askNothing(id, button) : registry.ask(id, { button, say, lang, on }));

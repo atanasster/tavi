@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { DeviceVoiceSchema } from "./device-voice.js";
 import { utf8Bytes } from "./content-label.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { IdSchema } from "./ids.js";
@@ -267,6 +268,9 @@ export const DeviceNamedSchema = z.object({
   area: z.string().min(1).max(40).nullable(),
   /** The buttons that ask something, and what: any other only says that it was pressed. */
   buttons: z.array(DeviceButtonSchema).max(DEVICE_BUTTONS_MAX).readonly(),
+  /** The language and the voice it was given for itself, null for the household's: with another of either, ask for the settings again. */
+  language: z.enum(SUPPORTED_LOCALES).nullable().optional(),
+  voice: DeviceVoiceSchema.nullable().optional(),
   /**
    * The buttons whose press says yes to a card of the device's: each declared so in the approved manifest of a board
    * that is plugged into the server's own computer.
@@ -288,6 +292,8 @@ export type DeviceNamed = z.infer<typeof DeviceNamedSchema>;
  */
 export const DeviceSettingsResultSchema = z.object({
   language: z.enum(SUPPORTED_LOCALES),
+  /** Device protocol 14: the voice the household gave it, by name. Whoever has none of that name, or is to say something in another language, uses the language's own. */
+  voice: sinceDeviceProtocol(14, DeviceVoiceSchema.optional()),
   /** `VoiceTurnTaking`: how long it listens after speaking, and the silence that ends an utterance. */
   followUpMs: z.number().int().nonnegative(),
   endpointMs: z.number().int().nonnegative(),

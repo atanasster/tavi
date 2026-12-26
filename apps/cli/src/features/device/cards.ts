@@ -57,7 +57,8 @@ export interface DeviceCardsDependencies {
   readonly approves: (deviceId: string) => boolean;
   readonly repositories: Pick<PersistencePort["repositories"], "approvals" | "reminders" | "tasks">;
   readonly tools: Pick<ToolRegistry, "get">;
-  readonly localeOf: (workspaceId: string) => Promise<Locale>;
+  /** The language the device speaks by itself. */
+  readonly localeOf: (workspaceId: string, deviceId: string) => Promise<Locale>;
   readonly zoneOf: (workspaceId: string) => Promise<string>;
   /** Whether what a call carries reaches screens with its secrets masked (`tools.redactResults`). */
   readonly masks: (workspaceId: string) => Promise<boolean>;
@@ -194,7 +195,7 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
     if (watcher === undefined) return;
     const { workspaceId } = watcher;
     const change = changes.get(deviceId);
-    const locale = await deps.localeOf(workspaceId);
+    const locale = await deps.localeOf(workspaceId, deviceId);
     const rows = await waitingIn(taskId, steps);
     if (rows.length === 0) return;
     // A call whose words fail is still asked for, in the app.
@@ -274,7 +275,7 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
     const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
     const watcher = deviceId === undefined ? undefined : watching.get(deviceId);
     if (deviceId === undefined || watcher?.screen() !== true || watcher.workspaceId !== reminder.workspaceId) return;
-    const locale = await deps.localeOf(reminder.workspaceId);
+    const locale = await deps.localeOf(reminder.workspaceId, deviceId);
     const masks = await deps.masks(reminder.workspaceId);
     const up = shown.get(deviceId);
     // Talked over while it was made; and a question to the person is never taken off for news.

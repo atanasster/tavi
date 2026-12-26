@@ -45,7 +45,7 @@ import {
 import { validateToolInput } from "../dispatch.js";
 import { threadIdOf, executionLeaseOf, assertLeaseCurrent } from "../run-config.js";
 import { AGENTS_WAIT_TOOL_ID, ASK_USER_TOOL_ID, handoffAllowed } from "../waits.js";
-import type { ChatMemoryState } from "../options.js";
+import type { ChatMemoryState, DeviceSpeech } from "../options.js";
 import type { TaskRow } from "./core.js";
 import type { HookScope } from "./hooks.js";
 
@@ -193,6 +193,11 @@ export function createOfferScope(scope: HookScope) {
       const row = await task();
       return row !== undefined && isDeviceChat(row);
     });
+    const deviceSpeech = once(async () => {
+      const row = await task();
+      const deviceId = row === undefined ? undefined : deviceOfChat(row);
+      return deviceId === undefined ? undefined : options.deviceSpeech?.(deviceId);
+    });
     const forDevice = once(async () => {
       if (await deviceChat()) return true;
       const chatId = invocation.chatTaskId;
@@ -201,20 +206,23 @@ export function createOfferScope(scope: HookScope) {
       return chat !== undefined && isDeviceChat(chat);
     });
     // A named device's chat can do what a typed one can, its everyday tools up front and the rest behind `tools.search`:
-    // the whole list is tens of seconds of reading for a local model. It is held to `tools.voiceCore` where the person
-    // set one, to keep something out of the room, and, read aloud, on an owner whose every chat is.
+    // the whole list is tens of seconds of reading for a local model. It is held to its own list, or to `tools.voiceCore`,
+    // where the person set one, to keep something out of the room, and, read aloud, on an owner whose every chat is.
     const toolProfile = once(async () => {
       const profile = await options.toolProfile?.(invocation.workspaceId);
       if (!(await deviceChat()) || (profile === "voice" && isReadAloud(invocation.turnDevice))) return profile;
-      return (await options.voiceCoreSet?.(invocation.workspaceId)) === true ? "voice" : "compact";
+      return (await deviceSpeech())?.voiceCore !== undefined || (await options.voiceCoreSet?.(invocation.workspaceId)) === true
+        ? "voice"
+        : "compact";
     });
     const attended = once(async () => isAttendedOrigin(await origin()) && (await policy()).mode === "attended");
     const voiceCore = once(async () => {
       // An attended chat under `tools.profile: "voice"` only; any other task keeps its tools.
       if ((await toolProfile()) !== "voice" || !((await deviceChat()) || (await attended()))) return undefined;
-      const listed = (await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE;
+      const own = (await deviceSpeech())?.voiceCore;
+      const listed = own ?? (await options.voiceCore?.(invocation.workspaceId)) ?? DEFAULT_VOICE_CORE;
       // A list the person set is never widened.
-      const widened = (await deviceChat()) && (await options.voiceCoreSet?.(invocation.workspaceId)) !== true;
+      const widened = own === undefined && (await deviceChat()) && (await options.voiceCoreSet?.(invocation.workspaceId)) !== true;
       const core = widened ? [...listed, ...OWN_BODY_TOOLS] : listed;
       const withheld = await deviceWithholding({ deviceChat, forDevice });
       return new Set(core.filter((id) => !withheld(id)));
@@ -235,6 +243,7 @@ export function createOfferScope(scope: HookScope) {
       toolDeferral: once(async () => await options.toolDeferral?.(invocation.workspaceId, taskId)),
       toolProfile,
       deviceChat,
+      deviceSpeech,
       forDevice,
       voiceCore,
       readAloud,
@@ -564,6 +573,8 @@ export interface StepFacts {
   readonly attended: () => Promise<boolean>;
   /** Whether the task is a named device's own chat (`isDeviceChat`). */
   readonly deviceChat: () => Promise<boolean>;
+  /** What the household set for the device whose chat this is (`deviceSpeech`). */
+  readonly deviceSpeech: () => Promise<DeviceSpeech | undefined>;
   /** Whether the step works for a named device: in its chat, or in a worker of that chat at any depth. */
   readonly forDevice: () => Promise<boolean>;
   /** Whether the step's reply is read aloud: a named device's chat, unless it was approved as answering another way; any other, held to a voice core. */

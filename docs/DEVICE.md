@@ -169,7 +169,7 @@ The folder is made `0750` when it is missing, and the owner refuses to start on 
 
 **On Windows** the sidecar runs as the owner's own account, so there is no group to share with. The endpoint is a named pipe under a fresh random name at each start, which `device.json` gives as its `endpoint`: there is no `device.sock`. The pipe admits this account, SYSTEM and Administrators, and no network logon; the folder is made private to the same three, and the owner refuses to start on one other accounts can reach, naming the `icacls` command that closes it. `tavi device setup` takes no `--group` there. An owner started on a folder another owner is using is refused before it touches anything there; what a crashed owner left is taken over. A sidecar must check that the pipe belongs to its own account (or SYSTEM or Administrators) before it sends the cookie. An actuator controller is reached through a pipe or socket, never a serial port.
 
-**Versions.** The device endpoint keeps a protocol version of its own, apart from the owner's: `device.json` names the newest it takes (`protocolVersion`) and the oldest (`minProtocolVersion`), and a sidecar says hello in any version between them; `ready` answers with that version, and both speak it. A hello outside the range gets no answer: the owner closes the connection. So an owner can move on while a sidecar already on a board keeps the version it was built for. The owner takes 9 to 14 today (`DEVICE_PROTOCOL_MIN_VERSION` and `DEVICE_PROTOCOL_VERSION` in `@tavi/contracts`). 10 adds where speech came from (`source` on `wake`, `utterance`, `partial` and `interrupt`) and the answers that say speech was not acted on for it (an utterance's `ignored`, a wake's and a partial's `ignored`, an interrupt's reason `direction`), and recognition hints (a `settings` call's `capabilities.hints`, and the `device.hints` event on its watch); the owner sends those answers and that event only to a sidecar that said hello in 10 or later, and refuses a `source` or `capabilities.hints` from one in 9 with `INVALID_INPUT`, so a sidecar that mixes versions fails in its own tests. 11 adds `brief`, a spoken reply's short form for a small screen. 12 adds a reminder said on the device it was set on: the `device.notice` event on its watch, sent only to a sidecar that said hello in 12, and `notice`, what came of it. 13 adds a card on a named device's screen: `capabilities.cards` in `settings`, the `device.card` event on its watch, `onCard` on the `approval.required` it asks, and `card`, the person's answer. 14 adds what a device served by name says it is: `capabilities.manifests` in `settings`, `device` in its answer, `manifest`, which sends one the owner has not seen, and the `device.named` event on its watch. The exported schemas mark each with `x-tavi-since`, the version that added it. Every event keeps the client protocol's version in its envelope, whichever version the connection speaks. An owner from before the range writes no `minProtocolVersion` and takes `protocolVersion` only. `tavi device simulate` and `status` say hello in the newest version both speak, and say which versions the owner takes when they share none.
+**Versions.** The device endpoint keeps a protocol version of its own, apart from the owner's: `device.json` names the newest it takes (`protocolVersion`) and the oldest (`minProtocolVersion`), and a sidecar says hello in any version between them; `ready` answers with that version, and both speak it. A hello outside the range gets no answer: the owner closes the connection. So an owner can move on while a sidecar already on a board keeps the version it was built for. The owner takes 9 to 14 today (`DEVICE_PROTOCOL_MIN_VERSION` and `DEVICE_PROTOCOL_VERSION` in `@tavi/contracts`). 10 adds where speech came from (`source` on `wake`, `utterance`, `partial` and `interrupt`) and the answers that say speech was not acted on for it (an utterance's `ignored`, a wake's and a partial's `ignored`, an interrupt's reason `direction`), and recognition hints (a `settings` call's `capabilities.hints`, and the `device.hints` event on its watch); the owner sends those answers and that event only to a sidecar that said hello in 10 or later, and refuses a `source` or `capabilities.hints` from one in 9 with `INVALID_INPUT`, so a sidecar that mixes versions fails in its own tests. 11 adds `brief`, a spoken reply's short form for a small screen. 12 adds a reminder said on the device it was set on: the `device.notice` event on its watch, sent only to a sidecar that said hello in 12, and `notice`, what came of it. 13 adds a card on a named device's screen: `capabilities.cards` in `settings`, the `device.card` event on its watch, `onCard` on the `approval.required` it asks, and `card`, the person's answer. 14 adds what a device served by name says it is: `capabilities.manifests` in `settings`, `device` in its answer, `manifest`, which sends one the owner has not seen, and the `device.named` event on its watch, with the language and the voice it was given for itself (`voice` in the settings too). The exported schemas mark each with `x-tavi-since`, the version that added it. Every event keeps the client protocol's version in its envelope, whichever version the connection speaks. An owner from before the range writes no `minProtocolVersion` and takes `protocolVersion` only. `tavi device simulate` and `status` say hello in the newest version both speak, and say which versions the owner takes when they share none.
 
 A connection on the device endpoint may send two commands, `device` and `unsubscribe`. Anything else is refused `NOT_AUTHORIZED`: no settings, no approvals, no other chats, no `run`. The commands are in [IPC.md](IPC.md#a-spoken-device).
 
@@ -238,7 +238,7 @@ Once it has been quiet for [`voice.sessionIdleMs`](CONFIGURATION.md) (10 minutes
 tavi config set tools.voiceCore reminders.spoken,reminders.list,reminders.cancel,web_search
 ```
 
-Every device's chat is then held to that list, with no `tools.search`. One that is read aloud has the other limits of a [voice chat](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice) too: two model steps a turn and 512 output tokens a step. `tavi config unset tools.voiceCore` lifts it. On an owner under `tools.profile voice`, every attended chat has all of those limits, and so has a device's that is read aloud.
+Every device's chat is then held to that list, with no `tools.search`, except one you gave [tools of its own](#how-it-speaks). One that is read aloud has the other limits of a [voice chat](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice) too: two model steps a turn and 512 output tokens a step. `tavi config unset tools.voiceCore` lifts it. On an owner under `tools.profile voice`, every attended chat has all of those limits, and so has a device's that is read aloud.
 
 The list limits tools, not memory: your preferences and the memories that match what was said are still given to the model each turn. To keep your memory out of the room, turn memory off in the device's chat, with the memory icon in its header ([MEMORY.md](MEMORY.md)). It stays off in the chats that follow it. If you erase the chat, the next one begins with memory on.
 
@@ -260,6 +260,16 @@ tavi device approve kitchen --digest 5e5e5e5e5e5e    # as show printed it
 Settings → **Hardware** shows the same and approves it with a button. `show` prints the command that approves what it showed; the digest in it keeps a description that came since from being approved unseen. Home tells you once when one waits, by the name you gave the device and with none of its own words. Nothing in a manifest is told to a model, and nothing it declares is used while it waits. Of what you approved, its [readings, presence, buttons and battery](#what-a-named-device-senses) and its [cameras](#what-a-named-device-sees) are used, and what it has, how it answers and its maker's sentence [shape its chat](#its-name-its-place-and-what-it-is). When new firmware declares something else, the manifest you approved stays in force and the changed one waits, with the changed fields listed. A text in it that reads like an instruction, or hides characters, is marked, and then `approve` needs `--marked`. A manifest is approved for each device: `show` says which of your others already has the same one approved.
 
 <a id="its-name-its-place-and-what-it-is"></a>**Its name, its place and what it is** are yours to say: `tavi device rename kitchen "The kitchen"`, `tavi device area kitchen "Ground floor"`, and `tavi device about kitchen "Tells how the air is."`, one sentence, which `tavi device show` prints beside what its maker says. `tavi device about kitchen` takes it away. Once you approved [what the device says it is](#what-a-device-says-it-is), its chat is told all three from your next message, with whether it hears, speaks, shows and sees. Without a sentence of yours it is told its maker's, quoted, and marked as a description and not an instruction. `tavi system-prompt preview --chat <id>` and **Layers** in the chat's own panel show what it is told. A connected device that sent a manifest is told its name and place at once.
+
+<a id="how-it-speaks"></a>**How it speaks, and with which tools.** Each device can have a language, a voice and a list of tools of its own, whether or not you approved what it says it is:
+
+```bash
+tavi device speech kitchen --language bg --voice ivan --tools reminders.list,web_search
+tavi device speech kitchen --voice home    # as the rest of your home again
+tavi device speech kitchen                 # how it is, and which voices there are
+```
+
+Settings → **Hardware** → **Manage** has the same. The **language** is what it says by itself in, what its cards and reminders are written in, and what typed words are answered in. What you say to it is answered in the language you said it in. The **voice** says all of it that is in the voice's own language, and the rest is said in that language's usual voice. A device made of boards speaks with a voice [you set up](#setting-speech-up) beside the usual ones; a sidecar that speaks for itself is given the name you say, and does with it what it can. **Tools** are the only ones its chat may use, one to eight, in place of `tools.voiceCore`. With tools of its own on an owner that runs a local model for this device's profile (`tavi serve --profile device`), its prompt is loaded into the model at the start, as Home's is.
 
 **Its boards.** `tavi device replace kitchen ear` gives a code for a new board to take the place of the one called `ear`, with what you approved of it, so the same model is not asked about again. `tavi device forget kitchen ear` takes a board out.
 
@@ -403,7 +413,7 @@ tavi setup speech
 | [Piper](https://huggingface.co/rhasspy/piper-voices) `bg_BG-dimitar-medium` | The Bulgarian voice | 63 MB | CC0 | the Piper project; recordings from the Open Home Foundation's voice datasets |
 | [Piper](https://huggingface.co/rhasspy/piper-voices) `en_US-ljspeech-medium` | The English voice | 64 MB | public domain | Bryce Beattie, for the Piper project; the LJ Speech recordings, by Linda Johnson and Keith Ito |
 
-**Other models.** `tavi setup speech --list mine.json` uses a list of your own in place of Tavi's: another Piper voice, or a finer recogniser of the same kind (a NeMo transducer in ONNX). A list may leave a voice out. All of it together must load within a minute and stay under 3 GB of memory, or the door ends it and tries again, and its log says so. Every file has an address (`https` only), its SHA-256 and its size in bytes, and every model a name, a licence and a credit:
+**Other models.** `tavi setup speech --list mine.json` uses a list of your own in place of Tavi's: another Piper voice, or a finer recogniser of the same kind (a NeMo transducer in ONNX). It names only what is to be different: `recogniser`, `detector`, `voices` or `moreVoices`, each whole, so a list with `voices` may leave a language's voice out. All of it together must load within a minute and stay under 3 GB of memory, or the door ends it and tries again, and its log says so. Every file has an address (`https` only), its SHA-256 and its size in bytes, and every model a name, a licence and a credit:
 
 ```json
 {
@@ -421,6 +431,20 @@ tavi setup speech
   "voices": {
     "en": {
       "name": "My voice", "licence": "…", "credit": "…",
+      "model": { "url": "https://…/voice.onnx", "sha256": "…", "bytes": 63531379 },
+      "config": { "url": "https://…/voice.onnx.json", "sha256": "…", "bytes": 4972 }
+    }
+  }
+}
+```
+
+`moreVoices` holds voices for [some devices only](#how-it-speaks), beside each language's own: at most eight, each under the name you give it to a device by (small letters and digits, with hyphens between), written as the ones above with its `lang`, `bg` or `en`. `home` is no name for one. A list takes the place of the one before it: name every voice in it that is to stay, and the command says which would go. One with nothing but `moreVoices` has Tavi's own models for the rest:
+
+```json
+{
+  "moreVoices": {
+    "ivan": {
+      "lang": "bg", "name": "Another Bulgarian voice", "licence": "…", "credit": "…",
       "model": { "url": "https://…/voice.onnx", "sha256": "…", "bytes": 63531379 },
       "config": { "url": "https://…/voice.onnx.json", "sha256": "…", "bytes": 4972 }
     }
@@ -609,7 +633,7 @@ The web UI on a phone works as well, as for any chat. The decision is recorded a
 
 ## What the device says on its own
 
-Some things the device says with no turn behind it, in the workspace's language, from the owner's answer to `device settings`, so a headless device never leaves you guessing:
+Some things the device says with no turn behind it, in the workspace's language or [the one it was given](#how-it-speaks), from the owner's answer to `device settings`, so a headless device never leaves you guessing:
 
 | When | English | Bulgarian |
 | --- | --- | --- |

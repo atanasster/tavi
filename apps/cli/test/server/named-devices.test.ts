@@ -12,6 +12,7 @@ import {
   pendingRoundFromAdmission,
   TODO_ALLOW_RULE_ID,
   type ClientEvent,
+  type DeviceSettingsResult,
   type DeviceUtteranceResult,
   type HardwareShown,
   type ModelPort,
@@ -26,6 +27,7 @@ import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
+import { devicePhrasesIn } from "../../src/features/device/fillers.js";
 import { LISTED_DEVICES_FILE, namedDeviceFolder } from "../../src/features/device/named.js";
 import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { deviceDirectoryOf, serve, type ServeHandle } from "../../src/server/serve.js";
@@ -225,6 +227,48 @@ describe("devices served by name", () => {
     expect(tools()).toEqual(["reminders_list"]);
   });
 
+  it("speaks to each device in its own language and voice, and holds its chat to its own tools", async () => {
+    const directory = directories.create();
+    await addDevices(directory, ["mini-tavi", ["kitchen", "Kitchen"]]);
+    const { model, requests } = recording();
+    const handle = await start(directory, model);
+    const mini = await named(directory, "mini-tavi");
+    const kitchen = await named(directory, "kitchen");
+    const settings = async (device: Attached, id: string) => {
+      const answer = await device.request("device", { action: "settings" }, id);
+      return answer.ok ? (answer.result as DeviceSettingsResult) : undefined;
+    };
+    await handle.runtime.devices.speaks("mini-tavi", { language: "bg", voice: "ivan", tools: ["reminders.list"] });
+    expect(await settings(mini, "s1")).toMatchObject({ language: "bg", voice: "ivan", phrases: devicePhrasesIn("bg") });
+    // One from before a voice of its own was a thing is not told of it.
+    const older = await settings(await attach(namedDeviceFolder(directory, "mini-tavi"), 13), "s1");
+    expect(older).toMatchObject({ language: "bg", phrases: devicePhrasesIn("bg") });
+    expect(older).not.toHaveProperty("voice");
+    // Changed again and again while it asks: what it is told is of one moment.
+    for (const [at, language] of (["en", "bg", "en", "bg"] as const).entries()) {
+      const [told] = await Promise.all([
+        mini.request("device", { action: "settings", capabilities: { kinds: [], manifests: [] } }, `race-${String(at)}`),
+        handle.runtime.devices.speaks("mini-tavi", { language }),
+      ]);
+      const result = told.ok ? (told.result as DeviceSettingsResult) : undefined;
+      expect(result?.device?.language).toBe(result?.language);
+    }
+    expect(await settings(kitchen, "s1")).toMatchObject({ language: "en" });
+    expect(await settings(kitchen, "s2")).not.toHaveProperty("voice");
+    const said = async (device: Attached, id: string) => {
+      const before = requests.length;
+      const chat = turnOf(await device.say("Tell me something", id));
+      await waitFor(() => requests.length > before);
+      await settled(handle, chat);
+      const { messages, tools } = requests[before] ?? {};
+      return { bulgarian: messages?.[0]?.text.includes("The person's language is Bulgarian"), tools: tools?.map(({ name }) => name) };
+    };
+    expect(await said(mini, "u1")).toEqual({ bulgarian: true, tools: ["reminders_list"] });
+    expect(await said(kitchen, "u1")).toEqual({ bulgarian: false, tools: expect.arrayContaining(["memory_search", "tools_search"]) });
+    await handle.runtime.devices.speaks("mini-tavi", { language: null, voice: null, tools: null });
+    expect(await said(mini, "u2")).toEqual({ bulgarian: false, tools: expect.arrayContaining(["memory_search", "tools_search"]) });
+  });
+
   it("keeps the chat over a rename and a restart, and leaves a title the person gave it", async () => {
     const directory = directories.create();
     await addDevices(directory, ["mini-tavi"]);
@@ -242,7 +286,7 @@ describe("devices served by name", () => {
     expect(await titled(handle, chat)).toBe("Mine");
   });
 
-  it("says what it is and is told its name, by a sidecar that knows how, with no word of it in a prompt", async () => {
+  it("says what it is and is told its name, by a sidecar that knows how, and only its own chat reads it, once approved", async () => {
     const directory = directories.create();
     await addDevices(directory, ["mini-tavi"]);
     const { model, requests } = recording();
@@ -292,8 +336,16 @@ describe("devices served by name", () => {
     expect(called()).toEqual(["mini-tavi", "Desk"]);
 
     const { digest } = manifests[0] as { digest: string };
+    const said = async (utteranceId: string): Promise<string> => {
+      const calls = requests.length;
+      const chat = turnOf(await sidecar.say("Tell me something", utteranceId));
+      await waitFor(() => requests.length > calls);
+      await settled(handle, chat);
+      return JSON.stringify(requests.slice(calls));
+    };
+    expect(await said("u0")).not.toContain("lighthouse");
     await handle.runtime.devices.approve("mini-tavi", null, digest);
-    await settled(handle, turnOf(await sidecar.say("Tell me something", "u1")));
+    expect(await said("u1")).toContain("lighthouse");
     expect(older.events.some(({ kind }) => kind === "device.named")).toBe(false);
     // Home tells the person that one waited, and no turn there reads it.
     const notices = async () => await transcripts.notices(home, { limit: 10 });
@@ -304,7 +356,7 @@ describe("devices served by name", () => {
     await inHome("home-2", home);
     expect(requests.length).toBeGreaterThan(before);
     expect(JSON.stringify(requests)).not.toContain(notice?.summary);
-    expect(JSON.stringify(requests)).not.toContain("lighthouse");
+    expect(JSON.stringify(requests.filter(({ runId }) => runId === home))).not.toContain("lighthouse");
   });
 
   describe("once its chat was quiet for long enough", () => {
@@ -674,6 +726,15 @@ describe("devices served by name", () => {
     expect(added.out).toBe(`added kitchen, called Кухня\n  its sidecar connects through ${namedDeviceFolder(directory, "kitchen")}\n`);
     expect((await device("list")).out).toContain("kitchen\tКухня\tthe owner answers\tapproves nothing");
     expect((await device("add", "Kitchen")).err).toContain("There is a device kitchen already");
+    expect((await device("speech", "kitchen", "--language", "bg", "--voice", "ivan", "--tools", "reminders.list, memory.search")).out).toBe(
+      "kitchen:\n  language: bg\n  voice: ivan\n  tools: only reminders.list, memory.search\n",
+    );
+    expect((await device("show", "kitchen")).out).toContain("  tools: only reminders.list, memory.search\n");
+    expect((await device("speech", "kitchen", "--voice", "home", "--tools", "home")).code).toBe(EXIT.ok);
+    expect((await device("speech", "kitchen")).out).toBe(
+      "kitchen:\n  language: bg\n  voice: its language's own\n  tools: as the rest of your home\n  voices set up here: none\n",
+    );
+    expect((await device("speech", "kitchen", "--language", "fr")).err).toContain("--language must be en or bg, or home");
     expect((await device("remove", "kitchen")).code).toBe(EXIT.ok);
     expect((await device("list")).out).toContain("no device is served by name");
   });
@@ -775,6 +836,25 @@ describe("devices served by name", () => {
       expect(await answer(mini, id, "done")).toEqual({ recorded: true });
       expect(await fires(handle, true)).toHaveLength(0);
       expect(notices(kitchen)).toHaveLength(0);
+    });
+
+    it("is said in the language the device was given, where its own words are of none", async () => {
+      const directory = directories.create();
+      await addDevices(directory, ["mini-tavi", "kitchen"]);
+      const handle = await start(directory, undefined, false, reminding);
+      await handle.runtime.devices.speaks("kitchen", { language: "bg" });
+      for (const [id, lang, first] of [
+        ["mini-tavi", "en", "Reminder"],
+        ["kitchen", "bg", "Напомняне"],
+      ] as const) {
+        const device = await named(directory, id);
+        const taskId = turnOf(await device.say("Remind me", "ask"));
+        await settled(handle, taskId);
+        await watch(device, id);
+        await remind(handle, taskId, "18:30", id);
+        await waitFor(() => notices(device).length === 1);
+        expect(notices(device)[0]).toMatchObject({ lang, say: expect.stringContaining(first) });
+      }
     });
 
     it("waits for a device that is away, is said once, and comes back ten minutes after it is put off", async () => {

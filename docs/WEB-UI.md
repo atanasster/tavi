@@ -202,7 +202,8 @@ for you come first.
   signal while it is connected, and what its buttons ask. That is set at Tavi's
   computer, with `tavi device button`. A board on a cable says which port it is on.
 - **Manage** also changes its name, where it stands and what it is in your own words,
-  kept beside its maker's sentence, gives a new board the place
+  kept beside its maker's sentence, the language and the voice it speaks with and the only
+  tools its chat may use ([DEVICE.md](DEVICE.md#how-it-speaks)), gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
   stays. A board that was reset says since when it is gone, and is offered its old
   place when it joins again.

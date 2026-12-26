@@ -4,6 +4,7 @@ import {
   type HardwareList,
   type HardwareManifestReview,
   type HardwarePayload,
+  type HardwareShown,
   type HardwareUnit,
   MANIFEST_MAX_BYTES,
   type NearbyUnit,
@@ -15,7 +16,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Hardware } from "../../../src/features/settings/Hardware.js";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { pick } from "../../pick.js";
+import { offered, open, pick, close } from "../../pick.js";
 import { button, clickSettled, fill, mountSettled, pageOf, settle } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -56,6 +57,9 @@ const device = (id: string, name: string, over: Partial<ServedDeviceInfo> = {}):
   area: null,
   about: null,
   approves: false,
+  language: null,
+  voice: null,
+  voiceCore: null,
   addedAt: AT,
   parts: [],
   manifests: [],
@@ -80,6 +84,7 @@ async function hardware({
   near = [],
   joins = [],
   ports = [],
+  voices = [],
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -93,6 +98,7 @@ async function hardware({
   joins?: HardwareJoin[];
   /** The serial ports of Tavi's computer that are free. */
   ports?: string[];
+  voices?: HardwareShown["voices"];
 } = {}) {
   const asked: HardwarePayload[] = [];
   const state = { devices, waiting };
@@ -101,7 +107,8 @@ async function hardware({
     const payload = given as HardwarePayload;
     if (payload.action === "list") return { ok: true, result: { devices: state.devices, door } };
     const one = state.devices.find((each) => "id" in payload && each.id === payload.id) ?? HALL;
-    if (payload.action === "show") return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review] } };
+    if (payload.action === "show")
+      return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review], voices } };
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
     if (payload.action === "ports") return { ok: true, result: { ports } };
     asked.push(payload);
@@ -201,6 +208,36 @@ describe("Settings → Hardware", () => {
       { action: "about", id: "hall", about: "Watches the door." },
       { action: "about", id: "hall", about: null },
     ]);
+  });
+
+  it("sets how a device speaks and the tools its chat may use, sending only what is another", async () => {
+    const speaking = { ...GREENHOUSE, language: "bg" as const, voice: "ivan" };
+    const { view, asked, press } = await hardware({ devices: [speaking], voices: [{ name: "maria", lang: "bg" }] });
+    await press("Look at it: Greenhouse");
+    const [language, voice] = view.querySelectorAll('.household-detail [role="combobox"]');
+    await open(voice);
+    // One that is not set up any more is still its own.
+    expect(offered().map(([value]) => value)).toEqual(["", "maria", "ivan"]);
+    await close();
+    await pick(voice, "maria");
+    await open(voice);
+    expect(offered().map(([value]) => value)).toContain("ivan");
+    await close();
+    await fill(view.querySelector('input[name="tools"]') as HTMLInputElement, "reminders.list,  memory.search");
+    await press("Save how it speaks");
+    expect(asked).toEqual([{ action: "speech", id: "greenhouse", voice: "maria", tools: ["reminders.list", "memory.search"] }]);
+    await pick(language, "");
+    await press("Save how it speaks");
+    expect(asked.at(-1)).toEqual({ action: "speech", id: "greenhouse", language: null });
+  });
+
+  it("takes the name of a voice for a device that speaks for itself", async () => {
+    const { view, asked, press } = await hardware({ devices: [HALL], voices: [{ name: "maria", lang: "bg" }] });
+    await press("Manage Hall");
+    const voice = view.querySelector('input[name="voice"]') as HTMLInputElement;
+    await fill(voice, "piper-ivan");
+    await press("Save how it speaks");
+    expect(asked).toEqual([{ action: "speech", id: "hall", voice: "piper-ivan" }]);
   });
 
   it("adds a device by its name alone, and gives a code for a board in another's place", async () => {

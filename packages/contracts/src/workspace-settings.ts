@@ -33,7 +33,7 @@ import {
 } from "./model-accounting.js";
 import { EffectiveMemorySettingsSchema, MemorySettingsSchema, effectiveMemorySettings } from "./memory-settings.js";
 import { DEFAULT_TAINT_MODE, TaintModeSchema, type TaintMode } from "./tool-policy.js";
-import { ToolIdSchema } from "./tools.js";
+import { VOICE_CORE_MAX, VoiceCoreSchema } from "./voice-core.js";
 import { normalizeSandboxGrant, SANDBOX_DOMAINS_MAX } from "./sandbox.js";
 import { plainTextSchema } from "./ideas.js";
 import { parseTokenCount } from "./schedules.js";
@@ -235,8 +235,6 @@ export const VOICE_MAX_OUTPUT_TOKENS = 512;
  * to write a call in.
  */
 export const DEVICE_CHAT_MAX_OUTPUT_TOKENS = 4_096;
-/** The most tools `tools.voiceCore` may name: a small model on a small board reads every one, every turn. */
-export const VOICE_CORE_MAX = 8;
 /** The model steps a `voice` turn may take: one to call a tool, one to say what it did. */
 export const VOICE_MAX_STEPS = 2;
 /**
@@ -249,8 +247,6 @@ export const VOICE_MOVING_MAX_STEPS = 10;
  * the tool refused as written: one more, to do what it looked it up for or to propose it again.
  */
 export const VOICE_MEMORY_MAX_STEPS = 3;
-/** The dotted ids `tools.voiceCore` has always stored: wider than `ToolIdSchema`, whose family takes no underscore. */
-const VOICE_CORE_DOTTED_ID = /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/u;
 
 /**
  * Where the person keeps their tasks (`tasks.home`): `tavi`, Tavi's own
@@ -429,11 +425,7 @@ export const WorkspaceSettingsSchema = z.strictObject({
   /** Upfront tool profile (`tools.profile`): `full` (default), `compact` (small core + `tools.search`) or `voice`. */
   toolProfile: ToolProfileSchema.optional(),
   /** The tools a `voice` chat is offered (`tools.voiceCore`), by id. Absent: `DEFAULT_VOICE_CORE`. */
-  voiceCore: z
-    .array(z.union([ToolIdSchema, z.string().regex(VOICE_CORE_DOTTED_ID).max(128)]))
-    .min(1)
-    .max(VOICE_CORE_MAX)
-    .optional(),
+  voiceCore: VoiceCoreSchema.optional(),
   /** Where the person keeps their tasks (`TasksHome`). Absent: `tavi`. */
   tasksHome: TasksHomeSchema.optional(),
   /**

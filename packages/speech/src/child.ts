@@ -100,8 +100,8 @@ async function main(): Promise<void> {
       const now = says.findIndex(({ ahead }) => ahead !== true);
       return says.splice(Math.max(0, now), 1)[0];
     },
-    async ({ id, lang, text }) => {
-      for await (const { samples, chars, last } of voices.say(text, lang)) {
+    async ({ id, lang, voice, text }) => {
+      for await (const { samples, chars, last } of voices.say(text, lang, voice)) {
         // Between two clauses: what nobody waits for is not made to its end.
         if (dropped.has(id)) return;
         answer({ t: "clause", id, chars, last }, bytesOf(samples));

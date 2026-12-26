@@ -107,6 +107,11 @@ export const errors = {
   "error.hardware.badButton": "Въпросът на бутон е текст на един ред до 512 байта, а идентификаторът му е този, с който го нарича платката",
   "error.hardware.tooManyButtons": "Най-много {most} бутона на едно устройство питат нещо: първо изчисти някой",
   "error.hardware.badAbout": "Какво е устройството с твои думи е от 1 до {most} знака на един ред",
+  "error.hardware.badVoice": "Името на глас е от 1 до 40 малки латински букви и цифри, с тирета между тях",
+  "error.hardware.noVoice": "Тук няма глас с име {voice}, има само {voices}: посочи го в списък за `tavi setup speech --list`",
+  "error.hardware.noVoices":
+    "Тук няма глас с име {voice}, има само по един за всеки език: посочи го в списък за `tavi setup speech --list`",
+  "error.hardware.badTools": "Разговорът му може да ползва от 1 до {most} инструмента, посочени с имената им, например reminders.list",
   "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
   "error.hardware.nothingWaits": `Нищо от {id} не чака одобрение: виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,

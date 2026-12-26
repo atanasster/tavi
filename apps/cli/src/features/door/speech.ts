@@ -21,10 +21,9 @@ import { readSpeechFiles, SPEECH_SETUP_FILE, speechDirectory, whyNot } from "./s
 export function readSpeechSetup(directory: string): SpeechSetup | undefined {
   const files = readSpeechFiles(directory);
   if (files === undefined) return undefined;
-  const { recogniser, detector, voices, phonemiser, threads } = files;
+  const { recogniser, detector, voices, moreVoices = {}, phonemiser, threads } = files;
   const at = (name: string): string => join(directory, name);
-  const voice = (of: typeof voices.bg) =>
-    of === undefined ? undefined : definedOnly({ ...of, model: at(of.model), tokens: at(of.tokens) });
+  const voice = (of: NonNullable<typeof voices.bg>) => definedOnly({ ...of, model: at(of.model), tokens: at(of.tokens) });
   return {
     recogniser: definedOnly({
       encoder: at(recogniser.encoder),
@@ -34,7 +33,11 @@ export function readSpeechSetup(directory: string): SpeechSetup | undefined {
       tokens: at(recogniser.tokens),
     }),
     detector: at(detector),
-    voices: definedOnly({ bg: voice(voices.bg), en: voice(voices.en) }),
+    voices: {
+      ...(voices.bg === undefined ? {} : { bg: voice(voices.bg) }),
+      ...(voices.en === undefined ? {} : { en: voice(voices.en) }),
+    },
+    moreVoices: Object.fromEntries(Object.entries(moreVoices).map(([name, { lang, ...of }]) => [name, { ...voice(of), lang }])),
     ...(phonemiser === undefined ? {} : { phonemiser: definedOnly(phonemiser) }),
     threads,
   };
@@ -92,7 +95,7 @@ export async function openDoorSpeech(options: DoorSpeechOptions): Promise<Opened
   const { espeak: phonemiser, gone } = espeakOf(named, espeak);
   // Without it the engine starts all the same, and hears.
   setup = phonemiser === undefined ? models : { ...models, phonemiser };
-  const speaks = phonemiser !== undefined && Object.keys(models.voices).length > 0;
+  const speaks = phonemiser !== undefined && Object.keys({ ...models.voices, ...models.moreVoices }).length > 0;
   if (gone !== undefined) log(`door: ${gone}, which ${SPEECH_SETUP_FILE} names for espeak-ng, is not there`);
   if (phonemiser === undefined)
     log(`door: boards are heard and not answered aloud: espeak-ng is not installed (\`${espeakInstall(platform)}\`)`);

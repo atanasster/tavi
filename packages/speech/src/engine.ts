@@ -27,6 +27,8 @@ export interface SpeechSetup {
   /** The voice detector's model. */
   readonly detector: string;
   readonly voices: Partial<Record<SpeechLanguage, VoiceFiles>>;
+  /** Voices beside those, each by a name of its own. */
+  readonly moreVoices?: Readonly<Record<string, VoiceFiles & { readonly lang: SpeechLanguage }>>;
   /** espeak-ng, and its `espeak-ng-data` folder, when that is not where it was built for. */
   readonly phonemiser?: { readonly program: string; readonly data?: string };
   readonly threads: number;
@@ -159,8 +161,8 @@ interface SaidClause {
 const PHONEMES_OF: Readonly<Record<SpeechLanguage, string>> = { bg: "bg", en: "en-us" };
 
 export interface Voices {
-  /** `text` said, a clause at a time, each as soon as it is made. */
-  say(text: string, lang: SpeechLanguage): AsyncGenerator<SaidClause>;
+  /** `text` said, a clause at a time, each as soon as it is made: by the voice called `voice` when it speaks `lang`, else by the language's own. */
+  say(text: string, lang: SpeechLanguage, voice?: string): AsyncGenerator<SaidClause>;
 }
 
 /** The voices, each loaded the first time it speaks: a home that speaks one language never holds the other's. */
@@ -169,12 +171,16 @@ export function createVoices(
   setup: SpeechSetup,
   phonemesOf: (clause: string, voice: string) => Promise<string>,
 ): Voices {
-  const loaded = new Map<SpeechLanguage, Promise<VoiceLike>>();
-  const voiceOf = async (lang: SpeechLanguage): Promise<VoiceLike> => {
-    const held = loaded.get(lang);
-    if (held !== undefined) return await held;
-    const files = setup.voices[lang];
+  const loaded = new Map<VoiceFiles, Promise<VoiceLike>>();
+  const filesOf = (lang: SpeechLanguage, name: string | undefined): VoiceFiles => {
+    const named = name !== undefined && Object.hasOwn(setup.moreVoices ?? {}, name) ? setup.moreVoices?.[name] : undefined;
+    const files = named?.lang === lang ? named : setup.voices[lang];
     if (files === undefined) throw new Error(`there is no voice for ${lang}`);
+    return files;
+  };
+  const voiceOf = async (files: VoiceFiles): Promise<VoiceLike> => {
+    const held = loaded.get(files);
+    if (held !== undefined) return await held;
     const voice = engine.OfflineTts.createAsync({
       model: {
         vits: {
@@ -189,18 +195,19 @@ export function createVoices(
       },
       maxNumSentences: 1,
     });
-    loaded.set(lang, voice);
+    loaded.set(files, voice);
     // One that would not load is tried again the next time it is asked for.
-    voice.catch(() => loaded.delete(lang));
+    voice.catch(() => loaded.delete(files));
     return await voice;
   };
   return {
-    async *say(text, lang) {
+    async *say(text, lang, name) {
       const clauses = clausesOf(text);
       if (clauses.length === 0) throw new Error("there is nothing to say in it");
-      const voice = await voiceOf(lang);
+      const files = filesOf(lang, name);
+      const voice = await voiceOf(files);
       for (const [index, clause] of clauses.entries()) {
-        const phonemes = `${await phonemesOf(clause.text, setup.voices[lang]?.phonemes ?? PHONEMES_OF[lang])}${clause.mark}`;
+        const phonemes = `${await phonemesOf(clause.text, files.phonemes ?? PHONEMES_OF[lang])}${clause.mark}`;
         const { samples } = await voice.generateAsync({
           text: "",
           // Memory of the engine's own is not handed to Node, which could not tell when to give it back.

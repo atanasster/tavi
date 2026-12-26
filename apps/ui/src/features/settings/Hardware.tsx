@@ -33,6 +33,7 @@ import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
 import { buttonWords, nowWords } from "./hardware-now.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { DeviceSpeech } from "./DeviceSpeech.js";
 import { FindUnits } from "./FindUnits.js";
 import { ApproveReview } from "./HardwareReview.js";
 import { WaitingUnits, type LetIn } from "./WaitingUnits.js";
@@ -219,6 +220,16 @@ export function Hardware() {
                       }
                       reload();
                       say(translateNow("settings.hardware.saved", { name: called }));
+                      return undefined;
+                    }}
+                  />
+                  <DeviceSpeech
+                    device={device}
+                    save={async (next) => {
+                      const set = await askHardware<HardwareChange>({ action: "speech", id, ...next });
+                      if (!set.ok) return set.message;
+                      reload();
+                      say(translateNow("settings.hardware.saved", { name }));
                       return undefined;
                     }}
                   />

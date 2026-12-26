@@ -990,6 +990,15 @@ CREATE TABLE tavi_device_released (
       db.exec("CREATE UNIQUE INDEX tavi_device_units_port ON tavi_device_units (port)");
     },
   },
+  {
+    // A device's own language, voice and voice core (a JSON list of tool ids); NULL for the household's.
+    id: "0050_device_speech",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN language TEXT");
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN voice TEXT");
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN voice_core TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

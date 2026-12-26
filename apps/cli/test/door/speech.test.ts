@@ -66,6 +66,7 @@ describe("speech at the door", () => {
       },
       detector: join(folder, "vad.onnx"),
       voices: { bg: { model: join(folder, "bg.onnx"), tokens: join(folder, "bg.txt"), lengthScale: 1.1 } },
+      moreVoices: {},
       threads: 2,
     });
   });
@@ -75,12 +76,14 @@ describe("speech at the door", () => {
       ...FILES,
       recogniser: { ...FILES.recogniser, weights: "encoder.weights" },
       voices: { en: { ...FILES.voices.bg, phonemes: "en-gb" } },
+      moreVoices: { ivan: { ...FILES.voices.bg, lang: "bg" } },
     });
     const folder = speechDirectory(directory);
     writeFileSync(join(folder, "encoder.weights"), "");
     expect(readSpeechSetup(folder)).toMatchObject({
       recogniser: { weights: join(folder, "encoder.weights") },
       voices: { en: { phonemes: "en-gb" } },
+      moreVoices: { ivan: { lang: "bg", model: join(folder, "bg.onnx"), tokens: join(folder, "bg.txt") } },
     });
     const { launches } = await open(directory);
     expect(launches[0]?.policy.allowRead).toContain(join(folder, "encoder.weights"));

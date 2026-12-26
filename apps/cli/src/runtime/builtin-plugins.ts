@@ -61,6 +61,7 @@ import { createBuiltinOnboardingProvider } from "@tavi/plugin-defaults/onboardin
 import { ideasProviderViews } from "../features/ideas/owner.js";
 import { IDEAS_COMMANDS, IDEAS_HOOKS, ideasDigestReplyHook, ideasSlashCommand } from "../features/ideas/slash.js";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { namedDeviceStateFolder } from "../features/device/named.js";
 import { BUILTIN_MEMORY_DECLARATION, createBuiltinMemoryProvider } from "@tavi/plugin-defaults/memory";
 import { roomInvitationsSource } from "../features/channels/group-pairing.js";
 import {
@@ -117,7 +118,7 @@ import { writeGate } from "../shared/write-gate.js";
 import { DUE_SWEEP_FALLBACK_MS, MEMORY_IDLE_TICK_MS, TASK_SUMMARY_FALLBACK_MS } from "./wakeups.js";
 import { memoryReachOf } from "./chat-scope.js";
 import type { ConversationsContext } from "./conversations.js";
-import { readVoicePrefix, warmVoicePrompt } from "./voice-warm-up.js";
+import { readVoicePrefix, warmDevicePrompts, warmVoicePrompt } from "./voice-warm-up.js";
 import { createClockHold } from "./clock-hold.js";
 import { clockSynced } from "../features/doctor/board.js";
 import { workspaceZoneOf } from "../features/memory/owner.js";
@@ -198,6 +199,8 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
     messaging,
     modelAccounting,
     defaultChain,
+    devices,
+    localChatModels,
     modelAdapter,
     modelConnectionLocality,
     onboardingProviders,
@@ -943,24 +946,40 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
               const workspace = options.workspaces[0];
               if (workspace === undefined) return {};
               const { workspaceId, principalId } = workspace;
-              void warmVoicePrompt(
-                {
-                  models: modelAdapter,
-                  target: async () => (await defaultChain(workspaceId))[0],
-                  systemPrompt: async () =>
-                    (await persistencePort.repositories.systemPrompts.get(workspaceId)).text ?? shippedSystemPrompt(true).text,
-                  // What the last spoken turn opened with, its tools and runtime facts too: the prefix the next one shares.
-                  lastPrefix: async () => await readVoicePrefix(options.dataDirectory),
-                  workspaceId,
-                  principalId,
-                  now: () => clock.now(),
-                  newId: () => randomUUID(),
-                  onDiagnostic: (message, fields) => log.warn(message, fields),
-                },
-                stop.signal,
-              ).then((result) => {
+              const warmUp = {
+                models: modelAdapter,
+                target: async () => (await defaultChain(workspaceId))[0],
+                workspaceId,
+                principalId,
+                now: () => clock.now(),
+                newId: () => randomUUID(),
+                onDiagnostic: (message: string, fields?: Record<string, unknown>) => log.warn(message, fields),
+              };
+              const warmDevices = async (): Promise<void> => {
+                // Each device with tools of its own opens its turns its own way. Home's is last: a server that keeps one keeps that.
+                const own = devices.list().filter(({ voiceCore }) => voiceCore !== null);
+                if (own.length > 0 && (await localChatModels.defaultIsLocal(workspaceId))) {
+                  const folders = own.map(({ id }) => namedDeviceStateFolder(options.dataDirectory, id));
+                  const warmed = await warmDevicePrompts(warmUp, folders, stop.signal);
+                  if (warmed > 0) log.info("the prompts of devices with tools of their own are loaded into the model", { devices: warmed });
+                }
+              };
+              const failed = (error: unknown): void => log.warn("the voice warm-up did not finish", { error: errorMessage(error) });
+              const warmAll = async (): Promise<void> => {
+                await warmDevices().catch(failed);
+                const result = await warmVoicePrompt(
+                  {
+                    ...warmUp,
+                    systemPrompt: async () =>
+                      (await persistencePort.repositories.systemPrompts.get(workspaceId)).text ?? shippedSystemPrompt(true).text,
+                    // What the last spoken turn opened with, its tools and runtime facts too: the prefix the next one shares.
+                    lastPrefix: async () => await readVoicePrefix(options.dataDirectory),
+                  },
+                  stop.signal,
+                );
                 if (result === "warmed") log.info("the voice prompt is loaded into the model");
-              });
+              };
+              void warmAll().catch(failed);
               return {};
             },
           },

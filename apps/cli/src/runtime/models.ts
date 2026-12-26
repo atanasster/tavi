@@ -39,11 +39,13 @@ import {
   type ModelTarget,
   ProviderFailureLog,
   LOCAL_IMAGE_LONG_EDGE,
+  deviceOfChat,
 } from "@tavi/contracts";
 import { fileURLToPath } from "node:url";
 import { builtinImplementationHash, builtinModelResolver, liveProviderConnection } from "../features/models/provider-bindings.js";
 import { onboardingTurnRecorder } from "../features/onboard/verification.js";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { namedDeviceStateFolder } from "../features/device/named.js";
 import { connectionLocality } from "@tavi/agent-host/task-summarizer";
 import { createEmbeddingRole } from "../features/memory/embedding-role.js";
 import { createAiSdkModelAdapter, createModelScheduler, type ProviderConnection } from "@tavi/agent-host/models";
@@ -77,6 +79,7 @@ export async function composeModels(composed: PluginsContext) {
     late,
     logger,
     memoryProfile,
+    devices,
     options,
     overrides,
     ownerSession,
@@ -851,6 +854,15 @@ export async function composeModels(composed: PluginsContext) {
         async (context) => (await persistencePort.repositories.tasks.homeOf(context.workspaceId, context.principalId)) === context.runId,
         (message, fields) => logger.warn(message, fields),
         spokenReplyCalls,
+        // A device held to tools of its own opens its turns with another list than Home's.
+        async ({ runId }) => {
+          const chat = await persistencePort.repositories.tasks.get(runId);
+          const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
+          if (deviceId === undefined) return undefined;
+          const device = devices.follow(deviceId);
+          if ((device()?.voiceCore ?? null) === null) return undefined;
+          return { folder: namedDeviceStateFolder(options.dataDirectory, deviceId), stillThere: () => device() !== undefined };
+        },
       )
     : spokenModels;
   const voicePrefill = speculativePrefill({

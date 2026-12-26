@@ -97,7 +97,7 @@ function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, m
       },
     } as unknown as DeviceCardsDependencies["repositories"],
     tools: { get: (id: string) => TOOLS[id] } as unknown as Pick<ToolRegistry, "get">,
-    localeOf: async () => locale,
+    localeOf: async (_workspaceId, deviceId) => (deviceId === "mini" ? locale : "en"),
     zoneOf: async () => "Europe/Sofia",
     masks: async () => masks,
     now: () => new Date().toISOString(),
