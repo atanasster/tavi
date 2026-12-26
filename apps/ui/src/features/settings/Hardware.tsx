@@ -151,7 +151,7 @@ export function Hardware() {
       {data !== undefined && devices.length === 0 && unitsWaiting.length === 0 ? <Notice>{t("settings.hardware.none")}</Notice> : null}
       <ul className="rows">
         {devices.map((device) => {
-          const { id, name, area, about, parts, reports, buttons } = device;
+          const { id, name, area, about, parts, reports, manifests, buttons } = device;
           const shown = unfolded === id;
           const seen = parts.flatMap(({ seenAt }) => (seenAt === null ? [] : [seenAt])).sort();
           const latest = seen.at(-1);
@@ -163,7 +163,7 @@ export function Hardware() {
                   {[
                     ...(area === null ? [] : [area]),
                     parts.length === 0
-                      ? t("settings.hardware.noBoard")
+                      ? t(manifests.length === 0 ? "settings.hardware.noBoard" : "settings.hardware.ownProgram")
                       : latest === undefined
                         ? t("settings.hardware.boards", { count: parts.length })
                         : t("settings.hardware.boardsSeen", { count: parts.length, when: when(latest, timeZone) }),
@@ -189,6 +189,13 @@ export function Hardware() {
               </span>
               {shown ? (
                 <div className="household-detail" id={`hardware-${id}`}>
+                  {reports
+                    .filter((report) => report.board === null && nowWords(t, timeZone, report).length > 0)
+                    .map((report) => (
+                      <p key="itself" className="muted">
+                        {nowWords(t, timeZone, report).join(" · ")}
+                      </p>
+                    ))}
                   <Reviews
                     device={device}
                     nameOf={nameOf}
@@ -292,13 +299,6 @@ export function Hardware() {
                       })}
                     </ul>
                   )}
-                  {reports
-                    .filter((report) => report.board === null && nowWords(t, timeZone, report).length > 0)
-                    .map((report) => (
-                      <p key="itself" className="muted">
-                        {nowWords(t, timeZone, report).join(" · ")}
-                      </p>
-                    ))}
                   {buttons.map((one) => (
                     <p key={one.button} className="muted">
                       {buttonWords(t, one)}

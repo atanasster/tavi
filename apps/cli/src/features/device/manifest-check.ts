@@ -10,7 +10,7 @@ import { sha256Hex } from "@tavi/node-kit";
 import { manifestFlags, untrustedLine } from "@tavi/runtime";
 
 import { settingsIn } from "./declared-settings.js";
-import { confirmButtons, madeAs, manifestWords, offersText } from "./manifest-text.js";
+import { buttonIds, confirmButtons, madeAs, manifestWords, offersText } from "./manifest-text.js";
 
 /**
  * `tavi device check-manifest`: what a device would tell a server about itself, read as the server reads it: the bytes
@@ -52,6 +52,7 @@ const offers = (
     events: (events ?? []).map(({ id }) => id),
     tools: (tools ?? []).map(({ name }) => name),
     settings,
+    buttons: buttonIds(capabilities),
     confirms: confirmButtons(capabilities),
   });
 

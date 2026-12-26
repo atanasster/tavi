@@ -701,6 +701,39 @@ summary.disclosure {
   margin-top: var(--space-3);
 }
 
+/* A named group of choices: each on a line of its own, its words beside its box and never run into the next one's. */
+.choices {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  margin: 0 0 var(--space-3);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+
+.choices > legend {
+  padding: 0 var(--space-1);
+  font-weight: var(--weight-medium);
+}
+
+.choices > p {
+  margin: 0;
+}
+
+.choices > label:has(> input[type="checkbox"]) {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+/* As wide as its words, at its label's edge: not stretched, nor in the middle of the column. */
+:is(.choices, .household-detail .form) > .select-trigger {
+  align-self: flex-start;
+  justify-self: start;
+  max-width: 100%;
+}
+
 /* A row of items centred on one line, wrapping when it runs out of room. */
 .cluster,
 .actions,

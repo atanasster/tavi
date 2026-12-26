@@ -61,7 +61,7 @@ export function ChatPermits({
           );
         };
         return (
-          <fieldset key={`${end.kind}:${end.id}`}>
+          <fieldset className="choices" key={`${end.kind}:${end.id}`}>
             <legend>
               {label}
               {more === undefined ? null : <span className="muted"> · {more}</span>}
@@ -75,7 +75,7 @@ export function ChatPermits({
                     checked={can.includes(one)}
                     disabled={busy}
                     onChange={({ target }) => permit(one, target.checked)}
-                  />{" "}
+                  />
                   {t(word)}
                 </label>
               );

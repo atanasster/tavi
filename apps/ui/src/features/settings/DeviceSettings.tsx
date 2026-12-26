@@ -2,6 +2,7 @@ import type { HardwarePayload, HardwareSettings, ServedDeviceInfo, ShownDeviceSe
 
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import { LIVE_POLL_MS, usePoll } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
 import { ask, mapOutcome } from "../../lib/ipc.js";
 import { LoadState, PageNote } from "../../ui/Parts.js";
@@ -15,7 +16,10 @@ export function DeviceSettings({ device: { id, name } }: { readonly device: Pick
   const { data, error, loading, reload, replace } = useLoaded(
     () => ask<HardwareSettings>(client, "hardware", { action: "settings", id } satisfies HardwarePayload),
     [id],
+    { serial: true },
   );
+  // What waits is taken, and what is set off happens, while somebody looks.
+  usePoll(reload, LIVE_POLL_MS);
   const { busy, note, tone, run } = useAction(() => undefined);
   if (data !== undefined && data.settings.length === 0) return null;
   const change = async (one: ShownDeviceSetting, asked: Change): Promise<void> =>

@@ -16,6 +16,10 @@ export const madeAs = ({ model, title, maker, firmware }: DeviceManifest["device
 export const confirmButtons = (capabilities: DeviceManifest["capabilities"]): readonly string[] =>
   (capabilities?.inputs ?? []).flatMap(({ id, kind, approves }) => (kind === "button" && approves === true ? [id] : []));
 
+/** Its buttons, by their ids. */
+export const buttonIds = (capabilities: DeviceManifest["capabilities"]): readonly string[] =>
+  (capabilities?.inputs ?? []).flatMap(({ id, kind }) => (kind === "button" ? [id] : []));
+
 /** What it offers, by name: `speaks, shows; 1 reading (air.temp); 1 tool (pose); b1 may say yes to a card, on a cable of Tavi's computer`. */
 export function offersText({
   capabilities,
@@ -23,6 +27,7 @@ export function offersText({
   events,
   tools,
   settings,
+  buttons,
   confirms,
 }: Omit<NonNullable<HardwareManifest["declares"]>, "device">): string {
   const listed = (names: readonly string[], one: string): string[] =>
@@ -36,6 +41,7 @@ export function offersText({
       ...listed(events, "event"),
       ...listed(tools, "tool"),
       ...listed(settings, "setting"),
+      ...listed(buttons, "button"),
       ...yes,
     ].join("; ") || "nothing"
   );

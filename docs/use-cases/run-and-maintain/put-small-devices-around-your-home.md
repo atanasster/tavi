@@ -1,0 +1,69 @@
+# Put small devices around your home
+
+Give the kitchen and your desk each a small board that Tavi knows by name: one that hears and speaks, says how warm it is, or has a button. Any chat of yours can then say something aloud there, ask how warm it is, or turn it down, as far as you let it. About fifteen minutes for the first board.
+
+> **Uses:** devices by name (`tavi device add <id>`) · the door for your home's boards (`tavi door on`) · what a board says it is (`tavi device show <id>`) · who may use it (`tavi device permit <id>`) · its settings and rules (`tavi device setting <id>`, `tavi device rule <id>`)
+> **Before you start:** Tavi running on a computer that stays on ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)); a small board with firmware that speaks Tavi's link, on the same home network; for one that hears or speaks, `tavi setup speech` (about 800 MB)
+
+## 1. Name the places
+
+Give each place a device: `tavi device add kitchen --name "Kitchen"`, then `tavi device add desk --name "Desk"`. Each has a chat of its own, titled with its name, and is told nothing of the other. `tavi device list` shows them both.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/01-name-the-places-dark.svg">
+  <img src="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/01-name-the-places.svg" alt="tavi device list: the kitchen and the desk, each with the owner answering and its own folder">
+</picture>
+
+## 2. Let a board in
+
+Boards reach Tavi through a door that is shut until you open it: run `tavi door on`, then keep `tavi door serve` running (`tavi service unit --door` prints a service for it). For a board with a label, run `tavi device join`, or choose **Find a new board** in **Settings → Hardware**: it finds the board on your network, asks for the code on the label, and shows you what the board says it is before you make it a board of the kitchen (in the terminal, with `tavi device accept 0b0b0b0b --into kitchen`, with the id that `join` shows). For one that asks for six digits, run `tavi device pair kitchen` and give it the code, which lets in one board and is good for ten minutes. The desk's board comes in the same way.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/02-let-a-board-in-dark.svg">
+  <img src="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/02-let-a-board-in.svg" alt="tavi device pair kitchen: a six-digit code that lets one board into the kitchen, the address the board dials and the certificate it trusts">
+</picture>
+
+## 3. Approve what it says it is
+
+A board says what it is and what it can do, in its maker's words, and none of it is used until you say so. You have already, if you let it in by its label. Else `tavi device show kitchen` prints it: here a speaker with a thermometer, a volume and a button called `stop`. Its last line is the command that approves exactly what you read, `tavi device approve kitchen --digest 75861d9883f1` (with the digest it shows you). Should new firmware say something else later, what you approved stays in force until you approve the new one.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/03-approve-what-it-says-it-is-dark.svg">
+  <img src="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/03-approve-what-it-says-it-is.svg" alt="tavi device show kitchen: what the board says it is, with its reading, its setting and its button, and the command that approves it">
+</picture>
+
+## 4. Say who may use it
+
+Your own chats may read a device you added: ask Home "How warm is it in the kitchen?" and the answer says how old the reading is. To have them speak and show things there without asking each time, run `tavi device permit kitchen --to admin --can read,operate`, with your own name in place of `admin` if Tavi knows it. A look through its camera, a change of its settings and a movement still ask. The desk's chat, which anyone at the desk can talk to, is told nothing of the kitchen until you permit that too.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/04-say-who-may-use-it-dark.svg">
+  <img src="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/04-say-who-may-use-it.svg" alt="tavi device permit kitchen: the admin's chats may read it and have it do things, its own chat reads it, and the desk is told nothing of it">
+</picture>
+
+## 5. Have its button quiet the desk
+
+Some things should not wait for a model. `tavi device rule kitchen --when button:stop --stop desk` has the kitchen's button end whatever the desk says or does, at once. The volume is set as directly: `tavi device setting kitchen volume 40`, or say "quieter" to a board that hears. The value shown is the one the board says is in force.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/05-have-its-button-quiet-the-desk-dark.svg">
+  <img src="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/05-have-its-button-quiet-the-desk.svg" alt="tavi device rule kitchen: the button called stop stops the desk">
+</picture>
+
+## 6. See them all in the web UI
+
+Open **Settings → Hardware**. Each device is there by its name, and **Manage** opens the rest: what it last measured and says it is, its name and voice, its settings, who may use it and its rules. Letting a board in, approving, permits, settings and rules are all done there too; only the door is turned on in the terminal.
+
+<!-- cover -->
+![Settings, Hardware, the kitchen: what it last measured, what it says it is, and its name](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)
+
+## What Tavi will and won't do
+
+Nothing listens for boards until you turn the door on, and then only on your home network, over an encrypted connection to boards you let in. What a board says of itself is its maker's word: Tavi uses none of it before you approve it, and lets it answer nothing that waits for you, unless you turn that on for a device with a screen, for your own reminders and to-dos (`tavi device approvals <id> on`). A look through a camera has a permission of its own, whether somebody is there is told to no chat until you permit it, and an arm's moves are asked about each time. A setting that switches a microphone or a camera, or that keeps somebody safe, can be changed only at the board itself.
+
+## Related
+
+- [Talk to Tavi on a small device](talk-on-a-small-device.md)
+- [Connect your home's sensors](connect-your-homes-sensors.md)
+- [Let Tavi move](let-tavi-move.md)
+- Reference: [DEVICE.md](../../DEVICE.md#devices-by-name), [DEVICE-MANIFEST.md](../../DEVICE-MANIFEST.md), [CLI.md](../../CLI.md#tavi-door)

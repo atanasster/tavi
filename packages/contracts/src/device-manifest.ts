@@ -38,7 +38,7 @@ import { isRecord } from "./util.js";
 export const MANIFEST_VERSION = 1;
 /** The lengths of its texts, in characters (code points). */
 export const MANIFEST_TEXT = { about: 240, description: 200, title: 40 } as const;
-/** What a tool that names no `maxMs` is given. */
+/** What a call may take when neither its tool nor its manifest says. */
 export const MANIFEST_CALL_DEFAULT_MS = 30_000;
 /** The longest a task may run, and what one that names no `maxS` is given. */
 export const MANIFEST_TASK_MAX_S = 86_400;

@@ -512,6 +512,7 @@ Each walkthrough below shows how to run a real workflow across Tavi's surfaces, 
 - **How governance works**:
   - A spoken "yes" approves only what a voice may (creating or snoozing a reminder); everything else, and every move, waits for the device's confirm button or the web UI. "Stop" stops the motors at once, with no model in the way, and the controller stops on its own when the owner goes silent.
   - A camera picture is kept in the owner's memory only and shown only to a model on a local connection; a sensor event says only what kind of thing happened and its numbers (someone arrived or left, how many, a wave, a sound it named), never who.
+- **More than one**: an ordinary Tavi serves up to 16 smaller boards by name (`tavi device add kitchen`), each in a chat of its own, and any chat of yours can have one say, show, measure or do something, as far as you let it: [Put small devices around your home](use-cases/run-and-maintain/put-small-devices-around-your-home.md).
 - **Deep-dive guides**: [DEVICE.md](DEVICE.md), [LOW-MEMORY.md](LOW-MEMORY.md#the-device-profile), [OPERATIONS.md](OPERATIONS.md#running-on-a-board), and the how-tos [Talk to Tavi on a small device](use-cases/run-and-maintain/talk-on-a-small-device.md), [Give Tavi a camera](use-cases/run-and-maintain/give-tavi-a-camera.md) and [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md).
 
 ---

@@ -66,10 +66,10 @@ function cliEnv(): NodeJS.ProcessEnv {
 }
 
 /**
- * A tavi command that waits on the person (a pairing code, a sign-in), started on the walk's data directory: what it
+ * A tavi command that waits on the person (a pairing code, a sign-in) or runs until it is stopped, started on the walk's data directory: what it
  * printed so far, and its exit code once it ended. It is stopped when the walk ends.
  */
-function waiting(walk: Walk, args: readonly string[]): { printed(): string; exit(): number | null | undefined } {
+export function waiting(walk: Pick<Walk, "dataDir">, args: readonly string[]): { printed(): string; exit(): number | null | undefined } {
   const child = spawn(process.execPath, [cli, ...args, "--data-dir", walk.dataDir], { env: cliEnv(), stdio: ["ignore", "pipe", "pipe"] });
   onTestFinished(() => {
     if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");

@@ -8,6 +8,8 @@ change behaviour or stored data.
 
 ### Added
 
+- A how-to, [Put small devices around your home](docs/use-cases/run-and-maintain/put-small-devices-around-your-home.md), walks through what
+  follows, from naming the kitchen to a button that quiets the desk.
 - `tavi door on`, `off`, `status` and `serve`: a listener for the home's own
   boards and sensors, over TLS with a certificate authority made on this
   computer. It is off until you turn it on.

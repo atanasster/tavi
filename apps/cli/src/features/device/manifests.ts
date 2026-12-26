@@ -25,7 +25,7 @@ import { confirmsInForce } from "./declared.js";
 import { settingsIn } from "./declared-settings.js";
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
-import { confirmButtons } from "./manifest-text.js";
+import { buttonIds, confirmButtons } from "./manifest-text.js";
 
 /**
  * The manifests of the devices served by name: taken from a device as it sends them, and shown to the person who
@@ -193,6 +193,7 @@ function declared(manifest: DeviceManifest): NonNullable<HardwareManifest["decla
     events: bodies.flatMap(({ events }) => (events ?? []).map(({ id }) => id)),
     tools: bodies.flatMap(({ tools }) => (tools ?? []).map(({ name }) => name)),
     settings: settingsIn(manifest).map(({ setting }) => setting.id),
+    buttons: bodies.flatMap(({ capabilities }) => buttonIds(capabilities)),
     confirms: bodies.flatMap(({ capabilities }) => confirmButtons(capabilities)),
   };
 }

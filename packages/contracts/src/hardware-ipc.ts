@@ -172,6 +172,8 @@ const manifest = {
       events: z.array(z.string()).readonly(),
       tools: z.array(z.string()).readonly(),
       settings: z.array(z.string()).readonly(),
+      /** Its buttons, by the ids that a rule and a question name them by. */
+      buttons: z.array(z.string()).readonly(),
       /** Its buttons that may say yes to a card, once it is approved and while the board is on this computer's cable. */
       confirms: z.array(z.string()).readonly(),
     })

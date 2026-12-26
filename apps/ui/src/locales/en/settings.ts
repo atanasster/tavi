@@ -338,6 +338,7 @@ export const settings = {
   "settings.hardware.none": "No device yet. Find a new board, or add a device and let its board in with a code.",
   "settings.hardware.waits": "Waits for you",
   "settings.hardware.noBoard": "No board has joined",
+  "settings.hardware.ownProgram": "Connects through a program of its own, with no board",
   "settings.hardware.boards": { one: "{count} board", other: "{count} boards" },
   "settings.hardware.boardsSeen": { one: "{count} board, last connected {when}", other: "{count} boards, last connected {when}" },
   "settings.hardware.manage": "Manage",

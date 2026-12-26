@@ -70,7 +70,7 @@ describe("the tools a chat is told of", () => {
     const after = async (waiting: string) =>
       await changedToolsOf({ manifests: async () => [{ part: null, approved: text({}), waiting }] } as never, {} as DeviceRecord);
     expect(await after(text({ callMs: 60_000 }))).toEqual(new Map([[null, new Set(["tare"])]]));
-    expect((await after(text({ callMs: 10_000 }, "Zero"))).size).toBe(0);
+    expect((await after(text({ callMs: 30_000 }, "Zero"))).size).toBe(0);
   });
 
   it("are listed with those that a person is asked about first", async () => {
@@ -194,7 +194,7 @@ describe("what a tool takes", () => {
   it("lasts as long as it says, or as its board does of them all", () => {
     const lasts = (more: object) =>
       toolsOf({ ...one([]), approved: new Map([[null, manifest([pose, tool("tare")], more)]]) }).map(({ maxMs }) => maxMs);
-    expect(lasts({})).toEqual([8_000, 10_000]);
+    expect(lasts({})).toEqual([8_000, 30_000]);
     expect(lasts({ limits: { callMs: 60_000 } })).toEqual([8_000, 60_000]);
   });
 

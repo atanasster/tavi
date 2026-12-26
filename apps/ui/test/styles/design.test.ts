@@ -31,6 +31,14 @@ describe("the canvas keeps ai-finance's design rules", () => {
     expect(/\.settings-fields \.failure \{[^}]*\}/.exec(canvasCss())?.[0]).toContain("color: hsl(var(--destructive))");
   });
 
+  it("gives every choice of a named group a line of its own, so its words never run into the next one's box", () => {
+    expect(/\n\.choices \{[^}]*\}/.exec(canvasCss())?.[0]).toContain("display: grid");
+    const bare = ["features/settings/DevicePermits.tsx", "features/settings/DeviceSetting.tsx", "features/chat/ChatPermits.tsx"].filter(
+      (path) => [...read(join(root, path)).matchAll(/<fieldset\b[^>]*>/g)].some(([tag]) => !tag.includes('className="choices"')),
+    );
+    expect(bare).toEqual([]);
+  });
+
   it("wraps a failed tool call's message rather than scrolling it out of sight in a box no keyboard can reach", () => {
     const rule = /\.tool \.failure,\n\.tools > \.failure \{[^}]*\}/.exec(canvasCss())?.[0];
     expect(rule).toContain("white-space: pre-wrap");

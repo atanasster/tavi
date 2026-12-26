@@ -345,6 +345,7 @@ export const settings = {
   "settings.hardware.none": "Още няма устройства. Намери нова платка или добави устройство и пусни платката му с код.",
   "settings.hardware.waits": "Чака теб",
   "settings.hardware.noBoard": "Няма присъединена платка",
+  "settings.hardware.ownProgram": "Свързва се чрез своя програма, без платка",
   "settings.hardware.boards": { one: "{count} платка", other: "{count} платки" },
   "settings.hardware.boardsSeen": { one: "{count} платка, последно свързана {when}", other: "{count} платки, последно свързани {when}" },
   "settings.hardware.manage": "Управление",

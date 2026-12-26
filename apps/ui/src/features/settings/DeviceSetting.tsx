@@ -58,7 +58,7 @@ export function DeviceSetting({
   ];
   return (
     // Never disabled while it saves: whoever is at it with the keyboard would be put back at the start of the page.
-    <fieldset aria-busy={busy}>
+    <fieldset className="choices" aria-busy={busy}>
       <legend>{name}</legend>
       <p className="meta-sm">{inForce.join(" ")}</p>
       {!isSettable ? null : type === "integer" || type === "number" ? (
@@ -113,7 +113,7 @@ export function DeviceSetting({
       )}
       {isSettable ? (
         <label>
-          <input type="checkbox" checked={pinned} onChange={({ target }) => void change({ pinned: target.checked })} />{" "}
+          <input type="checkbox" checked={pinned} onChange={({ target }) => void change({ pinned: target.checked })} />
           {t("settings.device.pin")}
         </label>
       ) : null}

@@ -2,7 +2,7 @@
 
 Make Tavi something you talk to: a small board with a microphone and a speaker that runs its own model, hears you, answers aloud, and asks for a button press before it does anything you would want to see first. Try the whole conversation on your computer first, with no hardware, then get the board ready. About fifteen minutes.
 
-On the board, a separate program, the device's **sidecar** (`tavi-device`), does the hearing and speaking: wake word, speech to text, and the voice. It is not shipped with Tavi yet. Until it is, the simulated device in step 2 stands in for it, and everything on Tavi's side is ready for it.
+On the board, a separate program, the device's **sidecar** (`tavi-device`), does the hearing and speaking: wake word, speech to text, and the voice. It is not shipped with Tavi yet (a smaller board that runs no Tavi of its own needs none: [Put small devices around your home](put-small-devices-around-your-home.md)). Until it is, the simulated device in step 2 stands in for it, and everything on Tavi's side is ready for it.
 
 > **Uses:** the device profile (`tavi serve --profile device`) · the device's checks (`tavi device status`) · the simulated device (`tavi device simulate time.wav --out speech`) · the sidecar check (`tavi device check-sidecar`) · the device units (`tavi service unit --device`) · turn-taking settings (`voice.followUpMs`, `voice.endpointMs`)
 > **Before you start:** a board running Tavi on a local model ([Run Tavi on a small device](low-memory-devices.md)); for the try-out, Tavi on your Linux or Mac computer is enough
@@ -51,6 +51,7 @@ The owner never hears audio: it receives only the words of what you said, kept a
 ## Related
 
 - [Run Tavi on a small device](low-memory-devices.md)
+- [Put small devices around your home](put-small-devices-around-your-home.md)
 - [Run on a local model](local-models.md)
 - [Keep Tavi running in the background](../get-started/keep-tavi-running.md)
 - Reference: [DEVICE.md](../../DEVICE.md), [CLI.md](../../CLI.md#tavi-device), [CONFIGURATION.md](../../CONFIGURATION.md#workspace-settings)

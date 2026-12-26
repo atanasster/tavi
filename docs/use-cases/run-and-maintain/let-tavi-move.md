@@ -50,5 +50,6 @@ Tavi never drives a motor itself: it asks the controller for a goal (look at, tu
 
 - [Talk to Tavi on a small device](talk-on-a-small-device.md)
 - [Give Tavi a camera](give-tavi-a-camera.md)
+- [Put small devices around your home](put-small-devices-around-your-home.md), for a head or an arm that a small board carries
 - [Review what Tavi is allowed to do](saved-permissions.md)
 - Reference: [DEVICE.md](../../DEVICE.md#moving), [SECURITY-MODEL.md](../../SECURITY-MODEL.md#credentials), [CLI.md](../../CLI.md#tavi-device)

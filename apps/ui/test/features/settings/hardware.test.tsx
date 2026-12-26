@@ -39,6 +39,7 @@ const declares = {
   events: [],
   tools: ["pose"],
   settings: [],
+  buttons: [],
   confirms: [],
 };
 const pending: HardwareManifestReview = {
@@ -119,7 +120,7 @@ async function hardware({
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
   const asked: HardwarePayload[] = [];
-  const state = { devices, waiting };
+  const state = { devices, waiting, reads: { rules: 0, settings: 0 } };
   const request = async (command: string, given?: unknown) => {
     if (command === "chats") {
       const { action, ...payload } = given as ChatsPayload;
@@ -134,6 +135,7 @@ async function hardware({
     if (payload.action === "show")
       return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review], voices, permits } };
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
+    if (payload.action === "rules" || payload.action === "settings") state.reads[payload.action] += 1;
     if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };
     if (payload.action === "settings") return { ok: true, result: { device: one, ...settings } };
     if (payload.action === "ports") return { ok: true, result: { ports } };
@@ -190,6 +192,13 @@ describe("Settings → Hardware", () => {
     expect(rows[0]).toMatch(/^GreenhouseGarden · 1 board, last connected .*Waits for youLook at it$/u);
     expect(rows[1]).toBe("HallNo board has joinedManage");
     expect(view.querySelector(".notice")?.textContent).toContain("1 device waits for you");
+  });
+
+  it("says that one which described itself with no board connects by itself, and not that nothing has joined", async () => {
+    const { view } = await hardware({ devices: [device("hall", "Hall", { manifests: [{ ...listed, board: null, state: "approved" }] })] });
+    const row = view.querySelector(".household-person")?.textContent;
+    expect(row).toContain("Connects through a program of its own, with no board");
+    expect(row).not.toContain("No board has joined");
   });
 
   it("shows what a board says it is, and approves the very one that was shown", async () => {
@@ -559,6 +568,20 @@ describe("Settings → Hardware", () => {
     expect(field("name").value).toBe("Glasshouse");
     expect(field("area").value).toBe("Roof");
     expect(view.querySelector('[role="alert"]')?.textContent).toContain("no such place");
+  });
+
+  it("goes on showing what a device is set to, and what its rules did, while somebody looks", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    try {
+      const { press, state } = await hardware();
+      await press("Look at it: Greenhouse");
+      expect(state.reads).toEqual({ rules: 1, settings: 1 });
+      await act(async () => await vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+      await settle();
+      expect(state.reads).toEqual({ rules: 2, settings: 2 });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says that a board joined, and only one that came after the code was made", async () => {

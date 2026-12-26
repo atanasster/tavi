@@ -126,7 +126,8 @@ export const DEVICE_USAGE = `tavi device <action> [options]
 
 A spoken device: a small board running tavi serve --profile device, with a
 sidecar (tavi-device) that hears and speaks. Run these on the device. The
-last four are for any tavi: devices it serves by name, each in its own chat.
+rest, from add to decline, are for any tavi: devices it serves by name, each
+in its own chat.
 
 Actions:
   setup                      Make the device folder the owner and the sidecar

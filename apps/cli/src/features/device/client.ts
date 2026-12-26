@@ -518,6 +518,7 @@ function unitLines({ review, was, ...unit }: HardwareUnit): string[] {
           ]
         : reviewText(review)),
     `  let it in with: tavi device accept ${shown}${was === undefined ? "" : ` --into ${was.device} --replace ${was.board}`}${review?.declares === undefined ? "" : ` --digest ${review.digest.slice(0, DIGEST_SHOWN)}${marked}`}`,
+    ...(was === undefined ? ["  as a board of a device you have: the same, with --into <its id>"] : []),
   ];
 }
 

@@ -67,7 +67,7 @@ export function DevicePermits({
         const { holder, name: who, can } = one;
         const itself = holder.kind === "device" && holder.id === id;
         return (
-          <fieldset key={`${holder.kind}:${holder.id}`}>
+          <fieldset className="choices" key={`${holder.kind}:${holder.id}`}>
             <legend>
               {itself
                 ? t("settings.hardware.permitItself")
@@ -81,7 +81,7 @@ export function DevicePermits({
                   // It is always told of itself.
                   disabled={busy !== undefined || (itself && (permit === "see" || permit === "read"))}
                   onChange={({ target }) => void set(one, permit, target.checked)}
-                />{" "}
+                />
                 {t(WORDS[permit])}
               </label>
             ))}

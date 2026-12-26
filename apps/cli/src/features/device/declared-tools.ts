@@ -6,6 +6,7 @@ import {
   type DeviceRecord,
   type ManifestProperty,
   type ManifestTool,
+  MANIFEST_CALL_DEFAULT_MS,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { manifestFlags, quantityGivesOrder } from "@tavi/runtime";
@@ -64,10 +65,9 @@ const givesOrder = ({ name, inputSchema }: ManifestTool): boolean =>
     ]),
   ].some(isOrder);
 
-/** How long a call of one that does not say so may take. */
-const CALL_MS = 10_000;
 /** How long a call of `tool` may take, once it began: as it says, or else as its board does of them all. */
-export const callMsOf = ({ exec }: ManifestTool, { limits }: DeviceManifest): number => exec.maxMs ?? limits?.callMs ?? CALL_MS;
+export const callMsOf = ({ exec }: ManifestTool, { limits }: DeviceManifest): number =>
+  exec.maxMs ?? limits?.callMs ?? MANIFEST_CALL_DEFAULT_MS;
 
 /** Whether it moves an arm or a head, and ends when it is taken back: what drives about is moved by nobody from a chat. */
 const canBeStopped = ({ exec }: ManifestTool, moves: DeviceMoves | undefined): boolean =>

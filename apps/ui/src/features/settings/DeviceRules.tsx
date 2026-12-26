@@ -3,6 +3,7 @@ import { useState } from "react";
 
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import { LIVE_POLL_MS, usePoll } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
 import { ask, mapOutcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
@@ -143,7 +144,10 @@ export function DeviceRules({ device: { id, name } }: { readonly device: Pick<Se
   const { data, error, loading, reload, replace } = useLoaded(
     () => ask<HardwareRules>(client, "hardware", { action: "rules", id } satisfies HardwarePayload),
     [id],
+    { serial: true },
   );
+  // What waits is taken, and what is set off happens, while somebody looks.
+  usePoll(reload, LIVE_POLL_MS);
   const { busy, note, tone, run } = useAction(() => undefined);
   const change = async (payload: HardwarePayload, done: string): Promise<boolean> => {
     let saved = false;
