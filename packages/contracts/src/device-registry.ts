@@ -40,13 +40,21 @@ export const DeviceAboutSchema = shownText(DEVICE_ABOUT_MAX);
 
 /** The rate a board on a cable speaks at, unless the household says another. */
 export const DEFAULT_CABLE_BAUD = 115_200;
-/** A serial port of the computer the owner runs on, and the rate of its line. */
+/** What a board is plugged into that carries its lines: `<device>/<board>/<the name it carries them under>`. */
+const CARRIED_PORT = /^([A-Za-z0-9][A-Za-z0-9_.-]{0,31})\/([A-Za-z0-9_.-]{1,32})\/([A-Za-z0-9_.-]{1,32})$/;
+const PORT = "a port is a path under /dev, or <device>/<board>/<name> behind a board that carries others";
+/** The board that carries the lines of this port, and the name it does so under; nothing for a port of the owner's own computer. */
+export function gatewayOf(port: string): { readonly deviceId: string; readonly part: string; readonly client: string } | undefined {
+  const [, deviceId, part, client] = CARRIED_PORT.exec(port) ?? [];
+  return deviceId === undefined || part === undefined || client === undefined ? undefined : { deviceId, part, client };
+}
+/** A serial port of the computer the owner runs on, and the rate of its line; or one of a board that carries others. */
 export const BoardCableSchema = z.strictObject({
   port: z
     .string()
     .max(256)
-    .regex(/^\/dev\/[^\p{Cc}]+$/u, "a port is a path under /dev")
-    .refine((path) => !path.split("/").includes(".."), "a port is a path under /dev"),
+    .refine((port) => /^\/dev\/[^\p{Cc}]+$/u.test(port) || gatewayOf(port) !== undefined, PORT)
+    .refine((port) => !port.split("/").includes(".."), PORT),
   baud: z.number().int().min(1_200).max(4_000_000),
 });
 export type BoardCable = Readonly<z.infer<typeof BoardCableSchema>>;

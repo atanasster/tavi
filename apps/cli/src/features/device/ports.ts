@@ -17,6 +17,8 @@ const target = async (path: string, folders: PortFolders): Promise<string> => aw
 /** The one of `ports` that is `port`, under whichever of its names it is there. */
 export async function samePort(port: string, ports: readonly string[], folders = FOLDERS): Promise<string | undefined> {
   if (ports.includes(port)) return port;
+  // One of a board that carries others is no file of this computer's.
+  if (!port.startsWith("/")) return undefined;
   const device = await target(port, folders);
   for (const one of ports) if ((await target(one, folders)) === device) return one;
   return undefined;

@@ -87,6 +87,9 @@ describe("tavi device plug <port>", () => {
     const silent = await listened({}, { comesAt: Number.POSITIVE_INFINITY });
     expect(silent).toMatchObject({ exit: 8, out: "" });
     expect(silent.err).toMatch(/nothing on \/dev\/ttyACM0 .*115200 baud.*ten minutes.*\nits link is better\n$/u);
+    const carried = await listened({ port: "hall/pi/uno" }, { comesAt: Number.POSITIVE_INFINITY, knownAs: "hall/pi/uno" });
+    expect(carried.err).toMatch(/nothing on hall\/pi\/uno .*is hall\/pi, which carries it, connected, and is the door on\?/u);
+    expect(carried.err).not.toContain("baud");
     expect(await listened({}, { refuses: true })).toMatchObject({ exit: 4, out: "", err: "", asked: [{ action: "listen" }] });
   });
 });

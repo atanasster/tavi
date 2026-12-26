@@ -16,6 +16,7 @@ import {
   type ServedDeviceInfo,
   UNIT_SHOWN,
   UNITS_WAITING_MAX,
+  gatewayOf,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -50,7 +51,7 @@ export interface HardwareDependencies {
     readonly own: readonly string[];
   };
   /** Has the door listen on a port; undefined as `pair` is. */
-  readonly listening: (() => Promise<Pick<Door, "listenOn" | "listensOn" | "listenNoMore">>) | undefined;
+  readonly listening: (() => Promise<Pick<Door, "listenOn" | "listensOn" | "listenNoMore" | "carried">>) | undefined;
   /** A `tavi door serve` is running. */
   readonly doorRuns: () => Promise<boolean>;
   /** Device `id` has a sidecar of its own, connected now. */
@@ -117,10 +118,23 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
   /** The ports no board is on, of a device's or one that waits. */
   const freePorts = async (): Promise<readonly string[]> => {
     const boards = [...registry.list().flatMap(({ parts }) => parts), ...(await registry.units())];
-    return await deps.ports.free([...deps.ports.own, ...boards.flatMap(({ cable }) => (cable === null ? [] : [cable.port]))]);
+    const taken = boards.flatMap(({ cable }) => (cable === null ? [] : [cable.port]));
+    const carried = (await deps.listening?.())?.carried() ?? [];
+    return [...(await deps.ports.free([...deps.ports.own, ...taken])), ...carried.filter((port) => !taken.includes(port))];
+  };
+  /** Why nothing can be behind the board that this port names, if nothing can: it is not there, or is on a cable itself. */
+  const notCarried = (port: string): IpcAnswer<never> | undefined => {
+    const gateway = gatewayOf(port);
+    if (gateway === undefined) return undefined;
+    const { deviceId: id, part: board } = gateway;
+    return registry.get(id)?.parts.some(({ part, cable }) => part === board && cable === null) === true
+      ? undefined
+      : refuseKeyed("NOT_FOUND", "error.hardware.noBoard", { id, board });
   };
   const listen = async (cable: BoardCable): Promise<IpcAnswer<unknown>> => {
-    if (deps.platform === "win32") return refuseKeyed("UNSUPPORTED", "error.hardware.noCables");
+    const lost = notCarried(cable.port);
+    if (lost !== undefined) return lost;
+    if (deps.platform === "win32" && gatewayOf(cable.port) === undefined) return refuseKeyed("UNSUPPORTED", "error.hardware.noCables");
     if (deps.listening === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
     const { port } = cable;
     const { same, own } = deps.ports;
@@ -254,9 +268,12 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       case "forget":
         return (await deps.unproven(payload.password)) ?? (await changed(registry.removeBoard(payload.id, payload.board)));
       case "plug": {
-        if (deps.platform === "win32") return refuseKeyed("UNSUPPORTED", "error.hardware.noCables");
+        if (deps.platform === "win32" && gatewayOf(payload.cable.port) === undefined)
+          return refuseKeyed("UNSUPPORTED", "error.hardware.noCables");
         const taken = takesNoBoards(payload.id);
         if (taken !== undefined) return taken;
+        const lost = notCarried(payload.cable.port);
+        if (lost !== undefined) return lost;
         const { device, part } = await registry.plug(payload.id, payload.cable, payload.board);
         return { ok: true, result: { device: await shown(device), board: part, running: await deps.doorRuns() } };
       }

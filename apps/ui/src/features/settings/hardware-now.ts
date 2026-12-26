@@ -1,4 +1,4 @@
-import type { DeviceButton, HardwareReport } from "@tavi/contracts";
+import { gatewayOf, type DeviceButton, type HardwareReport } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { formatCount } from "../../lib/format.js";
@@ -17,6 +17,14 @@ const READINGS = {
   noiseDb: "settings.hardware.reading.noiseDb",
   pressureHpa: "settings.hardware.reading.pressureHpa",
 } as const;
+
+/** Where a board is plugged in: a port of Tavi's own computer, or another board that carries its lines. */
+export function pluggedWords(t: Translate, port: string): string {
+  const gateway = gatewayOf(port);
+  return gateway === undefined
+    ? t("settings.hardware.onCable", { port })
+    : t("settings.hardware.carried", { board: `${gateway.deviceId}/${gateway.part}`, client: gateway.client });
+}
 
 /** What a board told of itself, or of what is before it, in words. */
 function noticedWords(t: Translate, { kind, distanceMm, edge, upright }: NonNullable<HardwareReport["noticed"]>[number]): string {

@@ -48,7 +48,7 @@ import type { z } from "zod";
 import type { OwnerFollower } from "./follow-owner.js";
 import { discoveryDialer, type OwnerDialer } from "./owner-dialer.js";
 import { followHub } from "./ui-hub.js";
-import { relayDisplayScreen } from "./display-relay.js";
+import { relayDisplayScreen, webSocketScreen } from "./display-relay.js";
 import { cookiesNamed, createUiAuth, UNREACHABLE, type PageSession } from "./ui-auth.js";
 
 import { isForwarded, peerOf } from "./peer.js";
@@ -541,7 +541,7 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
         screen.alive = true;
       });
       ws.once("close", () => screens.delete(screen));
-      relayDisplayScreen(ws, { dial, log, ...options.display });
+      relayDisplayScreen(webSocketScreen(ws), { dial, log: (line) => log(`ui: ${line}`), ...options.display });
     });
   }
 

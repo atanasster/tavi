@@ -16,7 +16,7 @@ export const madeAs = ({ model, title, maker, firmware }: DeviceManifest["device
 export const confirmButtons = (capabilities: DeviceManifest["capabilities"]): readonly string[] =>
   (capabilities?.inputs ?? []).flatMap(({ id, kind, approves }) => (kind === "button" && approves === true ? [id] : []));
 
-/** What it offers, by name: `speaks, shows; 1 reading (air.temp); 1 tool (pose); b1 may say yes to a card, on a cable`. */
+/** What it offers, by name: `speaks, shows; 1 reading (air.temp); 1 tool (pose); b1 may say yes to a card, on a cable of Tavi's computer`. */
 export function offersText({
   capabilities,
   readings,
@@ -27,6 +27,6 @@ export function offersText({
   const listed = (names: readonly string[], one: string): string[] =>
     names.length === 0 ? [] : [`${String(names.length)} ${one}${names.length === 1 ? "" : "s"} (${names.join(", ")})`];
   const kinds = capabilities.length === 0 ? [] : [capabilities.join(", ")];
-  const yes = confirms.length === 0 ? [] : [`${confirms.join(", ")} may say yes to a card, on a cable`];
+  const yes = confirms.length === 0 ? [] : [`${confirms.join(", ")} may say yes to a card, on a cable of Tavi's computer`];
   return [...kinds, ...listed(readings, "reading"), ...listed(events, "event"), ...listed(tools, "tool"), ...yes].join("; ") || "nothing";
 }

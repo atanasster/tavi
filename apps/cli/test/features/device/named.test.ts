@@ -137,6 +137,12 @@ describe("the devices served by name", () => {
     expect([code, err]).toEqual([EXIT.unavailable, expect.stringContaining("tavi serve")]);
   });
 
+  it("takes no rate for a board that another carries", async () => {
+    await expect(run(directories.create(), "plug", "hall/pi/uno", "--baud", "57600")).rejects.toThrow(
+      "the board that carries another sees to its rate",
+    );
+  });
+
   it("says of a port whether another name of it is better", async () => {
     const directory = directories.create();
     await run(directory, "add", "hall");

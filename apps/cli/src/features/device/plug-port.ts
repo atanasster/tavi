@@ -1,4 +1,4 @@
-import { DEFAULT_CABLE_BAUD, type HardwareListening, type HardwareUnit, type HardwareUnits } from "@tavi/contracts";
+import { DEFAULT_CABLE_BAUD, gatewayOf, type HardwareListening, type HardwareUnit, type HardwareUnits } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
 import { EXIT } from "../../cli/exit.js";
@@ -38,8 +38,13 @@ export async function listenOnPort(
     }
     if (Date.now() >= until) break;
   }
+  const gateway = gatewayOf(cable.port);
+  const why =
+    gateway === undefined
+      ? `is its sketch on it, and is ${String(cable.baud)} baud its rate (--baud)?`
+      : `is ${gateway.deviceId}/${gateway.part}, which carries it, connected, and is the door on?`;
   io.stderr(
-    `nothing on ${cable.port} has said who it is: is its sketch on it, and is ${String(cable.baud)} baud its rate (--baud)? It is listened to for ten minutes, and tavi device waiting shows it once it does\n${advice}`,
+    `nothing on ${cable.port} has said who it is: ${why} It is listened to for ten minutes, and tavi device waiting shows it once it does\n${advice}`,
   );
   return EXIT.resumeNotApplicable;
 }

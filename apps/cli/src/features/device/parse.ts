@@ -8,6 +8,7 @@ import {
   DeviceClockTimeSchema,
   type HardwarePayload,
   SENSOR_EVENTS,
+  gatewayOf,
 } from "@tavi/contracts";
 import { isLocale, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
@@ -231,7 +232,8 @@ Actions:
                              until you turn it on, since anyone in the room
                              can press them
   plug                       The serial ports of this computer that a new board may
-                             be on
+                             be on, and the new boards that a board of a device
+                             carries, as <id>/<board>/<name>
   plug <port>                See which board is on that port. It waits for you as a
                              unit does: tavi device accept, or decline. Opening a
                              port restarts many boards
@@ -240,7 +242,8 @@ Actions:
                              /dev/cu.usbmodem1101 or a link in
                              /dev/serial/by-id: it needs no code, and the door
                              may be off. tavi door serve reads it. macOS and
-                             Linux only
+                             Linux only. Or that another board carries it, as
+                             <id>/<board>/<name>, with the door on
   describe <id> <board> <file>
                              Hand over the description of a board that cannot
                              send its own, such as an Uno: its description's file.
@@ -672,7 +675,9 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (action === "ui") return deviceUi(flags);
   // What a board on a cable is, is not said yet: its port stands alone, and one that waits is a unit.
   const waits =
-    (action === "plug" && (positionals.length === 0 || (positionals.length === 1 && positionals[0]?.startsWith("/") === true))) ||
+    (action === "plug" &&
+      (positionals.length === 0 ||
+        (positionals.length === 1 && (positionals[0]?.startsWith("/") === true || gatewayOf(positionals[0] ?? "") !== undefined)))) ||
     (action === "describe" && positionals.length === 2);
   const onUnit = UNIT_ACTIONS.has(action) || (action === "describe" && waits);
   const port = action === "plug" ? positionals[waits ? 0 : 1] : flags.get("--cable");
@@ -778,8 +783,13 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--board names a board of a device: say which device before the port", DEVICE_USAGE);
   if (action === "plug" && port === undefined && flags.has("--baud"))
     throw new UsageError("--baud is the rate of a port: say which", DEVICE_USAGE);
+  if (action === "plug" && gatewayOf(port ?? "") !== undefined && flags.has("--baud"))
+    throw new UsageError("--baud is the rate of a port of this computer: the board that carries another sees to its rate", DEVICE_USAGE);
   if (action === "plug" && port !== undefined && !BoardCableSchema.shape.port.safeParse(port).success)
-    throw new UsageError("device plug needs a serial port, such as /dev/ttyACM0", DEVICE_USAGE);
+    throw new UsageError(
+      "device plug needs a serial port, such as /dev/ttyACM0, or <id>/<board>/<name> for one behind a board",
+      DEVICE_USAGE,
+    );
   if (action === "button" && positionals.length < 3 && (switches.has("--tap") || flags.has("--lang")))
     throw new UsageError("--tap and --lang go with a question for the button to ask", DEVICE_USAGE);
   if (action === "check-manifest" && positionals.length === 0)

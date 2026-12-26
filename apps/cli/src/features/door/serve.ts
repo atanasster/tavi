@@ -10,6 +10,8 @@ import {
   DoorWatchResultSchema,
   type DoorPayload,
   type DoorState,
+  DEFAULT_CABLE_BAUD,
+  DISPLAY_MAX_SINKS,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -17,6 +19,7 @@ import type { z } from "zod";
 
 import { EXIT } from "../../cli/exit.js";
 import { followOwner } from "../../server/follow-owner.js";
+import { relayDisplayScreen } from "../../server/display-relay.js";
 import { discoveryDialer, type OwnerDialer } from "../../server/owner-dialer.js";
 import { every, startServiceOutputTrim } from "../../server/service-output.js";
 import { onInterrupt } from "../../shared/interrupt.js";
@@ -26,6 +29,7 @@ import { openBoards } from "./boards.js";
 import { openDoorCables, type DoorCablesOptions } from "./cables.js";
 import { openDoorListener, type DoorTls } from "./listener.js";
 import type { LinkTimes } from "./pulse.js";
+import { limitScreens } from "./screen-tunnel.js";
 import { openRooms } from "./rooms.js";
 import { type DoorSpeechOptions, keepDoorSpeech } from "./speech.js";
 
@@ -112,6 +116,10 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     speech: speech.now,
     log,
     retryMs: hooks.retryMs,
+    times: hooks.times,
+    // Each on a connection of its own: to the owner it is one more screen on the network.
+    relayScreen: limitScreens((screen) => relayDisplayScreen(screen, { dial, log: (line) => log(`door: ${line}`) }), DISPLAY_MAX_SINKS),
+    onCarried: (connection, port) => boards.take(connection, { port, baud: DEFAULT_CABLE_BAUD }),
     onHealth: (deviceId, part, health) => {
       // Said again in a minute, so one the owner did not hear is no loss.
       if (owner !== undefined) void ask(owner, { action: "health", deviceId, part, health }, DoorToldSchema).catch(() => undefined);

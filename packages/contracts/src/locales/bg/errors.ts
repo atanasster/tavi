@@ -100,7 +100,8 @@ export const errors = {
   "error.hardware.noPort": "{port} не е свободен сериен порт на компютъра на Tavi: погледни списъка отново",
   "error.hardware.namesNone": "Платката {unit} не посочва описание, така че няма какво да ѝ се даде",
   "error.hardware.boardDials": "{board} на {id} се свързва по мрежата: дай на тази друго име или първо премахни онази",
-  "error.hardware.noCables": "Под Windows Tavi не чете платки по кабел: само такива, които се свързват по мрежата",
+  "error.hardware.noCables":
+    "Под Windows Tavi не чете платки по кабел: само такива, които се свързват по мрежата или са включени в платка, свързана по нея",
   "error.hardware.plugAtTerminal": "На кой порт е платка, се казва на компютъра, на който работи Tavi, с `tavi device plug`",
   "error.hardware.otherManifest":
     "Това не е описанието на {board}: платката посочва онова, чийто отпечатък започва с {names}, а този започва с {given}",

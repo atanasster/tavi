@@ -371,6 +371,16 @@ You can also say at once what is on a port, before the board has spoken: `tavi d
 
 On Windows Tavi reads no board on a cable. WSL2 sees one only if you pass its USB device through.
 
+### A board plugged into another board
+
+A board at the [door](CLI.md#tavi-door) can carry the lines of small boards that are plugged into it (a `gateway` on the [link](LINK.md)). Such a small board is a board on a cable in all but this:
+
+- **Its port** is `<device>/<board>/<name>`: `hall/pi/uno` is what the board `pi` of the device `hall` calls `uno`. `tavi device plug`, and Settings → **Hardware** → **Find a new board**, list those that are nobody's yet, and nothing is taken of one before you name it: `tavi device plug hall/pi/uno`, then as above. It need not become a board of the same device.
+- **None of its buttons says yes to a card.** The board that carries it is on your network, and could press them.
+- **It comes and goes with the board that carries it,** and needs the door on. With that board taken out, name its port again if it comes back under another.
+
+It works with a Tavi on Windows too, since that computer reads no cable for it.
+
 ### What a named device sees
 
 Ask a device that has a camera "What do you see?", and its chat looks through that camera (`camera.look`) and through no other: not the computer's own, nor one of the home's you listed. The device, or the board of it that has the camera, needs a [manifest](#what-a-device-says-it-is) you approved that names the camera under `sees`; until then the chat has no such tool and nothing is asked of the camera. Nobody else's chat looks through it, and neither does an agent the chat starts. Whoever writes in that chat, in the app too, can ask for a look.
@@ -841,6 +851,10 @@ A tablet on the wall, or a board on Wi-Fi, can show the device too. It connects 
 A tablet needs nothing installed: open `/display/` on the canvas's address in its browser (`http://192.168.1.20:<port>/display/`, the address and port `tavi device ui --listen` printed), type the code, and it keeps its token and shows the face from then on, coming back by itself when the owner restarts. The page draws the reference face from the same sixteen numbers as every screen, holds still when the tablet asks for reduced motion, and is small (under 10 kB, gzipped). A tap on the face wakes the device, or stops it while it thinks or speaks; a question's choices are buttons, which cannot be tapped before the card is armed. A message shows until its time is up: a paired screen dismisses nothing. When the page hears nothing for three seconds, it dims the face, closes its eyes and connects again.
 
 A paired screen is sent the face and the state, and nothing private ever: not your own words, not a message's body. Captions (the agent's words) and the cards it can answer (a question's choices and a message) are off until you turn them on for it, since the network carries them as plain text: `tavi display set kitchen --captions on --cards on`. It is never sent an approval card. `tavi display list` shows the screens paired and which are attached now, and `tavi display remove kitchen` lets one go at once ([CLI.md](CLI.md#tavi-display)). A screen shows a device, so only an owner running as one (`tavi serve --profile device`) takes it. At most four screens are attached at a time, and at most three of them on the network, so one place is always kept for a screen at the device, the only one that may approve. The canvas takes eight sockets on `/display/socket` at once, pinging each, so a board that drops off the Wi-Fi gives its place back; a screen let go (removed, or attached again from elsewhere) is closed within fifteen seconds. Four screens attached cost the owner under 2 MB and no work of its own while nothing changes: `node scripts/profile-screens.mjs` measures it, one screen at the device and three paired through `tavi ui`, after a full collection (on macOS, the physical footprint, since the resident set of a quiet process there falls as its pages are compressed).
+
+### A screen a board carries
+
+A board at the [door](CLI.md#tavi-door) can carry the frames of a screen of its own (a `display` on the [link](LINK.md)). To Tavi it is a screen on the network like any other: it is paired once with the code `tavi display pair` prints, is known by its own token from then on, is never sent an approval card, and shows captions and cards only once you turn them on for it. That its board was let in gives it nothing. It shows the device that the computer itself is (`tavi serve --profile device`), as every paired screen does, and not the [named device](#devices-by-name) whose board carries it; what that one shows goes to its boards' own screens. It needs the door on, and not the web canvas's address. It goes with the board's connection, and says `hello` again when that is back.
 
 ### Writing a display
 

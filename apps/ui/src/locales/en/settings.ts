@@ -445,6 +445,7 @@ export const settings = {
   "settings.hardware.noticed.pickedUp": "picked up",
   "settings.hardware.noticed.tapped": "tapped",
   "settings.hardware.noticed.fell": "fell",
+  "settings.hardware.carried": "Plugged into {board}, which calls it {client}",
   "settings.hardware.pressed": "button {button}, pressed {when}",
   "settings.hardware.battery": "battery {value}%",
   "settings.hardware.charging": "battery {value}%, charging",
@@ -482,9 +483,9 @@ export const settings = {
   "settings.hardware.find.again": "Look again",
   "settings.hardware.find.cable":
     "A browser gives a page opened from Tavi's address no cable and no Bluetooth. For a board with no network yet, run {command} at the computer it is plugged into.",
-  "settings.hardware.find.ports": "Plugged into Tavi's computer",
+  "settings.hardware.find.ports": "Plugged into Tavi's computer, or into a board",
   "settings.hardware.find.portsAbout":
-    "A board with no network of its own, such as an Arduino Uno, comes in by its cable. Looking at a port restarts many boards.",
+    "A board with no network of its own, such as an Arduino Uno, comes in by its cable, to Tavi's computer or to a board of yours that carries others. Looking at a port restarts many boards.",
   "settings.hardware.find.look": "See what it is",
   "settings.hardware.find.lookLabel": "See what is on {port}",
   "settings.hardware.find.listening": "Listening on {port}…",

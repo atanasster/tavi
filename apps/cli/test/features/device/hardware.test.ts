@@ -424,6 +424,18 @@ describe("the devices of a home, from a page", () => {
       });
       expect(await ask(plug("/dev/ttyACM0"), {}, true)).toMatchObject(refusedWith("hardware.plugAtTerminal", "NOT_AUTHORIZED"));
       expect(await ask(plug("/dev/ttyACM0"), { platform: "win32" })).toMatchObject(refusedWith("hardware.noCables", "UNSUPPORTED"));
+      // One that a board carries is no port of this computer's, whatever that runs.
+      const behind = (board: string) => ({ ...plug(`hall/${board}/uno`, "carried"), cable: { port: `hall/${board}/uno`, baud: 9_600 } });
+      expect(await ask(behind("pi"), { platform: "win32" })).toMatchObject(refusedWith("hardware.noBoard", "NOT_FOUND"));
+      expect(await ask(behind("ear"), { platform: "win32" })).toMatchObject({ result: { board: "carried" } });
+      expect(await ask({ action: "listen", cable: { port: "hall/ear/mega", baud: 9_600 } }, { platform: "win32" })).toMatchObject(
+        refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"),
+      );
+      // Nothing is behind a board that is on a cable itself.
+      expect(await ask({ action: "listen", cable: { port: "hall/carried/mega", baud: 9_600 } })).toMatchObject(
+        refusedWith("hardware.noBoard", "NOT_FOUND"),
+      );
+      await registry.removeBoard("hall", "carried");
       expect(await ask(plug("/dev/ttyACM0", undefined, "cellar"))).toMatchObject(refusedWith("hardware.hasSidecar", "CONFLICT"));
       expect(await ask(plug("/dev/ttyACM0", undefined, "attic"))).toMatchObject(refusedWith("hardware.unknown", "NOT_FOUND"));
       expect(await ask(plug("/dev/ttyACM0", "ear"))).toMatchObject(refusedWith("hardware.boardDials", "CONFLICT"));

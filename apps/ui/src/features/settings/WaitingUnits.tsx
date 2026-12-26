@@ -20,6 +20,7 @@ import { Failure } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { pluggedWords } from "./hardware-now.js";
 import { unitFacts } from "./FindUnits.js";
 import { HardwareReview } from "./HardwareReview.js";
 
@@ -160,7 +161,7 @@ function WaitingUnit({ unit, devices, accept, decline, describe }: UnitActions &
         <span className="meta-sm">
           {[
             id.slice(0, UNIT_SHOWN),
-            ...(cable === null ? unitFacts(t, unit) : [t("settings.hardware.onCable", { port: cable.port })]),
+            ...(cable === null ? unitFacts(t, unit) : [pluggedWords(t, cable.port)]),
             t("settings.hardware.unit.came", { when: when(cameAt, timeZone) }),
             ...(was === undefined || before === undefined
               ? []

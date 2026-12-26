@@ -29,6 +29,8 @@ import {
   type ServedDeviceInfo,
   doorLink,
   UNIT_SHOWN,
+  gatewayOf,
+  type BoardCable,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { makePrivateDirectory, ownedHere, privacyProblem, privateRemedy } from "@tavi/node-kit";
@@ -538,6 +540,10 @@ function portAdvice(port: string): string {
   return waits === undefined ? "" : `  ${port} waits for a modem's carrier: use /dev/cu.${waits}\n`;
 }
 
+/** The rate of a port of this computer; the board that carries another's lines sees to that itself. */
+const rateText = ({ port, baud }: BoardCable, after = ""): string =>
+  gatewayOf(port) === undefined ? `${after} at ${String(baud)} baud` : "";
+
 /** `tavi device plug`: which port one of its boards is on. */
 async function plugBoard(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
   const cable = { port: options.port ?? "", baud: options.baud ?? DEFAULT_CABLE_BAUD };
@@ -553,7 +559,7 @@ async function plugBoard(options: ResolvedDataDirectory<DeviceCliOptions>, io: C
         io,
         options,
         plugged,
-        `${board} of ${device.id} is the board on ${cable.port}, at ${String(cable.baud)} baud\n${
+        `${board} of ${device.id} is the board on ${cable.port}${rateText(cable, ",")}\n${
           running ? "" : "  nothing reads that port yet: run `tavi door serve`\n"
         }${portAdvice(cable.port)}`,
       );
@@ -570,7 +576,7 @@ async function listPorts(options: ResolvedDataDirectory<DeviceCliOptions>, io: C
       options,
       { ports },
       ports.length === 0
-        ? "nothing new is plugged into a serial port of this computer\n"
+        ? "nothing new is plugged into a serial port of this computer, nor into a board that carries others\n"
         : `${ports.join("\n")}\nto see which board is on one: tavi device plug <port>\n`,
     );
   });
@@ -728,7 +734,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
         const report = device.reports.find(({ board }) => board === part);
         const now = nowText(report);
         return [
-          `  board ${part}${cable === null ? "" : `, on ${cable.port} at ${String(cable.baud)} baud`}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}`,
+          `  board ${part}${cable === null ? "" : `, on ${cable.port}${rateText(cable)}`}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}`,
           ...(goneAt === null ? [] : [`    gone since ${goneAt}: it was reset, and has to join again`]),
           ...(now === "" ? [] : [`    ${now}`]),
           ...(report?.names === undefined

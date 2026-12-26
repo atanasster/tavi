@@ -363,7 +363,12 @@ describe("Settings → Hardware", () => {
       devices: [
         {
           ...GREENHOUSE,
-          parts: [ear, eye, { ...eye, part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } }],
+          parts: [
+            ear,
+            eye,
+            { ...eye, part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } },
+            { ...eye, part: "mega", cable: { port: "greenhouse/eye/m1", baud: 115_200 } },
+          ],
           reports: [
             {
               board: "eye",
@@ -402,6 +407,7 @@ describe("Settings → Hardware", () => {
     );
     // One on a cable says where, and is replaced by plugging another in.
     expect(rows[2]).toMatch(/ · On the cable at \/dev\/ttyACM0 · nothing near \(.+\) · Its description is not here yet/);
+    expect(rows[3]).toContain(" · Plugged into greenhouse/eye, which calls it m1");
     expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();
     expect(view.querySelector('[aria-label="Replace uno with a new board"]')).toBeNull();
     await press("Take out uno");

@@ -453,6 +453,7 @@ export const settings = {
   "settings.hardware.noticed.pickedUp": "вдигане",
   "settings.hardware.noticed.tapped": "потупване",
   "settings.hardware.noticed.fell": "падане",
+  "settings.hardware.carried": "Включена в {board}, която я нарича {client}",
   "settings.hardware.pressed": "бутон {button}, натиснат {when}",
   "settings.hardware.battery": "батерия {value}%",
   "settings.hardware.charging": "батерия {value}%, зарежда се",
@@ -490,9 +491,9 @@ export const settings = {
   "settings.hardware.find.again": "Търси пак",
   "settings.hardware.find.cable":
     "Браузърът не дава на страница, отворена от адреса на Tavi, нито кабел, нито Bluetooth. За платка, която още няма мрежа, пусни {command} на компютъра, в който е включена.",
-  "settings.hardware.find.ports": "Включени в компютъра на Tavi",
+  "settings.hardware.find.ports": "Включени в компютъра на Tavi или в платка",
   "settings.hardware.find.portsAbout":
-    "Платка без своя мрежа, например Arduino Uno, влиза през кабела си. Много платки се рестартират, когато портът им се погледне.",
+    "Платка без своя мрежа, например Arduino Uno, влиза през кабела си – в компютъра на Tavi или в твоя платка, която пренася други. Много платки се рестартират, когато портът им се погледне.",
   "settings.hardware.find.look": "Виж какво е",
   "settings.hardware.find.lookLabel": "Виж какво има на {port}",
   "settings.hardware.find.listening": "Слушам на {port}…",

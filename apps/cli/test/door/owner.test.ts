@@ -459,6 +459,26 @@ describe("a board on a cable", () => {
   });
 });
 
+describe("a board that another carries", () => {
+  it("is among the new ones for a minute after it last said who it is, and while the other is there", async () => {
+    const clock = { ms: Date.parse("2027-01-01T00:00:00Z") };
+    let parts = [{ part: "pi", cable: null }];
+    const hall = () => ({ id: "hall", parts }) as never;
+    const { ask, door } = await owner({ ...NO_DEVICES, get: () => hall(), list: () => [hall()] }, clock);
+    const says = async (name: string) => await ask({ action: "plugged", port: `hall/pi/${name}`, client: name, board: "uno-r3" });
+    expect(await says("uno")).toEqual({});
+    clock.ms += 40_000;
+    await says("mega");
+    expect(door.carried()).toEqual(["hall/pi/mega", "hall/pi/uno"]);
+    clock.ms += 40_000;
+    expect(door.carried()).toEqual(["hall/pi/mega"]);
+    // No port of this computer's, for a door to open.
+    expect(await ask<DoorState>({ action: "state" })).toMatchObject({ cables: [] });
+    parts = [];
+    expect(door.carried()).toEqual([]);
+  });
+});
+
 describe("how a board is", () => {
   it("is shown while it says so, and no longer once it left or was taken out", async () => {
     const hall = { id: "hall", parts: [{ part: "ear" }, { part: "eye" }] };

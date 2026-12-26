@@ -4,7 +4,18 @@ import { join } from "node:path";
 import { Readable } from "node:stream";
 
 import type { Connection } from "@tavi/client/node";
-import { canonicalJson, encodeLinkFrame, TODO_ALLOW_RULE_ID, type DoorStatus, type JoinTicket, type ModelPort } from "@tavi/contracts";
+import {
+  canonicalJson,
+  decodeLinkLine,
+  encodeLinkFrame,
+  encodeLinkLine,
+  LINK_MAX_LINE,
+  LinkServerMessageSchema,
+  TODO_ALLOW_RULE_ID,
+  type DoorStatus,
+  type JoinTicket,
+  type ModelPort,
+} from "@tavi/contracts";
 import { REMOTE_MIRROR_FILE, sha256Hex } from "@tavi/node-kit";
 import { ipcPaths } from "@tavi/runtime";
 import { capture, delay, freePort, needsPosix, waitFor } from "@tavi/test-support";
@@ -23,6 +34,7 @@ import {
   plainCredentialStoreWarning,
 } from "../../src/features/credentials/store.js";
 import { cameraFrameOf } from "../../src/features/device/camera.js";
+import { confirmsInForce } from "../../src/features/device/declared.js";
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
@@ -679,6 +691,139 @@ describe("tavi door", () => {
       expect(uno.messages.slice(before)).toEqual([]);
     },
   );
+
+  it("carries a screen that a board has to the owner, which knows it by the code it was paired with", async () => {
+    // A screen shows the device that the computer itself is.
+    const home = await greenhouse(undefined, { deviceProfile: true });
+    const display = async (...args: string[]) => {
+      const io = capture();
+      expect(await main(["display", ...args, "--data-dir", home.directory], { io: io.io })).toBe(EXIT.ok);
+      return io.out();
+    };
+    const board = await joined(home, "pi", [{ cap: "display", id: "face" }]);
+    const says = (message: object): void => board.send({ type: "line", id: "face", text: JSON.stringify(message) });
+    const heard = () =>
+      board.messages.flatMap((message) =>
+        message.type === "line" && message["id"] === "face" ? [JSON.parse(String(message["text"])) as Record<string, unknown>] : [],
+      );
+    const of = (type: string) => heard().findLast((message) => message["type"] === type);
+    const hello = {
+      type: "hello",
+      capabilities: {
+        catalog: ["face", "card.approval", "status"],
+        face: "procedural",
+        width: 240,
+        height: 240,
+        shape: "round",
+        color: "rgb565",
+        update: "fast",
+        pointer: "none",
+        buttons: 0,
+        text: { scripts: ["latin"], lines: 2, columns: 20 },
+      },
+    };
+    // Its board is let in, which says nothing of who sees the screen.
+    says({ ...hello, token: "A".repeat(43) });
+    await waitFor(() => board.messages.some((message) => message.type === "closed" && message["id"] === "face"));
+    expect(of("refused")).toMatchObject({ reason: "unpaired" });
+    const code = /\b\d{6}\b/.exec(await display("pair", "greenhouse-face"))?.[0];
+    says({ type: "pair", code });
+    await waitFor(() => of("paired") !== undefined);
+    says({ ...hello, token: of("paired")?.["token"] });
+    await waitFor(() => of("attached") !== undefined);
+    expect(of("attached")).toEqual({ type: "attached", name: "greenhouse-face" });
+    const listed = async () => await display("list");
+    const there = await listed();
+    board.socket.close();
+    await waitFor(async () => (await listed()) !== there);
+  });
+
+  it("opens two screens of one board at a time, so that the owner has room for whoever else asks", async () => {
+    const home = await greenhouse(undefined, { deviceProfile: true });
+    const ids = Array.from({ length: 12 }, (_, n) => `face-${String(n)}`);
+    const board = await joined(
+      home,
+      "pi",
+      ids.map((id) => ({ cap: "display", id })),
+    );
+    for (const id of ids) board.send({ type: "line", id, text: JSON.stringify({ type: "pair", code: "000000" }) });
+    const those = (type: string) => new Set(board.messages.flatMap((message) => (message.type === type ? [message["id"]] : [])));
+    await waitFor(() => those("closed").size === 10 && those("line").size === 2);
+    expect((await home.device("list")).code).toBe(EXIT.ok);
+  });
+
+  it("takes a board that another carries, once a person said what it is, and never a yes from it", async () => {
+    const home = await greenhouse();
+    const { device } = home;
+    expect((await device("plug", "greenhouse/pi/uno")).err).toContain("greenhouse has no board pi");
+    const pi = await joined(home, "pi", [{ cap: "gateway", max: 2 }]);
+    /** What a sketch sends: who it is, and that again as it is told that the door did not know it. */
+    const text = canonicalJson({
+      manifest: 1,
+      device: { model: "uno-room" },
+      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+      parts: [{ id: "board", capabilities: { inputs: [{ id: "yes", kind: "button", approves: true }] } }],
+    });
+    const caps = [
+      { type: "cap", cap: "sensor", id: "air", family: "air", rateHz: 1 },
+      { type: "cap", cap: "input", id: "yes", control: "button" },
+      { type: "cap", cap: "manifest", digest: sha256Hex(text), bytes: Buffer.byteLength(text) },
+    ];
+    let seq = 0;
+    const says = (message: object): void => pi.send({ type: "sub", client: "uno", line: encodeLinkLine(++seq, message as never) });
+    const begins = (): void => {
+      seq = 0;
+      for (const message of [
+        { type: "hello", link: 1, client: "uno-room", class: "S", board: "uno-r3", caps: caps.length, maxLine: 256 },
+        ...caps,
+      ])
+        says(message);
+    };
+    const told = (): readonly string[] =>
+      pi.messages.flatMap((message) => {
+        if (message.type !== "sub") return [];
+        const read = decodeLinkLine(String(message["line"]), LinkServerMessageSchema, LINK_MAX_LINE);
+        return read.ok ? [read.message.type] : [];
+      });
+    begins();
+    await waitFor(() => told().includes("error"));
+    expect((await device("waiting")).out).not.toContain("uno-room");
+    await waitFor(async () => (await device("plug")).out.includes("greenhouse/pi/uno\n"));
+
+    const looking = device("plug", "greenhouse/pi/uno");
+    await waitFor(async () => {
+      begins();
+      await delay(50);
+      return told().includes("waiting");
+    });
+    const { out } = await looking;
+    expect(out).toContain("uno-r3, plugged into greenhouse/pi/uno\n");
+    const unit = /^([0-9a-f]{8}) /m.exec(out)?.[1] ?? "";
+    const file = join(home.directory, "uno-room.json");
+    writeFileSync(file, text);
+    await device("describe", unit, file);
+    const digest = sha256Hex(text).slice(0, 12);
+    expect((await device("accept", unit, "--into", "greenhouse", "--board", "uno", "--digest", digest)).code).toBe(EXIT.ok);
+    await waitFor(() => told().includes("welcome"));
+    const shown = async () => (await device("show", "greenhouse")).out;
+    expect(await shown()).toContain("\n  board uno, on greenhouse/pi/uno, last connected ");
+    says({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 19.5 } });
+    await waitFor(async () => (await shown()).includes("temperatureC 19.5 at "));
+    // Whoever carries it is on the network, and could press it.
+    const { devices } = home.runtime;
+    const greenhouseNow = devices.get("greenhouse");
+    if (greenhouseNow === undefined) return expect.fail();
+    expect(await confirmsInForce(devices, greenhouseNow)).toEqual([]);
+
+    // Taken out, it is new again as it says who it is.
+    expect((await device("forget", "greenhouse", "uno")).code).toBe(EXIT.ok);
+    await waitFor(() => told().at(-1) === "error");
+    begins();
+    await waitFor(async () => (await device("plug")).out.includes("greenhouse/pi/uno\n"));
+    // Nor is it there without the one that carried it.
+    expect((await device("forget", "greenhouse", "pi")).code).toBe(EXIT.ok);
+    expect((await device("plug")).out).not.toContain("greenhouse/pi/uno");
+  });
 
   it("voids a code after five wrong ones", async () => {
     const directory = directories.create();

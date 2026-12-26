@@ -22,6 +22,7 @@ import {
   type HubListen,
   ServerIdSchema,
   UNIT_SHOWN,
+  gatewayOf,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { isLoopbackHostname, serialLock } from "@tavi/node-kit";
@@ -120,6 +121,8 @@ export interface Door {
   readonly listenOn: (cable: BoardCable) => IpcAnswer<HardwareListening>;
   /** The ports it listens on so. */
   readonly listensOn: () => readonly string[];
+  /** The ports of boards that others carry the lines of, and that are nobody's yet. */
+  readonly carried: () => readonly string[];
   /** Listens there no more. */
   readonly listenNoMore: (port: string) => void;
   /** How each board of device `id` is, of those that are connected. */
@@ -142,6 +145,8 @@ const HEALTH_HOLDS_MS = 150_000;
 
 /** How long a port that nobody said a board is on is listened to. */
 const LISTENS_MS = 10 * 60 * 1_000;
+/** For how long a board that another carries is there after it last said who it is, which it does every few seconds. */
+const CARRIED_MS = 60_000;
 
 interface Settings {
   readonly on: boolean;
@@ -171,6 +176,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   const saidAt = new Map<string, number>();
   /** The board whose place a device's code gives, when it gives one. */
   const replacing = new Map<string, string | undefined>();
+  /** What boards carry the lines of that is nobody's yet, by its port, and when it last said who it is. */
+  const carried = new Map<string, number>();
   /** The ports a person had it listen on, until a board says there who it is. */
   const listening = new Map<string, { readonly cable: BoardCable; readonly end: NodeJS.Timeout }>();
   const listened = (port: string): void => {
@@ -401,10 +408,26 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     const admitted = await known();
     if (admitted !== undefined) return admitted;
     const unit = await devices?.comesOnCable(port, { client, board }, () => listening.get(port)?.cable);
-    // Its port may have been given to a device while it was asked about.
-    if (unit === undefined) return (await known()) ?? {};
+    if (unit === undefined) {
+      // Its port may have been given to a device while it was asked about.
+      const given = await known();
+      if (given === undefined && gatewayOf(port) !== undefined) {
+        forgetCarried();
+        carried.set(port, options.now().getTime());
+      }
+      return given ?? {};
+    }
     listened(port);
     return { waits: { unitId: unit.id } };
+  };
+  /** Lets go of the boards behind another that have been silent, or whose other is gone. */
+  const forgetCarried = (): void => {
+    const since = options.now().getTime() - CARRIED_MS;
+    for (const [port, atMs] of carried) {
+      const { deviceId = "", part } = gatewayOf(port) ?? {};
+      const there = devices?.get(deviceId)?.parts.some((board) => board.part === part) === true;
+      if (atMs < since || !there) carried.delete(port);
+    }
   };
   /** Every port that is to be read: of the boards there are, of those that wait, and of any there may be. */
   const cables = async (): Promise<DoorCable[]> => {
@@ -414,7 +437,8 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     );
     // A port that is looked at again is read as that was asked, whatever waits there.
     const all: DoorCable[] = [...waiting, ...[...listening.values()].map(({ cable }) => cable), ...given];
-    return [...new Map(all.map((cable) => [cable.port, cable])).values()];
+    // What a board carries comes with that board: there is nothing to open.
+    return [...new Map(all.filter(({ port }) => gatewayOf(port) === undefined).map((cable) => [cable.port, cable])).values()];
   };
 
   const watch = (connection: IpcConnection, requestId: string): IpcAnswer<unknown> => {
@@ -605,6 +629,10 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       return { ok: true, result: { port, until: new Date(options.now().getTime() + LISTENS_MS).toISOString() } };
     },
     listensOn: () => [...listening.keys()],
+    carried: () => {
+      forgetCarried();
+      return [...carried.keys()].sort();
+    },
     listenNoMore: listened,
     close: () => {
       clearInterval(looking);

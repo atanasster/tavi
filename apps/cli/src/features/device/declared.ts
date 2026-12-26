@@ -12,6 +12,7 @@ import {
   type DeviceRecord,
   type SensorKind,
   type TurnDevice,
+  gatewayOf,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { manifestFlags } from "@tavi/runtime";
@@ -203,13 +204,13 @@ export async function cameraInForce(
 
 /**
  * The buttons of `device` whose press may say yes to a card: declared to be for that in the manifest in force of a board
- * on a cable. Whoever is on the network could press one of any other board.
+ * on a cable to this computer. Whoever is on the network could press one of any other board, or of one that such a board carries.
  */
 export async function confirmsInForce(
   registry: Pick<DeviceRegistry, "manifests">,
   device: DeviceRecord,
 ): Promise<NonNullable<DeviceNamed["confirms"]>> {
-  const wired = device.parts.filter(({ cable }) => cable !== null);
+  const wired = device.parts.filter(({ cable }) => cable !== null && gatewayOf(cable.port) === undefined);
   if (wired.length === 0) return [];
   const manifests = await approvedOf(registry, device);
   return wired

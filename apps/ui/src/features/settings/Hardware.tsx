@@ -31,7 +31,7 @@ import { RowAction } from "../../ui/RowAction.js";
 import { withParts } from "../../ui/with-parts.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
-import { buttonWords, nowWords } from "./hardware-now.js";
+import { buttonWords, nowWords, pluggedWords } from "./hardware-now.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
 import { DeviceSpeech } from "./DeviceSpeech.js";
 import { FindUnits } from "./FindUnits.js";
@@ -250,7 +250,7 @@ export function Hardware() {
                                       : seenAt === null
                                         ? t("settings.hardware.neverSeen")
                                         : t("settings.hardware.seen", { when: when(seenAt, timeZone) }),
-                                  ...(cable === null ? [] : [t("settings.hardware.onCable", { port: cable.port })]),
+                                  ...(cable === null ? [] : [pluggedWords(t, cable.port)]),
                                   ...(report === undefined ? [] : nowWords(t, timeZone, report)),
                                   ...(report?.names === undefined ? [] : [t("settings.hardware.undescribed")]),
                                 ].join(" · ")}

@@ -98,7 +98,8 @@ export const errors = {
   "error.hardware.noPort": "{port} is no serial port of Tavi's computer that is free: look at the list again",
   "error.hardware.namesNone": "Unit {unit} names no description, so there is none to give it",
   "error.hardware.boardDials": "{board} of {id} dials in over the network: give this one another name, or take that one out first",
-  "error.hardware.noCables": "On Windows, Tavi reads no board on a cable: only one that dials in over the network",
+  "error.hardware.noCables":
+    "On Windows, Tavi reads no board on a cable: only one that dials in over the network, or that such a board carries",
   "error.hardware.plugAtTerminal": "Which port a board is on is said at the computer Tavi runs on, with `tavi device plug`",
   "error.hardware.otherManifest":
     "That is not {board}'s description: it names the one whose digest begins {names}, and this one's begins {given}",

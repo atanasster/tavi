@@ -233,7 +233,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     if (!LinkNameSchema.safeParse(part).success || !isTokenDigest(tokenSha256))
       throw new TaviError("INVALID_INPUT", "a board has a name and the digest of its token");
     if (cable !== undefined && !BoardCableSchema.safeParse(cable).success)
-      throw new TaviError("INVALID_INPUT", "a board on a cable has a port under /dev and a rate");
+      throw new TaviError("INVALID_INPUT", "a board on a cable has a port and a rate");
     return this.#transaction(() => {
       this.#existing(deviceId);
       // Only one a person named: a board that comes again under its name keeps what it was given.

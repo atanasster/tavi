@@ -34,6 +34,10 @@ import { boardBells, type BoardBells } from "./bells.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
+import { openGateway } from "./gateway.js";
+import { limitScreens, openScreenTunnel } from "./screen-tunnel.js";
+import type { ScreenSocket } from "../../server/display-relay.js";
+import type { LinkTimes } from "./pulse.js";
 import { manifestClaimOf, manifestPieces, type ManifestPieces } from "./manifest-pieces.js";
 import { boardLooks, camerasOf, type BoardLooks, type Eyes } from "./looks.js";
 import { madeAhead } from "./made-ahead.js";
@@ -58,6 +62,8 @@ const PHRASES: readonly DevicePhraseName[] = ["timerDone", "turnFailed", "modelU
 /** The least a button to talk is held for something to have been said. */
 const TALK_LEAST_MS = 300;
 /** The most words a board may say at once, and how soon it may say more after. */
+/** The screens one board may have open at once: there is room at the owner for four in all. */
+const BOARD_SCREENS_MAX = 2;
 const SAYS_BURST = 5;
 const SAY_EVERY_MS = 1_000;
 /** The same of what is answered on a board's screen. */
@@ -99,6 +105,11 @@ export interface RoomsOptions {
   readonly clockCheckMs?: number | undefined;
   readonly heldMs?: number | undefined;
   readonly retryMs?: number | undefined;
+  /** Takes a board whose lines another board carries, by the port that is. */
+  readonly onCarried?: ((connection: LinkConnection, port: string) => void) | undefined;
+  /** Brings a screen whose frames a board carries to the owner; one is let go at once while there is no way there. */
+  readonly relayScreen?: ((screen: ScreenSocket) => void) | undefined;
+  readonly times?: LinkTimes | undefined;
 }
 
 /** Words for the owner, as whoever said them counts them. */
@@ -201,6 +212,9 @@ export function openRooms({
   nowMs = () => performance.now(),
   wallMs = () => Date.now(),
   clockCheckMs = CLOCK_CHECK_MS,
+  onCarried = () => undefined,
+  relayScreen = (screen) => screen.close(0, "no owner"),
+  times,
 }: RoomsOptions): Rooms {
   const rooms = new Map<string, Room>();
   let closed = false;
@@ -614,6 +628,19 @@ export function openRooms({
         named: undefined,
       };
       const { halfTripMs } = board.connection;
+      const relayed = limitScreens(relayScreen, BOARD_SCREENS_MAX);
+      const carriedScreens = new Map(
+        slots.flatMap(({ capability }) =>
+          capability.cap === "display"
+            ? [[capability.id, openScreenTunnel({ id: capability.id, send: mine.send, relay: relayed, log })] as const]
+            : [],
+        ),
+      );
+      const carries = slots.flatMap(({ capability }) => (capability.cap === "gateway" ? [capability.max] : []))[0];
+      const gateway =
+        carries === undefined
+          ? undefined
+          : openGateway({ place: `${device.deviceId}/${board.part}`, max: carries, send: mine.send, take: onCarried, times });
       const maySay = allowance(SAYS_BURST, SAY_EVERY_MS, nowMs);
       const mayAnswer = allowance(ANSWERS_BURST, ANSWER_EVERY_MS, nowMs);
       let healthAt: number | undefined;
@@ -649,13 +676,17 @@ export function openRooms({
               case "input":
                 senses.moved(message, halfTripMs());
                 return;
-              case "line":
-                if (!slots.some(({ capability }) => TUNNELS.has(capability.cap) && linkCapabilityName(capability) === message.id))
-                  refuse("unknown");
+              case "line": {
+                const screen = carriedScreens.get(message.id);
+                if (screen !== undefined) screen.line(message.text);
+                else if (!slots.some(({ capability }) => capability.cap === "motion" && capability.id === message.id)) refuse("unknown");
                 return;
-              case "sub":
-                if (!mine.shows("gateway")) refuse("malformed");
+              }
+              case "sub": {
+                const wrong = gateway === undefined ? "malformed" : gateway.line(message.client, message.line);
+                if (wrong !== undefined) refuse(wrong);
                 return;
+              }
               case "health": {
                 senses.health(message, halfTripMs());
                 const now = nowMs();
@@ -674,6 +705,8 @@ export function openRooms({
           },
           refused: refuse,
           closed: () => {
+            gateway?.close();
+            for (const screen of carriedScreens.values()) screen.close();
             room.boards.delete(mine);
             room.ears.left(mine);
             // Nobody hears the rest.
@@ -752,9 +785,6 @@ function trackOf(sound: Int16Array): MeasuredSpeech | undefined {
 
 /** Whether the mute switch of any of its boards is on. */
 const muted = ({ switches }: Pick<Room, "switches">): boolean => [...switches.values()].includes(true);
-
-/** Whose lines a board carries for something behind it. */
-const TUNNELS: ReadonlySet<LinkCapabilityKind> = new Set(["motion", "display"]);
 
 /** What a capability sends as frames. */
 const SENDS: Readonly<Partial<Record<LinkCapabilityKind, readonly LinkChannel[]>>> = {
