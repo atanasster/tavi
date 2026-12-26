@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join } from "node:path";
 import {
   CAMERA_ZONES,
   DEFAULT_CAMERA_ID,
+  HEARD_ELSEWHERE,
   SENSOR_EVENTS,
   SensorDetailsShape,
   TaviError,
@@ -287,7 +288,7 @@ export interface SimulatedTurn {
   /**
    * `sensor`: a sensor event that started no turn (`ignored`), or the mute switch (`muted`). `muted`: an utterance
    * the owner refused, the microphone being off. `ignored`: an utterance the owner did not act on, for where it came
-   * from (`ignored: direction`).
+   * from (`ignored: direction`) or because another device brought it first (`ignored: elsewhere`).
    */
   readonly kind: "intent" | "turn" | "sensor" | "muted" | "ignored" | "touch";
   /** A touch on the screen (`touch:<action>`): what the owner's gate answered. */
@@ -656,7 +657,11 @@ async function simulateTurns(client: IpcClient, options: SimulatorOptions, engin
       );
       if (answer.kind === "ignored" && sensor === undefined) {
         // Speech from a direction the owner ignores: nothing said, nothing started.
-        log.push("* ignored: it came from a direction the owner ignores");
+        log.push(
+          answer.reason === HEARD_ELSEWHERE
+            ? "* ignored: another device heard the same words first"
+            : "* ignored: it came from a direction the owner ignores",
+        );
         turns.push({ heard: heard.text, from, kind: "ignored", ignored: answer.reason, spoken: [], approvals: [] });
         continue;
       }

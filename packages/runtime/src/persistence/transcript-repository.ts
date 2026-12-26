@@ -48,6 +48,7 @@ import type { Database } from "./sqlite-loader.js";
 import { stmt } from "./statement-cache.js";
 import { noteErasure } from "./erasure.js";
 import { deleteIdeasCiting } from "./ideas-repository.js";
+import { saidToSql } from "./store/said-to.js";
 import { storedTextRef, textRefColumns } from "./values.js";
 
 interface EntryRow {
@@ -58,6 +59,8 @@ interface EntryRow {
   readonly created_at: string;
   /** Whose turn it was when not the chat's own person's, joined at read time from its admission. */
   readonly asked_by?: string | null;
+  /** What the device it was said to is called, joined at read time (`saidToSql`). */
+  readonly device?: string | null;
 }
 
 const toEntry = (row: EntryRow): TranscriptEntry =>
@@ -66,13 +69,18 @@ const toEntry = (row: EntryRow): TranscriptEntry =>
     seq: row.seq,
     ...(row.admission_id === null ? {} : { admissionId: row.admission_id }),
     ...(row.asked_by == null ? {} : { askedBy: row.asked_by }),
+    ...(row.device == null ? {} : { device: row.device }),
     turn: JSON.parse(row.turn_json) as unknown,
     createdAt: row.created_at,
   });
 
-/** A chat's turns with whose each was; the caller adds what follows. */
+/**
+ * A chat's turns with whose each was, and the device it was said to; the caller adds what follows. What a device was
+ * answered at once is saved under its operation key, with no admission.
+ */
 const ENTRY_SELECT = `SELECT e.*, (SELECT nullif(a.asked_by, t.principal_id) FROM tavi_admissions a JOIN tavi_tasks t ON t.task_id = a.task_id
-    WHERE a.admission_id = e.admission_id) AS asked_by
+    WHERE a.admission_id = e.admission_id) AS asked_by,
+    (SELECT ${saidToSql("k.key")} FROM (SELECT COALESCE((SELECT a.operation_key FROM tavi_admissions a WHERE a.admission_id = e.admission_id), e.admission_id) AS key) k) AS device
   FROM tavi_transcript_entries e`;
 
 interface NoticeRow {

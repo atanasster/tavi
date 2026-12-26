@@ -195,6 +195,8 @@ describe("payload schemas", () => {
     const reserved = parseCommandPayload("run", { ...base, operationKey: key });
     expect(reserved.ok).toBe(false);
     if (!reserved.ok) expect(reserved.message).toMatch(/reminder:/);
+    // A turn is shown under the name of the device that its key names.
+    expect(isReservedOperationKey("device:hall:1")).toBe(true);
     expect(parseCommandPayload("run", { ...base, operationKey: "reminders-op" }).ok).toBe(true);
   });
 

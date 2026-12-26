@@ -637,7 +637,7 @@ tavi run --attach <task-id> [options]
 - `--http-credential-host <ref>=<host>`: Bind a credential reference to a host it may be sent to (repeatable). Unbound references are refused.
 - `--browser-allow-host <host>`: Let the browser open this host when nobody was asked (repeatable; exact or `*.suffix`). A person who allows the browser for a task lets it open any http(s) site.
 - `--messaging-allow-destination <destination>`: Allow `messaging.send_to` to address this destination (repeatable): `chatId` for any connection, `connectionId:chatId` for exactly one, `*:chatId` for every connection, or `providerId:*` for anyone on that channel. The bare form is honoured only while a single messaging connection is configured. Omit to deny every destination.
-- `--operation-key <key>`: Idempotency key. Re-invoking with an existing key returns the committed admission without re-executing actions. It may not begin with `schedule:`, `reminder:` or `home:`, which are reserved.
+- `--operation-key <key>`: Idempotency key. Re-invoking with an existing key returns the committed admission without re-executing actions. It may not begin with `schedule:`, `reminder:`, `home:` or `device:`, which are reserved.
 - `--in-memory`: Run using an ephemeral in-memory SQLite store (no data written to disk).
 - `--format <text|json>`: Output format (default: `text`).
 - `--quiet`: Suppress diagnostic logging on stderr.

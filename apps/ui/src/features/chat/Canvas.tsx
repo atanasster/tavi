@@ -392,8 +392,13 @@ export function Canvas({
         : turnFacts(runs, theirTurn === undefined || session?.taskId === undefined ? undefined : new Map([[session.taskId, theirTurn]])),
     [runs, theirTurn, session?.taskId],
   );
-  /** Whom a turn's message is headed by: everyone's in a shared chat, and in one shared no longer, whoever is not the reader. */
+  /**
+   * Whom a turn's message is headed by: the device it was said to, by whoever stood there; else everyone in a shared
+   * chat, and in one shared no longer, whoever is not the reader.
+   */
   const senderOf = (index: number): string | undefined => {
+    const device = runs?.[index]?.device;
+    if (device !== undefined) return device;
     const asker = askers?.[index];
     return home === undefined || asker === undefined || (!shared && (asker === me || runs?.[index]?.askedBy === undefined))
       ? undefined

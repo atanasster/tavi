@@ -77,6 +77,7 @@ import {
   IPC_MAX_MESSAGE_CHARS,
   IPC_MAX_PROMPT_CHARS,
   RESERVED_OPERATION_KEY_MESSAGE,
+  isDeviceOperationKey,
   isReservedOperationKey,
 } from "./ipc-limits.js";
 export {
@@ -677,13 +678,14 @@ export const RunPayloadSchema = z
     /**
      * Required: the client mints it, so a retry after a timeout or a
      * disconnect resolves to the same admission instead of starting a second run.
-     * The `schedule:` prefix is reserved for schedule-fired work.
+     * The `schedule:` prefix is reserved for schedule-fired work, and
+     * `device:` for what is said to a device: the owner refuses it.
      */
     operationKey: z
       .string()
       .min(1)
       .max(256)
-      .refine((key) => !isReservedOperationKey(key), { message: RESERVED_OPERATION_KEY_MESSAGE }),
+      .refine((key) => isDeviceOperationKey(key) || !isReservedOperationKey(key), { message: RESERVED_OPERATION_KEY_MESSAGE }),
     /** See `RUN_APPROVAL_POLICIES`; `"client"` leaves each round for the client. */
     approval: z.enum(RUN_APPROVAL_POLICIES),
     /** Refused: provider reasoning is never streamed to clients. */

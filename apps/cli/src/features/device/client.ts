@@ -26,6 +26,7 @@ import {
   type HardwareUnit,
   type HardwareUnits,
   canonicalJson,
+  HEARD_ELSEWHERE,
   makersFigure,
   DEFAULT_CABLE_BAUD,
   MANIFEST_MAX_BYTES,
@@ -1417,7 +1418,7 @@ function simulatedTurnLines(turn: SimulatedTurn, index: number): string[] {
         : turn.kind === "muted"
           ? "refused: the microphone is off"
           : turn.kind === "ignored"
-            ? `not acted on (${turn.ignored ?? "direction"}: it came from a direction the workspace ignores)`
+            ? `not acted on (${turn.ignored ?? "direction"}: ${turn.ignored === HEARD_ELSEWHERE ? "another device heard the same words first" : "it came from a direction the workspace ignores"})`
             : turn.kind === "touch"
               ? turn.touched?.accepted === true
                 ? "a touch the owner took"

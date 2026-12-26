@@ -362,7 +362,8 @@ Every task can:
 - **Search earlier conversations** (`sessions.search`). It matches any of the
   query's keywords anywhere in a chat (a chat holding more of them first, then
   the newest) and finds a Chinese or Japanese word inside an unspaced sentence.
-  Each hit cites its chat by title; the canvas shows the call as "Searched
+  Each hit cites its chat by title, and the device its words were said to, if
+  they were; the canvas shows the call as "Searched
   earlier chats · 3 found" with a link to each, and `tavi chat` prints their
   titles. Its excerpts are quoted data that taint the chat like a web page. It
   leaves out heartbeat checks, `run` tasks, private chats, chats with memory off

@@ -45,13 +45,20 @@ const announces = (requests: ModelRequest[], next: () => object): ModelPort => (
 });
 
 /** The device's own program, at the door the owner gave it. */
-export async function programOf(directory: string, id: string) {
+export async function programOf(directory: string, id: string, speaks?: number) {
   const folder = namedDeviceFolder(directory, id);
   const { endpoint, sessionId, protocolVersion } = DeviceDiscoverySchema.parse(
     JSON.parse(readFileSync(join(folder, DEVICE_DISCOVERY_FILE), "utf8")),
   );
   const token = readFileSync(join(folder, DEVICE_TOKEN_FILE), "utf8");
-  const client = await createIpcClient({ endpoint, sessionId, token, speaks: protocolVersion, protocolVersion, maxAttempts: 1 });
+  const client = await createIpcClient({
+    endpoint,
+    sessionId,
+    token,
+    speaks: speaks ?? protocolVersion,
+    protocolVersion: speaks ?? protocolVersion,
+    maxAttempts: 1,
+  });
   running.push(() => client.close());
   const events: ClientEvent[] = [];
   client.onEvent(({ event }) => void events.push(event as ClientEvent));

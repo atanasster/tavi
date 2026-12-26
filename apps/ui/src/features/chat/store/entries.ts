@@ -64,6 +64,7 @@ export function installEntries(ctx: StoreContext): void {
       readonly carriesFiles?: true;
       readonly fileNames?: readonly string[];
       readonly askedBy?: string;
+      readonly device?: string;
     } = {},
   ): CanvasRun => ({
     id,

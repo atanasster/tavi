@@ -14,6 +14,7 @@ interface EntryExtra {
   readonly carriesFiles?: true;
   readonly fileNames?: readonly string[];
   readonly askedBy?: string;
+  readonly device?: string;
 }
 
 /**

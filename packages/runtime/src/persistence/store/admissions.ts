@@ -1,3 +1,4 @@
+import { saidToSql } from "./said-to.js";
 import type { AdmitRequest } from "../internal-contracts.js";
 import { assertBoundedPayload, assertPositiveLimit } from "../values.js";
 import { z } from "zod";
@@ -29,6 +30,8 @@ interface AdmissionRow {
   updated_at: string;
   instructions_revision: number | null;
   asked_by: string | null;
+  /** What the device it was said to is called, where the read asks for it (`saidToSql`). */
+  device?: string | null;
 }
 
 /**
@@ -70,6 +73,7 @@ function toAdmissionRecord(row: AdmissionRow): AdmissionRecord {
     updatedAt: row.updated_at,
     ...(row.instructions_revision === null ? {} : { instructionsRevision: row.instructions_revision }),
     ...(row.asked_by === null ? {} : { askedBy: row.asked_by }),
+    ...(row.device == null ? {} : { device: row.device }),
   };
 }
 
@@ -142,9 +146,10 @@ export function listAdmissions(store: StoreContext, taskId: string): readonly Ad
   // Creation order, with the rowid breaking a tie: two admissions of one task
   // can share a millisecond, and "the latest admission with an outcome" is how
   // the pending approval round is found (`pendingRoundOf`).
-  const rows = stmt(store.handle, "SELECT * FROM tavi_admissions WHERE task_id = ? ORDER BY created_at, rowid").all(
-    taskId,
-  ) as AdmissionRow[];
+  const rows = stmt(
+    store.handle,
+    `SELECT a.*, ${saidToSql("a.operation_key")} AS device FROM tavi_admissions a WHERE a.task_id = ? ORDER BY a.created_at, a.rowid`,
+  ).all(taskId) as AdmissionRow[];
   return rows.map(toAdmissionRecord);
 }
 

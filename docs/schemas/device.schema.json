@@ -146,6 +146,11 @@
                 }
               ],
               "x-tavi-since": 10
+            },
+            "typed": {
+              "type": "boolean",
+              "const": true,
+              "x-tavi-since": 15
             }
           },
           "required": [
@@ -1684,9 +1689,18 @@
               "const": "ignored"
             },
             "reason": {
-              "type": "string",
-              "enum": [
-                "direction"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "direction"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "const": "elsewhere",
+                  "x-tavi-since": 15
+                }
               ]
             }
           },

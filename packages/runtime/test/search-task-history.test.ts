@@ -80,6 +80,45 @@ describe("searchTaskHistory", () => {
     }
   });
 
+  it("says which device the words were said to: by its name, and by its id once it is taken out", () => {
+    const store = openStore();
+    try {
+      const { tasks, devices } = store.asPort().repositories;
+      devices.add(
+        { id: "hall", handle: "hall", name: "Hall speaker", area: null, about: null, approves: false },
+        "2026-09-01T00:00:00.000Z",
+      );
+      const said = (taskId: string, operationKey: string) =>
+        tasks.admit({
+          workspaceId: "default",
+          principalId: "alice",
+          operationKey,
+          kind: "start",
+          intent: { prompt: "Where is the ACME invoice?" },
+          checkpointNamespace: "",
+          newTaskId: () => taskId,
+          newAdmissionId: () => `adm-${taskId}`,
+          newThreadId: () => `thread-${taskId}`,
+          now: () => "2026-09-01T00:00:00.000Z",
+        });
+      said("t-hall", "device:hall:u1");
+      // The computer's own device names itself nowhere, and neither does what was typed in the app.
+      said("t-own", "device:u1");
+      said("t-app", "op-1");
+      const found = () =>
+        Object.fromEntries(
+          store
+            .searchTaskHistory({ workspaceId: "default", principalId: "alice", terms: ["invoice"], limit: 5 })
+            .map(({ taskId, device }) => [taskId, device]),
+        );
+      expect(found()).toEqual({ "t-hall": "Hall speaker", "t-own": undefined, "t-app": undefined });
+      devices.remove("hall", "2026-09-02T00:00:00.000Z");
+      expect(found()["t-hall"]).toBe("hall");
+    } finally {
+      store.close();
+    }
+  });
+
   it("memory invariant 25: never finds a group conversation's words from Home, nor a run task's", () => {
     const store = openStore();
     try {

@@ -61,6 +61,7 @@ describe("the embodiment arbiter", () => {
     ["a failed turn", [{ kind: "utterance", atMs: 0 }, { kind: "turnFailed" }], ["thinking", "error"]],
     ["a barge-in", [{ kind: "utterance", atMs: 0 }, { kind: "replyStarted" }, { kind: "bargeIn" }], ["thinking", "speaking", "listening"]],
     ["a spoken stop", [{ kind: "utterance", atMs: 0 }, { kind: "replyStarted" }, { kind: "stop" }], ["thinking", "speaking", "idle"]],
+    ["words that another device answers", [{ kind: "partial" }, { kind: "letGo" }], ["listening", "idle"]],
     ["muted, then unmuted", [{ kind: "mute", on: true }, { kind: "partial" }, { kind: "mute", on: false }], ["muted", "idle"]],
     [
       "asleep while muted",

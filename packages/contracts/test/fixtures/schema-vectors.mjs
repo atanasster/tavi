@@ -107,6 +107,7 @@ export const SCHEMA_VECTORS = {
   "device-messages": MESSAGE_VECTORS,
   device: [
     { name: "an utterance", schema: "DevicePayload", value: { action: "utterance", text: "What time is it?", utteranceId: "u1" }, valid: true },
+    { name: "typed words in a language (device protocol 15)", schema: "DevicePayload", value: { action: "utterance", text: "What time is it?", utteranceId: "u1", lang: "en", typed: true }, valid: true },
     {
       name: "a blank utterance",
       schema: "DevicePayload",
@@ -235,6 +236,7 @@ export const SCHEMA_VECTORS = {
     { name: "a call that ended in no way there is", schema: "DevicePayload", value: { action: "result", id: "call_1", outcome: "maybe" }, valid: false },
     { name: "an end of a call that was over", schema: "DeviceCallAnswerResult", value: { recorded: false }, valid: true },
     { name: "speech from a marked sector, not acted on (device protocol 10)", schema: "DeviceUtteranceResult", value: { kind: "ignored", reason: "direction" }, valid: true },
+    { name: "words that another device heard first (device protocol 15)", schema: "DeviceUtteranceResult", value: { kind: "ignored", reason: "elsewhere" }, valid: true },
     { name: "an intent answer", schema: "DeviceUtteranceResult", value: { kind: "intent", intent: "volume.up", text: "", lang: "en", effects: [{ kind: "volume", step: 1 }] }, valid: true },
     { name: "a turn answer, with a field a later owner adds", schema: "DeviceUtteranceResult", value: { kind: "turn", taskId: "t1", subscriptionId: "s1", created: true, replay: false, later: 1 }, valid: true },
     { name: "an effect of no known kind", schema: "DeviceEffect", value: { kind: "teleport" }, valid: false },

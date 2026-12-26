@@ -323,6 +323,7 @@ restart. Turning on `voice.shortFirstChunk`, and for English
 sooner; `voice.moodTag` lets the reply's own mood show on its face, and
 `voice.ignoreDirections` (such as `130..160:tv`) keeps it from acting on the
 television's words, with a microphone array that says where speech came from;
+of two devices that hear you, the first to bring your words answers;
 say "I wasn't talking to you" when it answers the television, and it proposes
 that sector for you to approve.
 `voice.hints` (such as `Zlatina~Slatina`) and approved `voice.hint.*` memories

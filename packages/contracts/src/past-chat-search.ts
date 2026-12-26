@@ -6,9 +6,9 @@ import { canvasCoreEnglish, type CanvasCoreT } from "./locales/core-canvas.js";
  * the canvas read one shape.
  *
  * The answer is `{ found, matches }`, each match `{ taskId, title, at,
- * excerpt }`: which chat (its id and its title as the chat list shows it),
- * when the matching turn was admitted, and up to 300 characters around the
- * first match. A card is drawn from the call's event `output`, which
+ * device?, excerpt }`: which chat (its id and its title as the chat list shows
+ * it), when the matching turn was admitted, the device it was said to, if it
+ * was said to one, and up to 300 characters around the first match. A card is drawn from the call's event `output`, which
  * `boundEventPayload` replaces with a truncated preview once its JSON passes
  * `MAX_EVENT_PAYLOAD_BYTES` — ten excerpts in Japanese do — so `found` comes
  * first and each match names its chat before its excerpt: a preview still
@@ -26,6 +26,8 @@ export interface PastChatHit {
   readonly title: string;
   /** When the excerpt's turn was admitted. */
   readonly at: string;
+  /** What the device its words were said to is called, when they were said to one served by name: by anybody in the room. */
+  readonly device?: string;
   readonly excerpt: string;
 }
 

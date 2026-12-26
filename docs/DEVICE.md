@@ -380,6 +380,10 @@ tavi chats permit kitchen hall --can ask            # the kitchen speaker may as
 tavi chats permit kitchen hall --can none           # and no more
 ```
 
+In the app, what was said to a device is headed by the device's name, since anybody in the room may have said it, and a [search of earlier chats](CONCEPTS.md) says which device the words it found were said to.
+
+**Two devices that hear you.** Speak where two devices are in earshot and both send the same words. The first to bring them answers; the other is told `ignored` (`elsewhere`) and says nothing. That holds for words that a microphone heard within three seconds of each other and that are the same but for a letter in five, as two recognisers hear a word differently. So two people who say much the same thing in two rooms at one moment get one answer. "Stop", "I wasn't talking to you", "mute yourself", and pausing or resuming the sensors hold at every device that hears them, an answer to a question on a device's screen is taken there, and typed words and a button's question are always answered where they came from. If the first device cannot answer, the words are free for the next. They are kept in memory for those three seconds, and nowhere else.
+
 #### What a device sets off by itself
 
 A **rule** has something that happens at one device do one thing, with no agent asked whether it should: the red button of a box stops the rover, somebody at the door has the hall speaker say so. You make each one, on the device's page in Settings → **Hardware** or with `tavi device rule`:

@@ -194,6 +194,8 @@ export interface AdmissionRecord {
    * recorded before chats could be shared: the chat's own person's.
    */
   readonly askedBy?: string;
+  /** What the device served by name it was said to is called: on the turns of a chat, read as a list. */
+  readonly device?: string;
 }
 
 /**

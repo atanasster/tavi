@@ -1,3 +1,4 @@
+import { saidToSql } from "./said-to.js";
 import { PLUMBING_ORIGINS_SQL, type MemoryReach, type PastChatHit, TOPIC_CONVERSATION_SEPARATOR } from "@tavi/contracts";
 import { TASK_PROMPT_SQL, listedTitleOf } from "../task-list.js";
 import type { StoreContext } from "./context.js";
@@ -140,7 +141,7 @@ export function searchTaskHistory(
   // run's words, left out as the run is; and a root whose memory is off, or was turned back on after
   // the turn, hides the turn.
   const page = store.handle.prepare(
-    `SELECT a.rowid AS row_id, a.task_id, a.created_at, a.intent, a.result
+    `SELECT a.rowid AS row_id, a.task_id, a.created_at, a.intent, a.result, ${saidToSql("a.operation_key")} AS device
        FROM tavi_admissions a JOIN tavi_tasks t ON t.task_id = a.task_id
        LEFT JOIN tavi_agent_delegation_admissions d ON d.worker_task_id = t.task_id
        LEFT JOIN tavi_tasks r ON r.task_id = COALESCE(d.root_task_id, d.parent_task_id)
@@ -207,7 +208,7 @@ export function searchTaskHistory(
   /** Each chat found, in the order its newest matching turn was read (newest first). */
   const chats = new Map<
     string,
-    { readonly matched: Set<number>; best: { readonly count: number; readonly at: string; readonly excerpt: string } }
+    { readonly matched: Set<number>; best: { readonly count: number } & Pick<PastChatHit, "at" | "device" | "excerpt"> }
   >();
   let complete = 0;
   let after: { readonly createdAt: string; readonly rowId: number } | undefined;
@@ -223,7 +224,7 @@ export function searchTaskHistory(
       after?.createdAt ?? null,
       after?.rowId ?? null,
       Math.min(SEARCH_PAGE_ROWS, SEARCH_SCAN_ROWS - scanned),
-    ) as { row_id: number; task_id: string; created_at: string; intent: string; result: string | null }[];
+    ) as { row_id: number; task_id: string; created_at: string; intent: string; result: string | null; device: string | null }[];
     for (const row of rows) {
       const chatMemory = effectiveOf(row.task_id);
       if (chatMemory.off || (chatMemory.onAt !== undefined && row.created_at < chatMemory.onAt)) continue;
@@ -240,15 +241,16 @@ export function searchTaskHistory(
       if (matched.length === 0) continue;
       const from = Math.max(0, first - 120);
       const excerpt = (from > 0 ? "…" : "") + text.slice(from, from + 300);
+      const best = { count: matched.length, at: row.created_at, ...(row.device === null ? {} : { device: row.device }), excerpt };
       const chat = chats.get(row.task_id);
       if (chat === undefined) {
-        chats.set(row.task_id, { matched: new Set(matched), best: { count: matched.length, at: row.created_at, excerpt } });
+        chats.set(row.task_id, { matched: new Set(matched), best });
         if (matched.length === terms.length) complete += 1;
         continue;
       }
       const before = chat.matched.size;
       for (const index of matched) chat.matched.add(index);
-      if (matched.length > chat.best.count) chat.best = { count: matched.length, at: row.created_at, excerpt };
+      if (matched.length > chat.best.count) chat.best = best;
       if (before < terms.length && chat.matched.size === terms.length) complete += 1;
     }
     const last = rows.at(-1);
@@ -281,11 +283,7 @@ export function searchTaskHistory(
   );
   return ranked.map(([taskId, chat]) => {
     const title = titles.get(taskId);
-    return {
-      taskId,
-      title: title !== undefined && title.trim() !== "" ? title : "Untitled chat",
-      at: chat.best.at,
-      excerpt: chat.best.excerpt,
-    };
+    const { count: _count, ...hit } = chat.best;
+    return { taskId, title: title !== undefined && title.trim() !== "" ? title : "Untitled chat", ...hit };
   });
 }

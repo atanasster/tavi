@@ -114,9 +114,16 @@ export const IPC_RESERVED_OPERATION_KEY_PREFIX = "schedule:";
  * Every prefix a client may not mint an operation key under: a schedule's
  * fires, and a reminder's (`reminder:${reminderId}:${fireAt}`,
  * `reminderTaskOperationKey`), whose tasks `tasks list` reads the reminder
- * back from.
+ * back from; and a device's (`device:${deviceId}:${utteranceId}`), whose turns
+ * are shown under the device's name.
  */
-export const IPC_RESERVED_OPERATION_KEY_PREFIXES = [IPC_RESERVED_OPERATION_KEY_PREFIX, "reminder:", "home:"] as const;
+export const IPC_RESERVED_OPERATION_KEY_PREFIXES = [IPC_RESERVED_OPERATION_KEY_PREFIX, "reminder:", "home:", "device:"] as const;
+
+/**
+ * Whether the key is one the owner gives what is said to a device. The `run` schema lets it by, as the owner starts a
+ * device's turns through `run` itself, and the owner refuses it from anybody else.
+ */
+export const isDeviceOperationKey = (key: string): boolean => key.startsWith("device:");
 
 /**
  * Whether a client-supplied operation key falls in a reserved namespace.
@@ -131,7 +138,7 @@ export function isReservedOperationKey(key: string): boolean {
 /** The refusal every front end reports for a reserved key. */
 export const RESERVED_OPERATION_KEY_MESSAGE =
   `an operation key may not begin with the reserved prefix ${IPC_RESERVED_OPERATION_KEY_PREFIXES.join(" or ")}, ` +
-  "which belong to schedule- and reminder-fired work";
+  "which belong to schedule- and reminder-fired work and to what is said to a device";
 
 /**
  * A durable approval row id.

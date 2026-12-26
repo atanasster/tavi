@@ -590,7 +590,12 @@ export function openRooms({
       id,
       since,
       ask: async () => {
-        const answer = await room.session.ask({ action: "utterance", text, utteranceId, ...definedOnly({ lang }) });
+        const answer = await room.session.ask({
+          action: "utterance",
+          text,
+          utteranceId,
+          ...definedOnly({ lang, typed: spoken === undefined ? (true as const) : undefined }),
+        });
         if (answer?.kind !== "intent") return answer;
         const { effects } = answer;
         if (effects.some(({ kind }) => kind === "interrupt")) room.mouth.hush();

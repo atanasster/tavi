@@ -54,7 +54,7 @@ export const sinceDeviceProtocol = <Schema extends z.ZodType>(version: number, s
 export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   settings: { "capabilities.hints": 10, "capabilities.cards": 13, "capabilities.manifests": 14 },
   wake: { source: 10 },
-  utterance: { source: 10 },
+  utterance: { source: 10, typed: 15 },
   partial: { source: 10 },
   interrupt: { source: 10 },
   // The whole action is 11's: its one field stands for it.
@@ -120,6 +120,9 @@ export const SpeechSourceSchema = z
   .refine((source) => source.azimuthDeg !== undefined || source.beam !== undefined, SPEECH_SOURCE_MESSAGE);
 export type SpeechSource = z.infer<typeof SpeechSourceSchema>;
 
+/** Why the owner acted on nothing of an utterance (device protocol 15): another device had heard the same words first. */
+export const HEARD_ELSEWHERE = "elsewhere";
+export const HEARD_ELSEWHERE_SINCE = 15;
 /** Why the owner did not act on speech (device protocol 10): `direction`, it came from a sector or beam the person marked. */
 export const DEVICE_IGNORED_SPEECH_REASONS = ["direction"] as const;
 export type DeviceIgnoredSpeechReason = (typeof DEVICE_IGNORED_SPEECH_REASONS)[number];
@@ -749,6 +752,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
     lang: z.enum(SUPPORTED_LOCALES).optional(),
     /** Where the words came from (device protocol 10). */
     source: sinceDeviceProtocol(10, SpeechSourceSchema.optional()),
+    /** Nobody said it: it was typed, or a button asks it (device protocol 15). Words with a `lang` are else taken as heard. */
+    typed: sinceDeviceProtocol(15, z.literal(true).optional()),
   }),
   /**
    * What the recogniser has heard of an utterance so far, before it ends:
@@ -1101,7 +1106,13 @@ export const DeviceUtteranceResultSchema = z.discriminatedUnion("kind", [
   }),
   DeviceTurnResultSchema,
   z.object({ kind: z.literal("muted") }),
-  sinceDeviceProtocol(10, z.object({ kind: z.literal("ignored"), reason: z.enum(DEVICE_IGNORED_SPEECH_REASONS) })),
+  sinceDeviceProtocol(
+    10,
+    z.object({
+      kind: z.literal("ignored"),
+      reason: z.union([z.enum(DEVICE_IGNORED_SPEECH_REASONS), sinceDeviceProtocol(HEARD_ELSEWHERE_SINCE, z.literal(HEARD_ELSEWHERE))]),
+    }),
+  ),
 ]);
 export type DeviceUtteranceResult = z.infer<typeof DeviceUtteranceResultSchema>;
 

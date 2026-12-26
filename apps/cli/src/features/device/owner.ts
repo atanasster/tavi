@@ -56,6 +56,8 @@ import {
   type SpeechSource,
   type VoiceDirectionRules,
   type VoiceSector,
+  HEARD_ELSEWHERE,
+  HEARD_ELSEWHERE_SINCE,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import type { CoreKey } from "@tavi/contracts/locales/core";
@@ -113,6 +115,11 @@ export interface DeviceCommandDependencies {
   /** Who a reading is from, when `part` of the device took it. Absent: the owner's own device. */
   readonly sourceOf?: (part: string | undefined) => string;
   readonly workspaceId: string;
+  /** Of what the devices of the home heard: whether another brought the words `key` first, and this one lets them go. */
+  readonly heardOnce?: {
+    elsewhere(key: string, text: string): Promise<boolean>;
+    letGo(key: string): void;
+  };
   /** The workspace's owner: who the device speaks for. Undefined when the workspace has none. */
   readonly principalId: string | undefined;
   readonly localeOf: (workspaceId: string) => Promise<Locale>;
@@ -575,7 +582,6 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       ok: true,
       result: { kind: "intent", intent: "didNotCatch", text: devicePhrasesIn(heardIn).didNotCatch, lang: heardIn, effects: [] },
     };
-  deps.captions?.person(input.text, heardIn, true);
   const fast = matchedIntent(input.text, heardIn, locale);
   // Not a fast intent: perhaps a command said another way, read with no model (`commands.ts`).
   const command = fast === undefined ? await matchedCommand(deps, input.text, heardIn, locale) : undefined;
@@ -587,7 +593,28 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   // turn that asked goes on, and says what comes next; a retry is told the same, and answers nothing twice. Never a
   // stop, which holds still at once whatever the choices read.
   const halts = matched?.intent.kind === "stop" || matched?.intent.kind === "notYou";
-  if (!halts && deps.questions?.answerByVoice(input.text) === true) {
+  // Another device heard the same words first, and answers them. Only what a microphone heard, which names the
+  // language it was heard in; and never a stop, or that it is to hear or sense no more, which each device that hears
+  // it obeys. A question that waits here is this device's own: only its answer ends it.
+  const obeyed = halts || ["mute", "sensors.pause", "sensors.resume"].includes(command?.command.kind ?? "");
+  const elsewhere =
+    !obeyed && input.typed !== true && input.lang !== undefined && (await deps.heardOnce?.elsewhere(operationKey, input.text)) === true;
+  const answers = !halts && deps.questions?.answerByVoice(input.text) === true;
+  if (elsewhere && !answers) {
+    deps.embody?.({ kind: "letGo" });
+    // A program older than that reason is given no words to say, as when a choice on the screen was answered.
+    const ignored: DeviceAnswer = {
+      ok: true,
+      result:
+        deps.protocolVersion >= HEARD_ELSEWHERE_SINCE
+          ? { kind: "ignored", reason: HEARD_ELSEWHERE }
+          : { kind: "intent", intent: "answer", text: "", lang: heardIn, effects: [] },
+    };
+    remember(deps.sensors.commands, operationKey, ignored);
+    return ignored;
+  }
+  deps.captions?.person(input.text, heardIn, true);
+  if (answers) {
     const done: DeviceAnswer = { ok: true, result: { kind: "intent", intent: "answer", text: "", lang: heardIn, effects: [] } };
     remember(deps.sensors.commands, operationKey, done);
     return done;
@@ -626,6 +653,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       const home = await deps.homeOf(workspaceId, principalId);
       answer = (home === undefined ? undefined : await deps.followTurn({ home, operationKey, locale: heardIn })) ?? answer;
     }
+    // It answers nothing: another device that brings the words does.
+    if (!answer.ok) deps.heardOnce?.letGo(operationKey);
     return turnAnswer(answer);
   }
   const { intent } = matched;

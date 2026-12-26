@@ -53,6 +53,9 @@ change behaviour or stored data.
 - A screen that a board carries shows the device the board is of, its face, its words as it says them and its cards,
   with no code to type, once you approved what the board says it is
   ([DEVICE.md](docs/DEVICE.md#a-screen-a-board-carries)).
+- Of two devices in earshot of you, the first to bring what you said answers and the other keeps
+  quiet; "stop" still stops both. A chat, and a search of earlier ones, says which device words were
+  said to ([DEVICE.md](docs/DEVICE.md#devices-by-name)).
 - `tavi chats`, and **Other chats** in a chat's panel, give a chat a short name that your other
   chats know it by, and say which of them it may leave a message or ask something without
   asking you ([CLI](docs/CLI.md#tavi-chats)). A chat's agent then leaves another a message with

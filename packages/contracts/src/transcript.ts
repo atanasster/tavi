@@ -156,6 +156,8 @@ export const TranscriptEntrySchema = z.strictObject({
   admissionId: IdSchema.optional(),
   /** Whose turn it was, when not the chat's own person's: somebody it is shared with, or was. */
   askedBy: IdSchema.optional(),
+  /** What the device it was said to is called, when it was said to one served by name. */
+  device: z.string().min(1).max(160).optional(),
   turn: TranscriptTurnSchema,
   createdAt: TimestampSchema,
 });

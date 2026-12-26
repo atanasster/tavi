@@ -26,6 +26,18 @@
       "valid": true
     },
     {
+      "name": "typed words in a language (device protocol 15)",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "utterance",
+        "text": "What time is it?",
+        "utteranceId": "u1",
+        "lang": "en",
+        "typed": true
+      },
+      "valid": true
+    },
+    {
       "name": "a blank utterance",
       "definition": "DevicePayload",
       "value": {
@@ -450,6 +462,15 @@
       "value": {
         "kind": "ignored",
         "reason": "direction"
+      },
+      "valid": true
+    },
+    {
+      "name": "words that another device heard first (device protocol 15)",
+      "definition": "DeviceUtteranceResult",
+      "value": {
+        "kind": "ignored",
+        "reason": "elsewhere"
       },
       "valid": true
     },

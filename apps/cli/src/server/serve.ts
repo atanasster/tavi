@@ -54,6 +54,7 @@ import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf, screenInF
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
 import { peersOf } from "../features/device/peers.js";
+import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
 import { deviceReach } from "../features/device/reach.js";
@@ -193,7 +194,9 @@ import {
   keyedError,
   BROWSER_CLOSE_REASON_SHARED,
   type ChannelMailboxKit,
+  isDeviceOperationKey,
   parseCommandPayload,
+  RESERVED_OPERATION_KEY_MESSAGE,
   DEFAULT_WORKSPACE_ID,
   DEVICES_READ_TOOL_ID,
   localeOf,
@@ -363,7 +366,7 @@ import {
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
-import { turnDeviceOf } from "../features/device/declared.js";
+import { hasChat, turnDeviceOf } from "../features/device/declared.js";
 import { startSystemdNotify } from "./systemd-notify.js";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
 import { freeBytesAt } from "../shared/disk.js";
@@ -3357,6 +3360,20 @@ function awayScreensBesides(runtime: TaviRuntime, id: string): number {
 
 /** The questions on the screens of each owner, and of each of its devices (`display.ask`), answered by a tap or by voice. */
 const displayQuestions = new WeakMap<object, DisplayQuestions>();
+/** What the devices of a home heard just now, so that one of them answers it. */
+const heardOnceOf = new WeakMap<TaviRuntime, HeardOnce>();
+
+/** Whether another device of the home brought the words of `device`, the owner's own when it has no id, just now. */
+function heardBy(runtime: TaviRuntime, device = ""): NonNullable<DeviceCommandDependencies["heardOnce"]> {
+  let heard = heardOnceOf.get(runtime);
+  if (heard === undefined) heardOnceOf.set(runtime, (heard = heardOnce()));
+  const { elsewhere, letGo } = heard;
+  return {
+    // One that answers in no way leaves the words to another.
+    elsewhere: async (key, text) => (device === "" || hasChat(await turnDeviceOf(runtime.devices, device))) && elsewhere(device, key, text),
+    letGo,
+  };
+}
 const namedScreens = new WeakMap<ServedDevice, DisplayScreens>();
 
 /** The screens of a device served by name, as the tools use them. */
@@ -4156,6 +4173,10 @@ async function dispatchCommand(
   if (!parsed.ok) {
     return { ok: false, error: { code: parsed.code ?? "INVALID_INPUT", message: parsed.message } };
   }
+  // A turn is shown as said to the device its key names: only the owner starts one under such a key.
+  const runKey = command === "run" ? (parsed.value as IpcParsedPayload<"run">).operationKey : "";
+  if (ownerRun === undefined && isDeviceOperationKey(runKey))
+    return { ok: false, error: { code: "INVALID_INPUT", message: RESERVED_OPERATION_KEY_MESSAGE } };
   const beyond = refusedLevel(
     caller,
     command as IpcCommand,
@@ -5477,6 +5498,7 @@ async function dispatchCommand(
         captions: captionsOf(runtime),
         cards: cardsOf(runtime),
         ...definedOnly({ questions: displayQuestions.get(runtime) }),
+        heardOnce: heardBy(runtime),
         // A screen on the device's socket, or on a board's line, is someone at the device: it may answer what the
         // device was asked. One paired on the LAN may wake, stop and answer a question, never an approval.
         ...(displayConnections.has(connection)
@@ -5769,6 +5791,7 @@ async function dispatchCommand(
                   }
                 : {}),
               questions: namedScreensOf(runtime, named),
+              heardOnce: heardBy(runtime, named.id),
               embody: embodyOn(runtime, named),
               playback: playbackDepsOf(runtime, named),
               captions: captionsOf(runtime, named),

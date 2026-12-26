@@ -188,6 +188,34 @@ describe("the screen of a device served by name", () => {
     expect(await screen.touch({ action: "stop" })).toMatchObject({ result: { accepted: true } });
   });
 
+  it("takes the answer to its question, though another device heard it first", async () => {
+    const calls = { "display.ask": { question: "Which one?", choices: ["Paper", "Glass"] } };
+    const { directory, repositories, adds } = await homeWith(
+      "hall",
+      "Hall",
+      manifest(SCREEN),
+      () => ({}),
+      () => uses(calls),
+    );
+    await adds("kitchen", "Kitchen", manifest());
+    const kitchen = await programOf(directory, "kitchen");
+    const hall = await programOf(directory, "hall");
+    const screen = await screenOf(directory, "hall");
+    expect(await screen.attach()).toMatchObject({ ok: true });
+    let count = 0;
+    const hears = async ({ client }: typeof hall, text: string) => {
+      const utteranceId = `u${String((count += 1))}`;
+      return (await client.request("device", { action: "utterance", text, utteranceId, lang: "en" } as never, utteranceId)).result;
+    };
+    const { taskId } = (await hears(hall, "Use display.ask")) as { readonly taskId: string };
+    await waitFor(() => screen.cards().length === 1);
+    expect(await hears(kitchen, "Glass")).toMatchObject({ kind: "turn" });
+    expect(await hears(hall, "glass")).toMatchObject({ kind: "intent", intent: "answer" });
+    await waitFor(async () => ((await repositories.tasks.latestAdmission(taskId))?.result ?? null) !== null);
+    // With no question there, they are the kitchen's alone.
+    expect(await hears(hall, "glass")).toEqual({ kind: "ignored", reason: "elsewhere" });
+  });
+
   it("shows nothing of another device's, nor of the owner's own", async () => {
     const shows = { "display.show": { title: "Bins go out" } };
     const { directory, runtime, repositories, adds } = await homeWith(

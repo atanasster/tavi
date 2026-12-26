@@ -9,6 +9,7 @@ import { FILES_ONLY_PROMPT } from "../../../src/features/chat/attachments.js";
 import { Canvas, turnFacts } from "../../../src/features/chat/Canvas.js";
 import { ShareChat } from "../../../src/features/chat/ShareChat.js";
 import { askerOf, isShareable, waitsForOther } from "../../../src/features/chat/shared-chat.js";
+import { messagesOf } from "../../../src/features/chat/store/record.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { SessionDirectory } from "../../../src/features/sessions/SessionDirectory.js";
 import { directoryLayout } from "../../../src/features/sessions/sessions.js";
@@ -226,6 +227,15 @@ describe("turns in a shared chat", () => {
     ]);
   });
 
+  it("name the device that one was said to, whoever stood there, shared or not", async () => {
+    const said = run("r1", "How many beans?", { restored: true, device: "Kitchen speaker" });
+    expect(senders(await drawn(MAYA, chat(), [said, run("r2", "again")]))).toEqual(["Kitchen speaker"]);
+    expect(senders(await drawn(MAYA, chat({ members: [SAM] }), [said, run("r2", "Paris!", { restored: true, askedBy: SAM })]))).toEqual([
+      "Kitchen speaker",
+      "Sam",
+    ]);
+  });
+
   it("are their sender's: kept, read back, or sent from here", () => {
     const row = chat({ members: [SAM] });
     expect(askerOf(run("r", "x"), row, SAM)).toBe(SAM);
@@ -236,6 +246,14 @@ describe("turns in a shared chat", () => {
     expect(waitsForOther(run("r", "x", { askedBy: SAM }), row, MAYA)).toBeUndefined();
     // One not read back yet is whose the chat list says.
     expect(waitsForOther(run("r", "", { restored: true }, PENDING), { ...row, waitsFor: LEO }, MAYA)).toBe(LEO);
+  });
+
+  it("say which device they were said to, as they are read back", () => {
+    const admissions = [
+      { state: "committed", intent: { prompt: "Rome?" }, device: "Hall" },
+      { state: "committed", intent: { prompt: "Paris!" } },
+    ];
+    expect(messagesOf({ admissions } as never).map(({ device }) => device)).toEqual(["Hall", undefined]);
   });
 
   it("take no message of anybody else's while they run, and need nobody else", () => {

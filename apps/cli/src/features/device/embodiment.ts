@@ -47,6 +47,8 @@ export type EmbodimentEvent =
   | { readonly kind: "wake" }
   /** Partial words: someone is speaking to the device. */
   | { readonly kind: "partial" }
+  /** Their utterance ended, and another device answers it. */
+  | { readonly kind: "letGo" }
   /** Their utterance ended, and a turn starts on it; `atMs` on the owner's monotonic clock. */
   | { readonly kind: "utterance"; readonly atMs: number }
   /** The reply's first words are ready, or a filler. */
@@ -183,6 +185,9 @@ export function reduceEmbodiment(
     case "partial":
       // Still held after a stop or a barge-in: the words that follow one are not yet a new turn.
       lifecycle("listening");
+      break;
+    case "letGo":
+      if (next.lifecycle === "listening") lifecycle("idle");
       break;
     case "utterance": {
       next = { ...withoutMood(next), holdStill: false, ...(now === undefined ? {} : { turnStartedMs: now }) };

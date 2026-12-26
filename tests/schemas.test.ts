@@ -112,8 +112,8 @@ describe("the contracts as JSON Schema", () => {
     expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":13/g)).toHaveLength(4);
   });
 
-  it("mark what device protocol 15 added: what a chat has it say, show or do, one taken back, what became of it, what its lists hold, whose screen it is, and which others it may reach", () => {
-    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":15/g)).toHaveLength(10);
+  it("mark what device protocol 15 added: what a chat has it say, show or do, one taken back, what became of it, what its lists hold, whose screen it is, which others it may reach, and that another heard it first", () => {
+    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":15/g)).toHaveLength(12);
   });
 
   it("are valid draft 2020-12, and every definition compiles", () => {

@@ -30,13 +30,17 @@ export interface RecordedMessage {
   readonly prompt: string;
   readonly files: readonly string[];
   readonly askedBy?: string | undefined;
+  /** What the device it was said to is called. */
+  readonly device?: string | undefined;
 }
 
 type Admission = NonNullable<RecordedTask["admissions"]>[number];
 
 function messageOf(admission: Admission): RecordedMessage | undefined {
   const prompt = admissionPrompt(admission);
-  return prompt === undefined ? undefined : { prompt, files: admissionFiles(admission), askedBy: admission.askedBy };
+  return prompt === undefined
+    ? undefined
+    : { prompt, files: admissionFiles(admission), askedBy: admission.askedBy, device: admission.device };
 }
 
 /** The admissions of a task's turns that ran, in order: a queued or refused one has no turn yet. */
@@ -64,12 +68,12 @@ export function runningPromptOf(record: RecordedTask): RecordedMessage | undefin
 const shownFiles = (names: readonly string[] | undefined): { readonly fileNames?: readonly string[] } =>
   names === undefined || names.length === 0 ? {} : { fileNames: names };
 
-/** A message as an entry shows it, beside its words: its files, and who sent it. */
+/** A message as an entry shows it, beside its words: its files, who sent it, and the device it was said to. */
 export const shownWith = (
-  message: { readonly files?: readonly string[] | undefined; readonly askedBy?: string | undefined } | undefined,
-): Pick<CanvasRun, "fileNames" | "askedBy"> => ({
+  message: (Omit<RecordedMessage, "prompt" | "files"> & { readonly files?: readonly string[] | undefined }) | undefined,
+): Pick<CanvasRun, "fileNames" | "askedBy" | "device"> => ({
   ...shownFiles(message?.files),
-  ...(message?.askedBy === undefined ? {} : { askedBy: message.askedBy }),
+  ...definedOnly({ askedBy: message?.askedBy, device: message?.device }),
 });
 
 /** The reason a cancelled task's record gives ("" with none); undefined for a task not cancelled. */
@@ -113,7 +117,7 @@ export function installRecord(ctx: StoreContext): void {
       ...ctx.entry(attemptId, saved.turn.prompt ?? "", {
         restored: true,
         run,
-        ...shownWith({ files: saved.turn.files, askedBy: saved.askedBy }),
+        ...shownWith({ files: saved.turn.files, askedBy: saved.askedBy, device: saved.device }),
       }),
       ...(saved.turn.purpose === "intent" ? { quick: true as const } : {}),
       seq: saved.seq,
@@ -224,7 +228,9 @@ export function installRecord(ctx: StoreContext): void {
               return {
                 ...(asked === undefined ? run : without(run, "recordedPrompts")),
                 memorySeq: own.seq,
-                ...(asked === undefined ? {} : { prompt: asked, ...shownWith({ files: own.turn.files, askedBy: own.askedBy }) }),
+                ...(asked === undefined
+                  ? {}
+                  : { prompt: asked, ...shownWith({ files: own.turn.files, askedBy: own.askedBy, device: own.device }) }),
                 ...(own.turn.memoryUsed === undefined ? {} : { memoryUsed: own.turn.memoryUsed }),
                 // A taint the stream did not carry (joined late, an older owner) is kept from the saved turn.
                 ...(own.turn.tainted === true && run.run.tainted !== true ? { run: { ...run.run, ...savedTaint(own) } } : {}),
@@ -274,6 +280,7 @@ export function installRecord(ctx: StoreContext): void {
                     memoryUsed: last.memoryUsed,
                     fileNames: last.fileNames,
                     askedBy: last.askedBy,
+                    device: last.device,
                   }),
                   run: {
                     ...shown.run,
@@ -326,7 +333,11 @@ export function installRecord(ctx: StoreContext): void {
       const messages = messagesOf(document).slice(shownBefore);
       const prompts = messages.map(({ prompt }) => prompt);
       /** Those messages as one entry shows them: every file, and whose the last is, since that turn is what it ends in. */
-      const shownTogether = { files: messages.flatMap(({ files }) => files), askedBy: messages.at(-1)?.askedBy };
+      const shownTogether = {
+        files: messages.flatMap(({ files }) => files),
+        askedBy: messages.at(-1)?.askedBy,
+        device: messages.at(-1)?.device,
+      };
       const recorded = recordedStateOf(document);
       /** Whether the record's ending was applied: not when the stream moved on while it was read. */
       let applied = false;
@@ -392,7 +403,7 @@ export function installRecord(ctx: StoreContext): void {
           ...(before.length === 0
             ? run
             : {
-                ...without(without(without(without(run, "merged"), "notice"), "fileNames"), "askedBy"),
+                ...without(without(without(without(without(run, "merged"), "notice"), "fileNames"), "askedBy"), "device"),
                 prompt: asked?.prompt ?? "",
                 ...shownWith(asked),
               }),

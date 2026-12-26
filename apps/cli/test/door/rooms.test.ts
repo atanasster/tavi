@@ -458,6 +458,7 @@ describe("words typed on a board", () => {
       action: "utterance",
       text: "Tell me a story",
       lang: "en",
+      typed: true,
       utteranceId: expect.stringMatching(/^[\w-]{1,64}$/),
     });
     sessions[0]?.push({ kind: "speech.chunk", text: "Once upon a time." }, "turn-1");
@@ -865,7 +866,13 @@ describe("what a device's boards sense", () => {
     await pressed("top", 299);
     expect(told()).toEqual([]);
     await pressed("top", 300);
-    const asks = { action: "utterance", text: "What is next today?", lang: "en", utteranceId: expect.stringMatching(/^[\w-]{1,64}$/) };
+    const asks = {
+      action: "utterance",
+      text: "What is next today?",
+      lang: "en",
+      typed: true,
+      utteranceId: expect.stringMatching(/^[\w-]{1,64}$/),
+    };
     const press = (id: string) => ({ kind: "button.pressed", button: id });
     expect(told()).toEqual([press("top"), asks]);
     const side = { button: "side", say: "Lights off", lang: null, on: "tap" };
@@ -877,7 +884,7 @@ describe("what a device's boards sense", () => {
       press("top"),
       asks,
       press("side"),
-      { action: "utterance", text: "Lights off", utteranceId: expect.any(String) },
+      { action: "utterance", text: "Lights off", typed: true, utteranceId: expect.any(String) },
       press("top"),
     ]);
   });
@@ -1202,6 +1209,8 @@ describe("a board that is talked to", () => {
     };
     await turn();
     const spoken = asked().slice(2);
+    // A microphone heard it: it may be another device's to answer.
+    expect(spoken[1]).not.toHaveProperty("typed");
     expect(spoken.map(({ action }) => action)).toEqual(["sensor", "utterance", "timing"]);
     expect(spoken[1]).toMatchObject({ text: "Call Zlatina", lang: "en" });
     expect(spoken[2]).toEqual({

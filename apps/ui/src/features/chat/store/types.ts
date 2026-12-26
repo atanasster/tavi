@@ -95,6 +95,8 @@ export interface CanvasRun {
   readonly fileNames?: readonly string[];
   /** Who sent it, as the owner kept it. Absent: this page did, or, on one read back, the chat's own person (`askerOf`). */
   readonly askedBy?: string;
+  /** What the device it was said to is called: anybody in the room may have said it. */
+  readonly device?: string;
   readonly recordedPrompts?: readonly string[];
   /** Its prompt is several recorded turns' prompts, read back from the task's record: no one turn. */
   readonly merged?: true;
