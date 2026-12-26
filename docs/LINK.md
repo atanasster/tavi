@@ -9,7 +9,7 @@ The messages are fixed by schemas and test vectors, which are generated from Tav
 - [`link.schema.json`](schemas/link.schema.json): every message, each way.
 - [`vectors/link-messages.json`](schemas/vectors/link-messages.json), [`link-lines.json`](schemas/vectors/link-lines.json) and [`link-headers.json`](schemas/vectors/link-headers.json): what each side must accept and refuse. [The schemas' own page](schemas/README.md) says how a reader uses them.
 
-**What works today.** The door serves version 1 of the link over the network (3) and, on macOS and Linux, on a serial cable to its own computer (4). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the time, reminders, prices, cards and lights. It hears a microphone while a button is held to talk, where the household set up [speech](DEVICE.md#talking-to-a-board), and says the reply aloud on a board with a speaker. It carries no other board's lines, no screen's and no motion controller's: a capability for any of these is taken, and nothing is asked of it, but for `wake`, which is refused (`later`). Each message below that the door does not send or use yet is marked **later**.
+**What works today.** The door serves version 1 of the link over the network (3) and, on macOS and Linux, on a serial cable to its own computer (4). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the short form of a spoken one, the time, reminders, prices, cards and lights. It hears a microphone while a button is held to talk, where the household set up [speech](DEVICE.md#talking-to-a-board), and says the reply aloud on a board with a speaker. It carries no other board's lines, no screen's and no motion controller's: a capability for any of these is taken, and nothing is asked of it, but for `wake`, which is refused (`later`). Each message below that the door does not send or use yet is marked **later**.
 
 ## 1. Classes
 
@@ -79,7 +79,7 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 | `card` | `id` (a name), `card` (`ask`: may this be done?; `careful`: the same, of what cannot be undone; `set`: it was done, and may be undone; `undone`: it was; `app`: it waits in the app, and is not answered here; `gone`: the card `id` names is over), and but for `gone`, `seconds` (how long it is up, 1 to 600), `title` (1 to 80 characters; `ask` and `careful` always have one) and `note` (1 to 30) if there is one | To a client with `card`: what its person is asked, or told was done, in place of any card before. It is sent again, for what is left of its time, as a client connects, so a client forgets the one it has as it is welcomed |
 | `want` | `digest` | This manifest has not been seen here: send it. One that is not the client's own is not answered |
 | `named` | `handle` (words of lower-case letters and digits, `-` between, 24 at most, a letter first), and `name` and `area` (1 to 40 characters each) if they are known | To a client with `manifest`: what the household calls the device, and where it is, as it connects and after a change |
-| `brief` | `brief` (one of the forms below), and `private` (`true` when it is something of the person's own) | To a client with `brief`, a few seconds after a spoken reply is over: the one thing of it worth keeping in view. A client holds a private one back until its button is tapped. It clears the last one itself, when the person speaks or after a while. **Later** |
+| `brief` | `brief` (one of the forms below), and `private` (`true` when it is something of the person's own) | To a client with `brief`, a few seconds after a spoken reply is written, so perhaps while it is still being said: the one thing of it worth keeping in view. A client holds a private one back until its button is tapped. It clears the last one itself, when the person speaks or after a while |
 | `listen` | `on` | A microphone with no wake word of its own: stream, or stop. It may be told to stream again while it does (5) |
 | `hush` | none | To a client with `audio.out`: stop what the speaker is playing, now, and drop what it was sent and has not played. What is still to be said may follow at once |
 | `stream` | `camera`, `fps` (0 to 30; 0 stops) | Send the small stream at this rate, or stop. **Later** |
@@ -119,7 +119,7 @@ The error codes:
 | `manifest` | `digest` (a SHA-256 in lower-case hex), `bytes` (2 to 8,192) | It has a [manifest](DEVICE-MANIFEST.md): what the device is and does, in its maker's words, in the canonical form `tavi device check-manifest` takes |
 | `audio.in` | `id`, `rate` (16000), `echo` (`board`: it cancels its own speaker's echo; `none`) | A microphone, 16 kHz 16-bit mono |
 | `audio.out` | `id`, `rate` (16000) | A speaker, 16 kHz 16-bit mono, with room for at least a second of sound (5) |
-| `brief` | none | It shows the short form of a spoken reply. **Later** |
+| `brief` | none | It shows the short form of a spoken reply |
 | `wake` | `word` (1 to 32 printable ASCII) | It hears the wake word itself and streams only the turn. Refused `later` today |
 | `gateway` | `max` (1 to 8) | It carries the lines of serial clients plugged into it. **Later** |
 | `display` | `id` | A screen that speaks [the screen protocol](DEVICE.md#a-screen) itself, its frames carried by `line`. **Later** |

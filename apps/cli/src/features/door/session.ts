@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import {
   DEVICE_ANSWER_SCHEMAS,
+  DEVICE_BRIEF_TIMEOUT_MS,
   type ClientEvent,
   type DeviceWatchedCamera,
   type DevicePayload,
@@ -15,6 +16,11 @@ import type { z } from "zod";
 /** How soon an owner that went away, or does not take the session, is tried again: then ever less often, up to the last. */
 const RETRY_MS = 1_000;
 const RETRY_MOST_MS = 15_000;
+
+/** How long the owner is waited for, where it says itself how long it takes at most: so long, and a little for the way. */
+const WAITS: Partial<Record<DevicePayload["action"], { readonly timeoutMs: number }>> = {
+  brief: { timeoutMs: DEVICE_BRIEF_TIMEOUT_MS + 2_000 },
+};
 
 /** What the device says of itself as it connects (`device settings`). */
 export type DeviceOffers = NonNullable<Extract<DevicePayload, { readonly action: "settings" }>["capabilities"]>;
@@ -76,7 +82,7 @@ export function openDeviceSession({
     from: IpcClient,
     payload: Extract<DevicePayload, { readonly action: Action }>,
   ): Promise<z.infer<Answers[Action]>> => {
-    const answer = await from.request("device", payload, prefixedId("door"));
+    const answer = await from.request("device", payload, prefixedId("door"), WAITS[payload.action]);
     if (!answer.ok) throw new Error(answer.error?.message ?? "the owner refused");
     return DEVICE_ANSWER_SCHEMAS[payload.action as Action].parse(answer.result) as z.infer<Answers[Action]>;
   };

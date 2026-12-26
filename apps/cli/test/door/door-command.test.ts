@@ -567,6 +567,7 @@ describe("tavi door", () => {
     const screen = [{ cap: "clock" }, { cap: "remind" }, { cap: "card" }, { cap: "cue", confirm: false }];
     const { board, reply, over } = await typing(home, "mini", screen);
     const shown = (type: string) => board.messages.filter((message) => message.type === type);
+    await waitFor(() => shown("clock").length > 0);
     expect(Math.abs(Number(shown("clock")[0]?.["unix"]) - Date.now() / 1_000)).toBeLessThan(60);
 
     board.send({ type: "say", id: 100, text: "Add milk to my list" });

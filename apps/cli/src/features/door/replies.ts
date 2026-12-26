@@ -35,6 +35,8 @@ interface Question {
   readonly tell: (told: Told) => void;
   /** Says it, where what was asked is answered aloud. */
   readonly aloud?: ((said: Aloud) => void) | undefined;
+  /** Its turn `taskId` was answered to the end, and no press came since: what is said aloud of it may go on. */
+  readonly answered?: ((taskId: string) => void) | undefined;
 }
 
 /** The replies one device is in the middle of. */
@@ -146,6 +148,9 @@ export function boardReplies(stop: () => Promise<unknown>, saw: (question: objec
         if (reply.waits && event.discarded === undefined) over(subscriptionId, reply);
         return;
       case "task.completed":
+        over(subscriptionId, reply);
+        if (!reply.silent) reply.question.answered?.(reply.taskId);
+        return;
       case "task.failed":
       case "task.stopped":
         over(subscriptionId, reply);

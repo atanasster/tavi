@@ -4,6 +4,7 @@ import {
   BARGE_IN_MIN_SPEECH_MS,
   DEVICE_MAX_CAMERAS,
   LINK_SOUND_RATE,
+  LinkServerMessageSchema,
   SPEECH_FRAME_MS,
   SPEECH_MAX_LEVELS,
   linkCapabilityName,
@@ -160,6 +161,8 @@ interface Room {
   readonly bells: BoardBells;
   /** The part of a reply that a press just stopped, for the owner to be told. */
   stopped: SpokenPart | undefined;
+  /** The last thing that was asked, spoken or typed. */
+  asked: object | undefined;
   /** In what language, voice and words the household is spoken to. */
   spokenTo: Pick<DeviceSettingsResult, "language" | "voice" | "phrases" | "fillers"> | undefined;
   /** The names the household gave, as they are misheard: the last list the owner sent. */
@@ -302,6 +305,7 @@ export function openRooms({
         nowMs,
       }),
       stopped: undefined,
+      asked: undefined,
       spokenTo: undefined,
       hints: undefined,
       settledAtMs: nowMs(),
@@ -489,6 +493,8 @@ export function openRooms({
       log(`door: ${room.known?.handle ?? "a device"}: answered aloud ${String(firstAudioMs)} ms after the end of what was said`);
       void room.session.ask({ action: "timing", utteranceId, firstAudioMs });
     };
+    const asked = {};
+    room.asked = asked;
     await room.replies.asked({
       id,
       since,
@@ -509,7 +515,18 @@ export function openRooms({
       },
       tell: (told) => void (board.shows("text") && board.send(told)),
       aloud: aloud ? (said) => replyAloud(room, said, answers) : undefined,
+      answered: aloud ? (taskId) => void shorten(room, asked, taskId) : undefined,
     });
+  };
+  /** Shows the short form of the reply that ended `taskId`'s turn, while nothing was asked since `asked` and no button pressed. */
+  const shorten = async (room: Room, asked: object, taskId: string): Promise<void> => {
+    if (!has(room.boards, "brief") || room.asked !== asked) return;
+    const presses = room.replies.presses();
+    const made = await room.session.ask({ action: "brief", taskId });
+    if (made?.brief === undefined || room.asked !== asked || room.replies.presses() !== presses) return;
+    const message = LinkServerMessageSchema.safeParse({ type: "brief", ...made });
+    if (!message.success) return void log(`door: ${room.known?.handle ?? "a device"}: a reply's short form does not fit a board's screen`);
+    for (const board of room.boards) if (board.welcomed && board.shows("brief")) board.send(message.data);
   };
   /** Tells the owner where the mute switch is; one it was not there to hear of is told as it is back. */
   const mute = async (room: Room): Promise<void> => {

@@ -1,4 +1,5 @@
 import {
+  DEVICE_BRIEF_TIMEOUT_MS,
   DEVICE_FILLER_NAMES,
   DEVICE_PHRASE_NAMES,
   type DeviceButton,
@@ -54,6 +55,8 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
     push: (event: object, subscriptionId?: string) => void;
   }[] = [];
   const log: string[] = [];
+  /** What was asked with more patience than the rest. */
+  const waits: (readonly [action: string, timeoutMs: number])[] = [];
   /** `refuses` is asked of each payload; `held` keeps a connection from being made until it is let go. */
   const owner = {
     away: false,
@@ -65,6 +68,7 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
     flooded: false,
     answers: undefined as DeviceUtteranceResult | undefined,
     hints: undefined as RecognitionHints | undefined,
+    brief: async (_taskId: string): Promise<object> => ({}),
     speaks: {} as Partial<Pick<DeviceSettingsResult, "language" | "voice">>,
   };
   const connect = async (folder: string): Promise<IpcClient> => {
@@ -82,8 +86,9 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
     };
     sessions.push(session);
     return {
-      request: async (_command: string, payload: DevicePayload) => {
+      request: async (_command: string, payload: DevicePayload, _id: string, options?: { readonly timeoutMs?: number }) => {
         session.asked.push(payload);
+        if (options?.timeoutMs !== undefined) waits.push([payload.action, options.timeoutMs]);
         if (owner.refuses(payload)) return { ok: false, error: { code: "CONFLICT", message: `no ${payload.action} now` } };
         if (payload.action === "manifest") return { ok: true, result: { state: "pending" } };
         if (payload.action === "sensor")
@@ -92,6 +97,7 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
           return { ok: true, result: { recorded: true } };
         if (payload.action === "interrupt") return { ok: true, result: { interrupted: true } };
         if (payload.action === "utterance") return { ok: true, result: owner.answers ?? { kind: "muted" } };
+        if (payload.action === "brief") return { ok: true, result: await owner.brief(payload.taskId) };
         if (payload.action === "timing") return { ok: true, result: { recorded: false } };
         if (payload.action === "watch") return { ok: true, result: { subscriptionId: "sub-1" } };
         const manifests = (payload.action === "settings" ? (payload.capabilities?.manifests ?? []) : []).map(({ part, digest }) => ({
@@ -163,7 +169,7 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
     const slots = capabilities.map((capability, slot) => ({ slot, capability }));
     return { got, frames, ...rooms.join({ deviceId, folder: `/devices/${deviceId}` }, { part, connection, slots }) };
   };
-  return { sessions, log, owner, join, rooms, health, clock };
+  return { sessions, log, waits, owner, join, rooms, health, clock };
 }
 
 const button = (id: string): LinkCapability => ({ type: "cap", cap: "input", id, control: "button" });
@@ -1291,6 +1297,75 @@ describe("a board that speaks", () => {
       expect.objectContaining({ kind: "button.pressed" }),
       { action: "interrupt", speechMs: 400, heard: stopped },
     ]);
+  });
+
+  it("shows the short form of what it said, unless a button was pressed or something was asked since", async () => {
+    const { clock, owner, board, push, pass, press, ask, asked, log, waits } = await speaking([
+      speaker,
+      microphone,
+      talk,
+      { type: "cap", cap: "text" },
+      { type: "cap", cap: "brief" },
+    ]);
+    const briefs = () => board.got.filter(({ type }) => type === "brief");
+    const asks = () => asked().flatMap((one) => (one.action === "brief" ? [one.taskId] : []));
+    const brief = { kind: "number", value: "10:10" };
+    owner.answers = turn;
+    owner.brief = async () => ({ brief, private: true });
+    const answered = async (): Promise<void> => {
+      clock.ms += 2_000;
+      await ask();
+      push("speech.chunk", chunk("Ten past ten.", 0), "sub");
+      push("task.completed", {}, "sub");
+    };
+    await answered();
+    await waitFor(() => briefs().length === 1);
+    expect([asks(), briefs()]).toEqual([["t1"], [{ type: "brief", brief, private: true }]]);
+    // It is another call on the model, which takes its time.
+    expect(waits).toEqual([["brief", DEVICE_BRIEF_TIMEOUT_MS + 2_000]]);
+    // It is being said still as the button stops it.
+    let made = (_brief: object): void => {};
+    owner.brief = async () => await new Promise((resolve) => (made = resolve));
+    await answered();
+    await waitFor(() => asks().length === 2);
+    press();
+    made({ brief });
+    await pass(25);
+    expect(briefs()).toHaveLength(1);
+    await answered();
+    await waitFor(() => asks().length === 3);
+    // What is typed is another question, and is answered on the screen as it is.
+    board.reader.message({ type: "say", id: 0, text: "And in Tokyo?" });
+    made({ brief });
+    await pass(25);
+    push("task.completed", {}, "sub");
+    await pass(25);
+    expect([briefs().length, asks().length]).toEqual([1, 3]);
+    // So is what is typed while a spoken question is being answered.
+    clock.ms += 2_000;
+    await ask();
+    owner.answers = { kind: "intent", text: "It is ten past five.", lang: "en", effects: [] } as unknown as DeviceUtteranceResult;
+    board.reader.message({ type: "say", id: 1, text: "And in Tokyo?" });
+    await waitFor(() => board.got.some((message) => message.type === "said" && message.id === 1));
+    push("task.completed", {}, "sub");
+    await pass(25);
+    expect([briefs().length, asks().length]).toEqual([1, 3]);
+    owner.answers = turn;
+    // One with a character that no screen shows.
+    owner.brief = async () => ({ brief: { ...brief, value: "10\u000710" } });
+    await answered();
+    await waitFor(() => log.some((line) => line.includes("short form")));
+    // A turn that failed has none, and nor does a device with nowhere to show it.
+    await ask();
+    push("task.failed", {}, "sub");
+    await pass(25);
+    expect([briefs().length, asks().length]).toEqual([1, 4]);
+    const plain = await speaking();
+    plain.owner.answers = turn;
+    await plain.ask();
+    plain.push("task.completed", {}, "sub");
+    await plain.pass(25);
+    expect(plain.asked().some(({ action }) => action === "brief")).toBe(false);
   });
 
   it("covers a silence with a filler, and no sound with one", async () => {
