@@ -89,8 +89,12 @@ describe("the link's handshake", () => {
     expect(open("network", { ...HELLO, token: TOKEN, caps: 1 }, { type: "pong", n: 1 })).toEqual({ state: "refused", error: "order" });
     expect(open("network", { ...HELLO, link: 2 })).toEqual({ state: "refused", error: "version" });
     expect(open("network", "not json")).toEqual({ state: "refused", error: "malformed" });
-    // A unit that asks to be added is no client yet, and has nobody to take it here.
-    expect(open("network", { type: "asks", link: 1, unit: UNIT.id, port: 80 })).toEqual({ state: "refused", error: "order" });
+    // A unit that asks to be added is called back over the network, and is no client yet: on a cable it has no address.
+    const asks = { type: "asks", link: 1, unit: UNIT.id, port: 80 };
+    expect(open("network", asks)).toEqual({ state: "asks", unit: UNIT.id, port: 80 });
+    expect(open("network", asks, { ...HELLO, token: TOKEN })).toEqual({ state: "asks", unit: UNIT.id, port: 80 });
+    expect(open("serial", asks)).toEqual({ state: "refused", error: "order" });
+    expect(open("network", { ...HELLO, token: TOKEN, caps: 1 }, asks)).toEqual({ state: "refused", error: "order" });
     // On a cable what cannot be read is a board starting; what can be is one that does not wait its turn.
     expect(open("serial", BUTTON)).toEqual({ state: "refused", error: "order" });
   });

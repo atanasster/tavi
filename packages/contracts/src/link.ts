@@ -72,6 +72,7 @@ export const LINK_ERRORS = ["malformed", "checksum", "version", "token", "pair",
 export type LinkErrorCode = (typeof LINK_ERRORS)[number];
 /** Why a device that asks to be added is not: it could not be called back, too many ask at once, or a person said no. */
 export const LINK_NOT_ASKED = ["unreachable", "full", "declined"] as const;
+export type LinkNotAsked = (typeof LINK_NOT_ASKED)[number];
 /** What became of a person's typed words. */
 export const LINK_SAID = ["turn", "answered", "ignored", "muted", "failed"] as const;
 

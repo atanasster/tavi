@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { openDoorAnnouncer, placeToSay, type Announce } from "../../src/features/door/announce.js";
 
 type Said = Parameters<Announce>[0];
-const WHERE = { server: "0123456789abcdef", port: 9443, addresses: ["192.168.1.20"] };
+const WHERE = { server: "0123456789abcdef", name: "Tavi 0123", port: 9443, addresses: ["192.168.1.20"] };
 
 /** An announcer, and what the network hears of it. */
 function announcer() {
@@ -29,12 +29,19 @@ function announcer() {
 }
 
 describe("where the door is, said on the network", () => {
-  it("names nothing of the household: a random id, a port and an address", async () => {
+  it("names nothing of the household: a random id and what is made of it, a port and an address", async () => {
     const { door, heard } = announcer();
     door.say(WHERE);
     await waitFor(() => heard.length === 1);
     expect(heard).toEqual([
-      { name: WHERE.server, type: "tavi-door", port: 9443, hostname: `${WHERE.server}.local`, restrictedAddresses: ["192.168.1.20"] },
+      {
+        name: WHERE.server,
+        type: "tavi-door",
+        port: 9443,
+        hostname: `${WHERE.server}.local`,
+        txt: { txtvers: "1", n: "Tavi 0123", j: "1" },
+        restrictedAddresses: ["192.168.1.20"],
+      },
     ]);
     for (const name of [hostname(), userInfo().username]) expect(JSON.stringify(heard).toLowerCase()).not.toContain(name.toLowerCase());
   });
@@ -59,6 +66,16 @@ describe("where the door is, said on the network", () => {
       [9443, "192.168.1.20"],
       "goodbye",
     ]);
+  });
+
+  it("is said again under another name once a person chose one", async () => {
+    const { door, heard } = announcer();
+    door.say(WHERE);
+    await waitFor(() => heard.length === 1);
+    door.say({ ...WHERE, name: "Вкъщи" });
+    await waitFor(() => heard.length === 3);
+    expect(heard.slice(1)).toMatchObject(["goodbye", { name: WHERE.server, txt: { n: "Вкъщи" } }]);
+    await door.close();
   });
 
   it("is not said of a door for this computer alone, nor of one that is off", async () => {
@@ -96,7 +113,7 @@ describe("where the door is, said on the network", () => {
   });
 
   it("is what the door is known by, at its port and at the addresses that did open", () => {
-    const known = { server: WHERE.server, root: "0".repeat(64) };
+    const known = { server: WHERE.server, name: WHERE.name, root: "0".repeat(64) };
     const reach = { port: 9443, addresses: ["192.168.1.20", "10.0.0.7"], known };
     expect(placeToSay(reach, ["10.0.0.7"])).toEqual(WHERE);
     expect(placeToSay(undefined, [])).toBeUndefined();

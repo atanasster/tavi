@@ -355,7 +355,7 @@ const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string
   io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
 
 /** What changes nothing. */
-const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby", "ports"]);
+const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby", "asking", "ports"]);
 
 /** `tavi device add`, `list` and the rest of what is kept of the devices served by name: at the owner, or on its database. */
 async function changeHardware(

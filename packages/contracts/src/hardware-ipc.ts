@@ -113,6 +113,10 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   }),
   /** The units that can be joined over the home network: those that announce themselves, or the one at an address. */
   z.strictObject({ action: z.literal("nearby"), at: said.optional() }),
+  /** The units whose person picked this server on their own screen: they ask to be added, and show a code there. */
+  z.strictObject({ action: z.literal("asking") }),
+  /** Takes one of them off that list: it is told that it was turned away, and is not listed again for ten minutes. */
+  z.strictObject({ action: z.literal("turn-away"), at: said, unit: UnitIdSchema }),
   /**
    * Proves the setup code of the unit there and hands it a ticket: it then waits with the rest. With no `code`, that of a
    * unit whose button was just pressed. The code is kept nowhere.
@@ -359,6 +363,12 @@ export const NearbyUnitSchema = z.strictObject({
 export type NearbyUnit = z.infer<typeof NearbyUnitSchema>;
 export const HardwareNearbySchema = z.strictObject({ units: z.array(NearbyUnitSchema).readonly() });
 export type HardwareNearby = z.infer<typeof HardwareNearbySchema>;
+/** One that asks to be added, since `since`. */
+export const AskingUnitSchema = NearbyUnitSchema.extend({ since: z.iso.datetime() });
+export type AskingUnit = z.infer<typeof AskingUnitSchema>;
+/** What `asking` and `turn-away` answer: the one that has asked longest first. */
+export const HardwareAskingSchema = z.strictObject({ units: z.array(AskingUnitSchema).readonly() });
+export type HardwareAsking = z.infer<typeof HardwareAskingSchema>;
 export const HardwareJoinSchema = z.discriminatedUnion("state", [
   /** It has its ticket, and comes to the door by itself. */
   z.strictObject({ state: z.literal("joined"), unit: UnitIdSchema }),

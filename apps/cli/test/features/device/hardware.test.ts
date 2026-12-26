@@ -148,6 +148,9 @@ describe("the devices of a home, from a page", () => {
         settings: undefined,
         joiner: {
           nearby: async () => [{ at, says }],
+          asks: async () => undefined,
+          asking: () => (tried.includes("away") ? [] : [{ at, says, sinceMs: 0 }]),
+          turnAway: () => void tried.push("away"),
           join: async (which, ticket) => {
             tried.push(which);
             await ticket();
@@ -160,6 +163,11 @@ describe("the devices of a home, from a page", () => {
       expect(await ask({ action: "nearby" })).toEqual({ ok: true, result: { units: [{ at, says, sameAs: [] }] } });
       await registry.approve("hall", "coach", digest);
       expect(await ask({ action: "nearby" })).toMatchObject({ result: { units: [{ sameAs: ["hall"] }] } });
+      const since = "1970-01-01T00:00:00.000Z";
+      expect(await ask({ action: "asking" })).toEqual({ ok: true, result: { units: [{ at, says, sameAs: ["hall"], since }] } });
+      expect(await ask({ action: "turn-away", at, unit })).toEqual({ ok: true, result: { units: [] } });
+      expect(await ask({ action: "asking" }, { joiner: undefined })).toMatchObject(refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"));
+      tried.length = 0;
       const join = { action: "join", at, unit, code: "48151623" } as const;
       expect(await ask(join)).toMatchObject(refusedWith("people.passwordAgain", IPC_PASSWORD_NEEDED));
       expect(await ask({ ...join, password: "right" })).toMatchObject(refusedWith("door.off", "CONFLICT"));

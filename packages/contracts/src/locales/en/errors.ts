@@ -107,6 +107,7 @@ export const errors = {
   "error.door.terminalOnly": "The door for your home's boards is turned on and off at the computer Tavi runs on, with `tavi door`",
   "error.door.notPrivate": "{address} is not an address of a home network: Tavi does not listen for boards on the open internet",
   "error.door.off": "The door is off: turn it on with `tavi door on`",
+  "error.door.badName": "Give a name of one line and at most {bytes} bytes: a letter takes one byte in English and two in Bulgarian",
   "error.door.unheard": "Nothing listens at the door: run `tavi door serve` first",
   "error.door.renewNeedsOwner":
     "Which boards trust a new certificate is known only while `tavi serve` runs: start it, and `tavi door serve`",

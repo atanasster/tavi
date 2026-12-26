@@ -5,7 +5,7 @@ import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cl
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 
-const DOOR_ACTIONS = ["on", "off", "status", "root", "renew", "serve"] as const;
+const DOOR_ACTIONS = ["on", "off", "status", "name", "root", "renew", "serve"] as const;
 /** `speech` is `tavi setup speech`: what the door hears and speaks with. */
 type DoorAction = (typeof DOOR_ACTIONS)[number] | "speech";
 
@@ -20,6 +20,9 @@ Actions:
   on                    Turn it on, here at the computer Tavi runs on
   off                   Stop listening, and let every board go
   status                Whether it is on, and where it listens now
+  name [<name>]         What a new device lists this Tavi as when it looks for one
+                        near it: up to 32 bytes that everybody on the network
+                        can read. "Tavi" and four signs until you choose
   root                  Print the certificate a board is given at setup, the
                         only one it trusts (PEM)
   renew                 Make a new certificate and give it to the boards that
@@ -33,6 +36,7 @@ Options:
                         home network (default), or the ones named, separated
                         by commas
   --port <n>            on: the port there, 1024-65535 (default: ${String(DEFAULT_DOOR_PORT)})
+  --default             name: the one it had before you chose
   --finish              renew: put the new certificate in force
   --force               renew --finish: also while some board does not trust it,
                         which then has to be set up again
@@ -48,6 +52,8 @@ export interface DoorCommandOptions {
   readonly listen?: HubListen;
   readonly port?: number;
   readonly windowless?: boolean;
+  /** `name`: the one to take, or null for the one made of its id. */
+  readonly name?: string | null;
   readonly finish?: true;
   readonly force?: true;
   /** `speech`: a list of models in place of Tavi's own, and whether to fetch them. */
@@ -57,6 +63,12 @@ export interface DoorCommandOptions {
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
   readonly dataDirectory?: string;
 }
+
+const SWITCHES: Partial<Record<DoorAction, readonly string[]>> = {
+  serve: ["--windowless"],
+  renew: ["--finish", "--force"],
+  name: ["--default"],
+};
 
 export function parseDoor(argv: readonly string[]): ParsedCommand {
   const [typed, ...rest] = argv;
@@ -69,12 +81,19 @@ export function parseDoor(argv: readonly string[]): ParsedCommand {
   const args = parseFlags(rest, {
     usage: DOOR_USAGE,
     valued: [...(action === "on" ? ["--listen", "--port"] : []), ...(action === "serve" ? [] : ["--format"]), "--data-dir"],
-    switches: action === "serve" ? ["--windowless"] : action === "renew" ? ["--finish", "--force"] : [],
+    switches: SWITCHES[action] ?? [],
     unknown: (name) => `door ${action} does not accept ${name}`,
-    positional: (token) => `door ${action} takes no arguments; got ${token}`,
+    positional: (token, before) =>
+      action !== "name"
+        ? `door ${action} takes no arguments; got ${token}`
+        : before.length > 0
+          ? "door name takes one name: put quotes around one with a space in it"
+          : undefined,
   });
   if (args === "help") return { command: "help", usage: DOOR_USAGE };
-  const { flags, switches } = args;
+  const { flags, switches, positionals } = args;
+  const [name] = positionals;
+  if (switches.has("--default") && name !== undefined) throw new UsageError("--default goes with no name", DOOR_USAGE);
   if (switches.has("--force") && !switches.has("--finish")) throw new UsageError("--force goes with --finish", DOOR_USAGE);
   const listen = flags.get("--listen");
   const port = flags.get("--port");
@@ -90,6 +109,7 @@ export function parseDoor(argv: readonly string[]): ParsedCommand {
           port === undefined
             ? undefined
             : integerFlag(port, { min: 1024, max: 65_535 }, "--port must be a port number from 1024 to 65535", DOOR_USAGE),
+        name: switches.has("--default") ? null : name,
         windowless: switches.has("--windowless") || undefined,
         finish: switches.has("--finish") || undefined,
         force: switches.has("--force") || undefined,

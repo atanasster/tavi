@@ -3,6 +3,7 @@ import { generateKeyPairSync } from "node:crypto";
 import type { Connection } from "@tavi/client/node";
 import {
   DoorAdmissionSchema,
+  DoorAskedSchema,
   DoorCertificateSchema,
   DoorStateSchema,
   DoorToldSchema,
@@ -146,6 +147,10 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     ask: async (payload) => {
       if (owner === undefined) throw new Error("the owner is away");
       return await ask(owner, payload, DoorAdmissionSchema);
+    },
+    asked: async (unit) => {
+      if (owner === undefined) throw new Error("the owner is away");
+      return await ask(owner, { action: "asks", ...unit }, DoorAskedSchema);
     },
     describe: async (payload) => {
       if (owner === undefined) throw new Error("the owner is away");

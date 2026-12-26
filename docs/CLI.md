@@ -117,7 +117,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi schedules` / `agents` / `projects` / `reports` / `service` | Unattended work (`tavi schedules agenda` lists every upcoming reminder, routine and schedule fire); `service` writes a launchd or systemd unit, or a Windows logon task, that keeps `serve` alive |
 | `tavi chats` | Short names for your chats, and which may write to which: `list`, `name`, `permit` |
 | `tavi hub` / `people` | Let your household use Tavi from their own devices: `on`, `off`, `status`, `url`, `tailscale` / give someone who signs in a new password |
-| `tavi door` | Let the home's own boards and sensors reach Tavi over your network: `on`, `off`, `status`, `serve` |
+| `tavi door` | Let the home's own boards and sensors reach Tavi over your network: `on`, `off`, `status`, `name`, `serve` |
 | `tavi remote connect` | Use the owner on another computer from this one, over SSH ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)) |
 | `tavi reminders` | Reminders: list, add (once, event, repeat), show, snooze, pause, resume, cancel |
 | `tavi todos` | To-dos: list, add, done, reopen, remove, export ([AUTOMATION.md](AUTOMATION.md#to-dos)) |
@@ -3632,6 +3632,7 @@ one: [LINK.md](LINK.md).
 ```bash
 tavi door on [--listen auto|<address>[,<address>…]] [--port <n>] [--format text|json]
 tavi door off|status|root [--format text|json]
+tavi door name [<name>|--default] [--format text|json]
 tavi door renew [--finish [--force]] [--format text|json]
 tavi door serve [--windowless]
 ```
@@ -3640,6 +3641,7 @@ tavi door serve [--windowless]
 - `on`: Turns the door on, and prints the addresses. Given again it keeps what was chosen before, and changes only what you name. A running `tavi door serve` opens them within a moment.
 - `off`: Stops listening, and lets every board go. With no `tavi serve` running, a `tavi door serve` that is still up closes within a minute.
 - `status`: Whether the door is on, its addresses, and which of them answer now.
+- `name`: What a new device lists this Tavi as, when it looks for one near it: `Tavi` and four signs of its random id, until you choose. With a name it is that from now on, up to 32 bytes (a letter takes one in English and two in Bulgarian), and everybody on the network can read it. `--default` goes back to the first.
 - `root`: Prints the certificate of your household's authority (PEM), which a board is given at setup and trusts alone. It is no secret.
 - `renew`: Makes a new certificate of your household's authority, to take the place of the one there is, and gives it to the boards that can take one: each with an id of its own (a [unit](DEVICE.md#a-unit-that-joins-with-a-ticket)), at once if it is connected, else when it next connects. Nothing else changes yet, and the command says who trusts it so far; run it again to see how that goes. With `--finish` it is put in force, and the units that are connected dial again under it. While some board does not trust it, `--finish` is refused and names them; with `--force` it goes ahead, and those have to be set up again, as does every board with no id of its own. A ticket given out before is good for nothing after. `tavi serve` must be running.
 - `serve`: Listens while the door is on, and on macOS and Linux reads the boards plugged into this computer whether it is on or off, until it is stopped. It waits for a `tavi serve` that is not up yet, and stays open for half a minute while one restarts. To keep it running, install its unit: [`tavi service unit --door`](#tavi-service). It exits `4` when `tavi serve` was upgraded under it, for the service manager to start it again.
@@ -3647,6 +3649,7 @@ tavi door serve [--windowless]
 #### Options
 - `--listen <list>` (`on`): `auto`, the default, is every IPv4 address a router gave this computer (`10.…`, `172.16.…`–`172.31.…`, `192.168.…`), looked at again every 30 seconds; addresses of the containers, virtual machines and VPNs it knows by name are left out. Or name up to 16 addresses of this computer, separated by commas; `127.0.0.1` is for a board simulated here. One the internet reaches is refused, and so are `0.0.0.0` and `::`.
 - `--port <n>` (`on`): The port there, 1024–65535 (default `9443`).
+- `--default` (`name`): The name it had before you chose one.
 - `--finish` (`renew`): Put the new certificate in force.
 - `--force` (`renew --finish`): Also while some board does not trust it.
 - `--windowless` (`serve`, Windows only): Run with no console window, as the logon task does.
@@ -3664,9 +3667,10 @@ since each trusts it alone. If its key may have been seen by somebody else, repl
 
 While it listens on your home network, the door says there where it is, over multicast DNS
 (`_tavi-door._tcp`), so that a unit finds this computer when its address changes. It says a
-random id, its port and its address, and neither this computer's name nor anybody's.
-Where a network carries no multicast (many guest networks, WSL2 and Docker Desktop
-do not) units try the last address they knew. On macOS a door that does not run from
+random id, its port, its address and the name that `tavi door name` prints, and neither
+this computer's name nor anybody's unless you gave it one.
+Where a network carries no multicast (many guest networks, Docker Desktop, and WSL2 without
+its mirrored network do not) units try the last address they knew. On macOS a door that does not run from
 Terminal needs **Local Network** allowed in System Settings → Privacy & Security.
 
 A terminal turns the door on and off, on this computer or attached with

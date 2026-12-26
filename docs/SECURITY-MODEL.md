@@ -305,13 +305,20 @@ out, what they asked and is not finished is stopped.
   the door to that unit.
 - **It says where it is, not whose it is.** On the home network it announces a random id, a
   port and an address (`_tavi-door._tcp`), and no name of this computer, of yours or of a
-  device. Anybody on that network can see that a door is there, and can announce another:
+  device: what new devices list it as is made of that id, until you choose a name with
+  `tavi door name`. Anybody on that network can see that a door is there, and can announce another:
   a board trusts the certificate and never the announcement.
 - **A board is let in with a code, once.** An admin asks for the code in Settings →
   Hardware, or at the terminal (`tavi device pair`). It is good for ten minutes and one board, and five wrong
   codes in a row void every one given out. From then on the board proves itself
   with a token of its own, of which Tavi keeps only the digest. Whoever connects
   has ten seconds to say who it is, and is let go otherwise.
+- **A unit may ask to be added, and asking gives it nothing.** Anybody on the network can ask, as
+  anyone. Tavi calls back the address the question came from, on the home network alone and never
+  this computer, so nobody can have it knock on another's door. It keeps those that answer as who
+  they said they are: four at most, two from one address, for 75 seconds after they last asked, and
+  none in the log. Only the code on a unit's own screen says which one it is, so the code of the
+  real one does not fit another that calls itself the same.
 - **A unit with a ticket is let in to wait, and no further.** A ticket is asked for as a
   code is, good for one unit and ten minutes, and kept only as a digest in the owner's
   memory. What it lets in is part of no device and is listened to for its description

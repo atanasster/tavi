@@ -8,10 +8,12 @@ import {
   makersDeviceName,
   type HardwareList,
   TaviError,
+  type AskingUnit,
   type BoardCable,
   type DeviceRecord,
   type HardwarePayload,
   type HardwareUnit,
+  type JoinUnit,
   type NearbyUnit,
   type ServedDeviceInfo,
   UNIT_SHOWN,
@@ -199,6 +201,12 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     });
     return { ok: true, result: { device: await shown(device), board } };
   };
+  /** The devices a person approved the description for that a unit says it has. */
+  const sameAs = ({ manifest }: JoinUnit): readonly string[] =>
+    registry
+      .list()
+      .filter(({ manifests }) => manifests.some(({ approved }) => approved !== null && approved.digest === manifest?.digest))
+      .map(({ id }) => id);
   const joinUnit = async ({
     at,
     unit,
@@ -362,13 +370,17 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       }
       case "nearby": {
         if (deps.joiner === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
-        const units = (await deps.joiner.nearby(payload.at)).map((unit): NearbyUnit => {
-          const digest = unit.says.manifest?.digest;
-          const same = registry
-            .list()
-            .filter(({ manifests }) => manifests.some(({ approved }) => approved !== null && approved.digest === digest));
-          return { ...unit, sameAs: same.map(({ id }) => id) };
-        });
+        const units = (await deps.joiner.nearby(payload.at)).map((unit): NearbyUnit => ({ ...unit, sameAs: sameAs(unit.says) }));
+        return { ok: true, result: { units } };
+      }
+      case "asking":
+      case "turn-away": {
+        const { joiner } = deps;
+        if (joiner === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+        if (payload.action === "turn-away") joiner.turnAway(payload);
+        const units = joiner
+          .asking()
+          .map(({ at, says, sinceMs }): AskingUnit => ({ at, says, sameAs: sameAs(says), since: new Date(sinceMs).toISOString() }));
         return { ok: true, result: { units } };
       }
       case "join":

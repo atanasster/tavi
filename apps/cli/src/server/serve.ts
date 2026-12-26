@@ -1463,8 +1463,8 @@ interface DispatchState {
   accounts?: Accounts;
   /** The door for the home's boards, opened by the first command about it: `tavi door serve` asks as it starts. */
   door?: Promise<Door>;
-  /** Joins units that are on the home network, and counts the wrong codes each was given. */
-  joiner?: UnitJoiner;
+  /** Joins units that are on the home network, counts the wrong codes each was given, and keeps those that ask to be added. */
+  joiner?: Promise<UnitJoiner>;
   /** The endpoints of the devices served by name, once each was opened or could not be; none when the owner did not start. */
   namedEndpoints?: Promise<NamedEndpoints | undefined>;
   /** Opens them once, for the first command about them: set before the endpoint takes a request. */
@@ -4182,6 +4182,7 @@ async function doorOf(runtime: TaviRuntime, state: DispatchState): Promise<Door>
       },
       secrets: createDoorSecretStore(runtime.dataDirectory),
       devices: runtime.devices,
+      asks: async (unit) => await (await joinerOf(runtime, state)).asks(unit),
       folderOf: (id) => namedDeviceFolder(runtime.dataDirectory, id),
       now: () => new Date(runtime.clock.now()),
       newId: (prefix) => runtime.clock.newId(prefix),
@@ -4196,6 +4197,15 @@ async function doorOf(runtime: TaviRuntime, state: DispatchState): Promise<Door>
     throw error;
   });
   return await state.door;
+}
+
+/** The one there is: the door tells it of the units that ask, and a person sees them there. */
+async function joinerOf(runtime: TaviRuntime, state: DispatchState): Promise<UnitJoiner> {
+  state.joiner ??= unitJoiner(runtime).catch((error: unknown) => {
+    delete state.joiner;
+    throw error;
+  });
+  return await state.joiner;
 }
 
 async function unitJoiner(runtime: TaviRuntime): Promise<UnitJoiner> {
@@ -5295,7 +5305,7 @@ async function dispatchCommand(
           listening: async () => await doorOf(runtime, state),
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
           ticket: async (client) => await (await doorOf(runtime, state)).ticket(client),
-          joiner: (state.joiner ??= await unitJoiner(runtime)),
+          joiner: await joinerOf(runtime, state),
           repositories,
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),

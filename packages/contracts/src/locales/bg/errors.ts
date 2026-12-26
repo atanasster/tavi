@@ -109,6 +109,7 @@ export const errors = {
   "error.door.terminalOnly": "Вратата за платките у дома се отваря и затваря от компютъра, на който работи Tavi, с `tavi door`",
   "error.door.notPrivate": "{address} не е адрес от домашна мрежа: Tavi не слуша за платки от интернет",
   "error.door.off": "Вратата е затворена: отвори я с `tavi door on`",
+  "error.door.badName": "Дай име на един ред и до {bytes} байта: една буква заема два байта на български и един на английски",
   "error.door.unheard": "Никой не слуша на вратата: първо пусни `tavi door serve`",
   "error.door.renewNeedsOwner":
     "Кои платки се доверяват на нов сертификат, се знае само докато работи `tavi serve`: пусни го, както и `tavi door serve`",

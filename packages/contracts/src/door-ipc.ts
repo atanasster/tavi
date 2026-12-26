@@ -3,11 +3,12 @@ import { z } from "zod";
 import { HubListenSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { BoardCableSchema } from "./device-registry.js";
 import { IdSchema } from "./ids.js";
+import { LINK_NOT_ASKED } from "./link.js";
 import { LINK_HEALTH } from "./link-health.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
 import { PairingCodeSchema } from "./pairing.js";
-import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UnitFactsSchema, UnitIdSchema } from "./units.js";
+import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, ServerNameSchema, UnitFactsSchema, UnitIdSchema } from "./units.js";
 
 /**
  * The door: where the home's own boards and sensors reach Tavi, over the link (`link.ts`).
@@ -33,6 +34,8 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("status") }),
   z.strictObject({ action: z.literal("on"), listen: HubListenSchema.optional(), port: HubPortSchema.optional() }),
   z.strictObject({ action: z.literal("off") }),
+  /** What new devices list this server as: another from now on, null for the one made of its id, or no more than what it is. The owner reads it, and says what is wrong with one. */
+  z.strictObject({ action: z.literal("name"), name: z.string().max(256).nullable().optional() }),
   /** The door process: a subscription of `door-changed` frames, until its connection ends. */
   z.strictObject({ action: z.literal("watch") }),
   z.strictObject({ action: z.literal("state") }),
@@ -62,6 +65,8 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
     ticket: JoinTokenSchema,
     tokenSha256: TokenDigestSchema,
   }),
+  /** Unit `unit` with no home asked at the door to be added: it dialled from `address`, and says that it answers there on `port`. */
+  z.strictObject({ action: z.literal("asks"), unit: UnitIdSchema, address: IpAddressSchema, port: HubPortSchema }),
   /** The manifest a unit that waits says it has, and its text once it was sent. */
   z.strictObject({
     action: z.literal("unit-manifest"),
@@ -127,8 +132,15 @@ export const DoorStateSchema = z.strictObject({
     .strictObject({
       port: HubPortSchema,
       addresses: z.array(IpAddressSchema).readonly(),
-      /** The id units look this server up by, the digest of the root its certificate is under, and the root that is to take that one's place. */
-      known: z.strictObject({ server: ServerIdSchema, root: ManifestDigestSchema, next: RootCertificateSchema.optional() }).optional(),
+      /** The id units look this server up by, the name a new one lists it as, the digest of the root its certificate is under, and the root that is to take that one's place. */
+      known: z
+        .strictObject({
+          server: ServerIdSchema,
+          name: ServerNameSchema,
+          root: ManifestDigestSchema,
+          next: RootCertificateSchema.optional(),
+        })
+        .optional(),
     })
     .optional(),
   cables: z.array(DoorCableSchema).readonly(),
@@ -163,6 +175,16 @@ export const DoorAdmissionSchema = z.strictObject({
 export type DoorAdmission = Readonly<z.infer<typeof DoorAdmissionSchema>>;
 
 export const DoorToldSchema = z.strictObject({});
+/** What `asks` answers, as the unit is told it. */
+export const DoorAskedSchema = z.strictObject({
+  server: ServerIdSchema,
+  name: ServerNameSchema,
+  refused: z.enum(LINK_NOT_ASKED).optional(),
+});
+export type DoorAsked = Readonly<z.infer<typeof DoorAskedSchema>>;
+/** What `name` answers; `given`: a person chose it. */
+export const DoorNameSchema = z.strictObject({ name: ServerNameSchema, given: z.boolean() });
+export type DoorName = Readonly<z.infer<typeof DoorNameSchema>>;
 /** What `unit-manifest` answers: `want` while nobody has given its text. */
 export const DoorUnitManifestSchema = z.strictObject({ want: z.boolean() });
 export const DoorRootSchema = z.strictObject({ root: z.string().max(4_096) });

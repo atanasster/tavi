@@ -15,6 +15,9 @@ change behaviour or stored data.
   computer. It is off until you turn it on.
   `tavi service unit --door` keeps it running
   ([CLI](docs/CLI.md#tavi-door)).
+- `tavi door name` chooses what a new device lists this Tavi as when it looks for one on your
+  network, and the door takes a device that asks there to be added. No board asks yet
+  ([CLI](docs/CLI.md#tavi-door), [LINK.md](docs/LINK.md#3-over-the-network-classes-w-and-l)).
 - `tavi device pair <id>` gives a six-digit code, good for ten minutes and one
   board, and a board that gives it at the door joins that device. It is known by a
   token from then on. `tavi door root` prints the certificate a board trusts.

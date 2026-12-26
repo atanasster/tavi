@@ -493,6 +493,8 @@ export const terminal = {
   "cli.door.renewed": "The new certificate is in force.",
   "cli.door.renewLeft": "Set these up again, since they trust the old one alone: {boards}",
   "cli.door.on": "The door is on: your home's boards and sensors reach Tavi at",
+  "cli.door.name": "New devices on your network list this Tavi as: {name}",
+  "cli.door.nameSeen": "Everybody on the network can read that name.",
   "cli.door.off": "The door is off: no board or sensor reaches Tavi over the network.",
   "cli.door.closed": "{address} (not open now)",
   "cli.door.noAddress": "This computer is on no home network now. Its addresses open once it is on one.",

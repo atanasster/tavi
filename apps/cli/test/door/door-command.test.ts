@@ -16,6 +16,7 @@ import {
   LINK_MAX_LINE,
   LinkServerMessageSchema,
   TODO_ALLOW_RULE_ID,
+  type DoorName,
   type DoorStatus,
   type JoinTicket,
   type ModelPort,
@@ -80,6 +81,10 @@ describe("tavi door", () => {
       door: { action: "on", listen: ["192.168.1.5", "10.0.0.2"], port: 9500 },
     });
     expect(parseArgs(["door", "serve", "--windowless"])).toMatchObject({ door: { action: "serve", windowless: true } });
+    expect(parseArgs(["door", "name", "Our home"])).toMatchObject({ door: { action: "name", name: "Our home" } });
+    expect(parseArgs(["door", "name", "--default"])).toMatchObject({ door: { action: "name", name: null } });
+    expect(() => parseArgs(["door", "name", "Our", "home"])).toThrow("put quotes around");
+    expect(() => parseArgs(["door", "name", "Home", "--default"])).toThrow("--default goes with no name");
     expect(() => parseArgs(["door"])).toThrow("door needs an action");
     expect(() => parseArgs(["door", "open"])).toThrow("Unknown door action");
     expect(() => parseArgs(["door", "off", "--port", "9500"])).toThrow("door off does not accept --port");
@@ -127,11 +132,18 @@ describe("tavi door", () => {
       await client.closed;
       expect(client.messages).toContainEqual({ type: "error", error, fatal: true });
     }
-    // Nor is a unit that asks to be added: what it is told here makes it show its code all the same.
+    // A unit that asks to be added is told who this is, and that this computer calls nobody back at an address of its own.
     const asks = await dialDoor(port, await rootOf(directory), { trustsAnyone: true });
     asks.send({ type: "asks", link: 1, unit: "0a".repeat(16), port: 80 });
     await asks.closed;
-    expect(asks.messages).toEqual([{ type: "error", error: "order", fatal: true }]);
+    const { name } = JSON.parse((await door(directory, "name", "--format", "json")).out) as DoorName;
+    expect(asks.messages).toEqual([{ type: "asked", server: expect.stringMatching(/^[0-9a-f]{16}$/), name, refused: "unreachable" }]);
+    expect((await door(directory, "name", "Our home")).out).toContain("Our home");
+    const again = await dialDoor(port, await rootOf(directory), { trustsAnyone: true });
+    again.send({ type: "asks", link: 1, unit: "0a".repeat(16), port: 80 });
+    await again.closed;
+    expect(again.messages).toMatchObject([{ name: "Our home" }]);
+    expect((await door(directory, "name", "--default")).out).toContain(name);
     const early = await dialDoor(port, await rootOf(directory));
     early.send({ type: "say", id: 1, text: "hello" });
     await early.closed;

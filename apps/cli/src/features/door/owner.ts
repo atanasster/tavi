@@ -11,7 +11,9 @@ import {
   type DeviceHealth,
   type DevicePart,
   type DoorAdmission,
+  type DoorAsked,
   type DoorCable,
+  type DoorName,
   type DoorPayload,
   type DoorRenewal,
   type DoorState,
@@ -20,10 +22,14 @@ import {
   type HardwarePairing,
   type HardwareTicket,
   type HubListen,
+  type LinkNotAsked,
+  SERVER_NAME_MAX_BYTES,
   ServerIdSchema,
+  ServerNameSchema,
   UNIT_SHOWN,
   controllerName,
   gatewayOf,
+  serverNameOf,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { isLoopbackHostname, serialLock } from "@tavi/node-kit";
@@ -52,6 +58,8 @@ const LISTEN_SETTING = "door.listen";
 const PORT_SETTING = "door.port";
 /** What this server is looked up by, made once. */
 const SERVER_ID_SETTING = "door.id";
+/** What a person has new devices list it as; absent or empty, a name made of that id. */
+const NAME_SETTING = "door.name";
 
 /** The root as it is kept, with the one that is to take its place once the boards trust both. */
 interface KeptRoot extends HouseholdRoot {
@@ -92,6 +100,8 @@ export interface DoorOptions {
     | "released"
     | "left"
   >;
+  /** Calls back a unit that asks to be added, and lists it for whoever may let it in: why not, if not. Absent as `devices` is. */
+  readonly asks?: (unit: { readonly unit: string; readonly address: string; readonly port: number }) => Promise<LinkNotAsked | undefined>;
   /** The folder device `id`'s endpoint is in, where the door speaks for its boards. */
   readonly folderOf: (id: string) => string;
   readonly now: () => Date;
@@ -187,6 +197,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     listening.delete(port);
   };
   let settings = await readSettings(options.settings.get);
+  let named = ServerNameSchema.safeParse(await options.settings.get(NAME_SETTING)).data;
 
   /** This computer's addresses could not be listed at the last look, and that was said. */
   let unlisted = false;
@@ -265,6 +276,29 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     return made;
   };
 
+  const nameNow = async (): Promise<DoorName> => ({ name: named ?? serverNameOf(await serverId()), given: named !== undefined });
+  /** Has new devices list this server as `next`, or says what they do. */
+  const name = async (next: string | null | undefined): Promise<IpcAnswer<DoorName>> => {
+    const read = typeof next === "string" ? ServerNameSchema.safeParse(next.trim()) : undefined;
+    if (read?.success === false) return refuseKeyed("INVALID_INPUT", "error.door.badName", { bytes: String(SERVER_NAME_MAX_BYTES) });
+    if (next !== undefined) {
+      await options.settings.set(NAME_SETTING, read?.data ?? "");
+      named = read?.data;
+      doors.changed();
+      await doors.settled();
+    }
+    return { ok: true, result: await aloneWithRoot(nameNow) };
+  };
+  /** Tells a unit that asks to be added who this is, once it was called back. */
+  const asked = async (unit: Omit<Extract<DoorPayload, { readonly action: "asks" }>, "action">): Promise<IpcAnswer<DoorAsked>> => {
+    if (options.asks === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
+    const refused = await options.asks(unit);
+    return await aloneWithRoot(async () => ({
+      ok: true,
+      result: { server: await serverId(), name: (await nameNow()).name, ...definedOnly({ refused }) },
+    }));
+  };
+
   const reachable = (): ReturnType<Door["state"]> => (!settings.on ? "off" : doors.any() ? "on" : "unheard");
   /** Makes the next root, or puts it in the place of the one there is. */
   const renew = async (
@@ -305,7 +339,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
       const names = await aloneWithRoot(async () => {
         const kept = await root();
         const next = kept.next === undefined ? undefined : rootDer(kept.next).toString("base64");
-        return { server: await serverId(), root: rootDigest(kept), ...definedOnly({ next }) };
+        return { server: await serverId(), name: (await nameNow()).name, root: rootDigest(kept), ...definedOnly({ next }) };
       });
       unread = false;
       return names;
@@ -493,6 +527,13 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
         }
         case "off":
           return await alone(async () => await save({ ...settings, on: false }));
+        case "name":
+          return await alone(async () => await name(payload.name));
+        case "asks": {
+          if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
+          const { unit, address, port } = payload;
+          return await asked({ unit, address, port });
+        }
         case "watch":
           if (connection === undefined || requestId === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
           return watch(connection, requestId);

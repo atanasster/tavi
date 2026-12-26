@@ -7,10 +7,12 @@ import {
   linkHandshake,
   UNIT_SHOWN,
   type DoorAdmission,
+  type DoorAsked,
   type BoardCable,
   type DoorPayload,
   type LinkClientMessage,
   type LinkErrorCode,
+  type LinkHandshakeStep,
   type LinkHeard,
   type LinkOpening,
 } from "@tavi/contracts";
@@ -29,6 +31,8 @@ export type AskAdmission = (
 export interface BoardsOptions {
   /** Throws when no owner answers. */
   readonly ask: AskAdmission;
+  /** Tells the owner of a unit that asks to be added, which it calls back: throws as `ask` does. */
+  readonly asked: (unit: { readonly unit: string; readonly address: string; readonly port: number }) => Promise<DoorAsked>;
   /** Hands the owner the manifest a unit that waits says it has, and its text once it came: whether the text is wanted. */
   readonly describe: (manifest: { readonly unitId: string; readonly digest: string; readonly text?: string }) => Promise<boolean>;
   /** The root that is to take the place of the household's, DER in base64, while there is one. */
@@ -76,7 +80,17 @@ interface WaitingBoard extends Board {
   readonly pieces: ManifestPieces | undefined;
 }
 
-export function openBoards({ ask, describe, nextRoot, trusts, left, rooms, log, helloMs = LINK_HANDSHAKE_MS }: BoardsOptions): Boards {
+export function openBoards({
+  ask,
+  asked,
+  describe,
+  nextRoot,
+  trusts,
+  left,
+  rooms,
+  log,
+  helloMs = LINK_HANDSHAKE_MS,
+}: BoardsOptions): Boards {
   /** By device and part: one connection each. */
   const here = new Map<string, SettledBoard>();
   /** The units nobody has said yet what they are to be, by their ids. */
@@ -192,6 +206,25 @@ export function openBoards({ ask, describe, nextRoot, trusts, left, rooms, log, 
     offerRoot(board);
   };
 
+  /** Has the owner call back a unit that asks to be added, and tells it what came of that: only a person lets it in, and not here. */
+  const answer = async (
+    connection: LinkConnection,
+    { unit, port }: Extract<LinkHandshakeStep, { readonly state: "asks" }>,
+    waiting: () => boolean,
+    end: (error?: LinkErrorCode) => void,
+  ): Promise<void> => {
+    try {
+      // The network it is on is this computer's to know, and is no part of where it is.
+      const told = await asked({ unit, port, address: connection.from.split("%")[0] ?? "" });
+      if (!waiting()) return;
+      connection.send({ type: "asked", ...told });
+      end();
+    } catch {
+      // Not said in the log: anybody on the network could fill that.
+      if (waiting()) end("busy");
+    }
+  };
+
   /** Lets it in or says why not. `waiting` is false once it is gone, or was let go for taking too long. */
   const admit = async (
     connection: LinkConnection,
@@ -273,9 +306,12 @@ export function openBoards({ ask, describe, nextRoot, trusts, left, rooms, log, 
         const step = judge(heard);
         if (step.state === "refused") return end(step.error);
         if (step.state === "again") return void connection.send({ type: "error", error: step.error, fatal: false });
-        if (step.state !== "said") return;
+        if (step.state === "more") return;
         state = "asked";
-        void admit(connection, step.opening, cable, () => state === "asked", end).finally(() => clearTimeout(late));
+        const waiting = (): boolean => state === "asked";
+        void (
+          step.state === "asks" ? answer(connection, step, waiting, end) : admit(connection, step.opening, cable, waiting, end)
+        ).finally(() => clearTimeout(late));
       };
       connection.read({
         message: (message) => hear({ ok: true, message }),

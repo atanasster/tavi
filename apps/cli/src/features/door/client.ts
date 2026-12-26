@@ -1,4 +1,12 @@
-import { hostAndPort, type DoorPayload, type DoorRenewal, type DoorRoot, type DoorStatus, UNIT_SHOWN } from "@tavi/contracts";
+import {
+  hostAndPort,
+  type DoorName,
+  type DoorPayload,
+  type DoorRenewal,
+  type DoorRoot,
+  type DoorStatus,
+  UNIT_SHOWN,
+} from "@tavi/contracts";
 import type { CoreT } from "@tavi/contracts/locales/core";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
@@ -41,20 +49,29 @@ export async function doorCliCommand(options: ResolvedDataDirectory<DoorCommandO
       emit(io, options.format, renewal, () => pageIn(t, renewalText(renewal, t), io.columns));
       return EXIT.ok;
     }
+    if (action === "name") {
+      const { name, given } = result as DoorName;
+      emit(io, options.format, { name, given }, () =>
+        pageIn(t, [t("cli.door.name", { name }), ...(given ? [t("cli.door.nameSeen")] : [])].join("\n"), io.columns),
+      );
+      return EXIT.ok;
+    }
     const status = result as DoorStatus;
     emit(io, options.format, status, () => pageIn(t, statusText(status, t, atOwner), io.columns));
     return EXIT.ok;
   };
-  const { listen, port, finish, force } = options;
+  const { listen, port, finish, force, name } = options;
   const payload: DoorPayload =
     action === "on"
       ? { action, ...definedOnly({ listen, port }) }
       : action === "renew"
         ? { action, ...definedOnly({ finish, force }) }
-        : { action };
+        : action === "name"
+          ? { action, ...definedOnly({ name }) }
+          : { action };
   return await runFamily(dataDirectory, "door", io, {
     label: `tavi door ${action}`,
-    mutates: action !== "status" && action !== "root",
+    mutates: action !== "status" && action !== "root" && !(action === "name" && name === undefined),
     build: () => payload,
     render: async (result, client) => print(result, await ownerWords(client), true),
     failed: (error) => reportCommandFailure(error, io, "door command failed"),

@@ -1,6 +1,16 @@
 import { createHash, X509Certificate } from "node:crypto";
 
-import { JoinTicketSchema, TaviError, type BoardCable, type DoorPayload, type DoorState, type DoorStatus } from "@tavi/contracts";
+import {
+  JoinTicketSchema,
+  TaviError,
+  type BoardCable,
+  type DoorAsked,
+  type DoorName,
+  type DoorPayload,
+  type DoorState,
+  type DoorStatus,
+  type LinkNotAsked,
+} from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import type { IpcConnection } from "@tavi/runtime";
 import { afterEach, describe, expect, it } from "vitest";
@@ -39,10 +49,14 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
 };
 
 /** What units know a server by: ids and digests, of nothing a person would read. */
-const KNOWN = { server: expect.stringMatching(/^[0-9a-f]{16}$/), root: expect.stringMatching(/^[0-9a-f]{64}$/) };
+const KNOWN = {
+  server: expect.stringMatching(/^[0-9a-f]{16}$/),
+  name: expect.stringMatching(/^Tavi [0-9A-F]{4}$/),
+  root: expect.stringMatching(/^[0-9a-f]{64}$/),
+};
 
 /** An owner's door over settings and a store a test can look into. */
-async function owner(devices?: DoorOptions["devices"], clock = { ms: Date.parse("2027-01-01T00:00:00Z") }) {
+async function owner(devices?: DoorOptions["devices"], clock = { ms: Date.parse("2027-01-01T00:00:00Z") }, asks?: DoorOptions["asks"]) {
   const settings = new Map<string, string>();
   const secrets = new Map<string, string>();
   const net = { address: "192.168.1.20", listable: true };
@@ -70,6 +84,7 @@ async function owner(devices?: DoorOptions["devices"], clock = { ms: Date.parse(
     },
     lookEveryMs: 5,
     ...(devices === undefined ? {} : { devices }),
+    ...(asks === undefined ? {} : { asks }),
   };
   const open = async () => {
     const door = await openDoor(options);
@@ -123,9 +138,53 @@ describe("the door's settings", () => {
     });
   });
 
+  it("lists itself under a name made of its id, until a person chooses another", async () => {
+    const { ask, open, door, settings } = await owner();
+    const made = await ask<DoorName>({ action: "name" });
+    expect(made).toEqual({ name: `Tavi ${(settings.get("door.id") ?? "").slice(0, 4).toUpperCase()}`, given: false });
+    expect(await ask<DoorName>({ action: "name", name: " Вкъщи " })).toEqual({ name: "Вкъщи", given: true });
+    await ask({ action: "on" });
+    expect(await ask<DoorState>({ action: "state" })).toMatchObject({ reach: { known: { name: "Вкъщи" } } });
+    for (const name of ["", "x".repeat(33), "ж".repeat(17), "two\nlines"])
+      expect(await door.command({ action: "name", name }, HOST)).toMatchObject({
+        error: { code: "INVALID_INPUT", i18n: { key: "error.door.badName", params: { bytes: "32" } } },
+      });
+    expect(await (await open()).command({ action: "name" }, HOST)).toEqual({ ok: true, result: { name: "Вкъщи", given: true } });
+    expect(await ask<DoorName>({ action: "name", name: null })).toEqual(made);
+    expect(await ask<DoorState>({ action: "state" })).toMatchObject({ reach: { known: { name: made.name } } });
+  });
+
+  it("tells whoever listens for it that the name changed", async () => {
+    const { ask } = await owner();
+    const told = { changed: 0 };
+    const serving = watcher(told);
+    await ask({ action: "watch" }, serving);
+    const named = ask<DoorName>({ action: "name", name: "Home" });
+    await waitFor(() => told.changed === 1);
+    await ask({ action: "serving", revision: 1, addresses: [] }, serving);
+    expect(await named).toEqual({ name: "Home", given: true });
+  });
+
+  it("tells a unit that asks to be added who this is and what came of it, while the door is on", async () => {
+    const called: unknown[] = [];
+    const answers: (LinkNotAsked | undefined)[] = [undefined, "declined"];
+    const { ask, door } = await owner(undefined, undefined, async (unit) => {
+      called.push(unit);
+      return answers.shift();
+    });
+    const asks = { action: "asks", unit: "0a".repeat(16), address: "192.168.1.40", port: 80 } as const;
+    expect(await door.command(asks, HOST)).toMatchObject({ error: { i18n: { key: "error.door.off" } } });
+    expect(called).toEqual([]);
+    await ask({ action: "on" });
+    const { server, name } = KNOWN;
+    expect(await ask<DoorAsked>(asks)).toEqual({ server, name });
+    expect(await ask<DoorAsked>(asks)).toEqual({ server, name, refused: "declined" });
+    expect(called[0]).toEqual({ unit: asks.unit, address: asks.address, port: 80 });
+  });
+
   it("is off when what was stored cannot be read", async () => {
     const { settings, open } = await owner();
-    settings.set("door.on", "maybe").set("door.listen", "{").set("door.port", "99999");
+    settings.set("door.on", "maybe").set("door.name", "x".repeat(99)).set("door.listen", "{").set("door.port", "99999");
     const answer = await (await open()).command({ action: "status" }, HOST);
     expect(answer).toMatchObject({ result: { on: false, listen: "auto", port: 9443 } });
   });
@@ -150,6 +209,8 @@ describe("the door's settings", () => {
       { action: "certificate", publicKey },
       { action: "root" },
       { action: "renew" },
+      { action: "name", name: "Home" },
+      { action: "asks", unit: "0a".repeat(16), address: "192.168.1.40", port: 80 },
       { action: "pair", code: "123456", ...board },
       { action: "credential", ...board },
     ] as const)
@@ -390,7 +451,7 @@ describe("a new root", () => {
     });
     waits.length = 0;
     expect(await ask({ action: "renew", finish: true })).toMatchObject({ finished: true, trusting: ["hall/ear"], missing: [] });
-    expect(await known()).toEqual({ server: before?.server, root: next });
+    expect(await known()).toEqual({ ...before, root: next });
     const { certificate, root } = await ask<{ certificate: string; root: string }>({ action: "certificate", publicKey });
     expect(new X509Certificate(certificate).checkIssued(new X509Certificate(root))).toBe(true);
     expect(root).not.toBe(old.root);

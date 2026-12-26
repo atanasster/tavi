@@ -53,6 +53,8 @@ export type LinkHandshakeStep =
   /** To be answered with an `error` that is not fatal: the `hello` is still waited for. */
   | { readonly state: "again"; readonly error: LinkErrorCode }
   | { readonly state: "refused"; readonly error: LinkErrorCode }
+  /** A unit with no home asks to be added, in place of a `hello`: it is told `asked`, and no more comes. */
+  | { readonly state: "asks"; readonly unit: string; readonly port: number }
   | { readonly state: "said"; readonly opening: LinkOpening };
 
 const MORE: LinkHandshakeStep = { state: "more" };
@@ -85,6 +87,9 @@ export function linkHandshake(transport: LinkTransport): (read: LinkHeard) => Li
     if (hello === undefined) {
       // A board that starts as its port opens says its bootloader's bytes first.
       if (!read.ok) return transport === "serial" ? { state: "again", error: read.error } : refused(read.error);
+      // Whoever is on a cable is there already, and has no address to be called back at.
+      if (read.message.type === "asks" && transport === "network")
+        return { state: "asks", unit: read.message.unit, port: read.message.port };
       if (read.message.type !== "hello") return refused("order");
       if (!helloFits(read.message, transport)) return refused("malformed");
       hello = read.message;
@@ -111,7 +116,7 @@ export function linkHandshake(transport: LinkTransport): (read: LinkHeard) => Li
   return (read) => {
     if (last !== undefined) return last;
     const step = judge(read);
-    if (step.state === "refused" || step.state === "said") last = step;
+    if (step.state !== "more" && step.state !== "again") last = step;
     return step;
   };
 }

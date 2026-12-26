@@ -9,11 +9,13 @@ import {
   type HardwareJoin,
   type JoinTicket,
   type JoinUnit,
+  type LinkNotAsked,
 } from "@tavi/contracts";
 import { clientNamed, openUnitJoin, type UnitJoin } from "@tavi/joining";
 import { NODE_JOIN } from "@tavi/joining/node";
 
 import { isHomeNetwork, isLinkLocal, isOneOf, isTailnet, isUniqueLocal } from "../../shared/address-ranges.js";
+import { createAskers, type Asker } from "./askers.js";
 import { openHttpCarrier } from "./http-carrier.js";
 import { findUnits, type FindUnits, type UnitPlace } from "./nearby.js";
 
@@ -40,6 +42,12 @@ export interface UnitJoinerOptions {
 export interface UnitJoiner {
   /** Who is there: whoever announces itself, or whoever answers at `at`. */
   readonly nearby: (at?: string) => Promise<readonly { readonly at: string; readonly says: JoinUnit }[]>;
+  /** One asks at the door to be added, from this address: undefined once it is listed, or why it is not. */
+  readonly asks: (from: { readonly unit: string; readonly address: string; readonly port: number }) => Promise<LinkNotAsked | undefined>;
+  /** Those that ask, the one that has asked longest first. */
+  readonly asking: () => readonly Asker[];
+  /** A person says that one of them is not theirs. */
+  readonly turnAway: (unit: { readonly at: string; readonly unit: string }) => void;
   /** Proves its code and hands it what `ticket` makes, once the code is right, under a name made of its maker's for the model. */
   readonly join: (
     unit: { readonly at: string; readonly unit: string; readonly code?: string | undefined },
@@ -66,6 +74,7 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
   const joins = new Map<string, { readonly join: Promise<UnitJoin>; readonly untilMs: number }>();
   /** Nor this computer itself, whose ports whoever asks may not see from where they are. */
   const mayAsk = ({ address }: UnitPlace): boolean => near(address) && !isOneOf(own())(address);
+  const askers = createAskers({ mayCall: mayAsk, call: async (place) => (await says(place)).says, now });
   const placeOf = (at: string): UnitPlace => {
     const place = readUnitPlace(at);
     if (place === undefined) throw keyedError("INVALID_INPUT", "error.join.badPlace");
@@ -122,6 +131,12 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
       const units = asked.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
       return units.filter(({ says: { unit } }, index) => units.findIndex((other) => other.says.unit === unit) === index);
     },
+    asks: async ({ unit, address, port }) => await askers.ask(unit, { address, port }),
+    asking: askers.list,
+    turnAway: ({ at, unit }) => {
+      const place = readUnitPlace(at);
+      if (place !== undefined) askers.turnAway(unit, place);
+    },
     join: async ({ at, unit, code }, ticket) => {
       const given = code === undefined ? undefined : readSetupCode(code);
       if (code !== undefined && given === undefined) throw keyedError("INVALID_INPUT", "error.join.badCode");
@@ -138,6 +153,7 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
       if (proof.state !== "proved") return proof;
       const why = await proof.unit.give(clientNamed(await ticket(), proof.unit.says));
       forget(keyOf(place, unit));
+      if (why === undefined) askers.forget(unit, place);
       return why === undefined ? { state: "joined", unit } : { state: "refused", why };
     },
   };

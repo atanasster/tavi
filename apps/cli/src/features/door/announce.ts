@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { Responder } from "@homebridge/ciao";
-import { DOOR_SERVICE, type DoorState } from "@tavi/contracts";
+import { DOOR_SERVICE, doorRecord, type DoorState } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { isLoopbackHostname } from "@tavi/node-kit";
 
@@ -11,8 +11,10 @@ const GOODBYE_MS = 1_000;
 const AGAIN_MS = 60_000;
 
 interface Announcement {
-  /** The random id this server is looked up by: the only name that is said. */
+  /** The random id this server is looked up by. */
   readonly server: string;
+  /** What a new device lists it as: made of that id, unless a person chose another. */
+  readonly name: string;
   readonly port: number;
   readonly addresses: readonly string[];
 }
@@ -23,6 +25,7 @@ interface AnnouncedService {
   readonly type: string;
   readonly port: number;
   readonly hostname: string;
+  readonly txt: Readonly<Record<string, string>>;
   /** This computer's addresses it is said at, and as. */
   readonly restrictedAddresses: string[];
 }
@@ -40,13 +43,14 @@ interface DoorAnnouncer {
 export function placeToSay(reach: DoorState["reach"], missed: readonly string[]): Announcement | undefined {
   if (reach?.known === undefined) return undefined;
   const { known, port, addresses } = reach;
-  return { server: known.server, port, addresses: addresses.filter((address) => !missed.includes(address)) };
+  return { server: known.server, name: known.name, port, addresses: addresses.filter((address) => !missed.includes(address)) };
 }
 
 /**
  * Says on the home network where the door is, so that a unit finds it once the address it was given is another's: DNS-SD
- * over multicast, under the server's random id for its name and its host's, which tells a neighbour that some door is here
- * and nothing of whose. It is a help and never needed: what goes wrong is one line, and the door runs on.
+ * over multicast, under the server's random id for its name and its host's. Beside that it says what a new device lists it
+ * as, which is that id again until a person chose a name: a neighbour learns that some door is here, and nothing else of
+ * whose. It is a help and never needed: what goes wrong is one line, and the door runs on.
  */
 export function openDoorAnnouncer(log: (line: string) => void, announce: Announce = announceOnNetwork, againMs = AGAIN_MS): DoorAnnouncer {
   let wanted: Announcement | undefined;
@@ -102,11 +106,12 @@ export function openDoorAnnouncer(log: (line: string) => void, announce: Announc
   };
 }
 
-const serviceOf = ({ server, port, addresses }: Announcement): AnnouncedService => ({
+const serviceOf = ({ server, name, port, addresses }: Announcement): AnnouncedService => ({
   name: server,
   type: DOOR_SERVICE,
   port,
   hostname: `${server}.local`,
+  txt: doorRecord({ name, asks: true }),
   restrictedAddresses: [...addresses],
 });
 
@@ -117,7 +122,7 @@ function announceOnNetwork(service: AnnouncedService, failed: (error: unknown) =
     const { getResponder } = await import("@homebridge/ciao");
     if (ended) return;
     responder = getResponder({ interface: service.restrictedAddresses });
-    const announced = responder.createService(service);
+    const announced = responder.createService({ ...service, txt: { ...service.txt } });
     // Under another name than its id nobody finds it.
     announced.on("name-change", () => failed(new Error("another door on it has the id of this server")));
     // Until a probe gets out this neither ends nor fails; a goodbye ends it.
