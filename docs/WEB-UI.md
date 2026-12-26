@@ -1324,8 +1324,7 @@ that chat with its panel on Memory.
 
 **Soul** lists the layers a new task's instructions are built from, in the order
 the model receives them, each with its length: the shipped default (struck
-through when your prompt replaces it), your prompt, an agent's persona, and the
-runtime facts and memory context, which are written per response (open
+through when your prompt replaces it), your prompt, an agent's persona, and the runtime facts and memory context, which are written per response (open
 **Sample facts** to see an example). **Layers for** shows them for a plain task
 (**None (plain tasks)**, the default) or for one agent. Below it, **Your
 prompt** is the same editor as Settings → System prompt (Save checks the

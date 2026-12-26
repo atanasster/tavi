@@ -15,6 +15,7 @@ import { ContentLabelSchema, trustedLabel } from "./content-label.js";
 import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
 import { zodIssues } from "./zod-util.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { TurnDeviceSchema } from "./turn-device.js";
 
 /**
  * Application-owned workflow state ("Zod-derived workflow state").
@@ -316,6 +317,8 @@ export const InvocationContextSchema = z.object({
   folder: ChatFolderSchema.optional(),
   /** Mirrors `InvocationContext.folderUnavailable` — see `memoryScopeRestricted` above for why it is here too. */
   folderUnavailable: z.string().min(1).max(1_000).optional(),
+  /** Mirrors `InvocationContext.turnDevice` — see `memoryScopeRestricted` above for why it is here too. */
+  turnDevice: TurnDeviceSchema.optional(),
   /** Mirrors `InvocationContext.delegatedMemoryRecordIds` — see `memoryScopeRestricted` above for why this schema, not just the TS interface, has to carry it. */
   delegatedMemoryRecordIds: z.array(z.string().min(1).max(128)).max(MAX_SHARED_MEMORY_RECORD_IDS).optional(),
   /**

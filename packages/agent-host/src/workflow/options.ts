@@ -4,6 +4,7 @@ import type { EpochFlushProvider } from "../memory/epoch-flush.js";
 import type { WorkflowInspect } from "./nodes/model/inspect.js";
 import type {
   ReachableChannel,
+  TurnDevice,
   WorkflowReviewRequest,
   ModelTarget,
   TaskRoutingPort,
@@ -406,6 +407,11 @@ export interface WorkflowAdapterOptions {
    * a chat may use what a typed one may, except on an owner under `tools.profile` `voice`.
    */
   readonly voiceCoreSet?: (workspaceId: string) => Promise<boolean>;
+  /**
+   * What device `deviceId` is, as a person approved it: read once at each admission to its own chat. Absent, or
+   * undefined: nobody has said, and its chat is read aloud with nothing said of it.
+   */
+  readonly turnDevice?: (deviceId: string) => Promise<TurnDevice | undefined>;
   /** `voice.moodTag`: a spoken turn's runtime facts ask its reply to begin with a mood tag. Absent: off. */
   readonly moodTag?: (workspaceId: string) => Promise<boolean>;
   /**

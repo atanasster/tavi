@@ -5,8 +5,9 @@ import { actorWords, TaviError, DEFAULT_WORKSPACE_ID, type SystemPromptAnswer, t
 import { SYSTEM_PROMPT_PRESETS } from "@tavi/agent-host/system-prompt";
 import type { IpcClient, IpcClientResponse } from "@tavi/runtime";
 import { readFileSync } from "node:fs";
-import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
+import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { prefixedId } from "@tavi/node-kit";
+import { turnDeviceIn } from "../device/declared.js";
 import { operatorActor } from "../people/caller.js";
 import { systemPromptAnswerFor, systemPromptPreviewFor } from "../../server/config-commands.js";
 import type { SystemPromptCommandOptions } from "./parse.js";
@@ -106,14 +107,15 @@ export async function systemPromptCommand(options: ResolvedDataDirectory<SystemP
     }
     io.stdout(
       `workspace ${preview.workspaceId}${preview.agentId === undefined ? "" : `, agent ${preview.agentId}`}: ` +
-        `the layers a new task's prompt is built from, in order\n`,
+        `the layers ${options.chatId === undefined ? "a new task's prompt is" : `chat ${terminalText(options.chatId)}'s next turn is`} built from, in order\n`,
     );
     for (const layer of preview.layers) {
       const size = layer.generated ? "generated per call" : `${layer.length ?? 0} chars`;
       const skills = layer.skills === undefined ? "" : `, ${layer.skills} active ${layer.skills === 1 ? "skill" : "skills"}`;
       const state = layer.active ? "" : " (not sent)";
       io.stdout(`  ${paddedCell(layer.kind, 8)} ${terminalText(layer.label)} — ${size}${skills}${state}\n`);
-      if (!layer.active && layer.detail !== undefined) io.stdout(`           ${terminalText(layer.detail)}\n`);
+      if ((!layer.active || layer.kind === "device") && layer.detail !== undefined)
+        for (const line of layer.detail.split("\n")) io.stdout(`           ${terminalText(line)}\n`);
     }
     const facts = preview.layers.find((layer) => layer.kind === "facts" && layer.sample === true);
     if (facts?.detail !== undefined) {
@@ -128,7 +130,7 @@ export async function systemPromptCommand(options: ResolvedDataDirectory<SystemP
     build: async (client) => {
       if (ipcAction === "get") return { action: "get", workspaceId };
       if (ipcAction === "preview")
-        return { action: "preview", workspaceId, ...(options.agentId === undefined ? {} : { agentId: options.agentId }) };
+        return { action: "preview", workspaceId, ...definedOnly({ agentId: options.agentId, taskId: options.chatId }) };
       let expectedRevision = options.expectedRevision;
       if (expectedRevision === undefined) {
         const read = await readSystemPromptRevision(client, io, workspaceId);
@@ -161,9 +163,13 @@ export async function systemPromptCommand(options: ResolvedDataDirectory<SystemP
             workspaceId,
             options.agentId,
             now,
+            options.chatId,
             undefined,
             undefined,
-            undefined,
+            async (id) => {
+              const device = await repositories.devices.get(id);
+              return device === undefined ? undefined : await turnDeviceIn(repositories.devices, device);
+            },
             OWNER_WORKSPACE.principalId,
           ),
         );

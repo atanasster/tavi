@@ -1,16 +1,20 @@
 import {
+  DEVICE_ABOUT_MAX,
   DEVICE_CONFIRMS_MAX,
   isRoomQuantity,
   manifestBodies,
   readDeviceManifest,
   SENSOR_EVENT_KINDS,
   type DeviceManifest,
+  type DeviceManifestTexts,
   type DeviceNamed,
   type DevicePayload,
   type DeviceWatchedCamera,
   type DeviceRecord,
   type SensorKind,
+  type TurnDevice,
 } from "@tavi/contracts";
+import { cleanUntrustedText } from "@tavi/runtime";
 
 import type { DeviceAnswer } from "./owner.js";
 import type { DeviceRegistry } from "./registry.js";
@@ -55,6 +59,15 @@ const REPORTED: Partial<
   },
 };
 
+function readApproved(texts: readonly DeviceManifestTexts[]): ReadonlyMap<string | null, DeviceManifest> {
+  const read = new Map<string | null, DeviceManifest>();
+  for (const { part, approved } of texts) {
+    const manifest = approved === null ? undefined : readDeviceManifest(new TextEncoder().encode(approved));
+    if (manifest?.ok === true) read.set(part, manifest.manifest);
+  }
+  return read;
+}
+
 /** What is in force of each board, read once for each state of its device's record. */
 const inForce = new WeakMap<DeviceRecord, Promise<ReadonlyMap<string | null, DeviceManifest>>>();
 async function approvedOf(
@@ -63,18 +76,63 @@ async function approvedOf(
 ): Promise<ReadonlyMap<string | null, DeviceManifest>> {
   let known = inForce.get(device);
   if (known === undefined) {
-    known = registry.manifests(device.id).then((texts) => {
-      const read = new Map<string | null, DeviceManifest>();
-      for (const { part, approved } of texts) {
-        const manifest = approved === null ? undefined : readDeviceManifest(new TextEncoder().encode(approved));
-        if (manifest?.ok === true) read.set(part, manifest.manifest);
-      }
-      return read;
-    });
+    known = registry.manifests(device.id).then(readApproved);
     inForce.set(device, known);
     known.catch(() => inForce.delete(device));
   }
   return await known;
+}
+
+/** How `manifest` says its device answers, or how one with those parts does. */
+function channelOf(manifest: DeviceManifest): TurnDevice["channel"] {
+  if (manifest.style !== undefined) return manifest.style.channel;
+  const has = (kind: "speaks" | "shows"): boolean =>
+    manifestBodies(manifest).some(({ capabilities }) => capabilities?.[kind] !== undefined);
+  return has("speaks") ? "speech" : has("shows") ? "screen" : "none";
+}
+/** Of a device made of several boards, the first of these that one of them answers by. */
+const CHANNELS_FIRST = ["speech", "screen", "text", "none"] as const satisfies readonly TurnDevice["channel"][];
+
+/** What a turn in `device`'s own chat is told of it, by what is in force; undefined while nobody has approved anything. */
+function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): TurnDevice | undefined {
+  // A device made of boards is what they are; one with a sidecar of its own is what that one says.
+  const boards = device.parts.length === 0 ? [null] : device.parts.map(({ part }) => part);
+  const manifests = boards.flatMap((board) => approved.get(board) ?? []);
+  if (manifests.length === 0) return undefined;
+  // What a board that waits does is not known: until it is, the device answers aloud, as one nobody approved.
+  const whole = manifests.length === boards.length;
+  const channels = new Set(whole ? manifests.map(channelOf) : manifests.flatMap(({ style }) => style?.channel ?? []));
+  const has = (kind: "hears" | "speaks" | "shows" | "sees"): boolean =>
+    manifests.some((manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.[kind] !== undefined));
+  // Cleaning can make it longer than a sentence may be.
+  const cleaned = cleanUntrustedText(manifests.find(({ about }) => about !== undefined)?.about ?? "").trim();
+  const makers = [...cleaned].slice(0, DEVICE_ABOUT_MAX).join("").trim();
+  return {
+    id: device.id,
+    name: device.name,
+    ...(device.area === null ? {} : { area: device.area }),
+    channel: CHANNELS_FIRST.find((channel) => channels.has(channel)) ?? (whole ? "none" : "speech"),
+    hears: has("hears"),
+    speaks: has("speaks"),
+    shows: has("shows"),
+    sees: has("sees"),
+    whole,
+    ...(device.about !== null
+      ? { about: { by: "household", text: device.about } as const }
+      : makers === ""
+        ? {}
+        : { about: { by: "maker", text: makers } as const }),
+  };
+}
+
+/** As `describedTo`, by the manifests `registry` keeps. */
+export const turnDeviceIn = async (registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<TurnDevice | undefined> =>
+  describedTo(device, await approvedOf(registry, device));
+
+/** The same, of the device that has `id` now. */
+export async function turnDeviceOf(registry: Pick<DeviceRegistry, "get" | "manifests">, id: string): Promise<TurnDevice | undefined> {
+  const device = registry.get(id);
+  return device === undefined ? undefined : await turnDeviceIn(registry, device);
 }
 
 /** The first of `cameras` that `device` may look through for its chat: one that the manifest in force of its own board declares. */

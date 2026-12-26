@@ -429,7 +429,9 @@ with lengths: the shipped default (or your prompt, with the default it replaces
 struck out), the agent's persona, then the runtime facts and the memory and
 skills context generated for each call (the facts shown as a sample, the
 context with how many skills are active). It uses the same composition the
-runtime does, so it cannot drift from what the model receives.
+runtime does, so it cannot drift from what the model receives. With `--chat <id>`
+it lists what that chat's next turn is built from: its own instructions too and,
+in a device's own chat, what that device is.
 
 How the request is composed:
 

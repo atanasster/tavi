@@ -143,7 +143,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     // for the call — a manifest, or a heartbeat tick's own block when its prompt may carry one — whatever the call found.
     memoryProposeOffered: proposeAuthorized && turnMemory !== undefined,
     // A spoken turn's facts are the few its two steps need (`tools.profile voice`).
-    ...((await facts.voiceCore()) === undefined ? {} : { spoken: true }),
+    ...((await facts.spoken()) ? { spoken: true } : {}),
     moving,
     // Read aloud with a typed chat's tools (a named device's chat): the whole facts, and what a voice changes of them.
     ...((await facts.readAloud()) ? { readAloud: true } : {}),

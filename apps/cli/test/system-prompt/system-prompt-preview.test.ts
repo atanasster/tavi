@@ -71,6 +71,11 @@ describe("parsing tavi system-prompt preview", () => {
       format: "json",
       systemPrompt: { action: "preview", agentId: "sdaddy", format: "json" },
     });
+    expect(parseArgs(["system-prompt", "preview", "--chat", "t1"])).toEqual({
+      command: "system-prompt",
+      systemPrompt: { action: "preview", chatId: "t1", format: "text" },
+    });
+    expect(() => parseArgs(["system-prompt", "preview", "--chat", "t1", "--agent", "sdaddy"])).toThrow(/not both/);
     expect(() => parseArgs(["system-prompt", "preview", "--expected-revision", "1"])).toThrow(UsageError);
     expect(() => parseArgs(["system-prompt", "show", "--agent", "sdaddy"])).toThrow(/does not accept --agent/);
   });

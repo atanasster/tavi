@@ -11,6 +11,7 @@ import {
   type SkillRolloutRepositoryPort,
   type SkillServicePort,
   type BoundTaskPromptSnapshot,
+  type TurnDevice,
   TaviError,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
@@ -29,8 +30,8 @@ import type { TurnRetrievalQuery } from "./retrieval.js";
 
 /**
  * The instructions a task runs under: the task's selected base prompt, then the
- * persona of the agent definition it named, then the
- * chat's own instructions as the turn pinned them.
+ * persona of the agent definition it named, then what the device is whose own
+ * chat it is, then the chat's own instructions as the turn pinned them.
  *
  * Delegates to `composeSystemPromptLayers`, the one composition `system-prompt
  * preview` also lists its layers from, so the preview cannot drift from the
@@ -42,10 +43,12 @@ export function composeAgentPrompt(
   snapshot: BoundTaskPromptSnapshot,
   definition: AgentDefinition | undefined,
   chat: ChatInstructionsRevision | undefined,
+  device?: TurnDevice,
 ): string {
   return composeSystemPromptLayers({
     base: snapshotBase(snapshot),
     ...(definition === undefined ? {} : { persona: definition }),
+    ...(device === undefined ? {} : { device }),
     ...(chat === undefined ? {} : { chat: { text: chat.text, revision: chat.revision } }),
   }).text;
 }

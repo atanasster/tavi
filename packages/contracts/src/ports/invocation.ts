@@ -4,6 +4,7 @@ import type { Locale } from "../i18n.js";
 import type { ContentLabel } from "../content-label.js";
 import type { RunIdSchema, WorkspaceIdSchema } from "../ids.js";
 import type { ChatMemoryMode, FrontEnd, TurnChannel } from "../task-origins.js";
+import type { TurnDevice } from "../turn-device.js";
 import type { MemoryReach } from "./memory-service.js";
 
 /**
@@ -173,6 +174,12 @@ export interface InvocationContext {
    * never by a caller. Mirrored in `InvocationContextSchema`.
    */
   readonly folderUnavailable?: string | undefined;
+  /**
+   * In a device's own chat, what the device is as this turn sees it: stamped by the workflow at every admission from
+   * what a person approved, never by a caller. A resume keeps its turn's. Absent in any other chat, and while nobody has
+   * approved what the device is. Mirrored in `InvocationContextSchema`.
+   */
+  readonly turnDevice?: TurnDevice | undefined;
   /**
    * A worker spawned by a call whose conversation was tainted: set by the
    * spawn, so the worker's conversation is held

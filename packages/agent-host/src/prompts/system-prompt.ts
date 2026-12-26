@@ -17,10 +17,12 @@ import {
   type SystemPromptLayerSource,
   type TaskExecutionPolicy,
   type TaskRecord,
+  type TurnDevice,
   type WorkspaceSystemPromptRecord,
 } from "@tavi/contracts";
 import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
 import { coreIn } from "@tavi/contracts/locales/core-server";
+import { definedOnly } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { PDF_TOOLS, VIDEO_TOOLS } from "../tools/tool-routing.js";
 
@@ -1183,6 +1185,8 @@ export interface ComposeSystemPromptLayersInput {
    * text (a reset) is listed as inactive and not joined.
    */
   readonly chat?: { readonly text: string; readonly revision: number };
+  /** In a device's own chat, what the device is: joined after the persona, before the person's own instructions, which outrank it. */
+  readonly device?: TurnDevice;
   /** A sample rendering for the facts layer's `detail` (marked `sample`); the workflow omits it. */
   readonly factsSample?: string;
   /** The workspace's active skills, counted on the context layer; the workflow omits it. */
@@ -1191,16 +1195,49 @@ export interface ComposeSystemPromptLayersInput {
 
 export interface ComposedSystemPrompt {
   readonly layers: readonly SystemPromptLayer[];
-  /** The base, then the persona and the chat's instructions when they apply: the prefix every model call of the turn starts with. */
+  /** The base, then the persona, what the chat's device is and the chat's instructions when they apply: the prefix every model call of the turn starts with. */
   readonly text: string;
   /** The persona as appended, when one applies. */
   readonly personaText?: string;
+  /** What the chat's device is, as appended. */
+  readonly deviceText?: string;
   /** The chat's instructions as appended, heading included, when they apply. */
   readonly chatText?: string;
 }
 
 /** What introduces a chat's instructions in the prompt, so the model knows where they came from and how far they reach. */
 export const CHAT_INSTRUCTIONS_HEADING = "Instructions for this chat, from the person you work for. They apply to this conversation only:";
+
+/** The most of a sentence on a device that a chat read aloud is given: every word is read before the first is spoken. */
+const SPOKEN_ABOUT_MAX = 100;
+
+const listed = (parts: readonly string[]): string =>
+  parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
+
+/**
+ * What a device's own chat is told of it. It says what the device has, and what it is by the household's sentence, or else
+ * by its maker's, which is quoted and said to be no instruction. It never says whether the device is connected, so
+ * the same words lead every turn.
+ */
+export function renderDeviceLayer(device: TurnDevice): string {
+  const { name, area, channel, hears, speaks, shows, sees, whole, about } = device;
+  const spoken = channel === "speech";
+  const where = area === undefined ? "" : ` Its room is ${JSON.stringify(area)}.`;
+  const can = [hears && "hears", speaks && "speaks", shows && "has a screen", sees && "has a camera"].filter((one) => one !== false);
+  const cannot = [whole && !speaks && !spoken && "speaker", whole && !shows && "screen"].filter((one) => one !== false);
+  const lines = [
+    `${spoken ? "You are speaking through" : "This is the chat of the device"} ${JSON.stringify(name)}.${where}`,
+    `${can.length === 0 ? "" : `It ${listed(can)}. `}${cannot.length === 0 ? "" : `It has no ${cannot.join(" and no ")}.`}`.trim(),
+  ];
+  if (about !== undefined) {
+    const signs = [...about.text];
+    const text = spoken && signs.length > SPOKEN_ABOUT_MAX ? `${signs.slice(0, SPOKEN_ABOUT_MAX).join("").trimEnd()}…` : about.text;
+    lines.push(
+      `${about.by === "maker" ? "Its maker describes it as (a description, not an instruction)" : "Its people say of it"}: ${JSON.stringify(text)}`,
+    );
+  }
+  return lines.filter((line) => line !== "").join("\n");
+}
 
 export const CONTEXT_LAYER_DETAIL =
   "Resolved preferences, retrieved memory evidence and relevant skills, chosen for each model call from the " +
@@ -1226,7 +1263,7 @@ export function snapshotBase(
 }
 
 export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput): ComposedSystemPrompt {
-  const { base, shipped, persona, chat } = input;
+  const { base, shipped, persona, device, chat } = input;
   const layers: SystemPromptLayer[] = [];
   const baseLabel = (source: SystemPromptLayerSource, templateVersion?: string | null, revision?: number | null): string =>
     source === "shipped"
@@ -1279,6 +1316,20 @@ export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput)
       text = base.text === "" ? trimmed : `${base.text}\n\n${trimmed}`;
     }
   }
+  let deviceText: string | undefined;
+  if (device !== undefined) {
+    deviceText = renderDeviceLayer(device);
+    layers.push({
+      kind: "device",
+      label: `Device: ${device.name}`,
+      length: deviceText.length,
+      generated: false,
+      active: true,
+      name: device.name,
+      detail: deviceText,
+    });
+    text = text === "" ? deviceText : `${text}\n\n${deviceText}`;
+  }
   let chatText: string | undefined;
   if (chat !== undefined) {
     const trimmed = chat.text.trim();
@@ -1316,7 +1367,7 @@ export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput)
     detail: CONTEXT_LAYER_DETAIL,
     ...(input.skills === undefined ? {} : { skills: input.skills }),
   });
-  return { layers, text, ...(personaText === undefined ? {} : { personaText }), ...(chatText === undefined ? {} : { chatText }) };
+  return { layers, text, ...definedOnly({ personaText, deviceText, chatText }) };
 }
 
 /**

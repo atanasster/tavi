@@ -54,6 +54,10 @@ import {
   type ToolDefinition,
   englishOf,
   navPath,
+  deviceOfChat,
+  isReadAloud,
+  keepsShippedTemplate,
+  type TurnDevice,
 } from "@tavi/contracts";
 import type { ModelConfigPort as ModelConfigService } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -254,6 +258,8 @@ export interface ConfigDependencies {
   readonly explicitSystemPrompt?: boolean;
   /** The base a chat runs under with none of its workspace's own (`shippedSystemPrompt`); absent, the chat's default. */
   readonly shippedSystemPrompt?: ShippedSystemPrompt;
+  /** What a named device is, as a person approved it. */
+  readonly turnDevice?: (deviceId: string) => Promise<TurnDevice | undefined>;
   /** The context budget a preview measures a chat's fixed prompt against; absent, no budget is said. */
   readonly contextBudgetTokens?: (workspaceId: string) => Promise<number>;
   readonly now: () => Date;
@@ -1290,6 +1296,7 @@ export function systemPromptCommand(
         input.taskId,
         deps.contextBudgetTokens === undefined ? undefined : await deps.contextBudgetTokens(workspaceId),
         deps.shippedSystemPrompt,
+        deps.turnDevice,
         (deps.callerPrincipal ?? deps.workspacePrincipal)?.(workspaceId),
       );
     }
@@ -1376,7 +1383,9 @@ export async function systemPromptPreviewFor(
   now: string,
   taskId?: string,
   budgetTokens?: number,
-  shippedPrompt: ShippedSystemPrompt = shippedSystemPrompt(false),
+  ownersPrompt: ShippedSystemPrompt = shippedSystemPrompt(false),
+  /** What a named device is, for the preview of its own chat. */
+  turnDevice?: (deviceId: string) => Promise<TurnDevice | undefined>,
   /** Whose next turn it is, for the language and time zone its facts are stated in; the workspace's without it. */
   principalId?: string,
 ): Promise<SystemPromptPreview> {
@@ -1392,6 +1401,9 @@ export async function systemPromptPreviewFor(
   /** The base the chat's latest turn ran under: a chat on a shipped template keeps it when a newer one ships. */
   let pinned: Awaited<ReturnType<typeof repositories.tasks.getPromptSnapshot>>;
   let chat: ChatInstructionsRevision | undefined;
+  let deviceId: string | undefined;
+  let device: TurnDevice | undefined;
+  let shippedPrompt = ownersPrompt;
   if (taskId !== undefined) {
     const task = await repositories.tasks.get(taskId);
     if (task === undefined || task.workspaceId !== workspaceId) throw new TaviError("NOT_FOUND", `Task ${taskId} does not exist`);
@@ -1399,9 +1411,22 @@ export async function systemPromptPreviewFor(
     const latest = await repositories.tasks.latestSettledAdmission(taskId);
     pinned = latest === undefined ? snapshot : await repositories.tasks.getPromptSnapshot(taskId, latest.admissionId);
     chat = await repositories.chatInstructions.current(taskId);
+    deviceId = deviceOfChat(task);
+    if (deviceId !== undefined) {
+      device = await turnDevice?.(deviceId);
+      shippedPrompt = shippedSystemPrompt(isReadAloud(device));
+    }
   }
   // With no override, a chat on a shipped template runs its next turn on that template, which may be older.
-  const keptTemplate = custom === null && pinned?.source === "builtin" ? pinned : undefined;
+  const keptTemplate =
+    custom === null &&
+    pinned?.source === "builtin" &&
+    // One of another kind is left: what the chat's device is was approved since, or is no more.
+    (deviceId === undefined ||
+      pinned.templateVersion === shippedPrompt.version ||
+      keepsShippedTemplate(pinned, { source: "builtin", templateVersion: shippedPrompt.version }))
+      ? pinned
+      : undefined;
   const own = snapshot === undefined || snapshot.source === "workspace" || snapshot.source === "builtin" ? undefined : snapshot;
   let persona: AgentDefinition | undefined;
   if (agentId !== undefined) {
@@ -1424,7 +1449,7 @@ export async function systemPromptPreviewFor(
             ? { text: shippedPrompt.text, source: "shipped", templateVersion: shippedPrompt.version }
             : { text: custom.text, source: "workspace", revision: custom.revision },
     shipped: { text: shippedPrompt.text, templateVersion: shippedPrompt.version },
-    ...(persona === undefined ? {} : { persona }),
+    ...definedOnly({ persona, device }),
     ...(chat === undefined ? {} : { chat: { text: chat.text, revision: chat.revision } }),
     factsSample,
     // Only an approved version can be activated, so every activation counts.
@@ -1439,6 +1464,7 @@ export async function systemPromptPreviewFor(
     baseText: (own ?? keptTemplate)?.text ?? (custom === null ? shippedPrompt.text : custom.text),
     ...definedOnly({
       personaText: composed.personaText,
+      deviceText: composed.deviceText,
       taskId,
       chatText: composed.chatText,
     }),

@@ -2,6 +2,7 @@ import type { RunnableConfig } from "@langchain/core/runnables";
 import {
   DEFAULT_VOICE_CORE,
   isDeviceChat,
+  isReadAloud,
   isOwnersHardwareTool,
   OWN_BODY_TOOLS,
   deviceOfChat,
@@ -201,10 +202,10 @@ export function createOfferScope(scope: HookScope) {
     });
     // A named device's chat can do what a typed one can, its everyday tools up front and the rest behind `tools.search`:
     // the whole list is tens of seconds of reading for a local model. It is held to `tools.voiceCore` where the person
-    // set one, to keep something out of the room, and on an owner whose every chat is.
+    // set one, to keep something out of the room, and, read aloud, on an owner whose every chat is.
     const toolProfile = once(async () => {
       const profile = await options.toolProfile?.(invocation.workspaceId);
-      if (profile === "voice" || !(await deviceChat())) return profile;
+      if (!(await deviceChat()) || (profile === "voice" && isReadAloud(invocation.turnDevice))) return profile;
       return (await options.voiceCoreSet?.(invocation.workspaceId)) === true ? "voice" : "compact";
     });
     const attended = once(async () => isAttendedOrigin(await origin()) && (await policy()).mode === "attended");
@@ -218,6 +219,7 @@ export function createOfferScope(scope: HookScope) {
       const withheld = await deviceWithholding({ deviceChat, forDevice });
       return new Set(core.filter((id) => !withheld(id)));
     });
+    const readAloud = once(async () => ((await deviceChat()) ? isReadAloud(invocation.turnDevice) : (await voiceCore()) !== undefined));
     return {
       task,
       policy,
@@ -235,7 +237,8 @@ export function createOfferScope(scope: HookScope) {
       deviceChat,
       forDevice,
       voiceCore,
-      readAloud: once(async () => (await deviceChat()) || (await voiceCore()) !== undefined),
+      readAloud,
+      spoken: once(async () => (await voiceCore()) !== undefined && (await readAloud())),
       // A spoken turn's list is its voice core alone: no other tool's offer check runs (the browser's loads Playwright).
       offered: once(async () => {
         const core = await voiceCore();
@@ -563,8 +566,10 @@ export interface StepFacts {
   readonly deviceChat: () => Promise<boolean>;
   /** Whether the step works for a named device: in its chat, or in a worker of that chat at any depth. */
   readonly forDevice: () => Promise<boolean>;
-  /** Whether the step's reply is read aloud: a named device's chat, or one held to a voice core. */
+  /** Whether the step's reply is read aloud: a named device's chat, unless it was approved as answering another way; any other, held to a voice core. */
   readonly readAloud: () => Promise<boolean>;
+  /** Read aloud and held to a voice core: few steps, few words and few facts. */
+  readonly spoken: () => Promise<boolean>;
   /** `tools.voiceCore` as a set, for a chat held to it (`toolProfile` `voice`); undefined for any other task. */
   readonly voiceCore: () => Promise<ReadonlySet<string> | undefined>;
   readonly offered: () => Promise<readonly ToolDefinition[]>;

@@ -108,10 +108,10 @@ export async function beginModelStep(
     ...(steered.length === 0 ? {} : { turnSteers: [...current.turnSteers, ...steered.map((steer) => steer.steerId)] }),
   };
   const voiceCore = await facts.voiceCore();
-  const spoken = voiceCore !== undefined;
+  const spoken = await facts.spoken();
   const moving = spoken && !newTurn && movedAsAsked(current.conversation);
   // Only where there is something to do with what was read: a turn that can but answer has it all by its second step.
-  const canAct = voiceCore !== undefined && (voiceCore.has("memory.propose") || [...voiceCore].some(canMove));
+  const canAct = spoken && voiceCore !== undefined && (voiceCore.has("memory.propose") || [...voiceCore].some(canMove));
   const memoryOnly = canAct && !newTurn && memoryRoundUnfinished(current.conversation);
   // A spoken turn takes at most two steps, one to call a tool and one to say what it did; one more when the first only
   // read memory or had a proposal refused, and more while it moves the device. Once neither holds, this step is its

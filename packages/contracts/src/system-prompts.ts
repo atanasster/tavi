@@ -406,7 +406,7 @@ export const SystemPromptAnswerSchema = z.strictObject({
 export type SystemPromptAnswer = z.infer<typeof SystemPromptAnswerSchema>;
 
 /** The parts a model request's instructions are assembled from, in the order the model receives them. */
-export const SYSTEM_PROMPT_LAYER_KINDS = ["base", "persona", "chat", "facts", "context"] as const;
+export const SYSTEM_PROMPT_LAYER_KINDS = ["base", "persona", "device", "chat", "facts", "context"] as const;
 export type SystemPromptLayerKind = (typeof SYSTEM_PROMPT_LAYER_KINDS)[number];
 
 /**
@@ -473,6 +473,8 @@ export const SystemPromptPreviewSchema = z.strictObject({
   overridden: z.boolean(),
   baseText: z.string().min(1),
   personaText: z.string().min(1).optional(),
+  /** What the chat is told of the device it is the own chat of. */
+  deviceText: z.string().min(1).optional(),
   /** The chat previewed, when one was named. */
   taskId: IdSchema.optional(),
   /** The chat's instructions as its next turn would be given them, heading included. */

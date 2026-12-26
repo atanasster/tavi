@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { defaultEstimateTokens } from "@tavi/agent-host/context";
-import { VOICE_SYSTEM_PROMPT, sampleRuntimeFacts } from "@tavi/agent-host/system-prompt";
+import { VOICE_SYSTEM_PROMPT, renderDeviceLayer, sampleRuntimeFacts } from "@tavi/agent-host/system-prompt";
 import { deferAttendedFamilies, deferredFamilyLines, toolSearchDefinitionFor, toolSearchDescriptorFor } from "@tavi/agent-host/workflow";
 import { DEFAULT_VOICE_CORE, type ToolDefinition } from "@tavi/contracts";
 import { temporaryDirectories } from "@tavi/test-support";
@@ -126,6 +126,20 @@ describe("the tool schemas a default turn sends", () => {
       budget.voice.tokens,
     );
     expect(measured.voice.tokens).toBeLessThanOrEqual(VOICE_TURN_MAX_TOKENS);
+    // What a device's own chat is told of it, however long its names and its maker's sentence.
+    const longest = renderDeviceLayer({
+      id: "kitchen",
+      name: "Говорителят до кухненския прозорец в дома",
+      area: "Голямата кухня с балкона към градината",
+      channel: "speech",
+      hears: true,
+      speaks: true,
+      shows: false,
+      sees: false,
+      whole: true,
+      about: { by: "maker", text: "Малък говорител с един бутон. ".repeat(8).trim() },
+    });
+    expect(measured.voice.tokens + defaultEstimateTokens(longest)).toBeLessThanOrEqual(VOICE_TURN_MAX_TOKENS);
     // A device's spoken turn adds `camera.look` while a camera is watched: with its `closer`, `zone` and `read`, still under the ceiling.
     registerCameraTool(runtime.tools, {
       camera: createDeviceCamera(),

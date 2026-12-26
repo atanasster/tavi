@@ -78,6 +78,7 @@ export * from "./mcp-results.js";
 export * from "./onboarding-advice.js";
 export * from "./canonical-json.js";
 export * from "./device-manifest.js";
+export * from "./turn-device.js";
 export * from "./device-messages.js";
 export * from "./join.js";
 export * from "./device-registry.js";

@@ -2369,18 +2369,20 @@ tavi system-prompt <action> [options]
   refused before saving (exit `2`).
 - `set --preset <default|compact|voice>`: Replace the base with a shipped preset (`compact` is a short prompt for small local models; `voice`, under 600 tokens, answers in one or two spoken sentences with no markdown, lists or links and says numbers and times as they are spoken, for a device that reads replies aloud; mutually exclusive with `--file`). `--preset default` is the same as `reset`: the workspace follows the shipped default as it is upgraded, rather than keeping a copy of today's text.
 - `reset`: Clear the override; from the next message, chats follow the shipped default again.
-- `preview [--agent <id>]`: List the layers a new task's prompt is built from, in
+- `preview [--agent <id> | --chat <id>]`: List the layers a new task's prompt, or with
+  `--chat` that chat's next turn, is built from, in
   the order the model receives them, with their lengths in JavaScript string code
   units: the shipped default (marked *not sent* when your prompt replaces it),
-  your prompt, the agent's persona, then the runtime facts and the memory and
+  your prompt, the agent's persona, in a device's own chat what that device is,
+  the chat's instructions, then the runtime facts and the memory and
   skills context, which are generated for every model call and have no fixed
   length; the context line counts the workspace's active skills
   (`…generated per call, 2 active skills`). The facts are shown as a sample — the first step of an attended task,
   in the workspace's timezone now — not what any call received. The preview comes
   from the same function the workflow composes each request's base and persona
   with, so it cannot drift from it. IPC: `system-prompt { action: "preview",
-  workspaceId?, agentId? }` answers `{ workspaceId, agentId?, layers, shippedLength,
-  overridden, baseText, personaText? }`, each layer `{ kind, source?, label,
+  workspaceId?, agentId?, taskId? }` answers `{ workspaceId, agentId?, layers, shippedLength,
+  overridden, baseText, personaText?, deviceText? }`, each layer `{ kind, source?, label,
   length?, generated, active, detail?, sample?, skills? }` — `skills` on the
   context layer is the number of active (approved) skills the context may draw
   on; an unknown agent is `NOT_FOUND`.

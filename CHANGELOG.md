@@ -24,8 +24,13 @@ change behaviour or stored data.
   shows what waits, to make it a device or a board of one, or turn it away
   ([DEVICE.md](docs/DEVICE.md#a-unit-that-joins-with-a-ticket)). The exchange is written down for
   whoever makes a board ([JOIN.md](docs/JOIN.md)).
-- `tavi device about` says what a device is in your own words, kept beside its maker's
+- `tavi device about` says what a device is in your own words, before its maker's
   sentence ([CLI](docs/CLI.md#tavi-device)).
+- A device's own chat is told what the device is: its name, its room, whether it hears,
+  speaks, shows and sees, and that sentence. One you approved as answering on a screen gets
+  the ordinary prompt and as much room as a typed chat, not the voice prompt
+  ([DEVICE.md](docs/DEVICE.md#what-a-device-says-it-is)).
+  `tavi system-prompt preview --chat <id>` shows the prompt of one chat, a device's too.
 - A board with an id of its own that you remove, turn away or replace is told to erase what your
   home gave it, your Wi-Fi's password too, at once or when it next connects. One that was reset
   is marked as gone, and gets its old place back when it joins again

@@ -339,6 +339,7 @@ import {
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
+import { turnDeviceOf } from "../features/device/declared.js";
 import { startSystemdNotify } from "./systemd-notify.js";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
 import { freeBytesAt } from "../shared/disk.js";
@@ -1930,6 +1931,7 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
     modelCredential: runtime.modelCredential,
     explicitSystemPrompt: runtime.systemPromptExplicit,
     ...(runtime.memoryProfile.deviceProfile ? { shippedSystemPrompt: shippedSystemPrompt(true) } : {}),
+    turnDevice: async (deviceId) => await turnDeviceOf(runtime.devices, deviceId),
     contextBudgetTokens: runtime.contextBudgetTokens,
     knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
     actsIn: (workspaceId, principalId) => runtime.access.actsIn(workspaceId, principalId),

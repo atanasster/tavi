@@ -1,5 +1,5 @@
 import {
-  isDeviceChat,
+  deviceOfChat,
   isUntrusted,
   type AdmissionOutcome,
   type AdmissionResult,
@@ -109,7 +109,7 @@ export function createAdmit(scope: AdmissionScope) {
     originOf,
     promptPolicy,
     heartbeatPromptPolicy,
-    deviceChatPromptPolicy,
+    promptPolicyOf,
     promptThroughHooks,
     runInvocation,
     saver,
@@ -120,13 +120,14 @@ export function createAdmit(scope: AdmissionScope) {
     turnConnectionOf,
   } = scope;
   /**
-   * Which chats are a named device's, as each admission's own row says: fixed when a chat begins, so a reply reads its
-   * task for it only in a chat this owner has not admitted to since it started (`turn-latency.test.ts`).
+   * Which named device each chat is the own chat of, if of any, as each admission's own row says: fixed when a chat
+   * begins, so a reply reads its task for it only in a chat this owner has not admitted to since it started
+   * (`turn-latency.test.ts`).
    */
-  const deviceChats = new Map<string, boolean>();
+  const deviceChats = new Map<string, string | undefined>();
   const rememberDeviceChat = (task: TaskRecord): void => {
     deviceChats.delete(task.taskId);
-    deviceChats.set(task.taskId, isDeviceChat(task));
+    deviceChats.set(task.taskId, deviceOfChat(task));
     const oldest = deviceChats.size > MAX_REMEMBERED_CHATS ? deviceChats.keys().next().value : undefined;
     if (oldest !== undefined) deviceChats.delete(oldest);
   };
@@ -135,15 +136,14 @@ export function createAdmit(scope: AdmissionScope) {
     const people = await (async () => await options.chatPeople?.(task, asker))().catch(() => undefined);
     return people ?? { asker, everyone: [task.principalId, ...(task.members ?? [])] };
   };
-  /** Whether `input` begins a named device's chat, or goes on in one, whichever front end sent it. */
-  const admitsDeviceChat = async (input: AdmitInput): Promise<boolean> => {
+  /** The named device whose chat `input` begins, or goes on in, whichever front end sent it. */
+  const admitsDeviceChat = async (input: AdmitInput): Promise<string | undefined> => {
     if (input.taskId === undefined) {
-      return isDeviceChat({ creationOperationKey: input.operationKey, ...definedOnly({ chatKind: input.chatKind }) });
+      return deviceOfChat({ creationOperationKey: input.operationKey, ...definedOnly({ chatKind: input.chatKind }) });
     }
-    const known = deviceChats.get(input.taskId);
-    if (known !== undefined) return known;
+    if (deviceChats.has(input.taskId)) return deviceChats.get(input.taskId);
     const chat = await options.tasks.get(input.taskId);
-    return chat !== undefined && isDeviceChat(chat);
+    return chat === undefined ? undefined : deviceOfChat(chat);
   };
   /**
    * The single admission path.
@@ -219,6 +219,10 @@ export function createAdmit(scope: AdmissionScope) {
           }
         : { resume: resumeIntentIdentity(input.resume) };
 
+    // What the device is now, for the base this turn is admitted under and for all it is told: the same reading for both.
+    const deviceId = await admitsDeviceChat(input);
+    const turnDevice = deviceId === undefined ? undefined : await options.turnDevice?.(deviceId);
+
     const admitted = await options.tasks.admit({
       workspaceId: input.context.workspaceId,
       principalId: input.context.principalId,
@@ -257,9 +261,9 @@ export function createAdmit(scope: AdmissionScope) {
       prompt:
         input.origin === "heartbeat" && (await options.promptLayout?.(input.context.workspaceId)) === "v2"
           ? heartbeatPromptPolicy
-          : (await admitsDeviceChat(input))
-            ? deviceChatPromptPolicy
-            : promptPolicy,
+          : deviceId === undefined
+            ? promptPolicy
+            : promptPolicyOf(turnDevice),
     });
     rememberDeviceChat(admitted.task);
 
@@ -625,6 +629,7 @@ export function createAdmit(scope: AdmissionScope) {
           ...(chatMemoryMode === undefined ? {} : { chatMemoryMode }),
           // The chat's folder, read above.
           ...folderStamp,
+          ...definedOnly({ turnDevice }),
           // A schedule fire's delivery target: only a schedule's task sends to it as a reply.
           ...(admitted.task.origin === "schedule" && callerContext.scheduleDelivery !== undefined
             ? { scheduleDelivery: callerContext.scheduleDelivery }

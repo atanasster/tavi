@@ -70,7 +70,7 @@ export async function callWithFailover(ctx: ModelCall): Promise<{ readonly early
   const configuredCap = await options.maxOutputTokensFor?.(current.runId, current.invocation.workspaceId);
   // A reply read aloud is capped lower than a typed one: lowest under a voice core.
   const voice = await step.facts.readAloud();
-  const spokenCap = (await step.facts.voiceCore()) === undefined ? DEVICE_CHAT_MAX_OUTPUT_TOKENS : VOICE_MAX_OUTPUT_TOKENS;
+  const spokenCap = (await step.facts.spoken()) ? VOICE_MAX_OUTPUT_TOKENS : DEVICE_CHAT_MAX_OUTPUT_TOKENS;
   const outputCap = voice ? Math.min(configuredCap ?? spokenCap, spokenCap) : configuredCap;
   // The ledger's site for this call: the adapter's own (a routine's), else the task's origin, else the call's place in its turn.
   const site: ModelCallSite = options.callSite ?? originSite(turnOrigin) ?? turnStepSite(finalStep, turnStepsSoFar);

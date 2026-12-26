@@ -47,11 +47,11 @@ export async function resolveInstructions(step: ModelStep) {
   // turn: running without instructions the reader set is a silent change in
   // behaviour, which a failed turn is not.
   const chatInstructions = turn === undefined ? undefined : await options.chatInstructions?.forAdmission(turn);
-  // Base instructions first, then the persona, then the chat's own: an agent
+  // Base instructions first, then the persona, then what the chat's device is, then the chat's own: an agent
   // definition adds to the runtime's operating instructions rather than
   // replacing them, so a persona cannot accidentally drop the tool discipline
   // every task needs, and a chat's instructions refine both.
-  const instructionPrefix = composeAgentPrompt(promptSnapshot, agentDefinition, chatInstructions);
+  const instructionPrefix = composeAgentPrompt(promptSnapshot, agentDefinition, chatInstructions, current.invocation.turnDevice);
   return { promptSnapshot, executionPolicy, instructionPrefix };
 }
 

@@ -290,6 +290,7 @@ export function withoutWorkflowFields(context: InvocationContext): InvocationCon
     heldConnectionId: _heldConnectionId,
     folder: _folder,
     folderUnavailable: _folderUnavailable,
+    turnDevice: _turnDevice,
     memoryReach: _memoryReach,
     sharedChat: _sharedChat,
     chatPeople: _chatPeople,

@@ -38,6 +38,9 @@ Actions:
                              or your prompt, the agent's persona, then the
                              runtime facts and retrieved context generated for
                              each model call
+  preview --chat <id>        The same of a chat's next turn: with the chat's own
+                             instructions and, in a device's own chat, what that
+                             device is
 
 Options:
   --file <path>              The prompt text, read as UTF-8 exactly as written
@@ -52,6 +55,7 @@ Options:
   --expected-revision <n>    Assert the revision this write is based on instead
                              of reading it first; a mismatch is a conflict
   --agent <id>               preview: append this agent's persona
+  --chat <id>                preview: the chat whose next turn it is, by its id
   --workspace <id>           Workspace to act in (default: default)
   --format <text|json>       Output format (default: text)
   --data-dir <path>          Data directory (${DATA_DIR_DEFAULT_HELP})
@@ -75,6 +79,8 @@ export interface SystemPromptCommandOptions {
   readonly expectedRevision?: number;
   /** `preview`'s agent, whose persona is appended. */
   readonly agentId?: string;
+  /** `preview`'s chat, whose next turn it is. */
+  readonly chatId?: string;
   readonly workspaceId?: string;
   readonly format: "text" | "json";
   /** Raw `--data-dir`; `main.ts` applies the single resolution order. */
@@ -101,7 +107,7 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
     show: ["--data-dir", "--format", "--workspace"],
     set: ["--file", "--preset", ...writeOnly, "--data-dir", "--format", "--workspace"],
     reset: [...writeOnly, "--data-dir", "--format", "--workspace"],
-    preview: ["--agent", "--data-dir", "--format", "--workspace"],
+    preview: ["--agent", "--chat", "--data-dir", "--format", "--workspace"],
   };
   // A repeated flag is refused rather than last-one-wins: it is a slip, and
   // silently honouring only the second value is how an operator asserts a
@@ -149,6 +155,9 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
   }
   const workspaceId = flags.get("--workspace");
   const agentId = flags.get("--agent");
+  const chatId = flags.get("--chat");
+  if (agentId !== undefined && chatId !== undefined)
+    throw new UsageError("system-prompt preview accepts either --agent or --chat, not both", SYSTEM_PROMPT_USAGE);
   // `--preset default` is the shipped default itself: a reset, so the workspace keeps following it
   // as it is upgraded, rather than an override frozen at this build's text.
   const followsShipped = resolved === "set" && preset === "default";
@@ -160,6 +169,7 @@ export function parseSystemPrompt(argv: readonly string[]): ParsedCommand {
         file,
         expectedRevision,
         agentId,
+        chatId,
         workspaceId,
       }),
       ...(preset === undefined || preset === "default" ? {} : { preset: preset as Exclude<SystemPromptPreset, "default"> }),

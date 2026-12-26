@@ -22,6 +22,8 @@ import {
   SESSIONS_SEARCH_TOOL_ID,
   type TaskRecord,
   type TaskRepositoryPort,
+  isReadAloud,
+  type TurnDevice,
   turnReader,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
@@ -104,8 +106,8 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     ...promptPolicy,
     builtin: { text: HEARTBEAT_SYSTEM_PROMPT, version: HEARTBEAT_SYSTEM_PROMPT_VERSION },
   };
-  /** A named device's chat, whose replies are read aloud: the voice preset in place of the chat's default. */
-  const deviceChatPromptPolicy = { ...promptPolicy, builtin: shippedSystemPrompt(true) };
+  /** A named device's chat: the preset of how the device answers in place of the owner's own default. */
+  const promptPolicyOf = (device: TurnDevice | undefined) => ({ ...promptPolicy, builtin: shippedSystemPrompt(isReadAloud(device)) });
 
   /**
    * The base a task runs under, read from its durable snapshot.
@@ -543,7 +545,7 @@ export function createCoreScope(scope: LabelScope, compiled: Pick<CompiledWorkfl
     maxToolCalls,
     promptPolicy,
     heartbeatPromptPolicy,
-    deviceChatPromptPolicy,
+    promptPolicyOf,
     selectedPromptSnapshot,
     executionPolicyOf,
     compactionKeepRecentMessages,

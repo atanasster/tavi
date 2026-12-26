@@ -67,6 +67,9 @@ describe("the center in Bulgarian", () => {
       }),
     ).toBe("Инструкции на работното пространство (версия 7)");
     expect(layerLabel({ kind: "persona", label: "Persona: Khan", name: "Khan", generated: false, active: true })).toBe("Характер: Khan");
+    const device = { kind: "device", label: "Device: Кухня", name: "Кухня", generated: false, active: true, detail: "It hears." } as const;
+    expect(layerLabel(device)).toBe("Устройство: Кухня");
+    expect(layerSource(device)).toBe("It hears.");
     expect(layerLabel({ kind: "chat", label: "This chat's instructions (revision 3)", revision: 3, generated: false, active: true })).toBe(
       "Инструкциите на този чат (версия 3)",
     );
