@@ -48,7 +48,7 @@ interface Reported {
 /** A kind that its manifest names among its events. */
 const asEvent = (kind: SensorKind): Reported => ({ declares: declaresEvent(kind), what: () => kind });
 
-/** The kinds a named device may report at all: none of them starts anything, and none is an answer to a question. */
+/** The kinds a named device may report at all: none is an answer to a question, and only a rule that a person made starts anything by one. */
 const REPORTED: Partial<Record<SensorKind, Reported>> = {
   "button.pressed": {
     declares: (manifest, data) =>
@@ -86,6 +86,10 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
     what: () => "battery",
   },
 };
+
+/** Whether an approved `manifest` says that this happens at its board: whether a report of it is believed. */
+export const reportedBy = (manifest: DeviceManifest, kind: SensorKind, data: Readonly<Record<string, unknown>>): boolean =>
+  REPORTED[kind]?.declares(manifest, data) === true;
 
 interface ReadManifests {
   readonly approved: ReadonlyMap<string | null, DeviceManifest>;
@@ -313,6 +317,9 @@ export async function turnDeviceOf(registry: Pick<DeviceRegistry, "get" | "manif
   const device = registry.get(id);
   return device === undefined ? undefined : await turnDeviceIn(registry, device);
 }
+
+/** Whether a device answers in a chat of its own: not one that says it neither speaks nor shows what it answers. */
+export const hasChat = (device: TurnDevice | undefined): boolean => device?.channel !== "none";
 
 /** How much each screen of the device `id` holds that a card may come up on, by what is in force. */
 export async function cardGridsOf(registry: Pick<DeviceRegistry, "get" | "manifests">, id: string): Promise<readonly CardGrid[]> {

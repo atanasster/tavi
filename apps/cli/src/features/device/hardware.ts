@@ -30,6 +30,7 @@ import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifes
 import { namedDeviceFolder } from "./named.js";
 import { permitsOf, setPermit, type PermitRepositories } from "./permits.js";
 import type { DeviceRegistry } from "./registry.js";
+import type { DeviceRules } from "./rules.js";
 
 export interface HardwareDependencies {
   readonly registry: DeviceRegistry;
@@ -64,6 +65,8 @@ export interface HardwareDependencies {
   /** Joins units that are on the home network; undefined as `pair` is. */
   readonly joiner: UnitJoiner | undefined;
   readonly repositories: PermitRepositories;
+  /** What the devices set off by themselves; undefined as `pair` is. */
+  readonly rules: Pick<DeviceRules, "shown" | "offers" | "add" | "remove"> | undefined;
   readonly now: () => string;
   /** The person who asks: a device they let in may be asked about in their chats. */
   readonly by: string | undefined;
@@ -246,6 +249,25 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
         const permits = await setPermit(deps.repositories, registry.list(), { device: id, who, can }, deps.now());
         return { ok: true, result: { device: await shown(device), permits } };
+      }
+      case "rules":
+      case "add-rule":
+      case "remove-rule": {
+        const { id } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        if (deps.rules === undefined) return refuseKeyed("UNAVAILABLE", "error.rules.needOwner");
+        if (payload.action === "add-rule") await deps.rules.add(device, payload.rule, deps.by);
+        if (payload.action === "remove-rule" && !(await deps.rules.remove(id, payload.rule)))
+          return refuseKeyed("NOT_FOUND", "error.rules.unknown", { id, rule: payload.rule });
+        return {
+          ok: true,
+          result: {
+            device: await shown(device),
+            rules: await deps.rules.shown(id, deps.by),
+            offers: await deps.rules.offers(device, deps.by),
+          },
+        };
       }
       case "add": {
         const { id, name } = payload;

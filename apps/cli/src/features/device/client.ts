@@ -18,6 +18,7 @@ import {
   type HardwareAccepted,
   type HardwarePairing,
   type HardwarePermit,
+  type HardwareRules,
   type HardwarePermitted,
   type HardwarePlugged,
   type HardwarePorts,
@@ -38,6 +39,7 @@ import {
   gatewayOf,
   type BoardCable,
 } from "@tavi/contracts";
+import { ruleText } from "./rule-words.js";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { makePrivateDirectory, ownedHere, privacyProblem, privateRemedy } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
@@ -176,6 +178,23 @@ export async function deviceCliCommand(
         return await changeDevice(options, io, host, { action: "area", id, area: options.deviceArea ?? null }, (device) =>
           device.area === null ? `${device.id} stands nowhere in particular\n` : `${device.id} stands in ${device.area}\n`,
         );
+      case "rule": {
+        const { rule, removesRule } = options;
+        return await changeHardware(
+          options,
+          io,
+          host,
+          rule === undefined
+            ? removesRule === undefined
+              ? { action: "rules", id }
+              : { action: "remove-rule", id, rule: removesRule }
+            : { action: "add-rule", id, rule },
+          (result) => {
+            const { device, rules } = result as HardwareRules;
+            print(io, options, rules, rules.length === 0 ? `${device.id} sets nothing off\n` : `${rules.map(ruleText).join("\n")}\n`);
+          },
+        );
+      }
       case "button": {
         const button = options.deviceButton ?? "";
         return await changeDevice(
@@ -353,6 +372,7 @@ async function changeHardware(
           listening: undefined,
           ticket: undefined,
           joiner: undefined,
+          rules: undefined,
           repositories,
           now: nowTimestamp,
           by: (await repositories.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId,

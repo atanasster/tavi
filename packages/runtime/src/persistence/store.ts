@@ -51,6 +51,7 @@ import { SqliteApprovalLinkRepository, SqliteApprovalRoundRepository } from "./a
 import { SqliteNeedDeliveryRepository } from "./need-delivery-repository.js";
 import { SqliteDeviceRegistry } from "./store/device-registry.js";
 import { SqliteChatReachRepository } from "./store/chat-reach.js";
+import { SqliteDeviceRuleRepository } from "./store/device-rules.js";
 import { SqlitePermitRepository } from "./store/permits.js";
 import { SqlitePeopleRepository } from "./store/people-repository.js";
 import {
@@ -769,6 +770,10 @@ export class SqliteStore {
           (work) => this.transactionImmediate(work),
         ),
         chatReach: new SqliteChatReachRepository(
+          () => this.handle,
+          (work) => this.transactionImmediate(work),
+        ),
+        deviceRules: new SqliteDeviceRuleRepository(
           () => this.handle,
           (work) => this.transactionImmediate(work),
         ),

@@ -3,7 +3,7 @@ import { clip, errorMessage } from "@tavi/contracts/util";
 
 import type { ChatDevice, DeviceChats } from "../chats/reach.js";
 import { withoutMoodTag, type DeviceCallEnd, type DeviceCalls } from "./calls.js";
-import { turnDeviceOf } from "./declared.js";
+import { hasChat, turnDeviceOf } from "./declared.js";
 import { permittedOn, reachesDevices } from "./permits.js";
 import type { DeviceRegistry } from "./registry.js";
 
@@ -14,6 +14,8 @@ import type { DeviceRegistry } from "./registry.js";
 
 /** The most of a reply that is said unasked, and the less that is tried where its figures, written as words, are too long to say. */
 const SAID_AT_ONCE = [1_200, 500] as const;
+/** What begins the key of all that a rule of a device sets off (`rules.ts`). */
+export const RULE_KEY = "rule:";
 /** What a small screen shows of one. */
 const SHOWN_AT_ONCE = 40;
 
@@ -33,7 +35,7 @@ export interface DeviceChatsDependencies {
 export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
   const { registry, repositories, calls } = deps;
   /** One whose approved manifest says that it neither speaks nor shows has no chat to answer in. */
-  const answers = async (id: string): Promise<boolean> => (await turnDeviceOf(registry, id))?.channel !== "none";
+  const answers = async (id: string): Promise<boolean> => hasChat(await turnDeviceOf(registry, id));
 
   /** Says it there, or shows it, once the room is quiet: nothing waits for that. */
   const tell = async (deviceId: string, workspaceId: string, said: string, key: string): Promise<void> => {
@@ -57,9 +59,14 @@ export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
     const chat = await repositories.tasks.get(taskId);
     const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
     if (chat === undefined || deviceId === undefined || registry.get(deviceId) === undefined) return;
-    if ((await deps.chatChain(taskId, admissionId)) === undefined) return;
+    const admissions = await repositories.tasks.listAdmissions(taskId);
+    const at = admissions.findIndex((one) => one.admissionId === admissionId);
+    // What goes on after an approval is still the turn that waited.
+    const began = admissions.slice(0, at + 1).findLast(({ kind }) => kind === "start" || kind === "reply");
+    // Nobody waits there for what a rule asked, as nobody does for what another chat did.
+    if (began?.operationKey.startsWith(RULE_KEY) !== true && (await deps.chatChain(taskId, admissionId)) === undefined) return;
     // That turn's own answer: somebody may have spoken to the device meanwhile, and wait for theirs.
-    const result = (await repositories.tasks.listAdmissions(taskId)).find((one) => one.admissionId === admissionId)?.result;
+    const result = admissions[at]?.result;
     const said = result?.status === "completed" ? withoutMoodTag(result.finalText).trim() : "";
     // Another chat of its own from before, which it speaks in no more.
     if (said === "" || (await deps.chatOf(deviceId)) !== taskId) return;

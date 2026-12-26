@@ -27,6 +27,7 @@ import type { createAgentCommunicationService } from "@tavi/agent-host/agent-com
 import type { HeartbeatHostHandle } from "@tavi/agent-host/heartbeat-host";
 import type { ScheduleSchedulerDependencies } from "@tavi/agent-host/schedule-scheduler";
 import type { ChatsReach } from "../features/chats/reach.js";
+import type { LeaveInChat } from "../features/chats/leave.js";
 import type { ConnectWaits } from "../features/apps/connect-waits.js";
 import type { createChannelApprovals } from "../features/approvals/channel-approvals.js";
 import type { createHeartbeatButtons } from "../features/heartbeat/buttons.js";
@@ -128,6 +129,8 @@ export interface LateBindings {
   agentsService: ReturnType<typeof createAgentCommunicationService> | undefined;
   /** What each chat can write to in the turn it takes, once the chats' tools are composed. */
   chatsReach: ChatsReach | undefined;
+  /** Leaves in a chat what a rule of a device tells it, once the chats are composed. */
+  leaveInChat: LeaveInChat | undefined;
   runEventBus: ReturnType<typeof createRunEventBus>;
   /**
    * Rounds announced to, and decided from, the conversation a task came from.

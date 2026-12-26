@@ -22,6 +22,7 @@ import type {
 } from "../messaging.js";
 import type { NeedDeliveryRepositoryPort } from "../need-deliveries.js";
 import type { DeviceRegistryPort } from "../device-registry.js";
+import type { DeviceRuleRepositoryPort } from "../device-rules.js";
 import type { ChatReachRepositoryPort } from "../chat-reach.js";
 import type { PermitRepositoryPort } from "../permits.js";
 import type { PeopleRepositoryPort } from "../people-store.js";
@@ -125,6 +126,7 @@ export type PersistenceRepositories = {
   readonly permits: PermitRepositoryPort;
   /** What chats are called by each other, and which may write to which. */
   readonly chatReach: ChatReachRepositoryPort;
+  readonly deviceRules: DeviceRuleRepositoryPort;
   /** Where each question went and ❌ presses awaiting a reason, durably. */
   readonly needDeliveries: NeedDeliveryRepositoryPort;
   /** Where each approval round was delivered: its card and a room's notice, each edited on settlement. */

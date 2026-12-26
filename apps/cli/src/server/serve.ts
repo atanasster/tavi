@@ -58,6 +58,7 @@ import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } f
 import { deviceReach } from "../features/device/reach.js";
 import type { DeviceCalls } from "../features/device/calls.js";
 import { deviceChats } from "../features/device/device-chats.js";
+import { deviceRules, type DeviceRules } from "../features/device/rules.js";
 import type { DeviceChats } from "../features/chats/reach.js";
 import { registerReachTools } from "../features/device/reach-tools.js";
 import { letOperateAlways, registerDeviceCallTool } from "../features/device/call-tool.js";
@@ -201,6 +202,8 @@ import {
   approvalCallsOf,
   toolResultRedactionOn,
   type ScheduleRecord,
+  type TaskRecord,
+  ATTENDED_TASK_POLICY,
   type ClientEvent,
   type DeviceWatchedCamera,
   type DeviceDisplayResult,
@@ -289,7 +292,7 @@ import {
 import { type EmbodimentEvent, embodimentOf, embodimentOfSpeech, expressiveAllowed } from "../features/device/embodiment.js";
 import { definedOnly, errorMessage, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import { DEFAULT_LOCALE, type Locale } from "@tavi/contracts/i18n";
-import { isPipeEndpoint, newPipeEndpoint, ownedHere, prefixedId, privacyProblem, protectPipe, sha256Hex } from "@tavi/node-kit";
+import { isPipeEndpoint, newPipeEndpoint, ownedHere, prefixedId, privacyProblem, protectPipe, sha256Hex, sleep } from "@tavi/node-kit";
 import {
   type IpcConnection,
   type RunEventSubscription,
@@ -344,6 +347,7 @@ import {
 import { workspaceSettingsCommand } from "./workspace-settings-commands.js";
 import { recordCancellation, terminateExecution } from "../features/tasks/mutations.js";
 import { ChatFollowers } from "../features/tasks/followers.js";
+import { namedChats } from "../features/chats/names.js";
 import { chatsCommand } from "../features/chats/owner.js";
 import { sharingCommand } from "../features/tasks/sharing.js";
 import { chatAccess, listedFor, refusedChatReference, type ChatViewer } from "../features/tasks/access.js";
@@ -1808,6 +1812,81 @@ function chatsOfDevices(runtime: TaviRuntime, workspaceOf: () => string): Device
     chatChain: async (taskId, admissionId) => await runtime.chatChain(taskId, admissionId),
     log: (message, fields) => runtime.logger.info(message, fields),
   });
+}
+
+/** The rules of each owner's devices, with what became of them since it started. */
+const deviceRulesOf = new WeakMap<TaviRuntime, DeviceRules>();
+
+/** What the devices served by name set off by themselves (`rules.ts`). */
+function rulesOf(runtime: TaviRuntime, state: DispatchState): DeviceRules {
+  const made = deviceRulesOf.get(runtime);
+  if (made !== undefined) return made;
+  const { repositories } = runtime.store.asPort();
+  const chats = chatsOfDevices(runtime, () => DEFAULT_WORKSPACE_ID);
+  const main = (): string => runtime.access.resolveWorkspace(DEFAULT_WORKSPACE_ID)?.principalId ?? "";
+  const chatOf = async (deviceId: string): Promise<TaskRecord> => {
+    const chat = await repositories.tasks.get(await chats.open(deviceId));
+    if (chat === undefined) throw new TaviError("NOT_FOUND", `${deviceId} has no chat`);
+    return chat;
+  };
+  /** The chats of the main person's that a device may write to: nobody else's, and none that others read. */
+  const theirs = async () =>
+    (await namedChats(repositories, DEFAULT_WORKSPACE_ID, main())).filter(
+      ({ own, task }) => own && task.members === undefined && task.status !== "cancelled",
+    );
+  const rules = deviceRules({
+    registry: runtime.devices,
+    rules: repositories.deviceRules,
+    look: async (deviceId) => {
+      const device = runtime.devices.get(deviceId);
+      return device === undefined ? undefined : await watchedNow(runtime, state, device);
+    },
+    workspaceId: () => DEFAULT_WORKSPACE_ID,
+    mainPerson: main,
+    calls: { ...callsWithScreens(runtime), stop: runtime.deviceCalls.stop },
+    hush: async (deviceId) => {
+      const device = servedDevices.get(runtime)?.get(deviceId);
+      if (device === undefined) return;
+      namedHushOf.get(device)?.forEach((hush) => hush());
+      const chat = await deviceChatOf(deviceChatDependencies(runtime, DEFAULT_WORKSPACE_ID), device, DEFAULT_WORKSPACE_ID, main());
+      if (chat !== undefined) runtime.abortRegistry.abort(chat, { bargeIn: true });
+    },
+    ask: async (deviceId, words, key) => {
+      const { taskId, workspaceId, principalId } = await chatOf(deviceId);
+      if (runtime.workflow === undefined) throw new TaviError("UNAVAILABLE", "no model runs here");
+      const { outcome } = await runtime.workflow.admit({
+        context: { workspaceId, principalId, runId: taskId, caller: "device" },
+        operationKey: key,
+        kind: "reply",
+        taskId,
+        prompt: words,
+        origin: "web",
+        executionPolicy: ATTENDED_TASK_POLICY,
+      });
+      if (outcome.status === "failed" || outcome.status === "stopped") throw new TaviError("CONFLICT", `the turn ended ${outcome.status}`);
+    },
+    tell: async (deviceId, to, words, key) => {
+      const device = runtime.devices.get(deviceId);
+      const there = to.kind === "device" ? await chatOf(to.id) : (await theirs()).find(({ task }) => task.taskId === to.id)?.task;
+      if (device === undefined || there === undefined) throw new TaviError("NOT_FOUND", `${to.id} is not there to be told`);
+      await runtime.leaveInChat({
+        id: `rule-${sha256Hex(key).slice(0, 40)}`,
+        device,
+        from: await chatOf(deviceId),
+        to: there,
+        words,
+        wakes: to.kind === "device",
+      });
+    },
+    chats: theirs,
+    newId: () => runtime.clock.newId("rule"),
+    now: () => runtime.clock.now(),
+    monotonicMs: () => performance.now(),
+    sleep,
+    log: (message, fields) => runtime.logger.warn(message, fields),
+  });
+  deviceRulesOf.set(runtime, rules);
+  return rules;
 }
 
 /** Runs `work` after the work already running under `key`, one at a time. */
@@ -5015,6 +5094,7 @@ async function dispatchCommand(
           ticket: async (client) => await (await doorOf(runtime, state)).ticket(client),
           joiner: (state.joiner ??= await unitJoiner(runtime)),
           repositories,
+          rules: rulesOf(runtime, state),
           now: () => runtime.clock.now(),
           by: principalOf(DEFAULT_WORKSPACE_ID),
         },
@@ -5604,6 +5684,7 @@ async function dispatchCommand(
                 (await namedCameraOf(runtime, named.id)) !== undefined &&
                 (await seesFrames(workspace, await deviceChatOf(deviceChats, named, workspace, principal))),
               answerCall: (answer) => runtime.deviceCalls.answered(named.id, answer),
+              happened: (event) => rulesOf(runtime, state).happened(named.id, event),
               takeCatalog: ({ action: _action, part = null, ...piece }) => {
                 const parts = runtime.devices.get(named.id)?.parts ?? [];
                 const isIts = part === null ? parts.length === 0 : parts.some((one) => one.part === part);

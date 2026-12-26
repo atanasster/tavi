@@ -201,9 +201,12 @@ describe("the screen of a device served by name", () => {
     const taskId = await program.says("Use display.show");
     await program.over(taskId);
     await program.sounds(taskId);
-    await runtime.deviceCalls.show({ deviceId: "hall", text: "Hello", key: "k" });
+    // The device's own program never says that it did it.
+    const shown = runtime.deviceCalls.show({ deviceId: "hall", text: "Hello", key: "k" });
     await waitFor(() => hall.cards().length === 1 && hall.of("display.caption").length === 1);
     await sleep(300);
+    runtime.deviceCalls.stop("hall");
+    await shown;
     expect([den.of("device.cue"), den.of("display.caption"), den.cards(), den.of("display.speech")]).toEqual([[], [], [], []]);
     const { cards, caption } = displayHubOf(runtime).state;
     expect([cards, caption]).toEqual([[], undefined]);

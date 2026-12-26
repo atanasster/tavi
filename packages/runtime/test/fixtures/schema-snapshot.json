@@ -194,6 +194,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_device_rules_1",
+      "tbl_name": "tavi_device_rules",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_device_units_1",
       "tbl_name": "tavi_device_units",
       "sql": null
@@ -1274,6 +1280,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_device_rules_device",
+      "tbl_name": "tavi_device_rules",
+      "sql": "CREATE INDEX tavi_device_rules_device ON tavi_device_rules (device_id)"
+    },
+    {
+      "type": "index",
       "name": "tavi_device_units_port",
       "tbl_name": "tavi_device_units",
       "sql": "CREATE UNIQUE INDEX tavi_device_units_port ON tavi_device_units (port)"
@@ -2201,6 +2213,12 @@
       "name": "tavi_device_released",
       "tbl_name": "tavi_device_released",
       "sql": "CREATE TABLE tavi_device_released (\n  token_sha256  TEXT PRIMARY KEY,\n  released_at   TEXT NOT NULL\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_device_rules",
+      "tbl_name": "tavi_device_rules",
+      "sql": "CREATE TABLE tavi_device_rules (\n  rule_id      TEXT PRIMARY KEY,\n  device_id    TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  to_device    TEXT REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  test_device  TEXT REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  to_chat      TEXT REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  rule_json    TEXT NOT NULL,\n  made_at      TEXT NOT NULL\n)"
     },
     {
       "type": "table",
@@ -3587,6 +3605,10 @@
       },
       {
         "migration_id": "0054_chat_messages",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0055_device_rules",
         "applied_at": "<timestamp>"
       }
     ]

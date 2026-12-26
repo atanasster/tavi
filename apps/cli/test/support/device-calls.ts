@@ -127,5 +127,5 @@ export async function homeWith(
       return opened !== undefined;
     });
   };
-  return { directory, requests, runtime, repositories, asks, statusIs, approves, adds };
+  return { directory, requests, runtime, repositories, asks, statusIs, approves, adds, terminal: household.terminal };
 }

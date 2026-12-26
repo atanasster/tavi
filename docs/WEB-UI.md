@@ -212,7 +212,9 @@ for you come first.
   you first (where it has one), and learn whether it senses somebody there; each tick is saved as you make it
   ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Under **What its own chat may write
   to** you say which other devices, and which chats with a short name, it may tell or ask something
-  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
+  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)). **What it sets off** has a button of it, somebody
+  arriving, or a fall do one thing with no agent asked, such as stopping another device
+  ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)).
   A board that was reset says since when it is gone, and is offered its old
   place when it joins again.
 

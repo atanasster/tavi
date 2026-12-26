@@ -1,6 +1,6 @@
 import { AsyncWork, PluginHost, type ShutdownReport } from "@tavi/runtime";
 import { forgetMemoryTaught, countMemoryTaught } from "../features/tasks/history-owner.js";
-import { SHIPPED_TOOL_RULES, flagAllowRules, type PluginView } from "@tavi/contracts";
+import { SHIPPED_TOOL_RULES, TaviError, flagAllowRules, type PluginView } from "@tavi/contracts";
 import { createVerifyGate } from "../features/onboard/owner.js";
 import { errorMessage } from "@tavi/contracts/util";
 import { forgetHeartbeatHistory } from "../features/heartbeat/owner.js";
@@ -505,6 +505,10 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     router,
     routerProviders,
     writableChats: async (taskId) => openChats(await late.chatsReach?.listing(taskId)),
+    leaveInChat: async (left) => {
+      if (late.leaveInChat === undefined) throw new TaviError("UNAVAILABLE", "no chat is written to before a model runs here");
+      await late.leaveInChat(left);
+    },
     chatChain: async (taskId, admissionId) => await late.agentsService?.chatChain(taskId, admissionId),
     attachWorld: (world) => {
       late.world = world;

@@ -257,6 +257,7 @@ export function namedDeviceDependencies(
     | "answerNotice"
     | "answerCard"
     | "answerCall"
+    | "happened"
     | "takeCatalog"
     | "attachDisplay"
     | "screen"
@@ -299,6 +300,7 @@ export function namedDeviceDependencies(
       answerNotice: own.answerNotice,
       answerCard: own.answerCard,
       answerCall: own.answerCall,
+      happened: own.happened,
       takeCatalog: own.takeCatalog,
       attachDisplay: own.attachDisplay,
       screen: own.screen,

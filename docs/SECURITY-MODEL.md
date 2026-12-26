@@ -1276,9 +1276,19 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   (`isVoiceApprovableCall`); anything else needs the device's
   confirm button, which answers exactly the request it lit up for, or the web
   UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
+- **A rule of a device is its person's word, once.** An admin has a button or a
+  sensor of one device do one thing at another, and nobody is asked as it runs:
+  it does that and no more, lets no chat do anything, and takes only what the
+  approved manifests of both declare. Whoever stands at the button sets it off, so
+  put behind one only what anybody in the room may do. Any admin may write what a
+  device's own chat is asked so, as they may give a button its question: it is
+  asked with the main admin's memory, and answered aloud. A stop so sent goes
+  through the network and this server, and is no emergency stop
+  ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)).
 - **A device writes to no other chat unasked.** It is told of another device or
   of a chat of yours only once you let it write there, since nobody stands
-  beside it to be asked. Whatever comes from a device's own chat, a message, a
+  beside it to be asked, or had it leave a sentence of yours there by a rule.
+  Whatever comes from a device's own chat, a message, a
   question or an answer, is read as untrusted, whatever that chat had read:
   anybody in the room may have said it. What your chats ask a device is asked
   about on a card unless you let it, and always while the chat is tainted, since

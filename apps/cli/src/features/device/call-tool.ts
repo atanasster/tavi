@@ -50,8 +50,8 @@ const CallSchema = z.strictObject({
 });
 
 const wordsOf = z.string().trim().min(1);
-/** What each act takes. */
-const ACTS = {
+/** What each act that every device may have takes. */
+export const ACTS = {
   say: z.strictObject({ text: wordsOf.max(DEVICE_SAY_MAX) }),
   // A screen has no place for a line break.
   show: z.strictObject({ text: wordsOf.transform((text) => text.replace(/\s+/gu, " ")).pipe(shownText(DEVICE_SHOW_MAX)) }),

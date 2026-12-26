@@ -6,6 +6,7 @@ import {
   DEVICE_CLOCK_ADVANCE_MAX_MS,
   DEVICE_QOS_LEVELS,
   DeviceClockTimeSchema,
+  type DeviceRuleAsked,
   type HardwarePayload,
   PERMITS,
   type Permit,
@@ -20,6 +21,7 @@ import { UsageError, choicesFlag, dataDirectoryFlag, integerFlag, parseFlags } f
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "../ui/parse.js";
 import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenName, touchOf } from "./display-sim.js";
+import { RULE_EVENT_WORDS, RULE_FLAGS, ruleSaid } from "./rule-words.js";
 import { sensorOf } from "./sensors.js";
 import { SERIAL_BAUD_RATES } from "./serial-line.js";
 
@@ -49,6 +51,7 @@ const DEVICE_ACTIONS = [
   "speech",
   "button",
   "permit",
+  "rule",
   "approvals",
   "plug",
   "describe",
@@ -83,6 +86,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   about: ["the device's id"],
   speech: ["the device's id"],
   permit: ["the device's id"],
+  rule: ["the device's id"],
   button: ["the device's id", "the button"],
   plug: ["the device's id", "the port its board is on"],
   describe: ["the device's id", "the board", "its description's file"],
@@ -248,6 +252,19 @@ Actions:
                              whether it senses somebody there. An admin who adds a
                              device may read it; the rest is yours to say. With no
                              --to, says how it is
+  rule <id> [--when <event> <what it does> [--while <test>] | --remove <rule>]
+                             Have something that happens at a device set
+                             something off with no model asked. The event:
+                             ${RULE_EVENT_WORDS.slice(0, 5).join(", ")},
+                             ${RULE_EVENT_WORDS.slice(5).join(", ")}. What it does, one of
+                             --ask <words> (its own chat, not for a button: that
+                             is device button), --tell <chat or device> --words <words>,
+                             --say or --show <device> --words <words>,
+                             --call <device>/<tool> [--input <json>], and
+                             --stop <device>, which ends what that one says and
+                             does. The test: "<device>/<reading> above <n>" (or
+                             below), "<device> somebody" (or nobody). With no
+                             flag, says which rules there are
   approvals <id> on|off      Whether a device with a screen may approve what
                              waits for you, with its buttons: changes to your
                              own reminders and to-dos, and nothing else. Off
@@ -459,6 +476,9 @@ export interface DeviceCliOptions {
   /** (permit) Whose chats, and what they may be told; none with an empty list. */
   readonly permitTo?: string;
   readonly permits?: readonly Permit[];
+  /** (rule) The rule to make, or the id of the one to take away. */
+  readonly rule?: DeviceRuleAsked;
+  readonly removesRule?: string;
   /** (button) The button, what it asks, in which language, and that a short press asks it. */
   readonly deviceButton?: string;
   readonly question?: string;
@@ -648,6 +668,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     about: ["--format", "--data-dir"],
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
     permit: ["--to", "--can", "--format", "--data-dir"],
+    rule: [...RULE_FLAGS, "--format", "--data-dir"],
     button: ["--lang", "--format", "--data-dir"],
     plug: ["--board", "--baud", "--format", "--data-dir"],
     describe: ["--format", "--data-dir"],
@@ -909,6 +930,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         speaks: action === "speech" ? speechOf(flags) : undefined,
         permitTo: flags.get("--to"),
         permits: permitsOf(flags),
+        rule: action === "rule" ? ruleSaid(flags, DEVICE_USAGE) : undefined,
+        removesRule: flags.get("--remove"),
         deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,

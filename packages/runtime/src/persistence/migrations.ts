@@ -1098,6 +1098,23 @@ BEGIN DELETE FROM tavi_chat_permits
       db.exec("DROP TABLE kept_memory_prompts");
     },
   },
+  {
+    // What a device sets off by itself. Each device or chat that a rule names stands in a column of its own too, so that
+    // the rule goes with it.
+    id: "0055_device_rules",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_device_rules (
+  rule_id      TEXT PRIMARY KEY,
+  device_id    TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  to_device    TEXT REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  test_device  TEXT REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  to_chat      TEXT REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,
+  rule_json    TEXT NOT NULL,
+  made_at      TEXT NOT NULL
+)`);
+      db.exec("CREATE INDEX tavi_device_rules_device ON tavi_device_rules (device_id)");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1411,6 +1428,7 @@ export const APPLICATION_TABLES = [
   "tavi_permits",
   "tavi_chat_names",
   "tavi_chat_permits",
+  "tavi_device_rules",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

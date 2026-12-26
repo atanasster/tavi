@@ -153,6 +153,20 @@ describe("what a device is asked to do", () => {
     expect(asked.filter(({ kind }) => kind === "device.cancel").map(({ id }) => id)).toEqual(["call_2", "call_3"]);
   });
 
+  it("is not said after a stop that came while it was made ready, and a stop takes back no other stop", async () => {
+    const { mine, asked } = calls();
+    const call = { deviceId: HALL, board: null, input: {}, maxMs: 1_000 };
+    const spins = mine.call({ ...call, tool: "spin", key: "spin" });
+    const early = mine.say({ ...one("12:30"), workspaceId: "default" });
+    mine.stop(HALL);
+    expect(await Promise.all([spins, early])).toEqual([{ how: "unknown" }, { how: "unknown" }]);
+    const stops = mine.call({ ...call, tool: "stop", key: "stop" });
+    mine.stop(HALL);
+    expect(asked.map(({ kind }) => kind)).toEqual(["device.call", "device.cancel", "device.call"]);
+    mine.answered(HALL, { action: "result", id: "call_2", outcome: "done" });
+    expect(await stops).toEqual({ how: "ended", outcome: "done" });
+  });
+
   it("is told at once of a connection that takes nothing more", async () => {
     const { mine } = calls();
     mine.watch(HALL, () => false);

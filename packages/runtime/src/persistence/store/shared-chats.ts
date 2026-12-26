@@ -151,6 +151,8 @@ function passChat(db: Database, from: PersonRef, taskId: string, heir: string): 
   // What it was called was their word for it, and what it may write where theirs to say.
   db.prepare("DELETE FROM tavi_chat_names WHERE task_id = ?").run(taskId);
   db.prepare("DELETE FROM tavi_chat_permits WHERE from_kind = 'chat' AND from_id = ?").run(taskId);
+  // Nor does a device that spoke for them leave anything in it.
+  db.prepare("DELETE FROM tavi_device_rules WHERE to_chat = ?").run(taskId);
   keepMemoryMode(db, taskId);
   // It was opened beside a chat that stays with the one who goes: nothing of that one is this chat's any more.
   db.prepare("UPDATE tavi_tasks SET chat_kind = NULL, parent_chat_id = NULL WHERE task_id = ?").run(taskId);
@@ -223,6 +225,8 @@ export function shareChat(db: Database, { taskId, by, with: people, now }: Share
   if (!shared && [taskId, ...workersOf(db, taskId)].some((id) => atWork(db, id))) return "busy";
   const add = db.prepare("INSERT OR IGNORE INTO tavi_chat_members (task_id, principal_id, added_by, added_at) VALUES (?, ?, ?, ?)");
   for (const id of people) add.run(taskId, id, by, now);
+  // A device speaks for its person alone: it leaves nothing where others read.
+  db.prepare("DELETE FROM tavi_device_rules WHERE to_chat = ?").run(taskId);
   return "shared";
 }
 

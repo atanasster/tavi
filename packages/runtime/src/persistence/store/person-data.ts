@@ -53,6 +53,7 @@ export const PERSON_ROWS = {
   tavi_checkpoint_blobs: inThread,
   tavi_checkpoint_receipts: inChat,
   tavi_context_projections: inChat,
+  tavi_device_rules: `to_chat IN ${CHATS}`,
   tavi_effects: inChat,
   tavi_executions: inChat,
   tavi_gate_observations: inChat,

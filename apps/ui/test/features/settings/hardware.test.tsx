@@ -6,6 +6,7 @@ import {
   type HardwareList,
   type HardwareManifestReview,
   type HardwarePayload,
+  type HardwareRules,
   type HardwareShown,
   type HardwareUnit,
   MANIFEST_MAX_BYTES,
@@ -89,6 +90,7 @@ async function hardware({
   voices = [],
   permits = [],
   named = [],
+  rules = { rules: [], offers: { when: [], asks: false, devices: [], chats: [] } },
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -106,6 +108,8 @@ async function hardware({
   permits?: HardwareShown["permits"];
   /** The chats of the reader's that have a short name. */
   named?: ChatsAnswer["chats"];
+  /** What the devices set off by themselves, and can. */
+  rules?: Pick<HardwareRules, "rules" | "offers">;
 } = {}) {
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
@@ -125,6 +129,7 @@ async function hardware({
     if (payload.action === "show")
       return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review], voices, permits } };
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
+    if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };
     if (payload.action === "ports") return { ok: true, result: { ports } };
     asked.push(payload);
     const error = refuse[payload.action];
@@ -153,6 +158,7 @@ async function hardware({
         },
       };
     }
+    if (payload.action === "add-rule" || payload.action === "remove-rule") return { ok: true, result: { device: one, ...rules } };
     if (payload.action === "listen") return { ok: true, result: { port: payload.cable.port, until: soon() } };
     return { ok: true, result: { device: one } };
   };
@@ -307,6 +313,84 @@ describe("Settings → Hardware", () => {
     const alone = await hardware({ devices: [HALL] });
     await alone.press("Manage Hall");
     expect(alone.view.textContent).toContain("There is no other device yet, and none of your chats has a short name.");
+  });
+
+  it("has a button stop another device, and somebody who arrives be told something there", async () => {
+    const hall = { id: "hall", name: "Hall", does: ["say", "wave"], readings: ["temperature"], senses: true, answers: true };
+    const { view, asked, press } = await hardware({
+      rules: {
+        rules: [
+          {
+            id: "rule-1",
+            device: "greenhouse",
+            when: { kind: "motion.fall" },
+            does: { do: "tell", to: { kind: "chat", id: "t-1" }, words: "It fell" },
+            names: { "t-1": "garden" },
+            inForce: false,
+            last: { at: AT, end: "could-not" },
+          },
+          {
+            id: "rule-2",
+            device: "greenhouse",
+            when: { kind: "motion.tap" },
+            does: { do: "call", device: "arm", tool: "pose", input: { name: "wave", steps: ["up", "down"] } },
+            names: { arm: "Arm" },
+            inForce: true,
+          },
+          { id: "rule-3", device: "greenhouse", when: { kind: "motion.tap" }, does: { do: "tell-private" }, names: {}, inForce: true },
+        ],
+        offers: {
+          when: [{ kind: "button.pressed", button: "red" }, { kind: "presence.entered" }],
+          asks: true,
+          // Two of one name are still two.
+          devices: [hall, { ...hall, id: "hall-2" }],
+          chats: [{ id: "t-1", handle: "garden" }],
+        },
+      },
+    });
+    await press("Look at it: Greenhouse");
+    const section = view.querySelector<HTMLElement>('section[aria-label="What Greenhouse sets off by itself"]');
+    expect([...(section?.querySelectorAll("li") ?? [])].slice(1).map((row) => row.textContent)).toEqual([
+      "When it is tapped: have Arm do pose (name: wave, steps: up,down)Remove",
+      "When it is tapped: tell a chat of the main admin’sRemove",
+    ]);
+    expect(section?.querySelector("li")?.textContent).toBe(
+      "When it falls: tell garden “It fell”It cannot act as things are approved nowThe last time it could not be doneRemove",
+    );
+    const choice = (label: string) =>
+      document.getElementById([...(section?.querySelectorAll("label") ?? [])].find((one) => one.textContent === label)?.htmlFor ?? "");
+    const add = async () => await clickSettled(button(section as HTMLElement, "Add this rule"));
+
+    await pick(choice("When"), "0");
+    await pick(choice("Then"), "stop:hall-2");
+    // A stop always goes out: it has no condition.
+    expect(section?.textContent).not.toContain("Only while");
+    await add();
+    await pick(choice("When"), "1");
+    await pick(choice("Then"), "call:hall:say");
+    await add();
+    await fill(section?.querySelector('input[name="words"]'), "Hello");
+    await pick(choice("Only while"), "hall:below:temperature");
+    await fill(section?.querySelector('input[name="figure"]'), "18,5");
+    await add();
+    await press("Remove the rule: When it falls: tell garden “It fell”");
+    expect(asked).toEqual([
+      {
+        action: "add-rule",
+        id: "greenhouse",
+        rule: { when: { kind: "button.pressed", button: "red" }, does: { do: "stop", device: "hall-2" } },
+      },
+      {
+        action: "add-rule",
+        id: "greenhouse",
+        rule: {
+          when: { kind: "presence.entered" },
+          does: { do: "call", device: "hall", tool: "say", input: { text: "Hello" } },
+          while: { device: "hall", reading: "temperature", below: 18.5 },
+        },
+      },
+      { action: "remove-rule", id: "greenhouse", rule: "rule-1" },
+    ]);
   });
 
   it("asks whether a device's own chat may use what the device does itself, where it does something", async () => {

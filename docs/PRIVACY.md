@@ -194,7 +194,9 @@ A [small device or board of your home](DEVICE.md#what-a-named-device-senses)
 that you approved reports the air and the light, whether somebody is there, its
 buttons and its battery. Tavi keeps the last of each in memory, for half an hour
 at most, and writes none of it down. No model is told any of it, except the
-question you gave a button, which is asked as if you had typed it. Words
+question you gave a button, which is asked as if you had typed it, and the words
+of a [rule](DEVICE.md#what-a-device-sets-off-by-itself) you made, which are
+asked, or left in a chat, when what it waits for happens. Words
 typed on a board go to the device's chat, as what you type in the app does, and
 the process that takes them from the board keeps none. A board with a small
 screen is sent your reminders and what waits for your approval, for anyone in

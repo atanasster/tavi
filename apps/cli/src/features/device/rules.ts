@@ -1,0 +1,462 @@
+import {
+  DEVICE_RULE_EVENTS,
+  DeviceRuleAskedSchema,
+  DeviceRuleSchema,
+  devicesOfRule,
+  keyedError,
+  manifestBodies,
+  type DeviceManifest,
+  type DeviceRecord,
+  type DeviceRule,
+  type DeviceRuleAction,
+  type DeviceRuleAsked,
+  type DeviceRuleEnd,
+  type DeviceRuleOffers,
+  type DeviceRuleRepositoryPort,
+  type DeviceRuleTest,
+  type ShownDeviceRule,
+} from "@tavi/contracts";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
+
+import type { NamedChat } from "../chats/names.js";
+import { ACTS } from "./call-tool.js";
+import type { DeviceCallEnd, DeviceCalls } from "./calls.js";
+import { hasChat, reportedBy, turnDeviceOf } from "./declared.js";
+import { inputOf } from "./declared-tools.js";
+import { doesFor } from "./does.js";
+import type { WatchedDevice } from "./last-heard.js";
+import { confirmButtons } from "./manifest-text.js";
+import { readable, readDevice } from "./reach.js";
+import { RULE_KEY } from "./device-chats.js";
+import type { DeviceRegistry } from "./registry.js";
+
+/**
+ * What the devices served by name set off by themselves (`DeviceRule`). It is done here, on the server, so that one
+ * device acts on another through nothing but what a person said of both; nobody is asked again, and nobody waits for it.
+ */
+
+/** What is older than this when it comes is over: only a stop is still sent. */
+const STALE_MS = 10_000;
+/** How often one rule runs: two devices whose rules set each other off come to rest. */
+const RUNS_MAX = 30;
+const RUNS_WINDOW_MS = 10 * 60_000;
+/** How many events of a device are known again when they are sent twice. */
+const EVENTS_KEPT = 64;
+
+/** Something that happened at a device, once it was let in: declared, and within its rate. */
+export interface HappenedThere {
+  readonly eventId: string;
+  readonly kind: string;
+  readonly data?: Readonly<Record<string, unknown>> | undefined;
+  readonly ageMs?: number | undefined;
+  /** Only a stop is sent: the device is muted, or its sensors are paused, or it says more than is listened to. */
+  readonly stopsOnly?: boolean;
+}
+
+export interface DeviceRulesDependencies {
+  readonly registry: Pick<DeviceRegistry, "list" | "get" | "manifests">;
+  readonly rules: Pick<DeviceRuleRepositoryPort, "list" | "add" | "remove">;
+  /** A device as it is known now. */
+  readonly look: (deviceId: string) => Promise<WatchedDevice | undefined>;
+  readonly workspaceId: () => string;
+  /** Whom the devices speak for. */
+  readonly mainPerson: () => string;
+  readonly calls: Pick<DeviceCalls, "say" | "show" | "call" | "stop">;
+  /** Ends what the device says, and the turn of its own chat. */
+  readonly hush: (deviceId: string) => Promise<void>;
+  /** Says it to the device's own chat, whose answer is said there. `key` names the one time it is for. */
+  readonly ask: (deviceId: string, words: string, key: string) => Promise<void>;
+  /** Leaves it, from the device's own chat, in a chat, or in the chat of another device. */
+  readonly tell: (
+    deviceId: string,
+    to: Extract<DeviceRuleAction, { readonly do: "tell" }>["to"],
+    words: string,
+    key: string,
+  ) => Promise<void>;
+  /** The chats that the home's main person can name. */
+  readonly chats: () => Promise<readonly NamedChat[]>;
+  readonly newId: () => string;
+  readonly now: () => string;
+  readonly monotonicMs: () => number;
+  readonly sleep: (ms: number) => Promise<void>;
+  readonly log: (message: string, fields: Record<string, unknown>) => void;
+}
+
+export interface DeviceRules {
+  /** Sets off what waits for it. It answers at once, and nothing it does fails for whoever told of it. */
+  readonly happened: (deviceId: string, event: HappenedThere) => void;
+  /** The rules of a device, as the person `by` is shown them. */
+  readonly shown: (deviceId: string, by: string | undefined) => Promise<readonly ShownDeviceRule[]>;
+  /** What a rule of a device can be made of, by the person `by`. */
+  readonly offers: (device: DeviceRecord, by: string | undefined) => Promise<DeviceRuleOffers>;
+  /** Makes a rule for the person `by`, or says why it could never act. */
+  readonly add: (device: DeviceRecord, asked: DeviceRuleAsked, by: string | undefined) => Promise<void>;
+  readonly remove: (deviceId: string, id: string) => Promise<boolean>;
+}
+
+/** What `input` a call of a rule is given, or why it cannot be made. */
+type Callable =
+  | { readonly how: "words"; readonly act: "say" | "show"; readonly text: string }
+  | { readonly how: "own"; readonly call: Pick<Parameters<DeviceCalls["call"]>[0], "board" | "tool" | "input" | "maxMs"> }
+  | { readonly how: "not"; readonly why: "noTool" | "badInput" };
+
+function callable(target: WatchedDevice, { tool, input = {} }: Extract<DeviceRuleAction, { readonly do: "call" }>): Callable {
+  const { acts, tools } = doesFor(target, undefined);
+  const own = tools.find((one) => one.tool.name === tool);
+  if (own !== undefined) {
+    // One that only answers does nothing here: nobody would have the answer.
+    if (own.tool.exec.class === "read") return { how: "not", why: "noTool" };
+    const taken = inputOf(own).safeParse(input);
+    return taken.success
+      ? { how: "own", call: { board: own.board, tool, input: taken.data, maxMs: own.maxMs } }
+      : { how: "not", why: "badInput" };
+  }
+  if ((tool !== "say" && tool !== "show") || !acts.includes(tool)) return { how: "not", why: "noTool" };
+  const taken = ACTS[tool].safeParse(input);
+  return taken.success ? { how: "words", act: tool, text: taken.data.text } : { how: "not", why: "badInput" };
+}
+
+/** The `stop` that a device's boards declare for themselves, of whatever class: each that takes nothing it must be given. */
+const stopsOf = (approved: ReadonlyMap<string | null, DeviceManifest>, { parts }: Pick<DeviceRecord, "parts">) =>
+  (parts.length === 0 ? [null] : parts.map(({ part }) => part)).filter((board) => {
+    const manifest = approved.get(board);
+    return (
+      manifest !== undefined &&
+      manifestBodies(manifest).some(({ tools = [] }) =>
+        tools.some(({ name, inputSchema }) => name === "stop" && (inputSchema.required ?? []).length === 0),
+      )
+    );
+  });
+/** How long a device has to say that it stopped. */
+const STOP_MS = 5_000;
+/** How often, and how long after, a board that is busy is told to stop again: what it does was only just taken back. */
+const STOP_TRIES = 5;
+const STOP_AGAIN_MS = 200;
+
+/** Whether what is remembered of a device says yes. What is not known now says no, whichever way it is asked. */
+export function testHolds(watched: WatchedDevice, test: DeviceRuleTest): boolean {
+  if ("somebody" in test) {
+    const read = readDevice({ ...watched, can: ["presence"] }, "presence") as
+      | { readonly presence?: readonly Record<string, unknown>[] }
+      | undefined;
+    const known = (read?.presence ?? []).filter(({ status }) => status === "ok");
+    // Somebody is there when one of its boards senses them; nobody is, only when every one says so.
+    return test.somebody
+      ? known.some(({ somebodyThere }) => somebodyThere === true)
+      : known.length > 0 && known.length === read?.presence?.length && known.every(({ somebodyThere }) => somebodyThere === false);
+  }
+  const read = readDevice({ ...watched, can: ["read"] }, test.reading) as
+    | { readonly readings: readonly Record<string, unknown>[]; readonly battery?: readonly Record<string, unknown>[] }
+    | undefined;
+  const figures = [...(read?.readings ?? []), ...(read?.battery ?? []).map((one) => ({ ...one, value: one["pct"] }))].flatMap(
+    ({ status, value }: Record<string, unknown>) => (status === "ok" && typeof value === "number" ? [value] : []),
+  );
+  return figures.some((figure) => ("above" in test ? figure > test.above : figure < test.below));
+}
+
+/** Whether a device measures `reading` at all, by its id or its quantity, whatever it last said. */
+function measures(watched: WatchedDevice, reading: string): boolean {
+  const read = readDevice({ ...watched, can: ["read"] }, reading) as
+    | { readonly readings?: readonly unknown[]; readonly battery?: readonly unknown[] }
+    | undefined;
+  return (read?.readings ?? []).length + (read?.battery ?? []).length > 0;
+}
+
+/** Whether what happened is what the rule waits for. */
+function isWhen(when: DeviceRule["when"], { kind, data }: HappenedThere): boolean {
+  if (kind !== when.kind) return false;
+  if (when.kind === "button.pressed") return data?.["button"] === when.button;
+  if (when.kind === "motion.tilt") return data?.["upright"] === false;
+  return when.kind !== "range.cliff" || data?.["edge"] === true;
+}
+
+const isKind = (kind: string): boolean => (DEVICE_RULE_EVENTS as readonly string[]).includes(kind);
+
+const wasDone = (end: DeviceCallEnd): boolean => end.how === "ended" && end.outcome === "done";
+
+export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
+  const { registry, rules, calls } = deps;
+  const states = new Map<string, { running: boolean; readonly runs: number[]; last?: ShownDeviceRule["last"] }>();
+  const events = new Map<string, Set<string>>();
+
+  /** How often each device was stopped by a rule. */
+  const stops = new Map<string, number>();
+  const stopsOfDevice = (deviceId: string): number => stops.get(deviceId) ?? 0;
+
+  const isAgain = (deviceId: string, eventId: string): boolean => {
+    const seen = events.get(deviceId) ?? new Set();
+    events.set(deviceId, seen);
+    if (seen.has(eventId)) return true;
+    seen.add(eventId);
+    if (seen.size > EVENTS_KEPT) seen.delete(seen.values().next().value ?? "");
+    return false;
+  };
+
+  /** Everything at once, and nothing waits for another: a voice that will not end must not keep a wheel turning. */
+  const stop = async (deviceId: string, key: string): Promise<DeviceRuleEnd> => {
+    const device = registry.get(deviceId);
+    if (device === undefined) return "could-not";
+    stops.set(deviceId, stopsOfDevice(deviceId) + 1);
+    calls.stop(deviceId);
+    const stopBoard = async (board: string | null): Promise<DeviceCallEnd> => {
+      const again = { deviceId, board, tool: "stop", input: {}, maxMs: STOP_MS, key: `${key}:${board ?? ""}` };
+      let end = await calls.call(again);
+      for (let tried = 1; tried < STOP_TRIES && end.how === "refused" && end.refused === "busy"; tried += 1) {
+        await deps.sleep(STOP_AGAIN_MS);
+        end = await calls.call(again);
+      }
+      return end;
+    };
+    const own = async (): Promise<readonly DeviceCallEnd[]> => {
+      const target = await deps.look(deviceId);
+      return await Promise.all(stopsOf(target?.approved ?? new Map(), device).map(stopBoard));
+    };
+    const [stopped] = await Promise.all([own(), deps.hush(deviceId)]);
+    return stopped.every(wasDone) ? "done" : "could-not";
+  };
+
+  /** `stopped`: how often what it acts on had been stopped as it was set off; what was stopped since does nothing more. */
+  const act = async (
+    rule: DeviceRule & { readonly does: Exclude<DeviceRuleAction, { readonly do: "stop" }> },
+    key: string,
+    stopped: number,
+  ): Promise<DeviceRuleEnd> => {
+    const { does } = rule;
+    switch (does.do) {
+      case "ask":
+        await deps.ask(rule.device, does.words, key);
+        return "done";
+      case "tell":
+        await deps.tell(rule.device, does.to, does.words, key);
+        return "done";
+      case "call": {
+        const target = await deps.look(does.device);
+        const what = target === undefined ? undefined : callable(target, does);
+        if (what === undefined || what.how === "not" || stopsOfDevice(does.device) !== stopped) return "could-not";
+        const to = { deviceId: does.device, key };
+        if (what.how === "own") return wasDone(await calls.call({ ...to, ...what.call })) ? "done" : "could-not";
+        const { act: saysOrShows, text } = what;
+        const end =
+          saysOrShows === "say" ? await calls.say({ ...to, workspaceId: deps.workspaceId(), text }) : await calls.show({ ...to, text });
+        return wasDone(end) ? "done" : "could-not";
+      }
+    }
+  };
+
+  const run = async (rule: DeviceRule, event: HappenedThere): Promise<DeviceRuleEnd | undefined> => {
+    const state = states.get(rule.id) ?? { running: false, runs: [] };
+    states.set(rule.id, state);
+    const key = `${RULE_KEY}${rule.id}:${event.eventId}`;
+    const { does } = rule;
+    // Whatever else was going on, and however late it came.
+    if (does.do === "stop") return await stop(does.device, key);
+    if (event.stopsOnly === true || (event.ageMs ?? 0) > STALE_MS) return undefined;
+    const nowMs = deps.monotonicMs();
+    while (state.runs[0] !== undefined && nowMs - state.runs[0] >= RUNS_WINDOW_MS) state.runs.shift();
+    if (state.running || state.runs.length >= RUNS_MAX) return "too-often";
+    state.running = true;
+    const stopped = does.do === "call" ? stopsOfDevice(does.device) : 0;
+    try {
+      // Another manifest may have come into force since it was made.
+      if ((await whyNot(rule)) !== undefined) return "could-not";
+      if (rule.while !== undefined) {
+        const watched = await deps.look(rule.while.device);
+        if (watched === undefined || !testHolds(watched, rule.while)) return "not-now";
+      }
+      state.runs.push(nowMs);
+      return await act({ ...rule, does }, key, stopped);
+    } finally {
+      state.running = false;
+    }
+  };
+
+  const setOff = async (rule: DeviceRule, event: HappenedThere): Promise<void> => {
+    let end: DeviceRuleEnd | undefined;
+    try {
+      end = await run(rule, event);
+    } catch (error) {
+      end = "could-not";
+      deps.log("what a device's rule does could not be done", { device: rule.device, rule: rule.id, reason: errorMessage(error) });
+    }
+    const state = states.get(rule.id);
+    if (end !== undefined && state !== undefined) state.last = { at: deps.now(), end };
+  };
+
+  const converses = async (deviceId: string): Promise<boolean> => hasChat(await turnDeviceOf(registry, deviceId));
+
+  /** Why the rule could not act as things are approved now. */
+  const whyNot = async (rule: DeviceRule): Promise<Parameters<typeof keyedError> | undefined> => {
+    const own = await deps.look(rule.device);
+    if (own === undefined) return ["NOT_FOUND", "error.hardware.unknown", { id: rule.device }];
+    const { when, does } = rule;
+    const { handle } = own.device;
+    const manifests = [...own.approved.values()];
+    const data = when.kind === "button.pressed" ? { button: when.button } : {};
+    if (!manifests.some((manifest) => reportedBy(manifest, when.kind, data)))
+      return when.kind === "button.pressed"
+        ? ["CONFLICT", "error.rules.noButton", { id: handle, button: when.button }]
+        : ["CONFLICT", "error.rules.noEvent", { id: handle, event: when.kind }];
+    // Its press answers a question: it must not do something else beside.
+    if (
+      when.kind === "button.pressed" &&
+      manifests.some((manifest) => manifestBodies(manifest).some(({ capabilities }) => confirmButtons(capabilities).includes(when.button)))
+    )
+      return ["CONFLICT", "error.rules.approves", { button: when.button }];
+    if (does.do === "ask" && when.kind === "button.pressed")
+      return ["CONFLICT", "error.rules.buttonAsks", { id: handle, button: when.button }];
+    if (does.do === "stop" && rule.while !== undefined) return ["INVALID_INPUT", "error.rules.stopHasNoTest"];
+    if (rule.while !== undefined) {
+      const looked = await deps.look(rule.while.device);
+      if (looked === undefined) return ["NOT_FOUND", "error.hardware.unknown", { id: rule.while.device }];
+      const other = looked.device.handle;
+      if ("somebody" in rule.while) {
+        if (!readable({ ...looked, can: ["presence"] }).includes("presence")) return ["CONFLICT", "error.rules.noPresence", { id: other }];
+      } else if (!measures(looked, rule.while.reading))
+        return ["CONFLICT", "error.rules.noReading", { id: other, reading: rule.while.reading }];
+    }
+    if (does.do === "ask" && !(await converses(rule.device))) return ["CONFLICT", "error.rules.noChat", { id: handle }];
+    if (does.do === "tell" && does.to.kind === "device") {
+      const to = registry.get(does.to.id);
+      if (to === undefined) return ["NOT_FOUND", "error.hardware.unknown", { id: does.to.id }];
+      if (to.id === rule.device) return ["CONFLICT", "error.chats.itself"];
+      if (!(await converses(to.id))) return ["CONFLICT", "error.rules.noChat", { id: to.handle }];
+    }
+    if (does.do === "tell" && does.to.kind === "chat") {
+      const { id } = does.to;
+      if (!(await deps.chats()).some(({ task }) => task.taskId === id)) return ["NOT_FOUND", "error.chats.nobodyCalled", { name: id }];
+    }
+    if (does.do === "call") {
+      const target = await deps.look(does.device);
+      if (target === undefined) return ["NOT_FOUND", "error.hardware.unknown", { id: does.device }];
+      const what = callable(target, does);
+      if (what.how === "not") return ["CONFLICT", `error.rules.${what.why}`, { id: target.device.handle, tool: does.tool }];
+    }
+    return undefined;
+  };
+
+  /** The buttons of its boards whose press answers nothing. */
+  const buttonsOf = (manifests: readonly DeviceManifest[]): readonly string[] => {
+    const inputs = manifests.flatMap((manifest) => manifestBodies(manifest).flatMap(({ capabilities }) => capabilities?.inputs ?? []));
+    const approving = new Set(inputs.flatMap(({ id, approves }) => (approves === true ? [id] : [])));
+    return [...new Set(inputs.flatMap(({ id, kind }) => (kind === "switch" || approving.has(id) ? [] : [id])))];
+  };
+
+  /** What a rule that was said is: whom each name in it means. */
+  const resolved = async (device: DeviceRecord, { when, does, while: test }: DeviceRuleAsked): Promise<DeviceRule> => {
+    const called = (name: string) => registry.list().find(({ id, handle }) => id === name || handle === name);
+    const idOf = (name: string): string => {
+      const found = called(name);
+      if (found === undefined) throw keyedError("NOT_FOUND", "error.hardware.unknown", { id: name });
+      return found.id;
+    };
+    // A chat may have a device's id for a name, and never a handle.
+    const endOf = async (name: string) => {
+      const chats = await deps.chats();
+      const chat = chats.find(({ handle }) => handle === name) ?? chats.find(({ task }) => task.taskId === name);
+      const other = registry.list().find(({ handle }) => handle === name) ?? (chat === undefined ? called(name) : undefined);
+      if (other !== undefined) return { kind: "device", id: other.id } as const;
+      if (chat === undefined) throw keyedError("NOT_FOUND", "error.chats.nobodyCalled", { name });
+      return { kind: "chat", id: chat.task.taskId } as const;
+    };
+    return DeviceRuleSchema.parse({
+      id: deps.newId(),
+      device: device.id,
+      when,
+      does:
+        does.do === "tell"
+          ? { ...does, to: await endOf(does.to) }
+          : does.do === "call" || does.do === "stop"
+            ? { ...does, device: idOf(does.device) }
+            : does,
+      ...definedOnly({ while: test === undefined ? undefined : { ...test, device: idOf(test.device) } }),
+    });
+  };
+
+  return {
+    happened: (deviceId, event) => {
+      if (!isKind(event.kind) || isAgain(deviceId, event.eventId)) return;
+      void rules
+        .list(deviceId)
+        .then(
+          async (all) => await Promise.all(all.filter(({ when }) => isWhen(when, event)).map(async (rule) => await setOff(rule, event))),
+        )
+        .catch((error: unknown) => deps.log("a device's rules could not be read", { device: deviceId, reason: errorMessage(error) }));
+    },
+    shown: async (deviceId, by) => {
+      const all = await rules.list(deviceId);
+      if (all.length === 0) return [];
+      const chats = await deps.chats();
+      return await Promise.all(
+        all.map(async (rule): Promise<ShownDeviceRule> => {
+          const { does } = rule;
+          const names = devicesOfRule(rule).flatMap((id) => {
+            const name = registry.get(id)?.name;
+            return name === undefined ? [] : [[id, name] as const];
+          });
+          const chat = does.do === "tell" && does.to.kind === "chat" ? does.to.id : undefined;
+          const called = chats.find(({ task }) => task.taskId === chat)?.handle;
+          // Which chats the main person has, and what is left there, is nobody else's to know.
+          const isPrivate = chat !== undefined && by !== deps.mainPerson();
+          return {
+            ...rule,
+            ...(isPrivate ? { does: { do: "tell-private" } } : {}),
+            names: Object.fromEntries([
+              ...names,
+              ...(chat === undefined || called === undefined || isPrivate ? [] : [[chat, called] as const]),
+            ]),
+            inForce: (await whyNot(rule)) === undefined,
+            ...definedOnly({ last: states.get(rule.id)?.last }),
+          };
+        }),
+      );
+    },
+    offers: async (device, by) => {
+      const manifests = [...((await deps.look(device.id))?.approved.values() ?? [])];
+      const others = await Promise.all(
+        registry.list().map(async ({ id, name }): Promise<DeviceRuleOffers["devices"]> => {
+          const watched = await deps.look(id);
+          if (watched === undefined) return [];
+          const { acts, tools } = doesFor(watched, undefined);
+          const simple = tools.filter(
+            ({ tool: { exec, inputSchema } }) => exec.class !== "read" && (inputSchema.required ?? []).length === 0,
+          );
+          const reads = readable({ ...watched, can: ["read", "presence"] });
+          return [
+            {
+              id,
+              name,
+              does: [...acts.filter((one) => one !== "look"), ...simple.map(({ tool }) => tool.name)],
+              readings: reads.filter((one) => one !== "presence"),
+              senses: reads.includes("presence"),
+              answers: by === deps.mainPerson() && id !== device.id && (await converses(id)),
+            },
+          ];
+        }),
+      );
+      return {
+        when: [
+          ...buttonsOf(manifests).map((button) => ({ kind: "button.pressed" as const, button })),
+          ...DEVICE_RULE_EVENTS.flatMap((kind) =>
+            kind !== "button.pressed" && manifests.some((manifest) => reportedBy(manifest, kind, {})) ? [{ kind }] : [],
+          ),
+        ],
+        asks: await converses(device.id),
+        devices: others.flat(),
+        chats: by === deps.mainPerson() ? (await deps.chats()).map(({ handle, task }) => ({ id: task.taskId, handle })) : [],
+      };
+    },
+    add: async (device, asked, by) => {
+      // A device speaks as the home's main person: nobody else has it tell something.
+      if (asked.does.do === "tell" && by !== deps.mainPerson()) throw keyedError("CONFLICT", "error.chats.notTheDevices");
+      const rule = await resolved(device, DeviceRuleAskedSchema.parse(asked));
+      const why = await whyNot(rule);
+      if (why !== undefined) throw keyedError(...why);
+      await rules.add(rule, deps.now());
+    },
+    remove: async (deviceId, id) => {
+      const gone = await rules.remove(deviceId, id);
+      if (gone) states.delete(id);
+      return gone;
+    },
+  };
+}

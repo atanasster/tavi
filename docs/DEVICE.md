@@ -289,7 +289,7 @@ A device, or a board of it, may report what the [manifest](#what-a-device-says-i
 | An input (a button or a touch pad) by its id, or an event `button.pressed` | `button.pressed`, with the button's id |
 | `power` with the source `battery` | `power.battery` |
 
-Until you approve it, and for anything else, the owner refuses what it reports; the door tries again each half a minute, so an approved board is heard soon after. The last of each is kept by the board it came from (`device:greenhouse/ear`), in the owner's memory only: until the owner stops, or the board is taken out or replaced. None of it begins a turn.
+Until you approve it, and for anything else, the owner refuses what it reports; the door tries again each half a minute, so an approved board is heard soon after. The last of each is kept by the board it came from (`device:greenhouse/ear`), in the owner's memory only: until the owner stops, or the board is taken out or replaced. None of it begins a turn, unless [a rule you made](#what-a-device-sets-off-by-itself) does.
 
 - **On its page.** `tavi device show greenhouse` and Settings → **Hardware** show the last readings, the last press, the last of what is near and of how the device was moved, and the battery, each with when it was, and of a board that is connected its signal. A reading is marked too old to go by after half an hour, or after two of the longest waits the manifest declares (`everyS.max`), whichever is longer. For a reading sent by its id it is a minute, or two of its longest waits, whichever is longer. They do not show whether somebody is there.
 - **In Home.** Home is told what each device last measured, by the name you gave it, and how long ago, so "How warm is it?" is answered with the greenhouse's reading and says that it is the greenhouse's. A reading too old to go by is told as how long the device has said nothing, with no figure. With many devices it is told less of each, and then of fewer, and that there are more. A device's own chat is told the same of itself.
@@ -370,7 +370,7 @@ A device that speaks or shows its answers can be [written to like a named chat](
 
 - **From your chats.** The Home of the main admin and any chat they opened can write to a device they may [`see`](#which-chats-may-read-a-device). A device answers with the main admin's memory, so the chats of nobody else reach it. You are asked each time, with the words on the card, unless you let that chat; **Always allow** on the card does. A chat that has read something from outside asks even then.
 - **What it answers is said there.** Once the room is quiet, for at most half a minute's wait; a device with a screen and no voice shows the start of it. It is said to whoever is there, and comes back to the chat that asked. A message begins a turn at once too, as a device may not be spoken to for days, and in a new chat if it was quiet for a while, as when somebody speaks to it. A device that is away takes the turn all the same, and nothing is said.
-- **From its own chat.** A device writes only to what you let it, on its page in Settings → **Hardware** or with `tavi chats permit`: another device, or a chat of the main admin's that has a short name. Of any other it is told nothing. A question it asks waits 20 seconds for its answer, since somebody stands there; a later one comes as a message, and is said then.
+- **From its own chat.** A device writes only to what you let it, on its page in Settings → **Hardware** or with `tavi chats permit`: another device, or a chat of the main admin's that has a short name. Of any other it is told nothing. What [a rule](#what-a-device-sets-off-by-itself) has it tell is your word, not its agent's, and needs no such permit. A question it asks waits 20 seconds for its answer, since somebody stands there; a later one comes as a message, and is said then.
 - **What it says counts as from outside.** Anybody in the room, or a television, may have had a part in it, so it [taints](SECURITY-MODEL.md#what-makes-a-chat-tainted) the chat that reads it. A device goes on writing to a device you let it, all the same: nobody stands there to be asked again.
 - **Nothing goes round.** Two devices let write to each other each take one turn: what began at one is never sent back to it.
 
@@ -379,6 +379,28 @@ tavi chats permit garden kitchen --can send,ask     # the garden chat need not a
 tavi chats permit kitchen hall --can ask            # the kitchen speaker may ask the hall
 tavi chats permit kitchen hall --can none           # and no more
 ```
+
+#### What a device sets off by itself
+
+A **rule** has something that happens at one device do one thing, with no agent asked whether it should: the red button of a box stops the rover, somebody at the door has the hall speaker say so. You make each one, on the device's page in Settings → **Hardware** or with `tavi device rule`:
+
+```bash
+tavi device rule box --when button:red --stop rover
+tavi device rule porch --when arrives --say hall --words "Somebody is at the door" --while "hall somebody"
+tavi device rule box --when button:blue --call arm/pose --input '{"name": "wave"}'
+tavi device rule crate --when fall --tell garden --words "The crate fell over"
+tavi device rule box                                 # which rules there are, and what became of each last
+tavi device rule box --remove rule-1a2b3c
+```
+
+- **What sets it off.** A button (but one that approves, and the mute switch), somebody arriving or everybody leaving, a tap, being picked up, tipping over, a fall, or an edge: whatever the approved [manifest](DEVICE-MANIFEST.md) of the device says it reports. What a button *asks* is set [beside the button](#what-a-named-device-senses) instead.
+- **What it does.** One thing: `--ask` its own chat, which says its answer there; `--say` or `--show` some words at a device; `--call` something a device [declares it can do](#having-a-device-say-show-look-or-do-something), but not drive about; `--tell` a chat of yours with a short name, which reads it at its next turn, or another device, whose chat answers there; or `--stop` a device.
+- **One thing looked at first.** With `--while`, only while a reading of a device is above or below a figure, or somebody, or nobody, is there. It goes by what that device last said, and does nothing where that is too old to go by.
+- **Not while it is quiet.** While the device is muted, a rule of it does nothing but a stop; while its sensors are paused, only its buttons do more.
+- **You said yes when you made it.** Nobody is asked as it runs. It does that one thing and no other, and gives no chat a permit. Only the main admin has a device tell something, since it speaks for them.
+- **It comes to rest.** A rule runs at most 30 times in ten minutes, not again while it is still at it, and not for something that comes more than ten seconds late, so two devices that set each other off do not go on for ever.
+- **A stop always goes out**, however late and whatever else is so, and takes no `--while`. Only the door sets a limit: of one board it passes on ten presses at once, and five a second. It cuts what the device says and the turn of its chat, takes back what a chat or a rule had it do, and calls the `stop` its manifest declares, if it has one. It goes over your network and through this server, so it is a convenience: what can hurt somebody needs an [emergency stop](#writing-a-controllers-firmware) that cuts its power in hardware.
+- **It ends with what it names.** A rule goes when a device or the chat in it is removed, and when that chat is shared: a device speaks for one person. Other admins see that a rule tells a chat of the main admin's, not which, nor what it says there. One that a new manifest leaves nothing to do stays, and is shown as unable to act.
 
 ### A unit that joins with a ticket
 

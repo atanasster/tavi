@@ -43,7 +43,8 @@ import type { MemoryCommandPlace } from "../features/memory/slash.js";
 import { pendingRoundRefusal } from "../shared/ipc-decisions.js";
 import { registerAgentTools } from "../features/agents/tools.js";
 import { chatsReach } from "../features/chats/reach.js";
-import { registerChatTools } from "../features/chats/tools.js";
+import { leavesInChat } from "../features/chats/leave.js";
+import { registerChatTools, type ChatToolsDependencies } from "../features/chats/tools.js";
 import { parseApprovalCommand, subjectRoundToken } from "../features/approvals/channel-approval-text.js";
 import { parsePromptCommand, withPromptBlock } from "../features/mcp/prompts.js";
 import { recordCancellation } from "../features/tasks/mutations.js";
@@ -130,25 +131,28 @@ export function composeConversations(composed: SchedulesContext) {
     });
     const reach = chatsReach(persistencePort.repositories, agents.chatChain, () => late.world?.chats);
     late.chatsReach = reach;
+    const shown: ChatToolsDependencies["shown"] = async ({ id, from, to, name, text, asks }) =>
+      await chatNotices.postMessage({ messageId: id, from: { name, task: from.task }, to, text, asks });
+    // After the call, not inside it: the other chat's whole turn would run within this one's.
+    const wake = (taskId: string): void => {
+      const woken: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
+        .then(async () => void (await agents.wakeIfOwed(taskId)))
+        .catch((error: unknown) => {
+          logger.warn("a chat could not be begun to read what another wrote", { taskId, reason: errorMessage(error) });
+        })
+        .finally(() => pendingAnnounces.delete(woken));
+      pendingAnnounces.add(woken);
+    };
     registerChatTools(tools, {
       repositories: persistencePort.repositories,
       reach,
       devices: () => late.world?.chats,
       agents,
-      shown: async ({ id, from, to, name, text, asks }) =>
-        await chatNotices.postMessage({ messageId: id, from: { name, task: from.task }, to, text, asks }),
-      // After the call, not inside it: the other chat's whole turn would run within this one's.
-      wake: (taskId) => {
-        const woken: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
-          .then(async () => void (await agents.wakeIfOwed(taskId)))
-          .catch((error: unknown) => {
-            logger.warn("a chat could not be begun to read what another wrote", { taskId, reason: errorMessage(error) });
-          })
-          .finally(() => pendingAnnounces.delete(woken));
-        pendingAnnounces.add(woken);
-      },
+      shown,
+      wake,
       now: () => clock.now(),
     });
+    late.leaveInChat = leavesInChat({ mailbox: persistencePort.repositories.agentMailbox, agents, shown, wake });
 
     // The real inbound-message-to-task-admission implementation
     // — one task per (connectionId,

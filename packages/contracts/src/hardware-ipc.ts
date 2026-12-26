@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
+import { DeviceRuleAskedSchema, DeviceRuleOffersSchema, ShownDeviceRuleSchema } from "./device-rules.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
@@ -59,6 +60,10 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
    * device. Nothing with an empty `can`.
    */
   z.strictObject({ action: z.literal("permit"), id: said, who: said, can: z.array(z.enum(PERMITS)).max(PERMITS.length) }),
+  /** What it sets off by itself, which only an owner that runs can say: no more than that, or once a rule is made or taken away. */
+  z.strictObject({ action: z.literal("rules"), id: said }),
+  z.strictObject({ action: z.literal("add-rule"), id: said, rule: DeviceRuleAskedSchema }),
+  z.strictObject({ action: z.literal("remove-rule"), id: said, rule: said }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
   z.strictObject({ action: z.literal("remove"), id: said, password: AskedAgainSchema }),
@@ -280,6 +285,12 @@ export type HardwareShown = z.infer<typeof HardwareShownSchema>;
 export const HardwareChangeSchema = z.strictObject({ device: ServedDeviceSchema });
 export type HardwareChange = z.infer<typeof HardwareChangeSchema>;
 
+/** What a device's rules are, asked for or changed. */
+export const HardwareRulesSchema = HardwareChangeSchema.extend({
+  rules: z.array(ShownDeviceRuleSchema).readonly(),
+  offers: DeviceRuleOffersSchema,
+});
+export type HardwareRules = z.infer<typeof HardwareRulesSchema>;
 /** What `permit` answers: `permits` as `show` has it. */
 export const HardwarePermittedSchema = HardwareChangeSchema.extend({ permits: HardwareShownSchema.shape.permits });
 export type HardwarePermitted = z.infer<typeof HardwarePermittedSchema>;

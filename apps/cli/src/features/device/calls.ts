@@ -65,6 +65,11 @@ export interface DeviceCalls {
       readonly maxMs: number;
     },
   ): Promise<DeviceCallEnd>;
+  /**
+   * Ends whatever the device was asked to say, show or do and has not ended, what is still being made ready with it, but
+   * for its own `stop`: nobody can say how much of it was done.
+   */
+  stop(deviceId: string): void;
   /** What the device answered; false when nothing of that id is open for it. */
   answered(deviceId: string, answer: DeviceCallAnswer): boolean;
 }
@@ -90,6 +95,8 @@ const KEPT_MAX = 256;
 interface Open {
   readonly deviceId: string;
   readonly settle: (end: DeviceCallEnd) => void;
+  /** Undefined for what no stop takes back: a stop. */
+  readonly cancel: (() => void) | undefined;
   /** The device has begun it. */
   readonly begun: () => void;
 }
@@ -112,6 +119,9 @@ export function createDeviceCalls({
 
   /** How many calls were sent: a device passes over one whose count is not above the last it took. */
   let count = 0;
+  /** How often each device was stopped: what was asked of it before is not sent after. */
+  const stops = new Map<string, number>();
+  const stopsOf = (deviceId: string): number => stops.get(deviceId) ?? 0;
   const ask = async (
     deviceId: string,
     make: (id: string) => DeviceAsk,
@@ -119,6 +129,8 @@ export function createDeviceCalls({
     signal?: AbortSignal,
     /** How long it is waited for to be taken, where that is said. */
     takenMs?: number,
+    /** It is a stop itself: another takes it back no more. */
+    isStop = false,
   ): Promise<DeviceCallEnd> => {
     signal?.throwIfAborted();
     const send = watching.get(deviceId);
@@ -141,7 +153,7 @@ export function createDeviceCalls({
         if (!taken) wait(waitMs);
         taken = true;
       };
-      open.set(id, { deviceId, settle, begun });
+      open.set(id, { deviceId, settle, cancel: isStop ? undefined : cancel, begun });
       wait(takenMs ?? waitMs);
       signal?.addEventListener("abort", cancel, { once: true });
       if (!send(make(id))) settle({ how: "away" });
@@ -187,8 +199,10 @@ export function createDeviceCalls({
     },
     say: async ({ deviceId, workspaceId, text: words, key, signal }) =>
       await once(key, async () => {
+        const before = stopsOf(deviceId);
         // Its own language where its letters tell it: an English voice cannot read a Bulgarian sentence.
         const lang = scriptLanguage(words) ?? (await localeOf(workspaceId, deviceId));
+        if (stopsOf(deviceId) !== before) return { how: "unknown" };
         const text = speakable(words, lang);
         if (text.length > DEVICE_SPOKEN_MAX) return { how: "long" };
         return await ask(deviceId, (id) => ({ kind: "device.say", id, text, lang, ttlMs: DEVICE_SAY_TTL_MS }), DEVICE_SAY_WAIT_MS, signal);
@@ -210,8 +224,13 @@ export function createDeviceCalls({
           maxMs + END_SLACK_MS,
           signal,
           DEVICE_CALL_START_MS + END_SLACK_MS,
+          tool === "stop",
         );
       }),
+    stop: (deviceId) => {
+      stops.set(deviceId, stopsOf(deviceId) + 1);
+      for (const one of [...open.values()]) if (one.deviceId === deviceId) one.cancel?.();
+    },
     answered: (deviceId, answer) => {
       const one = open.get(answer.id);
       if (one?.deviceId !== deviceId) return false;

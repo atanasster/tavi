@@ -30,6 +30,8 @@ import {
   SENSOR_EVENT_KINDS,
   SENSOR_TURN_KINDS,
   inSensorQuietHours,
+  isSensorKind,
+  sensorDataProblem,
   isSafetyKind,
   localDateTime,
   type SensorDecideMode,
@@ -82,6 +84,7 @@ import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastInten
 import { matchDeviceCommand, type DeviceCommand } from "./commands.js";
 import { type deviceDirectionsLog, roundedAzimuth, sectorToLearn, VOICE_DISMISS_WINDOW_MS } from "./voice-learning.js";
 import type { GoalRequest } from "./motion.js";
+import type { HappenedThere } from "./rules.js";
 
 /**
  * A spoken device's `device` command, on the owner: an utterance is a fast
@@ -220,6 +223,8 @@ export interface DeviceCommandDependencies {
    * started), so a person's own turn is never the one stopped.
    */
   readonly stopTurnOf: (home: string, operationKey: string) => Promise<boolean>;
+  /** Hears of what a device served by name reported, once it was believed: its rules may wait for it. */
+  readonly happened?: (event: HappenedThere) => void;
   /** What the workspace asks Home when `event` happens (`sensor.on*`); undefined: nothing. */
   readonly sensorPromptOf: (workspaceId: string, event: SensorTurnName) => Promise<string | undefined>;
   /** What the device said of each Home reply, and where the person talked over it. */
@@ -1002,8 +1007,15 @@ async function sensorOnDevice(
     },
     deps.now().toISOString(),
   );
-  if (!accepted.ok) return ignored(accepted.reason);
+  const { eventId, data, ageMs } = input;
+  // What a person had it set off by itself is done beside, with nothing waiting for it. A stop is sent whatever else is so.
+  const happened = (stopsOnly: boolean): void => deps.happened?.({ eventId, kind, data, ageMs, stopsOnly });
+  if (!accepted.ok) {
+    if (accepted.reason === "flooded" && isSensorKind(kind) && sensorDataProblem(kind, data) === undefined) happened(true);
+    return ignored(accepted.reason);
+  }
   world.observe(accepted.observation);
+  happened(sensors.muted || (sensors.paused && kind !== "button.pressed"));
   // Where the voice came from: what the agent attends to.
   const azimuthDeg = input.data?.["azimuthDeg"];
   const elevationDeg = input.data?.["elevationDeg"];

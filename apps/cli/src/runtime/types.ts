@@ -7,6 +7,7 @@ import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
 import type { ReadChain } from "@tavi/contracts";
 import type { DeviceChats, ReachedChat } from "../features/chats/reach.js";
+import type { LeaveInChat } from "../features/chats/leave.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
 import type { SpokenReplies } from "../features/device/heard.js";
 import type { InvocationContext, OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
@@ -748,6 +749,8 @@ export interface TaviRuntime {
   readonly devices: DeviceRegistry;
   /** The person's other chats that the chat of `taskId` can write to in the turn it takes now. */
   readonly writableChats: (taskId: string) => Promise<readonly ReachedChat[]>;
+  /** Leaves in a chat what a device's own chat was set to tell it, with no turn of that one. */
+  readonly leaveInChat: LeaveInChat;
   /** The line of messages between chats that the last turn of a chat was part of, if any. */
   readonly chatChain: (taskId: string, admissionId?: string) => Promise<ReadChain | undefined>;
   /** The numbers a named device keeps on its screen (`device.live`). */
