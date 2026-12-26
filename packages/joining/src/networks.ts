@@ -1,9 +1,8 @@
-import { isUtf8 } from "node:buffer";
-import { setTimeout as wait } from "node:timers/promises";
-
 import { JOIN_ENDPOINTS, TaviError } from "@tavi/contracts";
 
+import { isUtf8, NO_BYTES } from "./bytes.js";
 import { decodeMessage, encodeMessage, type Message } from "./protobuf.js";
+import type { JoinClock } from "./platform.js";
 import type { UnitSession } from "./session.js";
 
 /** A network the unit hears. */
@@ -63,7 +62,7 @@ export async function listNetworks(session: UnitSession): Promise<readonly UnitN
       [4, 120],
     ]),
   );
-  const count = Math.min((await say(session, JOIN_ENDPOINTS.scan, 2, 12, Buffer.alloc(0))).number(2), NETWORKS_MAX);
+  const count = Math.min((await say(session, JOIN_ENDPOINTS.scan, 2, 12, NO_BYTES)).number(2), NETWORKS_MAX);
   const heard = new Map<string, UnitNetwork>();
   for (let from = 0; from < count; from += NETWORKS_AT_ONCE) {
     const page = await say(
@@ -92,6 +91,7 @@ export async function listNetworks(session: UnitSession): Promise<readonly UnitN
 export async function giveNetwork(
   session: UnitSession,
   network: { readonly name: string; readonly password: string },
+  { wait, now }: JoinClock,
   waits: { readonly forMs?: number; readonly everyMs?: number } = {},
 ): Promise<NetworkOutcome> {
   const set = await say(
@@ -104,14 +104,14 @@ export async function giveNetwork(
       [2, network.password],
     ]),
   );
-  const applied = set.number(1) === 0 ? await say(session, JOIN_ENDPOINTS.network, 4, 14, Buffer.alloc(0)) : set;
+  const applied = set.number(1) === 0 ? await say(session, JOIN_ENDPOINTS.network, 4, 14, NO_BYTES) : set;
   if (applied.number(1) !== 0) throw new TaviError("UNAVAILABLE", "the unit did not take the network it was given");
-  const until = Date.now() + (waits.forMs ?? CONNECT_MS);
-  while (Date.now() < until) {
+  const until = now() + (waits.forMs ?? CONNECT_MS);
+  while (now() < until) {
     await wait(waits.everyMs ?? ASK_AGAIN_MS);
     let status: Message;
     try {
-      status = await say(session, JOIN_ENDPOINTS.network, 0, 10, Buffer.alloc(0));
+      status = await say(session, JOIN_ENDPOINTS.network, 0, 10, NO_BYTES);
     } catch {
       return { state: "unknown" };
     }
@@ -120,7 +120,7 @@ export async function giveNetwork(
     if (status.number(2) === 0 && status.has(11)) return { state: "connected", address: status.message(11).text(1) };
     if (status.number(2) === 3) {
       // Until it is told to, Espressif's manager takes no other. One that does not know the word says so at the next network.
-      await say(session, JOIN_ENDPOINTS.control, 1, 11, Buffer.alloc(0)).catch(() => undefined);
+      await say(session, JOIN_ENDPOINTS.control, 1, 11, NO_BYTES).catch(() => undefined);
       return { state: "refused", why: status.number(10) === 0 ? "password" : "not-found" };
     }
   }

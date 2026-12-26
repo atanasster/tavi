@@ -1,7 +1,7 @@
 import { JOIN_ENDPOINTS, JOIN_LINE_MAX, TaviError } from "@tavi/contracts";
+import type { UnitCarrier } from "@tavi/joining";
 
 import type { SerialLine } from "../device/serial-line.js";
-import type { UnitCarrier } from "./session.js";
 
 /** A small board takes seconds over its half of the key exchange. */
 const ANSWER_MS = 30_000;

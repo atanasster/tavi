@@ -1,4 +1,5 @@
-import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { fromHex, isSame, joined, toHex, utf8 } from "./bytes.js";
+import type { JoinCrypto } from "./platform.js";
 
 /**
  * SRP-6a as Espressif's security 2 has it: SHA-512 over the 3072-bit group of RFC 5054, whose generator is 5. The
@@ -22,17 +23,12 @@ const N = BigInt(
 const G = 5n;
 const GROUP_BYTES = 384;
 
-const sha512 = (...parts: readonly Uint8Array[]): Buffer => {
-  const hash = createHash("sha512");
-  for (const part of parts) hash.update(part);
-  return hash.digest();
-};
-const toNumber = (bytes: Uint8Array): bigint => (bytes.length === 0 ? 0n : BigInt(`0x${Buffer.from(bytes).toString("hex")}`));
-const padded = (value: bigint): Buffer => Buffer.from(value.toString(16).padStart(GROUP_BYTES * 2, "0"), "hex");
+const toNumber = (bytes: Uint8Array): bigint => (bytes.length === 0 ? 0n : BigInt(`0x${toHex(bytes)}`));
+const padded = (value: bigint): Uint8Array => fromHex(value.toString(16).padStart(GROUP_BYTES * 2, "0"));
 /** With no zeros before it. */
-const bare = (value: bigint): Buffer => {
+const bare = (value: bigint): Uint8Array => {
   const hex = value.toString(16);
-  return Buffer.from(hex.length % 2 === 0 ? hex : `0${hex}`, "hex");
+  return fromHex(hex.length % 2 === 0 ? hex : `0${hex}`);
 };
 
 /** `base ** exponent mod N`, four bits of the exponent at a time. */
@@ -52,30 +48,26 @@ function power(base: bigint, exponent: bigint): bigint {
 
 const PADDED_N = padded(N);
 const PADDED_G = padded(G);
-const K = toNumber(sha512(PADDED_N, PADDED_G));
-const HASH_N_XOR_G = ((): Buffer => {
-  const ofG = sha512(PADDED_G);
-  return Buffer.from(sha512(PADDED_N).map((byte, at) => byte ^ (ofG[at] as number)));
-})();
 
 interface SrpProof {
   /** Shows the unit that this end knows the code. */
-  readonly proof: Buffer;
+  readonly proof: Uint8Array;
   /** What both ends now share. */
-  readonly key: Buffer;
+  readonly key: Uint8Array;
   /** Whether the unit's answer shows that it has the code's verifier, and so is no other. */
   readonly proves: (answer: Uint8Array) => boolean;
 }
 
 export interface SrpClient {
   /** The group's size exactly: a board takes no other. */
-  readonly publicKey: Buffer;
+  readonly publicKey: Uint8Array;
   /** Nothing for a public number that would give the key away. */
   readonly answer: (salt: Uint8Array, unitKey: Uint8Array) => SrpProof | undefined;
 }
 
 /** One try at a code. The secret number is made anew for each. */
-export function srpClient(user: string, code: string, secret: Uint8Array = randomBytes(32)): SrpClient {
+export function srpClient(user: string, code: string, crypto: JoinCrypto, secret = crypto.randomBytes(32)): SrpClient {
+  const sha512 = (...parts: readonly Uint8Array[]): Uint8Array => crypto.sha512(joined(...parts));
   const a = toNumber(secret);
   const publicKey = padded(power(G, a));
   return {
@@ -85,12 +77,15 @@ export function srpClient(user: string, code: string, secret: Uint8Array = rando
       if (unitKey.length > GROUP_BYTES || B % N === 0n) return undefined;
       const u = toNumber(sha512(publicKey, padded(B)));
       if (u === 0n) return undefined;
-      const x = toNumber(sha512(salt, sha512(Buffer.from(`${user}:${code}`, "utf8"))));
-      const base = (((B - K * power(G, x)) % N) + N) % N;
+      const x = toNumber(sha512(salt, sha512(utf8(`${user}:${code}`))));
+      const k = toNumber(sha512(PADDED_N, PADDED_G));
+      const base = (((B - k * power(G, x)) % N) + N) % N;
       const key = sha512(bare(power(base, a + u * x)));
-      const proof = sha512(HASH_N_XOR_G, sha512(Buffer.from(user, "utf8")), salt, publicKey, unitKey, key);
+      const ofG = sha512(PADDED_G);
+      const group = sha512(PADDED_N).map((byte, at) => byte ^ (ofG[at] as number));
+      const proof = sha512(group, sha512(utf8(user)), salt, publicKey, unitKey, key);
       const expected = sha512(publicKey, proof, key);
-      return { proof, key, proves: (answer) => answer.length === expected.length && timingSafeEqual(answer, expected) };
+      return { proof, key, proves: (answer) => isSame(answer, expected) };
     },
   };
 }

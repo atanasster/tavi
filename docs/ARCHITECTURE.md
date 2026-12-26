@@ -118,6 +118,7 @@ npm.
 | `packages/runtime` | `@tavi/runtime` | The application-owned core: the SQLite store and its worker, data-directory ownership, migrations, repositories, the IPC server, the plugin host, the tool registry, access policy, and services (memory, skills, messaging, routines, router guard). | [`@tavi/runtime` deep-dive](#taviruntime--persistence-governance-and-hosts), [ASYNC-PERSISTENCE.md#architecture](ASYNC-PERSISTENCE.md#architecture), [SECURITY-MODEL.md#architecture](SECURITY-MODEL.md#architecture) |
 | `packages/agent-host` | `@tavi/agent-host` | The agent host, on top of the contracts: models (Vercel AI SDK, `src/models/`), the task workflow (LangGraph, `src/workflow/`: graph state, the scope its nodes share, the model, approve, tools and review nodes, admission, dispatch, folds and epochs), context assembly (`src/context/`), tool routing (`src/tools/`), the system prompt (`src/prompts/`), memory capture and review (`src/memory/`), the heartbeat, ideas and onboarding hosts (`src/hosts/`), agent communication (`src/agents/`) and the schedulers (`src/schedulers/`). | [`@tavi/agent-host` deep-dive](#taviagent-host--langgraph-workflow-context-models-and-hosts), [AUTOMATION.md#architecture](AUTOMATION.md#architecture) |
 | `packages/client` | `@tavi/client` | The attached client of an owner: frames, connection, reconnect and the run reducer. Entries: `.` (host-neutral), `./node` (sockets, used by the CLI and the bridge) and `./browser` (used by the canvas). | [`@tavi/client` deep-dive](#taviclient--host-neutral-node-and-browser-transports), [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture), [WEB-UI.md#architecture](WEB-UI.md#architecture) |
+| `packages/joining` | `@tavi/joining` | How a unit is joined to a home: the key exchange its setup code keys, its networks and the household's ticket. Entries: `.` (no host: a phone's web view runs it too) and `./node` (Node.js's cryptography and clock). What carries it, a cable or HTTP, is the CLI's. | [LINK.md](LINK.md) |
 
 ### Kits
 
@@ -207,6 +208,8 @@ Enforced by [`tests/boundaries.test.ts`](../tests/boundaries.test.ts) and [`test
   `@tavi/contracts` and the kits).
 - `@tavi/client` depends on `@tavi/contracts` alone; its root and browser
   entries import no Node module.
+- `@tavi/joining` depends on `@tavi/contracts` alone; its root imports no
+  Node module.
 - Plugin packages depend on `@tavi/contracts` and, where they are one, their
   kind's kit; external plugins also on `@tavi/domain-kit` and their domain kit.
 - React is allowed only in `apps/cli` (the TUI, through Ink) and `apps/ui`,

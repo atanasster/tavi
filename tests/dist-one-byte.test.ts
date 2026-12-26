@@ -20,6 +20,7 @@ const PACKAGES: readonly { readonly dir: string; readonly utf8Chunks: readonly s
   { dir: "packages/runtime", utf8Chunks: [] },
   { dir: "packages/agent-host", utf8Chunks: [] },
   { dir: "packages/client", utf8Chunks: [] },
+  { dir: "packages/joining", utf8Chunks: [] },
   { dir: "packages/node-kit", utf8Chunks: [] },
   { dir: "packages/child-kit", utf8Chunks: [] },
   { dir: "packages/channel-kit", utf8Chunks: [] },

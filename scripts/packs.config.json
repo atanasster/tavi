@@ -67,6 +67,7 @@
         "@tavi/runtime",
         "@tavi/agent-host",
         "@tavi/client",
+        "@tavi/joining",
         "@tavi/node-kit",
         "@tavi/child-kit",
         "@tavi/plugin-kit",

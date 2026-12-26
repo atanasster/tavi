@@ -2,6 +2,7 @@ import { connect } from "node:net";
 import { join } from "node:path";
 
 import {
+  UI_ASK_PATH,
   UI_AUTH_STATE_PATH,
   UI_CLOSE,
   UI_IPC_PATH,
@@ -11,6 +12,7 @@ import {
   UI_SIGN_IN_PATH,
   UI_SIGN_OUT_PATH,
   UI_TAB_PATH,
+  UiAskAnswerSchema,
   type UiRefusal,
   type UiSignedInAnswer,
 } from "@tavi/contracts";
@@ -22,7 +24,7 @@ import { WebSocket } from "ws";
 import { PASSWORDS_AT_ONCE, verifyPassword } from "../../src/features/people/passwords.js";
 import { countedAs, deviceLabel, viaOf } from "../../src/server/peer.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
-import { startUiBridge, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
+import { startUiBridge, UI_MAX_ASK_BYTES, type UiBridge, type UiBridgeOptions } from "../../src/server/ui-bridge.js";
 import { SqliteStore } from "../support/database-fixture.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
 import { openUiTab } from "../support/ui-tab.js";
@@ -125,6 +127,66 @@ function watchedDialer(directory: string, { deaf = false, instead }: Dialled = {
   };
   return { dial, asked };
 }
+
+describe("the phone app", () => {
+  const LIST = { command: "hardware", payload: { action: "list" } };
+
+  it("asks one thing at a time as the person it is signed in as, and nothing once it signed out", async () => {
+    const { directory } = await hub();
+    const bridge = await bridgeOf(directory);
+    const app = await signIn(bridge);
+    const held = (auth: Auth) => ({ cookie: auth.cookie, [UI_SECRET_HEADER]: auth.secret });
+    const ask = async (body: unknown, headers: Record<string, string> = held(app)) => await post(bridge, UI_ASK_PATH, body, headers);
+
+    const added = await ask({ command: "hardware", payload: { action: "add", id: "hall" } });
+    expect([added.status, await added.json()]).toMatchObject([200, { ok: true }]);
+    expect(UiAskAnswerSchema.parse(await (await ask(LIST)).json())).toMatchObject({ ok: true, result: { devices: [{ id: "hall" }] } });
+    // What a board says of itself is longer than anything said to sign in.
+    const long = await ask({ command: "hardware", payload: { action: "describe-unit", unit: "0a".repeat(16), text: "x".repeat(8_000) } });
+    expect([long.status, UiAskAnswerSchema.parse(await long.json()).ok]).toEqual([200, false]);
+    // The owner's refusals are the answer: the terminal's own stay the terminal's.
+    expect(await (await ask({ command: "hardware", payload: { action: "approvals", id: "hall", on: true } })).json()).toMatchObject({
+      ok: false,
+      error: { code: "NOT_AUTHORIZED" },
+    });
+    for (const [body, status] of [
+      [{ command: "people", payload: { action: "me" } }, 400],
+      [{ command: "run", payload: {} }, 400],
+      [{ ...LIST, caller: { personId: "operator" } }, 400],
+      [{ command: "hardware", payload: "x".repeat(UI_MAX_ASK_BYTES) }, 413],
+    ] as const)
+      expect((await ask(body)).status, JSON.stringify(body).slice(0, 80)).toBe(status);
+
+    // Each of what it holds is needed, and it is the server's own page as far as an origin says so.
+    const link = await linked(bridge);
+    for (const headers of [
+      {},
+      { cookie: app.cookie },
+      { [UI_SECRET_HEADER]: app.secret },
+      { ...held(app), [UI_SECRET_HEADER]: link.secret },
+      { ...held(app), origin: "capacitor://localhost" },
+      held(link),
+    ] as Record<string, string>[])
+      expect((await ask(LIST, headers)).status, JSON.stringify(headers)).toBe(401);
+    expect((await fetch(`${bridge.origin}${UI_ASK_PATH}`)).status).toBe(405);
+
+    expect((await post(bridge, UI_SIGN_OUT_PATH, {}, { cookie: app.cookie })).status).toBe(200);
+    expect((await ask(LIST)).status).toBe(401);
+    // Nor at a bridge that never knew it: the sign-in is the owner's.
+    const other = await bridgeOf(directory);
+    const cookie = app.cookie.replace(String(bridge.port), String(other.port));
+    expect((await post(other, UI_ASK_PATH, LIST, { ...held(app), cookie })).status).toBe(401);
+  });
+
+  it("is told apart from nobody when no owner can be asked", async () => {
+    const { directory, stop } = await hub();
+    const bridge = await bridgeOf(directory);
+    const app = await signIn(bridge);
+    await stop();
+    const answer = await post(bridge, UI_ASK_PATH, LIST, { cookie: app.cookie, [UI_SECRET_HEADER]: app.secret });
+    expect(answer.status).toBe(503);
+  });
+});
 
 describe("signing in to the web UI", () => {
   it("gives a cookie the browser keeps and a secret for the tab, and runs its requests as that person", async () => {
@@ -521,6 +583,11 @@ describe("what a request tells of its browser", () => {
       ["Browser", undefined],
     ] as const)
       expect(deviceLabel(userAgent)).toBe(label);
+  });
+
+  it("tells the phone app from the browser it is made of", () => {
+    expect(deviceLabel(`TaviApp/0.1.0 (iPhone) ${IPHONE}`)).toBe("Tavi app on iPhone");
+    expect(deviceLabel(`${IPHONE} TaviApp/0.1.0`)).toBe("Safari on iPhone");
   });
 
   it("tells the network by the address, an IPv4 one written as IPv6 included", () => {

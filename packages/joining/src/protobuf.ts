@@ -1,5 +1,7 @@
 import { TaviError } from "@tavi/contracts";
 
+import { fromUtf8, joined, NO_BYTES, utf8 } from "./bytes.js";
+
 /**
  * The little of Protocol Buffers that Espressif's messages need: whole numbers, and bytes, which hold text and
  * messages inside messages.
@@ -22,12 +24,12 @@ function varint(value: number): number[] {
 }
 
 /** A number of 0 is left out, as the format has it. A message inside another is written even when it is empty: which one it is says something. */
-export function encodeMessage(fields: readonly Field[]): Buffer {
-  return Buffer.concat(
-    fields.flatMap(([number, value]) => {
-      if (typeof value === "number") return value === 0 ? [] : [Buffer.from([...varint(number * 8 + VARINT), ...varint(value)])];
-      const bytes = typeof value === "string" ? Buffer.from(value, "utf8") : Buffer.from(value);
-      return [Buffer.from([...varint(number * 8 + BYTES), ...varint(bytes.length)]), bytes];
+export function encodeMessage(fields: readonly Field[]): Uint8Array {
+  return joined(
+    ...fields.flatMap(([number, value]) => {
+      if (typeof value === "number") return value === 0 ? [] : [Uint8Array.from([...varint(number * 8 + VARINT), ...varint(value)])];
+      const bytes = typeof value === "string" ? utf8(value) : value;
+      return [Uint8Array.from([...varint(number * 8 + BYTES), ...varint(bytes.length)]), bytes];
     }),
   );
 }
@@ -36,7 +38,7 @@ export interface Message {
   /** 0 when it was left out. A negative number comes as it was sent, in 32 bits. */
   readonly number: (field: number) => number;
   /** Empty when it was left out. */
-  readonly bytes: (field: number) => Buffer;
+  readonly bytes: (field: number) => Uint8Array;
   readonly text: (field: number) => string;
   readonly message: (field: number) => Message;
   readonly messages: (field: number) => readonly Message[];
@@ -48,13 +50,12 @@ const unreadable = (): TaviError => new TaviError("UNAVAILABLE", "the unit sent 
 /** Reads a message whole, or throws. Fields nobody asks for are passed over; of a field said twice the last one counts. */
 export function decodeMessage(bytes: Uint8Array): Message {
   const numbers = new Map<number, number>();
-  const parts = new Map<number, Buffer[]>();
-  const source = Buffer.from(bytes);
+  const parts = new Map<number, Uint8Array[]>();
   let at = 0;
   const readVarint = (): bigint => {
     let value = 0n;
     for (let shift = 0n; shift < 70n; shift += 7n) {
-      const byte = source[at];
+      const byte = bytes[at];
       if (byte === undefined) throw unreadable();
       at += 1;
       value |= BigInt(byte & 0x7f) << shift;
@@ -62,12 +63,12 @@ export function decodeMessage(bytes: Uint8Array): Message {
     }
     throw unreadable();
   };
-  const skip = (length: number): Buffer => {
-    if (length > source.length - at) throw unreadable();
+  const skip = (length: number): Uint8Array => {
+    if (length > bytes.length - at) throw unreadable();
     at += length;
-    return source.subarray(at - length, at);
+    return bytes.subarray(at - length, at);
   };
-  while (at < source.length) {
+  while (at < bytes.length) {
     const tag = Number(readVarint());
     const field = Math.floor(tag / 8);
     switch (tag % 8) {
@@ -91,11 +92,11 @@ export function decodeMessage(bytes: Uint8Array): Message {
         throw unreadable();
     }
   }
-  const last = (field: number): Buffer => parts.get(field)?.at(-1) ?? Buffer.alloc(0);
+  const last = (field: number): Uint8Array => parts.get(field)?.at(-1) ?? NO_BYTES;
   return {
     number: (field) => numbers.get(field) ?? 0,
     bytes: last,
-    text: (field) => last(field).toString("utf8"),
+    text: (field) => fromUtf8(last(field)),
     message: (field) => decodeMessage(last(field)),
     messages: (field) => (parts.get(field) ?? []).map(decodeMessage),
     has: (field) => parts.has(field) || numbers.has(field),

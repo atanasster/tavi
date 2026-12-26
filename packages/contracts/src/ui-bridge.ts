@@ -35,6 +35,10 @@ import { TextRefSchema } from "./text-ref.js";
  * and a password for a cookie that outlives the bridge, and answers the same
  * kind of secret. A new tab on that cookie asks for one at `UI_TAB_PATH`; steps
  * 2 and 3 are then the same.
+ *
+ * Tavi's phone app signs in as another browser does and is held to the same
+ * checks: it says the server's own address as its `Origin`. It opens no
+ * WebSocket, and asks one thing at a time at `UI_ASK_PATH`.
  */
 
 /** The token exchange: a one-time token for a session. */
@@ -46,6 +50,8 @@ export const UI_SESSION_PATH = "/session";
  * read why an upgrade failed, and learns it from this answer (401) instead.
  */
 export const UI_OWNER_PATH = "/api/owner";
+/** One request of a signed-in person's and its answer, with no WebSocket: for what follows nothing, as the phone app. */
+export const UI_ASK_PATH = "/api/ask";
 /** The WebSocket carrying IPC frames. */
 export const UI_IPC_PATH = "/ipc";
 /** A name and a password for a sign-in's cookie and a secret. */
@@ -209,6 +215,28 @@ export const UiOwnerAnswerSchema = z.object({
   protocolVersion: z.number().int().positive(),
 });
 export type UiOwnerAnswer = z.infer<typeof UiOwnerAnswerSchema>;
+
+/** What may be asked at `UI_ASK_PATH`: what the phone app does, and nothing that is answered in more than one message. */
+export const UI_ASK_COMMANDS = ["hardware"] as const satisfies readonly UiBridgeCommand[];
+
+/** `POST UI_ASK_PATH`'s body. */
+export const UiAskRequestSchema = z.strictObject({ command: z.enum(UI_ASK_COMMANDS), payload: z.unknown() });
+export type UiAskRequest = z.infer<typeof UiAskRequestSchema>;
+
+/** `POST UI_ASK_PATH`'s answer, with status 200 whichever it is: the owner's own, as a tab gets it. */
+export const UiAskAnswerSchema = z.union([
+  z.object({ ok: z.literal(true), result: z.unknown() }),
+  z.object({
+    ok: z.literal(false),
+    error: z.object({
+      code: z.string(),
+      message: z.string(),
+      details: z.record(z.string(), z.unknown()).optional(),
+      i18n: TextRefSchema.optional().catch(undefined),
+    }),
+  }),
+]);
+export type UiAskAnswer = z.infer<typeof UiAskAnswerSchema>;
 
 /** `POST UI_SIGN_IN_PATH`'s body. */
 export const UiSignInRequestSchema = z.strictObject({ name: PersonNameSchema, password: PasswordInputSchema, keep: z.boolean() });

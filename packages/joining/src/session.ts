@@ -1,20 +1,19 @@
-import { createCipheriv, createDecipheriv } from "node:crypto";
-
 import { JOIN_ENDPOINTS, TaviError, type JoinEndpoint } from "@tavi/contracts";
 
+import type { JoinCrypto } from "./platform.js";
 import { decodeMessage, encodeMessage, type Message } from "./protobuf.js";
 import { srpClient } from "./srp.js";
 
 /** What takes one question at a time to a unit and brings its answer: a cable's console, or HTTP. */
 export interface UnitCarrier {
   /** The unit's answer; `refused` when it answered that it would not. Throws when no answer came. */
-  readonly ask: (endpoint: JoinEndpoint, body: Uint8Array) => Promise<Buffer | "refused">;
+  readonly ask: (endpoint: JoinEndpoint, body: Uint8Array) => Promise<Uint8Array | "refused">;
   readonly close: () => void;
 }
 
 /** What is said once the code is proved: nobody else reads it or changes it. */
 export interface UnitSession {
-  readonly ask: (endpoint: JoinEndpoint, body: Uint8Array) => Promise<Buffer>;
+  readonly ask: (endpoint: JoinEndpoint, body: Uint8Array) => Promise<Uint8Array>;
 }
 
 /** Why there is no session: the code is not this unit's, or the unit begins none just now. */
@@ -37,7 +36,7 @@ const TAG_BYTES = 16;
 const NONCE_BYTES = 12;
 const COUNT_AT = 8;
 
-const command = (which: { readonly kind: number; readonly field: number }, body: Uint8Array): Buffer =>
+const command = (which: { readonly kind: number; readonly field: number }, body: Uint8Array): Uint8Array =>
   encodeMessage([
     [SECURITY, SECURITY_VERSION],
     [
@@ -49,7 +48,7 @@ const command = (which: { readonly kind: number; readonly field: number }, body:
     ],
   ]);
 
-const response = (answer: Buffer, which: { readonly kind: number; readonly field: number }): Message => {
+const response = (answer: Uint8Array, which: { readonly kind: number; readonly field: number }): Message => {
   const said = decodeMessage(answer);
   const payload = said.message(PAYLOAD);
   if (said.number(SECURITY) !== SECURITY_VERSION || payload.number(KIND) !== which.kind)
@@ -66,10 +65,11 @@ export async function openUnitSession(
   carrier: UnitCarrier,
   user: string,
   code: string,
+  crypto: JoinCrypto,
   /** `proving` is called as the proof goes out: from then on, whatever answers has had one guess at the code. */
   { secret, proving }: { readonly secret?: Uint8Array; readonly proving?: () => void } = {},
 ): Promise<UnitSession | SessionRefusal> {
-  const srp = srpClient(user, code, secret);
+  const srp = srpClient(user, code, crypto, secret);
   const first = await carrier.ask(
     JOIN_ENDPOINTS.session,
     command(
@@ -89,38 +89,33 @@ export async function openUnitSession(
   const second = await carrier.ask(JOIN_ENDPOINTS.session, command(COMMAND_1, encodeMessage([[1, proof.proof]])));
   if (second === "refused") return "code";
   const proved = response(second, RESPONSE_1);
-  const nonce = Buffer.from(proved.bytes(3));
+  const nonce = Uint8Array.from(proved.bytes(3));
   if (proved.number(1) !== 0 || !proof.proves(proved.bytes(2))) return "code";
   // Neither proof covers it, so anybody on the way could have changed it: another count than the first is not a unit's.
-  if (nonce.length !== NONCE_BYTES || nonce.readUInt32BE(COUNT_AT) !== 1)
+  if (nonce.length !== NONCE_BYTES || countOf(nonce).getUint32(COUNT_AT) !== 1)
     throw new TaviError("UNAVAILABLE", "the unit's half of the key exchange is not usable");
-  return sealed(carrier, proof.key.subarray(0, KEY_BYTES), nonce);
+  return sealed(carrier, crypto, proof.key.subarray(0, KEY_BYTES), nonce);
 }
 
+const countOf = (nonce: Uint8Array): DataView => new DataView(nonce.buffer, nonce.byteOffset);
+
 /** Every message, either way, takes the next count, so one that is lost leaves the ends apart and the session is over. */
-function sealed(carrier: UnitCarrier, key: Buffer, nonce: Buffer): UnitSession {
+function sealed(carrier: UnitCarrier, crypto: JoinCrypto, key: Uint8Array, nonce: Uint8Array): UnitSession {
   let over = false;
   let last: Promise<unknown> = Promise.resolve();
-  const next = (): Buffer => {
-    const now = Buffer.from(nonce);
-    nonce.writeUInt32BE(nonce.readUInt32BE(COUNT_AT) + 1, COUNT_AT);
+  const next = (): Uint8Array => {
+    const now = Uint8Array.from(nonce);
+    countOf(nonce).setUint32(COUNT_AT, countOf(nonce).getUint32(COUNT_AT) + 1);
     return now;
   };
-  const ask = async (endpoint: JoinEndpoint, body: Uint8Array): Promise<Buffer> => {
+  const ask = async (endpoint: JoinEndpoint, body: Uint8Array): Promise<Uint8Array> => {
     if (over) throw new TaviError("UNAVAILABLE", "the session with the unit is over");
     over = true;
-    const cipher = createCipheriv("aes-256-gcm", key, next());
-    const answer = await carrier.ask(endpoint, Buffer.concat([cipher.update(body), cipher.final(), cipher.getAuthTag()]));
+    const answer = await carrier.ask(endpoint, crypto.seal(key, next(), body));
     if (answer === "refused") throw new TaviError("UNAVAILABLE", "the unit did not take what it was told");
     if (answer.length < TAG_BYTES) throw new TaviError("UNAVAILABLE", "the unit's answer was cut short");
-    const decipher = createDecipheriv("aes-256-gcm", key, next(), { authTagLength: TAG_BYTES });
-    decipher.setAuthTag(answer.subarray(answer.length - TAG_BYTES));
-    let opened: Buffer;
-    try {
-      opened = Buffer.concat([decipher.update(answer.subarray(0, answer.length - TAG_BYTES)), decipher.final()]);
-    } catch {
-      throw new TaviError("UNAVAILABLE", "the unit's answer was changed on its way");
-    }
+    const opened = crypto.open(key, next(), answer);
+    if (opened === undefined) throw new TaviError("UNAVAILABLE", "the unit's answer was changed on its way");
     over = false;
     return opened;
   };

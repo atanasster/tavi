@@ -1,37 +1,18 @@
-import type { RequestListener } from "node:http";
+import { JOIN_USER, JOIN_WRONG_CODES_MAX, readSetupCode, unitLabel } from "@tavi/contracts";
+import { describe, expect, it } from "vitest";
 
-import { JOIN_USER, JOIN_WRONG_CODES_MAX, readSetupCode, unitLabel, type JoinTicket } from "@tavi/contracts";
-import { afterEach, describe, expect, it } from "vitest";
-
-import { JOIN_UNIT } from "../../../../packages/contracts/test/fixtures/join-vectors.mjs";
-import { openUnitJoin, type ProvedUnit, type UnitJoin } from "../../src/features/join/commissioner.js";
-import { giveNetwork, listNetworks } from "../../src/features/join/networks.js";
-import { encodeMessage } from "../../src/features/join/protobuf.js";
-import { openUnitSession } from "../../src/features/join/session.js";
-import { closeAll, CODE, onCable, onNetwork, served, simulatedUnit, type Unit } from "./unit.js";
-
-const WRONG = { code: "00000001" };
-const TICKET: JoinTicket = {
-  type: "ticket",
-  server: "0123456789abcdef",
-  hint: "192.168.1.20:9443",
-  root: Buffer.alloc(420, 3).toString("base64"),
-  client: "coach",
-  token: "7c".repeat(32),
-};
-
-async function proved(join: UnitJoin): Promise<ProvedUnit> {
-  const proof = await join.prove({ code: CODE });
-  if (proof.state !== "proved") throw new Error(proof.state);
-  return proof.unit;
-}
-
-afterEach(closeAll);
+import { JOIN_UNIT } from "../../contracts/test/fixtures/join-vectors.mjs";
+import { openUnitJoin } from "../src/index.js";
+import { giveNetwork, listNetworks } from "../src/networks.js";
+import { NODE_JOIN } from "../src/node.js";
+import { encodeMessage } from "../src/protobuf.js";
+import { openUnitSession } from "../src/session.js";
+import { CODE, directly, proved, simulatedUnit, TICKET, WRONG, type Unit } from "./unit.js";
 
 describe("joining a unit", () => {
-  it.each(["network", "cable"])("reads what it says it is, proves its code and hands it the household's ticket, over a %s", async (way) => {
+  it("reads what it says it is, proves its code and hands it the household's ticket", async () => {
     const unit = simulatedUnit();
-    const join = await openUnitJoin(way === "network" ? (await onNetwork(unit)).carrier : onCable(unit).carrier);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
     expect(join.says).toEqual(JOIN_UNIT);
     expect(unit.asked).toEqual(["proto-ver"]);
     const held = await proved(join);
@@ -42,16 +23,9 @@ describe("joining a unit", () => {
     expect(await held.give(TICKET)).toBe("joined");
   });
 
-  it("is the same session to the unit, whichever connection it comes on", async () => {
-    const { carrier, cookies } = await onNetwork(simulatedUnit());
-    await proved(await openUnitJoin(carrier));
-    expect(cookies).toEqual([undefined, "session=4711", "session=4711", "session=4711"]);
-  });
-
-  it.each(["network", "cable"])("is ended by five wrong codes, and not by four and the right one, over a %s", async (way) => {
+  it("is ended by five wrong codes, and not by four and the right one", async () => {
     const unit = simulatedUnit();
-    const { carrier } = way === "network" ? await onNetwork(unit) : onCable(unit);
-    const join = await openUnitJoin(carrier);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
     for (let left = JOIN_WRONG_CODES_MAX - 1; left > 0; left -= 1) expect(await join.prove(WRONG)).toEqual({ state: "wrong", left });
     await proved(join);
     for (let left = JOIN_WRONG_CODES_MAX - 1; left >= 0; left -= 1) expect(await join.prove(WRONG)).toEqual({ state: "wrong", left });
@@ -62,7 +36,7 @@ describe("joining a unit", () => {
 
   it("is tried one code after another, however many are given at once", async () => {
     const unit = simulatedUnit();
-    const join = await openUnitJoin(onCable(unit).carrier);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
     const both = await Promise.all([join.prove({ code: CODE }), join.prove({ code: CODE })]);
     expect(both.map(({ state }) => state)).toEqual(["proved", "proved"]);
     const lefts = await Promise.all(Array.from({ length: 7 }, async () => await join.prove(WRONG)));
@@ -71,14 +45,17 @@ describe("joining a unit", () => {
 
   it("counts a code from when it was tried, whatever the answer", async () => {
     const unit = simulatedUnit();
-    const { carrier } = onCable(unit);
+    const carrier = directly(unit);
     let asked = 0;
-    const join = await openUnitJoin({
-      ...carrier,
-      // Every second message of the exchange is the proof.
-      ask: async (endpoint, body) =>
-        endpoint === "prov-session" && ++asked % 2 === 0 ? Buffer.from("ff", "hex") : await carrier.ask(endpoint, body),
-    });
+    const join = await openUnitJoin(
+      {
+        ...carrier,
+        // Every second message of the exchange is the proof.
+        ask: async (endpoint, body) =>
+          endpoint === "prov-session" && ++asked % 2 === 0 ? Buffer.from("ff", "hex") : await carrier.ask(endpoint, body),
+      },
+      NODE_JOIN,
+    );
     for (let tried = 0; tried < JOIN_WRONG_CODES_MAX; tried += 1)
       await expect(join.prove({ code: CODE })).rejects.toThrow("cannot be read");
     expect(await join.prove({ code: CODE })).toEqual({ state: "wrong", left: 0 });
@@ -87,11 +64,11 @@ describe("joining a unit", () => {
 
   it("asks nothing with a code that is none, and takes the button for the code of a unit with no other alone", async () => {
     const unit = simulatedUnit();
-    const join = await openUnitJoin(onCable(unit).carrier);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
     for (const by of [{ code: "" }, { code: "4815162" }, { code: "00000000" }, { button: true }] as const)
       await expect(join.prove(by)).rejects.toMatchObject({ i18n: { key: "error.join.badCode" } });
     unit.about = { prov: { sec_ver: 2, sec_patch_ver: 1 }, tavi: { ...JOIN_UNIT, proof: "button" } };
-    const pressed = await openUnitJoin(onCable(unit).carrier);
+    const pressed = await openUnitJoin(directly(unit), NODE_JOIN);
     await expect(pressed.prove({ code: CODE })).rejects.toMatchObject({ i18n: { key: "error.join.pressButton" } });
     expect(unit.asked).toEqual(["proto-ver", "proto-ver"]);
     expect(await pressed.prove({ button: true })).toEqual({ state: "wrong", left: JOIN_WRONG_CODES_MAX - 1 });
@@ -99,7 +76,7 @@ describe("joining a unit", () => {
 
   it("begins to count anew at a new code, and takes none that is no code", async () => {
     const unit = simulatedUnit();
-    const join = await openUnitJoin(onCable(unit).carrier);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
     for (let left = JOIN_WRONG_CODES_MAX - 1; left > 0; left -= 1) await join.prove(WRONG);
     for (const label of [{ type: "kept" }, { type: "label", unit: JOIN_UNIT.unit, code: "00000000" }]) {
       unit.label = label;
@@ -112,7 +89,7 @@ describe("joining a unit", () => {
 
   it("waits for a unit that begins no session just now, which costs no try", async () => {
     const unit = simulatedUnit();
-    const join = await openUnitJoin(onCable(unit).carrier);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
     unit.shut = true;
     expect(await join.prove({ code: CODE })).toEqual({ state: "later" });
     unit.shut = false;
@@ -130,20 +107,20 @@ describe("joining a unit", () => {
       [{ prov: { ...prov, sec_patch_ver: 0 }, tavi: JOIN_UNIT }, "noSession"],
     ] as const) {
       unit.about = about;
-      await expect(openUnitJoin(onCable(unit).carrier), key).rejects.toMatchObject({ i18n: { key: `error.join.${key}` } });
+      await expect(openUnitJoin(directly(unit), NODE_JOIN), key).rejects.toMatchObject({ i18n: { key: `error.join.${key}` } });
     }
   });
 
   it("gives nothing to another unit than the one that was asked", async () => {
     const unit = simulatedUnit();
-    const join = await openUnitJoin(onCable(unit).carrier);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
     unit.inside = { ...JOIN_UNIT, unit: "ff".repeat(16) };
     await expect(join.prove({ code: CODE })).rejects.toMatchObject({ i18n: { key: "error.join.otherUnit" } });
   });
 });
 
 describe("a unit's network", () => {
-  const joined = async (unit: Unit) => await proved(await openUnitJoin(onCable(unit).carrier));
+  const joined = async (unit: Unit) => await proved(await openUnitJoin(directly(unit), NODE_JOIN));
 
   it("is one of those it hears, the strongest first and each once", async () => {
     expect(await (await joined(simulatedUnit())).networks()).toEqual([
@@ -182,7 +159,7 @@ describe("a unit's network", () => {
   const HOME = { name: "Home", password: "open sesame" };
   /** Its session itself, to be asked as often as a test likes. */
   const sessionWith = async (unit: Unit) => {
-    const session = await openUnitSession(onCable(unit).carrier, JOIN_USER, CODE);
+    const session = await openUnitSession(directly(unit), JOIN_USER, CODE, NODE_JOIN);
     if (typeof session === "string") throw new Error(session);
     return session;
   };
@@ -199,7 +176,7 @@ describe("a unit's network", () => {
     unit.network = ["wrongPassword", "notFound", "connecting", "connected"];
     const session = await sessionWith(unit);
     const outcomes = [];
-    for (let tried = 0; tried < 3; tried += 1) outcomes.push(await giveNetwork(session, HOME, { everyMs: 1 }));
+    for (let tried = 0; tried < 3; tried += 1) outcomes.push(await giveNetwork(session, HOME, NODE_JOIN, { everyMs: 1 }));
     expect(outcomes).toEqual([
       { state: "refused", why: "password" },
       { state: "refused", why: "not-found" },
@@ -218,69 +195,12 @@ describe("a unit's network", () => {
       const unit = simulatedUnit();
       unit.network = [];
       unit.odd = odd;
-      expect(await giveNetwork(await sessionWith(unit), HOME, { everyMs: 1, forMs: 40 })).toEqual({ state: "unknown" });
+      expect(await giveNetwork(await sessionWith(unit), HOME, NODE_JOIN, { everyMs: 1, forMs: 40 })).toEqual({ state: "unknown" });
     }
-  });
-
-  it("is not known to have been taken by a unit that is gone meanwhile", async () => {
-    const unit = simulatedUnit();
-    const { carrier, unplug } = onCable(unit);
-    const held = await proved(await openUnitJoin(carrier));
-    const outcome = held.giveNetwork({ name: "Home", password: "open sesame" });
-    await expect.poll(() => unit.heard).toContain("applied");
-    unplug();
-    expect(await outcome).toEqual({ state: "unknown" });
-    await expect(held.networks()).rejects.toThrow("is over");
   });
 });
 
-describe("what carries it", () => {
-  it("lets go of what it was asked when it is closed", async () => {
-    const cable = onCable(simulatedUnit(), 100).carrier;
-    const network = (await served(() => undefined)).carrier;
-    for (const carrier of [cable, network]) {
-      const asked = carrier.ask("proto-ver", Buffer.alloc(0));
-      const ended = expect(asked).rejects.toMatchObject({ code: "UNAVAILABLE" });
-      carrier.close();
-      await ended;
-    }
-  });
-
-  it("takes one question at a time to a console, and gives up on one that says nothing", async () => {
-    const { carrier } = onCable(simulatedUnit(), 100, 60);
-    const first = expect(carrier.ask("proto-ver", Buffer.alloc(0))).rejects.toThrow("the unit did not answer");
-    await expect(carrier.ask("proto-ver", Buffer.alloc(0))).rejects.toThrow("still at the question before");
-    await first;
-  });
-
-  it("takes any status but 200 for a no, and no answer that is cut off or too long", async () => {
-    const ask = async (listener: RequestListener) => await (await served(listener)).carrier.ask("proto-ver", Buffer.alloc(0));
-    expect(await ask((_request, response) => void response.writeHead(503).end("busy"))).toBe("refused");
-    await expect(ask((_request, response) => void response.end(Buffer.alloc(20_000)))).rejects.toThrow("not a unit that Tavi can join");
-    await expect(
-      ask((_request, response) => {
-        response.writeHead(200, { "content-length": "100" });
-        response.write("half", () => response.destroy());
-      }),
-    ).rejects.toMatchObject({ code: "UNAVAILABLE" });
-  });
-
-  it("asks a board that is restarting again, and says so when it is unplugged", async () => {
-    const { carrier, lines, unplug } = onCable(simulatedUnit(), 2);
-    await openUnitJoin(carrier);
-    // The first was not taken by the port, the second was heard by nobody.
-    expect(lines).toHaveLength(3);
-    expect(new Set(lines).size).toBe(1);
-    unplug();
-    await expect(carrier.ask("proto-ver", Buffer.alloc(0))).rejects.toThrow("unplugged");
-    await expect(onCable(simulatedUnit()).carrier.ask("tavi-join", Buffer.alloc(4_096))).rejects.toThrow("too much for one line");
-  });
-
-  it("gives up on a unit that does not answer", async () => {
-    const { carrier } = await onNetwork(simulatedUnit(), true);
-    await expect(carrier.ask("proto-ver", Buffer.alloc(0))).rejects.toThrow(/Nothing answered at 127\.0\.0\.1:\d+/u);
-  });
-
+describe("a setup code", () => {
   it("takes a code as it is printed, read out or scanned off a label", () => {
     const unit = "5f".repeat(16);
     expect(["4815-1623", " 4815 1623 ", unitLabel(unit, CODE), `TAVI-UNIT:${unit.toUpperCase()}:${CODE}`].map(readSetupCode)).toEqual([

@@ -1095,6 +1095,14 @@ process and a client of the owner: one IPC connection carries every tab.
   `127.0.0.1`, so another local server the browser visits receives the cookie,
   but never the secret. The page is served with a strict Content Security
   Policy.
+- **A client with no page.** A program that signs in as a person, as a phone
+  app does, says the server's own address as its `Origin` and is held to the
+  same checks. It need not open the WebSocket: `POST /api/ask` takes one
+  request, `{ "command": "hardware", "payload": … }`, with the sign-in's cookie
+  and its secret, and answers it as a tab would be answered. `hardware` is the
+  only command it takes, and a terminal link's session is refused there. It
+  holds that sign-in and nothing else: once it ends, by either side, nothing it
+  has is good for anything.
 - **Streams.** A tab that stops reading is closed once 4 MiB is waiting for
   it, and only its subscriptions are dropped; its client resubscribes from its
   cursors when it reconnects. A tab holds at most 16 subscriptions (a quarter
@@ -3393,7 +3401,7 @@ tavi device <action> [options]
 - `--within <ms>` (`simulate`): How long the owner may send nothing in a turn before the run fails (up to 600000). By default 60000, or, when the workspace's chat model is on a local connection, as long as that connection waits for a reply's first words (600 s unless `--first-byte-timeout` says otherwise), as the owner's device settings give it. `transcript.txt` is written however the run ends, with why it ended, Ctrl-C and a stop included.
 - `--partials` (`simulate`): Send what the recogniser hears of each utterance before it ends (`device partial`): the first half of its words, unstable, then all of them, stable.
 - `--within <ms>` (`check-sidecar`): How long each step, the sidecar's or the person's, is waited for: 1000 to 600000 (default 30000).
-- `--unattended` (`check-sidecar`, `check-link`): Nobody is at the device: a check that needs a person is judged only if the sidecar does it of itself, else skipped. A board's is always skipped.
+- `--unattended` (`check-sidecar`, `check-link`): Nobody is at the device: a check that needs a person is judged only if the sidecar does it of itself, else skipped. A board's is skipped too, but for a touch pad that says a reading by itself.
 - `--join` (`check-link`): Join the unit for the check, by its setup code.
 - `--measured-track` (`simulate`): As each reply chunk begins, send the loudness measured of the audio made for it (`device spoken`'s `track`), so a head sways with that rather than with a track guessed from the words. Without it, the simulator still says when each chunk begins (`started`).
 - `--script <file.json>` (`simulate`): A JSON array of steps in place of the WAV files (not both). A sensor step is `{"say": "sensor:<event>"}` or `{"sensor": kind}`, with, optionally, `data`, `confidence`, `source`, `ageMs` and `ttlMs`, and none of the speech step's fields. A speech step is `{"say": WAV}`, with, optionally, `lang` (the language it was heard in), `from` (where it came from: `{"azimuthDeg": n, "beam": n, "confidence": n}`, sent as its `source`), `over` (`{"say": WAV, "chunk": n, "chars": n, "speechMs": n, "from": {…}}`: speech over the reply, mid-chunk), `spoken` (`now`, `late` or `none`: when the device reports how far it got) and `timing` (`endpointMs`, `sttMs`, `firstAudioMs`, `flushMs`). WAV paths are taken beside the script. At most 50 steps. See [DEVICE.md](DEVICE.md#trying-it-without-hardware).

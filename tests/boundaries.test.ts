@@ -105,6 +105,22 @@ describe("declared dependency direction", () => {
     }
   });
 
+  it("keeps the joining of a unit on contracts alone, and its root free of any host", () => {
+    // A phone's web view runs it as this computer does.
+    expect(Object.keys(manifest("packages/joining/package.json").dependencies ?? {})).toEqual(["@tavi/contracts"]);
+    const source = join(repositoryRoot, "packages/joining/src");
+    const files = readdirSync(source, { encoding: "utf8" });
+    expect(files).toContain("node.ts");
+    for (const file of files) {
+      const imported = importedBy(readFileSync(join(source, file), "utf8")).filter((specifier) => !specifier.startsWith("./"));
+      const allowed = file === "node.ts" ? ["node:crypto", "node:timers/promises"] : ["@tavi/contracts"];
+      expect(
+        imported.filter((specifier) => !allowed.includes(specifier)),
+        file,
+      ).toEqual([]);
+    }
+  });
+
   it("keeps every internal dependency versionless-workspace resolved", () => {
     for (const path of PUBLISHED) {
       const pkg = manifest(path);

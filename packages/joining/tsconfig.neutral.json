@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The root entry compiles with no host library: a phone's web view has no `Buffer` and no `node:*`.
+    "types": []
+  },
+  // The few globals of every host that contracts declares for itself.
+  "include": ["src/**/*.ts", "../contracts/src/globals.d.ts"],
+  "exclude": ["src/node.ts"]
+}

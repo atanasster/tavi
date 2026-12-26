@@ -12,15 +12,15 @@ import {
   UNIT_SHOWN,
   unitLabel,
 } from "@tavi/contracts";
+import { clientNamed, openUnitJoin, type ProvedUnit, type UnitCarrier, type UnitJoin } from "@tavi/joining";
+import { NODE_JOIN } from "@tavi/joining/node";
 import { sleep } from "@tavi/node-kit";
 
 import { EXIT } from "../../cli/exit.js";
 import type { CliIo } from "../../cli/io.js";
-import { openUnitJoin, type ProvedUnit, type UnitJoin } from "../join/commissioner.js";
 import { openConsoleCarrier } from "../join/console-carrier.js";
 import { openHttpCarrier } from "../join/http-carrier.js";
-import { clientNamed, readUnitPlace } from "../join/owner.js";
-import type { UnitCarrier } from "../join/session.js";
+import { readUnitPlace } from "../join/owner.js";
 import { createLinePrompter, OnboardCancelled, type Prompter } from "../onboard/prompter.js";
 import { madeAs, manifestWords } from "./manifest-text.js";
 import type { DeviceCliOptions } from "./parse.js";
@@ -122,7 +122,7 @@ export async function joinUnitCommand(
       carrier = openHttpCarrier(place.address, place.port);
     }
 
-    const join = await openUnitJoin(carrier);
+    const join = await openUnitJoin(carrier, NODE_JOIN);
     const { says } = join;
     prompter.say(unitSays(says, sameAs));
     // One that lost its network is given another, and stays where it is.

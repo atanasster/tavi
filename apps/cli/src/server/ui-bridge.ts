@@ -16,12 +16,15 @@ import {
   UI_IPC_PATH,
   DISPLAY_LAN_PATH,
   DISPLAY_MAX_SINKS,
+  UI_ASK_PATH,
   UI_OWNER_PATH,
   UI_SECRET_HEADER,
   UI_SESSION_COOKIE,
   UI_SIGN_IN_COOKIE,
   IPC_SESSION_ENDED,
   UI_SESSION_PATH,
+  type UiAskAnswer,
+  UiAskRequestSchema,
   UiSessionRequestSchema,
   PluginUiAnswerSchema,
   encodeFrame,
@@ -33,6 +36,7 @@ import {
 import { isLocale } from "@tavi/contracts/i18n";
 import { clip, definedOnly, errorMessage } from "@tavi/contracts/util";
 import {
+  CLIENT_DISCONNECTED,
   CLIENT_TIMEOUT,
   type ClientResponse,
   type Connection,
@@ -147,6 +151,8 @@ const UI_HEARTBEAT_MS = 15_000;
 const UI_REQUEST_TIMEOUT_MS = 10 * 60 * 1000;
 /** The largest HTTP body the bridge reads. */
 export const UI_MAX_BODY_BYTES = 4 * 1024;
+/** The largest one at `UI_ASK_PATH`, from somebody who is signed in: a device's description, with its JSON escapes. */
+export const UI_MAX_ASK_BYTES = 32 * 1024;
 /** Longest request id a tab may use: the bridge's prefix fits within the contract's 128. */
 const MAX_TAB_REQUEST_ID = 96;
 
@@ -623,7 +629,12 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       respond(response, 200, { sessionId: connection.sessionId, protocolVersion: IPC_PROTOCOL_VERSION });
       return;
     }
-    respond(response, isShell(request, path) || path === UI_SESSION_PATH || path === UI_OWNER_PATH ? 405 : 404, { error: "not found" });
+    if (request.method === "POST" && path === UI_ASK_PATH) {
+      await askOnce(request, response);
+      return;
+    }
+    const known = path === UI_SESSION_PATH || path === UI_OWNER_PATH || path === UI_ASK_PATH;
+    respond(response, isShell(request, path) || known ? 405 : 404, { error: "not found" });
   }
 
   /**
@@ -708,8 +719,9 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
     response: ServerResponse,
     schema: z.ZodType<T>,
     expected: string,
+    maxBytes = UI_MAX_BODY_BYTES,
   ): Promise<T | undefined> {
-    const body = await readBody(request);
+    const body = await readBody(request, maxBytes);
     if (body === undefined) {
       respond(response, 413, { error: "too large" });
       return undefined;
@@ -760,6 +772,37 @@ export async function startUiBridge(options: UiBridgeOptions): Promise<UiBridge>
       `${cookieName}=${session.id}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(sessionTtlMs / 1000)}`,
     );
     respond(response, 200, { secret: session.secret.toString("base64url") });
+  }
+
+  /**
+   * Class 3 again, for one request and its answer: a signed-in person's, as a tab would send it. A terminal link's
+   * session, which is the main admin's own computer, has a page and needs none of it.
+   */
+  async function askOnce(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const presented = request.headers[UI_SECRET_HEADER];
+    const signedIn = isFromPage(request) && typeof presented === "string" ? await auth.sessionsOf(request) : [];
+    const isAway = (): void => respond(response, 503, { error: "no tavi owner this bridge can reach is serving this data directory" });
+    if (signedIn === UNREACHABLE) return isAway();
+    const caller = signedIn.find((one) => secretMatches(one, String(presented)))?.caller;
+    if (caller === undefined) {
+      respond(response, 401, { error: "not signed in" });
+      return;
+    }
+    const given = await readPagePost(request, response, UiAskRequestSchema, "{ command, payload }", UI_MAX_ASK_BYTES);
+    if (given === undefined) return;
+    const connection = await ownerConnection();
+    requestCounter += 1;
+    const answer = await connection?.request(given.command, given.payload, `ui.ask.${requestCounter}`, {
+      timeoutMs: UI_REQUEST_TIMEOUT_MS,
+      caller,
+    });
+    // One that stopped before it answered is as far away as one that is not there.
+    if (answer === undefined || answer.error?.code === CLIENT_DISCONNECTED) return isAway();
+    if (answer.error?.code === IPC_SESSION_ENDED) auth.ended(caller.signInId);
+    const said = answer.ok
+      ? { ok: true as const, result: answer.result ?? null }
+      : { ok: false as const, error: answer.error ?? { code: "UNKNOWN", message: "the owner gave no reason" } };
+    respond(response, 200, said satisfies UiAskAnswer);
   }
 
   /**
@@ -1371,8 +1414,8 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** The request's body, or `undefined` once it passes `UI_MAX_BODY_BYTES`. */
-function readBody(request: IncomingMessage): Promise<string | undefined> {
+/** The request's body, or `undefined` once it passes `maxBytes`. */
+function readBody(request: IncomingMessage, maxBytes: number): Promise<string | undefined> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
@@ -1380,7 +1423,7 @@ function readBody(request: IncomingMessage): Promise<string | undefined> {
     request.on("data", (chunk: Buffer) => {
       if (over) return;
       size += chunk.byteLength;
-      if (size > UI_MAX_BODY_BYTES) {
+      if (size > maxBytes) {
         // Read to its end, unkept, so the answer reaches the client.
         over = true;
         chunks.length = 0;

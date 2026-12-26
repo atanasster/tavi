@@ -1,8 +1,7 @@
 import { request } from "node:http";
 
 import { hostAndPort, keyedError, TaviError } from "@tavi/contracts";
-
-import type { UnitCarrier } from "./session.js";
+import type { UnitCarrier } from "@tavi/joining";
 
 /** A small board takes seconds over its half of the key exchange. */
 const ANSWER_MS = 30_000;

@@ -9,13 +9,16 @@ import {
   JoinUnitSchema,
   SetupCodeSchema,
   keyedError,
+  LinkNameSchema,
   TaviError,
   type JoinRefusal,
   type JoinTicket,
   type JoinUnit,
 } from "@tavi/contracts";
 
+import { fromUtf8, utf8 } from "./bytes.js";
 import { giveNetwork, listNetworks, type NetworkOutcome, type UnitNetwork } from "./networks.js";
+import type { JoinPlatform } from "./platform.js";
 import { openUnitSession, type UnitCarrier, type UnitSession } from "./session.js";
 
 /** A unit whose code was proved: what is said to it now, nobody else hears. */
@@ -45,9 +48,9 @@ export interface UnitJoin {
   readonly close: () => void;
 }
 
-function readJson(bytes: Buffer): unknown {
+function readJson(bytes: Uint8Array): unknown {
   try {
-    return JSON.parse(bytes.toString("utf8"));
+    return JSON.parse(fromUtf8(bytes));
   } catch {
     return undefined;
   }
@@ -63,13 +66,19 @@ function readUnit(value: unknown): JoinUnit {
   return unit.data;
 }
 
+/** The ticket, with the name the unit is to say in its hello: its model's, where that can be one. */
+export function clientNamed(ticket: JoinTicket, { device }: JoinUnit): JoinTicket {
+  const client = LinkNameSchema.safeParse(device.model);
+  return client.success ? { ...ticket, client: client.data } : ticket;
+}
+
 /**
  * Begins to join one unit, whoever carries what is said. It is first asked what it is, which it tells anyone. Then its
  * code is proved, by both ends to each other, and inside the session that makes, it is given a network if it needs one
  * and what the household gives it. Nothing it is told, and no code, is kept here.
  */
-export async function openUnitJoin(carrier: UnitCarrier): Promise<UnitJoin> {
-  const answer = await carrier.ask(JOIN_ENDPOINTS.about, Buffer.from(JSON.stringify({ type: "who" })));
+export async function openUnitJoin(carrier: UnitCarrier, platform: JoinPlatform): Promise<UnitJoin> {
+  const answer = await carrier.ask(JOIN_ENDPOINTS.about, utf8(JSON.stringify({ type: "who" })));
   const about = answer === "refused" ? undefined : readJson(answer);
   const says = readUnit(field(about, "tavi"));
   const offered = field(about, "prov");
@@ -87,13 +96,13 @@ export async function openUnitJoin(carrier: UnitCarrier): Promise<UnitJoin> {
   };
   const proved = async (session: UnitSession): Promise<ProvedUnit> => {
     const tell = async (message: object): Promise<unknown> =>
-      readJson(await session.ask(JOIN_ENDPOINTS.join, Buffer.from(JSON.stringify(message))));
+      readJson(await session.ask(JOIN_ENDPOINTS.join, utf8(JSON.stringify(message))));
     const inside = readUnit(await tell({ type: "who" }));
     if (inside.unit !== says.unit) throw keyedError("CONFLICT", "error.join.otherUnit");
     return {
       says: inside,
       networks: () => inTurn(() => listNetworks(session)),
-      giveNetwork: (network) => inTurn(() => giveNetwork(session, network)),
+      giveNetwork: (network) => inTurn(() => giveNetwork(session, network, platform)),
       give: (ticket) =>
         inTurn(async () => {
           const kept = JoinKeptSchema.safeParse(await tell(ticket));
@@ -111,7 +120,7 @@ export async function openUnitJoin(carrier: UnitCarrier): Promise<UnitJoin> {
         throw keyedError("INVALID_INPUT", says.proof === "button" ? "error.join.pressButton" : "error.join.badCode");
       return await inTurn(async () => {
         if (wrong >= JOIN_WRONG_CODES_MAX) return { state: "wrong", left: 0 };
-        const session = await openUnitSession(carrier, JOIN_USER, code, { proving: () => (wrong += 1) });
+        const session = await openUnitSession(carrier, JOIN_USER, code, platform, { proving: () => (wrong += 1) });
         if (session === "later") return { state: "later" };
         if (session === "code") return { state: "wrong", left: JOIN_WRONG_CODES_MAX - wrong };
         wrong = 0;

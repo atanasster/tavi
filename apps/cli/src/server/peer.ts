@@ -52,6 +52,8 @@ export function peerOf(request: IncomingMessage, proxies: TrustedProxies, origin
 
 /** Each browser by what only it, or the ones listed after it, puts in its user agent. */
 const BROWSERS: readonly (readonly [RegExp, string])[] = [
+  // The phone app, in its own words before its web view's.
+  [/^TaviApp\//u, "Tavi app"],
   [/\bEdg(?:e|A|iOS)?\//u, "Edge"],
   [/\b(?:OPR|OPiOS|OPT)\//u, "Opera"],
   [/\bSamsungBrowser\//u, "Samsung Internet"],

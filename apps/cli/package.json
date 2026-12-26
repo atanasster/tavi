@@ -34,6 +34,7 @@
     "@tavi/agent-host": "workspace:*",
     "@tavi/child-kit": "workspace:*",
     "@tavi/client": "workspace:*",
+    "@tavi/joining": "workspace:*",
     "@tavi/contracts": "workspace:*",
     "@tavi/node-kit": "workspace:*",
     "@tavi/plugin-defaults": "workspace:*",

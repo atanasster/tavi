@@ -4,16 +4,16 @@ import {
   hostAndPort,
   JOIN_TICKET_MS,
   keyedError,
-  LinkNameSchema,
   readSetupCode,
   UNIT_HTTP_PORT,
   type HardwareJoin,
   type JoinTicket,
   type JoinUnit,
 } from "@tavi/contracts";
+import { clientNamed, openUnitJoin, type UnitJoin } from "@tavi/joining";
+import { NODE_JOIN } from "@tavi/joining/node";
 
 import { isHomeNetwork, isLinkLocal, isOneOf, isTailnet, isUniqueLocal } from "../../shared/address-ranges.js";
-import { openUnitJoin, type UnitJoin } from "./commissioner.js";
 import { openHttpCarrier } from "./http-carrier.js";
 import { findUnits, type FindUnits, type UnitPlace } from "./nearby.js";
 
@@ -60,12 +60,6 @@ export function readUnitPlace(at: string): UnitPlace | undefined {
   return isIP(address) === 0 || number === 0 || number > 65_535 ? undefined : { address, port: number };
 }
 
-/** The ticket, with the name the unit is to say in its hello: its model's, where that can be one. */
-export function clientNamed(ticket: JoinTicket, { device }: JoinUnit): JoinTicket {
-  const client = LinkNameSchema.safeParse(device.model);
-  return client.success ? { ...ticket, client: client.data } : ticket;
-}
-
 const keyOf = ({ address, port }: UnitPlace, unit: string): string => `${hostAndPort(address, port)} ${unit}`;
 
 export function createUnitJoiner({ addresses, own, now, warn, near = isNear, find = findUnits }: UnitJoinerOptions): UnitJoiner {
@@ -79,7 +73,7 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
     return place;
   };
   const open = async ({ address, port }: UnitPlace, answerMs?: number): Promise<UnitJoin> =>
-    await openUnitJoin(openHttpCarrier(address, port, answerMs));
+    await openUnitJoin(openHttpCarrier(address, port, answerMs), NODE_JOIN);
   const says = async (place: UnitPlace) => {
     const join = await open(place, SAYS_MS);
     join.close();

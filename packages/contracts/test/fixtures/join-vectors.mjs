@@ -1,5 +1,5 @@
 /**
- * The unit's half of a join, written apart from Tavi's own half (`apps/cli/src/features/join`), and whole sessions made
+ * The unit's half of a join, written apart from Tavi's own half (`packages/joining`), and whole sessions made
  * with both ends' secret numbers fixed (`docs/schemas/vectors/join-session.json`). An implementation of either end that
  * is given the secrets says these bytes. The arithmetic is Espressif's security 2: SRP-6a with SHA-512 over the 3072-bit
  * group of RFC 5054, then AES-256-GCM.

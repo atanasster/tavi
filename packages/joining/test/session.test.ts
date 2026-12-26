@@ -3,12 +3,13 @@ import { readFileSync } from "node:fs";
 import type { JoinEndpoint } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import type { joinSessionVectors } from "../../../../packages/contracts/test/fixtures/join-vectors.mjs";
-import { decodeMessage, encodeMessage } from "../../src/features/join/protobuf.js";
-import { openUnitSession, type UnitCarrier } from "../../src/features/join/session.js";
+import type { joinSessionVectors } from "../../contracts/test/fixtures/join-vectors.mjs";
+import { decodeMessage, encodeMessage } from "../src/protobuf.js";
+import { NODE_JOIN } from "../src/node.js";
+import { openUnitSession, type UnitCarrier } from "../src/session.js";
 
 const { sessions } = JSON.parse(
-  readFileSync(new URL("../../../../docs/schemas/vectors/join-session.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../../../docs/schemas/vectors/join-session.json", import.meta.url), "utf8"),
 ) as ReturnType<typeof joinSessionVectors>;
 
 /** Answers each question with the next of `answers`, and keeps what was asked. */
@@ -31,9 +32,9 @@ describe("a unit's session", () => {
   it.each(sessions)("says the bytes both ends agree on: $name", async ({ user, code, clientSecret, exchange, sealed }) => {
     const [who, unit] = sealed;
     const { carrier, asked } = scripted([exchange.response0, exchange.response1, unit?.bytes ?? ""]);
-    const session = await openUnitSession(carrier, user, code, { secret: Buffer.from(clientSecret, "hex") });
+    const session = await openUnitSession(carrier, user, code, NODE_JOIN, { secret: Buffer.from(clientSecret, "hex") });
     if (typeof session === "string") throw new Error(session);
-    expect((await session.ask("tavi-join", Buffer.from(who?.text ?? ""))).toString("utf8")).toBe(unit?.text);
+    expect(Buffer.from(await session.ask("tavi-join", Buffer.from(who?.text ?? ""))).toString("utf8")).toBe(unit?.text);
     expect(asked).toEqual([
       { endpoint: "prov-session", body: exchange.command0 },
       { endpoint: "prov-session", body: exchange.command1 },
@@ -44,7 +45,7 @@ describe("a unit's session", () => {
   const [{ user, code, clientSecret, exchange, sealed }] = sessions as [(typeof sessions)[number]];
   const open = async (answers: readonly string[], with_ = code) => {
     const { carrier, asked } = scripted(answers);
-    return { session: await openUnitSession(carrier, user, with_, { secret: Buffer.from(clientSecret, "hex") }), asked };
+    return { session: await openUnitSession(carrier, user, with_, NODE_JOIN, { secret: Buffer.from(clientSecret, "hex") }), asked };
   };
 
   it("tells a wrong code from a unit that begins none just now", async () => {
@@ -60,22 +61,24 @@ describe("a unit's session", () => {
     const forged = `${exchange.response1.slice(0, at)}${exchange.response1.slice(at, at + 2) === "00" ? "01" : "00"}${exchange.response1.slice(at + 2)}`;
     expect((await open([exchange.response0, forged])).session).toBe("code");
     // A public number that is none of the group's own would make the key one that anybody knows.
-    const zero = encodeMessage([
-      [2, 2],
-      [
-        12,
-        encodeMessage([
-          [1, 1],
-          [
-            21,
-            encodeMessage([
-              [2, Buffer.alloc(384)],
-              [3, Buffer.alloc(16, 1)],
-            ]),
-          ],
-        ]),
-      ],
-    ]).toString("hex");
+    const zero = Buffer.from(
+      encodeMessage([
+        [2, 2],
+        [
+          12,
+          encodeMessage([
+            [1, 1],
+            [
+              21,
+              encodeMessage([
+                [2, Buffer.alloc(384)],
+                [3, Buffer.alloc(16, 1)],
+              ]),
+            ],
+          ]),
+        ],
+      ]),
+    ).toString("hex");
     await expect(open([zero])).rejects.toThrow("not usable");
     await expect(open([exchange.command0])).rejects.toThrow("something other than its half");
     // Its count, which anybody on the way can change, begins at 1.
