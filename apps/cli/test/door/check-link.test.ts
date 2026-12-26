@@ -46,11 +46,12 @@ describe("the check of a client on the network", () => {
 
   it("passes one that does all it declares, and skips what is checked elsewhere", async () => {
     const rows = results(await checked(EVERYTHING));
-    const skipped = ["motion wheels"];
+    const skipped = ["motion wheels", "reading rain"];
     expect(Object.entries(rows).filter(([name, result]) => result !== (skipped.includes(name) ? "skipped" : "pass"))).toEqual([]);
     expect(Object.keys(rows)).toEqual([
       ...["certificate", "pair", "round trip", "still eye", "stream eye", "sound mic", "speaker mouth", "sensor air", "input top", "cue"],
       ...["gateway", "motion wheels", "text", "clock", "brief", "remind", "live", "live, taken off", "card", "manifest"],
+      ...["reading soil", "reading rain"],
       ...["health", "battery", "messages", "reconnection", "token refused"],
     ]);
     // A tone as the door says anything: frames of 20 ms, and silence for the last.
@@ -67,6 +68,15 @@ describe("the check of a client on the network", () => {
       ["idle", false],
     ]);
     expect(await listens(ran.port)).toBe(false);
+  });
+
+  it("says which reading its manifest declares is never sent, and which is sent that it does not", async () => {
+    const rows = await checked(
+      EVERYTHING.filter(({ cap }) => cap === "manifest"),
+      { misnames: true },
+    );
+    expect(rows.get("reading soil")).toMatch(/^fail: none in /u);
+    expect(rows.get("reading sol")).toBe("fail: its manifest declares none of that id");
   });
 
   it("asks nobody when nobody is there", async () => {

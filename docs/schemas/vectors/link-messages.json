@@ -224,6 +224,16 @@
       }
     },
     {
+      "name": "a reading its manifest declares",
+      "from": "client",
+      "message": {
+        "type": "reading",
+        "id": "soil",
+        "value": 31.5,
+        "ageMs": 40
+      }
+    },
+    {
       "name": "a press",
       "from": "client",
       "message": {

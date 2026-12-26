@@ -1,6 +1,7 @@
 import {
   BATTERY_LOW_PCT,
   HARDWARE_NOTICED_KINDS,
+  makersFigure,
   manifestBodies,
   type DeviceManifest,
   type DeviceRecord,
@@ -18,7 +19,8 @@ import type { BoardHealth } from "../door/owner.js";
 /**
  * What the devices served by name last measured, and how long ago: for the device's page, for Home, and for the
  * heartbeat, which is told of one that went quiet. Who is there is told to none of them. A device's name and place are
- * the household's words for it, and a board's may be its own: each is quoted. Nothing else its maker wrote comes from here.
+ * the household's words for it, and a board's may be its own: each is quoted. Of what its maker wrote come from here the ids,
+ * the quantities and the units of the readings a person approved, none of which has a space in it.
  */
 
 /** Who a report of device `handle` is from, when `part` of it made it. */
@@ -33,8 +35,11 @@ export interface AskedDevice {
   readonly approved: ReadonlyMap<string | null, DeviceManifest>;
 }
 
-interface LastReading {
+export interface LastReading {
   readonly quantity: string;
+  /** What its manifest calls it, of one that was sent by that, with the unit it gives. */
+  readonly id?: string;
+  readonly unit?: string;
   readonly value: number;
   readonly ageMs: number;
   /** It is older than such a reading holds, and than two of the longest waits its device declared between them. */
@@ -52,12 +57,25 @@ export interface LastOfBoard {
   readonly battery?: { readonly pct: number; readonly charging?: boolean; readonly ageMs: number };
 }
 
-/** The longest a device said it lets pass between two reports of `quantity`. */
-function longestWaitMs(manifest: DeviceManifest | undefined, quantity: string): number {
-  const waits = (manifest === undefined ? [] : manifestBodies(manifest)).flatMap(({ readings = [] }) =>
-    readings.flatMap((reading) => (reading.quantity === quantity && reading.everyS !== undefined ? [reading.everyS.max] : [])),
+const declaredIn = (manifest: DeviceManifest | undefined) =>
+  (manifest === undefined ? [] : manifestBodies(manifest)).flatMap(({ readings = [] }) => readings);
+
+/** The longest a device said it lets pass between two reports of what `reading` is one of. */
+function longestWaitMs(manifest: DeviceManifest | undefined, { id, quantity }: Pick<LastReading, "id" | "quantity">): number {
+  const waits = declaredIn(manifest).flatMap((reading) =>
+    (id === undefined ? reading.quantity === quantity : reading.id === id) && reading.everyS !== undefined ? [reading.everyS.max] : [],
   );
   return Math.max(0, ...waits) * 1_000;
+}
+
+/** The reading a report is, if it is one: of a room's quantity, or of the maker's own that is still declared. */
+function readingOf(manifest: DeviceManifest | undefined, { kind, data }: LastReport): Omit<LastReading, "ageMs" | "stale"> | undefined {
+  const { value } = data;
+  if (typeof value !== "number") return undefined;
+  if (kind === "env.reading") return typeof data["quantity"] === "string" ? { quantity: data["quantity"], value } : undefined;
+  if (kind !== "device.reading") return undefined;
+  const declared = declaredIn(manifest).find(({ id }) => id === data["reading"]);
+  return declared === undefined ? undefined : { quantity: declared.quantity, id: declared.id, unit: declared.unit, value };
 }
 
 const newest = <T extends { readonly ageMs: number }>(all: readonly T[]): T | undefined =>
@@ -74,11 +92,12 @@ export function lastOfBoards({ device, last, approved }: AskedDevice): readonly 
   const boards = device.parts.length === 0 ? [null] : device.parts.map(({ part }) => part);
   return boards.flatMap((board): LastOfBoard[] => {
     const said = saidBy({ device, last }, board);
-    const readings = said.flatMap(({ kind, data: { quantity, value }, ageMs, holds }): LastReading[] =>
-      kind === "env.reading" && typeof quantity === "string" && typeof value === "number"
-        ? [{ quantity, value, ageMs, stale: !holds && ageMs > 2 * longestWaitMs(approved.get(board), quantity) }]
-        : [],
-    );
+    const manifest = approved.get(board);
+    const readings = said.flatMap((report): LastReading[] => {
+      const reading = readingOf(manifest, report);
+      const { ageMs, holds } = report;
+      return reading === undefined ? [] : [{ ...reading, ageMs, stale: !holds && ageMs > 2 * longestWaitMs(manifest, reading) }];
+    });
     const pressed = newest(
       said.flatMap(({ kind, data: { button }, ageMs }) =>
         kind === "button.pressed" && typeof button === "string" ? [{ button, ageMs }] : [],
@@ -125,9 +144,14 @@ const FIGURES: Readonly<Record<string, readonly [says: string, unit: string]>> =
 const ORDER = Object.keys(FIGURES);
 const rounded = (value: number): number => Math.round(value * 10) / 10;
 
-/** A figure as a model is given it: no finer than anybody says one, with its unit. */
-export function figureOf(quantity: string, value: number): { readonly value: number; readonly unit?: string } {
-  const unit = FIGURES[quantity]?.[1].trim() ?? "";
+/** A figure as a model is given it: no finer than anybody says one, with its unit; of a maker's own, with the unit it declared. */
+export function figureOf({ quantity, value, unit: declared }: Pick<LastReading, "quantity" | "value" | "unit">): {
+  readonly value: number;
+  readonly unit?: string;
+} {
+  const known = FIGURES[quantity];
+  if (known === undefined) return makersFigure(value, declared);
+  const unit = known[1].trim();
   return { value: rounded(value), ...(unit === "" ? {} : { unit }) };
 }
 
@@ -148,24 +172,32 @@ export const agoOf = (ms: number): string => (ms < MINUTE_MS ? "now" : `${length
 function measuredBy(asked: AskedDevice, most: number, figuresMax: number): string | undefined {
   const { name, area } = asked.device;
   const boards = lastOfBoards(asked);
-  const readings = boards.flatMap(({ board, readings: all }) => all.map((reading) => ({ ...reading, board })));
+  // A maker's own are read by tool: a device that measures nothing else is not in this line, nor said to be silent in it.
+  const readings = boards.flatMap(({ board, readings: all }) =>
+    all.filter(({ quantity }) => FIGURES[quantity] !== undefined).map((reading) => ({ ...reading, board })),
+  );
   const latest = newest(readings);
   if (latest === undefined) return undefined;
   const who = `${JSON.stringify(name)}${area === null ? "" : ` in ${JSON.stringify(area)}`}`;
   const fresh = readings
-    .filter(({ stale, quantity }) => !stale && FIGURES[quantity] !== undefined)
+    .filter(({ stale }) => !stale)
     .toSorted((one, other) => ORDER.indexOf(one.quantity) - ORDER.indexOf(other.quantity));
   if (fresh.length === 0) return `${who}: nothing for ${lengthOf(latest.ageMs)}`;
   const quantities = [...new Set(fresh.map(({ quantity }) => quantity))].slice(0, most);
   const all = fresh.filter(({ quantity }) => quantities.includes(quantity));
   const shown = all.slice(0, figuresMax);
-  const figures = shown.map(({ quantity, value, board }) => {
+  const figures = shown.map(({ quantity, id, value, board }) => {
     const [says, unit] = FIGURES[quantity] ?? ["", ""];
     const figure = `${says}${String(rounded(value))}${unit}`;
-    // Two of its boards may measure the same.
-    return all.filter((one) => one.quantity === quantity).length > 1 && board !== null ? `${figure} (${JSON.stringify(board)})` : figure;
+    // Two of its boards may measure the same, and one board may in two places.
+    const alike = all.filter((one) => one.quantity === quantity);
+    const of = [
+      ...(alike.length > 1 && board !== null && alike.some((one) => one.board !== board) ? [board] : []),
+      ...(id !== undefined && alike.filter((one) => one.board === board).length > 1 ? [id] : []),
+    ];
+    return of.length === 0 ? figure : `${figure} (${of.map((one) => JSON.stringify(one)).join(" ")})`;
   });
-  if (all.length > shown.length) figures.push(`${String(all.length - shown.length)} more boards`);
+  if (all.length > shown.length) figures.push(`${String(all.length - shown.length)} more`);
   const age = Math.max(...shown.map(({ ageMs }) => ageMs));
   return `${who}: ${figures.join(", ")}, ${agoOf(age)}`;
 }
@@ -269,7 +301,7 @@ export function deviceSignals(
       const waitsMs = Math.max(
         QUIET_AFTER_MS,
         2 * wakesEveryMs(approved.get(part)),
-        read === undefined ? 0 : 2 * longestWaitMs(approved.get(part), read.quantity),
+        read === undefined ? 0 : 2 * longestWaitMs(approved.get(part), read),
       );
       const readMs = read === undefined ? undefined : nowMs - read.ageMs;
       // One that dials in says how it is all the time. Of any other, only one that measures is known to have stopped.

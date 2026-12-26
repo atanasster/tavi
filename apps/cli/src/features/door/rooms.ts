@@ -697,6 +697,9 @@ export function openRooms({
               case "sensor":
                 if (!senses.reading(message, halfTripMs())) refuse("malformed");
                 return;
+              case "reading":
+                if (!senses.declared(message, halfTripMs())) refuse("unknown");
+                return;
               case "say":
                 if (!mine.shows("text")) refuse("unknown");
                 else if (maySay()) void askOwner(room, mine, message);
@@ -740,6 +743,7 @@ export function openRooms({
           refused: refuse,
           closed: () => {
             gateway?.close();
+            senses.close();
             for (const carried of [...carriedScreens.values(), ...movers.values()]) carried.close();
             for (const [name, tunnel] of controllersHere) if ([...movers.values()].includes(tunnel)) controllersHere.delete(name);
             room.boards.delete(mine);

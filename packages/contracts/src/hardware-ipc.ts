@@ -192,8 +192,22 @@ export const HARDWARE_NOTICED_KINDS = [
 export const HardwareReportSchema = z.strictObject({
   /** Null for a device that is one thing. */
   board: LinkNameSchema.nullable(),
-  /** The last of each of the room's readings it was let report, with when it was taken; `stale` once it is too old to go by. */
-  readings: z.array(z.strictObject({ quantity: z.string(), value: z.number(), at: z.string(), stale: z.boolean() })).readonly(),
+  /**
+   * The last of each reading it was let report, with when it was taken; `stale` once it is too old to go by. One that its
+   * manifest gives a name of its own has that `id` and the `unit` it says.
+   */
+  readings: z
+    .array(
+      z.strictObject({
+        quantity: z.string(),
+        id: z.string().optional(),
+        unit: z.string().optional(),
+        value: z.number(),
+        at: z.string(),
+        stale: z.boolean(),
+      }),
+    )
+    .readonly(),
   /** The last of each thing it told of itself and of what is before it. A `range.distance` with no `distanceMm` found nothing near. */
   noticed: z
     .array(

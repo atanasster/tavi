@@ -54,7 +54,7 @@ export function registerReachTools(registry: ToolRegistry, reach: DeviceReach): 
     ...common,
     id: DEVICES_READ_TOOL_ID,
     description:
-      "Read what one of the home's devices last measured, with its unit and how long ago: temperature, humidity, air, light, its battery, and whether it senses somebody there, as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, or how a device is. What it calls stale or unavailable is not known now.",
+      "Read what one of the home's devices last measured, with its unit and how long ago: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, and whether it senses somebody there, as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now.",
     voiceFiller: "checking",
     inputSchema: ReadSchema,
     offered: offered((one) => readable(one).length > 0),

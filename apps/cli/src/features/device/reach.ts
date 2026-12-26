@@ -1,8 +1,8 @@
 import {
+  isRoomQuantity,
   DEFAULT_WORKSPACE_ID,
   deviceKey,
   deviceOfChat,
-  isRoomQuantity,
   manifestBodies,
   TaviError,
   type InvocationContext,
@@ -12,9 +12,20 @@ import {
   type ToolOfferContext,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
+import { quantityGivesOrder } from "@tavi/runtime";
 
 import type { DeviceRegistry } from "./registry.js";
-import { agoOf, figureOf, lastOfBoards, measuredLine, QUIET_AFTER_MS, runsOnBattery, saidBy, type WatchedDevice } from "./last-heard.js";
+import {
+  agoOf,
+  figureOf,
+  lastOfBoards,
+  measuredLine,
+  QUIET_AFTER_MS,
+  runsOnBattery,
+  saidBy,
+  type LastReading,
+  type WatchedDevice,
+} from "./last-heard.js";
 import { permittedOn, reachesDevices, type PermitRepositories } from "./permits.js";
 
 /**
@@ -56,21 +67,33 @@ const boardsOf = ({ device: { parts } }: WatchedDevice): readonly (string | null
 const isHere = (watched: WatchedDevice, board: string | null): boolean =>
   board === null ? watched.connected : watched.health.some(({ part }) => part === board);
 
-/** One thing a device was approved to measure, by its board. */
+/** One thing a device was approved to measure, by its board, with the last it said of it. */
 interface Declared {
   readonly board: string | null;
   readonly quantity: string;
-  /** What its maker calls each part that measures it: which of them a figure is from is not told. */
+  /** What its maker calls it; each of several that measure the same, where which of them a figure is from is not told. */
   readonly ids: readonly string[];
+  readonly last: LastReading | undefined;
 }
 
 function declaredBy(watched: WatchedDevice): readonly Declared[] {
+  const lasts = lastOfBoards(watched);
   return boardsOf(watched).flatMap((board) => {
     const manifest = watched.approved.get(board);
+    const last = lasts.find((one) => one.board === board)?.readings ?? [];
     const ids = new Map<string, string[]>();
     for (const { id, quantity } of manifest === undefined ? [] : manifestBodies(manifest).flatMap(({ readings = [] }) => readings))
-      if (isRoomQuantity(quantity)) ids.set(quantity, [...(ids.get(quantity) ?? []), id]);
-    return [...ids].map(([quantity, all]) => ({ board, quantity, ids: all }));
+      ids.set(quantity, [...(ids.get(quantity) ?? []), id]);
+    return [...ids].flatMap(([quantity, all]): Declared[] => {
+      const said = last.filter((one) => one.quantity === quantity);
+      const byId = all.flatMap((id): Declared[] => {
+        const mine = said.find((one) => one.id === id);
+        return mine === undefined ? [] : [{ board, quantity, ids: [id], last: mine }];
+      });
+      // One that came with no id is of one of those that sent nothing under theirs.
+      const others = all.filter((id) => !byId.some(({ ids }) => ids[0] === id));
+      return [...byId, ...(others.length === 0 ? [] : [{ board, quantity, ids: others, last: said.find(({ id }) => id === undefined) }])];
+    });
   });
 }
 
@@ -106,12 +129,11 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
 
   const readings = (can.includes("read") ? declaredBy(reached) : [])
     .filter(({ quantity, ids }) => wants(quantity, ...ids))
-    .map(({ board, quantity, ids }) => {
+    .map(({ board, quantity, ids, last }) => {
       const what = { ...onBoard(board), reading: ids.join(", "), quantity };
-      const last = lasts.find((one) => one.board === board)?.readings.find((one) => one.quantity === quantity);
       if (last === undefined) return { ...what, status: "unavailable" };
       if (last.stale) return { ...what, status: "stale", lastHeard: agoOf(last.ageMs) };
-      return { ...what, ...figureOf(quantity, last.value), ...age(last.ageMs), status: "ok" };
+      return { ...what, ...figureOf(last), ...age(last.ageMs), status: "ok" };
     });
 
   const battery = (can.includes("read") && wants("battery") ? boardsOf(reached) : []).flatMap((board) => {
@@ -156,6 +178,20 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
 /** How much of what it can reach a turn is told unasked. */
 const REACH_MAX_ENTRIES = 6;
 export const REACH_MAX_CHARS = 400;
+/** How much of that the names of what one device measures take, where there are more of them than anybody asks after. */
+const READS_MAX_CHARS = 160;
+
+const isMakers = (name: string): boolean => !isRoomQuantity(name) && name !== "battery" && name !== "presence";
+/** What is read of a device, as the line says it: those of any room first where all are too many, and a name that reads like an order left out. */
+function readsWords(names: readonly string[]): string {
+  const said = names.filter((name) => !quantityGivesOrder(name));
+  const fits = said.join(", ").length <= READS_MAX_CHARS;
+  const safe = fits ? said : said.toSorted((one, other) => Number(isMakers(one)) - Number(isMakers(other)));
+  let shown = safe.length;
+  while (shown > 1 && safe.slice(0, shown).join(", ").length > READS_MAX_CHARS) shown -= 1;
+  const more = names.length - shown;
+  return [...safe.slice(0, shown), ...(more === 0 ? [] : [`${String(more)} more: use reach.list`])].join(", ");
+}
 
 /** What a chat can read, as a list: `greenhouse "Big greenhouse" ["Garden"] reads temperatureC, battery; …`. Undefined when nothing. */
 export function reachLine(reached: readonly ReachedDevice[]): string | undefined {
@@ -163,7 +199,7 @@ export function reachLine(reached: readonly ReachedDevice[]): string | undefined
     const reads = readable(one);
     const { handle, name, area } = one.device;
     const called = deviceKey(name) === deviceKey(handle) ? "" : ` ${JSON.stringify(name)}`;
-    return reads.length === 0 ? [] : [`${handle}${called}${area === null ? "" : ` [${JSON.stringify(area)}]`} reads ${reads.join(", ")}`];
+    return reads.length === 0 ? [] : [`${handle}${called}${area === null ? "" : ` [${JSON.stringify(area)}]`} reads ${readsWords(reads)}`];
   });
   if (all.length === 0) return undefined;
   const line = (shown: number): string => `${all.slice(0, shown).join("; ")}${shown < all.length ? "; and more: use reach.list" : ""}`;
@@ -223,8 +259,13 @@ export function deviceReach({ registry, repositories, look }: ReachDependencies)
       const measured = reached.filter(
         ({ can, device }) => can.includes("read") && (isHome || (context.chatTaskId === undefined && device.id === asker.forDeviceId)),
       );
-      // What a device measures itself is told above; whether somebody is there is not.
-      const named = reached.filter(({ can, device }) => device.id !== asker.forDeviceId || can.includes("presence"));
+      // What a device measures of a room itself is told above; what its maker named, and whether somebody is there, are not.
+      const named = reached.filter(
+        (one) =>
+          one.device.id !== asker.forDeviceId ||
+          one.can.includes("presence") ||
+          declaredBy(one).some(({ quantity }) => !isRoomQuantity(quantity)),
+      );
       return definedOnly({ devices: measuredLine(measured), reach: reachLine(named) });
     },
   };

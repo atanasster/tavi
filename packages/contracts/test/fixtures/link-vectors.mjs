@@ -24,6 +24,7 @@ const ACCEPTED = [
   ["a gateway for two", "client", { type: "cap", cap: "gateway", max: 2 }],
   ["a range reading", "client", { type: "sensor", part: "tof", ageMs: 12, reading: { type: "range", distanceMm: 812, status: "valid" } }],
   ["a radar's state from its OUT pin", "client", { type: "sensor", part: "radar", ageMs: 0, reading: { type: "gates", state: "moving" } }],
+  ["a reading its manifest declares", "client", { type: "reading", id: "soil", value: 31.5, ageMs: 40 }],
   ["a press", "client", { type: "input", id: "b1", event: "press", ageMs: 4 }],
   ["a button let go", "client", { type: "input", id: "b1", event: "release", ageMs: 31, heldMs: 1840 }],
   ["the mute switch on", "client", { type: "input", id: "mute", event: "on", ageMs: 0 }],

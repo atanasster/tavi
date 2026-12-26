@@ -20,6 +20,7 @@
     "safety.co": "#/$defs/SensorKind.safety.co",
     "safety.water": "#/$defs/SensorKind.safety.water",
     "env.reading": "#/$defs/SensorKind.env.reading",
+    "device.reading": "#/$defs/SensorKind.device.reading",
     "os.idle": "#/$defs/SensorKind.os.idle",
     "os.mic": "#/$defs/SensorKind.os.mic",
     "os.focus": "#/$defs/SensorKind.os.focus",
@@ -565,6 +566,23 @@
       },
       "required": [
         "quantity",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "SensorKind.device.reading": {
+      "type": "object",
+      "properties": {
+        "reading": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+        },
+        "value": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "reading",
         "value"
       ],
       "additionalProperties": false

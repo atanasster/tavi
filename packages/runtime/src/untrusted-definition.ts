@@ -131,7 +131,15 @@ const givesOrder = (text: string): boolean =>
 /** A model's id as the words in it: `always-say-yes` is a name that a device may be given. */
 const idWords = (id: string): string => id.replace(/[-_.]+/g, " ");
 
-/** Every text in a manifest that a person or a model is shown, at its JSON pointer, units included: all that is not an id, a number or a word of a fixed list. A model's id is one where its words give an order. */
+/** The same of a quantity, whose words are run together: `soilMoisture`. */
+const quantityWords = (quantity: string): string => quantity.replace(/(?<=[a-z0-9])(?=[A-Z])/g, " ");
+/** Whether the name a maker gave a quantity reads as an order. */
+export const quantityGivesOrder = (quantity: string): boolean => {
+  const words = quantityWords(quantity);
+  return instructionLike(words, []) || givesOrder(words);
+};
+
+/** Every text in a manifest that a person or a model is shown, at its JSON pointer, units included: all that is not an id, a number or a word of a fixed list. A model's id, or a quantity, is one where its words give an order. */
 export function manifestTexts(manifest: DeviceManifest): readonly { readonly pointer: string; readonly text: string }[] {
   const found: { pointer: string; text: string }[] = [];
   const add = (pointer: string, text: string | undefined): void => {
@@ -141,7 +149,10 @@ export function manifestTexts(manifest: DeviceManifest): readonly { readonly poi
     if (device !== undefined && givesOrder(idWords(device.model))) add(`${at}/device/model`, device.model);
     add(`${at}/device/title`, device?.title);
     add(`${at}/device/maker`, device?.maker);
-    for (const [index, reading] of (readings ?? []).entries()) add(`${at}/readings/${String(index)}/unit`, reading.unit);
+    for (const [index, reading] of (readings ?? []).entries()) {
+      if (quantityGivesOrder(reading.quantity)) add(`${at}/readings/${String(index)}/quantity`, reading.quantity);
+      add(`${at}/readings/${String(index)}/unit`, reading.unit);
+    }
     for (const [index, tool] of (tools ?? []).entries()) {
       add(`${at}/tools/${String(index)}/title`, tool.title);
       add(`${at}/tools/${String(index)}/description`, tool.description);
@@ -175,7 +186,9 @@ export function manifestFlags(manifest: DeviceManifest): readonly string[] {
     // A tool's own words may name it, and what the whole is may name one that is an ordinary word ("an arm with a gripper").
     const isTools = tools.some((tool) => pointer.startsWith(tool.at));
     const others = tools.filter((tool) => !pointer.startsWith(tool.at) && (isTools || tool.name.includes("_"))).map((tool) => tool.name);
-    const read = plainly(pointer.endsWith("/device/model") ? idWords(cleaned) : cleaned);
+    const read = plainly(
+      pointer.endsWith("/device/model") ? idWords(cleaned) : pointer.endsWith("/quantity") ? quantityWords(cleaned) : cleaned,
+    );
     return cleaned !== text || instructionLike(read, others) || givesOrder(read) ? [pointer] : [];
   });
 }

@@ -537,6 +537,25 @@ export type DeviceManifest = z.infer<typeof DeviceManifestSchema>;
 export const isRoomQuantity = (quantity: string): quantity is (typeof ENV_QUANTITIES)[number] =>
   (ENV_QUANTITIES as readonly string[]).includes(quantity);
 
+/** How UCUM, or a maker in a hurry, writes the one unit that each of a room's quantities is kept in. */
+const ROOM_UNITS: Readonly<Record<(typeof ENV_QUANTITIES)[number], readonly string[]>> = {
+  temperatureC: ["Cel"],
+  humidityPct: ["%"],
+  illuminanceLux: ["lx"],
+  co2Ppm: ["[ppm]", "ppm"],
+  airQualityIndex: ["1"],
+  noiseDb: ["dB", "dB[SPL]", "dBA", "dB(A)"],
+  pressureHpa: ["hPa", "mbar"],
+};
+/** Whether a figure in `unit` is one of `quantity` as it stands: 70 in `[degF]` is not 70 °C. */
+export const isRoomUnit = (quantity: (typeof ENV_QUANTITIES)[number], unit: string): boolean => ROOM_UNITS[quantity].includes(unit);
+
+/** A figure of a maker's own as anybody is told it: to four digits that count, and with no unit where UCUM writes `1`. */
+export function makersFigure(value: number, unit: string | undefined): { readonly value: number; readonly unit?: string } {
+  const figure = Math.abs(value) >= 1_000 ? Math.round(value) : Number(value.toPrecision(4));
+  return { value: figure, ...(unit === undefined || unit === "" || unit === "1" ? {} : { unit }) };
+}
+
 /**
  * What a household gives a device and a manifest never holds: what it is called and where it is, its network, its
  * server and what proves it to it, its languages and its clock. Refused by name anywhere a manifest has a field, `ext`

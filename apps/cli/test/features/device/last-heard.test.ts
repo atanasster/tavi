@@ -86,6 +86,36 @@ describe("what a device last said", () => {
     expect(lastOfBoards(asked(old, undefined, every(600)))[0]?.readings[0]?.stale).toBe(true);
   });
 
+  it("has a maker's own by what its manifest calls it, for as long as that declares it", () => {
+    const soil = (max?: number) => ({
+      readings: [{ id: "soil", quantity: "soilMoisture", unit: "%", ...(max === undefined ? {} : { everyS: { min: 1, max } }) }],
+    });
+    const last = [
+      { ...said("ear", "device.reading", { reading: "soil", value: 31.52 }, 2 * MINUTE), holds: false },
+      said("ear", "device.reading", { reading: "gone", value: 4 }),
+    ];
+    const one = { quantity: "soilMoisture", id: "soil", unit: "%", value: 31.52, ageMs: 2 * MINUTE };
+    expect(lastOfBoards(asked(last, undefined, soil()))).toEqual([{ board: "ear", readings: [{ ...one, stale: true }] }]);
+    expect(lastOfBoards(asked(last, undefined, soil(90)))[0]?.readings).toEqual([{ ...one, stale: false }]);
+    // Home's line has the room's own quantities alone, and does not call a device silent for having none.
+    expect(measuredLine([asked(last, undefined, soil(90))])).toBeUndefined();
+    const old = [...last, reading("ear", "temperatureC", 21, 3 * HOUR)];
+    expect(measuredLine([asked(old, undefined, soil(90))])).toMatch(/: nothing for 3 h\.$/u);
+  });
+
+  it("tells two readings of one quantity on one board apart by what its manifest calls them", () => {
+    const declares = {
+      readings: [
+        { id: "air.temp", quantity: "temperatureC", unit: "Cel" },
+        { id: "soil.temp", quantity: "temperatureC", unit: "Cel" },
+      ],
+    };
+    const of = (id: string, value: number) => said("ear", "device.reading", { reading: id, value });
+    expect(measuredLine([asked([of("air.temp", 24), of("soil.temp", 11)], undefined, declares)])).toMatch(
+      /: 24 °C \("air\.temp"\), 11 °C \("soil\.temp"\), now\.$/u,
+    );
+  });
+
   it("is each board's own, and never who is there", () => {
     const last = [
       said("ear", "presence.entered", {}),
@@ -142,7 +172,7 @@ describe("what Home is told of it", () => {
     const each = boards.map(({ part }) => reading(part, "temperatureC", 10));
     const name = "A".repeat(40);
     const one = measuredLine([named(name, each, name, boards)]) ?? "";
-    expect(one).toMatch(/^"A+" in "A+": 10 °C \("long-name[^"]+0"\), 10 °C \("[^"]+1"\), 6 more boards, now\.$/u);
+    expect(one).toMatch(/^"A+" in "A+": 10 °C \("long-name[^"]+0"\), 10 °C \("[^"]+1"\), 6 more, now\.$/u);
     const two = measuredLine([named(name, each, name, boards), named("Hall", each, null, boards)]) ?? "";
     for (const line of [one, two]) expect(line.length).toBeLessThanOrEqual(MEASURED_MAX_CHARS);
     expect(two).toContain(`"Hall": 10 °C`);

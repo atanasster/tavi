@@ -1,6 +1,7 @@
 import {
   DEVICE_CONFIRMS_MAX,
   isRoomQuantity,
+  isRoomUnit,
   manifestBodies,
   readDeviceManifest,
   SENSOR_EVENT_KINDS,
@@ -67,35 +68,70 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
       ),
     what: ({ quantity }) => String(quantity),
   },
+  "device.reading": {
+    // One of a room's quantities is told in the unit those are kept in: a value in another is taken by no name.
+    declares: (manifest, { reading }) =>
+      manifestBodies(manifest).some(({ readings = [] }) =>
+        readings.some(({ id, quantity, unit }) => id === reading && (!isRoomQuantity(quantity) || isRoomUnit(quantity, unit))),
+      ),
+    what: ({ reading }) => String(reading),
+  },
   "power.battery": {
     declares: (manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery"),
     what: () => "battery",
   },
 };
 
-function readApproved(texts: readonly DeviceManifestTexts[]): ReadonlyMap<string | null, DeviceManifest> {
-  const read = new Map<string | null, DeviceManifest>();
-  for (const { part, approved } of texts) {
-    const manifest = approved === null ? undefined : readDeviceManifest(new TextEncoder().encode(approved));
-    if (manifest?.ok === true) read.set(part, manifest.manifest);
+interface ReadManifests {
+  readonly approved: ReadonlyMap<string | null, DeviceManifest>;
+  /** Of each board whose next manifest waits, the readings that are another thing in it, or none: what it sends by those ids is that now. */
+  readonly changed: ReadonlyMap<string | null, ReadonlySet<string>>;
+}
+
+function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
+  const read = (text: string | null): DeviceManifest | undefined => {
+    const manifest = text === null ? undefined : readDeviceManifest(new TextEncoder().encode(text));
+    return manifest?.ok === true ? manifest.manifest : undefined;
+  };
+  const readingsOf = (manifest: DeviceManifest) => manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
+  const approved = new Map<string | null, DeviceManifest>();
+  const changed = new Map<string | null, ReadonlySet<string>>();
+  for (const { part, ...one } of texts) {
+    const [now, next] = [read(one.approved), read(one.waiting)];
+    if (now === undefined) continue;
+    approved.set(part, now);
+    if (next === undefined) continue;
+    const after = new Map(readingsOf(next).map((reading) => [reading.id, reading]));
+    const others = readingsOf(now).filter(({ id, quantity, unit }) => {
+      const then = after.get(id);
+      return then?.quantity !== quantity || then.unit !== unit;
+    });
+    if (others.length > 0) changed.set(part, new Set(others.map(({ id }) => id)));
   }
-  return read;
+  return { approved, changed };
 }
 
 /** What is in force of each board, read once for each state of its device's record. */
-const inForce = new WeakMap<DeviceRecord, Promise<ReadonlyMap<string | null, DeviceManifest>>>();
-export async function approvedOf(
-  registry: Pick<DeviceRegistry, "manifests">,
-  device: DeviceRecord,
-): Promise<ReadonlyMap<string | null, DeviceManifest>> {
+const inForce = new WeakMap<DeviceRecord, Promise<ReadManifests>>();
+async function manifestsOf(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<ReadManifests> {
   let known = inForce.get(device);
   if (known === undefined) {
-    known = registry.manifests(device.id).then(readApproved);
+    known = registry.manifests(device.id).then(readManifests);
     inForce.set(device, known);
     known.catch(() => inForce.delete(device));
   }
   return await known;
 }
+
+/** What a person approved of each board, or of the whole. */
+export const approvedOf = async (registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<ReadManifests["approved"]> =>
+  (await manifestsOf(registry, device)).approved;
+
+/** The readings of each board that its next manifest, which waits, makes another thing of. */
+export const changedReadingsOf = async (
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+): Promise<ReadManifests["changed"]> => (await manifestsOf(registry, device)).changed;
 
 /** How `manifest` says its device answers, or how one with those parts does. */
 function channelOf(manifest: DeviceManifest): TurnDevice["channel"] {
@@ -213,7 +249,12 @@ export function describedForModel(
                 buttons: inputs?.map(({ id }) => id),
                 power: power?.source,
                 sleeps: reach?.mode === "sleeps" ? true : undefined,
-                measures: readings?.map(({ id, quantity, min, max }) => ({ id, quantity, ...definedOnly({ min, max }) })),
+                measures: readings?.map(({ id, quantity, unit, min, max }) => ({
+                  id,
+                  quantity,
+                  // A room's quantity says its unit itself.
+                  ...definedOnly({ unit: isRoomQuantity(quantity) && isRoomUnit(quantity, unit) ? undefined : unit, min, max }),
+                })),
                 notices: events?.map(({ kind }) => kind),
               }),
             };
@@ -298,11 +339,18 @@ export async function reportRefusal(
   if (board !== null && !device.parts.some(({ part }) => part === board))
     return refused("NOT_AUTHORIZED", `${device.id} has no board ${board}`);
   const which = board === null ? device.id : `${device.id} ${board}`;
-  const manifest = (await approvedOf(registry, device)).get(board);
+  const { approved, changed } = await manifestsOf(registry, device);
+  const manifest = approved.get(board);
   if (manifest === undefined)
     return refused(
       "NOT_AUTHORIZED",
       `nothing ${which} reports is taken until what it says it is is approved: tavi device show ${device.id}`,
+    );
+  // Its value is of what the new firmware says it is, which would be told in the old one's unit.
+  if (reported === "device.reading" && changed.get(board)?.has(String(data["reading"])) === true)
+    return refused(
+      "NOT_AUTHORIZED",
+      `${which} says its ${known.what(data)} is something else now: it is taken once that is approved: tavi device show ${device.id}`,
     );
   if (known.declares(manifest, data)) return undefined;
   return refused("NOT_AUTHORIZED", `${which} may not report its ${known.what(data)}: the manifest approved for it declares none`);

@@ -184,6 +184,8 @@ export interface WorldState {
   down(sources: readonly string[]): void;
   /** Sources that are gone: what they said is forgotten, and is not theirs again when one of that name comes. */
   forget(sources: readonly string[]): void;
+  /** Forgets the reports that `is` picks, of sources that stay. */
+  forgetReports(is: (report: Pick<LastReport, "kind" | "source" | "data">) => boolean): void;
   presence(): PresenceSlice;
   attention(): AttentionSlice;
   ambient(): AmbientSlice;
@@ -216,6 +218,7 @@ const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
   "audio.event": 60_000,
   "audio.direction": 5_000,
   "env.reading": 30 * 60_000,
+  "device.reading": 60_000,
   "os.idle": 120_000,
   "os.mic": 120_000,
   "os.power": 10 * 60_000,
@@ -248,6 +251,7 @@ function keyOf(observation: StampedObservation): string {
   if (kind === "contact.opened" || kind === "contact.closed") return "contact";
   if (kind === "mute.on" || kind === "mute.off") return "mute";
   if (kind === "env.reading") return `env.${String(data?.["quantity"] ?? "")}`;
+  if (kind === "device.reading") return `${kind}.${String(data?.["reading"] ?? "")}`;
   return kind;
 }
 
@@ -464,6 +468,10 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
         lastSeen.delete(source);
         downSources.delete(source);
       }
+    },
+    forgetReports(is) {
+      for (const [id, { source, observation }] of entries)
+        if (is({ source, kind: observation.kind, data: observation.data ?? {} })) entries.delete(id);
     },
     presence: () => derivePresence(options.monotonicMs()),
     attention() {

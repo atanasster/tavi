@@ -400,6 +400,7 @@ export {
   instructionLike,
   manifestFlags,
   manifestTexts,
+  quantityGivesOrder,
   poisoningLike,
   untrustedLine,
 } from "./untrusted-definition.js";

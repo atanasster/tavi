@@ -211,6 +211,15 @@ describe("the world state", () => {
     expect(world.presence().state).toBe("unknown");
   });
 
+  it("forgets the reports that are picked, and nothing else of their source", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    for (const reading of ["soil", "load"]) world.observe(stamped(time, "device.reading", { source: "ear", data: { reading, value: 3 } }));
+    world.forgetReports(({ kind, data }) => kind === "device.reading" && data["reading"] === "soil");
+    expect(world.last()).toMatchObject([{ data: { reading: "load" } }]);
+    expect(world.snapshot().sources).toEqual({ live: ["ear"], stale: [] });
+  });
+
   it("knows speaking and when the person last spoke from the owner's own facts", () => {
     const time = clock();
     const world = createWorldState(time);

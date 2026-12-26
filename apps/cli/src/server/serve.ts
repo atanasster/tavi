@@ -50,7 +50,7 @@ import { createHealthWatch, DEVICE_HEALTH_SAMPLE_INTERVAL_MS, type HealthWatch }
 import { startServiceOutputTrim } from "./service-output.js";
 import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
-import { approvedOf, cameraInForce } from "../features/device/declared.js";
+import { approvedOf, cameraInForce, changedReadingsOf } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
@@ -1478,14 +1478,34 @@ function letGoOfSources(device: ServedDevice, here: readonly (string | undefined
 /** Of each device, the sources whose board was taken out or replaced, until that one is let go. */
 const replacedSources = new WeakMap<ServedDevice, Set<string>>();
 
-/** Forgets what a board said that was taken out, or that another took the place of, whatever that one is called. */
+/**
+ * Forgets what a board said that was taken out, or that another took the place of, whatever that one is called; and, of one
+ * whose new firmware makes another thing of a reading, the figure that was the old one.
+ */
 function forgetBoardsGone(runtime: TaviRuntime): () => void {
   const boardsOf = new Map(runtime.devices.list().map(({ id, parts }) => [id, parts]));
-  return runtime.devices.onChange(({ device: { id, handle, parts } }) => {
+  return runtime.devices.onChange(({ device }) => {
+    const { id, handle, parts } = device;
     const gone = (boardsOf.get(id) ?? []).filter((was) => !parts.some(({ part, addedAt }) => part === was.part && addedAt === was.addedAt));
     boardsOf.set(id, parts);
     const served = servedDevices.get(runtime)?.get(id);
-    if (served === undefined || gone.length === 0) return;
+    if (served === undefined) return;
+    if (device.manifests.some(({ approved, waiting }) => approved !== null && waiting !== null))
+      void changedReadingsOf(runtime.devices, device).then(
+        (changed) => {
+          for (const [part, ids] of changed) {
+            const from = sourceOf(handle, part ?? undefined);
+            loadedSensorHub(served)?.world.forgetReports(
+              ({ kind, source, data }) =>
+                kind === "device.reading" &&
+                (source === from || (part === null && source.startsWith(`${from}/`))) &&
+                ids.has(String(data["reading"])),
+            );
+          }
+        },
+        (error: unknown) => runtime.logger.warn("a device's new description could not be read", { device: id, error: errorMessage(error) }),
+      );
+    if (gone.length === 0) return;
     const sources = gone.map(({ part }) => sourceOf(handle, part));
     replacedSources.set(served, new Set([...(replacedSources.get(served) ?? []), ...sources]));
     loadedSensorHub(served)?.world.forget(sources);

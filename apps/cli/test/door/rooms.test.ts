@@ -963,6 +963,35 @@ describe("what a device's boards sense", () => {
     expect(mains.health.at(-1)).toEqual(["hall", "ear", null]);
   });
 
+  it("passes on a reading its manifest declares by its id, as it changes and before it is forgotten", async () => {
+    const claim = { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability;
+    const { sessions, says, told, ear, clock } = await board([claim]);
+    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["device.reading"] } });
+    const soil = (value: number, id = "soil"): LinkClientMessage => ({ type: "reading", id, value, ageMs: 40 });
+    says(soil(31.5), soil(31.5), soil(31.6), soil(12, "pot"));
+    const said = [
+      { kind: "device.reading", reading: "soil", value: 31.5 },
+      { kind: "device.reading", reading: "soil", value: 31.6 },
+      { kind: "device.reading", reading: "pot", value: 12 },
+    ];
+    expect(told()).toEqual(said);
+    // The owner holds one for a minute.
+    clock.ms += 25_000;
+    says(soil(31.6));
+    expect(told()).toEqual([...said, said[1]]);
+    expect(ear.got.filter(({ type }) => type === "error")).toEqual([]);
+    // However many it makes up, no more than 32 are heard.
+    says(...Array.from({ length: 200 }, (_, n) => soil(n, `x${String(n)}`)));
+    expect(new Set(told().map((one) => (one as { reading?: string }).reading)).size).toBe(32);
+  });
+
+  it("refuses one from a board that has no manifest", async () => {
+    const { says, told, ear } = await board([sensor("air", "air")]);
+    says({ type: "reading", id: "soil", value: 31.5, ageMs: 40 });
+    expect(ear.got).toEqual([{ type: "error", error: "unknown", fatal: false }]);
+    expect(told()).toEqual([]);
+  });
+
   it("refuses a reading with no value in it, and passes over what it takes nothing of", async () => {
     const { says, told, ear } = await board([sensor("air", "air"), sensor("far", "range")]);
     says(reads("air", { type: "quantity", quantity: "temperatureC" }));

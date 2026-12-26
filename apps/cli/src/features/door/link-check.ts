@@ -1,5 +1,8 @@
 import {
   CAMERA_STALE_MS,
+  type DeviceManifest,
+  isRoomQuantity,
+  isRoomUnit,
   LINK_SOUND_RATE,
   type LinkCapability,
   type LinkClientMessage,
@@ -7,6 +10,7 @@ import {
   type LinkOpening,
   type LinkServerMessage,
   type LinkTransport,
+  manifestBodies,
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
@@ -14,7 +18,7 @@ import { median, type LineCheck } from "../device/line-check.js";
 import { checkManifest } from "../device/manifest-check.js";
 import type { LinkConnection } from "./connection.js";
 import { manifestPieces } from "./manifest-pieces.js";
-import { isReadingOf } from "./senses.js";
+import { DECLARED_MOST, isReadingOf } from "./senses.js";
 
 /**
  * What a client on the link declares, held to `docs/LINK.md`: each capability is used as the door uses it, and judged by a
@@ -48,6 +52,9 @@ const STILL_MS = 1_500;
 const STREAM_SLACK = 0.3;
 const STREAM_FOR_MS = 5_000;
 const PRESS_MS = 250;
+/** How long a reading its manifest declares is waited for, unless that says it comes less often, and the longest any is. */
+const DECLARED_WITHIN_MS = 2_000;
+const DECLARED_MOST_MS = 60_000;
 const SOUND_LOSS = 0.01;
 const SOUND_DRIFT_PPM = 2_000;
 const SOUND_FOR_MS = 60_000;
@@ -230,6 +237,36 @@ export async function checkClient(
       : judged("round trip", trip <= ROUND_TRIP_MS, `${ms(trip)}${trip <= ROUND_TRIP_MS ? "" : `, over ${ms(ROUND_TRIP_MS)}`}`, trip),
   );
 
+  /** Each reading of its manifest's own is heard, by the id it has there. One of a room's quantities may be a sensor part's instead. */
+  const judgeDeclared = async (manifest: DeviceManifest): Promise<void> => {
+    const declared = manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
+    const own = declared.filter((one) => !isRoomQuantity(one.quantity));
+    if (own.length > DECLARED_MOST)
+      checks.push(judged("readings", false, `${String(own.length)} of its own, and no more than ${String(DECLARED_MOST)} are heard`));
+    for (const { id, quantity, unit } of declared)
+      if (isRoomQuantity(quantity) && !isRoomUnit(quantity, unit))
+        checks.push(judged(`reading ${id}`, false, `${quantity} is not in ${unit}: a reading by its id is not taken in that unit`));
+    // All of them are waited for from here on: two that come together wait for each other's next time no longer.
+    const [from, since] = [heard.length, performance.now()];
+    for (const { id, quantity, everyS } of own) {
+      const within = Math.max(DECLARED_WITHIN_MS, (everyS?.max ?? 0) * 1_000);
+      const name = `reading ${id}`;
+      if (within > DECLARED_MOST_MS) {
+        checks.push(skipped(name, `it may be ${seconds(within)} between two of ${quantity}, longer than is waited`));
+        continue;
+      }
+      const came = await next(
+        saidOf("reading", (message) => message.id === id),
+        Math.max(0, since + within + WAIT_MS - performance.now()),
+        from,
+      );
+      checks.push(judged(name, came !== undefined, came === undefined ? `none in ${seconds(within + WAIT_MS)}` : "it reads"));
+    }
+    const sent = new Set(heard.flatMap((one) => ("message" in one && one.message.type === "reading" ? [one.message.id] : [])));
+    for (const id of sent)
+      if (!declared.some((one) => one.id === id)) checks.push(judged(`reading ${id}`, false, "its manifest declares none of that id"));
+  };
+
   const judge = async (capability: LinkCapability, slot: number): Promise<void> => {
     switch (capability.cap) {
       case "camera": {
@@ -399,7 +436,7 @@ export async function checkClient(
           );
         const report = checkManifest("manifest", Buffer.from(text.text));
         checks.push(judged("manifest", report.ok, report.ok ? "a server takes it" : (report.why ?? "a server does not take it")));
-        return;
+        return report.manifest === undefined ? undefined : await judgeDeclared(report.manifest);
       }
       case "text": {
         if (person === undefined) return void checks.push(skipped("text", "a person types on it, and nobody is asked"));

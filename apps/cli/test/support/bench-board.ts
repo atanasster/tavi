@@ -4,7 +4,14 @@ import { sha256Hex, sleep } from "@tavi/node-kit";
 import type { AtTheBoard } from "../../src/features/door/link-check.js";
 import { dialDoor, type LinkClient } from "./link-client.js";
 
-const MANIFEST = canonicalJson({ manifest: 1, device: { model: "bench" } });
+const MANIFEST = canonicalJson({
+  manifest: 1,
+  device: { model: "bench" },
+  readings: [
+    { id: "soil", quantity: "soilMoisture", unit: "%", everyS: { min: 1, max: 1 } },
+    { id: "rain", quantity: "rainfallMm", unit: "mm", everyS: { min: 1, max: 3_600 } },
+  ],
+});
 export const EVERYTHING = [
   { cap: "camera", id: "eye", width: 640, height: 480, fps: 5 },
   { cap: "audio.in", id: "mic", rate: 16_000, echo: "none" },
@@ -35,6 +42,8 @@ export interface Faults {
   readonly loses?: number;
   readonly pressAgeMs?: number;
   readonly level?: boolean;
+  /** It sends its reading under an id its manifest does not have. */
+  readonly misnames?: boolean;
   /** No fault: its pad is touched before anybody is asked to. */
   readonly touched?: boolean;
 }
@@ -65,6 +74,8 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
       now.send({ type: "sensor", part: "air", ageMs: 0, reading: { type: "quantity", quantity: "temperatureC", value: 20 } }),
     );
     every(40, () => now.send({ type: "health", uptime: 1, ...(faults.level === false ? {} : { batteryPct: 80 }) }));
+    if (caps.some((one) => "cap" in one && one.cap === "manifest"))
+      every(50, () => now.send({ type: "reading", id: faults.misnames === true ? "sol" : "soil", value: 31.5, ageMs: 0 }));
     if (faults.touched === true) now.send(TOUCH);
     if (faults.garbles === true) {
       now.send({ type: "shout", text: "a secret" });

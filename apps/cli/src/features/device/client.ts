@@ -25,6 +25,7 @@ import {
   type HardwareUnit,
   type HardwareUnits,
   canonicalJson,
+  makersFigure,
   DEFAULT_CABLE_BAUD,
   MANIFEST_MAX_BYTES,
   type HardwarePayload,
@@ -719,12 +720,20 @@ function noticedText({ kind, distanceMm, edge, upright }: NonNullable<HardwareRe
   }
 }
 
+const figureText = (value: number, declared: string | undefined): string => {
+  const { value: figure, unit } = makersFigure(value, declared);
+  return `${String(figure)}${unit === undefined ? "" : ` ${unit}`}`;
+};
+
 /** What a board says now: `temperatureC 21.5 at …; battery 80%, charging, signal -61 dBm, up 3600 s`. */
 function nowText(report: HardwareReport | undefined): string {
   if (report === undefined) return "";
   const { readings, noticed = [], pressed, battery, health } = report;
   return [
-    ...readings.map(({ quantity, value, at, stale }) => `${quantity} ${String(value)} at ${at}${stale ? " (too old to go by)" : ""}`),
+    ...readings.map(
+      ({ quantity, id, unit, value, at, stale }) =>
+        `${id ?? quantity} ${figureText(value, unit)} at ${at}${stale ? " (too old to go by)" : ""}`,
+    ),
     ...noticed.map((one) => `${noticedText(one)} at ${one.at}`),
     ...(pressed === undefined ? [] : [`button ${pressed.button} pressed at ${pressed.at}`]),
     ...(battery === undefined ? [] : [`battery ${String(battery.pct)}%${battery.charging === true ? ", charging" : ""} at ${battery.at}`]),

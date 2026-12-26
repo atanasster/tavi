@@ -34,6 +34,7 @@ A name (a client's, a capability's `id`, a sensor part's) is 1 to 32 of `A-Za-z0
 | `hello` | `link` (1), `client` (its name), `class`, `board` (1 to 32 printable ASCII), `caps` (how many `cap` messages follow, 0 to 16); serial: `maxLine` (128 to 1024, else 512); over the network: exactly one of `token` (64 lower-case hex), `pair` (six digits) or `ticket` (64 lower-case hex); and of a board that has an id of its own, always with a `ticket` and best with every hello, `unit`: `id` (32 lower-case hex), `kind` (`bench`, `sealed`) and `store` (`open`, `encrypted`) (3) | The first message on every connection. `link` names the link, so a board is never mistaken for a motion controller, whose line looks alike |
 | `cap` | `cap` and that capability's fields (2.3) | One capability; exactly `caps` of them follow `hello`, before anything else |
 | `sensor` | `part`, `ageMs`, `reading` | A sensor part's raw reading, taken `ageMs` ago, in one of the forms below |
+| `reading` | `id`, `value` (a number), `ageMs` | A reading that its [manifest](DEVICE-MANIFEST.md) declares, by its id there, for what no family of sensor parts reads. From a client with no `manifest` it is `unknown` |
 | `input` | `id`, `event` (`press` and `release` for a button; `on` or `off` for a mute switch), `ageMs`; with `release`, and only then, `heldMs` | A control moved. `heldMs` is how long the button was held, by the board's own clock, so a slow network makes no tap a hold. A board that cannot tell a release sends none, and its button cannot be given a question (5) |
 | `health` | `uptime` (seconds), and what it has of `rssi` (dBm, -127 to 0), `heapFree` (bytes), `tempC` (-40 to 125); from a board with a `battery`, `batteryPct` (0 to 100) and, only beside it, `charging` and `batteryMv` (0 to 60000) | Every 10 s (6) |
 | `pong` | `n` | The answer to the server's `ping` with the same `n` |
@@ -135,6 +136,8 @@ The boards of one device name each camera, sensor part, button, microphone and s
 
 Send `manifest` last, so that a server from before it, which refuses it as malformed, takes the rest with every slot where it was. A serial board says its digest alone: the text does not fit its lines, so a person hands it over ([`tavi device describe`](DEVICE.md#a-board-on-a-cable)). A `want` it is sent can be passed over.
 
+A `reading` is for what no family of parts reads: a weight, soil moisture, the level of a tank. It is known by the id and the unit that the client's manifest gives it, needs no `cap` of its own, and counts once a person approved that manifest. It may be sent again and again, or only as it changes: the newest of each is always passed on, if a little later. No more than 32 ids of a client are heard.
+
 A sensor part sends raw readings, never conclusions: that somebody arrived or left is worked out on the server, so a board that cannot afford to never has to.
 
 ## 3. Over the network (classes W and L)
@@ -222,6 +225,7 @@ A board that declared `battery` has its level reported as a reading too, once it
 | `still <camera>` | A still comes within 1.5 s of its `look`, and is at most 2 s old |
 | `stream <camera>` | Over 5 s the small stream runs within 30% of the rate asked for |
 | `sensor <part>` | A reading of its family comes within three of its periods, and 2 s at least; of a `touch` part, once a person touches it, or if it says one by itself when nobody is asked |
+| `reading <id>` | Each reading of its manifest that is none of Tavi's own quantities comes within its `everyS.max`, and 2 s at least, with 3 s to spare; one that may take over a minute is skipped. One sent under an id its manifest does not have fails, as do more than 32 of them, and a reading of one of Tavi's quantities in a unit that is not that quantity's |
 | `input <id>` | A person's press is here within 250 ms |
 | `sound <mic>` | Listened to for a minute, it is heard within 2 s and to the end, at most 1% of its frames are lost, its clock runs within 2000 millionths of the server's, and it is silent a second after it is told to stop |
 | `speaker <id>`, `cue`, `clock`, `brief`, `live` | A person hears or sees what it was sent, and that the numbers go again. The speaker plays a second of a tone, in frames of 20 ms at most 300 ms ahead |

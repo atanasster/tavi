@@ -10,6 +10,7 @@ import {
   ManifestPieceMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
+  ReadingMessageSchema,
   ReleasedMessageSchema,
 } from "./link-manifest.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
@@ -133,8 +134,6 @@ export const ResultMessageSchema = z.strictObject({
   /** It takes no further call until a person clears it at the device. */
   latched: z.boolean().optional(),
 });
-/** A declared reading's value, taken `ageMs` ago by the device's own clock. */
-export const ReadingMessageSchema = z.strictObject({ type: z.literal("reading"), id: LinkNameSchema, value: z.number(), ageMs: u32 });
 /** A declared event. */
 export const EventMessageSchema = z.strictObject({ type: z.literal("event"), id: LinkNameSchema, ageMs: u32, data: flat.optional() });
 

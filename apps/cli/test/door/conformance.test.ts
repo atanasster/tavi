@@ -98,15 +98,16 @@ describe("the link, as a board that knows only what is published speaks it", () 
       { cap: "input", id: "mute", control: "mute" },
       { cap: "motion", id: "base" },
       ...screens,
+      { cap: "manifest", digest: "5e".repeat(32), bytes: 900 },
     ]);
     const plain = await joined(home, "plain");
     const say = async (to: LinkClient, message: object) => await answered(to, () => to.send(message));
     const refusal = (error: string) => [{ type: "error", error, fatal: false }];
     for (const { name, message } of fromBoards(accept).filter(({ message }) => message.type !== "hello" && message.type !== "cap")) {
-      // It carries nobody's lines, has said no manifest, and is no unit, which alone takes a new root or leaves.
+      // It carries nobody's lines, sends another manifest than it said, and is no unit, which alone takes a new root or leaves.
       const unasked = ["sub", "manifest", "trusts", "leaving"].includes(message.type);
       expect(await say(board, message), name).toEqual(unasked ? refusal("malformed") : []);
-      if (["say", "answer", "line"].includes(message.type)) expect(await say(plain, message), name).toEqual(refusal("unknown"));
+      if (["say", "answer", "line", "reading"].includes(message.type)) expect(await say(plain, message), name).toEqual(refusal("unknown"));
     }
     const later = fromBoards(refuse).filter(({ message }) => message.type !== "hello" && message.type !== "cap");
     for (const { name, message, error } of later) expect(await say(board, message), name).toEqual(refusal(error ?? ""));

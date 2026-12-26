@@ -1,4 +1,4 @@
-import { gatewayOf, type DeviceButton, type HardwareReport } from "@tavi/contracts";
+import { gatewayOf, makersFigure, type DeviceButton, type HardwareReport } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { formatCount } from "../../lib/format.js";
@@ -55,10 +55,17 @@ export function nowWords(
   timeZone: string | undefined,
   { readings, noticed = [], pressed, battery, health }: HardwareReport,
 ): readonly string[] {
-  const shown = readings.flatMap(({ quantity, value, at, stale }): { readonly words: string; readonly at?: string }[] => {
-    if (!Object.hasOwn(READINGS, quantity)) return [];
-    const words = t(READINGS[quantity as keyof typeof READINGS], { value: formatCount(Math.round(value * 10) / 10) });
-    return stale ? [{ words: t("settings.hardware.tooOld", { reading: words, when: when(at, timeZone) }) }] : [{ at, words }];
+  const shown = readings.map(({ quantity, id, unit, value, at, stale }): { readonly words: string; readonly at?: string } => {
+    const own = makersFigure(value, unit);
+    const words = Object.hasOwn(READINGS, quantity)
+      ? [
+          // Two of the same are told apart by what its manifest calls them.
+          ...(id !== undefined && readings.filter((one) => one.quantity === quantity).length > 1 ? [id] : []),
+          t(READINGS[quantity as keyof typeof READINGS], { value: formatCount(Math.round(value * 10) / 10) }),
+        ].join(" ")
+      : // A maker's own is called what its manifest calls it, in the unit it gives.
+        [id ?? quantity, formatCount(own.value), ...(own.unit === undefined ? [] : [own.unit])].join(" ");
+    return stale ? { words: t("settings.hardware.tooOld", { reading: words, when: when(at, timeZone) }) } : { at, words };
   });
   const oldest = shown.flatMap(({ at }) => at ?? []).toSorted()[0];
   const charge = health?.batteryPct === undefined ? battery : { pct: health.batteryPct, ...definedOnly({ charging: health.charging }) };

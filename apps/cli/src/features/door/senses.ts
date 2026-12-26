@@ -1,5 +1,6 @@
 import {
   ENV_QUANTITIES,
+  MANIFEST_COUNTS,
   type DeviceButton,
   type LinkCapability,
   type LinkClientMessage,
@@ -33,6 +34,11 @@ import {
 const READING_AGAIN_MS = 600_000;
 /** The same of a battery, which is forgotten after ten minutes. */
 const BATTERY_AGAIN_MS = 300_000;
+/** The same of a reading of a maker's own, which holds for a minute where the manifest does not say how often it comes. */
+const DECLARED_AGAIN_MS = 25_000;
+/** How many of those a board is heard on, and how many are passed on: so many at once, and one more each so often. */
+export const DECLARED_MOST = 2 * MANIFEST_COUNTS.readings;
+const DECLARED_EVERY_MS = 200;
 /** How soon one the owner did not take is tried again: it may be away, or the board not approved yet. */
 const REFUSED_AGAIN_MS = 30_000;
 /** The soonest one thing is said again, however it moves. */
@@ -106,10 +112,14 @@ type Said<Type extends LinkClientMessage["type"]> = Extract<LinkClientMessage, {
 export interface BoardSenses {
   /** False for a reading that is not what its kind of part sends. */
   readonly reading: (message: Said<"sensor">, halfTripMs: number) => boolean;
+  /** A reading of its manifest's own. False from a board that has no manifest. */
+  readonly declared: (message: Said<"reading">, halfTripMs: number) => boolean;
   readonly moved: (message: Said<"input">, halfTripMs: number) => void;
   readonly health: (message: Said<"health">, halfTripMs: number) => void;
   /** The owner begins anew, and has forgotten: all is said again as it is next read. */
   readonly again: () => void;
+  /** It is gone: what was still to be said is not. */
+  readonly close: () => void;
 }
 
 type Sensor = Extract<LinkCapability, { readonly cap: "sensor" }>;
@@ -133,6 +143,8 @@ export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
       return ["power.battery"];
     case "sensor":
       return FAMILY_KINDS[capability.family];
+    case "manifest":
+      return ["device.reading"];
     default:
       return [];
   }
@@ -163,6 +175,7 @@ export function boardSenses({
 }: BoardSensesOptions): BoardSenses {
   const capabilities = slots.map(({ capability }) => capability);
   const battery = capabilities.some(({ cap }) => cap === "battery");
+  const describes = capabilities.some(({ cap }) => cap === "manifest");
   /** What was last said under each name, and when; or until when nothing more is, since it was not taken. */
   const told = new Map<string, { readonly value: unknown; readonly atMs: number } | { readonly notBeforeMs: number }>();
   /** Which radars see somebody. */
@@ -171,6 +184,16 @@ export function boardSenses({
   const down = new Map<string, boolean>();
 
   const age = (ageMs: number, halfTripMs: number): number => Math.min(AGE_MAX_MS, Math.round(ageMs + halfTripMs));
+  /** Tells the owner, and notes it as the last said under `name`; `refused` is called when that one was not taken. */
+  const tellOnce = (name: string, value: unknown, sensed: Sensed, refused?: () => void): void => {
+    const mine = { value, atMs: nowMs() };
+    told.set(name, mine);
+    void tell(sensed).then((taken) => {
+      if (taken || told.get(name) !== mine) return;
+      told.set(name, { notBeforeMs: nowMs() + REFUSED_AGAIN_MS });
+      refused?.();
+    });
+  };
   /** Says `value` under `name` when it differs from the one last said, or that one was said `againMs` ago. */
   const say = <Value>(
     name: string,
@@ -186,11 +209,54 @@ export function boardSenses({
     if (last !== undefined) {
       if ("notBeforeMs" in last ? now < last.notBeforeMs : now - last.atMs < (differs(last.value as Value) ? LEAST_MS : againMs)) return;
     }
-    const mine = { value, atMs: now };
-    told.set(name, mine);
-    void tell(sensed).then((taken) => {
-      if (!taken && told.get(name) === mine) told.set(name, { notBeforeMs: nowMs() + REFUSED_AGAIN_MS });
-    });
+    tellOnce(name, value, sensed);
+  };
+
+  /** The ids it gave readings under, for as long as it is connected. */
+  const named = new Set<string>();
+  const mayDeclare = allowance(DECLARED_MOST, DECLARED_EVERY_MS, nowMs);
+  /**
+   * The newest of each id that is still to be said, the longest waiting first, and when it was made. One may be sent only
+   * when it changes, so that the last of them is never dropped for having come soon after another.
+   */
+  const owed = new Map<string, { readonly value: number; readonly madeMs: number }>();
+  let saysOwed: ReturnType<typeof setTimeout> | undefined;
+  let closed = false;
+  /** Says each that may be said by now, and looks again when the next may. */
+  const sayOwed = (): void => {
+    clearTimeout(saysOwed);
+    if (closed) return;
+    const now = nowMs();
+    // All that it names together stay within what is passed on, so that none of them waits for good.
+    const leastMs = Math.max(LEAST_MS, named.size * DECLARED_EVERY_MS);
+    let nextMs = Number.POSITIVE_INFINITY;
+    for (const [id, one] of owed) {
+      const { value, madeMs } = one;
+      const last = told.get(`declared:${id}`);
+      const isSame = last !== undefined && !("notBeforeMs" in last) && last.value === value;
+      const dueMs =
+        last === undefined ? now : "notBeforeMs" in last ? last.notBeforeMs : last.atMs + (isSame ? DECLARED_AGAIN_MS : leastMs);
+      // What was said already is said again when it is next read, and what nobody took for so long is news no more.
+      if ((isSame && now < dueMs) || now - madeMs > AGE_MAX_MS) {
+        owed.delete(id);
+      } else if (now < dueMs) {
+        nextMs = Math.min(nextMs, dueMs);
+      } else if (mayDeclare()) {
+        owed.delete(id);
+        tellOnce(
+          `declared:${id}`,
+          value,
+          { kind: "device.reading", data: { reading: id, value }, ageMs: Math.round(Math.max(0, now - madeMs)) },
+          () => {
+            if (!owed.has(id)) owed.set(id, one);
+            sayOwed();
+          },
+        );
+      } else {
+        nextMs = Math.min(nextMs, now + DECLARED_EVERY_MS);
+      }
+    }
+    if (nextMs !== Number.POSITIVE_INFINITY) saysOwed = setTimeout(sayOwed, Math.max(1, nextMs - now)).unref();
   };
 
   const mayPress = allowance(PRESSES_BURST, PRESS_EVERY_MS, nowMs);
@@ -345,6 +411,14 @@ export function boardSenses({
       if (reading.type === "pad") return pad(message, part, ageMs);
       return family === "range" ? ranged(part, capability, reading, ageMs) : follow(part, capability, reading, ageMs);
     },
+    declared: ({ id, value, ageMs }, halfTripMs) => {
+      if (!describes) return false;
+      if (!named.has(id) && named.size >= DECLARED_MOST) return true;
+      named.add(id);
+      owed.set(id, { value, madeMs: nowMs() - age(ageMs, halfTripMs) });
+      sayOwed();
+      return true;
+    },
     moved: (message, halfTripMs) => {
       const { id } = message;
       const capability = capabilities.find((one) => one.cap === "input" && one.id === id);
@@ -393,5 +467,9 @@ export function boardSenses({
       );
     },
     again: () => told.clear(),
+    close: () => {
+      closed = true;
+      clearTimeout(saysOwed);
+    },
   };
 }

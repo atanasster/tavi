@@ -40,8 +40,8 @@ change behaviour or stored data.
   and in Home, which answers "How warm is it?" with the device it is from. The heartbeat hears of a
   device that has gone quiet or whose battery is nearly empty
   ([DEVICE.md](docs/DEVICE.md#what-a-named-device-senses)).
-- Any chat of yours can answer what a device measures, and say how old the reading is, and so can
-  another device's chat once you let it. You say which chats are told of a device, and whether they
+- Any chat of yours can answer what a device measures, soil moisture or a weight as well as the air,
+  and say how old the reading is, and so can another device's chat once you let it. You say which chats are told of a device, and whether they
   learn that it senses somebody there, in Settings → **Hardware** or with `tavi device permit`
   ([DEVICE.md](docs/DEVICE.md#which-chats-may-read-a-device)).
 - A board with an id of its own that you remove, turn away or replace is told to erase what your

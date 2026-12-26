@@ -19,6 +19,7 @@ import {
   ManifestCapabilitySchema,
   ManifestDigestSchema,
   ManifestPieceMessageSchema,
+  ReadingMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
   ReleasedMessageSchema,
@@ -167,6 +168,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   LinkCapabilitySchema,
   /** A sensor part's reading, taken `ageMs` ago by the client's own clock: `reading.type` says which kind. Only that it has a type is checked here: whoever takes the reading checks its fields first. */
   z.strictObject({ type: z.literal("sensor"), part: LinkNameSchema, ageMs: u32, reading: z.looseObject({ type: z.string() }) }),
+  /** A reading that its manifest declares, by its id there: for what no family of parts reads. */
+  ReadingMessageSchema,
   /** A control moved. `heldMs`, with a release and only then, is by the board's own clock, so a slow network makes no tap a hold. */
   z.discriminatedUnion("event", [
     z.strictObject({ ...moved, event: z.enum(["press", "on", "off"]) }),

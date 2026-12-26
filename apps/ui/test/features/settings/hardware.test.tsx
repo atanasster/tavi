@@ -427,13 +427,22 @@ describe("Settings → Hardware", () => {
               ],
               battery: { pct: 9, at: "2026-01-02T03:04:00.000Z" },
             },
-            { board: "uno", readings: [], noticed: [{ kind: "range.distance", at: AT }], names: DIGEST },
+            {
+              board: "uno",
+              readings: [
+                { quantity: "temperatureC", id: "air.temp", unit: "Cel", value: 24, at: AT, stale: false },
+                { quantity: "temperatureC", id: "soil.temp", unit: "Cel", value: 11, at: AT, stale: false },
+                { quantity: "loadG", id: "load", unit: "g", value: 31.299999237060547, at: AT, stale: false },
+              ],
+              noticed: [{ kind: "range.distance", at: AT }],
+              names: DIGEST,
+            },
             {
               board: "ear",
               readings: [
                 { quantity: "temperatureC", value: 21.46, at: AT, stale: false },
                 { quantity: "humidityPct", value: 41, at: "2026-01-02T03:04:00.000Z", stale: true },
-                { quantity: "radonBq", value: 3, at: AT, stale: false },
+                { quantity: "soilMoisture", id: "soil", unit: "%", value: 31.5, at: AT, stale: false },
               ],
               pressed: { button: "top", at: AT },
               health: { uptime: 60, batteryPct: 80, charging: true, rssi: -61, at: AT },
@@ -446,13 +455,15 @@ describe("Settings → Hardware", () => {
     await press("Look at it: Greenhouse");
     const rows = [...view.querySelectorAll(".household-detail .rows > li .credential-name")].map((row) => row.textContent);
     expect(rows[0]).toMatch(
-      /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · signal -61\u00a0dBm$/u,
+      /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · soil 31\.5 % · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · signal -61\u00a0dBm$/u,
     );
     expect(rows[1]).toMatch(
       /^eyeLast connected .+ · nearest thing 81\u00a0cm away \(.+\) · no floor under it \(.+\) · tipped over \(.+\) · tapped \(.+\) · battery 9% \(.+\)$/u,
     );
     // One on a cable says where, and is replaced by plugging another in.
-    expect(rows[2]).toMatch(/ · On the cable at \/dev\/ttyACM0 · nothing near \(.+\) · Its description is not here yet/);
+    // Two of the same say which each is.
+    expect(rows[2]).toContain(" · air.temp 24\u00a0°C · soil.temp 11\u00a0°C · load 31.3 g · ");
+    expect(rows[2]).toMatch(/ · On the cable at \/dev\/ttyACM0 · .*nothing near \(.+\) · Its description is not here yet/);
     expect(rows[3]).toContain(" · Plugged into greenhouse/eye, which calls it m1");
     expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();
     expect(view.querySelector('[aria-label="Replace uno with a new board"]')).toBeNull();

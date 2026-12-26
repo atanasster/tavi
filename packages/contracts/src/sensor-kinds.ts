@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { LinkNameSchema } from "./link-manifest.js";
+
 /**
  * What a sensor may report, by kind: the registry every observation is checked against. Each kind names what its
  * `data` carries (a schema of numbers, booleans and short strings, never a frame or a name), its class, and whether
@@ -182,6 +184,8 @@ export const SENSOR_KINDS = {
   "safety.co": { class: "safety", data: none },
   "safety.water": { class: "safety", data: none },
   "env.reading": { class: "ambient", data: z.strictObject({ quantity: z.enum(ENV_QUANTITIES), value: z.number().finite() }) },
+  /** A reading a device's manifest declares, by its id there, in the unit that it gives. */
+  "device.reading": { class: "ambient", data: z.strictObject({ reading: LinkNameSchema, value: z.number().finite() }) },
   /** How long since the computer's last keyboard or mouse input. */
   "os.idle": { class: "os", data: z.strictObject({ seconds: z.number().int().min(0).max(31_536_000) }) },
   /** Whether another program is using the microphone (a call). */

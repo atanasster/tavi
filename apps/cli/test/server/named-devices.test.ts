@@ -24,7 +24,7 @@ import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient, type IpcClient } from "@tavi/runtime";
 import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { EXIT, main } from "../../src/main.js";
 import { devicePhrasesIn } from "../../src/features/device/fillers.js";
@@ -650,6 +650,7 @@ describe("devices served by name", () => {
           readings: [
             { id: "air.temp", quantity: "temperatureC", unit: "Cel" },
             { id: "air.co2", quantity: "co2Ppm", unit: "ppm" },
+            { id: "soil", quantity: "soilMoisture", unit: "%" },
           ],
           events: [
             { id: "in", kind: "presence.entered" },
@@ -678,6 +679,7 @@ describe("devices served by name", () => {
     };
     const warm = { quantity: "temperatureC", value: 21.5 };
     expect(await says("ear", "env.reading", warm)).toBe("taken");
+    expect(await says("ear", "device.reading", { reading: "soil", value: 31.5 })).toBe("taken");
     expect(await says("ear", "presence.entered")).toBe("taken");
     expect(await says("ear", "range.distance", { distanceMm: 812 })).toBe("taken");
     expect(await says("eye", "power.battery", { pct: 80 })).toBe("taken");
@@ -685,6 +687,7 @@ describe("devices served by name", () => {
     expect(await says("eye", "mute.off")).toBe("taken");
     for (const [source, kind, data] of [
       ["ear", "env.reading", { quantity: "humidityPct", value: 40 }],
+      ["ear", "device.reading", { reading: "rain", value: 40 }],
       ["ear", "presence.left", undefined],
       ["ear", "motion.tap", undefined],
       ["ear", "power.battery", { pct: 80 }],
@@ -705,10 +708,21 @@ describe("devices served by name", () => {
     // Whether somebody is there is no reading, and nothing of this began a turn.
     const at = expect.any(String) as string;
     const near = { kind: "range.distance", distanceMm: 812, at };
-    const ear = { board: "ear", readings: [{ ...warm, at, stale: false }], noticed: [near] };
+    const soil = { quantity: "soilMoisture", id: "soil", unit: "%", value: 31.5, at, stale: false };
+    const ear = { board: "ear", readings: [{ ...warm, at, stale: false }, soil], noticed: [near] };
     const eye = { board: "eye", readings: [], pressed: { button: "b1", at }, battery: { pct: 80, at } };
     expect(await reports()).toEqual([ear, eye]);
     expect(requests).toEqual([]);
+    // Firmware that gives the reading another unit waits: what was said in the old one is forgotten, and none is taken by it.
+    const registry = handle.runtime.devices;
+    const now = (await registry.manifests("hall")).find(({ part }) => part === "ear")?.approved ?? "";
+    await registry.describe("hall", "ear", now.replace('"soilMoisture","unit":"%"', '"soilMoisture","unit":"mV"'));
+    await vi.waitFor(async () => expect(await reports()).toEqual([{ ...ear, readings: [ear.readings[0]] }, eye]));
+    expect(await says("ear", "device.reading", { reading: "soil", value: 1_800 })).toBe("NOT_AUTHORIZED");
+    expect(await says("ear", "env.reading", warm)).toBe("taken");
+    await registry.describe("hall", "ear", now);
+    expect(await says("ear", "device.reading", { reading: "soil", value: 31.5 })).toBe("taken");
+    expect(await reports()).toEqual([ear, eye]);
     // Nor is it told to whoever asks the device, whose chat would keep it.
     expect(await door.say("Is anybody there?", "who")).toMatchObject({ kind: "turn" });
     // What a board last said is kept with when it was, while it is away and after its connection dropped.
@@ -723,7 +737,7 @@ describe("devices served by name", () => {
       return io.out();
     };
     expect(await text()).toMatch(
-      /temperatureC 21\.5 at \S+; nearest thing 81 cm away at \S+\n[\s\S]*button b1 pressed at \S+; battery 80% at \S+\n/u,
+      /temperatureC 21\.5 at \S+; soil 31\.5 % at \S+; nearest thing 81 cm away at \S+\n[\s\S]*button b1 pressed at \S+; battery 80% at \S+\n/u,
     );
     // Home is told of it by the device's name; its own chat, and whoever is there, are not.
     const before = requests.length;

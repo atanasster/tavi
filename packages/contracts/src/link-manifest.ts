@@ -36,6 +36,13 @@ export const ManifestPieceMessageSchema = z.strictObject({
   text: z.string().min(1).max(LINK_MAX_LINE).refine(isWholeText, HALF_CHARACTER_MESSAGE),
   last: z.boolean(),
 });
+/** A declared reading's value, taken `ageMs` ago by the device's own clock. */
+export const ReadingMessageSchema = z.strictObject({
+  type: z.literal("reading"),
+  id: LinkNameSchema,
+  value: z.number(),
+  ageMs: z.number().int().min(0).max(4_294_967_295),
+});
 /** What the household calls it, said at each connect and after a rename. A name or a place too long for the line is left out. */
 export const NamedMessageSchema = z.strictObject({
   type: z.literal("named"),
