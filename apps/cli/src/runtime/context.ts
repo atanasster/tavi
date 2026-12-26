@@ -26,6 +26,7 @@ import type {
 import type { createAgentCommunicationService } from "@tavi/agent-host/agent-communication";
 import type { HeartbeatHostHandle } from "@tavi/agent-host/heartbeat-host";
 import type { ScheduleSchedulerDependencies } from "@tavi/agent-host/schedule-scheduler";
+import type { ChatsReach } from "../features/chats/reach.js";
 import type { ConnectWaits } from "../features/apps/connect-waits.js";
 import type { createChannelApprovals } from "../features/approvals/channel-approvals.js";
 import type { createHeartbeatButtons } from "../features/heartbeat/buttons.js";
@@ -125,6 +126,8 @@ export interface LateBindings {
    * (see `WorkflowAdapterOptions.agents`'s own doc comment).
    */
   agentsService: ReturnType<typeof createAgentCommunicationService> | undefined;
+  /** What each chat can write to in the turn it takes, once the chats' tools are composed. */
+  chatsReach: ChatsReach | undefined;
   runEventBus: ReturnType<typeof createRunEventBus>;
   /**
    * Rounds announced to, and decided from, the conversation a task came from.

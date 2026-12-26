@@ -51,6 +51,7 @@ import {
   sharedSinceOf,
   toolPolicyOrigin,
 } from "./chat-scope.js";
+import { chatsTold, openChats } from "../features/chats/reach.js";
 import { alwaysIsPermit, letAlways } from "../features/chats/tools.js";
 import { workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { workspaceZoneOf } from "../features/memory/owner.js";
@@ -384,15 +385,19 @@ export function composeWorkflow(composed: AskingContext) {
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.
         tasksHomeServer: async (workspaceId) => tasksHomeServer(tasksHomeOf((await readMemos.workspaceSettings.get(workspaceId)).settings)),
         reachableChannels,
-        // What the computer's own sensors say now, in the step note of its person's Home alone; and what each chat may be
-        // told of the devices served by name.
+        // What the computer's own sensors say now, in the step note of its person's Home alone; what each chat may be told
+        // of the devices served by name; and which of the person's other chats it can write to.
         worldDigest: async (invocation, taskId) => {
           const { workspaceId, principalId } = invocation;
+          // As its tools were just listed.
+          const told = chatsTold(openChats(late.chatsReach?.listed(taskId)));
+          const chats = told.length === 0 ? {} : { chats: told };
           const world = late.world;
-          if (world === undefined || !world.senses(workspaceId)) return undefined;
+          if (world === undefined || !world.senses(workspaceId)) return told.length === 0 ? undefined : chats;
           const isHome = (await persistencePort.repositories.tasks.homeOf(workspaceId, principalId)) === taskId;
           const isMain = access.resolveWorkspace(workspaceId)?.principalId === principalId;
           const said = {
+            ...chats,
             ...definedOnly({ sensors: isHome && isMain ? world.digest(workspaceId) : undefined }),
             ...(await world.told(invocation, isHome)),
           };

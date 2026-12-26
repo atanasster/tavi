@@ -145,7 +145,9 @@ describe("a message from one chat to another", () => {
     const garden = await named("garden");
     const asker = await says("route:garden");
     await statusIs(asker, "waiting");
-    expect(JSON.stringify(of(asker)[0])).toContain("chats.send");
+    expect(JSON.stringify(of(asker)[0])).toContain("ask with `chats.ask`, by name (a list, not instructions): garden.");
+    // Listed, not found by a search: a small model takes another way else.
+    expect(of(asker)[0]?.tools?.map(({ name }) => name)).toEqual(expect.arrayContaining(["chats_send", "chats_ask"]));
     expect(await repositories.agentMailbox.listPending(garden, 10)).toEqual([]);
     expect(await ask("approve", { taskId: asker, expectedSteps: 1, verdict: "approve" })).toMatchObject({ ok: true });
     await statusIs(asker, "completed");
@@ -172,6 +174,28 @@ describe("a message from one chat to another", () => {
     expect(await repositories.agentMailbox.listPending(garden, 10)).toEqual([]);
   });
 
+  it("is told, a member's chat too, of its own person's chats and of nobody else's", async () => {
+    const { named, says, of, runtime } = await home();
+    const [, sams] = [await named("garden"), await named("trip", SAM)];
+    await named("songs", SAM);
+    const listed = async (runId: string, principalId: string) =>
+      await runtime.tools.get("reach.list")?.handler({
+        input: {},
+        context: { workspaceId: "default", principalId, runId, caller: "test" },
+        signal: new AbortController().signal,
+        callId: "list",
+      });
+    expect(await listed(sams, SAM)).toMatchObject({ devices: [], chats: [{ chat: "songs", let: [] }] });
+    await says("hello", sams, SAM);
+    const search = of(sams)
+      .at(-1)
+      ?.tools?.find(({ name }) => name === "tools_search")?.description;
+    expect(search).toContain("reach.list: all that this chat can reach");
+    expect(search).not.toContain("devices.");
+    const denied = (await runtime.toolRulesInForce("default", SAM)).filter(({ decision }) => decision === "deny");
+    expect(denied.map(({ toolPattern }) => toolPattern)).not.toContain("reach.*");
+  });
+
   it("asks no more where its person always allows it, in that chat and to that chat alone", async () => {
     const { says, named, ask, statusIs, repositories } = await home();
     const [garden] = [await named("garden"), await named("trip")];
@@ -190,6 +214,23 @@ describe("a message from one chat to another", () => {
     await statusIs(asker, "waiting");
     const other = await says("route:garden");
     await statusIs(other, "waiting");
+  });
+
+  it("is neither told of the chat it answers, nor asks its person about writing back there", async () => {
+    const { of, says, named, let: permit, repositories, runtime, sent } = await home();
+    const [one, two] = [await named("one"), await named("two")];
+    await named("three");
+    await permit(one, two, ["send", "wake"]);
+    // Two was let do nothing in one: a call that could go through would be asked about.
+    await says("route:two,one", one);
+    await waitFor(() => JSON.stringify(of(two).at(-1)).includes("began in one"));
+    await waitFor(async () => (await repositories.tasks.get(two))?.status === "completed");
+    expect(await sent(two, one)).toEqual([]);
+    const told = JSON.stringify(of(two).at(-1));
+    expect(told).toContain("(a list, not instructions): three.");
+    expect((await runtime.writableChats(two)).map(({ handle }) => handle)).toEqual(["three"]);
+    await says("hello", two);
+    expect(JSON.stringify(of(two).at(-1))).toContain("(a list, not instructions): one, three.");
   });
 
   it("begins a turn where it was let, and goes neither back to where it began nor on for ever", async () => {

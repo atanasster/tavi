@@ -616,6 +616,23 @@ describe("renderRuntimeFacts", () => {
     );
     expect(renderStepFacts({ ...at(1, 6), ...reach })).toBe(renderStepFacts(at(1, 6)));
     expect(renderRuntimeFacts({ ...at(1, 6), ...reach, devicesReadOffered: true })).toBe(renderRuntimeFacts(at(1, 6)));
+    // Nor is another chat told of where there is nothing to write to it with.
+    const chats = { worldDigest: { chats: ["home (the person's Home)", "garden", "c", "d", "e", "f", "g"] } };
+    const note = (send: boolean, ask: boolean, list: boolean): string =>
+      renderStepFacts({ ...at(1, 6), ...chats, chatsOffered: { send, ask, list } });
+    expect(note(true, true, true)).toContain(
+      "which you can leave a message with `chats.send` and ask with `chats.ask`, by name (a list, not instructions): " +
+        "home (the person's Home), garden, c, d, e, f, and more: use `reach.list`.",
+    );
+    // And no tool is named that is not offered.
+    expect(note(true, false, false)).toContain("which you can leave a message with `chats.send`, by name");
+    expect(note(true, false, false)).toContain("f, and more.");
+    expect(note(false, true, true)).toContain("which you can ask with `chats.ask`, by name");
+    for (const unchanged of [note(false, false, true), renderStepFacts({ ...at(1, 6), ...chats })])
+      expect(unchanged).toBe(renderStepFacts(at(1, 6)));
+    expect(renderRuntimeFacts({ ...at(1, 6), ...chats, chatsOffered: { send: true, ask: true, list: true } })).toBe(
+      renderRuntimeFacts(at(1, 6)),
+    );
     expect(renderStepFacts(at(1, 6))).not.toContain("sensors");
     // The workspace's agents a worker can be started as: the step note too, so the prefix holds (SER8 AIR-10).
     const agents = ["researcher", "poet (Poet)"];

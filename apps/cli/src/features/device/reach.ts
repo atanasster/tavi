@@ -226,9 +226,11 @@ export function deviceReach({ registry, repositories, look }: ReachDependencies)
   /** Who holds what this chat may do, if anybody does. */
   const holderOf = async ({ workspaceId, principalId, forDeviceId, memoryReach }: Asker): Promise<PermitHolder | undefined> => {
     if (workspaceId !== DEFAULT_WORKSPACE_ID || memoryReach === "chat-only") return undefined;
+    // Nor does a device's chat reach any for somebody who may not.
+    const mayNot = principalId !== undefined && !reachesDevices(await repositories.people.get(workspaceId, principalId));
+    if (mayNot) return undefined;
     if (forDeviceId !== undefined) return { kind: "device", id: forDeviceId };
-    if (principalId === undefined || !reachesDevices(await repositories.people.get(workspaceId, principalId))) return undefined;
-    return { kind: "person", id: principalId };
+    return principalId === undefined ? undefined : { kind: "person", id: principalId };
   };
   const reach: DeviceReach = {
     asker: async ({ workspaceId, principalId, memoryReach, chatTaskId, runId }) => {

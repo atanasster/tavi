@@ -42,7 +42,7 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { MemoryCommandPlace } from "../features/memory/slash.js";
 import { pendingRoundRefusal } from "../shared/ipc-decisions.js";
 import { registerAgentTools } from "../features/agents/tools.js";
-import { calledIn } from "../features/chats/reach.js";
+import { calledIn, chatsReach } from "../features/chats/reach.js";
 import { registerChatTools } from "../features/chats/tools.js";
 import { parseApprovalCommand, subjectRoundToken } from "../features/approvals/channel-approval-text.js";
 import { parsePromptCommand, withPromptBlock } from "../features/mcp/prompts.js";
@@ -126,8 +126,11 @@ export function composeConversations(composed: SchedulesContext) {
       peerMessaging: (context) =>
         access.permissionsFor(context.workspaceId).some((permission) => permission.startsWith(agentMessageGrant(""))),
     });
+    const reach = chatsReach(persistencePort.repositories, agents.chatChain);
+    late.chatsReach = reach;
     registerChatTools(tools, {
       repositories: persistencePort.repositories,
+      reach,
       agents,
       shown: async ({ id, from, to, text, asks }) =>
         await chatNotices.postMessage({ messageId: id, from: { name: calledIn(from, to).name, task: from.task }, to: to.task, text, asks }),

@@ -332,7 +332,7 @@ A chat is told of a device only as far as you let it: whose chats those are, and
 
 - **Who can be let.** Each admin, for every chat of their own, and each other device, for the chat it has. A [member's](SECURITY-MODEL.md) chats never can, nor a chat that others read: a group, a room, one you shared.
 - **As it begins.** The admin who adds a device, or lets a board in as one, may `see` and `read` it from then on. Nobody else may until you say so, and nobody is told whether somebody is there, which says who is home. A device's own chat always reads the device itself.
-- **What such a chat does.** It is told which devices it can read, at most six and 400 characters of them, and what each measures, cut short where that is long, and reads one with the tool `devices.read`; `reach.list` lists them all, and `devices.describe` says what one is. They are answered from what the owner remembers: the device is asked nothing. A reading too old to go by comes without its figure, and only with when it was last heard.
+- **What such a chat does.** It is told which devices it can read, at most six and 400 characters of them, and what each measures, cut short where that is long, and reads one with the tool `devices.read`; `reach.list` lists them all, with the other [chats it can write to](CONCEPTS.md#chats-that-write-to-each-other), and `devices.describe` says what one is. They are answered from what the owner remembers: the device is asked nothing. A reading too old to go by comes without its figure, and only with when it was last heard.
 - **What it is not told.** A device it may not reach is answered as one that does not exist. A sentence of a maker's that reads like an instruction is left out, whoever approved it.
 
 ```bash

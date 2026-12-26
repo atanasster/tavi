@@ -100,6 +100,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     askUserOffered: turnToolIds.has(ASK_USER_TOOL_ID),
     waitsOffered: turnToolIds.has(AGENTS_WAIT_TOOL_ID),
     devicesReadOffered: turnToolIds.has(DEVICES_READ_TOOL_ID),
+    chatsOffered: { send: turnToolIds.has("chats.send"), ask: turnToolIds.has("chats.ask"), list: turnToolIds.has("reach.list") },
     // What the offered tools bring (browsing, PDFs, videos, channels), each only while its tool is offered.
     ...offeredToolFlags(turnToolIds),
     // Each offered built-in tool's own line, in tool-id order so the prompt's bytes stay put.
@@ -125,7 +126,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     // one — so the rendered sentence is conditional rather than a promise.
     reviewEnabled: options.artifacts !== undefined,
     ...(timezone === undefined ? {} : { localTime: { now: now(), timezone } }),
-    // What the sensors say now, and the devices this chat can read: the step note, after the conversation, so the prefix every call shares holds.
+    // What the sensors say now, the devices this chat can read and the chats it can write to: the step note, after the conversation, so the prefix every call shares holds.
     ...definedOnly({ worldDigest: await options.worldDigest?.(current.invocation, current.runId) }),
     // The language a device heard the person in: the reply follows it, whatever the workspace's language.
     ...definedOnly({ spokenIn: current.invocation.replyLanguage }),

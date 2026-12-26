@@ -3,6 +3,7 @@ import type { LiveNumbers } from "../features/device/live.js";
 import type { DeviceCards } from "../features/device/cards.js";
 import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
+import type { ReachedChat } from "../features/chats/reach.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
 import type { SpokenReplies } from "../features/device/heard.js";
 import type { InvocationContext, OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
@@ -730,6 +731,8 @@ export interface TaviRuntime {
   readonly deviceCards: DeviceCards;
   /** The devices served by name, as they are now. */
   readonly devices: DeviceRegistry;
+  /** The person's other chats that the chat of `taskId` can write to in the turn it takes now. */
+  readonly writableChats: (taskId: string) => Promise<readonly ReachedChat[]>;
   /** The numbers a named device keeps on its screen (`device.live`). */
   readonly deviceLive: LiveNumbers;
   /** Admissions in flight through the decorator, so shutdown can drain them. */

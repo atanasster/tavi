@@ -259,12 +259,16 @@ the answer in this chat.
   what that chat had read: one from a chat that read a web page taints the chat
   that reads it
   ([SECURITY-MODEL.md](SECURITY-MODEL.md#untrusted-content-and-the-taint-gate)).
+- A chat's agent is told the names of your other chats once you named one: six in
+  each turn, and all of them with the tool `reach.list`, which also says what you
+  let it do there. A rule of yours that asks about the tool still does.
 - Nothing goes round. A turn begun by a message or a question writes nothing back
   to the chat where it started, two chats never wait for each other's answer, and
   a message goes through three chats at most.
-- A question is up to 2 KB, and an answer is read up to 16 KB. A message is up to 64 KB, and twenty of one chat's can wait to be read by another. A
-  long one is kept whole beside its start. In a turn that is spoken, the agent
-  reads the start of the newest one alone.
+- A question is up to 2 KB, and an answer is read up to 16 KB. A message is up to
+  64 KB, and twenty of one chat's can wait to be read by another. A long one is
+  kept whole beside its start. In a turn that is spoken, the agent reads the
+  start of the newest one alone.
 - Only Home and chats you opened yourself write to others: not a private chat,
   one that others are in, a run, or a worker. A chat that others are in, yours or
   somebody else's, can be written to; you are asked each time, whatever you let,

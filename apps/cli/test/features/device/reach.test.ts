@@ -24,6 +24,7 @@ import {
   type ReachDependencies,
 } from "../../../src/features/device/reach.js";
 import { registerReachTools } from "../../../src/features/device/reach-tools.js";
+import { chatsTold, type ReachedChat } from "../../../src/features/chats/reach.js";
 
 /** What a chat reads of the home's devices, and which it is told of. */
 
@@ -259,6 +260,7 @@ describe("what a chat reads of a device", () => {
 /** A home with two devices, an admin who may read one, another who may read none, a member, and a chat of each kind. */
 function home(
   held: readonly DevicePermit[] = [{ holder: { kind: "person", id: "operator" }, device: "greenhouse", can: ["see", "read"] }],
+  chats: readonly ReachedChat[] = [],
 ) {
   const warm = (handle: string, value: number) => [said(handle, "env.reading", { quantity: "temperatureC", value })];
   const devices = [
@@ -295,7 +297,7 @@ function home(
   const reaches = async (more: Partial<InvocationContext>) =>
     (await reach.devices(await reach.asker(context(more)))).map(({ device }) => device.handle);
   const tools = new ToolRegistry();
-  registerReachTools(tools, reach);
+  registerReachTools(tools, reach, async (taskId) => (taskId === "chat" ? chats : []));
   const call = async (id: string, input: unknown, more: Partial<InvocationContext> = {}) =>
     await tools.get(id)?.handler({ input, context: context(more), signal: new AbortController().signal } as never);
   const offered = async (more: object) => (await tools.listOffered({ workspaceId: "default", ...more })).map(({ id }) => id);
@@ -357,6 +359,8 @@ describe("the tools that read devices", () => {
     // For a device's chat, a worker of it included, it is what the device may, not the person it speaks for.
     expect(await offered({ principalId: "ada", forDeviceId: "hall" })).toHaveLength(3);
     expect(await offered({ principalId: "operator", forDeviceId: "attic" })).toEqual([]);
+    // But nobody reaches a device through another's chat who may reach none.
+    expect(await offered({ principalId: "kid", forDeviceId: "hall" })).toEqual([]);
     expect(await call(DEVICES_READ_TOOL_ID, { device: "Greenhouse", reading: "temperatureC" })).toMatchObject({
       device: "greenhouse",
       readings: [{ value: 24, unit: "°C", ageS: 0, status: "ok" }],
@@ -372,6 +376,28 @@ describe("the tools that read devices", () => {
       ],
     });
     expect(await call("reach.list", { can: "speaks" })).toEqual({ devices: [] });
+  });
+
+  it("list the person's other chats too, and by themselves where no device is reached", async () => {
+    const task = (more: Partial<TaskRecord> = {}) => ({ taskId: "t", ...more }) as TaskRecord;
+    const chats: ReachedChat[] = [
+      { handle: "garden", own: true, task: task(), can: ["send", "wake"] },
+      { handle: "trip", own: true, task: task({ members: ["sam"] }), can: ["send", "ask"] },
+    ];
+    const { call, offered } = home(undefined, chats);
+    const listed = [
+      { chat: "garden", let: ["chats.send"] },
+      { chat: "trip", let: [], othersReadIt: true },
+    ];
+    expect(await call("reach.list", {})).toMatchObject({ devices: [{ device: "greenhouse" }], chats: listed });
+    expect(chatsTold(chats)).toEqual(["garden", "trip (others read it)"]);
+    // Also where a model filled in all there is to fill in.
+    for (const input of [{ kind: "chats" }, { kind: "chats", can: "reads" }])
+      expect(await call("reach.list", input)).toEqual({ chats: listed });
+    for (const input of [{ kind: "devices" }, { can: "shows" }]) expect(await call("reach.list", input)).not.toHaveProperty("chats");
+    expect(await offered({ principalId: "kid", taskId: "chat" })).toEqual(["reach.list"]);
+    expect(await call("reach.list", {}, { principalId: "kid" })).toEqual({ devices: [], chats: listed });
+    expect(await home().call("reach.list", { kind: "chats" })).toEqual({ chats: [] });
   });
 
   it("answer of what may not be read as of what is not there", async () => {

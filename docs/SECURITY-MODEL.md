@@ -234,9 +234,10 @@ removes them all.
 
 A member's agent has the tools an admin's has, except what reaches the computer
 Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
-`motion.*` and `sensors.*`, and what reads the home's devices, `devices.*` and
-`reach.*`, are denied, no rule lifts that, and a member's chat
-has its own working folder with no folder of the computer attached. Somebody who
+`motion.*` and `sensors.*`, and what reads the home's devices, `devices.*`, are
+denied, no rule lifts that, and a member's chat has its own working folder with
+no folder of the computer attached. `reach.list` is theirs too, and lists only
+their chats, since a member's chats reach no device. Somebody who
 stops being an admin loses both at once.
 
 In a chat that is shared, a turn is whoever sent it: it runs with that person's

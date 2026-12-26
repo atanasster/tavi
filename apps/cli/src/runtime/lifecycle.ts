@@ -4,6 +4,7 @@ import { SHIPPED_TOOL_RULES, flagAllowRules, type PluginView } from "@tavi/contr
 import { createVerifyGate } from "../features/onboard/owner.js";
 import { errorMessage } from "@tavi/contracts/util";
 import { forgetHeartbeatHistory } from "../features/heartbeat/owner.js";
+import { openChats } from "../features/chats/reach.js";
 import { reminderReplyTarget } from "../features/reminders/delivery.js";
 import { folderReadScope } from "../features/folders/fs-tools.js";
 import { requireVideoHost } from "../features/video/load-host.js";
@@ -499,6 +500,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     secretSource,
     router,
     routerProviders,
+    writableChats: async (taskId) => openChats(await late.chatsReach?.listing(taskId)),
     attachWorld: (world) => {
       late.world = world;
     },

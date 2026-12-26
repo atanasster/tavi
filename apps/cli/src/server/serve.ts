@@ -927,7 +927,7 @@ export async function serve(
         return device === undefined ? undefined : await watchedNow(runtime, state, device);
       },
     });
-    registerReachTools(runtime.tools, reach);
+    registerReachTools(runtime.tools, reach, runtime.writableChats);
     // They are looked after on any owner: none of them can say that it has gone quiet.
     const startedMs = Date.parse(runtime.clock.now());
     runtime.heartbeat.signals.install(

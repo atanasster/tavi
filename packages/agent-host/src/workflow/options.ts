@@ -437,8 +437,8 @@ export interface WorkflowAdapterOptions {
    */
   readonly reachableChannels?: (workspaceId: string) => readonly ReachableChannel[];
   /**
-   * What is measured around the person now, and which devices the turn's chat can read, for the step note (`WorldDigest`);
-   * undefined when there is nothing to say in this chat. Read per call, after the conversation, so the cached prefix holds.
+   * What is measured around the person now, which devices the turn's chat can read and which other chats it can write to,
+   * for the step note (`WorldDigest`); undefined when there is nothing to say in this chat. Read per call, after the conversation, so the cached prefix holds.
    */
   readonly worldDigest?: (invocation: InvocationContext, taskId: string) => Promise<WorldDigest | undefined>;
   /**

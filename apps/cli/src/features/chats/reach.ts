@@ -1,10 +1,13 @@
 import {
+  CHAT_HOPS_MAX,
   CHAT_SENDER_NAME_MAX,
   HOME_HANDLE,
   isAttendedOrigin,
+  sameChatEnd,
   type ChatEnd,
   type ChatPermitName,
   type ChatSender,
+  type ReadChain,
   type TaskRecord,
 } from "@tavi/contracts";
 import { clip, definedOnly } from "@tavi/contracts/util";
@@ -50,6 +53,68 @@ export async function writingChat(repositories: ChatNameRepositories, taskId: st
 
 /** Whether `chat` may be written to with nobody asked. Never one that others are in: what is let is one person's to read. */
 export const isLet = ({ can, task }: ReachedChat, permit: ChatPermitName): boolean => task.members === undefined && can.includes(permit);
+
+/** A chat that may write to others, in the turn it takes now, and the line of messages that the turn answers, if any. */
+export interface WritingTurn {
+  readonly chat: WritingChat;
+  readonly chain: ReadChain | undefined;
+}
+
+/** Why nothing is written to `target` in this turn, whoever allows it: what the turn answers came from there, or far enough. */
+export function whyNotNow({ chain }: WritingTurn, target: ReachedChat): string | undefined {
+  if (chain === undefined) return undefined;
+  if (chain.origins.some((origin) => sameChatEnd(origin, chatEnd(target.task.taskId))))
+    return `what this turn answers began in ${target.handle}: write nothing back there; say it in your reply, which the person reads in this chat`;
+  return chain.hops < CHAT_HOPS_MAX
+    ? undefined
+    : `this came through ${String(CHAT_HOPS_MAX)} chats already: say it in your reply instead of passing it on`;
+}
+
+/** What each chat can write to in the turn it takes. */
+export interface ChatsReach {
+  readonly now: (taskId: string) => Promise<WritingTurn | undefined>;
+  /** As the tools of a model call are listed: one reading serves all who ask meanwhile, and is remembered. */
+  readonly listing: (taskId: string) => Promise<WritingTurn | undefined>;
+  /** What it was when the tools were last listed: a call is judged, and its card drawn, without I/O. */
+  readonly listed: (taskId: string) => WritingTurn | undefined;
+}
+
+/** How many chats' reaches are remembered between the listing of a turn's tools and the calls made of them. */
+const REMEMBERED_MAX = 256;
+
+export function chatsReach(repositories: ChatNameRepositories, chatChain: (taskId: string) => Promise<ReadChain | undefined>): ChatsReach {
+  const remembered = new Map<string, WritingTurn>();
+  const reading = new Map<string, Promise<WritingTurn | undefined>>();
+  const now = async (taskId: string): Promise<WritingTurn | undefined> => {
+    const chat = await writingChat(repositories, taskId);
+    const turn = chat === undefined ? undefined : { chat, chain: await chatChain(taskId) };
+    remembered.delete(taskId);
+    if (turn === undefined) return undefined;
+    remembered.set(taskId, turn);
+    if (remembered.size > REMEMBERED_MAX) remembered.delete(remembered.keys().next().value ?? "");
+    return turn;
+  };
+  return {
+    now,
+    listing: async (taskId) => {
+      const read = reading.get(taskId) ?? now(taskId).finally(() => reading.delete(taskId));
+      reading.set(taskId, read);
+      return await read;
+    },
+    listed: (taskId) => remembered.get(taskId),
+  };
+}
+
+/** The chats that can be written to in this turn. */
+export const openChats = (turn: WritingTurn | undefined): readonly ReachedChat[] =>
+  turn?.chat.reaches.filter((one) => whyNotNow(turn, one) === undefined) ?? [];
+
+/** The chats that one can write to, as a turn is told of them: `home (the person's Home)`, `garden`, `trip (others read it)`. */
+export const chatsTold = (reaches: readonly ReachedChat[]): readonly string[] =>
+  reaches.map(({ handle, task }) => {
+    if (handle === HOME_HANDLE) return `${handle} (the person's Home)`;
+    return task.members === undefined ? handle : `${handle} (others read it)`;
+  });
 
 /** What the chat `from` is called to whoever reads `to`: others are told the name it was given, and never its title. */
 export const calledIn = ({ handle, task }: WritingChat, to: ReachedChat): Pick<ChatSender, "name" | "handle"> => {

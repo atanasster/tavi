@@ -2,12 +2,14 @@ import { DEVICES_READ_TOOL_ID, TaviError, zodIssues, type InvocationContext, typ
 import type { ToolRegistration, ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
+import { isLet, type ReachedChat } from "../chats/reach.js";
 import { describedForModel, offersOf } from "./declared.js";
 import { readable, readDevice, reachedAs, type DeviceReach, type ReachedDevice } from "./reach.js";
 
 /**
- * The tools a chat reads the home's devices with. Each is offered only where the chat reaches a device it is good for, and
- * works out what that is again at each call. Nothing is asked of the device: it is told from memory.
+ * The tools a chat reads the home's devices with, and the list of all that it can reach. The first are offered only where
+ * the chat reaches a device they are good for, and the list also where it can write to another chat. What is reached is
+ * worked out again at each call. Nothing is asked of the device: it is told from memory.
  */
 
 const DEVICES_DESCRIBE_TOOL_ID = "devices.describe";
@@ -23,9 +25,17 @@ const ReadSchema = z.strictObject({
 });
 const DescribeSchema = z.strictObject({ device: DeviceSchema });
 const OFFERS = ["reads", "hears", "speaks", "shows", "sees"] as const;
-const ListSchema = z.strictObject({ can: z.enum(OFFERS).optional().describe("Only the devices that do this") });
+const ListSchema = z.strictObject({
+  kind: z.enum(["devices", "chats"]).optional().describe("Only the devices, or only the chats"),
+  can: z.enum(OFFERS).optional().describe("Only the devices that do this; it says nothing of chats"),
+});
 
-export function registerReachTools(registry: ToolRegistry, reach: DeviceReach): void {
+export function registerReachTools(
+  registry: ToolRegistry,
+  reach: DeviceReach,
+  /** The other chats that the chat of a task can write to. */
+  chatsOf: (taskId: string) => Promise<readonly ReachedChat[]>,
+): void {
   /** The devices this call's chat reaches, and the one it is the chat of. */
   const reached = async (context: InvocationContext) => {
     const asker = await reach.asker(context);
@@ -98,20 +108,35 @@ export function registerReachTools(registry: ToolRegistry, reach: DeviceReach): 
     ...common,
     id: REACH_LIST_TOOL_ID,
     description:
-      "List the home's devices this chat can reach: the handle the devices tools take, its name, where it stands, what it can read of each, and whether it hears, speaks, shows or sees.",
+      "List what this chat can reach. The home's devices: the handle the devices tools take, the name, where it stands, what can be read of it, and whether it hears, speaks, shows or sees. The person's other chats: the short name chats.send and chats.ask take, and which of the two the person let this chat do there, though a rule of theirs may still ask. People are listed by messaging.channels.",
     inputSchema: ListSchema,
-    offered: reachesAny,
+    offered: async (context) => (await reachesAny(context)) || (context.taskId !== undefined && (await chatsOf(context.taskId)).length > 0),
     handler: async ({ input, context }) => {
-      const { can } = parse(REACH_LIST_TOOL_ID, ListSchema, input);
-      const { devices } = await reached(context);
+      const { can, kind } = parse(REACH_LIST_TOOL_ID, ListSchema, input);
+      const devices = kind === "chats" ? [] : (await reached(context)).devices;
+      // A model may fill in both: `can` is of a device's parts, and hides no chat that was asked for.
+      const chats = kind === "devices" || (kind === undefined && can !== undefined) ? [] : await chatsOf(context.runId);
       return {
-        devices: devices.flatMap((one) => {
-          const { handle, name, area } = one.device;
-          const reads = readable(one);
-          const does = [...(reads.length === 0 ? [] : ["reads"]), ...offersOf(one.device, one.approved)];
-          if (can !== undefined && !does.includes(can)) return [];
-          return [{ device: handle, name, ...(area === null ? {} : { area }), reads, does }];
-        }),
+        ...(kind === "chats"
+          ? {}
+          : {
+              devices: devices.flatMap((one) => {
+                const { handle, name, area } = one.device;
+                const reads = readable(one);
+                const does = [...(reads.length === 0 ? [] : ["reads"]), ...offersOf(one.device, one.approved)];
+                if (can !== undefined && !does.includes(can)) return [];
+                return [{ device: handle, name, ...(area === null ? {} : { area }), reads, does }];
+              }),
+            }),
+        ...(kind !== "chats" && chats.length === 0
+          ? {}
+          : {
+              chats: chats.map((one) => ({
+                chat: one.handle,
+                let: (["send", "ask"] as const).filter((permit) => isLet(one, permit)).map((permit) => `chats.${permit}`),
+                ...(one.task.members === undefined ? {} : { othersReadIt: true }),
+              })),
+            }),
       };
     },
   });
