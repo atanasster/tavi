@@ -4,6 +4,8 @@ import type { LinkServerMessage } from "@tavi/contracts";
 export interface LinkTimes {
   readonly pingMs: number;
   readonly silentMs: number;
+  /** Hears each ping's whole round trip: only a check of a client asks. */
+  readonly onTrip?: (ms: number) => void;
 }
 export const LINK_TIMES: LinkTimes = { pingMs: 5_000, silentMs: 30_000 };
 
@@ -42,7 +44,11 @@ export function openPulse(
     },
     pong: (answered) => {
       const at = pinged.get(answered);
-      if (at !== undefined) halfTripMs = (performance.now() - at) / 2;
+      if (at !== undefined) {
+        const trip = performance.now() - at;
+        halfTripMs = trip / 2;
+        times.onTrip?.(trip);
+      }
       pinged.delete(answered);
     },
     halfTripMs: () => halfTripMs,

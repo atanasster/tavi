@@ -39,6 +39,8 @@ export interface DoorListener {
 export interface DoorListenerOptions {
   readonly onConnection: (connection: LinkConnection) => void;
   readonly log: (line: string) => void;
+  /** Whoever dialled from this address was gone again with no connection of the link: only a check of a client asks. */
+  readonly onLeft?: ((address: string) => void) | undefined;
   readonly times?: LinkTimes | undefined;
   readonly upgradeMs?: number | undefined;
 }
@@ -51,10 +53,19 @@ interface Opened {
 }
 
 /** The door's end of the link on the network: a WebSocket over TLS at `/link`, and nothing else at all. */
-export function openDoorListener({ onConnection, log, times = LINK_TIMES, upgradeMs = UPGRADE_MS }: DoorListenerOptions): DoorListener {
+export function openDoorListener({
+  onConnection,
+  log,
+  onLeft,
+  times = LINK_TIMES,
+  upgradeMs = UPGRADE_MS,
+}: DoorListenerOptions): DoorListener {
   const upgrades = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: MESSAGE_MAX_BYTES });
   const servers = new Map<string, Opened>();
   const connected = new Set<WebSocket>();
+  /** Whose connection became one of the link. */
+  const reached = new Set<string>();
+  const peer = ({ remoteAddress, remotePort }: Socket): string => `${String(remoteAddress)} ${String(remotePort)}`;
   let tls: DoorTls | undefined;
   let at = 0;
   /** The addresses that could not be opened at the last look: each is said once, however often it is tried. */
@@ -70,6 +81,7 @@ export function openDoorListener({ onConnection, log, times = LINK_TIMES, upgrad
     }
     upgrades.handleUpgrade(request, socket, head, (client) => {
       connected.add(client);
+      reached.add(peer(request.socket));
       client.on("close", () => connected.delete(client));
       onConnection(openLinkConnection(client, request.socket.remoteAddress ?? "", times));
     });
@@ -97,12 +109,13 @@ export function openDoorListener({ onConnection, log, times = LINK_TIMES, upgrad
     server.on("upgrade", upgrade);
     // The server knows a connection once its handshake is done; one still in it is let go of here.
     const shaking = new Map<string, Socket>();
-    const peer = ({ remoteAddress, remotePort }: Socket): string => `${String(remoteAddress)} ${String(remotePort)}`;
     server.on("connection", (socket) => {
       const from = peer(socket);
+      const address = socket.remoteAddress ?? "";
       shaking.set(from, socket);
       socket.once("close", () => {
         if (shaking.get(from) === socket) shaking.delete(from);
+        if (!reached.delete(from)) onLeft?.(address);
       });
     });
     server.on("secureConnection", (socket) => shaking.delete(peer(socket)));

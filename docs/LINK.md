@@ -208,3 +208,31 @@ The door reads a board plugged into its own computer, on macOS and Linux, once a
 Every client that was welcomed sends `health` every 10 s with what it has; the server sends `ping` every 5 s. A client silent for 30 s, or whose connection closes, has dropped, and each of its capabilities does what it does when its hardware goes away: a camera is a closed shutter, a sensor part is silent, an input is unplugged. `tavi device show` and Settings → Hardware show each board and its health.
 
 A board that declared `battery` has its level reported as a reading too, once its manifest is approved. A level in any board's `health` is shown with the rest of it.
+
+## 7. Checking a client
+
+`tavi device check-link` ([CLI](CLI.md#tavi-device)) holds a client to this document. It stands where the door stands, by the door's own code, lets the client in (another board that dials meanwhile is not counted), uses each capability it declared, and judges each against a bar:
+
+| Row | Passes when |
+| --- | --- |
+| `certificate` (network) | The client goes no further with a server that shows a certificate not under the root it was given |
+| `pair`, `join` (network) | It is let in with its code, or with its ticket |
+| `hello` (serial) | It says who it is |
+| `round trip` | The middle one of five `ping`s is answered within 500 ms |
+| `still <camera>` | A still comes within 1.5 s of its `look`, and is at most 2 s old |
+| `stream <camera>` | Over 5 s the small stream runs within 30% of the rate asked for |
+| `sensor <part>` | A reading of its family comes within three of its periods, and 2 s at least; of a `touch` part, once a person touches it |
+| `input <id>` | A person's press is here within 250 ms |
+| `sound <mic>` | Listened to for a minute, it is heard within 2 s and to the end, at most 1% of its frames are lost, its clock runs within 2000 millionths of the server's, and it is silent a second after it is told to stop |
+| `speaker <id>`, `cue`, `clock`, `brief`, `live` | A person hears or sees what it was sent, and that the numbers go again. The speaker plays a second of a tone, in frames of 20 ms at most 300 ms ahead |
+| `text` | A person's `say` comes, and they see the reply |
+| `remind`, `card` | A person's answer to it comes back by its `id`; the card's is yes |
+| `manifest` | It comes whole, is the one its digest names, and a server takes it; skipped on serial, where only the digest is said |
+| `gateway` | A line of a client it carries comes; skipped with nothing plugged in |
+| `wake` | Always skipped: the door refuses it with `later`, and listens to that client's microphone as to any other |
+| `display`, `motion` | Always skipped: a screen is [paired](DEVICE.md#a-screen-a-board-carries) and a controller [checked](DEVICE.md#a-controller-a-board-carries) at the door |
+| `health`, `battery` | Two `health` come at most 12 s apart; one gives the level, of a board with a battery |
+| `messages` | All it sent could be read |
+| `maxLine` (serial) | A `ping` in a line longer than its `maxLine` is not answered, and the next one is |
+| `reconnection` (network) | Its connection closed, it comes back with its token |
+| `token refused` (network) | Its token refused, it does not dial again for 70 s. A unit is told `released` before that, and is new again |

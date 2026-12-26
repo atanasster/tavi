@@ -33,8 +33,10 @@ export interface JoiningHost {
   /** How long a unit that has its ticket may take to come to the door, and how often it is looked for. */
   readonly comesMs: number;
   readonly lookMs: number;
+  /** It has its ticket, and whoever gives this waits for it there: it is not looked for. */
+  readonly handedOver?: () => void;
 }
-const realHost = (): JoiningHost => ({
+export const realJoiningHost = (): JoiningHost => ({
   input: process.stdin,
   line: async (port, baud) => await openSerialLine(port, { baud }),
   // It joins a network, sets its clock and looks the server up first.
@@ -80,7 +82,7 @@ export async function joinUnitCommand(
   owner: AskOwner,
   /** A unit that waits, with what a person looks at before they let it in. */
   shown: (unit: HardwareUnit) => readonly string[],
-  { input, line, comesMs, lookMs }: JoiningHost = realHost(),
+  { input, line, comesMs, lookMs, handedOver }: JoiningHost = realJoiningHost(),
 ): Promise<number> {
   const json = options.format === "json";
   const prompter = createLinePrompter({ input, write: json ? io.stderr : io.stdout });
@@ -145,6 +147,10 @@ export async function joinUnitCommand(
     }
     const why = await proved.give(clientNamed(ticket.result.ticket, proved.says));
     if (why !== undefined) return stop(`the unit was not joined: ${NOT_KEPT[why]}`);
+    if (handedOver !== undefined) {
+      handedOver();
+      return EXIT.ok;
+    }
     prompter.say("it has what it needs, and comes to this home's door by itself…");
 
     let come: HardwareUnit | undefined;

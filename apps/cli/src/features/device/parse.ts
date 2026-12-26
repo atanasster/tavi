@@ -35,6 +35,7 @@ const DEVICE_ACTIONS = [
   "check-display",
   "check-sidecar",
   "check-manifest",
+  "check-link",
   "add",
   "pair",
   "list",
@@ -170,6 +171,13 @@ Actions:
                              and its spoken reports, the board's load, a cue, a
                              capture, a reconnect and an approval. It asks you
                              to speak to the device as it goes
+  check-link [<address>]     Hold a board's firmware to the link that boards speak
+                             to this computer by: it stands in for the door,
+                             says what to set the board up with, and then uses
+                             each thing the board has. With --join, a unit is
+                             joined for the check, at that address or found on
+                             your network; with --cable, a board on that serial
+                             port is checked. Stop tavi door serve first
   check-manifest <file>      Check a device's manifest (what it declares of
                              itself, which its maker builds into it) as a
                              server reads it: its size, its canonical form,
@@ -291,9 +299,12 @@ Options:
                              on another port now (default: cable, cable-2, …)
   --area <place>             (accept) Where the device stands
   --about <sentence>         (accept) What it is, in your words
-  --cable <port>             (join) The serial port the unit is plugged into, such
-                             as /dev/cu.usbmodem1101. macOS and Linux only
-  --network <name>           (join) The Wi-Fi network the unit is to be on; its
+  --cable <port>             (join, check-link) The serial port the unit or the
+                             board is plugged into, such as
+                             /dev/cu.usbmodem1101. macOS and Linux only
+  --join                     (check-link) Join the unit for the check, by its
+                             setup code, as device join does
+  --network <name>           (join, check-link) The Wi-Fi network the unit is to be on; its
                              password is asked for, and kept by the unit alone
   --digest <hex>             (approve, accept) Only the one whose digest begins so, as
                              show prints it: not one that came since
@@ -364,13 +375,16 @@ Options:
                              (default: 30000); (simulate) how long the owner
                              may send nothing in a turn (default: 60000, or
                              the first-byte wait of a local chat model)
-  --unattended               (check-sidecar) Nobody is at the device: what needs
-                             a person is skipped unless the sidecar does it of
-                             itself, as tavi device simulate does
+  --unattended               (check-sidecar, check-link) Nobody is at the device:
+                             what needs a person is skipped, unless the sidecar
+                             does it of itself, as tavi device simulate does
   --listen <socket>          (simulate-controller) The socket to listen on
   --listen <address>         (ui) Serve on this address of the device, for a
                              phone on the same network, instead of 127.0.0.1
-  --port <n>                 (ui) Listen on this port (default: any free one)
+  --listen <address>         (check-link) Listen on this address of the computer
+                             (default: those it has on home networks)
+  --port <n>                 (ui) Listen on this port (default: any free one);
+                             (check-link) the same (default: 9443, the door's)
   --block-after-cm <n>       (simulate-controller) Block a move longer than n cm
                              halfway, as something in the way would
   --pickup-after <ms>        (simulate-controller) Be picked up once, this long
@@ -380,8 +394,8 @@ Options:
                              after the line is up, and report it
   --tilt-after <ms>          (simulate-controller) Be tipped over once, this
                              long after the line is up, and report it
-  --baud <rate>              (check-controller, check-display, plug, join) The serial
-                             line's rate, for a board behind a UART bridge
+  --baud <rate>              (check-controller, check-display, check-link, plug,
+                             join) The serial line's rate, for a board behind a UART bridge
                              (native USB ignores it); for plug, 115200 unless
                              the sketch says another
   --reboot                   (check-controller) Also check a reset mid-goal:
@@ -411,12 +425,15 @@ export interface DeviceCliOptions {
   /** (add, rename, remove) The device served by name, and (add, rename) what it is called. */
   readonly deviceId?: string;
   readonly deviceName?: string;
-  /** (join) Where the unit answers, and the network it is to be on. */
+  /** (check-link) The unit is joined for the check, and the port to listen on. */
+  readonly joins?: true;
+  readonly linkPort?: number;
+  /** (join, check-link) Where the unit answers, and the network it is to be on. */
   readonly unitAddress?: string;
   readonly networkName?: string;
   /** (approve, plug, describe, replace, forget, ticket, accept) One of its boards. */
   readonly deviceBoard?: string;
-  /** (plug, join) The serial port it is on. */
+  /** (plug, join, check-link) The serial port it is on. */
   readonly port?: string;
   /** (accept, decline) The start of a unit's id; (accept) the device it is to be a board of, and the board whose place it takes. */
   readonly unit?: string;
@@ -465,7 +482,7 @@ export interface DeviceCliOptions {
   readonly cameraCode?: string;
   /** (simulate) A simulated screen beside the sidecar; (simulate-controller) the board's own screen, on its line. */
   readonly display?: SimulatedScreenName;
-  /** (simulate-controller) The socket it listens on. */
+  /** (simulate-controller) The socket it listens on; (check-link) this computer's address to listen on. */
   readonly listen?: string;
   /** (simulate-controller) A move longer than this is blocked halfway. */
   readonly blockAfterCm?: number;
@@ -599,6 +616,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "check-display": ["--baud", "--format"],
     "check-sidecar": ["--device-dir", "--within", "--format", "--data-dir"],
     "check-manifest": ["--format"],
+    "check-link": ["--cable", "--baud", "--listen", "--port", "--network", "--format"],
     add: ["--name", "--format", "--data-dir"],
     list: ["--format", "--data-dir"],
     pair: ["--format", "--data-dir"],
@@ -638,11 +656,13 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
                 ? ["--reboot"]
                 : action === "check-sidecar"
                   ? ["--unattended"]
-                  : action === "simulate-controller"
-                    ? ["--screen-only", "--touch"]
-                    : action === "simulate-clock"
-                      ? ["--reset"]
-                      : [],
+                  : action === "check-link"
+                    ? ["--unattended", "--join"]
+                    : action === "simulate-controller"
+                      ? ["--screen-only", "--touch"]
+                      : action === "simulate-clock"
+                        ? ["--reset"]
+                        : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       NAMED_DEVICE_ARGUMENTS[action] !== undefined
@@ -653,10 +673,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
           ? taken.length === 0
             ? undefined
             : `device ${action} takes one unit`
-          : action === "join"
+          : action === "join" || action === "check-link"
             ? taken.length === 0
               ? undefined
-              : "device join takes one address"
+              : `device ${action} takes one address`
             : ONE_PATH_ACTIONS.has(action)
               ? taken.length === 0
                 ? undefined
@@ -695,9 +715,14 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     throw new UsageError("--name is for a device of its own: --into makes the unit a board of one there is", DEVICE_USAGE);
   if (action === "accept" && flags.has("--into") && (flags.has("--area") || flags.has("--about")))
     throw new UsageError("--area and --about are for a device of its own: the one named by --into has its own", DEVICE_USAGE);
-  if (action === "join" && flags.has("--cable") && positionals.length > 0)
-    throw new UsageError("device join takes an address or --cable, not both", DEVICE_USAGE);
-  if (action === "join" && flags.has("--baud") && !flags.has("--cable"))
+  const reaches = action === "join" || action === "check-link";
+  if (reaches && flags.has("--cable") && positionals.length > 0)
+    throw new UsageError(`device ${action} takes an address or --cable, not both`, DEVICE_USAGE);
+  if (action === "check-link" && !switches.has("--join") && (positionals.length > 0 || flags.has("--network")))
+    throw new UsageError("an address and --network are a unit's that is joined for the check: say so with --join", DEVICE_USAGE);
+  if (action === "check-link" && !switches.has("--join") && flags.has("--cable") && (flags.has("--listen") || flags.has("--port")))
+    throw new UsageError("--listen and --port are for a board on the network: one on a cable dials nothing", DEVICE_USAGE);
+  if (reaches && flags.has("--baud") && !flags.has("--cable"))
     throw new UsageError("--baud is the rate of a cable: say which with --cable", DEVICE_USAGE);
   if (action === "accept" && flags.has("--replace") && !flags.has("--into"))
     throw new UsageError("--replace names a board of a device: say which with --into", DEVICE_USAGE);
@@ -749,7 +774,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
   if (cameraCode !== undefined && flags.get("--camera") === undefined) throw new UsageError("--camera-code needs --camera", DEVICE_USAGE);
   if (cameraCode !== undefined && (cameraCode === "" || cameraCode.length > CAMERA_CODE_TEXT_MAX))
     throw new UsageError(`--camera-code takes the code's text, 1 to ${String(CAMERA_CODE_TEXT_MAX)} characters`, DEVICE_USAGE);
-  const listen = flags.get("--listen");
+  const listen = action === "check-link" ? listenAddressOf(flags.get("--listen")) : flags.get("--listen");
+  const linkPort = action === "check-link" ? flags.get("--port") : undefined;
   if (action === "simulate-controller" && (listen === undefined || listen === ""))
     throw new UsageError("device simulate-controller needs --listen <socket>", DEVICE_USAGE);
   const blockFlag = flags.get("--block-after-cm");
@@ -847,7 +873,12 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         deviceName: action === "rename" ? positionals[1] : flags.get("--name"),
         deviceBoard: waits ? undefined : BOARD_SECOND.has(action) ? positionals[1] : flags.get("--board"),
         port,
-        unitAddress: action === "join" ? positionals[0] : undefined,
+        unitAddress: reaches ? positionals[0] : undefined,
+        joins: switches.has("--join") ? (true as const) : undefined,
+        linkPort:
+          linkPort === undefined
+            ? undefined
+            : integerFlag(linkPort, { min: 1_024, max: 65_535 }, "--port must be 1024 to 65535", DEVICE_USAGE),
         networkName: flags.get("--network"),
         unit: onUnit ? positionals[0] : undefined,
         into: flags.get("--into"),

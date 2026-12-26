@@ -138,6 +138,18 @@ export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
   }
 }
 
+/** The readings a part of each family is read by: one of another kind says nothing. */
+const READINGS: Readonly<Record<Sensor["family"], readonly string[]>> = {
+  air: ["quantity"],
+  light: ["quantity"],
+  presence: ["gates", "targets"],
+  range: ["range", "zones", "scan"],
+  floor: ["floor"],
+  motion: ["imu"],
+  touch: ["pad"],
+};
+export const isReadingOf = (family: Sensor["family"], type: string): boolean => READINGS[family].includes(type);
+
 export function boardSenses({
   slots,
   tell,
@@ -327,14 +339,11 @@ export function boardSenses({
       if (capability?.cap !== "sensor") return true;
       const ageMs = age(message.ageMs, halfTripMs);
       const { family } = capability;
-      if (reading.type === "quantity" && (family === "air" || family === "light")) return quantity(message, part, ageMs);
-      if (reading.type === "gates" && family === "presence") return gates(message, part, ageMs);
-      if (reading.type === "targets" && family === "presence") return follow(part, capability, reading, ageMs);
-      if (reading.type === "floor" && family === "floor") return follow(part, capability, reading, ageMs);
-      if (reading.type === "imu" && family === "motion") return follow(part, capability, reading, ageMs);
-      if (family === "range") return ranged(part, capability, reading, ageMs);
-      if (reading.type === "pad" && family === "touch") return pad(message, part, ageMs);
-      return true;
+      if (!isReadingOf(family, reading.type)) return true;
+      if (reading.type === "quantity") return quantity(message, part, ageMs);
+      if (reading.type === "gates") return gates(message, part, ageMs);
+      if (reading.type === "pad") return pad(message, part, ageMs);
+      return family === "range" ? ranged(part, capability, reading, ageMs) : follow(part, capability, reading, ageMs);
     },
     moved: (message, halfTripMs) => {
       const { id } = message;

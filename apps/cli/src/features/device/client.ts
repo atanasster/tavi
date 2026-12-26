@@ -128,6 +128,10 @@ export async function deviceCliCommand(
         return await checkControllerCommand(options, io);
       case "check-display":
         return await checkDisplayCommand(options, io);
+      case "check-link": {
+        const { checkLinkCommand } = await import("./link-check-command.js");
+        return await checkLinkCommand(options, io, host.joining);
+      }
       case "check-sidecar":
         return await checkSidecarCommand(options, io);
       case "check-manifest":

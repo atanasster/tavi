@@ -47,11 +47,15 @@ export interface LinkClient {
 }
 
 export interface DialOptions {
+  /** Where from, too: this computer has two addresses of its own. */
+  readonly host?: "127.0.0.1" | "[::1]";
   readonly path?: string;
   readonly headers?: Record<string, string>;
   /** The name its certificate is to have. */
   readonly servername?: string;
   readonly answers?: boolean;
+  /** It takes any server at all, as no board should. */
+  readonly trustsAnyone?: boolean;
 }
 
 /** Dials the door as a board does: it trusts `root` alone, and checks the one name, never the address. */
@@ -60,8 +64,9 @@ export async function dialDoor(port: number, root: string, options: DialOptions 
     ca: root,
     servername: options.servername ?? "tavi-door",
     headers: options.headers ?? {},
+    rejectUnauthorized: options.trustsAnyone !== true,
   };
-  const socket = new WebSocket(`wss://127.0.0.1:${String(port)}${options.path ?? "/link"}`, trusting);
+  const socket = new WebSocket(`wss://${options.host ?? "127.0.0.1"}:${String(port)}${options.path ?? "/link"}`, trusting);
   const messages: LinkClient["messages"] = [];
   const client: LinkClient = {
     socket,
