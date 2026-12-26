@@ -651,7 +651,10 @@ describe("devices served by name", () => {
             { id: "air.temp", quantity: "temperatureC", unit: "Cel" },
             { id: "air.co2", quantity: "co2Ppm", unit: "ppm" },
           ],
-          events: [{ id: "in", kind: "presence.entered" }],
+          events: [
+            { id: "in", kind: "presence.entered" },
+            { id: "near", kind: "range.distance" },
+          ],
         },
         eye: { parts: [{ id: "p1", capabilities: { power: { source: "battery" }, inputs: [{ id: "b1", kind: "button" }] } }] },
         new: { readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }] },
@@ -676,12 +679,14 @@ describe("devices served by name", () => {
     const warm = { quantity: "temperatureC", value: 21.5 };
     expect(await says("ear", "env.reading", warm)).toBe("taken");
     expect(await says("ear", "presence.entered")).toBe("taken");
+    expect(await says("ear", "range.distance", { distanceMm: 812 })).toBe("taken");
     expect(await says("eye", "power.battery", { pct: 80 })).toBe("taken");
     expect(await says("eye", "button.pressed", { button: "b1" })).toBe("taken");
     expect(await says("eye", "mute.off")).toBe("taken");
     for (const [source, kind, data] of [
       ["ear", "env.reading", { quantity: "humidityPct", value: 40 }],
       ["ear", "presence.left", undefined],
+      ["ear", "motion.tap", undefined],
       ["ear", "power.battery", { pct: 80 }],
       ["ear", "button.pressed", { button: "b1" }],
       ["eye", "button.pressed", { button: "b2" }],
@@ -699,7 +704,8 @@ describe("devices served by name", () => {
     };
     // Whether somebody is there is no reading, and nothing of this began a turn.
     const at = expect.any(String) as string;
-    const ear = { board: "ear", readings: [{ ...warm, at, stale: false }] };
+    const near = { kind: "range.distance", distanceMm: 812, at };
+    const ear = { board: "ear", readings: [{ ...warm, at, stale: false }], noticed: [near] };
     const eye = { board: "eye", readings: [], pressed: { button: "b1", at }, battery: { pct: 80, at } };
     expect(await reports()).toEqual([ear, eye]);
     expect(requests).toEqual([]);
@@ -716,7 +722,9 @@ describe("devices served by name", () => {
       await main(["device", "show", "hall", "--data-dir", directory], { io: io.io });
       return io.out();
     };
-    expect(await text()).toMatch(/temperatureC 21\.5 at \S+\n[\s\S]*button b1 pressed at \S+; battery 80% at \S+\n/u);
+    expect(await text()).toMatch(
+      /temperatureC 21\.5 at \S+; nearest thing 81 cm away at \S+\n[\s\S]*button b1 pressed at \S+; battery 80% at \S+\n/u,
+    );
     // Home is told of it by the device's name; its own chat, and whoever is there, are not.
     const before = requests.length;
     expect(JSON.stringify(requests)).not.toContain("21.5 °C");

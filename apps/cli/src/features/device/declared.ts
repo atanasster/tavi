@@ -34,10 +34,15 @@ const declaresEvent =
   (manifest) =>
     manifestBodies(manifest).some(({ events = [] }) => events.some((event) => event.kind === kind));
 
+interface Reported {
+  readonly declares: Declares;
+  readonly what: (data: Readonly<Record<string, unknown>>) => string;
+}
+/** A kind that its manifest names among its events. */
+const asEvent = (kind: SensorKind): Reported => ({ declares: declaresEvent(kind), what: () => kind });
+
 /** The kinds a named device may report at all: none of them starts anything, and none is an answer to a question. */
-const REPORTED: Partial<
-  Record<SensorKind, { readonly declares: Declares; readonly what: (data: Readonly<Record<string, unknown>>) => string }>
-> = {
+const REPORTED: Partial<Record<SensorKind, Reported>> = {
   "button.pressed": {
     declares: (manifest, data) =>
       declaresEvent("button.pressed")(manifest, data) ||
@@ -46,8 +51,14 @@ const REPORTED: Partial<
       ),
     what: ({ button }) => `button ${String(button)}`,
   },
-  "presence.entered": { declares: declaresEvent("presence.entered"), what: () => "presence.entered" },
-  "presence.left": { declares: declaresEvent("presence.left"), what: () => "presence.left" },
+  "presence.entered": asEvent("presence.entered"),
+  "presence.left": asEvent("presence.left"),
+  "range.distance": asEvent("range.distance"),
+  "range.cliff": asEvent("range.cliff"),
+  "motion.tilt": asEvent("motion.tilt"),
+  "motion.pickup": asEvent("motion.pickup"),
+  "motion.tap": asEvent("motion.tap"),
+  "motion.fall": asEvent("motion.fall"),
   "env.reading": {
     declares: (manifest, { quantity }) =>
       manifestBodies(manifest).some(({ readings = [] }) =>

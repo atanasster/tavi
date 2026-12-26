@@ -663,12 +663,31 @@ function reviewLines(id: string, review: HardwareManifestReview): string[] {
 const buttonLine = ({ button, say, lang, on }: DeviceButton): string =>
   `button ${button} asks "${say}"${lang === null ? "" : ` (${lang})`} when it is ${on === "tap" ? "pressed" : "held"}`;
 
+/** What a board told of itself, or of what is before it. */
+function noticedText({ kind, distanceMm, edge, upright }: NonNullable<HardwareReport["noticed"]>[number]): string {
+  switch (kind) {
+    case "range.distance":
+      return distanceMm === undefined ? "nothing near" : `nearest thing ${String(Math.round(distanceMm / 10))} cm away`;
+    case "range.cliff":
+      return edge === true ? "no floor under it" : "a floor under it";
+    case "motion.tilt":
+      return upright === true ? "upright" : "tipped over";
+    case "motion.pickup":
+      return "picked up";
+    case "motion.tap":
+      return "tapped";
+    case "motion.fall":
+      return "fell";
+  }
+}
+
 /** What a board says now: `temperatureC 21.5 at …; battery 80%, charging, signal -61 dBm, up 3600 s`. */
 function nowText(report: HardwareReport | undefined): string {
   if (report === undefined) return "";
-  const { readings, pressed, battery, health } = report;
+  const { readings, noticed = [], pressed, battery, health } = report;
   return [
     ...readings.map(({ quantity, value, at, stale }) => `${quantity} ${String(value)} at ${at}${stale ? " (too old to go by)" : ""}`),
+    ...noticed.map((one) => `${noticedText(one)} at ${one.at}`),
     ...(pressed === undefined ? [] : [`button ${pressed.button} pressed at ${pressed.at}`]),
     ...(battery === undefined ? [] : [`battery ${String(battery.pct)}%${battery.charging === true ? ", charging" : ""} at ${battery.at}`]),
     ...(health === undefined

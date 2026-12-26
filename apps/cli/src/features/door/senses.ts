@@ -9,12 +9,24 @@ import {
 import { z } from "zod";
 
 import { allowance } from "./allowance.js";
+import {
+  floorSense,
+  isElsewhere,
+  isOtherLean,
+  leanData,
+  motionSense,
+  nearest,
+  targetSense,
+  type Happened,
+  type Lean,
+  type Nearest,
+} from "./moves.js";
 
 /**
  * What a board's parts say, as the owner takes it. A board sends what it reads; that somebody came, that a pad was
  * pressed, that the air changed enough to be worth saying is worked out here, so that a board too small for it never
- * has to. The small set of parts: buttons and mute switches, touch pads, a radar that says whether anybody is there,
- * the air and the light, a battery.
+ * has to: of buttons and mute switches, touch pads, radars, the air and the light, a battery, and of rangers, floor
+ * sensors and motion sensors (`moves.ts`).
  */
 
 /** How long after a reading was last said it is said again though it did not change: the owner forgets one after half an hour. */
@@ -43,6 +55,10 @@ const DEAD_BANDS: Readonly<Record<(typeof ENV_QUANTITIES)[number], readonly [plu
   noiseDb: [3, 0],
   pressureHpa: [0.5, 0],
 };
+
+/** After so many of its own periods, and this long, without a word of a part, what it was timing is forgotten. */
+const SILENT_PERIODS = 3;
+const SILENT_LEAST_MS = 1_000;
 
 /** 21.2 less 21 is a hair under the 0.2 it is meant to be. */
 const ROUNDING = 1e-9;
@@ -96,6 +112,18 @@ export interface BoardSenses {
   readonly again: () => void;
 }
 
+type Sensor = Extract<LinkCapability, { readonly cap: "sensor" }>;
+
+const FAMILY_KINDS: Readonly<Record<Sensor["family"], readonly SensorKind[]>> = {
+  presence: ["presence.entered", "presence.left"],
+  range: ["range.distance"],
+  floor: ["range.cliff"],
+  motion: ["motion.fall", "motion.pickup", "motion.tap", "motion.tilt"],
+  air: ["env.reading"],
+  light: ["env.reading"],
+  touch: ["button.pressed"],
+};
+
 /** What the owner is told of a part, in its own words for it. */
 export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
   switch (capability.cap) {
@@ -104,17 +132,7 @@ export function kindsOf(capability: LinkCapability): readonly SensorKind[] {
     case "battery":
       return ["power.battery"];
     case "sensor":
-      switch (capability.family) {
-        case "presence":
-          return ["presence.entered", "presence.left"];
-        case "touch":
-          return ["button.pressed"];
-        case "air":
-        case "light":
-          return ["env.reading"];
-        default:
-          return [];
-      }
+      return FAMILY_KINDS[capability.family];
     default:
       return [];
   }
@@ -134,7 +152,7 @@ export function boardSenses({
   const capabilities = slots.map(({ capability }) => capability);
   const battery = capabilities.some(({ cap }) => cap === "battery");
   /** What was last said under each name, and when; or until when nothing more is, since it was not taken. */
-  const told = new Map<string, { readonly value: string | number; readonly atMs: number } | { readonly notBeforeMs: number }>();
+  const told = new Map<string, { readonly value: unknown; readonly atMs: number } | { readonly notBeforeMs: number }>();
   /** Which radars see somebody. */
   const seen = new Map<string, boolean>();
   /** The pads and the buttons that are down. */
@@ -142,16 +160,19 @@ export function boardSenses({
 
   const age = (ageMs: number, halfTripMs: number): number => Math.min(AGE_MAX_MS, Math.round(ageMs + halfTripMs));
   /** Says `value` under `name` when it differs from the one last said, or that one was said `againMs` ago. */
-  const say = (
+  const say = <Value>(
     name: string,
-    value: string | number,
+    value: Value,
     sensed: Sensed,
-    { againMs = Number.POSITIVE_INFINITY, differs = (was: string | number): boolean => was !== value } = {},
+    {
+      againMs = Number.POSITIVE_INFINITY,
+      differs = (was) => was !== value,
+    }: { readonly againMs?: number; readonly differs?: (was: Value) => boolean } = {},
   ): void => {
     const now = nowMs();
     const last = told.get(name);
     if (last !== undefined) {
-      if ("notBeforeMs" in last ? now < last.notBeforeMs : now - last.atMs < (differs(last.value) ? LEAST_MS : againMs)) return;
+      if ("notBeforeMs" in last ? now < last.notBeforeMs : now - last.atMs < (differs(last.value as Value) ? LEAST_MS : againMs)) return;
     }
     const mine = { value, atMs: now };
     told.set(name, mine);
@@ -190,15 +211,13 @@ export function boardSenses({
       { kind: "env.reading", data: { quantity: known, value }, ageMs },
       {
         againMs: READING_AGAIN_MS,
-        differs: (was) => typeof was !== "number" || Math.abs(value - was) >= Math.max(plus, Math.abs(was) * share) - ROUNDING,
+        differs: (was) => Math.abs(value - was) >= Math.max(plus, Math.abs(was) * share) - ROUNDING,
       },
     );
     return true;
   };
-  const presence = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
-    const read = GatesSchema.safeParse(reading);
-    if (!read.success) return false;
-    seen.set(part, read.data.state !== "none");
+  const presence = (part: string, sees: boolean, ageMs: number): boolean => {
+    seen.set(part, sees);
     // The board is one source to the owner: somebody is there while any of its radars says so.
     const kind = [...seen.values()].includes(true) ? "presence.entered" : "presence.left";
     say("presence", kind, { kind, ageMs }, { againMs: READING_AGAIN_MS });
@@ -212,6 +231,94 @@ export function boardSenses({
     down.set(part, read.data.pressed);
     return true;
   };
+  const gates = ({ reading }: Said<"sensor">, part: string, ageMs: number): boolean => {
+    const read = GatesSchema.safeParse(reading);
+    return read.success && presence(part, read.data.state !== "none", ageMs);
+  };
+
+  /** What a part that is read over time makes of its next reading. */
+  type Follows = (reading: Said<"sensor">["reading"], ageMs: number, atMs: number, resumed: boolean) => boolean;
+  /** The parts that are read over time, each with when it was last read. */
+  const followed = new Map<string, { readonly follows: Follows; atMs: number }>();
+  const mayHappen = allowance(PRESSES_BURST, PRESS_EVERY_MS, nowMs);
+  const happens = ({ kind, data }: Happened, ageMs: number): void => {
+    if (mayHappen()) void tell({ kind, ...(data === undefined ? {} : { data }), ageMs });
+  };
+  const followsOf = (part: string, { family, bearingDeg }: Sensor): Follows | undefined => {
+    switch (family) {
+      case "presence": {
+        const sees = targetSense();
+        return (reading, ageMs, atMs, resumed) => {
+          const there = sees(reading, atMs, resumed);
+          return there !== "malformed" && presence(part, there, ageMs);
+        };
+      }
+      case "floor": {
+        const isEdge = floorSense();
+        return (reading, ageMs, atMs, resumed) => {
+          const edge = isEdge(reading, atMs, resumed);
+          if (edge === "malformed") return false;
+          const data = { edge, ...(bearingDeg === undefined ? {} : { bearingDeg }) };
+          // A floor that is there is no news until there was none.
+          if (edge || told.has(`${part}:edge`))
+            say(`${part}:edge`, edge, { kind: "range.cliff", data, ageMs }, { againMs: READING_AGAIN_MS });
+          return true;
+        };
+      }
+      case "motion": {
+        let senses = motionSense();
+        return (reading, ageMs, atMs, resumed) => {
+          if (resumed) senses = motionSense();
+          const read = senses(reading, atMs);
+          if (read === "malformed") return false;
+          const { happened, lean } = read;
+          if (happened !== undefined) happens(happened, ageMs);
+          if (lean !== undefined)
+            say<Lean>(
+              `${part}:lean`,
+              lean,
+              { kind: "motion.tilt", data: leanData(lean), ageMs },
+              { againMs: READING_AGAIN_MS, differs: (was) => isOtherLean(was, lean) },
+            );
+          return true;
+        };
+      }
+      default:
+        return undefined;
+    }
+  };
+  /** Reads one of a part that is read over time, whose readings are taken in the order they were made. */
+  const follow = (part: string, capability: Sensor, reading: Said<"sensor">["reading"], ageMs: number): boolean => {
+    const madeMs = nowMs() - ageMs;
+    let one = followed.get(part);
+    const resumed = one !== undefined && madeMs - one.atMs > Math.max(SILENT_LEAST_MS, (SILENT_PERIODS * 1_000) / capability.rateHz);
+    if (one === undefined) {
+      const follows = followsOf(part, capability);
+      if (follows === undefined) return true;
+      one = { follows, atMs: madeMs };
+      followed.set(part, one);
+    }
+    one.atMs = Math.max(one.atMs, madeMs);
+    return one.follows(reading, ageMs, one.atMs, resumed);
+  };
+  const ranged = (part: string, capability: Sensor, reading: Said<"sensor">["reading"], ageMs: number): boolean => {
+    const found = nearest(capability, reading);
+    if (found === "malformed") return false;
+    if (found === undefined) return true;
+    const { mm, deg: bearingDeg, sensor } = found;
+    const data = {
+      ...(mm === null ? { noReturn: true } : { distanceMm: mm }),
+      bearingDeg,
+      ...(sensor === undefined ? {} : { sensor }),
+    };
+    say<Nearest>(
+      `${part}:range`,
+      found,
+      { kind: "range.distance", data, ageMs },
+      { againMs: READING_AGAIN_MS, differs: (was) => isElsewhere(was, found) },
+    );
+    return true;
+  };
 
   return {
     reading: (message, halfTripMs) => {
@@ -221,7 +328,11 @@ export function boardSenses({
       const ageMs = age(message.ageMs, halfTripMs);
       const { family } = capability;
       if (reading.type === "quantity" && (family === "air" || family === "light")) return quantity(message, part, ageMs);
-      if (reading.type === "gates" && family === "presence") return presence(message, part, ageMs);
+      if (reading.type === "gates" && family === "presence") return gates(message, part, ageMs);
+      if (reading.type === "targets" && family === "presence") return follow(part, capability, reading, ageMs);
+      if (reading.type === "floor" && family === "floor") return follow(part, capability, reading, ageMs);
+      if (reading.type === "imu" && family === "motion") return follow(part, capability, reading, ageMs);
+      if (family === "range") return ranged(part, capability, reading, ageMs);
       if (reading.type === "pad" && family === "touch") return pad(message, part, ageMs);
       return true;
     },

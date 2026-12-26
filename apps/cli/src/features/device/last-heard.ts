@@ -1,9 +1,11 @@
 import {
   BATTERY_LOW_PCT,
+  HARDWARE_NOTICED_KINDS,
   manifestBodies,
   type DeviceManifest,
   type DeviceRecord,
   type ENV_QUANTITIES,
+  type HardwareReport,
   type HeartbeatSignal,
   type HeartbeatSignalBatch,
   type HeartbeatSignalSource,
@@ -39,10 +41,13 @@ interface LastReading {
   readonly stale: boolean;
 }
 
+type Noticed = Omit<NonNullable<HardwareReport["noticed"]>[number], "at"> & { readonly ageMs: number };
+
 /** What one board last said, or a device that is one thing. */
 export interface LastOfBoard {
   readonly board: string | null;
   readonly readings: readonly LastReading[];
+  readonly noticed?: readonly Noticed[];
   readonly pressed?: { readonly button: string; readonly ageMs: number };
   readonly battery?: { readonly pct: number; readonly charging?: boolean; readonly ageMs: number };
 }
@@ -79,9 +84,23 @@ export function lastOfBoards({ device: { handle, parts }, last, approved }: Aske
         kind === "power.battery" && typeof pct === "number" ? [{ pct, ...(typeof charging === "boolean" ? { charging } : {}), ageMs }] : [],
       ),
     );
-    return readings.length === 0 && pressed === undefined && battery === undefined
+    const noticed = HARDWARE_NOTICED_KINDS.flatMap((kind) => {
+      const last = newest(said.filter((report) => report.kind === kind));
+      if (last === undefined) return [];
+      const { distanceMm, edge, upright } = last.data;
+      return [
+        {
+          kind,
+          ...(typeof distanceMm === "number" ? { distanceMm } : {}),
+          ...(typeof edge === "boolean" ? { edge } : {}),
+          ...(typeof upright === "boolean" ? { upright } : {}),
+          ageMs: last.ageMs,
+        },
+      ];
+    });
+    return readings.length === 0 && noticed.length === 0 && pressed === undefined && battery === undefined
       ? []
-      : [{ board, readings, ...definedOnly({ pressed, battery }) }];
+      : [{ board, readings, ...(noticed.length === 0 ? {} : { noticed }), ...definedOnly({ pressed, battery }) }];
   });
 }
 

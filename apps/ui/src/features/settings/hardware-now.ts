@@ -18,6 +18,26 @@ const READINGS = {
   pressureHpa: "settings.hardware.reading.pressureHpa",
 } as const;
 
+/** What a board told of itself, or of what is before it, in words. */
+function noticedWords(t: Translate, { kind, distanceMm, edge, upright }: NonNullable<HardwareReport["noticed"]>[number]): string {
+  switch (kind) {
+    case "range.distance":
+      return distanceMm === undefined
+        ? t("settings.hardware.noticed.nothingNear")
+        : t("settings.hardware.noticed.near", { value: formatCount(Math.round(distanceMm / 10)) });
+    case "range.cliff":
+      return t(edge === true ? "settings.hardware.noticed.edge" : "settings.hardware.noticed.floor");
+    case "motion.tilt":
+      return t(upright === true ? "settings.hardware.noticed.upright" : "settings.hardware.noticed.leaning");
+    case "motion.pickup":
+      return t("settings.hardware.noticed.pickedUp");
+    case "motion.tap":
+      return t("settings.hardware.noticed.tapped");
+    case "motion.fall":
+      return t("settings.hardware.noticed.fell");
+  }
+}
+
 /**
  * What a board last measured and how it is: "21.5 °C · humidity 41% · measured 14:02 · battery 80%". The time is the oldest
  * figure's; one too old to go by, and the battery of a board that is away, say their own.
@@ -25,7 +45,7 @@ const READINGS = {
 export function nowWords(
   t: Translate,
   timeZone: string | undefined,
-  { readings, pressed, battery, health }: HardwareReport,
+  { readings, noticed = [], pressed, battery, health }: HardwareReport,
 ): readonly string[] {
   const shown = readings.flatMap(({ quantity, value, at, stale }): { readonly words: string; readonly at?: string }[] => {
     if (!Object.hasOwn(READINGS, quantity)) return [];
@@ -41,6 +61,7 @@ export function nowWords(
   return [
     ...shown.map(({ words }) => words),
     ...(oldest === undefined ? [] : [t("settings.hardware.measured", { when: when(oldest, timeZone) })]),
+    ...noticed.map((one) => t("settings.hardware.saidAt", { what: noticedWords(t, one), when: when(one.at, timeZone) })),
     ...(charge === undefined ? [] : [charged(charge)]),
     ...(pressed === undefined ? [] : [t("settings.hardware.pressed", { button: pressed.button, when: when(pressed.at, timeZone) })]),
     ...(health?.rssi === undefined ? [] : [t("settings.hardware.signal", { value: formatCount(health.rssi) })]),

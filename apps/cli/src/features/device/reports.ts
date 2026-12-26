@@ -27,6 +27,7 @@ export function deviceReports(
         board,
         readings: (last?.readings ?? []).map(at),
         ...definedOnly({
+          noticed: last?.noticed?.map(at),
           pressed: last?.pressed === undefined ? undefined : at(last.pressed),
           battery: last?.battery === undefined || well?.batteryPct !== undefined ? undefined : at(last.battery),
           health: well,

@@ -51,6 +51,31 @@ const asked = (last: readonly LastReport[], parts: readonly Part[] = [board("ear
 const every = (max: number) => ({ readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel", everyS: { min: 1, max } }] });
 
 describe("what a device last said", () => {
+  it("has the last of each thing it told of itself and of what is before it", () => {
+    const last = [
+      said("ear", "range.distance", { distanceMm: 812, bearingDeg: 0 }, 3_000),
+      said("ear", "range.cliff", { edge: true }, 2_000),
+      said("ear", "motion.tilt", { upright: false, pitchDeg: 80 }, 1_000),
+      said("ear", "motion.pickup", {}, 500),
+      said("ear", "presence.entered", {}),
+      // Nothing came back of what is before this one, which is no distance.
+      said("eye", "range.distance", { noReturn: true, bearingDeg: 0 }),
+    ];
+    expect(lastOfBoards(asked(last, [board("ear"), board("eye")]))).toEqual([
+      {
+        board: "ear",
+        readings: [],
+        noticed: [
+          { kind: "range.distance", distanceMm: 812, ageMs: 3_000 },
+          { kind: "range.cliff", edge: true, ageMs: 2_000 },
+          { kind: "motion.tilt", upright: false, ageMs: 1_000 },
+          { kind: "motion.pickup", ageMs: 500 },
+        ],
+      },
+      { board: "eye", readings: [], noticed: [{ kind: "range.distance", ageMs: 0 }] },
+    ]);
+  });
+
   it("is kept however old, and marked once it is too old to go by", () => {
     const old = [reading("ear", "temperatureC", 21, 40 * MINUTE)];
     expect(lastOfBoards(asked(old))).toEqual([

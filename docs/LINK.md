@@ -54,8 +54,12 @@ A `reading` has one of these forms, by the family of its part:
 - `air` and `light`: `{"type":"quantity","quantity":"temperatureC","value":21.5}`, where `quantity` is `temperatureC`, `humidityPct`, `illuminanceLux`, `co2Ppm`, `airQualityIndex`, `noiseDb` or `pressureHpa`.
 - `presence`: `{"type":"gates","state":"still"}`, where `state` is `none`, `moving`, `still` or `both`.
 - `touch`: `{"type":"pad","pressed":true}`, as the pad goes down and as it is let go.
+- `presence`, of a radar that places people: `{"type":"targets","targets":[{"xMm":120,"yMm":900,"speedCmS":0}]}`, at most 3 of them, and a frame with none while it sees nobody.
+- `range`: `{"type":"range","distanceMm":812,"status":"valid"}`, where `status` is `valid`, `too-close`, `nothing-in-reach` or `bad`; a grid, `{"type":"zones","columns":8,"rows":8,"zones":[…]}`, each zone a `distanceMm` and a `status`, row by row from the top left; or a turn, `{"type":"scan","points":[{"angleDeg":0,"distanceMm":812,"quality":15}]}`, where a `quality` of 0 is a point that did not come back. `distanceMm` is always there: send 0 where nothing came back. A grid has at most 64 `columns` and 64 `rows`, and as many zones as they make. It must fit the line of a serial board (`maxLine`): one of 4 by 4 takes about 660 bytes, and one of 8 by 8 does not fit.
+- `floor`: `{"type":"floor","reflectance":0.6}`, from 0 (nothing comes back) to 1.
+- `motion`: `{"type":"imu","report":"gravity","ms2":[0,0,9.81]}`, where `report` is `acceleration`, `linear-acceleration` or `gravity`, in m/s² along the part's own axes, z up as the device stands; `{"type":"imu","report":"tap","double":false}`; or `rotation`, `gyroscope` or `stability`, which are taken and not used.
 
-One of these with a field missing or of another kind is `malformed`. A quantity of another name, a reading with a `type` that is not its family's, and all that a `range`, `floor` or `motion` part sends are taken and not used yet. A reading or a press of a part the client did not declare is dropped unanswered.
+One of these with a field missing or of another kind is `malformed`. A quantity of another name and a reading with a `type` that is not its family's are taken and not used. The door reads movement and edges by the time each reading was made, so send its `ageMs` as it is; it wants them as often as `rateHz` says. A reading or a press of a part the client did not declare is dropped unanswered.
 
 ### 2.2 From the server
 
@@ -106,7 +110,7 @@ The error codes:
 
 | `cap` | Fields | What it is |
 | :--- | :--- | :--- |
-| `sensor` | `id`, `family` (`presence`, `range`, `floor`, `motion`, `air`, `light`, `touch`), `rateHz` (above 0, at most 100), and, if it says, where it looks: `bearingDeg`, `pitchDeg` (-180 to 180, else 0), `fieldDeg` (0 to 360) | A sensor part. What a `range`, `floor` or `motion` part reads is not used yet: **later** |
+| `sensor` | `id`, `family` (`presence`, `range`, `floor`, `motion`, `air`, `light`, `touch`), `rateHz` (above 0, at most 100), and, if it says, where it looks: `bearingDeg`, `pitchDeg` (-180 to 180, else 0), `fieldDeg` (0 to 360) | A sensor part. |
 | `input` | `id`, `control` (`button`, `talk`, `mute`) | A button, a button that is held to talk, or a mute switch |
 | `cue` | `confirm` (whether it has a light that says a yes is waited for, which is lit on a serial board alone) | Lights that show what the agent is doing |
 | `battery` | none | The board runs on a battery of its own and says its level in `health` (6) |

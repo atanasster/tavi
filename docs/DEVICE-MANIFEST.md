@@ -2,7 +2,7 @@
 
 A manifest is what a model of device declares of itself: what it is, what it can hear, say, show, see and do, what it measures, and the tools a model may call on it. Its maker writes it, or a build tool does, and builds it into the firmware, so it is the same on every unit of that model at one firmware version.
 
-**What works today.** The contract is fixed and exported, and `tavi device check-manifest <file>` checks a manifest against it. A device [served by name](DEVICE.md#devices-by-name) sends its manifest, over its own endpoint or, a board, over the link, and you [approve it](DEVICE.md#what-a-device-says-it-is). Of what it declares, the readings Tavi has a name for, presence, buttons, a battery and [cameras](DEVICE.md#what-a-named-device-sees) are [used](DEVICE.md#what-a-named-device-senses): the device may report those, and nothing it did not declare. Its other readings and events, its tools and the rest reach neither a model nor a page yet.
+**What works today.** The contract is fixed and exported, and `tavi device check-manifest <file>` checks a manifest against it. A device [served by name](DEVICE.md#devices-by-name) sends its manifest, over its own endpoint or, a board, over the link, and you [approve it](DEVICE.md#what-a-device-says-it-is). Of what it declares, the readings Tavi has a name for, presence, what is near, edges, how the device is moved, buttons, a battery and [cameras](DEVICE.md#what-a-named-device-sees) are [used](DEVICE.md#what-a-named-device-senses): the device may report those, and nothing it did not declare. Its other readings and events, its tools and the rest reach neither a model nor a page yet.
 
 ## Checking one
 

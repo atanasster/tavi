@@ -371,7 +371,7 @@ describe("a device made of boards", () => {
   });
 });
 
-const sensor = (id: string, family: "presence" | "range" | "air" | "light" | "touch"): LinkCapability => ({
+const sensor = (id: string, family: "presence" | "range" | "floor" | "motion" | "air" | "light" | "touch"): LinkCapability => ({
   type: "cap",
   cap: "sensor",
   id,
@@ -708,6 +708,77 @@ describe("what a device's boards sense", () => {
     expect(told()).toEqual([...said, said[2]]);
   });
 
+  it("says what is near, that the floor ended, how it leans and what happened to it, each as it changes", async () => {
+    const { ear, sessions, says, told, clock } = await board([
+      sensor("eye", "range"),
+      { ...sensor("floor", "floor"), bearingDeg: 90 } as LinkCapability,
+      sensor("imu", "motion"),
+      sensor("radar", "presence"),
+    ]);
+    expect(sessions[0]?.asked[0]).toMatchObject({
+      capabilities: {
+        kinds: [
+          "motion.fall",
+          "motion.pickup",
+          "motion.tap",
+          "motion.tilt",
+          "presence.entered",
+          "presence.left",
+          "range.cliff",
+          "range.distance",
+        ],
+      },
+    });
+    const near = (distanceMm: number, status = "valid") => reads("eye", { type: "range", distanceMm, status });
+    says(near(800), near(820), near(500), near(0, "nothing-in-reach"), near(0, "nothing-in-reach"));
+    const far = (distanceMm: number) => ({ kind: "range.distance", distanceMm, bearingDeg: 0 });
+    expect(told()).toEqual([far(800), far(500), { kind: "range.distance", noReturn: true, bearingDeg: 0 }]);
+    /** What a part read `stepMs` apart, all of it told at once. */
+    const quick = (part: string, readings: readonly object[], stepMs: number): readonly object[] => {
+      const before = told().length;
+      for (const reading of readings) {
+        clock.ms += stepMs;
+        ear.reader.message(reads(part, reading as Parameters<typeof reads>[1]) as Parameters<typeof ear.reader.message>[0]);
+      }
+      return told().slice(before);
+    };
+    const floor = (reflectance: number) => ({ type: "floor", reflectance });
+    const cliff = (edge: boolean) => ({ kind: "range.cliff", edge, bearingDeg: 90 });
+    // A floor that is there from the start is no news.
+    expect(quick("floor", [0.6, 0.6, 0.01, 0.01].map(floor), 100)).toEqual([cliff(true)]);
+    clock.ms += 1_000;
+    // Silent for a while and still over it, whatever little comes back: nothing new, and no floor.
+    clock.ms += 3_000;
+    expect(quick("floor", [0.01, 0.05, 0.05].map(floor), 100)).toEqual([]);
+    clock.ms += 3_000;
+    expect(quick("floor", [0.05, 0.6, 0.6].map(floor), 100)).toEqual([cliff(false)]);
+    const gravity = (ms2: readonly number[]) => ({ type: "imu", report: "gravity", ms2, status: 3 });
+    const upright = { kind: "motion.tilt", upright: true, pitchDeg: 0, rollDeg: 0 };
+    expect(quick("imu", Array(8).fill(gravity([0, 0, 9.81])), 100)).toEqual([upright]);
+    // One that fell silent begins anew: what it held still for before is not counted.
+    clock.ms += 5_000;
+    expect(quick("imu", Array(3).fill(gravity([0, 9.81, 0])), 100)).toEqual([]);
+    expect(quick("imu", [{ type: "imu", report: "tap", axes: [], double: false, status: 3 }], 100)).toEqual([
+      { kind: "motion.tap", count: 1 },
+    ]);
+    const targets = (count: number) => ({ type: "targets", targets: Array(count).fill({ xMm: 0, yMm: 900, speedCmS: 0 }) });
+    expect(quick("radar", [targets(1), ...Array(60).fill(targets(0))], 100)).toEqual([
+      { kind: "presence.entered" },
+      { kind: "presence.left" },
+    ]);
+    // Who was there before a silence is there after it, until nobody was placed for the whole time.
+    clock.ms += 2_000;
+    expect(quick("radar", [targets(1)], 100)).toEqual([{ kind: "presence.entered" }]);
+    clock.ms += 5_000;
+    expect(quick("radar", [targets(0), targets(1), ...Array(40).fill(targets(0))], 100)).toEqual([]);
+    clock.ms += 5_000;
+    expect(quick("radar", Array(60).fill(targets(0)), 100)).toEqual([{ kind: "presence.left" }]);
+    ear.got.length = 0;
+    says(near(1, "fine"), reads("floor", { type: "floor" } as never), reads("imu", { type: "imu" } as never));
+    says(reads("radar", { type: "targets" } as never), reads("eye", { type: "echo" } as never));
+    expect(ear.got).toEqual(Array(4).fill({ type: "error", error: "malformed", fatal: false }));
+  });
+
   it("says each press of a pad and of a button once, and never answers what waits for a yes", async () => {
     const { says, told, sessions } = await board([
       sensor("pad", "touch"),
@@ -896,7 +967,7 @@ describe("what a device's boards sense", () => {
     const { says, told, ear } = await board([sensor("air", "air"), sensor("far", "range")]);
     says(reads("air", { type: "quantity", quantity: "temperatureC" }));
     expect(ear.got).toEqual([{ type: "error", error: "malformed", fatal: false }]);
-    says(reads("air", { type: "quantity", quantity: "radonBq", value: 3 }), reads("far", { type: "range", mm: 400 }));
+    says(reads("air", { type: "quantity", quantity: "radonBq", value: 3 }), reads("far", { type: "echo", mm: 400 }));
     says(reads("air", { type: "pad", pressed: true }), reads("none", { type: "quantity" }));
     expect(ear.got).toHaveLength(1);
     expect(told()).toEqual([]);

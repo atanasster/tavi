@@ -365,8 +365,18 @@ describe("Settings → Hardware", () => {
           ...GREENHOUSE,
           parts: [ear, eye, { ...eye, part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } }],
           reports: [
-            { board: "eye", readings: [], battery: { pct: 9, at: "2026-01-02T03:04:00.000Z" } },
-            { board: "uno", readings: [], names: DIGEST },
+            {
+              board: "eye",
+              readings: [],
+              noticed: [
+                { kind: "range.distance", distanceMm: 812, at: AT },
+                { kind: "range.cliff", edge: true, at: AT },
+                { kind: "motion.tilt", upright: false, at: AT },
+                { kind: "motion.tap", at: AT },
+              ],
+              battery: { pct: 9, at: "2026-01-02T03:04:00.000Z" },
+            },
+            { board: "uno", readings: [], noticed: [{ kind: "range.distance", at: AT }], names: DIGEST },
             {
               board: "ear",
               readings: [
@@ -387,9 +397,11 @@ describe("Settings → Hardware", () => {
     expect(rows[0]).toMatch(
       /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · signal -61\u00a0dBm$/u,
     );
-    expect(rows[1]).toMatch(/^eyeLast connected .+ · battery 9% \(.+\)$/u);
+    expect(rows[1]).toMatch(
+      /^eyeLast connected .+ · nearest thing 81\u00a0cm away \(.+\) · no floor under it \(.+\) · tipped over \(.+\) · tapped \(.+\) · battery 9% \(.+\)$/u,
+    );
     // One on a cable says where, and is replaced by plugging another in.
-    expect(rows[2]).toContain(" · On the cable at /dev/ttyACM0 · Its description is not here yet");
+    expect(rows[2]).toMatch(/ · On the cable at \/dev\/ttyACM0 · nothing near \(.+\) · Its description is not here yet/);
     expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();
     expect(view.querySelector('[aria-label="Replace uno with a new board"]')).toBeNull();
     await press("Take out uno");

@@ -11,6 +11,7 @@ import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { PairingCodeSchema } from "./pairing.js";
+import type { SensorKind } from "./sensor-kinds.js";
 import { UnitIdSchema, WaitingUnitSchema } from "./units.js";
 
 /**
@@ -171,12 +172,35 @@ export const HardwareManifestReviewSchema = z.strictObject({
 });
 export type HardwareManifestReview = z.infer<typeof HardwareManifestReviewSchema>;
 
+/** What a device tells of itself and of what is before it, beside its readings and presses. */
+export const HARDWARE_NOTICED_KINDS = [
+  "range.distance",
+  "range.cliff",
+  "motion.tilt",
+  "motion.pickup",
+  "motion.tap",
+  "motion.fall",
+] as const satisfies readonly SensorKind[];
+
 /** What the device, or one of its boards, says now. */
 export const HardwareReportSchema = z.strictObject({
   /** Null for a device that is one thing. */
   board: LinkNameSchema.nullable(),
   /** The last of each of the room's readings it was let report, with when it was taken; `stale` once it is too old to go by. */
   readings: z.array(z.strictObject({ quantity: z.string(), value: z.number(), at: z.string(), stale: z.boolean() })).readonly(),
+  /** The last of each thing it told of itself and of what is before it. A `range.distance` with no `distanceMm` found nothing near. */
+  noticed: z
+    .array(
+      z.strictObject({
+        kind: z.enum(HARDWARE_NOTICED_KINDS),
+        distanceMm: z.number().optional(),
+        edge: z.boolean().optional(),
+        upright: z.boolean().optional(),
+        at: z.string(),
+      }),
+    )
+    .readonly()
+    .optional(),
   /** The last press of a button or a pad. */
   pressed: z.strictObject({ button: z.string(), at: z.string() }).optional(),
   /** The last it said of its battery, of one that does not say how it is now. */

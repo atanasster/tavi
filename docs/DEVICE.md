@@ -283,12 +283,14 @@ A device, or a board of it, may report what the [manifest](#what-a-device-says-i
 | :--- | :--- |
 | A reading of `temperatureC`, `humidityPct`, `illuminanceLux`, `co2Ppm`, `airQualityIndex`, `noiseDb` or `pressureHpa` | `env.reading` |
 | An event `presence.entered` or `presence.left` | The same: somebody came, nobody is left |
+| An event `range.distance` or `range.cliff` | The same: how far the nearest thing is, or that nothing came back; that the floor ends |
+| An event `motion.tilt`, `motion.pickup`, `motion.tap` or `motion.fall` | The same: how the device leans, and that it was picked up, tapped or dropped |
 | An input (a button or a touch pad) by its id, or an event `button.pressed` | `button.pressed`, with the button's id |
 | `power` with the source `battery` | `power.battery` |
 
 Until you approve it, and for anything else, the owner refuses what it reports; the door tries again each half a minute, so an approved board is heard soon after. The last of each is kept by the board it came from (`device:greenhouse/ear`), in the owner's memory only: until the owner stops, or the board is taken out or replaced. None of it begins a turn.
 
-- **On its page.** `tavi device show greenhouse` and Settings → **Hardware** show the last readings, the last press and the battery, each with when it was, and of a board that is connected its signal. A reading is marked too old to go by after half an hour, or after two of the longest waits the manifest declares (`everyS.max`), whichever is longer. They do not show whether somebody is there, nor does the device answer it.
+- **On its page.** `tavi device show greenhouse` and Settings → **Hardware** show the last readings, the last press, the last of what is near and of how the device was moved, and the battery, each with when it was, and of a board that is connected its signal. A reading is marked too old to go by after half an hour, or after two of the longest waits the manifest declares (`everyS.max`), whichever is longer. They do not show whether somebody is there, nor does the device answer it.
 - **In Home.** Home is told what each device last measured, by the name you gave it, and how long ago, so "How warm is it?" is answered with the greenhouse's reading and says that it is the greenhouse's. A reading too old to go by is told as how long the device has said nothing, with no figure. With many devices it is told less of each, and then of fewer, and that there are more. A device's own chat is not told it.
 - **In the heartbeat.** It hears of a device that has [gone quiet](HEARTBEAT.md#the-homes-devices), and of a battery under 15%.
 
@@ -296,10 +298,14 @@ Until you approve it, and for anything else, the owner refuses what it reports; 
 
 - Air and light are reported when they moved enough (0.2 °C, 2% humidity, 50 ppm of CO₂, 10 on the air quality index, 3 dB, 0.5 hPa, a tenth of the light and at least 1 lx), and again every 10 minutes.
 - A radar that says whether somebody is there (`gates`) is reported as that changes. A board with several says that nobody is left once none of them sees anybody.
-- Nothing is said twice within a second, and of presses ten at once and five a second at most.
+- Nothing is said twice within a second, but for presses, and for taps, pickups and falls: of each of the two, ten at once and five a second at most.
 - A mute switch mutes the device while that of any of its boards is on. It is always taken, approved or not.
 - A pad is reported as it goes down, and a battery as its level or charging changes and every 5 minutes.
-- Distances, movement, floor sensors and radars that track people are not used yet.
+- A radar that places people (`targets`) is reported as one that only says whether somebody is there: they have left once it placed nobody for 5 seconds. Where they are is not passed on.
+- The nearest thing a ranger sees is reported as it is 2 cm or a twentieth of the way nearer or farther, or 10° to the side, and again every 10 minutes; so is that nothing came back.
+- A floor sensor is reported as the floor ends and as it is back. A black matt floor sends back as little as a drop, and is reported as one. Stopping at an edge is the board's own to do: a report comes too late for it.
+- A motion sensor is reported as the device leans another way (10° or more, once it held still for half a second), and as it is picked up, tapped or dropped.
+- A part that is silent for three of its periods, and at least a second, forgets what it was timing. That somebody was there, and the floor it rode on, it keeps.
 
 **Buttons.** A press is only that. It approves nothing, since whoever is on your network could press it; only a [board on a cable](#a-board-on-a-cable) can have a button that does. You can give a button something to ask, as if you had typed it in the device's chat:
 
