@@ -9,7 +9,7 @@ import { ask } from "../../lib/ipc.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { RowAction } from "../../ui/RowAction.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import type { AskHardware } from "./FindUnits.js";
+import type { AskHardware } from "./units.js";
 
 /** A board that restarted as its port was opened says who it is within some seconds. */
 const SPEAKS_MS = 15_000;

@@ -5,6 +5,7 @@ import {
   canonicalJson,
   DEVICE_PARTS_MAX,
   IPC_PASSWORD_NEEDED,
+  type HardwareAsking,
   type HardwarePayload,
   type HardwareShown,
   type JoinUnit,
@@ -49,6 +50,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         ports: NO_PORTS,
         listening: undefined,
+        server: undefined,
         pair: async () => ({ ok: true, result: { code: "123456", expiresAt: "", port: 1, addresses: [], running: true } }),
         ticket: async () => ({ ok: true, result: { ticket: {} as never, expiresAt: "", running: true } }),
         joiner: undefined,
@@ -100,6 +102,7 @@ describe("the devices of a home, from a page", () => {
             doorRuns: async () => true,
             ports: NO_PORTS,
             listening: undefined,
+            server: undefined,
             pair: undefined,
             ticket: undefined,
             joiner: undefined,
@@ -139,6 +142,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         ports: NO_PORTS,
         listening: undefined,
+        server: undefined,
         pair: undefined,
         ticket: async () => refuseKeyed("CONFLICT", "error.door.off"),
         repositories,
@@ -166,7 +170,11 @@ describe("the devices of a home, from a page", () => {
       const since = "1970-01-01T00:00:00.000Z";
       expect(await ask({ action: "asking" })).toEqual({ ok: true, result: { units: [{ at, says, sameAs: ["hall"], since }] } });
       expect(await ask({ action: "turn-away", at, unit })).toEqual({ ok: true, result: { units: [] } });
-      expect(await ask({ action: "asking" }, { joiner: undefined })).toMatchObject(refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"));
+      // With no owner nobody can ask, and nobody can be turned away.
+      expect(await ask({ action: "asking" }, { joiner: undefined })).toEqual({ ok: true, result: { units: [] } });
+      expect(await ask({ action: "turn-away", at, unit }, { joiner: undefined })).toMatchObject(
+        refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"),
+      );
       tried.length = 0;
       const join = { action: "join", at, unit, code: "48151623" } as const;
       expect(await ask(join)).toMatchObject(refusedWith("people.passwordAgain", IPC_PASSWORD_NEEDED));
@@ -194,6 +202,34 @@ describe("the devices of a home, from a page", () => {
         refusedWith("hardware.badAbout", "INVALID_INPUT"),
       );
       expect(await ask({ action: "about", id: "hall", about: null })).toMatchObject({ result: { device: { about: null } } });
+    });
+  });
+
+  it("ask no more once they came in another way, and ask again after a reset", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry, repositories) => {
+      const unit = "5f".repeat(16);
+      const says = { unit, device: { model: "coach" } } as unknown as JoinUnit;
+      let sinceMs = Date.now() - 1_000;
+      const deps = {
+        registry,
+        repositories,
+        dataDirectory: directory,
+        joiner: { asking: () => [{ at: "192.168.1.40:80", says, sinceMs }] },
+      } as unknown as HardwareDependencies;
+      const asking = async () => (await hardwareCommand(deps, { action: "asking" }, hostCaller(true))) as { result: HardwareAsking };
+      expect((await asking()).result.units).toHaveLength(1);
+      await registry.awaits({
+        client: "coach",
+        board: "esp32-s3",
+        unit: { id: unit, kind: "bench", store: "open" },
+        tokenSha256: sha256Hex("token"),
+      });
+      expect((await registry.units()).map(({ id }) => id)).toEqual([unit]);
+      expect((await asking()).result.units).toEqual([]);
+      // It was reset, and its person picked this Tavi again.
+      sinceMs = Date.now() + 60_000;
+      expect((await asking()).result.units).toHaveLength(1);
     });
   });
 
@@ -267,6 +303,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         ports: NO_PORTS,
         listening: undefined,
+        server: undefined,
         pair: undefined,
         ticket: undefined,
         joiner: undefined,
@@ -340,7 +377,7 @@ describe("the devices of a home, from a page", () => {
       };
       const add = async (name?: string) =>
         await hardwareCommand(
-          { ...deps, unproven: async () => undefined, door: async () => undefined, pair: undefined },
+          { ...deps, unproven: async () => undefined, door: async () => undefined, server: undefined, pair: undefined },
           { action: "add", ...(name === undefined ? {} : { name }) },
           hostCaller(true),
         );
@@ -349,7 +386,7 @@ describe("the devices of a home, from a page", () => {
       // A folder so deep that only a short id leaves room for its socket.
       const deep = `/${"x".repeat(100 - "//devices/device-3/device.sock".length)}`;
       const third = await hardwareCommand(
-        { ...deps, dataDirectory: deep, unproven: async () => undefined, door: async () => undefined, pair: undefined },
+        { ...deps, dataDirectory: deep, unproven: async () => undefined, door: async () => undefined, server: undefined, pair: undefined },
         { action: "add", name: "Greenhouse on the balcony" },
         hostCaller(true),
       );
@@ -376,6 +413,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         ports: NO_PORTS,
         listening: undefined,
+        server: undefined,
         pair: undefined,
         ticket: undefined,
         joiner: undefined,
@@ -532,6 +570,7 @@ describe("the devices of a home, from a page", () => {
         doorRuns: async () => true,
         ports: NO_PORTS,
         listening: undefined,
+        server: undefined,
         pair: undefined,
         ticket: undefined,
         joiner: undefined,

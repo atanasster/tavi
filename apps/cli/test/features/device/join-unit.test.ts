@@ -1,9 +1,10 @@
 import { Readable } from "node:stream";
 
-import type { HardwarePayload, HardwareUnit } from "@tavi/contracts";
+import type { AskingUnit, HardwarePayload, HardwareUnit } from "@tavi/contracts";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { JOIN_UNIT } from "../../../../../packages/contracts/test/fixtures/join-vectors.mjs";
+import { askingLines, turnAwayAsking } from "../../../src/features/device/asking-units.js";
 import { joinUnitCommand } from "../../../src/features/device/join-unit.js";
 import type { DeviceCliOptions } from "../../../src/features/device/parse.js";
 import { closeAll, CODE, onCable, onNetwork, simulatedUnit, type Unit } from "../../join/unit.js";
@@ -21,6 +22,8 @@ const WAITS: HardwareUnit = {
   seenAt: "2026-03-01T08:00:00.000Z",
   manifest: null,
 };
+/** Another that is found beside the one that asks. */
+const OTHER = { at: "192.168.1.60:80", says: { ...JOIN_UNIT, unit: "ab".repeat(16) }, sameAs: [] };
 const TICKET = { type: "ticket", server: "0123456789abcdef", root: "AAAA", client: "board-1", token: "7c".repeat(32) } as const;
 
 /** `tavi device join`, with what a person types, against an owner that hands out tickets and sees the unit once it was given one. */
@@ -32,20 +35,24 @@ async function joined(
     running = true,
     comes = true,
     waits = WAITS,
+    asks = false,
     ...options
-  }: Partial<DeviceCliOptions> & { cable?: boolean; running?: boolean; comes?: boolean; waits?: HardwareUnit } = {},
+  }: Partial<DeviceCliOptions> & { cable?: boolean; running?: boolean; comes?: boolean; waits?: HardwareUnit; asks?: boolean } = {},
 ) {
   const { at } = await onNetwork(unit);
   let [out, err] = ["", ""];
   const asked: string[] = [];
   const owner = async <T>(payload: HardwarePayload) => {
     asked.push(payload.action);
+    const near = { at, says: unit.about === undefined ? JOIN_UNIT : (unit.about as { tavi: object }).tavi, sameAs: ["hall"] };
     const result =
-      payload.action === "ticket"
-        ? { ticket: TICKET, expiresAt: "", running }
-        : payload.action === "nearby"
-          ? { units: [{ at, says: unit.about === undefined ? JOIN_UNIT : (unit.about as { tavi: object }).tavi, sameAs: ["hall"] }] }
-          : { units: comes && unit.given !== undefined ? [waits] : [] };
+      payload.action === "asking"
+        ? { units: asks ? [{ ...near, since: WAITS.cameAt }] : [] }
+        : payload.action === "ticket"
+          ? { ticket: TICKET, expiresAt: "", running }
+          : payload.action === "nearby"
+            ? { units: asks ? [OTHER, near] : [near] }
+            : { units: comes && unit.given !== undefined ? [waits] : [] };
     return { result: result as T };
   };
   const exit = await joinUnitCommand(
@@ -73,7 +80,15 @@ describe("tavi device join", () => {
     ])
       expect(out).toContain(words);
     expect(unit.given).toMatchObject({ token: TICKET.token });
-    expect(asked).toEqual(["ticket", "nearby", "units"]);
+    expect(asked).toEqual(["ticket", "asking", "nearby", "units"]);
+  });
+
+  it("names first the unit whose person picked this Tavi on its screen, and once", async () => {
+    const { exit, out } = await joined(simulatedUnit(), ["1", CODE], { asks: true });
+    expect(exit).toBe(0);
+    expect(out).toMatch(/1\. .+ — 127\.0\.0\.1:\d+, asks to be added/u);
+    expect(out).toMatch(/2\. .+ — 192\.168\.1\.60:80/u);
+    expect(out).not.toContain("3. ");
   });
 
   it("gives one on a cable the network a person picks, and asks again for a password it did not take", async () => {
@@ -179,5 +194,41 @@ describe("tavi device join", () => {
     const { out, err } = await joined(simulatedUnit(), [CODE], { format: "json" });
     expect(JSON.parse(out)).toEqual({ unit: WAITS });
     expect(err).toContain("Its setup code");
+  });
+});
+
+describe("a unit that asks to be added, at the terminal", () => {
+  const one = (at: string, unit = JOIN_UNIT.unit): AskingUnit =>
+    ({ at, says: { ...JOIN_UNIT, unit }, sameAs: [], since: WAITS.cameAt }) as unknown as AskingUnit;
+  const against = (units: AskingUnit[]) => {
+    const turned: string[] = [];
+    const owner = async <T>(payload: HardwarePayload) => {
+      if (payload.action === "turn-away") turned.push(payload.at);
+      return { result: { units } as T };
+    };
+    return { turned, owner };
+  };
+
+  it("is printed with how to bring it in and how to turn it away", () => {
+    const text = askingLines(one("192.168.1.40:80")).join("\n");
+    for (const words of [
+      `${JOIN_UNIT.unit.slice(0, 8)}: asks to be added, and says it is `,
+      "tavi device join 192.168.1.40:80",
+      `tavi device decline ${JOIN_UNIT.unit.slice(0, 8)}`,
+    ])
+      expect(text).toContain(words);
+  });
+
+  it("is turned away by the start of its id, with whoever says it is the same one", async () => {
+    const { turned, owner } = against([one("192.168.1.40:80"), one("192.168.1.41:80")]);
+    expect(await turnAwayAsking(owner, JOIN_UNIT.unit.slice(0, 8))).toEqual({ unit: JOIN_UNIT.unit, several: false });
+    expect(turned).toEqual(["192.168.1.40:80", "192.168.1.41:80"]);
+    expect(await turnAwayAsking(owner, "00000000")).toEqual({ unit: undefined, several: false });
+  });
+
+  it("is not turned away by a start that another has too", async () => {
+    const { turned, owner } = against([one("192.168.1.40:80", `ab${"1".repeat(30)}`), one("192.168.1.41:80", `ab${"2".repeat(30)}`)]);
+    expect(await turnAwayAsking(owner, "ab")).toEqual({ unit: undefined, several: true });
+    expect(turned).toEqual([]);
   });
 });

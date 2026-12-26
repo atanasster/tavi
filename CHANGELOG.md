@@ -16,8 +16,11 @@ change behaviour or stored data.
   `tavi service unit --door` keeps it running
   ([CLI](docs/CLI.md#tavi-door)).
 - `tavi door name` chooses what a new device lists this Tavi as when it looks for one on your
-  network, and the door takes a device that asks there to be added. No board asks yet
-  ([CLI](docs/CLI.md#tavi-door), [LINK.md](docs/LINK.md#3-over-the-network-classes-w-and-l)).
+  network, and the door takes a device that asks there to be added. Settings → **Hardware** shows
+  who asks, and brings one in from its code to its name in one window, or turns it away with **Not
+  mine**; `tavi device join`, `waiting` and `decline` do the same. The page also says and changes
+  that name, and says when a device cannot find this Tavi by looking. No board asks yet
+  ([Web UI](docs/WEB-UI.md#hardware), [CLI](docs/CLI.md#tavi-door), [LINK.md](docs/LINK.md#3-over-the-network-classes-w-and-l)).
 - `tavi device pair <id>` gives a six-digit code, good for ten minutes and one
   board, and a board that gives it at the door joins that device. It is known by a
   token from then on. `tavi door root` prints the certificate a board trusts.

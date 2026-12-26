@@ -268,6 +268,19 @@ describe("a unit whose person picked this server on its screen", () => {
     expect(await joiner.asks(asks)).toBeUndefined();
   });
 
+  it("is listed no more once its code was guessed at five times, and brought in with the next one it shows", async () => {
+    const unit = simulatedUnit();
+    const { at, joiner, join } = await joining(unit);
+    const asks = { unit: JOIN_UNIT.unit, ...placed(at) };
+    await joiner.asks(asks);
+    for (const left of [4, 3, 2, 1, 0]) expect(await join("00000001")).toEqual({ state: "wrong", left });
+    expect(joiner.asking()).toEqual([]);
+    // A person has it show another: the five tries were at the code before.
+    expect(await joiner.asks(asks)).toBeUndefined();
+    expect(joiner.asking()).toHaveLength(1);
+    expect(await join(CODE)).toMatchObject({ state: "joined" });
+  });
+
   it("turned away while it is being called is told so", async () => {
     const { at, joiner } = await joining(simulatedUnit());
     const asking = joiner.asks({ unit: JOIN_UNIT.unit, ...placed(at) });

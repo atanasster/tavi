@@ -172,7 +172,7 @@ for you come first.
   ([DEVICE.md](DEVICE.md#a-unit-that-joins-with-a-ticket)), or asks the one at an
   address you give. Each is shown with its maker, whether it was built by hand, whether
   whoever holds it can read your Wi-Fi's password from it, and which device you approved
-  the same for. **Join** asks for its setup code: type the eight digits, or scan the label
+  the same for. **Join** opens the same window as **Add it** below, and asks for its setup code: type the eight digits, or scan the label
   with the camera. The picture is read in the page and goes nowhere; where the browser
   gives the page no camera, as over plain HTTP, a phone takes a photo instead. Only
   boards that are on the network already are found: a browser gives a page opened from
@@ -184,7 +184,18 @@ for you come first.
   before you say which. `tavi door serve` must run. Such a board is too small to send its
   description: **Give its description** takes the file made with its sketch
   ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
-- A board that joined this way waits at the top of the page. Look at what it says it is,
+- **A device that asks to be added** is at the top of the page, and Settings has a dot for as
+  long as it asks. It asks because somebody picked this Tavi on its screen
+  ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)); no board does yet. The name is what it
+  calls itself. **Add it** asks for the code it shows, waits until it has come, and goes on to its
+  name and **Let it in**, all in one window; type only the code on the screen of the device in
+  front of you. **Not mine** takes it off the list for ten minutes. Every admin sees the same list,
+  and one that somebody added or turned away is gone from all of them.
+- **New devices list this Tavi as** says the name a device shows when it looks for one near it, and
+  where it is then reached. **Change** gives it another, which everybody on your network can read.
+  The page also says when a device will not find this Tavi by looking, as in WSL2 without its
+  mirrored network or in a container.
+- A board that joined in another way, or whose window you closed, waits here. Look at what it says it is,
   say whether it is **a device by itself** or **a board of** one you have, in another
   board's place if you like, name it, and **Let it in**; or **Turn it away**.
 - **Add a device** asks what the home calls it. It gets a chat of its own.

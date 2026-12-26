@@ -154,6 +154,20 @@ describe("the door's settings", () => {
     expect(await ask<DoorState>({ action: "state" })).toMatchObject({ reach: { known: { name: made.name } } });
   });
 
+  it("says to a page what a new device finds it by, and where, and is renamed there", async () => {
+    const { ask, door } = await owner();
+    const { name } = await ask<DoorName>({ action: "name" });
+    expect(await door.server()).toEqual({ ok: true, result: { name, given: false, door: "off", port: 9443, addresses: [] } });
+    await ask({ action: "on" });
+    expect(await door.server("Our home")).toEqual({
+      ok: true,
+      result: { name: "Our home", given: true, door: "unheard", port: 9443, addresses: ["192.168.1.20"] },
+    });
+    expect(await ask<DoorName>({ action: "name" })).toEqual({ name: "Our home", given: true });
+    expect(await door.server("two\nlines")).toMatchObject({ error: { code: "INVALID_INPUT", i18n: { key: "error.door.badName" } } });
+    expect(await door.server(null)).toMatchObject({ result: { name, given: false } });
+  });
+
   it("tells whoever listens for it that the name changed", async () => {
     const { ask } = await owner();
     const told = { changed: 0 };

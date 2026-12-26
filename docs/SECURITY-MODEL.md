@@ -318,7 +318,9 @@ out, what they asked and is not finished is stopped.
   this computer, so nobody can have it knock on another's door. It keeps those that answer as who
   they said they are: four at most, two from one address, for 75 seconds after they last asked, and
   none in the log. Only the code on a unit's own screen says which one it is, so the code of the
-  real one does not fit another that calls itself the same.
+  real one does not fit another that calls itself the same. An admin sees who asks in Settings →
+  Hardware, with a dot by Settings and nothing sent to anybody: the name shown is the unit's own
+  word, and the page says to type only the code on the screen of the device in front of you.
 - **A unit with a ticket is let in to wait, and no further.** A ticket is asked for as a
   code is, good for one unit and ten minutes, and kept only as a digest in the owner's
   memory. What it lets in is part of no device and is listened to for its description

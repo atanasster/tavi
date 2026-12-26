@@ -153,6 +153,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
           own,
         },
         listening: async () => door,
+        server: undefined,
         pair: undefined,
         ticket: undefined,
         joiner: undefined,

@@ -5296,6 +5296,12 @@ async function dispatchCommand(
             );
           },
           door: async () => (await doorOf(runtime, state)).state(),
+          server: async (name) => {
+            const said = await (await doorOf(runtime, state)).server(name);
+            if (!said.ok) return said;
+            const { hiddenFromNetwork } = await import("../features/door/hidden.js");
+            return { ok: true, result: { ...said.result, ...definedOnly({ hidden: await hiddenFromNetwork() }) } };
+          },
           doorRuns: async () => (await doorOf(runtime, state)).running(),
           ports: {
             free: async (taken) => await (await import("../features/device/ports.js")).freePorts(taken),

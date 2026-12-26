@@ -320,11 +320,14 @@ Actions:
                              and a token, good once and for ten minutes. For a
                              program that hands it to the unit
   waiting                    The units that joined with one and wait for you to
-                             say what each is to be, with what each says it is
+                             say what each is to be, with what each says it is;
+                             and those whose person picked this Tavi on their
+                             screen, which ask for their code to be typed
   accept <unit>              Let a unit in as a device of its own, or with
                              --into as a board of one there is, and approve what
                              it says it is
-  decline <unit>             Turn a unit away: it has to join again to come back
+  decline <unit>             Turn a unit away: it has to join again to come back.
+                             One that only asks is not listed for ten minutes
   ui                         The web UI for setup and approvals, as tavi ui
                              --print-url --idle-exit 15: it prints the sign-in
                              link and stops once no tab has been open for 15

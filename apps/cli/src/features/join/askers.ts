@@ -24,8 +24,8 @@ export interface Asker {
 export interface AskersOptions {
   /** Whether a unit may be called back there. */
   readonly mayCall: (place: UnitPlace) => boolean;
-  /** Asks whoever is there who it is; throws when nobody says. */
-  readonly call: (place: UnitPlace) => Promise<JoinUnit>;
+  /** Asks whoever is there, which says it is `unit`, who it is; throws when nobody says. Once for each that is new to the list. */
+  readonly call: (place: UnitPlace, unit: string) => Promise<JoinUnit>;
   readonly now: () => number;
 }
 
@@ -37,7 +37,7 @@ export interface Askers {
   readonly list: () => readonly Asker[];
   /** A person says that it is not theirs. */
   readonly turnAway: (unit: string, place: UnitPlace) => void;
-  /** It was brought in, or is to be, whoever asked for that: it is listed no more, and was not turned away. */
+  /** It was brought in, or its code is worth nothing now: it is listed no more, and was not turned away. */
   readonly forget: (unit: string, place: UnitPlace) => void;
 }
 
@@ -71,7 +71,7 @@ export function createAskers({ mayCall, call, now }: AskersOptions): Askers {
   const opened = (unit: string, place: UnitPlace): Kept => {
     // Another than the one that asked, or one that needs no home, is none to list. That nobody answered is told to whoever
     // asked, and is no line of the log's: anybody could fill that.
-    const answer = call(place).then(
+    const answer = call(place, unit).then(
       (says) => (says.unit === unit && says.state === "new" ? says : undefined),
       () => undefined,
     );

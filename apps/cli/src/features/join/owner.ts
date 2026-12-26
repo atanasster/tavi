@@ -71,10 +71,20 @@ export function readUnitPlace(at: string): UnitPlace | undefined {
 const keyOf = ({ address, port }: UnitPlace, unit: string): string => `${hostAndPort(address, port)} ${unit}`;
 
 export function createUnitJoiner({ addresses, own, now, warn, near = isNear, find = findUnits }: UnitJoinerOptions): UnitJoiner {
-  const joins = new Map<string, { readonly join: Promise<UnitJoin>; readonly untilMs: number }>();
+  /** `spent`: its five codes were tried. */
+  const joins = new Map<string, { readonly join: Promise<UnitJoin>; readonly untilMs: number; spent?: true }>();
   /** Nor this computer itself, whose ports whoever asks may not see from where they are. */
   const mayAsk = ({ address }: UnitPlace): boolean => near(address) && !isOneOf(own())(address);
-  const askers = createAskers({ mayCall: mayAsk, call: async (place) => (await says(place)).says, now });
+  const askers = createAskers({
+    mayCall: mayAsk,
+    call: async (place, unit) => {
+      // It asks anew, so a person pressed for another code on it: the tries at the one before are over.
+      const key = keyOf(place, unit);
+      if (joins.get(key)?.spent === true) forget(key);
+      return (await says(place)).says;
+    },
+    now,
+  });
   const placeOf = (at: string): UnitPlace => {
     const place = readUnitPlace(at);
     if (place === undefined) throw keyedError("INVALID_INPUT", "error.join.badPlace");
@@ -150,6 +160,12 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
         throw keyedError("CONFLICT", state === "joined" ? "error.join.hasHome" : "error.join.noNetwork");
       }
       const proof = await join.prove(given === undefined ? { button: true } : { code: given.code });
+      if (proof.state === "wrong" && proof.left === 0) {
+        const under = joins.get(keyOf(place, unit));
+        if (under !== undefined) under.spent = true;
+        // Its screen shows that code no more.
+        askers.forget(unit, place);
+      }
       if (proof.state !== "proved") return proof;
       const why = await proof.unit.give(clientNamed(await ticket(), proof.unit.says));
       forget(keyOf(place, unit));

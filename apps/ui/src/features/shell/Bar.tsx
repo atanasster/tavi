@@ -5,6 +5,7 @@ import type { ClientState } from "@tavi/client/browser";
 import { TaviMark, Wordmark } from "../../ui/TaviMark.js";
 import { Tabs } from "../../ui/Tabs.js";
 import type { CanvasState } from "../chat/store/types.js";
+import { AskingDot } from "./AskingDot.js";
 import { ROUTES, type Route } from "./route.js";
 import { Failure } from "../../ui/Parts.js";
 import { useWorkspace } from "./Workspace.js";
@@ -34,6 +35,7 @@ export function Bar({
   center,
   scheduleOnly = false,
   ideas = false,
+  asking = 0,
   focused = false,
   onKeys,
   account,
@@ -48,6 +50,8 @@ export function Bar({
   readonly scheduleOnly?: boolean;
   /** The owner offers Ideas. */
   readonly ideas?: boolean;
+  /** How many devices ask to be added, for an admin: Settings wears a dot. */
+  readonly asking?: number;
   /** Setup is on screen: the routes step aside, and the header names where the reader is. */
   readonly focused?: boolean;
   /** Opens the `Cmd+/` sheet: its chord is the browser's to overrule, so it is reachable without it. */
@@ -73,7 +77,9 @@ export function Bar({
             </span>
           ),
         }
-      : item,
+      : item.value === "settings" && asking > 0
+        ? { ...item, badge: <AskingDot count={asking} /> }
+        : item,
   );
   return (
     <>

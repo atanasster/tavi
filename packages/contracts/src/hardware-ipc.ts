@@ -15,7 +15,7 @@ import { SUPPORTED_LOCALES } from "./i18n.js";
 import { PairingCodeSchema } from "./pairing.js";
 import { PermitHolderSchema, PERMITS } from "./permits.js";
 import type { SensorKind } from "./sensor-kinds.js";
-import { UnitIdSchema, WaitingUnitSchema } from "./units.js";
+import { ServerNameSchema, UnitIdSchema, WaitingUnitSchema } from "./units.js";
 
 /**
  * The `hardware` command: the devices the owner serves, added, named and taken out while it runs. What a device itself
@@ -113,6 +113,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   }),
   /** The units that can be joined over the home network: those that announce themselves, or the one at an address. */
   z.strictObject({ action: z.literal("nearby"), at: said.optional() }),
+  /** What a new device finds this server by; with a name, an admin has it listed as that from now on, or with null as the one made of its id. The owner reads it, and says what is wrong with one. */
+  z.strictObject({ action: z.literal("server"), name: z.string().max(256).nullable().optional() }),
   /** The units whose person picked this server on their own screen: they ask to be added, and show a code there. */
   z.strictObject({ action: z.literal("asking") }),
   /** Takes one of them off that list: it is told that it was turned away, and is not listed again for ten minutes. */
@@ -369,6 +371,18 @@ export type AskingUnit = z.infer<typeof AskingUnitSchema>;
 /** What `asking` and `turn-away` answer: the one that has asked longest first. */
 export const HardwareAskingSchema = z.strictObject({ units: z.array(AskingUnitSchema).readonly() });
 export type HardwareAsking = z.infer<typeof HardwareAskingSchema>;
+export const HardwareServerSchema = z.strictObject({
+  name: ServerNameSchema,
+  /** A person chose that name. */
+  given: z.boolean(),
+  door: z.enum(["on", "off", "unheard"]),
+  port: HubPortSchema,
+  /** Where on the home network it is, while the door is on. */
+  addresses: z.array(z.string()).readonly(),
+  /** Why a device that looks for it may not find it. */
+  hidden: z.enum(["wsl", "container"]).optional(),
+});
+export type HardwareServer = z.infer<typeof HardwareServerSchema>;
 export const HardwareJoinSchema = z.discriminatedUnion("state", [
   /** It has its ticket, and comes to the door by itself. */
   z.strictObject({ state: z.literal("joined"), unit: UnitIdSchema }),

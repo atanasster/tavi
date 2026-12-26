@@ -12,6 +12,7 @@ import {
   type BoardCable,
   type DeviceRecord,
   type HardwarePayload,
+  type HardwareServer,
   type HardwareUnit,
   type JoinUnit,
   type NearbyUnit,
@@ -61,6 +62,8 @@ export interface HardwareDependencies {
   readonly doorRuns: () => Promise<boolean>;
   /** Device `id` has a sidecar of its own, connected now. */
   readonly hasSidecar: (id: string) => boolean;
+  /** What a new device finds this server by, which `name` changes; undefined as `pair` is. */
+  readonly server: ((name?: string | null) => Promise<IpcAnswer<HardwareServer>>) | undefined;
   /** A code for a board of device `id`, or for one in the place of `replaces`; undefined with no owner, when nobody could take the board in. */
   readonly pair: ((id: string, replaces?: string) => Promise<ReturnType<Door["pair"]>>) | undefined;
   /** What one unit joins with; undefined as `pair` is. */
@@ -207,6 +210,14 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       .list()
       .filter(({ manifests }) => manifests.some(({ approved }) => approved !== null && approved.digest === manifest?.digest))
       .map(({ id }) => id);
+  /** Whether a unit came here since: it was brought in another way than by its request, and asks no more though it was heard a moment ago. */
+  const comings = async (): Promise<(unit: string, sinceMs: number) => boolean> => {
+    const came = [
+      ...(await registry.units()).map(({ id, cameAt }) => ({ id, at: cameAt })),
+      ...registry.list().flatMap(({ parts }) => parts.map(({ unitId, addedAt }) => ({ id: unitId, at: addedAt }))),
+    ];
+    return (unit, sinceMs) => came.some(({ id, at }) => id === unit && Date.parse(at) >= sinceMs);
+  };
   const joinUnit = async ({
     at,
     unit,
@@ -373,13 +384,19 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const units = (await deps.joiner.nearby(payload.at)).map((unit): NearbyUnit => ({ ...unit, sameAs: sameAs(unit.says) }));
         return { ok: true, result: { units } };
       }
+      case "server":
+        return deps.server === undefined ? refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner") : await deps.server(payload.name);
       case "asking":
       case "turn-away": {
         const { joiner } = deps;
-        if (joiner === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
-        if (payload.action === "turn-away") joiner.turnAway(payload);
-        const units = joiner
-          .asking()
+        if (payload.action === "turn-away") {
+          if (joiner === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+          joiner.turnAway(payload);
+        }
+        const cameSince = await comings();
+        // With no owner nobody can ask.
+        const units = (joiner?.asking() ?? [])
+          .filter(({ says, sinceMs }) => !cameSince(says.unit, sinceMs))
           .map(({ at, says, sinceMs }): AskingUnit => ({ at, says, sameAs: sameAs(says), since: new Date(sinceMs).toISOString() }));
         return { ok: true, result: { units } };
       }

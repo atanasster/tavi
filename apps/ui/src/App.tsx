@@ -44,6 +44,7 @@ import {
 import { shellState } from "./features/shell/shell.js";
 import { useAddressedTask } from "./features/shell/use-addressed-task.js";
 import { useChatNavigation, type ChatPane } from "./features/shell/use-chat-navigation.js";
+import { useAsking } from "./features/shell/use-asking.js";
 import { useOwnerFeatures } from "./features/shell/use-owner-features.js";
 import { usePanelLayout } from "./features/shell/use-panel-layout.js";
 import { useTabTitle } from "./features/shell/use-tab-title.js";
@@ -229,6 +230,11 @@ export function App({
     state.connection,
     page.section,
     { admin, primary },
+  );
+  const unitsAsking = useAsking(
+    client,
+    known && admin && features.includes("hardware") && state.connection === "ready",
+    route === "settings" && view === "hardware",
   );
   const feed = useCenterFeed(client, workspaceId, centered);
   // The workspace's language, as the owner names it with each summary: a change made in
@@ -501,6 +507,7 @@ export function App({
           center={centered ? { waiting: waitingCount(feed.summary) } : undefined}
           scheduleOnly={scheduleOnly}
           ideas={offersIdeas}
+          asking={unitsAsking}
           focused={setup}
           onKeys={() => setSheet((open) => !open)}
           account={
@@ -541,6 +548,7 @@ export function App({
             settingsView={view}
             ideas={offersIdeas}
             accounts={account !== undefined}
+            asking={unitsAsking}
             onSettingsView={(next) =>
               navigate((current) => ({
                 ...current,

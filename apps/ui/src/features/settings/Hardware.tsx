@@ -2,7 +2,9 @@ import { useState } from "react";
 
 import { doorLink } from "@tavi/contracts";
 import type {
+  AskingUnit,
   HardwareAccepted,
+  HardwareAsking,
   HardwarePairing,
   HardwarePermitted,
   HardwareChange,
@@ -12,6 +14,7 @@ import type {
   HardwareShown,
   HardwareUnit,
   HardwareUnits,
+  NearbyUnit,
   ServedDeviceInfo,
 } from "@tavi/contracts";
 
@@ -33,6 +36,8 @@ import { withParts } from "../../ui/with-parts.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
 import { buttonWords, nowWords, pluggedWords } from "./hardware-now.js";
+import { AddUnit } from "./AddUnit.js";
+import { AskingUnits } from "./AskingUnits.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
 import { DeviceChats } from "./DeviceChats.js";
 import { DeviceRules } from "./DeviceRules.js";
@@ -41,12 +46,16 @@ import { DevicePermits } from "./DevicePermits.js";
 import { DeviceSpeech } from "./DeviceSpeech.js";
 import { FindUnits } from "./FindUnits.js";
 import { ApproveReview } from "./HardwareReview.js";
+import { ServerName } from "./ServerName.js";
+import { isSameUnit, titleOf } from "./units.js";
 import { WaitingUnits, type LetIn } from "./WaitingUnits.js";
 
 /** What is open over the page. */
 type Open =
   | { readonly what: "add" }
   | { readonly what: "find" }
+  /** One unit, from its code until it is let in; `asked` when its person picked this Tavi on its screen. */
+  | { readonly what: "bring"; readonly unit: NearbyUnit; readonly asked: boolean }
   /** A code for a board of `device`, as it was when the code was made. */
   | { readonly what: "code"; readonly device: ServedDeviceInfo; readonly code: HardwarePairing; readonly replaces?: string }
   | { readonly what: "remove"; readonly device: ServedDeviceInfo }
@@ -64,10 +73,12 @@ export function Hardware() {
   const timeZone = useTimeZone();
   const { data, error, loading, reload } = useLoaded(() => ask<HardwareList>(client, "hardware", { action: "list" }), [], { serial: true });
   const units = useLoaded(() => ask<HardwareUnits>(client, "hardware", { action: "units" }), [], { serial: true });
-  // A board joins, and says what it is, whenever it likes.
+  const asking = useLoaded(() => ask<HardwareAsking>(client, "hardware", { action: "asking" }), [], { serial: true });
+  // A board asks, joins, and says what it is, whenever it likes.
   usePoll(() => {
     reload();
     units.reload();
+    asking.reload();
   }, LIVE_POLL_MS);
   const { busy, note, tone, run, say } = useAction(reload);
   const { askProven, dialog } = useProven();
@@ -118,13 +129,31 @@ export function Hardware() {
     units.reload();
     return described.ok ? undefined : described.message;
   };
+  /** Closed as it is done, so that the window is gone before the list says so. */
+  const andClose = (problem: string | undefined): string | undefined => {
+    if (problem === undefined) close();
+    return problem;
+  };
+  const bring = (unit: NearbyUnit): void =>
+    setOpen({ what: "bring", unit, asked: asking.data?.units.some((one) => isSameUnit(one, unit)) === true });
+  const turnAway = async ({ at, says }: Pick<AskingUnit, "at" | "says">): Promise<void> =>
+    await run("turn-away", async () => {
+      const left = await askHardware<HardwareAsking>({ action: "turn-away", at, unit: says.unit });
+      if (left.ok) asking.replace(left.value);
+      return mapOutcome(left, () => translateNow("settings.hardware.asks.turnedAway"));
+    });
   const nameOf = (id: string): string => data?.devices.find((one) => one.id === id)?.name ?? id;
 
   const devices = [...(data?.devices ?? [])].sort((left, right) => Number(waits(right)) - Number(waits(left)));
-  const unitsWaiting = units.data?.units ?? [];
+  const allUnits = units.data?.units ?? [];
+  const brought = open?.what === "bring" ? open.unit : undefined;
+  // The one in the window is let in there.
+  const unitsWaiting = allUnits.filter(({ id }) => id !== brought?.says.unit);
+  const unitsAsking = asking.data?.units ?? [];
   const waiting = devices.filter(waits).length + unitsWaiting.length;
   const waitingText = waiting === 0 ? undefined : t("settings.hardware.waiting", { count: waiting });
-  useAnnounce(waitingText);
+  const asksText = unitsAsking.length === 0 ? undefined : t("settings.hardware.asks.count", { count: unitsAsking.length });
+  useAnnounce([asksText, waitingText].filter((text) => text !== undefined).join(" ") || undefined);
   return (
     <section className="settings">
       <PageHead className="settings-head" title={t("settings.hardware.title")} description={t("settings.hardware.description")}>
@@ -145,10 +174,14 @@ export function Hardware() {
           })}
         </Notice>
       ) : null}
+      <LoadState error={asking.error} reload={asking.reload} loading={false} />
+      <AskingUnits units={unitsAsking} nameOf={nameOf} busy={busy !== undefined} onAdd={bring} onNotMine={(unit) => void turnAway(unit)} />
       {waitingText === undefined ? null : <Notice>{waitingText}</Notice>}
       <LoadState error={units.error} reload={units.reload} loading={false} />
       <WaitingUnits units={unitsWaiting} devices={devices} accept={accept} decline={decline} describe={describe} />
-      {data !== undefined && devices.length === 0 && unitsWaiting.length === 0 ? <Notice>{t("settings.hardware.none")}</Notice> : null}
+      {data !== undefined && devices.length === 0 && allUnits.length === 0 && unitsAsking.length === 0 ? (
+        <Notice>{t("settings.hardware.none")}</Notice>
+      ) : null}
       <ul className="rows">
         {devices.map((device) => {
           const { id, name, area, about, parts, reports, manifests, buttons } = device;
@@ -318,6 +351,7 @@ export function Hardware() {
           );
         })}
       </ul>
+      {data?.door === "on" || data?.door === "unheard" ? <ServerName door={data.door} askHardware={askHardware} say={say} /> : null}
       {open?.what === "add" ? (
         <AddHardware
           onClose={close}
@@ -340,12 +374,33 @@ export function Hardware() {
             close();
             say(translateNow("settings.hardware.find.plugged", { port }));
           }}
-          onJoined={(title) => {
-            close();
-            units.reload();
-            say(translateNow("settings.hardware.find.joined", { title }));
-          }}
+          onPick={bring}
           onClose={close}
+        />
+      ) : null}
+      {open?.what === "bring" ? (
+        <AddUnit
+          unit={open.unit}
+          asks={!open.asked ? undefined : unitsAsking.some((one) => isSameUnit(one, open.unit)) ? "now" : "over"}
+          waiting={allUnits.find(({ id }) => id === open.unit.says.unit)}
+          askHardware={askHardware}
+          look={() => {
+            units.reload();
+            // It asks no more once its code was right.
+            asking.reload();
+          }}
+          notMine={() => {
+            close();
+            void turnAway(open.unit);
+          }}
+          onClose={(comes) => {
+            close();
+            if (comes) say(translateNow("settings.hardware.find.joined", { title: titleOf(open.unit) }));
+          }}
+          devices={devices}
+          accept={async (unit, how) => andClose(await accept(unit, how))}
+          decline={async (unit) => andClose(await decline(unit))}
+          describe={describe}
         />
       ) : null}
       {open?.what === "code" ? (

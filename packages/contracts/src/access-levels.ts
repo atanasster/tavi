@@ -435,6 +435,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     remove: "admin",
     ticket: "admin",
     nearby: "admin",
+    server: "admin",
     asking: "admin",
     "turn-away": "admin",
     join: "admin",

@@ -5,6 +5,7 @@ import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { useCurrentNavInView } from "../../ui/useCurrentNavInView.js";
 import { withParts } from "../../ui/with-parts.js";
+import { AskingDot } from "../shell/AskingDot.js";
 
 /**
  * Settings' own nav, in the left column the chats list holds elsewhere: the
@@ -15,6 +16,7 @@ export function SettingsNav({
   view: named,
   ideas = false,
   accounts = false,
+  asking = 0,
   onView,
   onMemory,
   onCollapse,
@@ -24,6 +26,8 @@ export function SettingsNav({
   readonly ideas?: boolean;
   /** People sign in to this Tavi: what is one's own is listed apart from what is the household's. */
   readonly accounts?: boolean;
+  /** How many devices ask to be added: Hardware wears a dot. */
+  readonly asking?: number;
   readonly onView: (view: SettingsView) => void;
   /** Opens what Tavi remembers of this person, in the Command Center; not listed when absent. */
   readonly onMemory?: (() => void) | undefined;
@@ -52,6 +56,7 @@ export function SettingsNav({
                     onClick={() => onView(value)}
                   >
                     <span className="center-nav-label">{label(value)}</span>
+                    {value === "hardware" ? <AskingDot count={asking} /> : null}
                   </Button>
                 </li>
               ))}

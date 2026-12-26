@@ -21,8 +21,8 @@ import { Select } from "../../ui/Select.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
 import { pluggedWords } from "./hardware-now.js";
-import { unitFacts } from "./FindUnits.js";
 import { HardwareReview } from "./HardwareReview.js";
+import { unitFacts } from "./units.js";
 
 /** What a unit is to be: a device by itself, or a board of one there is, maybe in the place of another board. */
 type UnitPlacing =
@@ -37,7 +37,7 @@ export interface LetIn {
 }
 
 /** What a person can do about one that waits; each answers the reason when it could not be done. */
-interface UnitActions {
+export interface UnitActions {
   readonly devices: readonly ServedDeviceInfo[];
   readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
   readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
@@ -109,12 +109,15 @@ function GiveDescription({ give }: { readonly give: (text: string) => Promise<st
   );
 }
 
-function WaitingUnit({ unit, devices, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
+/** The place a unit had before it was reset, where that is still there. */
+const placeBefore = ({ was }: HardwareUnit, devices: readonly ServedDeviceInfo[]) => devices.find((device) => device.id === was?.device);
+
+/** What a unit says it is, and what it is to be: a device or a board of one, or turned away. */
+export function UnitLetIn({ unit, devices, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
   const t = useT();
-  const timeZone = useTimeZone();
-  const { id, review, manifest, cable, cameAt, was } = unit;
+  const { review, manifest, cable, was } = unit;
   /** Its place before it was reset, where that is still there: the person sees it chosen. */
-  const before = devices.find((device) => device.id === was?.device);
+  const before = placeBefore(unit, devices);
   const title = nameFor(unit);
   const [into, setInto] = useState(before?.id ?? "");
   const [replaces, setReplaces] = useState(was?.board ?? "");
@@ -155,9 +158,91 @@ function WaitingUnit({ unit, devices, accept, decline, describe }: UnitActions &
     setTurning(false);
   };
   return (
+    <>
+      {review === undefined && cable !== null && manifest !== null ? (
+        <GiveDescription give={async (text) => await describe(unit, text)} />
+      ) : review === undefined ? (
+        <p className="muted">{t(manifest === null ? "settings.hardware.saidNothing" : "settings.hardware.unit.undescribed")}</p>
+      ) : (
+        <HardwareReview
+          review={review}
+          nameOf={(other) => devices.find((device) => device.id === other)?.name ?? other}
+          read={read}
+          onRead={setRead}
+        />
+      )}
+      <form
+        className="form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        {devices.length === 0 ? null : (
+          <Field label={t("settings.hardware.unit.what")}>
+            {(control) => (
+              <Select {...control} value={into} onChange={(event) => setInto(event.target.value)}>
+                <option value="">{t("settings.hardware.unit.own")}</option>
+                {devices.map((device) => (
+                  <option key={device.id} value={device.id}>
+                    {t("settings.hardware.unit.partOf", { name: device.name })}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        {home === undefined ? (
+          <DeviceFields
+            value={words}
+            onChange={({ name, ...next }) => {
+              if (name !== words.name) setNamed(name);
+              setRest(next);
+            }}
+          />
+        ) : home.parts.length === 0 ? null : (
+          <Field label={t("settings.hardware.unit.which")}>
+            {(control) => (
+              <Select {...control} value={replaces} onChange={(event) => setReplaces(event.target.value)}>
+                <option value="">{t("settings.hardware.unit.another")}</option>
+                {home.parts.map(({ part }) => (
+                  <option key={part} value={part}>
+                    {t("settings.hardware.unit.placeOf", { board: part })}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        {placing.as === "board" && "board" in placing ? (
+          <Field label={t("settings.hardware.unit.boardName")}>
+            <input name="board" value={board} autoComplete="off" onChange={(event) => setBoardNamed(event.target.value)} />
+          </Field>
+        ) : null}
+        <Failure message={failure ?? notTurned} />
+        <div className="actions">
+          <Button variant="primary" type="submit" disabled={saving || turning || !allowed}>
+            {t("settings.hardware.unit.letIn")}
+          </Button>
+          <Button variant="danger" disabled={saving || turning} onClick={() => void turnAway()}>
+            {t("settings.hardware.unit.turnAway")}
+          </Button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+function WaitingUnit({ unit, ...actions }: UnitActions & { readonly unit: HardwareUnit }) {
+  const t = useT();
+  const timeZone = useTimeZone();
+  const { id, review, cable, cameAt, was } = unit;
+  const before = placeBefore(unit, actions.devices);
+  return (
     <li className="row household-person">
       <span className="credential-name">
-        <strong>{title}</strong>
+        <strong>{nameFor(unit)}</strong>
         <span className="meta-sm">
           {[
             id.slice(0, UNIT_SHOWN),
@@ -172,77 +257,7 @@ function WaitingUnit({ unit, devices, accept, decline, describe }: UnitActions &
       {/* What it says it is carries its own, once that is here. */}
       {review?.declares === undefined ? <span className="badge badge-warning">{t("settings.hardware.waits")}</span> : null}
       <div className="household-detail">
-        {review === undefined && cable !== null && manifest !== null ? (
-          <GiveDescription give={async (text) => await describe(unit, text)} />
-        ) : review === undefined ? (
-          <p className="muted">{t(manifest === null ? "settings.hardware.saidNothing" : "settings.hardware.unit.undescribed")}</p>
-        ) : (
-          <HardwareReview
-            review={review}
-            nameOf={(other) => devices.find((device) => device.id === other)?.name ?? other}
-            read={read}
-            onRead={setRead}
-          />
-        )}
-        <form
-          className="form"
-          noValidate
-          onSubmit={(event) => {
-            event.preventDefault();
-            submit();
-          }}
-        >
-          {devices.length === 0 ? null : (
-            <Field label={t("settings.hardware.unit.what")}>
-              {(control) => (
-                <Select {...control} value={into} onChange={(event) => setInto(event.target.value)}>
-                  <option value="">{t("settings.hardware.unit.own")}</option>
-                  {devices.map((device) => (
-                    <option key={device.id} value={device.id}>
-                      {t("settings.hardware.unit.partOf", { name: device.name })}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          )}
-          {home === undefined ? (
-            <DeviceFields
-              value={words}
-              onChange={({ name, ...next }) => {
-                if (name !== words.name) setNamed(name);
-                setRest(next);
-              }}
-            />
-          ) : home.parts.length === 0 ? null : (
-            <Field label={t("settings.hardware.unit.which")}>
-              {(control) => (
-                <Select {...control} value={replaces} onChange={(event) => setReplaces(event.target.value)}>
-                  <option value="">{t("settings.hardware.unit.another")}</option>
-                  {home.parts.map(({ part }) => (
-                    <option key={part} value={part}>
-                      {t("settings.hardware.unit.placeOf", { board: part })}
-                    </option>
-                  ))}
-                </Select>
-              )}
-            </Field>
-          )}
-          {placing.as === "board" && "board" in placing ? (
-            <Field label={t("settings.hardware.unit.boardName")}>
-              <input name="board" value={board} autoComplete="off" onChange={(event) => setBoardNamed(event.target.value)} />
-            </Field>
-          ) : null}
-          <Failure message={failure ?? notTurned} />
-          <div className="actions">
-            <Button variant="primary" type="submit" disabled={saving || turning || !allowed}>
-              {t("settings.hardware.unit.letIn")}
-            </Button>
-            <Button variant="danger" disabled={saving || turning} onClick={() => void turnAway()}>
-              {t("settings.hardware.unit.turnAway")}
-            </Button>
-          </div>
-        </form>
+        <UnitLetIn unit={unit} {...actions} />
       </div>
     </li>
   );

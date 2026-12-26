@@ -41,6 +41,7 @@ export function ShellSidebar({
   settingsView,
   ideas,
   accounts,
+  asking,
   onSettingsView,
 }: {
   readonly route: Route;
@@ -72,6 +73,8 @@ export function ShellSidebar({
   readonly ideas: boolean;
   /** People sign in to this Tavi: what is one's own is listed apart from the household's. */
   readonly accounts: boolean;
+  /** How many devices ask to be added, for an admin. */
+  readonly asking: number;
   readonly onSettingsView: (view: SettingsView) => void;
 }) {
   return (
@@ -88,6 +91,7 @@ export function ShellSidebar({
             view={settingsView}
             ideas={ideas}
             accounts={accounts}
+            asking={asking}
             onView={onSettingsView}
             onMemory={() => openSection("identity")}
             onCollapse={() => setSidebar(false)}

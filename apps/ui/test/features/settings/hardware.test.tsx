@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  type AskingUnit,
   type ChatsAnswer,
   type ChatsPayload,
   type HardwareJoin,
@@ -7,6 +8,7 @@ import {
   type HardwareManifestReview,
   type HardwarePayload,
   type HardwareRules,
+  type HardwareServer,
   type HardwareSettings,
   type HardwareShown,
   type HardwareUnit,
@@ -15,7 +17,7 @@ import {
   type ServedDeviceInfo,
 } from "@tavi/contracts";
 import { act } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Hardware } from "../../../src/features/settings/Hardware.js";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
@@ -80,6 +82,14 @@ const { texts: _texts, manifest: _manifest, alsoOn: _alsoOn, ...listed } = pendi
 const HALL = device("hall", "Hall");
 const GREENHOUSE = device("greenhouse", "Greenhouse", { area: "Garden", parts: [ear], manifests: [listed] });
 
+interface HardwareState {
+  devices: ServedDeviceInfo[];
+  waiting: HardwareUnit[];
+  asking: AskingUnit[];
+  server: HardwareServer;
+  reads: { rules: number; settings: number };
+}
+
 async function hardware({
   devices = [HALL, GREENHOUSE],
   review = pending,
@@ -89,6 +99,9 @@ async function hardware({
   waiting = [],
   near = [],
   joins = [],
+  asking = [],
+  server = { name: "Tavi 0123", given: false, door: "on", port: 9443, addresses: ["192.168.1.5"] },
+  shares,
   ports = [],
   voices = [],
   permits = [],
@@ -106,6 +119,11 @@ async function hardware({
   near?: NearbyUnit[];
   /** What each try at a unit's code is answered with. */
   joins?: HardwareJoin[];
+  /** The units that ask to be added. */
+  asking?: AskingUnit[];
+  server?: HardwareServer;
+  /** The owner of another page: both are on the same Tavi. */
+  shares?: HardwareState;
   /** The serial ports of Tavi's computer that are free. */
   ports?: string[];
   voices?: HardwareShown["voices"];
@@ -120,7 +138,7 @@ async function hardware({
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
   const asked: HardwarePayload[] = [];
-  const state = { devices, waiting, reads: { rules: 0, settings: 0 } };
+  const state: HardwareState = shares ?? { devices, waiting, asking, server, reads: { rules: 0, settings: 0 } };
   const request = async (command: string, given?: unknown) => {
     if (command === "chats") {
       const { action, ...payload } = given as ChatsPayload;
@@ -139,11 +157,27 @@ async function hardware({
     if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };
     if (payload.action === "settings") return { ok: true, result: { device: one, ...settings } };
     if (payload.action === "ports") return { ok: true, result: { ports } };
+    if (payload.action === "asking") return { ok: true, result: { units: state.asking } };
+    if (payload.action === "server" && payload.name === undefined) return { ok: true, result: state.server };
     asked.push(payload);
     const error = refuse[payload.action];
     if (error !== undefined && !("password" in payload)) return { ok: false, error };
     if (payload.action === "nearby") return { ok: true, result: { units: near } };
-    if (payload.action === "join") return { ok: true, result: joins.shift() };
+    if (payload.action === "server") {
+      state.server = { ...state.server, given: payload.name !== null, name: payload.name ?? "Tavi 0123" };
+      return { ok: true, result: state.server };
+    }
+    if (payload.action === "turn-away") {
+      state.asking = state.asking.filter(({ at, says: { unit } }) => at !== payload.at || unit !== payload.unit);
+      return { ok: true, result: { units: state.asking } };
+    }
+    if (payload.action === "join") {
+      const join = joins.shift();
+      // As the owner does: one that was brought in, or whose code is worth nothing now, asks no more.
+      if (join?.state === "joined" || (join?.state === "wrong" && join.left === 0))
+        state.asking = state.asking.filter(({ says: { unit } }) => unit !== payload.unit);
+      return { ok: true, result: join };
+    }
     if (payload.action === "pair")
       return {
         ok: true,
@@ -758,6 +792,7 @@ describe("Settings → Hardware, a new board", () => {
   const code = (dialog: HTMLElement) => dialog.querySelector('input[name="code"]') as HTMLInputElement;
 
   it("is found on the network, says what it is, and is joined by its code", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const { view, asked, press, dialog, inDialog, state } = await hardware({
       near: [NEAR],
       joins: [
@@ -781,14 +816,19 @@ describe("Settings → Hardware, a new board", () => {
     await fill(code(dialog()), "0000 0001");
     await inDialog("Join it");
     expect(dialog().textContent).toContain("That is not its code. 4\u00a0more tries.");
-    state.waiting = [WAITING];
     await fill(code(dialog()), "4815 1623");
     await inDialog("Join it");
+    expect(dialog().textContent).toContain("The code is right.");
     const join = { action: "join", at: NEAR.at, unit: UNIT };
     expect(asked).toEqual([{ action: "nearby" }, { ...join, code: "0000 0001" }, { ...join, code: "4815 1623" }]);
+    // The person may go on with something else: it waits in the list once it came.
+    await act(async () => void dialog().dispatchEvent(new Event("cancel", { cancelable: true })));
     expect(view.querySelector("dialog")).toBeNull();
     expect(view.textContent).toContain("Comfort coach has what it needs.");
+    state.waiting = [WAITING];
+    await act(async () => vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
     expect(view.querySelector('[aria-label="Boards that wait for you"]')?.textContent).toContain("Comfort coach");
+    vi.useRealTimers();
   });
 
   it("says why there is no cable and no Bluetooth here, and asks the address a person gives", async () => {
@@ -1038,5 +1078,185 @@ describe("Settings → Hardware, a new board", () => {
     const other = await hardware({ waiting: [WAITING], refuse });
     await other.press("Turn it away");
     expect(other.view.querySelector('[role="alert"]')?.textContent).toContain("No such unit");
+  });
+});
+
+describe("Settings → Hardware, a device that asks to be added", () => {
+  const ASKING: AskingUnit = { ...NEAR, since: AT };
+  const ASKS = '[aria-label="Devices that ask to be added"]';
+  const ADD = `Add Comfort coach, ${UNIT.slice(0, 8)} at ${NEAR.at}`;
+  const NOT_MINE = `Not mine: Comfort coach, ${UNIT.slice(0, 8)} at ${NEAR.at}`;
+  const code = (dialog: HTMLElement) => dialog.querySelector('input[name="code"]') as HTMLInputElement;
+  const joined: HardwareJoin = { state: "joined", unit: UNIT };
+  const passes = async (ms: number): Promise<void> => {
+    await act(async () => vi.advanceTimersByTimeAsync(ms));
+    await settle();
+  };
+  beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+  afterEach(() => void vi.useRealTimers());
+
+  it("is let in from one window: its code, the wait until it comes, and what it is to be", async () => {
+    const { view, asked, press, dialog, inDialog, state } = await hardware({ devices: [], asking: [ASKING], joins: [joined] });
+    const row = view.querySelector(ASKS)?.textContent ?? "";
+    for (const words of ["Comfort coach asks to be added", "this is what it calls itself", "Example Works", "5f5f5f5f", NEAR.at])
+      expect(row).toContain(words);
+    expect(view.textContent).not.toContain("No device yet");
+    await press(ADD);
+    const window = dialog();
+    expect(window.textContent).toContain("Type only the code on the screen of the device in front of you.");
+    await fill(code(window), "4815 1623");
+    await inDialog("Join it");
+    expect(asked).toEqual([{ action: "join", at: NEAR.at, unit: UNIT, code: "4815 1623" }]);
+    expect(window.textContent).toContain("The code is right.");
+    expect(code(window)).toBeNull();
+    // It came, and has not said yet what it is.
+    const { review: _review, ...silent } = WAITING;
+    state.waiting = [{ ...silent, manifest: { digest: DIGEST, at: AT, held: false } }];
+    await passes(1_000);
+    expect(button(window, "Let it in")).toBeUndefined();
+    state.waiting = [WAITING];
+    await passes(1_000);
+    expect(dialog()).toBe(window);
+    expect(window.textContent).toContain("It is here.");
+    // It is in the window, and not a second time behind it.
+    expect(view.querySelector('[aria-label="Boards that wait for you"]')).toBeNull();
+    await fill(window.querySelector('input[name="name"]') as HTMLInputElement, "Hall coach");
+    await inDialog("Let it in");
+    expect(asked.at(-1)).toMatchObject({ action: "accept", unit: UNIT, cameAt: AT, digest: DIGEST, name: "Hall coach" });
+    expect(view.querySelector("dialog")).toBeNull();
+    expect(view.querySelector(ASKS)).toBeNull();
+  });
+
+  it("says that it is late, and lets one in that never says what it is", async () => {
+    const { press, dialog, inDialog, state } = await hardware({ asking: [ASKING], joins: [joined] });
+    await press(ADD);
+    await fill(code(dialog()), "48151623");
+    await inDialog("Join it");
+    expect(dialog().textContent).not.toContain("It has not come yet.");
+    await passes(60_000);
+    expect(dialog().textContent).toContain("It has not come yet.");
+    const { review: _review, ...silent } = WAITING;
+    state.waiting = [{ ...silent, manifest: { digest: DIGEST, at: AT, held: false } }];
+    await passes(1_000);
+    expect(button(dialog(), "Let it in")).toBeDefined();
+  });
+
+  it("waits for it to come anew when it waited here before it was reset", async () => {
+    const { press, dialog, inDialog, state } = await hardware({ asking: [ASKING], waiting: [WAITING], joins: [joined] });
+    await press(ADD);
+    await fill(code(dialog()), "48151623");
+    await inDialog("Join it");
+    await passes(2_000);
+    expect(button(dialog(), "Let it in")).toBeUndefined();
+    state.waiting = [{ ...WAITING, cameAt: "2027-01-02T00:00:00.000Z" }];
+    await passes(1_000);
+    expect(button(dialog(), "Let it in")).toBeDefined();
+  });
+
+  it("is seen by two admins, and is gone for both when one takes it", async () => {
+    const one = await hardware({ asking: [ASKING], joins: [joined] });
+    const other = await hardware({ shares: one.state });
+    const third = await hardware({ shares: one.state });
+    for (const page of [one, other, third]) expect(page.view.querySelector(ASKS)).not.toBeNull();
+    // The other has the window open, and began to type.
+    await other.press(ADD);
+    await fill(code(other.dialog()), "4815");
+    await one.press(ADD);
+    await fill(code(one.dialog()), "48151623");
+    await one.inDialog("Join it");
+    await passes(LIVE_POLL_MS);
+    for (const page of [one, other, third]) expect(page.view.querySelector(ASKS)).toBeNull();
+    expect(other.dialog().textContent).toContain("It does not ask any more");
+    expect(button(other.dialog(), "Join it")?.disabled).toBe(true);
+    expect(other.asked).toEqual([]);
+    // Nor is it let in twice.
+    one.state.waiting = [WAITING];
+    await passes(1_000);
+    expect(button(one.dialog(), "Let it in")).toBeDefined();
+    one.state.waiting = [];
+    await passes(LIVE_POLL_MS);
+    expect(one.dialog().textContent).toContain("somebody else let it in or turned it away");
+  });
+
+  it("is turned away with Not mine, in the list and beside its code", async () => {
+    const { view, asked, press, inDialog, state } = await hardware({ asking: [ASKING] });
+    const away = { action: "turn-away", at: NEAR.at, unit: UNIT };
+    await press(NOT_MINE);
+    expect(asked).toEqual([away]);
+    expect(view.querySelector(ASKS)).toBeNull();
+    expect(view.textContent).toContain("It is turned away, and is not listed again for ten minutes.");
+    state.asking = [ASKING];
+    await passes(LIVE_POLL_MS);
+    await press(ADD);
+    await inDialog("Not mine");
+    expect(asked).toEqual([away, away]);
+    expect(view.querySelector("dialog")).toBeNull();
+  });
+
+  it("is asked for the new code it shows after five wrong ones", async () => {
+    const joins: HardwareJoin[] = [{ state: "wrong", left: 0 }, joined];
+    const { press, dialog, inDialog, state } = await hardware({ asking: [ASKING], joins });
+    await press(ADD);
+    await fill(code(dialog()), "00000001");
+    await inDialog("Join it");
+    await passes(LIVE_POLL_MS);
+    expect(dialog().textContent).toContain("this code is worth nothing now");
+    expect(dialog().textContent).not.toContain("It does not ask any more");
+    expect(button(dialog(), "Join it")?.disabled).toBe(true);
+    state.asking = [ASKING];
+    await passes(LIVE_POLL_MS);
+    expect(dialog().textContent).not.toContain("this code is worth nothing now");
+    expect(code(dialog()).value).toBe("");
+    await fill(code(dialog()), "48151623");
+    await inDialog("Join it");
+    expect(dialog().textContent).toContain("The code is right.");
+  });
+
+  it("says that one that is late to come may still come after the window is closed", async () => {
+    const { view, press, dialog, inDialog } = await hardware({ asking: [ASKING], joins: [joined] });
+    await press(ADD);
+    await fill(code(dialog()), "48151623");
+    await inDialog("Join it");
+    await act(async () => void dialog().dispatchEvent(new Event("cancel", { cancelable: true })));
+    expect(view.querySelector("dialog")).toBeNull();
+    expect(view.textContent).toContain("Comfort coach has what it needs.");
+  });
+});
+
+describe("Settings → Hardware, what new devices list this Tavi as", () => {
+  it("is said with where they reach it, and changed by an admin", async () => {
+    const { view, asked, press, dialog, inDialog } = await hardware();
+    expect(view.textContent).toContain("New devices list this Tavi as Tavi 0123.");
+    expect(view.textContent).toContain("192.168.1.5");
+    await press("Change what new devices list this Tavi as");
+    expect(dialog().textContent).toContain("Everybody on your network can read it.");
+    const field = () => dialog().querySelector('input[name="server"]') as HTMLInputElement;
+    expect(field().value).toBe("");
+    await fill(field(), " Our home ");
+    await inDialog("Save");
+    expect(view.textContent).toContain("New devices list this Tavi as Our home.");
+    await press("Change what new devices list this Tavi as");
+    await fill(field(), "");
+    await inDialog("Save");
+    expect(asked).toEqual([
+      { action: "server", name: "Our home" },
+      { action: "server", name: null },
+    ]);
+  });
+
+  it("keeps the window with the reason a name is refused", async () => {
+    const { press, dialog, inDialog } = await hardware({ refuse: { server: { code: "INVALID_INPUT", message: "The name is too long" } } });
+    await press("Change what new devices list this Tavi as");
+    await fill(dialog().querySelector('input[name="server"]') as HTMLInputElement, "x".repeat(40));
+    await inDialog("Save");
+    expect(dialog().querySelector('[role="alert"]')?.textContent).toContain("The name is too long");
+  });
+
+  it("says why a device may not find it, and nothing while the door is off", async () => {
+    const at = { name: "Tavi 0123", given: false, door: "on", port: 9443, addresses: ["172.20.0.2"] } as const;
+    expect((await hardware({ server: { ...at, hidden: "wsl" } })).view.textContent).toContain("runs in WSL2 without its mirrored network");
+    expect((await hardware({ server: { ...at, hidden: "container" } })).view.textContent).toContain("runs in a container");
+    expect((await hardware({ server: { ...at, addresses: [] } })).view.textContent).toContain("on no home network now");
+    expect((await hardware({ door: "off" })).view.textContent).not.toContain("New devices list this Tavi");
   });
 });

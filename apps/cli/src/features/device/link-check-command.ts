@@ -7,6 +7,7 @@ import {
   doorLink,
   hostAndPort,
   JOIN_TICKET_MS,
+  type HardwareAsking,
   type HardwareNearby,
   type HardwarePayload,
   type HardwareTicket,
@@ -159,8 +160,9 @@ async function onNetwork(
 
 /** What the owner answers whoever joins a unit, for a unit that joins this check and no home. */
 function standsInFor(ticket: JoinTicket, addresses: readonly string[], log: (line: string) => void): AskOwner {
-  const answer = async (payload: HardwarePayload): Promise<HardwareTicket | HardwareNearby> => {
+  const answer = async (payload: HardwarePayload): Promise<HardwareTicket | HardwareNearby | HardwareAsking> => {
     if (payload.action === "ticket") return { ticket, expiresAt: new Date(Date.now() + JOIN_TICKET_MS).toISOString(), running: true };
+    if (payload.action === "asking") return { units: [] };
     const joiner = createUnitJoiner({ addresses: () => addresses, own: () => addresses, now: Date.now, warn: (what) => log(what) });
     return { units: (await joiner.nearby()).map((unit) => ({ ...unit, sameAs: [] })) };
   };

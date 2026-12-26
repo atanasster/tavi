@@ -1,6 +1,8 @@
 import {
   DEFAULT_CABLE_BAUD,
   readSetupCode,
+  type AskingUnit,
+  type HardwareAsking,
   type HardwareNearby,
   type HardwarePayload,
   type HardwareTicket,
@@ -110,9 +112,14 @@ export async function joinUnitCommand(
       carrier = openHttpCarrier(place.address, place.port);
     } else {
       prompter.say("looking for units on your network…");
+      const picked = await owner<HardwareAsking>({ action: "asking" });
+      if ("exit" in picked) return picked.exit;
+      const asking = picked.result.units;
       const near = await owner<HardwareNearby>({ action: "nearby" });
-      if ("exit" in near) return near.exit;
-      const found = await chosen(near.result.units, prompter);
+      // One that asks is there, though nothing could be looked for.
+      if ("exit" in near && asking.length === 0) return near.exit;
+      const others = "exit" in near ? [] : near.result.units.filter(({ at }) => !asking.some((one) => one.at === at));
+      const found = await chosen(asking, others, prompter);
       if (found === undefined)
         return stop(
           "no unit on your network says it can be joined. Give its address, or plug it into this computer and use --cable <port>",
@@ -177,14 +184,16 @@ export async function joinUnitCommand(
   }
 }
 
-async function chosen(units: readonly NearbyUnit[], prompter: Prompter): Promise<NearbyUnit | undefined> {
+/** The one to join: first those whose person picked this Tavi on their screen. */
+async function chosen(asking: readonly AskingUnit[], others: readonly NearbyUnit[], prompter: Prompter): Promise<NearbyUnit | undefined> {
+  const units = [...asking, ...others];
   if (units.length < 2) return units[0];
   const at = await prompter.choose({
     label: "Which one",
-    options: units.map(({ at: value, says }) => ({
+    options: units.map(({ at: value, says }, index) => ({
       value,
       label: `${madeAs(says.device)}, unit ${shortId(says.unit)}`,
-      hint: says.state === "joined" ? `${value}, part of a home already` : value,
+      hint: index < asking.length ? `${value}, asks to be added` : says.state === "joined" ? `${value}, part of a home already` : value,
     })),
   });
   return units.find((unit) => unit.at === at);

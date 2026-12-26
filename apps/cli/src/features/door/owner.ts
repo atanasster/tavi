@@ -20,6 +20,7 @@ import {
   type DoorStatus,
   type HardwareListening,
   type HardwarePairing,
+  type HardwareServer,
   type HardwareTicket,
   type HubListen,
   type LinkNotAsked,
@@ -125,6 +126,8 @@ export interface Door {
   readonly running: () => boolean;
   /** Whether a board can dial in: `unheard` while no `tavi door serve` answers. */
   readonly state: () => "on" | "off" | "unheard";
+  /** What a new device finds this server by, listed as `name` from now on where one is given. */
+  readonly server: (name?: string | null) => Promise<IpcAnswer<Omit<HardwareServer, "hidden">>>;
   /** A code for one board of device `id`, and where it dials; refused while the door is off. */
   readonly pair: (id: string, replaces?: string) => IpcAnswer<Omit<HardwarePairing, "device">>;
   /** What one unit, which is to call itself `client`, joins the household with; refused while the door is off. */
@@ -636,6 +639,10 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           ? []
           : [{ part, health: { ...last.said, at: new Date(last.atMs).toISOString() } }];
       });
+    },
+    server: async (next) => {
+      const said = await alone(async () => await name(next));
+      return said.ok ? { ok: true, result: { ...said.result, door: reachable(), port: settings.port, addresses: [...addresses] } } : said;
     },
     pair: (id, replaces) => {
       if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");

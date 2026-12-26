@@ -9,6 +9,7 @@ import {
   type DeviceClockResult,
   type DeviceSensorStatus,
   type DeviceButton,
+  type HardwareAsking,
   type HardwareChange,
   type HardwareList,
   type HardwareManifest,
@@ -71,6 +72,7 @@ import { hostCaller } from "../people/caller.js";
 import { decisionWords, readDeviceDecisions, type SensorDecisionLine } from "./decisions.js";
 import { readDeviceStages, stageSummary } from "./stages.js";
 import { boardHealth, type BoardHealth } from "../doctor/board.js";
+import { askingLines, turnAwayAsking } from "./asking-units.js";
 import type { AskOwner, JoiningHost } from "./join-unit.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
@@ -408,6 +410,7 @@ async function changeHardware(
           listening: undefined,
           ticket: undefined,
           joiner: undefined,
+          server: undefined,
           rules: undefined,
           settings: undefined,
           repositories,
@@ -523,10 +526,15 @@ function unitLines({ review, was, ...unit }: HardwareUnit): string[] {
 }
 
 async function listUnits(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
-  return await changeHardware(options, io, host, { action: "units" }, (result) => {
-    const { units } = result as HardwareUnits;
-    print(io, options, { units }, units.length === 0 ? "no unit waits for you\n" : `${units.flatMap(unitLines).join("\n")}\n`);
-  });
+  const asks = asksHardware(options, io, host);
+  const waiting = await asks<HardwareUnits>({ action: "units" });
+  if ("exit" in waiting) return waiting.exit;
+  const picked = await asks<HardwareAsking>({ action: "asking" });
+  if ("exit" in picked) return picked.exit;
+  const [{ units }, { units: asking }] = [waiting.result, picked.result];
+  const lines = [...asking.flatMap(askingLines), ...units.flatMap(unitLines)];
+  print(io, options, { units, asking }, lines.length === 0 ? "no unit waits for you\n" : `${lines.join("\n")}\n`);
+  return EXIT.ok;
 }
 
 /** The id of the unit that a board of a device is: null for one that has none, or that is not there. */
@@ -610,6 +618,17 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
 }
 
 async function declineUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost): Promise<number> {
+  const turned = await turnAwayAsking(asksHardware(options, io, host), options.unit ?? "");
+  if ("exit" in turned) return turned.exit;
+  if (turned.several) {
+    io.stderr(`more than one unit's id begins ${options.unit ?? ""}: give more of it, as tavi device waiting prints it\n`);
+    return EXIT.resumeNotApplicable;
+  }
+  const { unit: asked } = turned;
+  if (asked !== undefined) {
+    print(io, options, { unit: asked }, `${asked.slice(0, UNIT_SHOWN)} is turned away, and is not listed again for ten minutes\n`);
+    return EXIT.ok;
+  }
   return await unitNamed(options, io, host, async (unit) =>
     changeHardware(options, io, host, { action: "decline", unit: unit.id }, (result) =>
       print(
