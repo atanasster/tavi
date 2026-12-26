@@ -422,6 +422,7 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     revision: doors.revision(),
     ...(settings.on ? { reach: { port: settings.port, addresses: [...addresses], ...definedOnly({ known: names }) } } : {}),
     cables: asker !== undefined && reading.length > 0 && served.get(asker) !== reading[0] ? [] : await cables(),
+    devices: (devices?.list() ?? []).filter(({ parts }) => parts.length > 0).map(({ id }) => id),
   });
 
   return {

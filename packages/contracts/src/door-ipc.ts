@@ -117,6 +117,8 @@ export const DoorStateSchema = z.strictObject({
     })
     .optional(),
   cables: z.array(DoorCableSchema).readonly(),
+  /** The devices that have a board, connected or not. */
+  devices: z.array(NamedDeviceIdSchema).readonly(),
 });
 export type DoorState = Readonly<z.infer<typeof DoorStateSchema>>;
 

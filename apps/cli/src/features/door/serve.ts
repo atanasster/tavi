@@ -175,7 +175,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     }
     return undefined;
   };
-  const act = async ({ revision, reach, cables: plugged }: DoorState): Promise<boolean> => {
+  const act = async ({ revision, reach, cables: plugged, devices }: DoorState): Promise<boolean> => {
     const connection = owner;
     if (connection === undefined) return false;
     let missed: readonly string[] = [];
@@ -197,6 +197,7 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
       missed = await listener.listen(reach.port, reach.addresses);
     }
     await boards.check();
+    rooms.keep(devices);
     const addresses = reach?.addresses.filter((address) => !missed.includes(address)) ?? [];
     const unknown = reach !== undefined && known === undefined;
     if (!unknown) announcer.say(placeToSay(reach, missed));

@@ -427,6 +427,8 @@ describe("tavi door", () => {
     expect((await device("forget", "greenhouse", "ear-2")).code).toBe(EXIT.ok);
     await next.board.closed;
     expect((await device("list")).out).not.toContain("boards:");
+    // It takes another at once: what the door held for that one is no sidecar of the device's own.
+    await waitFor(async () => (await device("pair", "greenhouse")).code === EXIT.ok);
   });
 
   it("hands on what an approved board senses, how it is, and what its button asks", async () => {

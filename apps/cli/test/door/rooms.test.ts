@@ -195,6 +195,29 @@ describe("a device made of boards", () => {
     await waitFor(() => sessions.length === 2);
   });
 
+  it("ends its session at once when its device has no board any more, and not while one is away", async () => {
+    const { sessions, join, rooms } = door({ heldMs: 60_000 });
+    const [ear, other] = [join(), join([], "attic")];
+    await waitFor(() => sessions.length === 2 && sessions.every(({ asked }) => asked.length === 2));
+    const closed = () => sessions.map((session) => session.closed);
+    ear.reader.closed();
+    rooms.keep(["hall", "attic"]);
+    await delay(10);
+    expect(closed()).toEqual([false, false]);
+    // One that is taken out here goes a moment after its device was said to have none.
+    rooms.keep([]);
+    await waitFor(() => closed()[0] === true);
+    expect(closed()).toEqual([true, false]);
+    other.reader.closed();
+    await waitFor(() => closed()[1] === true);
+    // The next board to join finds a session of its own, which is held again.
+    const next = join();
+    await waitFor(() => sessions.length === 3);
+    next.reader.closed();
+    await delay(10);
+    expect(closed()).toEqual([true, true, false]);
+  });
+
   it("comes back to an owner that was away, and says once that it is", async () => {
     const { sessions, join, owner, log } = door();
     join();

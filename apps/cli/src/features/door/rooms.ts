@@ -127,6 +127,8 @@ export interface Rooms {
   /** There is other speech now, or none: what is said often is made ahead with what there is. */
   readonly speechChanged: () => void;
   readonly join: (device: RoomDevice, board: RoomBoard) => Joined;
+  /** These devices have a board, here or away. Nothing is held for another, whose last was taken out: no board of it will be back. */
+  readonly keep: (deviceIds: readonly string[]) => void;
   readonly close: () => void;
 }
 
@@ -166,6 +168,8 @@ interface Room {
   settledAtMs: number;
   offers: Offered;
   leaving: NodeJS.Timeout | undefined;
+  /** Its device has no board any more. */
+  isLeft: boolean;
   /** What the owner last said of the device. */
   known: DeviceSettingsResult["device"];
   /** Where the mute switch of each board that has moved one is: any that is on mutes the device. */
@@ -301,6 +305,7 @@ export function openRooms({
       settledAtMs: nowMs(),
       offers: offersNow(),
       leaving: undefined,
+      isLeft: false,
       known: undefined,
       switches: new Map(),
       muting: undefined,
@@ -363,12 +368,17 @@ export function openRooms({
     clearTimeout(room.leaving);
     room.leaving = undefined;
     if (closed || room.boards.size > 0) return;
+    const over = (): void => {
+      end(room);
+      if (rooms.get(deviceId) === room) rooms.delete(deviceId);
+    };
+    // Until it is over, the owner takes this session for a sidecar of the device's own, and lets no board into it.
+    if (room.isLeft) return over();
     room.leaving = setTimeout(() => {
       // A timer rings when its board is back, or is let go an hour after it ran out.
       if (room.bells.waits()) return leave(deviceId, room, times);
       if ((room.muting !== undefined || room.screens.owes()) && times < MUTING_HELD) return leave(deviceId, room, times + 1);
-      end(room);
-      if (rooms.get(deviceId) === room) rooms.delete(deviceId);
+      over();
     }, heldMs);
     room.leaving.unref();
   };
@@ -585,6 +595,7 @@ export function openRooms({
       let healthAt: number | undefined;
       const refuse = (error: LinkErrorCode): void => void board.connection.send({ type: "error", error, fatal: false });
       room.boards.add(mine);
+      room.isLeft = false;
       leave(device.deviceId, room);
       offer(room);
       return {
@@ -661,6 +672,12 @@ export function openRooms({
           prepare(room);
         },
       };
+    },
+    keep: (deviceIds) => {
+      for (const [deviceId, room] of [...rooms]) {
+        room.isLeft = !deviceIds.includes(deviceId);
+        if (room.isLeft) leave(deviceId, room);
+      }
     },
     close: () => {
       closed = true;
