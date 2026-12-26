@@ -1006,6 +1006,28 @@ CREATE TABLE tavi_device_released (
       db.exec("ALTER TABLE tavi_device_parts ADD COLUMN controllers TEXT");
     },
   },
+  {
+    // Whose chats may read which device: a person's own (`person`), or another device's (`device`), of which nothing holds
+    // on once it is taken out. A device that was here before is read by the main admin, as one is from now on by the admin
+    // who lets it in.
+    id: "0052_permits",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_permits (
+  holder_kind  TEXT NOT NULL CHECK (holder_kind IN ('person', 'device')),
+  holder_id    TEXT NOT NULL,
+  device_id    TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,
+  can          TEXT NOT NULL,
+  given_at     TEXT NOT NULL,
+  PRIMARY KEY (holder_kind, holder_id, device_id, can)
+)`);
+      db.exec("CREATE INDEX tavi_permits_device ON tavi_permits (device_id)");
+      db.exec(`CREATE TRIGGER tavi_permits_device_gone AFTER DELETE ON tavi_devices
+BEGIN DELETE FROM tavi_permits WHERE holder_kind = 'device' AND holder_id = OLD.id; END`);
+      db.exec(`INSERT INTO tavi_permits (holder_kind, holder_id, device_id, can, given_at)
+SELECT 'person', person.principal_id, device.id, given.value, device.added_at
+  FROM tavi_devices device, (SELECT DISTINCT principal_id FROM tavi_people WHERE is_primary = 1) person, json_each('["see","read"]') given`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1316,6 +1338,7 @@ export const APPLICATION_TABLES = [
   "tavi_device_buttons",
   "tavi_device_units",
   "tavi_device_released",
+  "tavi_permits",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  DEVICES_READ_TOOL_ID,
   DISCOVERED_TOOLS_MAX,
   MAX_MODEL_TOOLS,
   ROUTED_TOOLS_MAX,
@@ -297,6 +298,10 @@ const ATTENDED_DEFERRED_FAMILIES: readonly { readonly patterns: readonly string[
   { patterns: ["findings.*"], line: "findings.*: read and manage what collectors found" },
   { patterns: ["plugins.*"], line: "plugins.*: write, check and manage plugins" },
   {
+    patterns: ["devices.describe", "reach.*"],
+    line: "devices.describe, reach.list: the home's devices this chat can reach, and what each is",
+  },
+  {
     patterns: ["agents.send", "agents.request", "agents.reply", "agents.cancel"],
     line: "agents.send, agents.request, agents.reply, agents.cancel: message or stop a delegated task",
   },
@@ -329,6 +334,8 @@ export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
   "web_fetch",
   // Offered once the person has stored a key for it: one step where a search takes several.
   "prices.quote",
+  // Offered to a chat that may read a device: it is told which in each step's note, which a small model follows at once.
+  DEVICES_READ_TOOL_ID,
 ]);
 
 /** `tools` with every tool marked `deferred` that is neither core nor in `also`, for `tools.profile: "compact"`. */
@@ -416,6 +423,8 @@ export function shortlistTools(
   // The reminder, PDF and video tools go ahead of a lexical ranking, but after the router's own picks: they
   // fill the room those leave and never displace one.
   const reminders = [
+    // No word of a question about a room need be in its description.
+    DEVICES_READ_TOOL_ID,
     ...(REMINDER_WORDS.test(query) ? REMINDER_TOOLS : []),
     ...documentTools(
       conversation.pdfInConversation === true,

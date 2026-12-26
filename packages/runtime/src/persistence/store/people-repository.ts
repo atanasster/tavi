@@ -238,6 +238,9 @@ export class SqlitePeopleRepository implements PeopleRepositoryPort {
       db.prepare(
         "UPDATE tavi_invites SET used_at = ? WHERE workspace_id = ? AND (principal_id = ? OR created_by = ?) AND used_at IS NULL",
       ).run(now, ref.workspaceId, ref.principalId, ref.principalId);
+      // One who is no admin any more reaches no device, and is asked about afresh if they are one again.
+      if ("removed" in change || change.role === "member")
+        db.prepare("DELETE FROM tavi_permits WHERE holder_kind = 'person' AND holder_id = ?").run(ref.principalId);
       if ("removed" in change) {
         this.#keepSentFiles(ref);
         db.prepare("DELETE FROM tavi_messaging_identity_bindings WHERE workspace_id = ? AND principal_id = ?").run(

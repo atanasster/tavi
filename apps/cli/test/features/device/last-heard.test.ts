@@ -152,6 +152,7 @@ describe("what Home is told of it", () => {
 describe("what the heartbeat is told of it", () => {
   const watched = (one: AskedDevice, more: Partial<WatchedDevice> = {}): WatchedDevice => ({
     ...one,
+    device: one.device as WatchedDevice["device"],
     health: [],
     connected: false,
     ...more,
@@ -245,13 +246,13 @@ describe("what the heartbeat is told of it", () => {
   it("reaches the heartbeat with when it was looked at, and says which board of several", async () => {
     const two = watched(asked([], [board("ear"), board("eye", { seenAt: ago(MINUTE) })]));
     let heardSinceMs: number | undefined = 0;
-    const source = deviceSignalsSource(async (workspaceId) =>
-      workspaceId === "default" ? [[two], { nowMs: NOW, heardSinceMs, startedMs: 0 }] : undefined,
+    const source = deviceSignalsSource(async ({ workspaceId, principalId }) =>
+      workspaceId === "default" && principalId === "p" ? [[two], { nowMs: NOW, heardSinceMs, startedMs: 0 }] : undefined,
     );
     const asks = { workspaceId: "default", principalId: "p", now: ago(0), timezone: "UTC", signal: new AbortController().signal };
     expect(await source.collect(asks)).toMatchObject([{ at: ago(0), source: "Devices", data: { device: "Greenhouse", board: "ear" } }]);
     heardSinceMs = undefined;
     expect(await source.collect(asks)).toEqual({ signals: [], incomplete: true });
-    expect(await source.collect({ ...asks, workspaceId: "other" })).toEqual([]);
+    for (const other of [{ workspaceId: "other" }, { principalId: "kid" }]) expect(await source.collect({ ...asks, ...other })).toEqual([]);
   });
 });

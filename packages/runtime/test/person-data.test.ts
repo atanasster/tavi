@@ -58,6 +58,9 @@ interface ForeignKey {
 function valueOf(table: string, { name, type }: Column, who: string, number: number, keys: readonly ForeignKey[]): string | number {
   if (name === "workspace_id") return "default";
   if (name.endsWith("principal_id")) return who;
+  // A holder of a permit is a person, or a device, which is nobody's.
+  if (name === "holder_kind") return "person";
+  if (name === "holder_id") return who;
   if (name === "is_primary") return 0;
   if (type.includes("INT") || type === "REAL") return number;
   const chat = table.startsWith("tavi_routine") ? "routine-run" : "chat";

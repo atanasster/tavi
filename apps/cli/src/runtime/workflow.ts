@@ -383,14 +383,18 @@ export function composeWorkflow(composed: AskingContext) {
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.
         tasksHomeServer: async (workspaceId) => tasksHomeServer(tasksHomeOf((await readMemos.workspaceSettings.get(workspaceId)).settings)),
         reachableChannels,
-        // What the device's sensors say now, in Home's step note alone: nothing is read for any other chat.
-        worldDigest: async (workspaceId, taskId) => {
+        // What the computer's own sensors say now, in the step note of its person's Home alone; and what each chat may be
+        // told of the devices served by name.
+        worldDigest: async (invocation, taskId) => {
+          const { workspaceId, principalId } = invocation;
           const world = late.world;
           if (world === undefined || !world.senses(workspaceId)) return undefined;
-          const principalId = access.resolveWorkspace(workspaceId)?.principalId;
-          const home = principalId === undefined ? undefined : await persistencePort.repositories.tasks.homeOf(workspaceId, principalId);
-          if (home !== taskId) return undefined;
-          const said = definedOnly({ sensors: world.digest(workspaceId), devices: await world.measured(workspaceId) });
+          const isHome = (await persistencePort.repositories.tasks.homeOf(workspaceId, principalId)) === taskId;
+          const isMain = access.resolveWorkspace(workspaceId)?.principalId === principalId;
+          const said = {
+            ...definedOnly({ sensors: isHome && isMain ? world.digest(workspaceId) : undefined }),
+            ...(await world.told(invocation, isHome)),
+          };
           return Object.keys(said).length === 0 ? undefined : said;
         },
         askUser: askUserDelivery,

@@ -168,6 +168,65 @@ function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, 
   };
 }
 
+const OFFERS = ["hears", "speaks", "shows", "sees"] as const;
+/** Which of these a device does, by what is in force of it. */
+export function offersOf(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): readonly (typeof OFFERS)[number][] {
+  const bodies = manifestsInForce(device, approved).manifests.flatMap(manifestBodies);
+  return OFFERS.filter((one) => bodies.some(({ capabilities }) => capabilities?.[one] !== undefined));
+}
+
+/**
+ * What a chat that reaches `device` is told it is: what a person approved of each of its boards, but for the tools it says it
+ * has, which no chat can call yet. Its maker's words are left out where they read like an order.
+ */
+export function describedForModel(
+  device: DeviceRecord,
+  approved: ReadonlyMap<string | null, DeviceManifest>,
+): Readonly<Record<string, unknown>> {
+  const { boards, manifests } = manifestsInForce(device, approved);
+  const makers = makersWords(manifests);
+  return {
+    device: device.handle,
+    name: device.name,
+    ...definedOnly({ area: device.area ?? undefined }),
+    ...(device.about !== null ? { about: device.about } : makers === "" ? {} : { makerSays: makers }),
+    boards: boards.map((board) => {
+      const manifest = approved.get(board);
+      const named = board === null || boards.length < 2 ? {} : { board };
+      if (manifest === undefined) return { ...named, note: "Nobody has approved what it says it is yet." };
+      const flags = new Set(manifestFlags(manifest));
+      return {
+        ...named,
+        ...definedOnly({
+          model: flags.has("/device/model") ? undefined : manifest.device.model,
+          title: flags.has("/device/title") ? undefined : manifest.device.title,
+        }),
+        ...Object.fromEntries(
+          manifestBodies(manifest).flatMap(({ capabilities, readings, events }, index): (readonly [string, unknown])[] => {
+            const { hears, speaks, shows, sees, inputs, power, reach } = capabilities ?? {};
+            const does = {
+              ...definedOnly({
+                hears: hears === undefined ? undefined : hears.trigger,
+                speaks: speaks === undefined ? undefined : true,
+                screen: shows === undefined ? undefined : `${String(shows.text.lines)} lines of ${String(shows.text.columns)}`,
+                cameras: sees?.length,
+                buttons: inputs?.map(({ id }) => id),
+                power: power?.source,
+                sleeps: reach?.mode === "sleeps" ? true : undefined,
+                measures: readings?.map(({ id, quantity, min, max }) => ({ id, quantity, ...definedOnly({ min, max }) })),
+                notices: events?.map(({ kind }) => kind),
+              }),
+            };
+            if (Object.keys(does).length === 0) return [];
+            const part = manifest.parts?.[index - 1]?.id;
+            return part === undefined ? Object.entries(does) : [[`part ${part}`, does]];
+          }),
+        ),
+      };
+    }),
+  };
+}
+
 /** As `describedTo`, by the manifests `registry` keeps. */
 export const turnDeviceIn = async (registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<TurnDevice | undefined> =>
   describedTo(device, await approvedOf(registry, device));

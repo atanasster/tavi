@@ -63,12 +63,17 @@ function longestWaitMs(manifest: DeviceManifest | undefined, quantity: string): 
 const newest = <T extends { readonly ageMs: number }>(all: readonly T[]): T | undefined =>
   all.toSorted((one, other) => one.ageMs - other.ageMs)[0];
 
+/** What `board` of a device said; of one that is one thing, whatever sensor of its own it names. */
+export const saidBy = ({ device: { handle }, last }: Pick<AskedDevice, "device" | "last">, board: string | null): readonly LastReport[] => {
+  const source = sourceOf(handle, board ?? undefined);
+  return last.filter((report) => report.source === source || (board === null && report.source.startsWith(`${source}/`)));
+};
+
 /** What each board of a device last said, those that said nothing left out. */
-export function lastOfBoards({ device: { handle, parts }, last, approved }: AskedDevice): readonly LastOfBoard[] {
-  const boards = parts.length === 0 ? [null] : parts.map(({ part }) => part);
+export function lastOfBoards({ device, last, approved }: AskedDevice): readonly LastOfBoard[] {
+  const boards = device.parts.length === 0 ? [null] : device.parts.map(({ part }) => part);
   return boards.flatMap((board): LastOfBoard[] => {
-    const source = sourceOf(handle, board ?? undefined);
-    const said = last.filter((report) => report.source === source || (board === null && report.source.startsWith(`${source}/`)));
+    const said = saidBy({ device, last }, board);
     const readings = said.flatMap(({ kind, data: { quantity, value }, ageMs, holds }): LastReading[] =>
       kind === "env.reading" && typeof quantity === "string" && typeof value === "number"
         ? [{ quantity, value, ageMs, stale: !holds && ageMs > 2 * longestWaitMs(approved.get(board), quantity) }]
@@ -107,17 +112,24 @@ export function lastOfBoards({ device: { handle, parts }, last, approved }: Aske
 /** The longest that Home is told of all the devices together, in characters: some eighty tokens of English. */
 export const MEASURED_MAX_CHARS = 320;
 
-/** Each quantity as a figure with its unit, the one asked after most first. */
-const FIGURES: Readonly<Record<string, (value: string) => string>> = {
-  temperatureC: (value) => `${value} °C`,
-  humidityPct: (value) => `humidity ${value}%`,
-  co2Ppm: (value) => `CO₂ ${value} ppm`,
-  illuminanceLux: (value) => `light ${value} lx`,
-  airQualityIndex: (value) => `air quality index ${value}`,
-  noiseDb: (value) => `noise ${value} dB`,
-  pressureHpa: (value) => `pressure ${value} hPa`,
-} satisfies Record<(typeof ENV_QUANTITIES)[number], (value: string) => string>;
+/** Each quantity as a figure is written: what comes before it, and its unit. The one asked after most first. */
+const FIGURES: Readonly<Record<string, readonly [says: string, unit: string]>> = {
+  temperatureC: ["", " °C"],
+  humidityPct: ["humidity ", "%"],
+  co2Ppm: ["CO₂ ", " ppm"],
+  illuminanceLux: ["light ", " lx"],
+  airQualityIndex: ["air quality index ", ""],
+  noiseDb: ["noise ", " dB"],
+  pressureHpa: ["pressure ", " hPa"],
+} satisfies Record<(typeof ENV_QUANTITIES)[number], readonly [string, string]>;
 const ORDER = Object.keys(FIGURES);
+const rounded = (value: number): number => Math.round(value * 10) / 10;
+
+/** A figure as a model is given it: no finer than anybody says one, with its unit. */
+export function figureOf(quantity: string, value: number): { readonly value: number; readonly unit?: string } {
+  const unit = FIGURES[quantity]?.[1].trim() ?? "";
+  return { value: rounded(value), ...(unit === "" ? {} : { unit }) };
+}
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -127,6 +139,7 @@ function lengthOf(ms: number): string {
   if (ms < 48 * HOUR_MS) return `${String(Math.round(ms / HOUR_MS))} h`;
   return `${String(Math.round(ms / (24 * HOUR_MS)))} days`;
 }
+export const agoOf = (ms: number): string => (ms < MINUTE_MS ? "now" : `${lengthOf(ms)} ago`);
 
 /**
  * One device in the line: at most `most` of its quantities and `figuresMax` figures, how old the oldest of them is, and none
@@ -147,13 +160,14 @@ function measuredBy(asked: AskedDevice, most: number, figuresMax: number): strin
   const all = fresh.filter(({ quantity }) => quantities.includes(quantity));
   const shown = all.slice(0, figuresMax);
   const figures = shown.map(({ quantity, value, board }) => {
-    const figure = FIGURES[quantity]?.(String(Math.round(value * 10) / 10)) ?? "";
+    const [says, unit] = FIGURES[quantity] ?? ["", ""];
+    const figure = `${says}${String(rounded(value))}${unit}`;
     // Two of its boards may measure the same.
     return all.filter((one) => one.quantity === quantity).length > 1 && board !== null ? `${figure} (${JSON.stringify(board)})` : figure;
   });
   if (all.length > shown.length) figures.push(`${String(all.length - shown.length)} more boards`);
   const age = Math.max(...shown.map(({ ageMs }) => ageMs));
-  return `${who}: ${figures.join(", ")}, ${age < MINUTE_MS ? "now" : `${lengthOf(age)} ago`}`;
+  return `${who}: ${figures.join(", ")}, ${agoOf(age)}`;
 }
 
 /**
@@ -178,10 +192,11 @@ export function measuredLine(devices: readonly AskedDevice[]): string | undefine
 
 const DAY_MS = 24 * HOUR_MS;
 /** How long a device that is always there is not heard from before it is said to be quiet. */
-const QUIET_AFTER_MS = HOUR_MS;
+export const QUIET_AFTER_MS = HOUR_MS;
 
-/** A device the heartbeat looks after: what it last said, and which of its boards are connected now. */
+/** A device as it is now: what it last said, and which of its boards are connected. */
 export interface WatchedDevice extends AskedDevice {
+  readonly device: DeviceRecord;
   readonly health: readonly BoardHealth[];
   /** A sidecar of its own is connected. */
   readonly connected: boolean;
@@ -201,7 +216,7 @@ export interface Listened {
 /** That instant to the minute, so that the same one is said the same way each time. */
 const minuteOf = (ms: number): string => new Date(Math.round(ms / MINUTE_MS) * MINUTE_MS).toISOString();
 
-const runsOnBattery = (manifest: DeviceManifest | undefined): boolean =>
+export const runsOnBattery = (manifest: DeviceManifest | undefined): boolean =>
   manifest !== undefined && manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery");
 
 /** How often a board that sleeps said it wakes. */
@@ -286,15 +301,15 @@ export function deviceSignals(
   return { signals: found, incomplete };
 }
 
-/** The devices' signals (`deviceSignals`) of one workspace; a device's name in them is a label, untrusted as a page's text is. */
+/** The signals (`deviceSignals`) of the devices one person may read; a device's name in them is a label, untrusted as a page's text is. */
 export function deviceSignalsSource(
-  look: (workspaceId: string) => Promise<Parameters<typeof deviceSignals> | undefined>,
+  look: (whose: { readonly workspaceId: string; readonly principalId: string }) => Promise<Parameters<typeof deviceSignals> | undefined>,
 ): HeartbeatSignalSource {
   return {
     id: "devices",
     offer: "A device in your home that has gone quiet, or whose battery is running out",
-    async collect({ workspaceId, now }): Promise<readonly HeartbeatSignal[] | HeartbeatSignalBatch> {
-      const seen = await look(workspaceId);
+    async collect({ workspaceId, principalId, now }): Promise<readonly HeartbeatSignal[] | HeartbeatSignalBatch> {
+      const seen = await look({ workspaceId, principalId });
       if (seen === undefined) return [];
       const { signals: found, incomplete } = deviceSignals(...seen);
       const signals = found.map((signal) => ({ ...signal, at: now, source: "Devices" }));

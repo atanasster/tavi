@@ -7,6 +7,7 @@ import { noticeWaitingManifests } from "../../../src/features/device/manifest-no
 import { manifestReviews, standingOf, takeManifest, watchName } from "../../../src/features/device/manifests.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
 import type { DeviceRegistry } from "../../../src/features/device/registry.js";
+import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { NO_PORTS, withDevices } from "../../support/named-devices.js";
 
@@ -22,7 +23,7 @@ async function served(
   work: (devices: DeviceRegistry, ask: (payload: HardwarePayload) => ReturnType<typeof hardwareCommand>) => Promise<void>,
 ) {
   const directory = directories.create();
-  await withDevices(directory, async (registry) => {
+  await withDevices(directory, async (registry, repositories) => {
     await registry.add("hall", "Hall");
     const deps = {
       registry,
@@ -36,6 +37,9 @@ async function served(
       doorRuns: async () => false,
       ports: NO_PORTS,
       listening: undefined,
+      repositories,
+      now: nowTimestamp,
+      by: undefined,
     };
     await work(
       registry,

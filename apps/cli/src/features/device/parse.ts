@@ -7,6 +7,8 @@ import {
   DEVICE_QOS_LEVELS,
   DeviceClockTimeSchema,
   type HardwarePayload,
+  PERMITS,
+  type Permit,
   SENSOR_EVENTS,
   gatewayOf,
 } from "@tavi/contracts";
@@ -46,6 +48,7 @@ const DEVICE_ACTIONS = [
   "about",
   "speech",
   "button",
+  "permit",
   "approvals",
   "plug",
   "describe",
@@ -79,6 +82,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   area: ["the device's id"],
   about: ["the device's id"],
   speech: ["the device's id"],
+  permit: ["the device's id"],
   button: ["the device's id", "the button"],
   plug: ["the device's id", "the port its board is on"],
   describe: ["the device's id", "the board", "its description's file"],
@@ -237,6 +241,13 @@ Actions:
                              the device's chat, as if you had typed it, once
                              it is held for 0.3 s and let go; with no question
                              it asks nothing. Such a press approves nothing
+  permit <id> [--to <who> --can see,read,presence|none]
+                             Say what the chats of an admin (their name), or the
+                             chat of another device (its name or id), may be told
+                             of it: that it is there, what it measures, and
+                             whether it senses somebody there. An admin who adds a
+                             device may read it; the rest is yours to say. With no
+                             --to, says how it is
   approvals <id> on|off      Whether a device with a screen may approve what
                              waits for you, with its buttons: changes to your
                              own reminders and to-dos, and nothing else. Off
@@ -445,6 +456,9 @@ export interface DeviceCliOptions {
   readonly speaks?: Omit<Extract<HardwarePayload, { readonly action: "speech" }>, "action" | "id">;
   /** (about, accept) What it is, in the household's words. */
   readonly deviceAbout?: string;
+  /** (permit) Whose chats, and what they may be told; none with an empty list. */
+  readonly permitTo?: string;
+  readonly permits?: readonly Permit[];
   /** (button) The button, what it asks, in which language, and that a short press asks it. */
   readonly deviceButton?: string;
   readonly question?: string;
@@ -578,6 +592,19 @@ function speechOf(flags: ReadonlyMap<string, string>): DeviceCliOptions["speaks"
   });
 }
 
+/** What `device permit` lets the chats of `--to` be told. */
+function permitsOf(flags: ReadonlyMap<string, string>): readonly Permit[] | undefined {
+  const can = flags.get("--can");
+  if ((can === undefined) !== (flags.get("--to") === undefined))
+    throw new UsageError("device permit takes --to <who> and --can <what> together, or neither to say how it is", DEVICE_USAGE);
+  if (can === undefined || can === "none") return can === undefined ? undefined : [];
+  return can.split(",").map((said) => {
+    const permit = PERMITS.find((one) => one === said.trim());
+    if (permit === undefined) throw new UsageError(`--can takes ${PERMITS.join(", ")} with commas between, or none`, DEVICE_USAGE);
+    return permit;
+  });
+}
+
 /** An account or group name, as `useradd` takes one. */
 const ACCOUNT_NAME = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,31}$/;
 /** An ALSA device name: `default`, `plughw:1,0`, `hw:CARD=Device,DEV=0`. */
@@ -626,6 +653,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
+    permit: ["--to", "--can", "--format", "--data-dir"],
     button: ["--lang", "--format", "--data-dir"],
     plug: ["--board", "--baud", "--format", "--data-dir"],
     describe: ["--format", "--data-dir"],
@@ -885,6 +913,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         replaces: flags.get("--replace"),
         deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
         speaks: action === "speech" ? speechOf(flags) : undefined,
+        permitTo: flags.get("--to"),
+        permits: permitsOf(flags),
         deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,

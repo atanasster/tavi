@@ -65,6 +65,7 @@ export type ApprovalRoundRepositoryPort = WorkerRepository<Public.ApprovalRoundR
 export type ApprovalLinkRepositoryPort = WorkerRepository<Public.ApprovalLinkRepositoryPort>;
 export type PeopleRepositoryPort = WorkerRepository<Public.PeopleRepositoryPort>;
 export type DeviceRegistryPort = WorkerRepository<Public.DeviceRegistryPort>;
+export type PermitRepositoryPort = WorkerRepository<Public.PermitRepositoryPort>;
 export type NeedDeliveryRepositoryPort = WorkerRepository<Public.NeedDeliveryRepositoryPort>;
 export type ChannelRoomRepositoryPort = WorkerRepository<Public.ChannelRoomRepositoryPort>;
 export type ChannelPurgeRepositoryPort = WorkerRepository<Public.ChannelPurgeRepositoryPort>;

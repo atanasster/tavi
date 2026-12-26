@@ -1,0 +1,232 @@
+import {
+  DEFAULT_WORKSPACE_ID,
+  deviceKey,
+  deviceOfChat,
+  isRoomQuantity,
+  manifestBodies,
+  TaviError,
+  type InvocationContext,
+  type Permit,
+  type PermitHolder,
+  type PersistenceRepositories,
+  type ToolOfferContext,
+} from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
+
+import type { DeviceRegistry } from "./registry.js";
+import { agoOf, figureOf, lastOfBoards, measuredLine, QUIET_AFTER_MS, runsOnBattery, saidBy, type WatchedDevice } from "./last-heard.js";
+import { permittedOn, reachesDevices, type PermitRepositories } from "./permits.js";
+
+/**
+ * What a chat can reach of the devices served by name: which it is told of, and what they last said, for the tools that
+ * read them and for the note a turn is given. A chat is one person's own, or a device's; one that others read reaches
+ * nothing. What is not permitted is answered as what is not there.
+ */
+
+/** Who asks: the person whose chat it is, or the device. */
+type Asker = Pick<ToolOfferContext, "workspaceId" | "principalId" | "forDeviceId" | "memoryReach">;
+
+export interface ReachDependencies {
+  readonly registry: Pick<DeviceRegistry, "list">;
+  readonly repositories: PermitRepositories & Pick<PersistenceRepositories, "tasks">;
+  /** A device as it is asked after now. */
+  readonly look: (id: string) => Promise<WatchedDevice | undefined>;
+}
+
+/** A device a chat is told of, and what of it. */
+export interface ReachedDevice extends WatchedDevice {
+  readonly can: readonly Permit[];
+}
+
+export interface DeviceReach {
+  readonly asker: (context: InvocationContext) => Promise<Asker>;
+  /** The devices that whoever asks is told of, in the order of their handles. */
+  readonly devices: (asker: Asker) => Promise<readonly ReachedDevice[]>;
+  /** What a turn is told unasked: `devices`, what those last measured, for a person's Home and a device's own chat; `reach`, what it can read. */
+  readonly told: (context: InvocationContext, isHome: boolean) => Promise<{ readonly devices?: string; readonly reach?: string }>;
+}
+
+/** What a device says of who is there, which `read` alone does not tell. */
+const PRESENCE_KINDS: readonly string[] = ["presence.entered", "presence.left"];
+
+const boardsOf = ({ device: { parts } }: WatchedDevice): readonly (string | null)[] =>
+  parts.length === 0 ? [null] : parts.map(({ part }) => part);
+
+/** Whether that board is connected now, or a device that is one thing. */
+const isHere = (watched: WatchedDevice, board: string | null): boolean =>
+  board === null ? watched.connected : watched.health.some(({ part }) => part === board);
+
+/** One thing a device was approved to measure, by its board. */
+interface Declared {
+  readonly board: string | null;
+  readonly quantity: string;
+  /** What its maker calls each part that measures it: which of them a figure is from is not told. */
+  readonly ids: readonly string[];
+}
+
+function declaredBy(watched: WatchedDevice): readonly Declared[] {
+  return boardsOf(watched).flatMap((board) => {
+    const manifest = watched.approved.get(board);
+    const ids = new Map<string, string[]>();
+    for (const { id, quantity } of manifest === undefined ? [] : manifestBodies(manifest).flatMap(({ readings = [] }) => readings))
+      if (isRoomQuantity(quantity)) ids.set(quantity, [...(ids.get(quantity) ?? []), id]);
+    return [...ids].map(([quantity, all]) => ({ board, quantity, ids: all }));
+  });
+}
+
+/** The boards that were approved to say whether somebody is there. */
+const sensing = (watched: WatchedDevice): readonly (string | null)[] =>
+  boardsOf(watched).filter((board) => {
+    const manifest = watched.approved.get(board);
+    return (
+      manifest !== undefined && manifestBodies(manifest).some(({ events = [] }) => events.some(({ kind }) => PRESENCE_KINDS.includes(kind)))
+    );
+  });
+
+/** What whoever holds `can` may read of a device, by name: quantities, `battery`, `presence`. */
+export function readable(reached: ReachedDevice): readonly string[] {
+  const { can, approved } = reached;
+  return [
+    ...(can.includes("read") ? new Set(declaredBy(reached).map(({ quantity }) => quantity)) : []),
+    ...(can.includes("read") && boardsOf(reached).some((board) => runsOnBattery(approved.get(board))) ? ["battery"] : []),
+    ...(can.includes("presence") && sensing(reached).length > 0 ? ["presence"] : []),
+  ];
+}
+
+const same = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
+
+/** What a device last said, for a model: what is too old to go by has no figure, so that none is told as if it held now. */
+export function readDevice(reached: ReachedDevice, only?: string): Record<string, unknown> | undefined {
+  const { device, can, approved } = reached;
+  const lasts = lastOfBoards(reached);
+  const several = device.parts.length > 1;
+  const onBoard = (board: string | null) => (several && board !== null ? { board } : {});
+  const age = (ageMs: number) => ({ ageS: Math.round(ageMs / 1_000), heard: agoOf(ageMs) });
+  const wants = (...names: readonly string[]): boolean => only === undefined || names.some((name) => same(name, only));
+
+  const readings = (can.includes("read") ? declaredBy(reached) : [])
+    .filter(({ quantity, ids }) => wants(quantity, ...ids))
+    .map(({ board, quantity, ids }) => {
+      const what = { ...onBoard(board), reading: ids.join(", "), quantity };
+      const last = lasts.find((one) => one.board === board)?.readings.find((one) => one.quantity === quantity);
+      if (last === undefined) return { ...what, status: "unavailable" };
+      if (last.stale) return { ...what, status: "stale", lastHeard: agoOf(last.ageMs) };
+      return { ...what, ...figureOf(quantity, last.value), ...age(last.ageMs), status: "ok" };
+    });
+
+  const battery = (can.includes("read") && wants("battery") ? boardsOf(reached) : []).flatMap((board) => {
+    const well = reached.health.find(({ part }) => part === board)?.health;
+    const last = lasts.find((one) => one.board === board)?.battery;
+    const pct = well?.batteryPct ?? last?.pct;
+    if (pct === undefined) return runsOnBattery(approved.get(board)) ? [{ ...onBoard(board), status: "unavailable" }] : [];
+    const ageMs = well?.batteryPct === undefined ? (last?.ageMs ?? 0) : 0;
+    if (ageMs > QUIET_AFTER_MS) return [{ ...onBoard(board), status: "stale", lastHeard: agoOf(ageMs) }];
+    const charging = well?.batteryPct === undefined ? last?.charging : well.charging;
+    return [{ ...onBoard(board), pct: Math.round(pct), ...definedOnly({ charging }), status: "ok" }];
+  });
+
+  const presence = (can.includes("presence") && wants("presence") ? sensing(reached) : []).map((board) => {
+    const last = saidBy(reached, board)
+      .filter(({ kind }) => PRESENCE_KINDS.includes(kind))
+      .toSorted((one, other) => one.ageMs - other.ageMs)[0];
+    if (last === undefined) return { ...onBoard(board), status: "unavailable" };
+    // Once it is away, or its sensor has stopped, who came or left since is not known.
+    if (!last.holds || !isHere(reached, board)) return { ...onBoard(board), status: "stale", lastHeard: agoOf(last.ageMs) };
+    return { ...onBoard(board), somebodyThere: last.kind === "presence.entered", heard: agoOf(last.ageMs), status: "ok" };
+  });
+
+  if (only !== undefined && readings.length + battery.length + presence.length === 0) return undefined;
+  const old = [...readings, ...battery, ...presence].some(({ status }) => status !== "ok");
+  return {
+    device: device.handle,
+    name: device.name,
+    ...(device.area === null ? {} : { area: device.area }),
+    ...(can.includes("read") ? { connected: boardsOf(reached).some((board) => isHere(reached, board)) } : {}),
+    readings,
+    ...(battery.length === 0 ? {} : { battery }),
+    ...(presence.length === 0 ? {} : { presence }),
+    ...(old
+      ? {
+          note: "What is stale or unavailable is not known now: say so, and when it was last heard. Give no figure for it, nor one from before.",
+        }
+      : {}),
+  };
+}
+
+/** How much of what it can reach a turn is told unasked. */
+const REACH_MAX_ENTRIES = 6;
+export const REACH_MAX_CHARS = 400;
+
+/** What a chat can read, as a list: `greenhouse "Big greenhouse" ["Garden"] reads temperatureC, battery; …`. Undefined when nothing. */
+export function reachLine(reached: readonly ReachedDevice[]): string | undefined {
+  const all = reached.flatMap((one) => {
+    const reads = readable(one);
+    const { handle, name, area } = one.device;
+    const called = deviceKey(name) === deviceKey(handle) ? "" : ` ${JSON.stringify(name)}`;
+    return reads.length === 0 ? [] : [`${handle}${called}${area === null ? "" : ` [${JSON.stringify(area)}]`} reads ${reads.join(", ")}`];
+  });
+  if (all.length === 0) return undefined;
+  const line = (shown: number): string => `${all.slice(0, shown).join("; ")}${shown < all.length ? "; and more: use reach.list" : ""}`;
+  let shown = Math.min(all.length, REACH_MAX_ENTRIES);
+  while (shown > 1 && line(shown).length > REACH_MAX_CHARS) shown -= 1;
+  return line(shown);
+}
+
+/** The one of `reached` that `said` means: by its handle, its id or its name. */
+export function reachedAs(reached: readonly ReachedDevice[], said: string): ReachedDevice {
+  const key = deviceKey(said);
+  const found =
+    reached.find(({ device }) => device.handle === said) ??
+    reached.find(({ device: { id, handle, name } }) => [handle, id, name].some((one) => deviceKey(one) === key));
+  if (found !== undefined) return found;
+  const others = reached.map(({ device }) => device.handle);
+  throw new TaviError(
+    "NOT_FOUND",
+    `no device ${JSON.stringify(said)} can be reached from this chat${others.length === 0 ? "" : `; these can: ${others.join(", ")}`}`,
+  );
+}
+
+export function deviceReach({ registry, repositories, look }: ReachDependencies): DeviceReach {
+  /** Who holds what this chat may do, if anybody does. */
+  const holderOf = async ({ workspaceId, principalId, forDeviceId, memoryReach }: Asker): Promise<PermitHolder | undefined> => {
+    if (workspaceId !== DEFAULT_WORKSPACE_ID || memoryReach === "chat-only") return undefined;
+    if (forDeviceId !== undefined) return { kind: "device", id: forDeviceId };
+    if (principalId === undefined || !reachesDevices(await repositories.people.get(workspaceId, principalId))) return undefined;
+    return { kind: "person", id: principalId };
+  };
+  const reach: DeviceReach = {
+    asker: async ({ workspaceId, principalId, memoryReach, chatTaskId, runId }) => {
+      // A worker reaches what the chat it works for does.
+      const chat = await repositories.tasks.get(chatTaskId ?? runId);
+      const forDeviceId = chat === undefined ? undefined : deviceOfChat(chat);
+      return { workspaceId, principalId, ...definedOnly({ forDeviceId, memoryReach }) };
+    },
+    devices: async (asker) => {
+      const devices = registry.list();
+      if (devices.length === 0) return [];
+      const holder = await holderOf(asker);
+      if (holder === undefined) return [];
+      const held = await repositories.permits.list(holder);
+      const reached = await Promise.all(
+        devices.map(async ({ id }): Promise<readonly ReachedDevice[]> => {
+          const can = permittedOn(holder, id, held.find(({ device }) => device === id)?.can ?? []);
+          const watched = can.length === 0 ? undefined : await look(id);
+          return watched === undefined ? [] : [{ ...watched, can }];
+        }),
+      );
+      return reached.flat().toSorted((one, other) => (one.device.handle < other.device.handle ? -1 : 1));
+    },
+    told: async (context, isHome) => {
+      if (registry.list().length === 0) return {};
+      const asker = await reach.asker(context);
+      const reached = await reach.devices(asker);
+      const measured = reached.filter(
+        ({ can, device }) => can.includes("read") && (isHome || (context.chatTaskId === undefined && device.id === asker.forDeviceId)),
+      );
+      // What a device measures itself is told above; whether somebody is there is not.
+      const named = reached.filter(({ can, device }) => device.id !== asker.forDeviceId || can.includes("presence"));
+      return definedOnly({ devices: measuredLine(measured), reach: reachLine(named) });
+    },
+  };
+  return reach;
+}

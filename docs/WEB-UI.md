@@ -206,7 +206,11 @@ for you come first.
   kept beside its maker's sentence, the language and the voice it speaks with and the only
   tools its chat may use ([DEVICE.md](DEVICE.md#how-it-speaks)), gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
-  stays. A board that was reset says since when it is gone, and is offered its old
+  stays. Under **Whose chats are told of it** you say, for each admin and each other
+  device, whether their chats know the device is there, read what it measures, and
+  learn whether it senses somebody there; each tick is saved as you make it
+  ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)).
+  A board that was reset says since when it is gone, and is offered its old
   place when it joins again.
 
 Which devices may approve something on their own screen is not here: that is said at

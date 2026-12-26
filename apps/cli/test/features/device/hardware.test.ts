@@ -1,7 +1,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { canonicalJson, DEVICE_PARTS_MAX, IPC_PASSWORD_NEEDED, type HardwarePayload, type JoinUnit } from "@tavi/contracts";
+import {
+  canonicalJson,
+  DEVICE_PARTS_MAX,
+  IPC_PASSWORD_NEEDED,
+  type HardwarePayload,
+  type HardwareShown,
+  type JoinUnit,
+} from "@tavi/contracts";
+import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -24,7 +32,7 @@ const DIGEST = "5e".repeat(32);
 describe("the devices of a home, from a page", () => {
   it("wait for the password of who signed in a while ago, for what lets something in, puts it in force or takes it out", async () => {
     const directory = directories.create();
-    await withDevices(directory, async (registry) => {
+    await withDevices(directory, async (registry, repositories) => {
       await registry.add("hall", "Hall");
       await registry.admit("hall", "ear", DIGEST);
       await registry.describe("hall", "ear", '{"device":{"model":"ear-one"},"manifest":1}');
@@ -44,6 +52,9 @@ describe("the devices of a home, from a page", () => {
         pair: async () => ({ ok: true, result: { code: "123456", expiresAt: "", port: 1, addresses: [], running: true } }),
         ticket: async () => ({ ok: true, result: { ticket: {} as never, expiresAt: "", running: true } }),
         joiner: undefined,
+        repositories,
+        now: nowTimestamp,
+        by: "operator",
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
       const asked: readonly HardwarePayload[] = [
@@ -71,7 +82,7 @@ describe("the devices of a home, from a page", () => {
 
   it("has no ports to look at on Windows, nor without an owner that has a door", async () => {
     const directory = directories.create();
-    await withDevices(directory, async (registry) => {
+    await withDevices(directory, async (registry, repositories) => {
       const listen: HardwarePayload = { action: "listen", cable: { port: "COM3", baud: 115_200 } };
       const on = async (platform: "win32" | "linux") =>
         await hardwareCommand(
@@ -90,6 +101,9 @@ describe("the devices of a home, from a page", () => {
             pair: undefined,
             ticket: undefined,
             joiner: undefined,
+            repositories,
+            now: nowTimestamp,
+            by: "operator",
           },
           listen,
           hostCaller(false),
@@ -101,7 +115,7 @@ describe("the devices of a home, from a page", () => {
 
   it("are joined over the network by whoever may let a board in, once the door is on", async () => {
     const directory = directories.create();
-    await withDevices(directory, async (registry) => {
+    await withDevices(directory, async (registry, repositories) => {
       await registry.add("hall", "Hall");
       await registry.admit("hall", "coach", DIGEST);
       await registry.describe("hall", "coach", '{"device":{"model":"coach"},"manifest":1}');
@@ -123,6 +137,9 @@ describe("the devices of a home, from a page", () => {
         listening: undefined,
         pair: undefined,
         ticket: async () => refuseKeyed("CONFLICT", "error.door.off"),
+        repositories,
+        now: nowTimestamp,
+        by: "operator",
         joiner: {
           nearby: async () => [{ at, says }],
           join: async (which, ticket) => {
@@ -168,9 +185,9 @@ describe("the devices of a home, from a page", () => {
 
   it("speak as the household says, in a voice that is set up where their boards are heard", async () => {
     const directory = directories.create();
-    await withDevices(directory, async (registry) => {
+    await withDevices(directory, async (registry, repositories) => {
       await registry.add("hall", "Hall");
-      const deps = { registry, dataDirectory: directory } as unknown as HardwareDependencies;
+      const deps = { registry, repositories, dataDirectory: directory } as unknown as HardwareDependencies;
       const reports = async () => [];
       const ask = async (payload: HardwarePayload) =>
         await hardwareCommand({ ...deps, reports, answers: async () => true, hasSidecar: () => false }, payload, hostCaller(true));
@@ -205,9 +222,88 @@ describe("the devices of a home, from a page", () => {
     });
   });
 
+  it("are told of in the chats a person says, from the one who added each on", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry, repositories) => {
+      await repositories.people.add({
+        workspaceId: "default",
+        principalId: "ada",
+        name: "Ada",
+        role: "admin",
+        state: "active",
+        now: nowTimestamp(),
+      });
+      await repositories.people.add({
+        workspaceId: "default",
+        principalId: "kid",
+        name: "Mia",
+        role: "member",
+        state: "active",
+        now: nowTimestamp(),
+      });
+      const deps: HardwareDependencies = {
+        registry,
+        dataDirectory: directory,
+        platform: "linux",
+        answers: async () => true,
+        hasSidecar: () => false,
+        reports: async () => [],
+        unproven: async () => undefined,
+        door: async () => "on",
+        doorRuns: async () => true,
+        ports: NO_PORTS,
+        listening: undefined,
+        pair: undefined,
+        ticket: undefined,
+        joiner: undefined,
+        repositories,
+        now: nowTimestamp,
+        by: "ada",
+      };
+      const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
+      await ask({ action: "add", name: "Hall" });
+      await ask({ action: "add", name: "Attic" });
+      const told = async (id: string) => {
+        const answer = await ask({ action: "show", id });
+        const { permits } = (answer as { readonly result: HardwareShown }).result;
+        return Object.fromEntries(permits.map(({ holder, can }) => [`${holder.kind}:${holder.id}`, can.join(" ")]));
+      };
+      // A member is not one who could be; the device is always told of itself.
+      expect(await told("hall")).toEqual({
+        "person:operator": "",
+        "person:ada": "see read",
+        "device:attic": "",
+        "device:hall": "see read",
+      });
+      expect(await ask({ action: "permit", id: "hall", who: "ATTIC", can: ["read"] })).toMatchObject({
+        ok: true,
+        result: { device: { id: "hall" } },
+      });
+      await ask({ action: "permit", id: "hall", who: "ada", can: [] });
+      await ask({ action: "permit", id: "hall", who: "device:hall", can: ["presence"] });
+      expect(await told("hall")).toEqual({
+        "person:operator": "",
+        "person:ada": "",
+        "device:attic": "see read",
+        "device:hall": "see read presence",
+      });
+      expect(await told("attic")).toMatchObject({ "person:ada": "see read", "device:hall": "" });
+      expect(await ask({ action: "permit", id: "shed", who: "ada", can: [] })).toMatchObject(refusedWith("hardware.unknown", "NOT_FOUND"));
+      expect(await ask({ action: "permit", id: "hall", who: "Mia", can: ["see"] })).toMatchObject({
+        ok: false,
+        error: { code: "NOT_FOUND" },
+      });
+      await ask({ action: "add", name: "Ada" });
+      expect(await ask({ action: "permit", id: "hall", who: "Ada", can: ["see"] })).toMatchObject({
+        ok: false,
+        error: { code: "CONFLICT", message: expect.stringContaining("person:ada, device:ada") as string },
+      });
+    });
+  });
+
   it("are named by their name alone, in any script, and never by nothing", async () => {
     const directory = directories.create();
-    await withDevices(directory, async (registry) => {
+    await withDevices(directory, async (registry, repositories) => {
       const deps = {
         registry,
         dataDirectory: directory,
@@ -220,6 +316,9 @@ describe("the devices of a home, from a page", () => {
         listening: undefined,
         ticket: undefined,
         joiner: undefined,
+        repositories,
+        now: nowTimestamp,
+        by: "operator",
       };
       const add = async (name?: string) =>
         await hardwareCommand(
@@ -246,7 +345,7 @@ describe("the devices of a home, from a page", () => {
 
   it("take in a unit that waits as what a person looked at, in a place they named, or turn it away", async () => {
     const directory = directories.create();
-    await withDevices(directory, async (registry) => {
+    await withDevices(directory, async (registry, repositories) => {
       const deps: HardwareDependencies = {
         registry,
         dataDirectory: "/data",
@@ -262,6 +361,9 @@ describe("the devices of a home, from a page", () => {
         pair: undefined,
         ticket: undefined,
         joiner: undefined,
+        repositories,
+        now: nowTimestamp,
+        by: "operator",
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
       const settled: string[] = [];
@@ -394,7 +496,7 @@ describe("the devices of a home, from a page", () => {
 
   it("are plugged in at the terminal alone, each on a port of its own", async () => {
     const directory = directories.create();
-    await withDevices(directory, async (registry) => {
+    await withDevices(directory, async (registry, repositories) => {
       await registry.add("hall");
       await registry.add("cellar");
       await registry.admit("hall", "ear", DIGEST);
@@ -413,6 +515,9 @@ describe("the devices of a home, from a page", () => {
         pair: undefined,
         ticket: undefined,
         joiner: undefined,
+        repositories,
+        now: nowTimestamp,
+        by: "operator",
       };
       const ask = async (payload: HardwarePayload, over: Partial<HardwareDependencies> = {}, page = false) =>
         await hardwareCommand({ ...deps, ...over }, payload, hostCaller(page));

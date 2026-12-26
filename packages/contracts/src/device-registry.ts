@@ -164,7 +164,10 @@ export interface DeviceManifestTexts {
   readonly waiting: string | null;
 }
 
-export type NewDevice = Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "about" | "approves">;
+export type NewDevice = Pick<DeviceRecord, "id" | "handle" | "name" | "area" | "about" | "approves"> & {
+  /** The person who lets it in, whose chats may read it from then on (`PERMITS_AT_FIRST`). */
+  readonly by?: string | undefined;
+};
 
 /** What a unit that is being reset was: one that waited, or a board of this device. */
 export type LeftUnit = { readonly unitId: string } | { readonly device: DeviceRecord };

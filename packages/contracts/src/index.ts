@@ -86,6 +86,7 @@ export * from "./device-registry.js";
 export * from "./device-voice.js";
 export * from "./pairing.js";
 export * from "./hardware-ipc.js";
+export * from "./permits.js";
 export * from "./link.js";
 export * from "./link-manifest.js";
 export * from "./link-handshake.js";

@@ -50,6 +50,7 @@ import { SqliteApprovalInboxRepository } from "./approval-inbox.js";
 import { SqliteApprovalLinkRepository, SqliteApprovalRoundRepository } from "./approval-round-repository.js";
 import { SqliteNeedDeliveryRepository } from "./need-delivery-repository.js";
 import { SqliteDeviceRegistry } from "./store/device-registry.js";
+import { SqlitePermitRepository } from "./store/permits.js";
 import { SqlitePeopleRepository } from "./store/people-repository.js";
 import {
   SqliteApprovalRoundDeliveryRepository,
@@ -759,6 +760,10 @@ export class SqliteStore {
         approvalLinks: new SqliteApprovalLinkRepository(() => this.handle),
         people: new SqlitePeopleRepository(() => this.handle),
         devices: new SqliteDeviceRegistry(
+          () => this.handle,
+          (work) => this.transactionImmediate(work),
+        ),
+        permits: new SqlitePermitRepository(
           () => this.handle,
           (work) => this.transactionImmediate(work),
         ),

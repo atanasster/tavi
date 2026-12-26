@@ -4,6 +4,7 @@ import { doorLink } from "@tavi/contracts";
 import type {
   HardwareAccepted,
   HardwarePairing,
+  HardwarePermitted,
   HardwareChange,
   HardwareList,
   HardwareManifestReview,
@@ -33,6 +34,7 @@ import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
 import { buttonWords, nowWords, pluggedWords } from "./hardware-now.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { DevicePermits } from "./DevicePermits.js";
 import { DeviceSpeech } from "./DeviceSpeech.js";
 import { FindUnits } from "./FindUnits.js";
 import { ApproveReview } from "./HardwareReview.js";
@@ -233,6 +235,7 @@ export function Hardware() {
                       return undefined;
                     }}
                   />
+                  <DevicePermits device={device} save={async (permit) => await askHardware<HardwarePermitted>(permit)} />
                   {parts.length === 0 ? null : (
                     <ul className="rows" aria-label={t("settings.hardware.boardsOf", { name })}>
                       {parts.map(({ part, unitId, seenAt, goneAt, cable }) => {

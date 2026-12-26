@@ -536,6 +536,12 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_permits_1",
+      "tbl_name": "tavi_permits",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_plugin_hook_prunes_1",
       "tbl_name": "tavi_plugin_hook_prunes",
       "sql": null
@@ -1604,6 +1610,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_permits_device",
+      "tbl_name": "tavi_permits",
+      "sql": "CREATE INDEX tavi_permits_device ON tavi_permits (device_id)"
+    },
+    {
+      "type": "index",
       "name": "tavi_plugin_hook_events_kind_idx",
       "tbl_name": "tavi_plugin_hook_events",
       "sql": "CREATE INDEX tavi_plugin_hook_events_kind_idx ON tavi_plugin_hook_events (plugin_id, kind, event_seq)"
@@ -2480,6 +2492,12 @@
     },
     {
       "type": "table",
+      "name": "tavi_permits",
+      "tbl_name": "tavi_permits",
+      "sql": "CREATE TABLE tavi_permits (\n  holder_kind  TEXT NOT NULL CHECK (holder_kind IN ('person', 'device')),\n  holder_id    TEXT NOT NULL,\n  device_id    TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  can          TEXT NOT NULL,\n  given_at     TEXT NOT NULL,\n  PRIMARY KEY (holder_kind, holder_id, device_id, can)\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_plugin_hook_events",
       "tbl_name": "tavi_plugin_hook_events",
       "sql": "CREATE TABLE tavi_plugin_hook_events (\n  event_seq     INTEGER PRIMARY KEY AUTOINCREMENT,\n  plugin_id     TEXT NOT NULL,\n  kind          TEXT NOT NULL CHECK (kind IN ('decision', 'failure')),\n  event         TEXT NOT NULL,\n  tool          TEXT,\n  task_id       TEXT,\n  workspace_id  TEXT,\n  rule_id       TEXT,\n  detail        TEXT NOT NULL,\n  created_at    TEXT NOT NULL\n)"
@@ -3044,6 +3062,12 @@
     },
     {
       "type": "trigger",
+      "name": "tavi_permits_device_gone",
+      "tbl_name": "tavi_devices",
+      "sql": "CREATE TRIGGER tavi_permits_device_gone AFTER DELETE ON tavi_devices\nBEGIN DELETE FROM tavi_permits WHERE holder_kind = 'device' AND holder_id = OLD.id; END"
+    },
+    {
+      "type": "trigger",
       "name": "tavi_plugin_settings_center_delete",
       "tbl_name": "tavi_plugin_settings",
       "sql": "CREATE TRIGGER tavi_plugin_settings_center_delete AFTER DELETE ON tavi_plugin_settings BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT s, 'plugin', 1 FROM (SELECT '*' AS s) WHERE s IS NOT NULL\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
@@ -3497,6 +3521,10 @@
       },
       {
         "migration_id": "0051_device_controllers",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0052_permits",
         "applied_at": "<timestamp>"
       }
     ]

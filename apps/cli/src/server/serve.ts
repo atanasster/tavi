@@ -54,7 +54,9 @@ import { approvedOf, cameraInForce } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
 import { namedDeviceFolder } from "../features/device/named.js";
-import { deviceSignalsSource, measuredLine, sourceOf, type AskedDevice } from "../features/device/last-heard.js";
+import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
+import { deviceReach } from "../features/device/reach.js";
+import { registerReachTools } from "../features/device/reach-tools.js";
 import {
   deviceChatOf,
   type DeviceChatDependencies,
@@ -179,6 +181,7 @@ import {
   type ChannelMailboxKit,
   parseCommandPayload,
   DEFAULT_WORKSPACE_ID,
+  DEVICES_READ_TOOL_ID,
   localeOf,
   APPROVAL_HISTORY_DEFAULT_LIMIT,
   type ApprovalsListResult,
@@ -914,22 +917,25 @@ export async function serve(
       },
       ownership,
     );
-    // The devices served by name are looked after on any owner: none of them can say that it has gone quiet.
+    // What a chat reads of the devices served by name, as far as a person lets it.
+    const reach = deviceReach({
+      registry: runtime.devices,
+      repositories: runtime.store.asPort().repositories,
+      look: async (id) => {
+        const device = runtime.devices.get(id);
+        return device === undefined ? undefined : await watchedNow(runtime, state, device);
+      },
+    });
+    registerReachTools(runtime.tools, reach);
+    // They are looked after on any owner: none of them can say that it has gone quiet.
     const startedMs = Date.parse(runtime.clock.now());
     runtime.heartbeat.signals.install(
       "devices",
-      deviceSignalsSource(async (workspaceId) => {
-        const devices = runtime.devices.list();
-        if (workspaceId !== state.target.workspaceId || devices.length === 0) return undefined;
+      deviceSignalsSource(async (whose) => {
+        if (whose.workspaceId !== state.target.workspaceId) return undefined;
+        const watched = (await reach.devices(whose)).filter(({ can }) => can.includes("read"));
+        if (watched.length === 0) return undefined;
         const door = await doorOf(runtime, state);
-        const watched = await Promise.all(
-          devices.map(async (one) => ({
-            ...(await askedAfter(runtime, one)),
-            health: door.healthOf(one.id),
-            connected: (await state.namedEndpoints)?.has(one.id) === true && runtime.deviceCards.watched(one.id),
-            heardAt: (part: string) => door.heardAt(one.id, part),
-          })),
-        );
         return [watched, { nowMs: Date.parse(runtime.clock.now()), heardSinceMs: door.heardSince(), startedMs }];
       }),
       "builtin",
@@ -947,7 +953,7 @@ export async function serve(
         worldPortOf(
           () => state.target.workspaceId,
           () => loadedSensorHub(runtime),
-          { any: () => runtime.devices.list().length > 0, measured: async () => await measuredByDevices(runtime) },
+          { any: () => runtime.devices.list().length > 0, told: reach.told },
         ),
       );
       await refreshOsProbes(runtime, state);
@@ -988,7 +994,7 @@ export async function serve(
         worldPortOf(
           () => state.target.workspaceId,
           () => loadedSensorHub(runtime),
-          { any: () => runtime.devices.list().length > 0, measured: async () => await measuredByDevices(runtime) },
+          { any: () => runtime.devices.list().length > 0, told: reach.told },
         ),
       );
       offerSnapshotTool(runtime);
@@ -1139,6 +1145,8 @@ export async function serve(
       ...(motionLinks.has(runtime) ? ["motion.stop"] : []),
       // Offered further only while a screen that can show them is attached.
       ...(displayQuestions.has(runtime) ? DISPLAY_TOOL_IDS : []),
+      // Offered further only where the chat may read one.
+      ...(runtime.devices.list().length > 0 ? [DEVICES_READ_TOOL_ID] : []),
     ]);
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
@@ -1491,9 +1499,16 @@ async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<A
   return { device, last: hub?.world.last() ?? [], approved: await approvedOf(runtime.devices, device) };
 }
 
-/** What the devices served by name last measured, for Home. */
-async function measuredByDevices(runtime: TaviRuntime): Promise<string | undefined> {
-  return measuredLine(await Promise.all(runtime.devices.list().map(async (device) => await askedAfter(runtime, device))));
+/** The same, with which of its boards are connected now, and when each was last heard. */
+async function watchedNow(runtime: TaviRuntime, state: DispatchState, device: DeviceRecord): Promise<WatchedDevice> {
+  const door = await doorOf(runtime, state);
+  return {
+    ...(await askedAfter(runtime, device)),
+    device,
+    health: door.healthOf(device.id),
+    connected: (await state.namedEndpoints)?.has(device.id) === true && runtime.deviceCards.watched(device.id),
+    heardAt: (part) => door.heardAt(device.id, part),
+  };
 }
 
 /** Opens an endpoint for each device served by name, now and whenever one is added. */
@@ -4652,6 +4667,9 @@ async function dispatchCommand(
           pair: async (id, replaces) => (await doorOf(runtime, state)).pair(id, replaces),
           ticket: async (client) => await (await doorOf(runtime, state)).ticket(client),
           joiner: (state.joiner ??= await unitJoiner(runtime)),
+          repositories,
+          now: () => runtime.clock.now(),
+          by: principalOf(DEFAULT_WORKSPACE_ID),
         },
         value,
         caller,

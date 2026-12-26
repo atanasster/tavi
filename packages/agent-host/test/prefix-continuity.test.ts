@@ -1111,20 +1111,21 @@ describe("prefix continuity across a chat's model calls", () => {
       });
 
       it("is offered what its device has", async () => {
-        const asked: (string | undefined)[] = [];
+        const asked: string[] = [];
         const registry = registryWith(offered);
         const tools = {
           ...registry,
           listOffered: async (offer: Parameters<typeof registry.listOffered>[0]) => {
-            asked.push(offer.deviceId);
+            asked.push(`${String(offer.deviceId)} for ${String(offer.forDeviceId)}`);
             return await registry.listOffered(offer);
           },
         };
         await said([], { tools });
-        expect(new Set(asked)).toEqual(new Set(["mini-tavi"]));
+        expect(new Set(asked)).toEqual(new Set(["mini-tavi for mini-tavi"]));
         asked.length = 0;
         await said([], { tools }, true);
-        expect(asked).toContain(undefined);
+        // A worker of its chat has none of its body, and reaches what it may.
+        expect(asked).toContain("undefined for mini-tavi");
       });
 
       it("finds none of that hardware by searching, nor is told of its family", async () => {

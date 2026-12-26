@@ -11,6 +11,7 @@ import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { PairingCodeSchema } from "./pairing.js";
+import { PermitHolderSchema, PERMITS } from "./permits.js";
 import type { SensorKind } from "./sensor-kinds.js";
 import { UnitIdSchema, WaitingUnitSchema } from "./units.js";
 
@@ -53,6 +54,11 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     lang: z.enum(SUPPORTED_LOCALES).optional(),
     on: z.enum(DEVICE_BUTTON_GESTURES).optional(),
   }),
+  /**
+   * What the chats of `who` may be told of it from now on: `person:<principal>` or `device:<id>`, or the name of an admin or a
+   * device. Nothing with an empty `can`.
+   */
+  z.strictObject({ action: z.literal("permit"), id: said, who: said, can: z.array(z.enum(PERMITS)).max(PERMITS.length) }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
   z.strictObject({ action: z.literal("remove"), id: said, password: AskedAgainSchema }),
@@ -228,16 +234,29 @@ export const HardwareListSchema = z.strictObject({
   door: z.enum(["on", "off", "unheard"]).optional(),
 });
 export type HardwareList = z.infer<typeof HardwareListSchema>;
+/** One whose chats could be told of a device, with what they may be. */
+export const HardwarePermitSchema = z.strictObject({
+  holder: PermitHolderSchema,
+  name: z.string(),
+  can: z.array(z.enum(PERMITS)).readonly(),
+});
+export type HardwarePermit = z.infer<typeof HardwarePermitSchema>;
 export const HardwareShownSchema = z.strictObject({
   device: ServedDeviceSchema,
   reviews: z.array(HardwareManifestReviewSchema).readonly(),
   /** The voices that are set up for the door beside each language's own. */
   voices: z.array(z.strictObject({ name: DeviceVoiceSchema, lang: z.enum(SUPPORTED_LOCALES) })).readonly(),
+  /** Everybody who could be given a permit for it: each admin, each other device, and itself. */
+  permits: z.array(HardwarePermitSchema).readonly(),
 });
 export type HardwareShown = z.infer<typeof HardwareShownSchema>;
 /** What every action that changes a device answers: the device as it is now, or as it was when it was taken out. */
 export const HardwareChangeSchema = z.strictObject({ device: ServedDeviceSchema });
 export type HardwareChange = z.infer<typeof HardwareChangeSchema>;
+
+/** What `permit` answers: `permits` as `show` has it. */
+export const HardwarePermittedSchema = HardwareChangeSchema.extend({ permits: HardwareShownSchema.shape.permits });
+export type HardwarePermitted = z.infer<typeof HardwarePermittedSchema>;
 
 export const HardwarePluggedSchema = HardwareChangeSchema.extend({
   /** Which of its boards that is. */

@@ -7,6 +7,7 @@ import {
   DEVICES_MAX,
   isTokenDigest,
   LinkNameSchema,
+  PERMITS_AT_FIRST,
   TaviError,
   UnitFactsSchema,
   UNITS_WAITING_MAX,
@@ -18,6 +19,7 @@ import {
   type DeviceManifestTexts,
   type DeviceRecord,
   type LeftUnit,
+  type NewDevice,
   type NewDevicePart,
   type NewWaitingUnit,
   type TakenManifest,
@@ -26,6 +28,7 @@ import {
 
 import type { DeviceRegistryPort } from "../internal-contracts.js";
 import type { Database } from "../sqlite-loader.js";
+import { putPermit } from "./permits.js";
 
 interface DeviceRow {
   readonly id: string;
@@ -174,7 +177,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return this.list().find((device) => device.id === id);
   }
 
-  add(device: Parameters<DeviceRegistryPort["add"]>[0], now: string): DeviceRecord {
+  add({ by, ...device }: NewDevice, now: string): DeviceRecord {
     const made = DeviceRecordSchema.parse({
       ...device,
       ...{ language: null, voice: null, voiceCore: null },
@@ -200,6 +203,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
             now,
           ),
       );
+      if (by !== undefined) putPermit(this.#db(), { holder: { kind: "person", id: by }, device: made.id, can: [...PERMITS_AT_FIRST] }, now);
       return made;
     });
   }

@@ -28,6 +28,7 @@ import type { UnitJoiner } from "../join/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
+import { permitsOf, setPermit, type PermitRepositories } from "./permits.js";
 import type { DeviceRegistry } from "./registry.js";
 
 export interface HardwareDependencies {
@@ -62,6 +63,10 @@ export interface HardwareDependencies {
   readonly ticket: Door["ticket"] | undefined;
   /** Joins units that are on the home network; undefined as `pair` is. */
   readonly joiner: UnitJoiner | undefined;
+  readonly repositories: PermitRepositories;
+  readonly now: () => string;
+  /** The person who asks: a device they let in may be asked about in their chats. */
+  readonly by: string | undefined;
 }
 
 /** The board unit `unitId` was before it was reset: the one it was last, where it was more than one. */
@@ -184,7 +189,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       );
     const device = await registry.accept(unit.id, {
       ...place,
-      into: { id: idOf(asked.id, name), name, area: asked.area, about: asked.about },
+      into: { id: idOf(asked.id, name), name, area: asked.area, about: asked.about, by: deps.by },
     });
     return { ok: true, result: { device: await shown(device), board } };
   };
@@ -231,13 +236,21 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
             device: await shown(device),
             reviews: await manifestReviews(registry, device),
             voices: voicesSetUp(deps.dataDirectory),
+            permits: await permitsOf(deps.repositories, registry.list(), device.id),
           },
         };
+      }
+      case "permit": {
+        const { id, who, can } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        const permits = await setPermit(deps.repositories, registry.list(), { device: id, who, can }, deps.now());
+        return { ok: true, result: { device: await shown(device), permits } };
       }
       case "add": {
         const { id, name } = payload;
         if (id === undefined && name === undefined) return refuseKeyed("INVALID_INPUT", "error.hardware.badName");
-        return await changed(registry.add(idOf(id, name ?? ""), name));
+        return await changed(registry.add(idOf(id, name ?? ""), name, deps.by));
       }
       case "rename":
         return await changed(registry.rename(payload.id, payload.name));

@@ -110,6 +110,9 @@ export const errors = {
   "error.hardware.noVoice": "No voice called {voice} is set up here, only {voices}: name it in a list for `tavi setup speech --list`",
   "error.hardware.noVoices":
     "No voice called {voice} is set up here, only each language's own: name it in a list for `tavi setup speech --list`",
+  "error.hardware.noHolder":
+    "No admin and no device here is called {who}: only an admin's own chats and a device's own chat can be told of a device",
+  "error.hardware.whichHolder": "More than one is called {who}: say which, as {which}",
   "error.hardware.badTools": "What its chat may use is 1 to {most} tool ids, such as reminders.list",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",
   "error.hardware.nothingWaits": `Nothing of {id} waits for you: see ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,

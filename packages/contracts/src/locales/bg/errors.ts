@@ -112,6 +112,9 @@ export const errors = {
   "error.hardware.noVoice": "Тук няма глас с име {voice}, има само {voices}: посочи го в списък за `tavi setup speech --list`",
   "error.hardware.noVoices":
     "Тук няма глас с име {voice}, има само по един за всеки език: посочи го в списък за `tavi setup speech --list`",
+  "error.hardware.noHolder":
+    "Тук няма администратор или устройство с име {who}: за устройство научават само разговорите на администратор и на друго устройство",
+  "error.hardware.whichHolder": "С име {who} са повече от един: посочи кой, като {which}",
   "error.hardware.badTools": "Разговорът му може да ползва от 1 до {most} инструмента, посочени с имената им, например reminders.list",
   "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
   "error.hardware.nothingWaits": `Нищо от {id} не чака одобрение: виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,

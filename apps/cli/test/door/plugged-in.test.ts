@@ -11,6 +11,7 @@ import {
   type HardwarePayload,
   type HardwareUnits,
 } from "@tavi/contracts";
+import { nowTimestamp } from "@tavi/contracts/util";
 import { sha256Hex } from "@tavi/node-kit";
 import type { IpcConnection } from "@tavi/runtime";
 import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
@@ -154,6 +155,10 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
         pair: undefined,
         ticket: undefined,
         joiner: undefined,
+        // Nothing here asks who may read a board.
+        repositories: {} as never,
+        now: nowTimestamp,
+        by: "operator",
       },
       payload,
       hostCaller(isPage),

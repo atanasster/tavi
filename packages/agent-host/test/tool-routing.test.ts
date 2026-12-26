@@ -57,6 +57,13 @@ describe("bounded tool projection", () => {
     );
     expect(ids("summarize gpt-4.1 release notes")).not.toContain("browser.create_session");
   });
+  it("offers what reads a device to a chat that may, though no word of the question is in its description", () => {
+    const read: ToolDefinition = { id: "devices.read", version: "1", description: "Read", effect: "read-only", requiredPermissions: [] };
+    const ids = (query: string, chosen: readonly string[] = []) =>
+      shortlistTools([...tools, read], query, chosen, []).map((tool) => tool.id);
+    expect(ids("Колко е топло в оранжерията?")).toContain("devices.read");
+    expect(ids("How warm is the greenhouse?", ["fixture.t1"])).toEqual(["fixture.t1", "devices.read"]);
+  });
   it("offers the reminder tools when the prompt asks to be reminded or names a time, whatever the router chose", () => {
     const reminders: ToolDefinition[] = ["reminders.create", "reminders.list"].map((id) => ({
       id,

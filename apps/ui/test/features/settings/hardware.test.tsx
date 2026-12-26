@@ -85,6 +85,7 @@ async function hardware({
   joins = [],
   ports = [],
   voices = [],
+  permits = [],
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -99,6 +100,7 @@ async function hardware({
   /** The serial ports of Tavi's computer that are free. */
   ports?: string[];
   voices?: HardwareShown["voices"];
+  permits?: HardwareShown["permits"];
 } = {}) {
   const asked: HardwarePayload[] = [];
   const state = { devices, waiting };
@@ -108,7 +110,7 @@ async function hardware({
     if (payload.action === "list") return { ok: true, result: { devices: state.devices, door } };
     const one = state.devices.find((each) => "id" in payload && each.id === payload.id) ?? HALL;
     if (payload.action === "show")
-      return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review], voices } };
+      return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review], voices, permits } };
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
     if (payload.action === "ports") return { ok: true, result: { ports } };
     asked.push(payload);
@@ -128,6 +130,16 @@ async function hardware({
           running: true,
         },
       };
+    if (payload.action === "permit") {
+      const [kind, id] = payload.who.split(":");
+      return {
+        ok: true,
+        result: {
+          device: one,
+          permits: permits.map((each) => (each.holder.kind === kind && each.holder.id === id ? { ...each, can: payload.can } : each)),
+        },
+      };
+    }
     if (payload.action === "listen") return { ok: true, result: { port: payload.cable.port, until: soon() } };
     return { ok: true, result: { device: one } };
   };
@@ -229,6 +241,40 @@ describe("Settings → Hardware", () => {
     await pick(language, "");
     await press("Save how it speaks");
     expect(asked.at(-1)).toEqual({ action: "speech", id: "greenhouse", language: null });
+  });
+
+  it("says whose chats are told of a device, and takes each change as it is made", async () => {
+    const { view, asked, press } = await hardware({
+      permits: [
+        { holder: { kind: "person", id: "operator" }, name: "Ada", can: ["see", "read"] },
+        { holder: { kind: "device", id: "greenhouse" }, name: "Greenhouse", can: [] },
+        { holder: { kind: "device", id: "hall" }, name: "Hall", can: ["see", "read"] },
+      ],
+    });
+    await press("Manage Hall");
+    const groups = [...view.querySelectorAll('section[aria-label="Whose chats are told of Hall"] fieldset')];
+    const boxes = (group: number) => [...(groups[group]?.querySelectorAll("input") ?? [])];
+    expect(groups.map((group) => group.querySelector("legend")?.textContent)).toEqual([
+      "Ada's chats",
+      "The chat of Greenhouse",
+      "Its own chat",
+    ]);
+    // It is always told of itself, but for who is there.
+    expect(boxes(2).map(({ checked, disabled }) => [checked, disabled])).toEqual([
+      [true, true],
+      [true, true],
+      [false, false],
+    ]);
+    await clickSettled(boxes(1)[1] as HTMLElement);
+    expect(boxes(1).map(({ checked }) => checked)).toEqual([true, true, false]);
+    expect(view.textContent).toContain("Saved for Greenhouse.");
+    // Nothing is read of what one is not told is there.
+    await clickSettled(boxes(0)[0] as HTMLElement);
+    expect(boxes(0).map(({ checked }) => checked)).toEqual([false, false, false]);
+    expect(asked).toEqual([
+      { action: "permit", id: "hall", who: "device:greenhouse", can: ["see", "read"] },
+      { action: "permit", id: "hall", who: "person:operator", can: [] },
+    ]);
   });
 
   it("takes the name of a voice for a device that speaks for itself", async () => {

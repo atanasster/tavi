@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  DEFAULT_WORKSPACE_ID,
   DEVICE_ABOUT_MAX,
   DeviceAboutSchema,
   DeviceAreaSchema,
@@ -27,6 +28,7 @@ import {
   type BoardCable,
   type NewDevice,
   type NewWaitingUnit,
+  type PeopleRepositoryPort,
   type WaitingUnit,
   UNIT_SHOWN,
   DeviceVoiceSchema,
@@ -52,11 +54,12 @@ interface DeviceSpeech {
   readonly tools?: readonly string[] | null | undefined;
 }
 
+/** What a device may be given as it is added. `by`: the person who lets it in, whose chats are told of it from then on. */
+type DeviceStart = Pick<NewDevice, "by"> & { readonly area?: string | undefined; readonly about?: string | undefined };
+
 /** What a unit that waits is to be: a board of `into`, or a device of its own. */
 interface UnitPlace {
-  readonly into:
-    | string
-    | { readonly id: string; readonly name: string; readonly area?: string | undefined; readonly about?: string | undefined };
+  readonly into: string | ({ readonly id: string; readonly name: string } & DeviceStart);
   /** When it came, as the person saw: one that joined again since is another, for all anybody knows. */
   readonly cameAt: string;
   /** What the household calls the board. */
@@ -75,8 +78,8 @@ export interface DeviceRegistry {
   readonly get: (id: string) => DeviceRecord | undefined;
   /** Reads the device that has `id` now, as it is at each call: nothing once it was taken out, whatever is added under its id later. */
   readonly follow: (id: string) => () => DeviceRecord | undefined;
-  /** Called `name`, or its id when none is given. */
-  readonly add: (id: string, name?: string) => Promise<DeviceRecord>;
+  /** Called `name`, or its id when none is given. `by` is the person who adds it, whose chats are told of it from then on. */
+  readonly add: (id: string, name?: string, by?: string) => Promise<DeviceRecord>;
   readonly rename: (id: string, name: string) => Promise<DeviceRecord>;
   /** Says where it stands, or with null that nobody does. */
   readonly place: (id: string, area: string | null) => Promise<DeviceRecord>;
@@ -165,6 +168,7 @@ export interface DeviceRegistry {
 export interface DeviceRegistryOptions {
   readonly repository: DeviceRegistryPort;
   readonly settings: Pick<DatabaseClient, "getMeta" | "setMeta">;
+  readonly people: Pick<PeopleRepositoryPort, "list">;
   readonly dataDirectory: string;
   readonly now: () => string;
   /** The list an earlier release kept could not be read: nothing of it is served, and the next start reads it again. */
@@ -220,7 +224,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       }
     return device;
   };
-  const made = (id: string, name: string, more: Partial<Pick<NewDevice, "area" | "about" | "approves">> = {}): NewDevice => ({
+  const made = (id: string, name: string, more: Partial<Pick<NewDevice, "area" | "about" | "approves" | "by">> = {}): NewDevice => ({
     id,
     handle: freeDeviceHandle(
       id,
@@ -230,6 +234,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     area: more.area ?? null,
     about: more.about ?? null,
     approves: more.approves ?? false,
+    by: more.by,
   });
   const areaOf = (area: string): string => {
     const parsed = DeviceAreaSchema.safeParse(area);
@@ -257,11 +262,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     rmSync(join(namedDeviceFolder(dataDirectory, id), DEVICE_TIMERS_FILE), { force: true });
   };
   /** A device under an id and a name that are both free, its folder empty of any before it. */
-  const fresh = (
-    id: string,
-    name: string,
-    { area, about }: { readonly area?: string | undefined; readonly about?: string | undefined } = {},
-  ): NewDevice => {
+  const fresh = (id: string, name: string, { area, about, by }: DeviceStart = {}): NewDevice => {
     if (!NamedDeviceIdSchema.safeParse(id).success) throw keyedError("INVALID_INPUT", "error.hardware.badId");
     const taken = devices.find((device) => same(device.id, id));
     if (taken !== undefined) throw keyedError("CONFLICT", "error.hardware.idTaken", { id: taken.id });
@@ -269,6 +270,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     const device = made(id, nameOf(name), {
       area: area === undefined ? null : areaOf(area),
       about: about === undefined ? null : aboutOf(about),
+      by,
     });
     // Whatever a removal that was cut short left of the one before it.
     forgets(id);
@@ -346,11 +348,12 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       options.onUnreadable(error);
       return;
     }
+    const by = (await options.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId;
     for (const { id, name, approves } of listed) {
       if (devices.some((device) => same(device.id, id))) continue;
       const free = !devices.some((device) => same(device.name, name));
       try {
-        await repository.add(made(id, free ? name : id, { approves: approves === true }), now());
+        await repository.add(made(id, free ? name : id, { approves: approves === true, by }), now());
       } catch (error) {
         // One too many, or whose name another took since: it can be added by hand, and holds nothing else up.
         if (!(error instanceof TaviError)) throw error;
@@ -369,7 +372,8 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       const before = removals.get(id);
       return () => (removals.get(id) === before ? devices.find((device) => device.id === id) : undefined);
     },
-    add: async (id, name = id) => await alone(async () => await kept("added", await repository.add(fresh(id, name), now()))),
+    add: async (id, name = id, by = undefined) =>
+      await alone(async () => await kept("added", await repository.add(fresh(id, name, { by }), now()))),
     rename: async (id, name) => await change(id, () => ({ name: nameOf(name, id) })),
     place: async (id, area) => await change(id, () => ({ area: area === null ? null : areaOf(area) })),
     tell: async (id, about) => await change(id, () => ({ about: about === null ? null : aboutOf(about) })),

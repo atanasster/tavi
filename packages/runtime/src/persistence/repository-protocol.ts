@@ -462,6 +462,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "released",
     "leave",
   ],
+  permits: ["list", "set"],
   needDeliveries: [
     "record",
     "listForWait",

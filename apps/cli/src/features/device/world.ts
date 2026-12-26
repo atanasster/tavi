@@ -116,8 +116,8 @@ export function registerSensorsSnapshotTool(
 export function worldPortOf(
   workspaceId: () => string,
   hub: () => SensorHub | undefined,
-  /** Whether any device is served by name, and what they last measured (`measuredLine`). */
-  devices: { readonly any: () => boolean; readonly measured: () => Promise<string | undefined> },
+  /** Whether any device is served by name, and what a chat is told of them. */
+  devices: { readonly any: () => boolean; readonly told: RuntimeWorldPort["told"] },
 ): RuntimeWorldPort {
   const mine = (asked: string): SensorHub | undefined => (asked === workspaceId() ? hub() : undefined);
   return {
@@ -131,7 +131,7 @@ export function worldPortOf(
     },
     digest: (asked) => mine(asked)?.digest(),
     senses: (asked) => asked === workspaceId() && (hub() !== undefined || devices.any()),
-    measured: async (asked) => (asked === workspaceId() ? await devices.measured() : undefined),
+    told: async (context, isHome) => (context.workspaceId === workspaceId() ? await devices.told(context, isHome) : {}),
   };
 }
 

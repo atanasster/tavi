@@ -234,7 +234,8 @@ removes them all.
 
 A member's agent has the tools an admin's has, except what reaches the computer
 Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
-`motion.*` and `sensors.*` are denied, no rule lifts that, and a member's chat
+`motion.*` and `sensors.*`, and what reads the home's devices, `devices.*` and
+`reach.*`, are denied, no rule lifts that, and a member's chat
 has its own working folder with no folder of the computer attached. Somebody who
 stops being an admin loses both at once.
 

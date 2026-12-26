@@ -9,6 +9,7 @@ export async function composeDevices({ store, persistencePort, options, clock, l
     devices: await openDeviceRegistry({
       repository: persistencePort.repositories.devices,
       settings: store,
+      people: persistencePort.repositories.people,
       dataDirectory: options.dataDirectory,
       now: () => clock.now(),
       onUnreadable: (error) =>

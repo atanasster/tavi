@@ -5,7 +5,7 @@ import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
 import type { SpokenReplies } from "../features/device/heard.js";
-import type { OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
+import type { InvocationContext, OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
 import type {
   BrowserLiveSource,
@@ -477,13 +477,13 @@ export interface BrowserBoundary {
   readonly install?: string;
 }
 
-/** What the owner's sensors say of a workspace: its person's presence (`PresencePort`), and Home's one-line digests. */
+/** What the owner's sensors say of a workspace: its person's presence (`PresencePort`), and Home's one-line digest; and what a chat is told of the devices served by name. */
 export interface RuntimeWorldPort extends PresencePort {
   /** Whether there is anything to ask: a sensor, or a device served by name. */
   senses(workspaceId: string): boolean;
   digest(workspaceId: string): string | undefined;
-  /** What the devices served by name last measured, each by its name (`measuredLine`). */
-  measured(workspaceId: string): Promise<string | undefined>;
+  /** What the turn's chat is told of the devices served by name (`DeviceReach.told`). */
+  told(context: InvocationContext, isHome: boolean): Promise<{ readonly devices?: string; readonly reach?: string }>;
 }
 
 export interface TaviRuntime {

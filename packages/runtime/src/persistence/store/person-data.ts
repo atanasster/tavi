@@ -67,6 +67,7 @@ export const PERSON_ROWS = {
   tavi_messaging_inbound_activity: "workspace_id = @workspaceId AND sender_principal_id = @principalId",
   tavi_need_deliveries: inChat,
   tavi_pending_reject_reasons: OWN,
+  tavi_permits: "holder_kind = 'person' AND holder_id = @principalId",
   tavi_plugin_hook_events: inChat,
   tavi_provider_attempt_requests: byRun,
   tavi_provider_attempts: byRun,

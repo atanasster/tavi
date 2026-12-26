@@ -644,7 +644,7 @@ describe("devices served by name", () => {
   it("believes each board about what a person approved for it, and nobody about anything else", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry) => {
-      await registry.add("hall", "Hall");
+      await registry.add("hall", "Hall", "operator");
       const boards = {
         ear: {
           readings: [
@@ -744,6 +744,84 @@ describe("devices served by name", () => {
     expect(await reports()).toEqual([]);
   });
 
+  it("is read from any chat of a person's own that may, by a tool, and by no other chat", async () => {
+    const directory = directories.create();
+    const text = canonicalJson({
+      manifest: 1,
+      device: { model: "coach" },
+      style: { channel: "none" },
+      capabilities: { power: { source: "battery" } },
+      readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
+    });
+    await withDevices(directory, async (registry) => {
+      for (const id of ["greenhouse", "hall"]) await registry.add(id, id === "hall" ? "Hall" : "Greenhouse", "operator");
+      await registry.describe("greenhouse", null, text);
+      await registry.approve("greenhouse", null, sha256Hex(text));
+    });
+    const { model, requests } = recording(
+      createFixtureModel({
+        turns: [{ toolCall: { id: "c1", name: "devices.read", input: { device: "Greenhouse" } } }, { text: "24.5 degrees, a moment ago." }],
+      }),
+    );
+    const handle = await start(directory, model);
+    const sidecar = await named(directory, "greenhouse");
+    const reading = { action: "sensor", kind: "env.reading", eventId: "r1", data: { quantity: "temperatureC", value: 24.5 } };
+    expect(await sidecar.request("device", reading as never, "r1")).toMatchObject({ ok: true });
+    const low = { action: "sensor", kind: "power.battery", eventId: "r2", data: { pct: 8 } };
+    expect(await sidecar.request("device", low as never, "r2")).toMatchObject({ ok: true });
+    /** What the heartbeat of `principalId` is told of the devices. */
+    const watched = async (principalId: string) => {
+      const source = handle.runtime.heartbeat.signals.list().find(({ id }) => id === "devices")?.source;
+      const asks = {
+        workspaceId: "default",
+        principalId,
+        now: handle.runtime.clock.now(),
+        timezone: "UTC",
+        signal: AbortSignal.timeout(5_000),
+      };
+      return JSON.stringify(await source?.collect(asks));
+    };
+    expect(await watched("operator")).toContain("battery is nearly empty");
+    expect(await watched("somebody-else")).toBe("[]");
+    const asks = async (key: string): Promise<readonly ModelRequest[]> => {
+      const admitted = await handle.runtime.workflow?.admit({
+        context: { workspaceId: "default", principalId: "operator", caller: "ipc", runId: "pending-admission" },
+        kind: "start",
+        executionPolicy: ATTENDED_TASK_POLICY,
+        origin: "ipc",
+        operationKey: key,
+        prompt: "How warm is the greenhouse?",
+      });
+      await settled(handle, admitted?.taskId ?? "");
+      return requests.filter(({ runId }) => runId === admitted?.taskId);
+    };
+    const offered = (request: ModelRequest | undefined) => (request?.tools ?? []).map(({ id }) => id);
+    const [first, second] = await asks("side-1");
+    expect(offered(first)).toContain("devices.read");
+    expect(JSON.stringify(first)).toContain("greenhouse reads temperatureC, battery.");
+    expect(JSON.stringify(second)).toMatch(/24\.5[^}]*°C[^}]*ageS/u);
+    // The hall's own chat was given nothing, and is told neither that there is a greenhouse nor how warm it is.
+    const hall = await named(directory, "hall");
+    const halls = turnOf(await hall.say("How warm is the greenhouse?", "u1"));
+    await settled(handle, halls);
+    const [asked, answered] = requests.filter(({ runId }) => runId === halls);
+    expect(asked).toBeDefined();
+    expect(offered(asked)).not.toContain("devices.read");
+    expect(JSON.stringify(asked)).not.toContain("greenhouse reads");
+    // The model asks for it all the same, and is answered as if there were none.
+    expect(JSON.stringify(answered)).toContain('no device \\"Greenhouse\\" can be reached from this chat');
+    expect(JSON.stringify(answered)).not.toContain("24.5");
+    // Nor is the person's, once that was taken back.
+    await handle.runtime.store
+      .asPort()
+      .repositories.permits.set({ holder: { kind: "person", id: "operator" }, device: "greenhouse", can: [] }, handle.runtime.clock.now());
+    expect(await watched("operator")).toBe("[]");
+    const [after] = await asks("side-2");
+    expect(after).toBeDefined();
+    expect(offered(after)).not.toContain("devices.read");
+    expect(JSON.stringify(after)).not.toContain("greenhouse reads");
+  });
+
   it("leaves the instructions and the tools of every chat as they were while a device comes and goes", async () => {
     const directory = directories.create();
     // What it says of itself gives orders, which a person approved: they reach no model, and nor does its coming and going.
@@ -758,7 +836,7 @@ describe("devices served by name", () => {
       readings: [{ id: "air.temp", quantity: "temperatureC", unit: "Cel" }],
     });
     await withDevices(directory, async (registry) => {
-      await registry.add("hall", "Hall");
+      await registry.add("hall", "Hall", "operator");
       await registry.describe("hall", null, text);
       await registry.approve("hall", null, sha256Hex(text));
     });
@@ -841,7 +919,21 @@ describe("devices served by name", () => {
       "kitchen:\n  language: bg\n  voice: its language's own\n  tools: as the rest of your home\n  voices set up here: none\n",
     );
     expect((await device("speech", "kitchen", "--language", "fr")).err).toContain("--language must be en or bg, or home");
-    expect((await device("remove", "kitchen")).code).toBe(EXIT.ok);
+    await device("add", "hall");
+    const told = (await device("permit", "kitchen")).out;
+    expect(told).toMatch(
+      /^kitchen:\n {2}.+ \(person:operator\): reads it\n {2}its own chat: reads it\n {2}hall \(device:hall\): is told nothing of it\n$/u,
+    );
+    expect((await device("permit", "kitchen", "--to", "hall", "--can", "read,presence")).out).toContain(
+      "hall (device:hall): reads it, learns whether somebody is there\n",
+    );
+    expect((await device("permit", "kitchen", "--to", "person:operator", "--can", "none")).out).toContain(
+      "(person:operator): is told nothing of it\n",
+    );
+    expect((await device("permit", "kitchen", "--to", "hall")).err).toContain("--to <who> and --can <what> together");
+    expect((await device("permit", "kitchen", "--to", "hall", "--can", "look")).err).toContain("--can takes see, read, presence");
+    expect((await device("permit", "kitchen", "--to", "Zed", "--can", "see")).err).toContain("No admin and no device here is called Zed");
+    for (const id of ["kitchen", "hall"]) expect((await device("remove", id)).code).toBe(EXIT.ok);
     expect((await device("list")).out).toContain("no device is served by name");
   });
 

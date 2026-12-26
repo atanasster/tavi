@@ -1,3 +1,4 @@
+import type { AsyncPersistenceRepositories } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 
 import { withStore } from "../../src/cli/store.js";
@@ -6,7 +7,7 @@ import { openDeviceRegistry, type DeviceRegistry, type DeviceRegistryOptions } f
 /** Runs `work` on the devices of `directory`, while no owner has it. */
 export async function withDevices<T>(
   directory: string,
-  work: (devices: DeviceRegistry) => Promise<T> | T,
+  work: (devices: DeviceRegistry, repositories: AsyncPersistenceRepositories) => Promise<T> | T,
   hears: Partial<Pick<DeviceRegistryOptions, "onUnreadable" | "warn">> = {},
 ): Promise<T> {
   return await withStore(
@@ -16,6 +17,7 @@ export async function withDevices<T>(
         await openDeviceRegistry({
           repository: store.asPort().repositories.devices,
           settings: store,
+          people: store.asPort().repositories.people,
           dataDirectory: directory,
           now: nowTimestamp,
           onUnreadable: (error) => {
@@ -26,6 +28,7 @@ export async function withDevices<T>(
           },
           ...hears,
         }),
+        store.asPort().repositories,
       ),
     undefined,
     "in-process",

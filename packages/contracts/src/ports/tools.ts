@@ -24,6 +24,8 @@ export interface ToolOfferContext {
   readonly principalId?: string;
   /** The named device whose own chat the tools are offered in; absent anywhere else, a worker of that chat included. */
   readonly deviceId?: string;
+  /** The named device whose chat the tools are used for: in that chat, or by a worker of it. */
+  readonly forDeviceId?: string;
   /** Whether that person is the workspace's operator (its grant's principal); absent when not known. */
   readonly operator?: boolean;
   /**

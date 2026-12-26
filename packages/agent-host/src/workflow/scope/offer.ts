@@ -32,7 +32,7 @@ import {
   type TaskExecutionPolicy,
   type ToolRule,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import {
   TOOL_SEARCH_ID,
   deferAttendedFamilies,
@@ -198,11 +198,14 @@ export function createOfferScope(scope: HookScope) {
       const deviceId = row === undefined ? undefined : deviceOfChat(row);
       return deviceId === undefined ? undefined : options.deviceSpeech?.(deviceId);
     });
+    /** The chat the turn is for: its own, or the one a worker works for. */
+    const chatWorkedFor = once(async () => {
+      const chatId = invocation.chatTaskId;
+      return chatId === undefined || chatId === taskId ? await task() : await options.tasks.get(chatId);
+    });
     const forDevice = once(async () => {
       if (await deviceChat()) return true;
-      const chatId = invocation.chatTaskId;
-      if (chatId === undefined || chatId === taskId) return false;
-      const chat = await options.tasks.get(chatId);
+      const chat = await chatWorkedFor();
       return chat !== undefined && isDeviceChat(chat);
     });
     // A named device's chat can do what a typed one can, its everyday tools up front and the rest behind `tools.search`:
@@ -252,10 +255,13 @@ export function createOfferScope(scope: HookScope) {
       offered: once(async () => {
         const core = await voiceCore();
         const chat = await task();
-        const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
+        const workedFor = await chatWorkedFor();
         return await options.tools.listOffered({
           ...offerContextOf(invocation),
-          ...(deviceId === undefined ? {} : { deviceId }),
+          ...definedOnly({
+            deviceId: chat === undefined ? undefined : deviceOfChat(chat),
+            forDeviceId: workedFor === undefined ? undefined : deviceOfChat(workedFor),
+          }),
           ...(core === undefined ? {} : { only: core }),
         });
       }),

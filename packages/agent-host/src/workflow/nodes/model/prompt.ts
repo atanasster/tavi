@@ -1,4 +1,11 @@
-import { isPlumbingOrigin, MAX_TOOL_RESULT_BYTES, TaviError, turnReader, type WorkflowMessage } from "@tavi/contracts";
+import {
+  DEVICES_READ_TOOL_ID,
+  isPlumbingOrigin,
+  MAX_TOOL_RESULT_BYTES,
+  TaviError,
+  turnReader,
+  type WorkflowMessage,
+} from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { turnRecallKey, defaultEstimateTokens } from "../../../context/context.js";
 import {
@@ -92,6 +99,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     finalStep,
     askUserOffered: turnToolIds.has(ASK_USER_TOOL_ID),
     waitsOffered: turnToolIds.has(AGENTS_WAIT_TOOL_ID),
+    devicesReadOffered: turnToolIds.has(DEVICES_READ_TOOL_ID),
     // What the offered tools bring (browsing, PDFs, videos, channels), each only while its tool is offered.
     ...offeredToolFlags(turnToolIds),
     // Each offered built-in tool's own line, in tool-id order so the prompt's bytes stay put.
@@ -117,8 +125,8 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     // one — so the rendered sentence is conditional rather than a promise.
     reviewEnabled: options.artifacts !== undefined,
     ...(timezone === undefined ? {} : { localTime: { now: now(), timezone } }),
-    // What the sensors say now: the step note, after the conversation, so the prefix every call shares holds.
-    ...definedOnly({ worldDigest: await options.worldDigest?.(current.invocation.workspaceId, current.runId) }),
+    // What the sensors say now, and the devices this chat can read: the step note, after the conversation, so the prefix every call shares holds.
+    ...definedOnly({ worldDigest: await options.worldDigest?.(current.invocation, current.runId) }),
     // The language a device heard the person in: the reply follows it, whatever the workspace's language.
     ...definedOnly({ spokenIn: current.invocation.replyLanguage }),
     ...definedOnly({ chatPeople: current.invocation.chatPeople?.everyone }),

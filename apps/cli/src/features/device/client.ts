@@ -17,6 +17,8 @@ import {
   type HardwareShown,
   type HardwareAccepted,
   type HardwarePairing,
+  type HardwarePermit,
+  type HardwarePermitted,
   type HardwarePlugged,
   type HardwarePorts,
   type HardwareTicket,
@@ -26,6 +28,8 @@ import {
   DEFAULT_CABLE_BAUD,
   MANIFEST_MAX_BYTES,
   type HardwarePayload,
+  type Permit,
+  DEFAULT_WORKSPACE_ID,
   type ServedDeviceInfo,
   doorLink,
   UNIT_SHOWN,
@@ -253,6 +257,22 @@ export async function deviceCliCommand(
               { action: "speech", id, ...options.speaks },
               (device) => `${speechLines(device).join("\n")}\n`,
             );
+      case "permit":
+        return options.permitTo === undefined
+          ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
+              const { device, permits } = result as HardwareShown;
+              print(io, options, { permits }, permitLines(device.id, permits));
+            })
+          : await changeHardware(
+              options,
+              io,
+              host,
+              { action: "permit", id, who: options.permitTo, can: [...(options.permits ?? [])] },
+              (result) => {
+                const { device, permits } = result as HardwarePermitted;
+                print(io, options, { permits }, permitLines(device.id, permits));
+              },
+            );
       case "join": {
         const { joinUnitCommand } = await import("./join-unit.js");
         return await joinUnitCommand(options, io, asksHardware(options, io, host), unitLines, host.joining);
@@ -303,8 +323,10 @@ async function changeHardware(
       const { openDeviceRegistry } = await import("./registry.js");
       const { hardwareCommand } = await import("./hardware.js");
       const { freePorts, samePort } = await import("./ports.js");
+      const { repositories } = store.asPort();
       const registry = await openDeviceRegistry({
-        repository: store.asPort().repositories.devices,
+        repository: repositories.devices,
+        people: repositories.people,
         settings: store,
         dataDirectory,
         now: nowTimestamp,
@@ -329,6 +351,9 @@ async function changeHardware(
           listening: undefined,
           ticket: undefined,
           joiner: undefined,
+          repositories,
+          now: nowTimestamp,
+          by: (await repositories.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId,
         },
         payload,
         hostCaller(false),
@@ -726,6 +751,22 @@ const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): read
   `  voice: ${voice ?? "its language's own"}`,
   `  tools: ${voiceCore === null ? "as the rest of your home" : `only ${voiceCore.join(", ")}`}`,
 ];
+
+const PERMIT_WORDS = { see: "knows it is there", read: "reads it", presence: "learns whether somebody is there" } as const satisfies Record<
+  Permit,
+  string
+>;
+/** Whose chats may be told of a device. Nobody but an admin and a device could be. */
+const permitLines = (id: string, permits: readonly HardwarePermit[]): string =>
+  [
+    `${id}:`,
+    ...permits.map(({ holder, name, can }) => {
+      const who = holder.kind === "device" && holder.id === id ? "its own chat" : `${name} (${holder.kind}:${holder.id})`;
+      const read = can.filter((one) => one !== "see" || can.length === 1);
+      return `  ${who}: ${read.length === 0 ? "is told nothing of it" : read.map((one) => PERMIT_WORDS[one]).join(", ")}`;
+    }),
+    "",
+  ].join("\n");
 
 async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo, host: DeviceCliHost, id: string): Promise<number> {
   return await changeHardware(options, io, host, { action: "show", id }, (result, atOwner) => {

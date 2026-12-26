@@ -290,9 +290,10 @@ A device, or a board of it, may report what the [manifest](#what-a-device-says-i
 
 Until you approve it, and for anything else, the owner refuses what it reports; the door tries again each half a minute, so an approved board is heard soon after. The last of each is kept by the board it came from (`device:greenhouse/ear`), in the owner's memory only: until the owner stops, or the board is taken out or replaced. None of it begins a turn.
 
-- **On its page.** `tavi device show greenhouse` and Settings → **Hardware** show the last readings, the last press, the last of what is near and of how the device was moved, and the battery, each with when it was, and of a board that is connected its signal. A reading is marked too old to go by after half an hour, or after two of the longest waits the manifest declares (`everyS.max`), whichever is longer. They do not show whether somebody is there, nor does the device answer it.
-- **In Home.** Home is told what each device last measured, by the name you gave it, and how long ago, so "How warm is it?" is answered with the greenhouse's reading and says that it is the greenhouse's. A reading too old to go by is told as how long the device has said nothing, with no figure. With many devices it is told less of each, and then of fewer, and that there are more. A device's own chat is not told it.
-- **In the heartbeat.** It hears of a device that has [gone quiet](HEARTBEAT.md#the-homes-devices), and of a battery under 15%.
+- **On its page.** `tavi device show greenhouse` and Settings → **Hardware** show the last readings, the last press, the last of what is near and of how the device was moved, and the battery, each with when it was, and of a board that is connected its signal. A reading is marked too old to go by after half an hour, or after two of the longest waits the manifest declares (`everyS.max`), whichever is longer. They do not show whether somebody is there.
+- **In Home.** Home is told what each device last measured, by the name you gave it, and how long ago, so "How warm is it?" is answered with the greenhouse's reading and says that it is the greenhouse's. A reading too old to go by is told as how long the device has said nothing, with no figure. With many devices it is told less of each, and then of fewer, and that there are more. A device's own chat is told the same of itself.
+- **In any other chat of yours**, and in another device's, once it [may read the device](#which-chats-may-read-a-device).
+- **In the heartbeat**, that of each person whose chats [may read it](#which-chats-may-read-a-device). It hears of a device that has [gone quiet](HEARTBEAT.md#the-homes-devices), and of a battery under 15%.
 
 **What a board sends.** A board at the door sends what it reads, and the door works out the rest, so a small one need not:
 
@@ -316,6 +317,30 @@ tavi device button greenhouse top                                # asks nothing 
 ```
 
 Only a button of a board you approved asks, and only one its manifest declares: the same press is reported too. It asks once in two seconds at most, and while the device is muted it asks nothing. Up to 16 buttons of a device can ask something. `--lang bg` or `--lang en` says which language the question is in.
+
+#### Which chats may read a device
+
+A chat is told of a device only as far as you let it: whose chats those are, and what of the device, is on the device's page in Settings → **Hardware** and in `tavi device permit`.
+
+| May | Is told |
+| :--- | :--- |
+| `see` | That the device is there, by its name and place, and what it is, as you approved it |
+| `read` | What it measures and how its battery is, each with its unit and how long ago |
+| `presence` | Whether it senses somebody there, and when it last said so |
+
+- **Who can be let.** Each admin, for every chat of their own, and each other device, for the chat it has. A [member's](SECURITY-MODEL.md) chats never can, nor a chat that others read: a group, a room, one you shared.
+- **As it begins.** The admin who adds a device, or lets a board in as one, may `see` and `read` it from then on. Nobody else may until you say so, and nobody is told whether somebody is there, which says who is home. A device's own chat always reads the device itself.
+- **What such a chat does.** It is told which devices it can read, at most six and 400 characters of them, and reads one with the tool `devices.read`; `reach.list` lists them all, and `devices.describe` says what one is. They are answered from what the owner remembers: the device is asked nothing. A reading too old to go by comes without its figure, and only with when it was last heard.
+- **What it is not told.** A device it may not reach is answered as one that does not exist. A sentence of a maker's that reads like an instruction is left out, whoever approved it.
+
+```bash
+tavi device permit greenhouse                                    # whose chats are told of it, and what
+tavi device permit greenhouse --to hall --can read               # the hall device's chat may read it
+tavi device permit greenhouse --to Ada --can read,presence       # so may Ada's, and whether somebody is there
+tavi device permit greenhouse --to hall --can none               # and no more
+```
+
+What you say holds from the next question. It does not reach back: what a chat was told stays in that chat, and a device's chat can search your earlier ones like any chat of yours, so it may find there what another was told of a device. To keep that out of the room, turn memory off in the device's chat. An admin who is made a member loses what they had, and does not get it back with the role.
 
 ### A unit that joins with a ticket
 
