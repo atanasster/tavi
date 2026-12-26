@@ -2052,6 +2052,22 @@ describe("approval decisions", () => {
     expect(notice?.textContent).not.toContain("git status --short");
     expect(notice?.textContent).not.toContain("files.write");
   });
+  it("says that an Always allow of a device or another chat is a permit, and where it is taken back", async () => {
+    const requests = [
+      { toolName: "files.write", subjects: ["notes/*.md"] },
+      { toolName: "devices.call", subjects: ["front-hall"] },
+      { toolName: "chats.send", subjects: ["garden"] },
+    ].map((more, at) => ({ ...request(`c${String(at)}`, "external"), allowedScopes: ["once", "always"] as const, ...more }));
+    const { store } = fakeStore({
+      connection: "ready",
+      runs: [run("ui-1", "p", { taskId: "task-1", status: "awaiting_approval", pending: [{ taskId: "task-1", steps: 1, requests }] })],
+    });
+    const page = await mount(<App store={store} client={silent} workspaceId="default" />);
+    const notice = [...page.querySelectorAll(".round .notice")].find((node) => node.textContent?.startsWith("Always allow"));
+    expect([...(notice?.querySelectorAll("code") ?? [])].map((node) => node.textContent)).toEqual(["files.write notes/*.md"]);
+    expect(notice?.textContent).toContain("take it back in Settings → Hardware.");
+    expect(notice?.textContent).toContain("under Other chats.");
+  });
   it("says an Always allow in another person's chat is for their chats", async () => {
     const always = { ...request("c1", "external"), allowedScopes: ["once", "always"] as const, subjects: ["git status"] };
     const runs = [

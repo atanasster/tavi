@@ -753,7 +753,8 @@ covers:
   legal acceptance, or destructive actions across the protected-field languages,
   or any form-submitting control outside a strict search form) and acting by
   sight (`browser.vision_act`) ask once, and are refused where nobody attends.
-- **Sending elsewhere** — `messaging.send_to`, `routines.run` and
+- **Sending elsewhere** — `messaging.send_to`, `devices.call` (whoever is near
+  the device hears or reads it), `routines.run` and
   `routines.retry_delivery` — except a schedule's own brief: a fire's
   `messaging.send_to` to the schedule's alert destination
   (`--alert-connection`/`--alert-destination`, no other thread or topic) is

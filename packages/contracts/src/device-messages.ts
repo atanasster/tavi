@@ -1,17 +1,30 @@
 import { z } from "zod";
 
-import { MANIFEST_CALL_MAX_MS, MANIFEST_COUNTS, MANIFEST_STRING_MAX, ManifestDeviceSchema } from "./device-manifest.js";
+import {
+  CALL_REASONS,
+  callAccept,
+  CallRefSchema as ref,
+  callResult,
+  DeclaredNameSchema as declared,
+  fewKeys,
+  flatValues as flat,
+  u32,
+} from "./device-calls.js";
+import { ManifestDeviceSchema } from "./device-manifest.js";
 import { SetupCodeSchema } from "./join.js";
 import {
   LinkNameSchema,
+  MANIFEST_CALL_MAX_MS,
+  MANIFEST_COUNTS,
+  MANIFEST_STRING_MAX,
   ManifestCapabilitySchema,
-  manifestClaim,
   ManifestPartIdSchema,
   ManifestPieceMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
   ReadingMessageSchema,
   ReleasedMessageSchema,
+  manifestClaim,
 } from "./link-manifest.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
 import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNIT_STORES, UnitIdSchema } from "./units.js";
@@ -28,17 +41,8 @@ import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNI
  * A shape whose name begins `Draft` is not in use yet and may change before it is.
  */
 
-const u32 = z.number().int().min(0).max(4_294_967_295);
-/** A call's id, a task's reference: the sender's own, unique while it is open. */
-const ref = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
-/** A name the manifest declared: a tool, a stage, a state, a setting, a question, an answer, a fault. */
-const declared = z.string().regex(/^[a-z][a-z0-9_]{0,31}$/);
 const scalar = z.union([z.number(), z.boolean(), declared]);
 
-const fewKeys = [
-  (data: Readonly<Record<string, unknown>>) => Object.keys(data).length <= MANIFEST_COUNTS.properties,
-  `at most ${String(MANIFEST_COUNTS.properties)} keys`,
-] as const;
 /** A string a tool is called with: one of a list's, a catalog's id, or a person's or a model's words. */
 const words = z.string().regex(new RegExp(`^[^\\u0000-\\u001f\\u007f-\\u009f]{0,${String(MANIFEST_STRING_MAX)}}$`, "u"));
 
@@ -59,20 +63,8 @@ export const CallMessageSchema = z.strictObject({
 });
 /** Stop a call under way. A task it started goes on. */
 export const CancelMessageSchema = z.strictObject({ type: z.literal("cancel"), id: ref });
-/** Why a device does not take a call. */
-export const CALL_REFUSALS = [
-  "busy",
-  "refused",
-  "invalid",
-  "unknown",
-  "limit",
-  "not_ready",
-  "wrong_mode",
-  "not_in_control",
-  "stale",
-] as const;
 /** Its first answer to a call, at once: taken, or with `refused` not, and then nothing more follows. */
-export const AcceptMessageSchema = z.strictObject({ type: z.literal("accept"), id: ref, refused: z.enum(CALL_REFUSALS).optional() });
+export const AcceptMessageSchema = z.strictObject({ type: z.literal("accept"), ...callAccept });
 const progress = {
   /** One of the stages the tool declared. */
   stage: declared.optional(),
@@ -86,54 +78,8 @@ export const ProgressMessageSchema = z.strictObject({
   ...progress,
   pct: z.number().int().min(0).max(100).optional(),
 });
-export const CALL_OUTCOMES = [
-  "done",
-  "started",
-  "failed",
-  "cancelled",
-  "expired",
-  "blocked",
-  "limit",
-  "stopped",
-  "replaced",
-  "interrupted",
-] as const;
-/** Why a call or a task ended as it did. */
-export const CALL_REASONS = [
-  "obstacle",
-  "edge",
-  "lifted",
-  "stall",
-  "fault",
-  "deadman",
-  "timeout",
-  "unreachable",
-  "battery",
-  "safety",
-  "person",
-  "app",
-  "schedule",
-  "newer",
-  "link",
-] as const;
-/** Flat values under names of the maker's: what a tool answers, what an event adds. A string is a token, never a sentence. */
-const flat = z.record(declared, z.union([z.number(), z.boolean(), LinkNameSchema])).refine(...fewKeys);
 /** The end of a call that was taken: exactly one. */
-export const ResultMessageSchema = z.strictObject({
-  type: z.literal("result"),
-  id: ref,
-  outcome: z.enum(CALL_OUTCOMES),
-  /** The task a `started` began. */
-  ref: ref.optional(),
-  reason: z.enum(CALL_REASONS).optional(),
-  output: flat.optional(),
-  /** What it did, where that is not what was asked. */
-  applied: flat.optional(),
-  /** How it knows a `done` is so. */
-  verified: z.enum(["measured", "judged", "none"]).optional(),
-  /** It takes no further call until a person clears it at the device. */
-  latched: z.boolean().optional(),
-});
+export const ResultMessageSchema = z.strictObject({ type: z.literal("result"), ...callResult });
 /** A declared event. */
 export const EventMessageSchema = z.strictObject({ type: z.literal("event"), id: LinkNameSchema, ageMs: u32, data: flat.optional() });
 

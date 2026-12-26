@@ -62,7 +62,10 @@ function bells(dueMs: readonly number[] = []) {
   });
   const timer = (seconds: number): void => mine.take([{ kind: "timer.set", seconds }]);
   const remind = (noticeId: string): void => mine.remind({ noticeId, say: `Mind ${noticeId}.`, lang: "en" });
-  return { mine, mouth, said, told, kept, log, state, timer, remind };
+  /** Has it say `text` for a chat, and keeps how that ended. */
+  const ends: string[] = [];
+  const announce = (text: string, ttlMs = 30_000) => mine.announce({ say: text, lang: "en" }, ttlMs, (how) => ends.push(`${text} ${how}`));
+  return { mine, mouth, said, told, kept, log, state, timer, remind, ends, announce };
 }
 
 const seconds = async (count: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(count * 1_000));
@@ -197,6 +200,67 @@ describe("a timer", () => {
     expect(said).toEqual([]);
     await seconds(24 * 60 * 60 + 0.5);
     expect(said.length).toBe(1);
+  });
+});
+
+describe("what a chat has it say", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("waits until nobody talks, is said after a chime, one after another, and its end is told", async () => {
+    const { said, ends, state, announce } = bells();
+    state.talking = true;
+    announce("One.");
+    announce("Two.");
+    await seconds(5);
+    expect([said, ends]).toEqual([[], []]);
+    state.talking = false;
+    await seconds(20);
+    expect(said.map((one) => one.replace(/ [\d.]+$/u, ""))).toEqual(["chime 5120", "One.", "chime 5120", "Two."]);
+    expect(ends).toEqual(["One. whole", "Two. whole"]);
+  });
+
+  it("is not begun once its time is over, and is then said no more", async () => {
+    const { said, ends, state, announce } = bells();
+    state.answering = true;
+    announce("Late.", 3_000);
+    await seconds(4);
+    expect(ends).toEqual(["Late. late"]);
+    state.speaks = false;
+    announce("Unheard.", 3_000);
+    await seconds(4);
+    expect(ends[1]).toBe("Unheard. mute");
+    state.speaks = true;
+    state.answering = false;
+    await seconds(10);
+    expect(said).toEqual([]);
+  });
+
+  it("is stopped by a press, and taken back by its chat before it began or while it is said", async () => {
+    const { mine, said, ends, state, announce } = bells();
+    announce("One.");
+    await seconds(1.5);
+    expect(mine.hush()).toBe(true);
+    expect(mine.hush()).toBe(false);
+    expect(ends).toEqual(["One. cut"]);
+    state.talking = true;
+    const drop = announce("Two.");
+    drop();
+    state.talking = false;
+    const stop = announce("Three.");
+    await seconds(20);
+    expect(said.some((one) => one.startsWith("Two."))).toBe(false);
+    stop();
+    expect(ends).toEqual(["One. cut", "Three. whole"]);
+  });
+
+  it("failed when its last speaker went while it was said", async () => {
+    const { ends, state, announce } = bells();
+    announce("One.");
+    await seconds(1.5);
+    state.speaks = false;
+    await seconds(5);
+    expect(ends).toEqual(["One. failed"]);
   });
 });
 

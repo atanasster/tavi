@@ -4,7 +4,8 @@ import type { Locale } from "@tavi/contracts/i18n";
 import type { BoardMouth } from "./mouth.js";
 
 /**
- * What the boards of one device say unasked: that a timer ran out, the reminders the owner sends, and what a card asks.
+ * What the boards of one device say unasked: that a timer ran out, the reminders the owner sends, what a card asks, and
+ * what a chat has them say.
  * The owner leaves a timer to the device, so it is kept here, and rings though the owner is away. One that runs out
  * chimes and says so, and chimes on until a press, or for a minute. None sounds over a person who talks, and a timer or
  * a reminder not over a reply either.
@@ -46,6 +47,9 @@ export interface Asks {
   readonly lang: Locale;
 }
 
+/** How words that a chat had the device say ended: to their end, stopped by a person, lost with the voice or the speaker, or never begun, for want of a quiet moment or of what says them. */
+export type Announced = "whole" | "cut" | "failed" | "late" | "mute";
+
 export interface BoardBellsOptions {
   readonly mouth: BoardMouth;
   /** Whether a board has a speaker now. */
@@ -75,13 +79,25 @@ export interface BoardBells {
   readonly settled: (noticeId: string) => void;
   /** Says what the card asks that is up now, once nobody talks; nothing more of the one before it, which is over. */
   readonly card: (asks: Asks | undefined) => void;
-  /** Stops what rings, or the reminder that is said, and nothing else; whether one did. */
+  /**
+   * Says what a chat has the device say, once it is quiet and no later than `ttlMs` from now; `over` is told once how it
+   * ended. Answers how to take it back.
+   */
+  readonly announce: (words: Asks, ttlMs: number, over: (how: Announced) => void) => () => void;
+  /** Stops what rings, or the reminder or the chat's words that are said, and nothing else; whether one did. */
   readonly hush: () => boolean;
   /** A timer runs, or rings. */
   readonly waits: () => boolean;
   /** The device is gone for good: no timer of it will ring. */
   readonly forget: () => void;
   readonly close: () => void;
+}
+
+/** Words that a chat has the device say. */
+interface Announcement {
+  readonly words: Asks;
+  readonly untilMs: number;
+  readonly over: (how: Announced) => void;
 }
 
 interface Ring {
@@ -110,6 +126,10 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
   /** What a card asks that was not said yet, and what takes back the words of one that was. */
   let asks: Asks | undefined;
   let dropCard = (): void => {};
+  /** What chats have it say, in the order they asked. */
+  const announced: Announcement[] = [];
+  /** The one that is being said, and what takes it back. */
+  let announcing: { readonly one: Announcement; readonly drop: () => void } | undefined;
   /** When somebody was last talking. */
   let talkedMs = Number.NEGATIVE_INFINITY;
   let looks: NodeJS.Timeout | undefined;
@@ -192,11 +212,37 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
     dropCard = mouth.say({ what: { text, lang } });
     return Number.POSITIVE_INFINITY;
   };
+  /** Says the next of what chats have it say, and says when to look again. */
+  const announceNext = (now: number): number => {
+    while (announced[0] !== undefined && now >= announced[0].untilMs) announced.shift()?.over(speaks() && says() ? "late" : "mute");
+    const [next] = announced;
+    if (next === undefined) return Number.POSITIVE_INFINITY;
+    if (!speaks() || !says() || ring !== undefined || answering() || !quiet(now)) return Math.min(next.untilMs, now + LOOK_EVERY_MS);
+    announced.shift();
+    const { words, over } = next;
+    const dropChime = mouth.say({ what: { sound: chime(REMINDER_NOTES) } });
+    const dropWords = mouth.say({
+      what: { text: words.say, lang: words.lang },
+      over: ({ whole, broken }) => {
+        announcing = undefined;
+        // One that went on with no speaker there was heard by nobody.
+        over(broken === true || !speaks() ? "failed" : whole ? "whole" : "cut");
+      },
+    });
+    announcing = {
+      one: next,
+      drop: () => {
+        dropWords();
+        dropChime();
+      },
+    };
+    return now + LOOK_EVERY_MS;
+  };
   const look = (): void => {
     clearTimeout(looks);
     if (closed) return;
     const now = nowMs();
-    const next = Math.min(askNext(now), ringOut(now), remindNext(now));
+    const next = Math.min(askNext(now), ringOut(now), remindNext(now), announceNext(now));
     if (timers.length !== told.length || timers.some((dueMs, at) => dueMs !== told[at])) kept?.changed((told = [...timers]));
     if (next === Number.POSITIVE_INFINITY) return;
     looks = setTimeout(look, Math.min(SLEEP_MAX_MS, Math.max(1, next - nowMs())));
@@ -241,10 +287,21 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
       asks = next;
       look();
     },
+    announce: (words, ttlMs, over) => {
+      const one = { words, untilMs: nowMs() + ttlMs, over };
+      announced.push(one);
+      look();
+      return () => {
+        const at = announced.indexOf(one);
+        if (at >= 0) announced.splice(at, 1);
+        else if (announcing?.one === one) announcing.drop();
+      };
+    },
     hush: () => {
       const rang = ring?.sounded === true ? ring : undefined;
-      if (rang === undefined && dropReminder === undefined) return false;
+      if (rang === undefined && dropReminder === undefined && announcing === undefined) return false;
       dropReminder?.();
+      announcing?.drop();
       if (rang !== undefined) {
         const now = nowMs();
         timers = timers.filter((dueMs) => dueMs > now);

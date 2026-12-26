@@ -11,6 +11,7 @@ import { usePerson } from "../shell/Workspace.js";
 import type { loadRoundCalls } from "./approvals-api.js";
 import { expiryLabel, scopeButton, type PendingRoundCard } from "./inbox-model.js";
 import { Button } from "../../ui/Button.js";
+import { makesRule, permitWords } from "../../lib/always.js";
 import { translateCore, translateNow, useT } from "../../lib/i18n.js";
 import { withParts } from "../../ui/with-parts.js";
 import { spoken, type Said } from "../chat/store/said.js";
@@ -338,7 +339,14 @@ export function RoundCard({
         </div>
       )}
       {scopes.includes("always") && armed === undefined ? (
-        <p className="center-card-hint meta">{t(theirs ? "center.roundCard.alwaysTheirsHint" : "center.roundCard.alwaysHint")}</p>
+        <p className="center-card-hint meta">
+          {[
+            ...(card.calls.some(({ toolId }) => makesRule(toolId))
+              ? [t(theirs ? "center.roundCard.alwaysTheirsHint" : "center.roundCard.alwaysHint")]
+              : []),
+            ...permitWords(card.calls.map(({ toolId }) => toolId)).map((words) => t(words)),
+          ].join(" ")}
+        </p>
       ) : null}
       {outcome?.kind === "error" ? <Failure>{outcome.message}</Failure> : null}
     </li>

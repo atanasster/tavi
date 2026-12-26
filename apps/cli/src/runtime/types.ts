@@ -1,5 +1,6 @@
 import type { SpokenBriefs } from "../features/device/brief.js";
 import type { LiveNumbers } from "../features/device/live.js";
+import type { DeviceCalls } from "../features/device/calls.js";
 import type { DeviceCards } from "../features/device/cards.js";
 import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
@@ -8,6 +9,7 @@ import type { PriceReader } from "../features/prices/finnhub.js";
 import type { SpokenReplies } from "../features/device/heard.js";
 import type { InvocationContext, OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
+import type { ApprovalRoundSettlement } from "@tavi/agent-host/workflow";
 import type {
   BrowserLiveSource,
   ChatFolder,
@@ -484,7 +486,12 @@ export interface RuntimeWorldPort extends PresencePort {
   senses(workspaceId: string): boolean;
   digest(workspaceId: string): string | undefined;
   /** What the turn's chat is told of the devices served by name (`DeviceReach.told`). */
-  told(context: InvocationContext, isHome: boolean): Promise<{ readonly devices?: string; readonly reach?: string }>;
+  told(
+    context: InvocationContext,
+    isHome: boolean,
+  ): Promise<{ readonly devices?: string; readonly reach?: string; readonly acts?: string }>;
+  /** A round of approvals was settled: what its person always allows of a device from now on is kept. */
+  settled(settlement: ApprovalRoundSettlement): Promise<void>;
 }
 
 export interface TaviRuntime {
@@ -729,6 +736,8 @@ export interface TaviRuntime {
   /** What a named device is told unasked: its reminders, as they fall due (`device.notice`). */
   readonly deviceNotices: DeviceNotices;
   readonly deviceCards: DeviceCards;
+  /** What the chats have the devices served by name do now. */
+  readonly deviceCalls: DeviceCalls;
   /** The devices served by name, as they are now. */
   readonly devices: DeviceRegistry;
   /** The person's other chats that the chat of `taskId` can write to in the turn it takes now. */

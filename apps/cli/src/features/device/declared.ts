@@ -211,6 +211,18 @@ export function offersOf(device: DeviceRecord, approved: ReadonlyMap<string | nu
   return OFFERS.filter((one) => bodies.some(({ capabilities }) => capabilities?.[one] !== undefined));
 }
 
+/** What a chat can have a device do, by what is in force of it: say something where it has a speaker, and show it where a screen of its shows a message. */
+const DEVICE_ACTS = ["say", "show"] as const;
+export type DeviceAct = (typeof DEVICE_ACTS)[number];
+export function actsOf(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): readonly DeviceAct[] {
+  const { manifests } = manifestsInForce(device, approved);
+  const does = {
+    say: offersOf(device, approved).includes("speaks"),
+    show: showsOf(manifests).some(({ catalog }) => catalog.includes("card.message")),
+  } satisfies Record<DeviceAct, boolean>;
+  return DEVICE_ACTS.filter((one) => does[one]);
+}
+
 /**
  * What a chat that reaches `device` is told it is: what a person approved of each of its boards, but for the tools it says it
  * has, which no chat can call yet. Its maker's words are left out where they read like an order.

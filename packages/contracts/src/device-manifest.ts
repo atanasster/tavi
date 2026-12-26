@@ -3,7 +3,14 @@ import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
 import { DEVICE_MAX_CAMERAS, DeviceCameraSpecSchema } from "./device-ipc.js";
 import { DisplayCapabilitiesSchema } from "./display.js";
-import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestPartIdSchema } from "./link-manifest.js";
+import {
+  LinkNameSchema,
+  MANIFEST_CALL_MAX_MS,
+  MANIFEST_COUNTS,
+  MANIFEST_MAX_BYTES,
+  MANIFEST_STRING_MAX,
+  ManifestPartIdSchema,
+} from "./link-manifest.js";
 import { MotionLimitsSchema } from "./motion-protocol.js";
 import { ENV_QUANTITIES } from "./sensor-kinds.js";
 import { shownText } from "./shown-text.js";
@@ -29,29 +36,7 @@ import { isRecord } from "./util.js";
 export const MANIFEST_VERSION = 1;
 /** The lengths of its texts, in characters (code points). */
 export const MANIFEST_TEXT = { about: 240, description: 200, title: 40 } as const;
-/** How many of each thing it lists. */
-export const MANIFEST_COUNTS = {
-  readings: 16,
-  events: 16,
-  inputs: 16,
-  states: 8,
-  values: 12,
-  catalogs: 4,
-  entries: 64,
-  settings: 16,
-  questions: 8,
-  answers: 4,
-  tools: 16,
-  properties: 8,
-  ids: 16,
-  stages: 8,
-  faults: 16,
-  parts: 16,
-} as const;
-/** The longest string a tool's input takes. */
-export const MANIFEST_STRING_MAX = 128;
-/** The longest a call may hold its caller, and what a tool that names no `maxMs` is given. */
-export const MANIFEST_CALL_MAX_MS = 600_000;
+/** What a tool that names no `maxMs` is given. */
 export const MANIFEST_CALL_DEFAULT_MS = 30_000;
 /** The longest a task may run, and what one that names no `maxS` is given. */
 export const MANIFEST_TASK_MAX_S = 86_400;

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  DEVICES_CALL_TOOL_ID,
   DEVICES_READ_TOOL_ID,
   DISCOVERED_TOOLS_MAX,
   MAX_MODEL_TOOLS,
@@ -334,6 +335,7 @@ export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
   "prices.quote",
   // Offered to a chat that may read a device, or can write to another chat: it is told which in each step's note, which a
   // small model follows at once. Behind the search, it messaged a person instead, or asked the one who was asking.
+  DEVICES_CALL_TOOL_ID,
   DEVICES_READ_TOOL_ID,
   "chats.send",
   "chats.ask",

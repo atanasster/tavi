@@ -80,6 +80,19 @@ export * from "./onboarding-advice.js";
 export * from "./canonical-json.js";
 export * from "./device-manifest.js";
 export * from "./turn-device.js";
+export {
+  CALL_OUTCOMES,
+  CALL_REASONS,
+  CALL_REFUSALS,
+  DEVICE_SAY_MAX,
+  DEVICE_SAY_TTL_MS,
+  DEVICE_SHOW_MAX,
+  DEVICE_SPOKEN_MAX,
+  type CallOutcome,
+  type CallReason,
+  type CallRefusal,
+} from "./device-calls.js";
+export { shownText } from "./shown-text.js";
 export * from "./device-messages.js";
 export * from "./join.js";
 export * from "./device-registry.js";

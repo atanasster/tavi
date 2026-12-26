@@ -935,6 +935,8 @@ export interface ApprovalRoundSettlement {
     readonly note?: string;
     /** The session grants or workspace rules the decision created, so the audit trail can say what to revoke. */
     readonly created?: readonly { readonly id: string; readonly argMatcher?: string }[];
+    /** What the call was approved for beside its input, as its tool's assessment bound it (`CallAssessment.bindingHash`). */
+    readonly bindingHash?: string;
   }[];
 }
 

@@ -12,9 +12,10 @@ import type { AsyncRepository } from "./persistence-types.js";
  * What a permit allows, each for itself:
  * - `see`: that it is there, where it stands and what it can do. It comes with every other.
  * - `read`: what it measures, and how it is.
+ * - `operate`: have it say or show something with nobody asked first. Without it a person is, each time.
  * - `presence`: whether it senses somebody there, which is no reading of a room: it says who is home.
  */
-export const PERMITS = ["see", "read", "presence"] as const;
+export const PERMITS = ["see", "read", "operate", "presence"] as const;
 export type Permit = (typeof PERMITS)[number];
 
 export const PermitHolderSchema = z.discriminatedUnion("kind", [

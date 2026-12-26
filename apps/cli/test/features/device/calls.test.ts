@@ -1,0 +1,140 @@
+import { CLIENT_PROTOCOL_VERSION, DeviceClientEventSchema } from "@tavi/contracts";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createDeviceCalls, DEVICE_SAY_WAIT_MS, type DeviceAsk } from "../../../src/features/device/calls.js";
+
+/** What a chat has a device do, from the owner's side: sent once, and answered once or not at all. */
+
+const HALL = "hall";
+
+let keys = 0;
+/** A call of its own; `key` for the same one run again. */
+const one = (text: string, key = `key_${String((keys += 1))}`) => ({ deviceId: HALL, text, key });
+
+function calls() {
+  let next = 0;
+  const mine = createDeviceCalls({ newId: () => `call_${String((next += 1))}`, localeOf: async () => "bg" });
+  const asked: DeviceAsk[] = [];
+  const away = mine.watch(HALL, (ask) => asked.push(ask) > 0);
+  return { mine, asked, away };
+}
+
+describe("what a device is asked to do", () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it("is sent in the language its letters are of, or the device's own, and ends as the device says", async () => {
+    const { mine, asked } = calls();
+    const bulgarian = mine.say({ ...one("Вечерята е готова"), workspaceId: "default" });
+    const plain = mine.say({ ...one("12:30"), workspaceId: "default" });
+    const shown = mine.show(one("Dinner"));
+    await vi.waitFor(() => expect(asked).toHaveLength(3));
+    expect(asked).toContainEqual({ kind: "device.show", id: "call_2", text: "Dinner" });
+    expect(asked).toContainEqual({ kind: "device.say", id: "call_1", text: "Вечерята е готова", lang: "bg", ttlMs: 30_000 });
+    expect(asked[2]).toMatchObject({ kind: "device.say", id: "call_3", lang: "bg" });
+    // Another device's word for it counts for nothing.
+    expect(mine.answered("attic", { action: "result", id: "call_1", outcome: "done" })).toBe(false);
+    // Taken, and not over.
+    expect(mine.answered(HALL, { action: "accept", id: "call_1" })).toBe(true);
+    expect(mine.answered(HALL, { action: "result", id: "call_1", outcome: "interrupted", reason: "person" })).toBe(true);
+    expect(mine.answered(HALL, { action: "accept", id: "call_3", refused: "not_ready" })).toBe(true);
+    expect(mine.answered(HALL, { action: "result", id: "call_2", outcome: "done" })).toBe(true);
+    expect(await bulgarian).toEqual({ how: "ended", outcome: "interrupted", reason: "person" });
+    expect(await plain).toEqual({ how: "refused", refused: "not_ready" });
+    expect(await shown).toEqual({ how: "ended", outcome: "done" });
+    expect(mine.answered(HALL, { action: "result", id: "call_2", outcome: "done" })).toBe(false);
+  });
+
+  it("is not sent to one that is away, and is not known of one that goes away or never answers", async () => {
+    const { mine, asked, away } = calls();
+    const lost = mine.show(one("Dinner"));
+    away();
+    expect(await lost).toEqual({ how: "unknown" });
+    expect(await mine.show(one("Dinner"))).toEqual({ how: "away" });
+    mine.watch(HALL, (ask) => asked.push(ask) > 0);
+    const silent = mine.say({ ...one("Dinner"), workspaceId: "default" });
+    await vi.advanceTimersByTimeAsync(DEVICE_SAY_WAIT_MS);
+    expect(await silent).toEqual({ how: "unknown" });
+    // It is told to leave it, so that it says nothing the chat was told is not known.
+    expect(asked.map(({ kind }) => kind)).toEqual(["device.show", "device.say", "device.cancel"]);
+  });
+
+  it("goes on for a device that connected again before its old connection was let go", async () => {
+    const { mine, asked, away } = calls();
+    const again: DeviceAsk[] = [];
+    mine.watch(HALL, (ask) => again.push(ask) > 0);
+    away();
+    const shown = mine.show(one("Dinner"));
+    expect([asked, again]).toMatchObject([[], [{ kind: "device.show" }]]);
+    mine.answered(HALL, { action: "result", id: "call_1", outcome: "done" });
+    expect(await shown).toMatchObject({ outcome: "done" });
+  });
+
+  it("is taken back with the turn that asked for it", async () => {
+    const { mine, asked } = calls();
+    const turn = new AbortController();
+    const said = mine.say({ ...one("Dinner"), workspaceId: "default", signal: turn.signal });
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    turn.abort(new Error("stopped"));
+    await expect(said).rejects.toThrow("stopped");
+    expect(asked[1]).toEqual({ kind: "device.cancel", id: "call_1" });
+    await expect(mine.show({ ...one("Dinner"), signal: turn.signal })).rejects.toThrow("stopped");
+    expect(asked).toHaveLength(2);
+  });
+
+  it("is not done again when the step that called for it is run again, but for what was not done", async () => {
+    const { mine, asked } = calls();
+    const again = { ...one("Dinner", "same"), workspaceId: "default" };
+    const first = mine.say(again);
+    const beside = mine.say(again);
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    mine.answered(HALL, { action: "result", id: "call_1", outcome: "expired" });
+    expect(await first).toEqual({ how: "ended", outcome: "expired" });
+    expect(await beside).toEqual(await first);
+    const second = mine.say(again);
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    mine.answered(HALL, { action: "result", id: "call_2", outcome: "done" });
+    expect(await second).toEqual({ how: "ended", outcome: "done" });
+    expect(await mine.say(again)).toEqual({ how: "ended", outcome: "done" });
+    expect(asked).toHaveLength(2);
+  });
+
+  it("goes out though its figures are longer in words, and not at all where they are too long", async () => {
+    const { mine, asked } = calls();
+    const figures = (count: number) => "Влакът е в 12:47, билетът струва 1234,56 лв. ".repeat(count).trim();
+    expect(figures(11).length).toBeLessThanOrEqual(500);
+    void mine.say({ ...one(figures(11)), workspaceId: "default" });
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    const [ask] = asked;
+    expect(ask?.kind === "device.say" ? ask.text.length : 0).toBeGreaterThan(500);
+    const envelope = {
+      protocolVersion: CLIENT_PROTOCOL_VERSION,
+      epoch: "device",
+      sequence: 1,
+      runId: "device",
+      attemptId: "device",
+      at: "2026-12-26T09:00:00.000Z",
+    };
+    expect(DeviceClientEventSchema.safeParse({ ...envelope, ...ask }).error?.issues).toBeUndefined();
+    expect(await mine.say({ ...one(figures(60)), workspaceId: "default" })).toEqual({ how: "long" });
+    expect(asked).toHaveLength(1);
+  });
+
+  it("is told at once of a connection that takes nothing more", async () => {
+    const { mine } = calls();
+    mine.watch(HALL, () => false);
+    expect(await mine.show(one("Dinner"))).toEqual({ how: "away" });
+  });
+
+  it("is taken back over the connection there is now", async () => {
+    const { mine, asked, away } = calls();
+    const turn = new AbortController();
+    const shown = mine.show({ ...one("Dinner"), signal: turn.signal });
+    const again: DeviceAsk[] = [];
+    mine.watch(HALL, (ask) => again.push(ask) > 0);
+    away();
+    turn.abort(new Error("stopped"));
+    await expect(shown).rejects.toThrow("stopped");
+    expect([asked.length, again]).toEqual([1, [{ kind: "device.cancel", id: "call_1" }]]);
+  });
+});

@@ -823,6 +823,9 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
     case "device.live":
     case "device.card":
     case "device.named":
+    case "device.say":
+    case "device.show":
+    case "device.cancel":
     case "display.scene":
     case "display.attend":
     case "display.speech":

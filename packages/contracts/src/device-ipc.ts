@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { callAccept, callResult } from "./device-calls.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { utf8Bytes } from "./content-label.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
@@ -59,6 +60,8 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   // The whole action is 11's: its one field stands for it.
   brief: { taskId: 11 },
   notice: { noticeId: 12 },
+  accept: { id: 15 },
+  result: { id: 15 },
   card: { cardId: 13 },
   manifest: { text: 14 },
   watch: { "cameras.source": 14 },
@@ -692,6 +695,9 @@ export type DeviceCardAnswer = (typeof DEVICE_CARD_ANSWERS)[number];
 /** What `device card` answers. `recorded: false`: the card is not this device's, is over, or was settled elsewhere. */
 export const DeviceCardResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceCardResult = z.infer<typeof DeviceCardResultSchema>;
+/** What `device accept` and `device result` answer. `recorded: false`: nothing of that id is open for this device. */
+export const DeviceCallAnswerResultSchema = z.object({ recorded: z.boolean() });
+export type DeviceCallAnswerResult = z.infer<typeof DeviceCallAnswerResultSchema>;
 
 /** The furthest one `device clock` step moves the owner's clock: a year and a day, in milliseconds. */
 export const DEVICE_CLOCK_ADVANCE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
@@ -851,6 +857,12 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * (`tavi device approvals`).
    */
   sinceDeviceProtocol(13, z.strictObject({ action: z.literal("card"), cardId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_CARD_ANSWERS) })),
+  /**
+   * What became of something the watch asked it to do (`device.say`, `device.show`, device protocol 15): not taken, and
+   * why, or how it ended, once.
+   */
+  sinceDeviceProtocol(15, z.strictObject({ action: z.literal("accept"), ...callAccept })),
+  sinceDeviceProtocol(15, z.strictObject({ action: z.literal("result"), ...callResult })),
   /**
    * The person answered an approval Home's turn waits on, the one an
    * `approval.required` on a device subscription named, and no other: by its
@@ -1120,6 +1132,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
   report: DeviceSensorResultSchema,
   notice: DeviceNoticeResultSchema,
   card: DeviceCardResultSchema,
+  accept: DeviceCallAnswerResultSchema,
+  result: DeviceCallAnswerResultSchema,
   manifest: DeviceManifestResultSchema,
   simulate: DeviceSimulateResultSchema,
   clock: DeviceClockResultSchema,
@@ -1148,10 +1162,12 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   seen (`device manifest`), and which of its boards has a camera (`source` in `device watch`'s `cameras`); it is told
  *   what the household calls it, and the time zone it keeps, in the settings answer (`device`) and, when its name
  *   changes, by the `device.named` event on its watch.
+ * - 15: a named device does something for a chat that need not be its own: the `device.say`, `device.show` and
+ *   `device.cancel` events on its watch, and what became of it (`device accept`, `device result`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 14;
+export const DEVICE_PROTOCOL_VERSION = 15;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

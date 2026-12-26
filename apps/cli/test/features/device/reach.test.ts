@@ -347,6 +347,11 @@ describe("which devices a chat reaches", () => {
     });
     // One who may read nothing is told nothing.
     expect(await reach.told(context({ principalId: "ada" }), true)).toEqual({});
+    // What the chat reached is kept for the calls of the step it was told for, a worker's of it included.
+    await reach.told(context(), false);
+    expect(reach.listed(context({ runId: "worker", chatTaskId: "chat" }))?.devices.map(({ device }) => device.id)).toEqual(["greenhouse"]);
+    expect(reach.listed(context({ runId: "hall-chat" }))?.itself).toBe("hall");
+    expect(reach.listed(context({ runId: "other" }))).toBeUndefined();
   });
 });
 

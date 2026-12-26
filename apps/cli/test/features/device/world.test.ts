@@ -29,6 +29,8 @@ function hubAt(start = 1_000) {
   return { hub, observe, advance: (ms: number) => (now += ms), now: () => now };
 }
 
+const settled = async (): Promise<void> => {};
+
 describe("what the sensors say beside the device", () => {
   it("reads presence and the digest for the device's workspace alone, and nothing before a sensor spoke", async () => {
     const { hub, observe } = hubAt();
@@ -36,7 +38,7 @@ describe("what the sensors say beside the device", () => {
     const port = worldPortOf(
       () => "default",
       () => loaded,
-      { any: () => true, told: async () => ({ devices: '"Hall": 21 °C, now.' }) },
+      { any: () => true, told: async () => ({ devices: '"Hall": 21 °C, now.' }), settled },
     );
     expect(port.reading("default")).toBeUndefined();
     // Another workspace has nothing to ask, nor has one with neither a sensor nor a device.
@@ -44,7 +46,7 @@ describe("what the sensors say beside the device", () => {
     const bare = worldPortOf(
       () => "default",
       () => undefined,
-      { any: () => false, told: async () => ({}) },
+      { any: () => false, told: async () => ({}), settled },
     );
     expect(bare.senses("default")).toBe(false);
     loaded = hub;
@@ -65,7 +67,7 @@ describe("what the sensors say beside the device", () => {
     const port = worldPortOf(
       () => "default",
       () => hub,
-      { any: () => false, told: async () => ({}) },
+      { any: () => false, told: async () => ({}), settled },
     );
     observe("os.idle", { seconds: 900 }, "os");
     expect(port.reading("default")).toEqual({ presence: "away" });

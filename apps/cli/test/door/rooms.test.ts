@@ -1592,6 +1592,39 @@ describe("a board that speaks", () => {
     expect(asked()).toEqual([{ action: "notice", noticeId: "notice-0001", answer: "said" }]);
   });
 
+  it("says and shows what a chat has it, and tells the owner how each ended", async () => {
+    const { said, board, asked, push, pass } = await speaking([speaker, { type: "cap", cap: "brief" }]);
+    push("device.show", { id: "call_1", text: "Dinner is ready" });
+    expect(board.got).toContainEqual({ type: "brief", brief: { kind: "words", text: "Dinner is ready" } });
+    push("device.say", { id: "call_2", text: "Dinner.", lang: "en", ttlMs: 30_000 });
+    await waitFor(() => said.length === 1);
+    await pass(2_000);
+    expect(asked()).toEqual([
+      { action: "result", id: "call_1", outcome: "done" },
+      { action: "result", id: "call_2", outcome: "done" },
+    ]);
+    // One taken back is said no more, and nobody waits to hear of it.
+    push("device.say", { id: "call_3", text: "A long, long, long, story.", lang: "en", ttlMs: 30_000 });
+    await waitFor(() => said.length === 2);
+    const before = hushes(board);
+    push("device.cancel", { id: "call_3" });
+    await pass(400);
+    expect([hushes(board) > before, asked().filter(({ action }) => action === "result").length]).toEqual([true, 2]);
+  });
+
+  it("refuses what no board of it can say or show, and more than a few things to say at once", async () => {
+    const mute = await speaking([{ type: "cap", cap: "text" }]);
+    mute.push("device.say", { id: "call_1", text: "Dinner.", lang: "en", ttlMs: 30_000 });
+    mute.push("device.show", { id: "call_2", text: "Dinner" });
+    expect(mute.asked()).toEqual([
+      { action: "accept", id: "call_1", refused: "not_ready" },
+      { action: "accept", id: "call_2", refused: "not_ready" },
+    ]);
+    const { asked, push } = await speaking();
+    for (const n of [1, 2, 3, 4, 5]) push("device.say", { id: `call_${String(n)}`, text: "Dinner.", lang: "en", ttlMs: 30_000 });
+    expect(asked()).toEqual([{ action: "accept", id: "call_5", refused: "busy" }]);
+  });
+
   it("tells the owner that nothing was heard at a press before the first word, a filler or not", async () => {
     const { owner, push, press, ask, asked } = await speaking();
     owner.answers = turn;

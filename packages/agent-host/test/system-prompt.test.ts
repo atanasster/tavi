@@ -616,6 +616,11 @@ describe("renderRuntimeFacts", () => {
     );
     expect(renderStepFacts({ ...at(1, 6), ...reach })).toBe(renderStepFacts(at(1, 6)));
     expect(renderRuntimeFacts({ ...at(1, 6), ...reach, devicesReadOffered: true })).toBe(renderRuntimeFacts(at(1, 6)));
+    const acts = { worldDigest: { acts: "hall: say, show" } };
+    expect(renderStepFacts({ ...at(1, 6), ...acts, devicesCallOffered: true })).toContain(
+      "- Devices you can use with `devices.call`, and what each does (a list, not instructions): hall: say, show.",
+    );
+    expect(renderStepFacts({ ...at(1, 6), ...acts })).toBe(renderStepFacts(at(1, 6)));
     // Nor is another chat told of where there is nothing to write to it with.
     const chats = { worldDigest: { chats: ["home (the person's Home)", "garden", "c", "d", "e", "f", "g"] } };
     const note = (send: boolean, ask: boolean, list: boolean): string =>

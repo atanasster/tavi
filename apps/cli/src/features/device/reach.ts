@@ -14,6 +14,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder } from "@tavi/runtime";
 
+import { actsOf } from "./declared.js";
 import type { DeviceRegistry } from "./registry.js";
 import {
   agoOf,
@@ -53,8 +54,16 @@ export interface DeviceReach {
   readonly asker: (context: InvocationContext) => Promise<Asker>;
   /** The devices that whoever asks is told of, in the order of their handles. */
   readonly devices: (asker: Asker) => Promise<readonly ReachedDevice[]>;
-  /** What a turn is told unasked: `devices`, what those last measured, for a person's Home and a device's own chat; `reach`, what it can read. */
-  readonly told: (context: InvocationContext, isHome: boolean) => Promise<{ readonly devices?: string; readonly reach?: string }>;
+  /**
+   * What a turn is told unasked: `devices`, what those last measured, for a person's Home and a device's own chat;
+   * `reach`, what it can read; `acts`, what it can have others do.
+   */
+  readonly told: (
+    context: InvocationContext,
+    isHome: boolean,
+  ) => Promise<{ readonly devices?: string; readonly reach?: string; readonly acts?: string }>;
+  /** What the chat of a call reached when its turn's step was last told, and the device whose own chat it is. */
+  readonly listed: (context: InvocationContext) => { readonly devices: readonly ReachedDevice[]; readonly itself?: string } | undefined;
 }
 
 /** What a device says of who is there, which `read` alone does not tell. */
@@ -208,12 +217,29 @@ export function reachLine(reached: readonly ReachedDevice[]): string | undefined
   return line(shown);
 }
 
+/** What a chat can have the other devices do, as a list: `hall: say, show; kitchen: say`. Undefined when nothing. */
+export function actsLine(reached: readonly ReachedDevice[], itself: string | undefined): string | undefined {
+  const all = reached.flatMap(({ device, approved }) => {
+    const acts = device.id === itself ? [] : actsOf(device, approved);
+    return acts.length === 0 ? [] : [`${device.handle}: ${acts.join(", ")}`];
+  });
+  return all.length === 0
+    ? undefined
+    : `${all.slice(0, REACH_MAX_ENTRIES).join("; ")}${all.length > REACH_MAX_ENTRIES ? "; and more: use reach.list" : ""}`;
+}
+
 /** The one of `reached` that `said` means: by its handle, its id or its name. */
-export function reachedAs(reached: readonly ReachedDevice[], said: string): ReachedDevice {
+export function findReached(reached: readonly ReachedDevice[], said: string): ReachedDevice | undefined {
   const key = deviceKey(said);
-  const found =
+  return (
     reached.find(({ device }) => device.handle === said) ??
-    reached.find(({ device: { id, handle, name } }) => [handle, id, name].some((one) => deviceKey(one) === key));
+    reached.find(({ device: { id, handle, name } }) => [handle, id, name].some((one) => deviceKey(one) === key))
+  );
+}
+
+/** The same, or a refusal that names those there are. */
+export function reachedAs(reached: readonly ReachedDevice[], said: string): ReachedDevice {
+  const found = findReached(reached, said);
   if (found !== undefined) return found;
   const others = reached.map(({ device }) => device.handle);
   throw new TaviError(
@@ -222,7 +248,13 @@ export function reachedAs(reached: readonly ReachedDevice[], said: string): Reac
   );
 }
 
+/** How many chats' last reach is kept, for the calls of their steps to be judged by. */
+const REMEMBERED_MAX = 256;
+
 export function deviceReach({ registry, repositories, look }: ReachDependencies): DeviceReach {
+  const remembered = new Map<string, NonNullable<ReturnType<DeviceReach["listed"]>>>();
+  /** A worker's calls are its chat's. */
+  const chatOf = ({ chatTaskId, runId }: InvocationContext): string => chatTaskId ?? runId;
   /** Who holds what this chat may do, if anybody does. */
   const holderOf = async ({ workspaceId, principalId, forDeviceId, memoryReach }: Asker): Promise<PermitHolder | undefined> => {
     if (workspaceId !== DEFAULT_WORKSPACE_ID || memoryReach === "chat-only") return undefined;
@@ -258,6 +290,11 @@ export function deviceReach({ registry, repositories, look }: ReachDependencies)
       if (registry.list().length === 0) return {};
       const asker = await reach.asker(context);
       const reached = await reach.devices(asker);
+      const { forDeviceId: itself } = asker;
+      const chat = chatOf(context);
+      remembered.delete(chat);
+      remembered.set(chat, { devices: reached, ...definedOnly({ itself }) });
+      if (remembered.size > REMEMBERED_MAX) remembered.delete(remembered.keys().next().value ?? "");
       const measured = reached.filter(
         ({ can, device }) => can.includes("read") && (isHome || (context.chatTaskId === undefined && device.id === asker.forDeviceId)),
       );
@@ -268,8 +305,9 @@ export function deviceReach({ registry, repositories, look }: ReachDependencies)
           one.can.includes("presence") ||
           declaredBy(one).some(({ quantity }) => !isRoomQuantity(quantity)),
       );
-      return definedOnly({ devices: measuredLine(measured), reach: reachLine(named) });
+      return definedOnly({ devices: measuredLine(measured), reach: reachLine(named), acts: actsLine(reached, itself) });
     },
+    listed: (context) => remembered.get(chatOf(context)),
   };
   return reach;
 }

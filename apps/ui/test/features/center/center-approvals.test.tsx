@@ -305,6 +305,14 @@ describe("waiting approvals", () => {
     expect(hints).toEqual(["saves a rule for your chats;", "saves a rule for the chats of the person this chat belongs to;"]);
   });
 
+  it("says that an Always allow of a device is a permit, not a rule", async () => {
+    const row = pending("a1", { allowedScopes: ["once", "always"] });
+    const { client } = owner({ rows: [{ ...row, record: { ...row.record, toolId: "devices.call" } }] });
+    const page = await mount(inbox(client));
+    await settle();
+    expect(page.querySelector(".center-card .center-card-hint")?.textContent).toContain("take it back in Settings → Hardware.");
+  });
+
   it("asks a second, explicit step before approving a critical round, and sends the task card's approve", async () => {
     const { client, of } = owner({ rows: [pending("a1", { risk: "critical", allowedScopes: ["once"] })] });
     const page = await mount(inbox(client));

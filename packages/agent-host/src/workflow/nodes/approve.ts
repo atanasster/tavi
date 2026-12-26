@@ -336,14 +336,15 @@ export function createApproveNode(scope: WorkflowScope): WorkflowNode {
           ...(replyVia === undefined ? {} : { via: replyVia }),
           decisions: decisions.map((entry) => {
             const made = created.get(entry.callId);
+            const toolName = requestByCall.get(entry.callId)?.toolName ?? "unknown";
+            const bound = verdictOf(current, { id: entry.callId, name: toolName })?.bindingHash;
             return {
               callId: entry.callId,
-              toolName: requestByCall.get(entry.callId)?.toolName ?? "unknown",
+              toolName,
               approved: entry.approved,
               scope: applied.get(entry.callId) ?? "once",
               decidedBy: entry.decidedBy ?? "operator",
-              ...(entry.note === undefined ? {} : { note: entry.note }),
-              ...(made === undefined ? {} : { created: made }),
+              ...definedOnly({ note: entry.note, created: made, bindingHash: bound }),
             };
           }),
         });

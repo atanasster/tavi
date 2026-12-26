@@ -266,11 +266,12 @@ describe("Settings → Hardware", () => {
       [false, false],
     ]);
     await clickSettled(boxes(1)[1] as HTMLElement);
-    expect(boxes(1).map(({ checked }) => checked)).toEqual([true, true, false]);
+    expect(boxes(1).map(({ checked }) => checked)).toEqual([true, true, false, false]);
+    expect(groups[1]?.textContent).toContain("Has it say and show things without asking you first");
     expect(view.textContent).toContain("Saved for Greenhouse.");
     // Nothing is read of what one is not told is there.
     await clickSettled(boxes(0)[0] as HTMLElement);
-    expect(boxes(0).map(({ checked }) => checked)).toEqual([false, false, false]);
+    expect(boxes(0).map(({ checked }) => checked)).toEqual([false, false, false, false]);
     expect(asked).toEqual([
       { action: "permit", id: "hall", who: "device:greenhouse", can: ["see", "read"] },
       { action: "permit", id: "hall", who: "person:operator", can: [] },

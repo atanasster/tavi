@@ -407,6 +407,44 @@
       "valid": true
     },
     {
+      "name": "words a chat had it say, heard to their end (device protocol 15; a connection below it that sends it is refused INVALID_INPUT)",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "result",
+        "id": "call_1",
+        "outcome": "done"
+      },
+      "valid": true
+    },
+    {
+      "name": "a call that is not taken, and why",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "accept",
+        "id": "call_1",
+        "refused": "not_ready"
+      },
+      "valid": true
+    },
+    {
+      "name": "a call that ended in no way there is",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "result",
+        "id": "call_1",
+        "outcome": "maybe"
+      },
+      "valid": false
+    },
+    {
+      "name": "an end of a call that was over",
+      "definition": "DeviceCallAnswerResult",
+      "value": {
+        "recorded": false
+      },
+      "valid": true
+    },
+    {
       "name": "speech from a marked sector, not acted on (device protocol 10)",
       "definition": "DeviceUtteranceResult",
       "value": {

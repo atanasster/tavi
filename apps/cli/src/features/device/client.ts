@@ -762,10 +762,12 @@ const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): read
   `  tools: ${voiceCore === null ? "as the rest of your home" : `only ${voiceCore.join(", ")}`}`,
 ];
 
-const PERMIT_WORDS = { see: "knows it is there", read: "reads it", presence: "learns whether somebody is there" } as const satisfies Record<
-  Permit,
-  string
->;
+const PERMIT_WORDS = {
+  see: "knows it is there",
+  read: "reads it",
+  operate: "has it say and show things without asking",
+  presence: "learns whether somebody is there",
+} as const satisfies Record<Permit, string>;
 /** Whose chats may be told of a device. Nobody but an admin and a device could be. */
 const permitLines = (id: string, permits: readonly HardwarePermit[]): string =>
   [

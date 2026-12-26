@@ -482,6 +482,7 @@ export const settings = {
   "settings.hardware.permitItself": "Собственият му разговор",
   "settings.hardware.permitSee": "Знае, че го има, и какво има в него",
   "settings.hardware.permitRead": "Чете какво измерва и батерията му",
+  "settings.hardware.permitOperate": "Говори и показва чрез него, без да те пита",
   "settings.hardware.permitPresence": "Научава дали то усеща някого там",
   "settings.hardware.permitted": "Запазено за {who}. Важи от следващия въпрос.",
   "settings.hardware.about": "Какво е, с твои думи",

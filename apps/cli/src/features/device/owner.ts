@@ -225,6 +225,8 @@ export interface DeviceCommandDependencies {
   readonly briefs?: Pick<SpokenBriefs, "make" | "stop">;
   /** What came of a notice the watch brought (`device notice`); absent for a device that is sent none. */
   readonly answerNotice?: (noticeId: string, answer: DeviceNoticeAnswer) => Promise<boolean>;
+  /** What became of something the watch asked it to do (`device accept`, `device result`); absent for a device that is asked nothing. */
+  readonly answerCall?: (answer: Extract<DevicePayload, { readonly action: "accept" | "result" }>) => boolean;
   /** What the person made of a card the watch brought (`device card`); absent for a device that is sent none. */
   readonly answerCard?: (cardId: string, answer: DeviceCardAnswer) => Promise<boolean>;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
@@ -438,6 +440,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "notice")
     return { ok: true, result: { recorded: (await deps.answerNotice?.(input.noticeId, input.answer)) ?? false } };
   if (input.action === "card") return { ok: true, result: { recorded: (await deps.answerCard?.(input.cardId, input.answer)) ?? false } };
+  if (input.action === "accept" || input.action === "result") return { ok: true, result: { recorded: deps.answerCall?.(input) ?? false } };
   if (input.action === "timing") {
     const { action: _action, utteranceId, ...measured } = input;
     // A report that measured nothing writes no line.

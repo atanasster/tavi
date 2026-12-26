@@ -328,6 +328,7 @@ A chat is told of a device only as far as you let it: whose chats those are, and
 | :--- | :--- |
 | `see` | That the device is there, by its name and place, and what it is, as you approved it |
 | `read` | What it measures and how its battery is, each with its unit and how long ago |
+| `operate` | What `see` tells, and may have the device say and show things without asking you first |
 | `presence` | Whether it senses somebody there, and when it last said so |
 
 - **Who can be let.** Each admin, for every chat of their own, and each other device, for the chat it has. A [member's](SECURITY-MODEL.md) chats never can, nor a chat that others read: a group, a room, one you shared.
@@ -339,10 +340,21 @@ A chat is told of a device only as far as you let it: whose chats those are, and
 tavi device permit greenhouse                                    # whose chats are told of it, and what
 tavi device permit greenhouse --to hall --can read               # the hall device's chat may read it
 tavi device permit greenhouse --to Ada --can read,presence       # so may Ada's, and whether somebody is there
+tavi device permit hall --to Ada --can read,operate              # Ada's chats need not ask before they speak there
 tavi device permit greenhouse --to hall --can none               # and no more
 ```
 
 What you say holds from the next question. It does not reach back: what a chat was told stays in that chat, and a device's chat can search your earlier ones like any chat of yours, so it may find there what another was told of a device. To keep that out of the room, turn memory off in the device's chat. An admin who is made a member loses what they had, and does not get it back with the role.
+
+#### Having a device say or show something
+
+"Tell them in the kitchen that dinner is ready." "Put the door code on the hall display." Any chat that may `see` a device can have it do two things, where an approved board of it can: say something aloud, at most 500 characters, or show a few words on its screen, at most 40. The agent does it with the tool `devices.call`, and its answer says what came of it.
+
+- **You are asked first.** The card shows the device and the words, since whoever stands there hears or reads them. **Always allow** gives that chat's person, or that device, the `operate` permit for this one device, and you can take it back as any permit. A chat that has read something from outside, a web page or somebody else's message, asks even then, for as long as that is [in the chat](SECURITY-MODEL.md#what-makes-a-chat-tainted). A [rule](SECURITY-MODEL.md) for `dev.<handle>.say` or `dev.<handle>.show`, with `_` for each `-` of the handle, refuses it there, or always asks.
+- **Said when it is quiet.** The device waits until nobody is talking to it, for at most half a minute, and says it after a chime. If no quiet moment came, nothing was said. Talking to it, or a press, stops the words, and the chat is told that somebody did. It needs [speech set up](#setting-speech-up), as spoken answers do.
+- **Shown for a short while.** The words stay for about 20 seconds, or until somebody talks to the device. "Shown" means that they went to a screen that is connected, not that anybody read them.
+- **Never later, never twice.** Nothing is kept for a device that is away. If the connection drops after the words were sent, the chat is told that nobody can say whether they were heard.
+- **Not from its own chat.** There the answer itself is what it says and shows.
 
 ### A unit that joins with a ticket
 

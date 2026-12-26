@@ -20,8 +20,11 @@ import { useWorkspace } from "../shell/Workspace.js";
 const WORDS = {
   see: "settings.hardware.permitSee",
   read: "settings.hardware.permitRead",
+  operate: "settings.hardware.permitOperate",
   presence: "settings.hardware.permitPresence",
 } as const satisfies Record<Permit, string>;
+/** What there is to say of a device's own chat, whose answers are what it says and shows. */
+const ITS_OWN = PERMITS.filter((permit) => permit !== "operate");
 
 /** Whose chats may be told of a device, and what of it: each admin of the household, each other device, and its own. */
 export function DevicePermits({
@@ -64,7 +67,7 @@ export function DevicePermits({
                 ? t("settings.hardware.permitItself")
                 : t(holder.kind === "person" ? "settings.hardware.permitPerson" : "settings.hardware.permitDevice", { who })}
             </legend>
-            {PERMITS.map((permit) => (
+            {(itself ? ITS_OWN : PERMITS).map((permit) => (
               <label key={permit}>
                 <input
                   type="checkbox"

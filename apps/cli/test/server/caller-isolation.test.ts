@@ -600,6 +600,7 @@ const NO_ROW: Readonly<Record<string, readonly string[]>> = {
     "agents.wait",
     "chats.ask",
     "chats.send",
+    "devices.call",
     "devices.describe",
     "devices.read",
     "messaging.send_to",

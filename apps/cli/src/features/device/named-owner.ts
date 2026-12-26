@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { isDeviceChat, type DevicePayload, type DeviceRecord, type PersistencePort, type RunPayload } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { errorMessage } from "@tavi/contracts/util";
 import { makePrivateDirectory, writeFileAtomicAsync } from "@tavi/node-kit";
 import { z } from "zod";
@@ -41,6 +42,8 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "brief",
   "notice",
   "card",
+  "accept",
+  "result",
   "manifest",
   "sensor",
   "frame",
@@ -214,7 +217,7 @@ export function namedDeviceDependencies(
   device: ServedDevice,
   own: Pick<
     DeviceCommandDependencies,
-    "homeOf" | "startTurn" | "stopTurn" | "camera" | "watchCamera" | "homeSeesFrames" | "answerNotice" | "answerCard"
+    "homeOf" | "startTurn" | "stopTurn" | "camera" | "watchCamera" | "homeSeesFrames" | "answerNotice" | "answerCard" | "answerCall"
   > & {
     readonly warn: DeviceChatDependencies["warn"];
   },
@@ -245,8 +248,7 @@ export function namedDeviceDependencies(
     startTurn: own.startTurn,
     stopTurn: own.stopTurn,
     watchCamera: own.watchCamera,
-    ...(own.answerNotice === undefined ? {} : { answerNotice: own.answerNotice }),
-    ...(own.answerCard === undefined ? {} : { answerCard: own.answerCard }),
+    ...definedOnly({ answerNotice: own.answerNotice, answerCard: own.answerCard, answerCall: own.answerCall }),
     sensors: sensorStateOf(device),
     sensorHub: async () => await sensorHubOf(device),
     saveSwitches: async (switches) => {

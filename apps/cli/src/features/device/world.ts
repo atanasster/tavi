@@ -117,7 +117,7 @@ export function worldPortOf(
   workspaceId: () => string,
   hub: () => SensorHub | undefined,
   /** Whether any device is served by name, and what a chat is told of them. */
-  devices: { readonly any: () => boolean; readonly told: RuntimeWorldPort["told"] },
+  devices: { readonly any: () => boolean; readonly told: RuntimeWorldPort["told"]; readonly settled: RuntimeWorldPort["settled"] },
 ): RuntimeWorldPort {
   const mine = (asked: string): SensorHub | undefined => (asked === workspaceId() ? hub() : undefined);
   return {
@@ -132,6 +132,9 @@ export function worldPortOf(
     digest: (asked) => mine(asked)?.digest(),
     senses: (asked) => asked === workspaceId() && (hub() !== undefined || devices.any()),
     told: async (context, isHome) => (context.workspaceId === workspaceId() ? await devices.told(context, isHome) : {}),
+    settled: async (settlement) => {
+      if (settlement.invocation.workspaceId === workspaceId()) await devices.settled(settlement);
+    },
   };
 }
 

@@ -215,6 +215,8 @@ export const chat = {
   "chat.approval.always.theirs.title": "Saves a rule for the chats of the person this chat belongs to, allowing exactly: {rules}",
   "chat.approval.always.notice": `Always allow saves a rule for your chats, allowing exactly: {rules} — see ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.permissions")} to revoke it.`,
   "chat.approval.always.theirs.notice": `Always allow saves a rule for the chats of the person this chat belongs to, allowing exactly: {rules} — see ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.permissions")} to revoke it.`,
+  "chat.approval.always.device": `Always allow lets the chats of whoever this chat belongs to use the device without asking; take it back in ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.hardware")}.`,
+  "chat.approval.always.chat": "Always allow lets this chat do so without asking; take it back in its panel, under Other chats.",
   "chat.approval.rule.any": "any {tool} call",
   "chat.approval.confirm.calls": "Confirm these tool actions. Approved calls may change local data.",
   "chat.approval.confirm.criticalSingle": "This call is rated critical risk. Confirm to run it.",

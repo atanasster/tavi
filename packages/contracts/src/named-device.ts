@@ -47,6 +47,8 @@ export function deviceOfChat(chat: Pick<TaskRecord, "chatKind" | "creationOperat
 
 /** Reads what a device served by name last measured, in any chat that may. */
 export const DEVICES_READ_TOOL_ID = "devices.read";
+/** Has a device served by name do something, in any chat: asked about until the person lets it. */
+export const DEVICES_CALL_TOOL_ID = "devices.call";
 
 /** Tools of the hardware attached to the owner itself: its camera, its motors, its screens and its sensors. */
 const OWNERS_HARDWARE = ["camera.", "motion.", "display.", "sensors."] as const;

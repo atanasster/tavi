@@ -14,6 +14,29 @@ export const LINK_MAX_LINE = 1_024;
 
 /** The most a manifest is, in UTF-8 bytes. */
 export const MANIFEST_MAX_BYTES = 8 * 1_024;
+/** How many of each thing it lists. */
+export const MANIFEST_COUNTS = {
+  readings: 16,
+  events: 16,
+  inputs: 16,
+  states: 8,
+  values: 12,
+  catalogs: 4,
+  entries: 64,
+  settings: 16,
+  questions: 8,
+  answers: 4,
+  tools: 16,
+  properties: 8,
+  ids: 16,
+  stages: 8,
+  faults: 16,
+  parts: 16,
+} as const;
+/** The longest string a tool's input takes. */
+export const MANIFEST_STRING_MAX = 128;
+/** The longest a call may hold its caller. */
+export const MANIFEST_CALL_MAX_MS = 600_000;
 /** A manifest's digest: the SHA-256 of its bytes, in lower-case hex. */
 export const ManifestDigestSchema = z.string().regex(/^[0-9a-f]{64}$/);
 /** A part's name in the manifest, in the form a handle has: `air`, `front-arm`. */

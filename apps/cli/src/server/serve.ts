@@ -57,6 +57,7 @@ import { namedDeviceFolder } from "../features/device/named.js";
 import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
 import { deviceReach } from "../features/device/reach.js";
 import { registerReachTools } from "../features/device/reach-tools.js";
+import { letOperateAlways, registerDeviceCallTool } from "../features/device/call-tool.js";
 import {
   deviceChatOf,
   type DeviceChatDependencies,
@@ -928,6 +929,13 @@ export async function serve(
       },
     });
     registerReachTools(runtime.tools, reach, runtime.writableChats);
+    registerDeviceCallTool(runtime.tools, { reach, calls: runtime.deviceCalls });
+    const { permits } = runtime.store.asPort().repositories;
+    const named: Parameters<typeof worldPortOf>[2] = {
+      any: () => runtime.devices.list().length > 0,
+      told: reach.told,
+      settled: async (settlement) => await letOperateAlways({ reach, permits }, settlement, runtime.clock.now()),
+    };
     // They are looked after on any owner: none of them can say that it has gone quiet.
     const startedMs = Date.parse(runtime.clock.now());
     runtime.heartbeat.signals.install(
@@ -954,7 +962,7 @@ export async function serve(
         worldPortOf(
           () => state.target.workspaceId,
           () => loadedSensorHub(runtime),
-          { any: () => runtime.devices.list().length > 0, told: reach.told },
+          named,
         ),
       );
       await refreshOsProbes(runtime, state);
@@ -995,7 +1003,7 @@ export async function serve(
         worldPortOf(
           () => state.target.workspaceId,
           () => loadedSensorHub(runtime),
-          { any: () => runtime.devices.list().length > 0, told: reach.told },
+          named,
         ),
       );
       offerSnapshotTool(runtime);
@@ -1572,11 +1580,13 @@ async function openNamedDevices(
 
 /** The device protocol a named device is asked on its own screen from (`device.card`). */
 const CARDS_SINCE = 13;
+/** The one it is asked to do something from (`device.say`, `device.show`). */
+const CALLS_SINCE = 15;
 
 /** What lets go of all that a named device's watch on a connection holds. */
 const namedWatchOf = new WeakMap<object, () => void>();
 
-/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`), and the pictures its own chat asks for. */
+/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`) and have it do (`device.say`, `device.show`), and the pictures its own chat asks for. */
 function watchNamedDevice(
   runtime: TaviRuntime,
   connection: IpcConnection,
@@ -1594,8 +1604,6 @@ function watchNamedDevice(
   // A connection watches once, as the owner's own device does.
   const earlier = cameraWatchOf.get(connection);
   if (earlier !== undefined) connection.dropSubscription(earlier);
-  // Dropped so, it is not told that it was.
-  namedWatchOf.get(connection)?.();
   let sequence = 0;
   const envelope = () => {
     sequence += 1;
@@ -1608,6 +1616,13 @@ function watchNamedDevice(
       at: runtime.clock.now(),
     } as const;
   };
+  // Before the earlier watch is let go, so that what the device was asked on it goes on.
+  const stopCalls =
+    protocolVersion < CALLS_SINCE
+      ? undefined
+      : runtime.deviceCalls.watch(deviceId, (ask) => connection.sendEvent(subscriptionId, { ...envelope(), ...ask }));
+  // Dropped so, it is not told that it was.
+  namedWatchOf.get(connection)?.();
   // The first is sent once what there is has been read, by when the watch's answer is out; the transport holds one that is not.
   const releases =
     protocolVersion < 12
@@ -1641,6 +1656,7 @@ function watchNamedDevice(
     connection.sendEvent(subscriptionId, { ...envelope(), kind: "camera.capture", captureId, ...capture });
   const release = (): void => {
     for (const stop of releases) stop();
+    stopCalls?.();
     camera.detach(ask);
   };
   connection.createSubscription({ subscriptionId, requestId, onDropped: release });
@@ -5320,6 +5336,7 @@ async function dispatchCommand(
               homeSeesFrames: async (workspace, principal) =>
                 (await namedCameraOf(runtime, named.id)) !== undefined &&
                 (await seesFrames(workspace, await deviceChatOf(deviceChats, named, workspace, principal))),
+              answerCall: (answer) => runtime.deviceCalls.answered(named.id, answer),
               answerNotice: async (noticeId, answer) => await runtime.deviceNotices.answer(named.id, workspaceId, noticeId, answer),
               answerCard: async (cardId, answer) =>
                 await runtime.deviceCards.answer(named.id, workspaceId, cardId, answer, async ({ taskId, steps, approved }) => {

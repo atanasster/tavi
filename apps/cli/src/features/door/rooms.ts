@@ -8,6 +8,7 @@ import {
   SPEECH_FRAME_MS,
   SPEECH_MAX_LEVELS,
   linkCapabilityName,
+  type ClientEvent,
   type DeviceWatchedCamera,
   type DeviceHealth,
   type DeviceNamed,
@@ -31,7 +32,7 @@ import type { IpcClient } from "@tavi/runtime";
 
 import { measuredLevels } from "../device/speech-track.js";
 import { allowance } from "./allowance.js";
-import { boardBells, type BoardBells, type BoardBellsOptions } from "./bells.js";
+import { boardBells, type Announced, type BoardBells, type BoardBellsOptions } from "./bells.js";
 import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
@@ -167,6 +168,9 @@ interface Offered {
   readonly cameras: readonly DeviceWatchedCamera[];
 }
 
+/** How many things that chats have a device say wait there at once. */
+const ANNOUNCED_MAX = 4;
+
 interface Room {
   readonly boards: Set<Member>;
   readonly session: DeviceSession;
@@ -177,6 +181,8 @@ interface Room {
   readonly ears: BoardEars<Member>;
   readonly mouth: BoardMouth;
   readonly bells: BoardBells;
+  /** What a chat has it say and that has not ended, by the id of its call: how each is taken back. */
+  readonly announced: Map<string, () => void>;
   /** The part of a reply that a press just stopped, for the owner to be told. */
   stopped: SpokenPart | undefined;
   /** The last thing that was asked, spoken or typed. */
@@ -331,6 +337,7 @@ export function openRooms({
         log: (line) => log(`door: ${deviceId}: ${line}`),
         nowMs,
       }),
+      announced: new Map(),
       stopped: undefined,
       asked: undefined,
       spokenTo: undefined,
@@ -374,6 +381,9 @@ export function openRooms({
           // One that a screen shows is not kept for a speaker the device does not have.
           if (event.kind === "device.notice" && (has(boards, "audio.out") || !has(boards, "remind"))) room.bells.remind(event);
           if (event.kind === "device.hints") hinted(room, event.hints);
+          if (event.kind === "device.say") announce(room, event);
+          if (event.kind === "device.show") showWords(room, event);
+          if (event.kind === "device.cancel") room.announced.get(event.id)?.();
           if (event.kind !== "device.named" || room.known === undefined) return;
           const { handle, name, area, buttons, confirms, language, voice: called } = event;
           const speaksOtherwise = room.known.language !== language || room.known.voice !== called;
@@ -401,8 +411,10 @@ export function openRooms({
       changed: (dueMs) => kept.write(dueMs.map((due) => Math.round(due + wallMs() - nowMs()))),
     };
   };
-  const end = ({ leaving, session, lights, looks, ears, mouth, bells }: Room): void => {
+  const end = ({ leaving, session, lights, looks, ears, mouth, bells, announced }: Room): void => {
     clearTimeout(leaving);
+    // Nobody there stops them: that they were heard, or not, is not known.
+    announced.clear();
     ears.drop();
     bells.close();
     mouth.hush();
@@ -564,6 +576,33 @@ export function openRooms({
     const message = LinkServerMessageSchema.safeParse({ type: "brief", ...made });
     if (!message.success) return void log(`door: ${room.known?.handle ?? "a device"}: a reply's short form does not fit a board's screen`);
     for (const board of room.boards) if (board.welcomed && board.shows("brief")) board.send(message.data);
+  };
+  /** Says what a chat has the device say, and tells the owner how it ended. */
+  const announce = (room: Room, { id, text, lang, ttlMs }: Extract<ClientEvent, { readonly kind: "device.say" }>): void => {
+    if (!speaks(room) || speaking() === undefined) return void room.session.ask({ action: "accept", id, refused: "not_ready" });
+    if (room.announced.size >= ANNOUNCED_MAX) return void room.session.ask({ action: "accept", id, refused: "busy" });
+    const ENDS = {
+      whole: { outcome: "done" },
+      cut: { outcome: "interrupted", reason: "person" },
+      failed: { outcome: "failed", reason: "fault" },
+      late: { outcome: "expired" },
+      mute: { outcome: "expired", reason: "unreachable" },
+    } as const satisfies Record<Announced, Pick<Extract<DevicePayload, { readonly action: "result" }>, "outcome" | "reason">>;
+    const drop = room.bells.announce({ say: text, lang }, ttlMs, (how) => {
+      // One that was taken back is answered no more.
+      if (room.announced.delete(id)) void room.session.ask({ action: "result", id, ...ENDS[how] });
+    });
+    room.announced.set(id, () => {
+      room.announced.delete(id);
+      drop();
+    });
+  };
+  /** Shows a few words on every screen of the device that shows the short form of a reply, where one is. */
+  const showWords = (room: Room, { id, text }: Extract<ClientEvent, { readonly kind: "device.show" }>): void => {
+    const sent = [...room.boards].filter(
+      (board) => board.welcomed && board.shows("brief") && board.send({ type: "brief", brief: { kind: "words", text } }),
+    );
+    void room.session.ask(sent.length > 0 ? { action: "result", id, outcome: "done" } : { action: "accept", id, refused: "not_ready" });
   };
   /** Tells the owner where the mute switch is; one it was not there to hear of is told as it is back. */
   const mute = async (room: Room): Promise<void> => {

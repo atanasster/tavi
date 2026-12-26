@@ -41,6 +41,8 @@ export interface SaidSoFar {
   readonly began: boolean;
   /** It was said to its end. */
   readonly whole: boolean;
+  /** It could not all be made into sound. */
+  readonly broken?: true;
   /** How much of its words was said, in UTF-16 units: to the end of a clause. */
   readonly chars: number;
 }
@@ -146,7 +148,12 @@ export function boardMouth({ speakers, speech, saw, log, nowMs }: BoardMouthOpti
   const charsOf = ({ from, marks }: Item): number =>
     from === undefined ? 0 : (marks.findLast(({ at }) => at <= sounded() - from)?.chars ?? 0);
   const over = (item: Item, whole: boolean): void =>
-    item.one.over?.({ began: item.started, whole: whole && !item.broken, chars: charsOf(item) });
+    item.one.over?.({
+      began: item.started,
+      whole: whole && !item.broken,
+      chars: charsOf(item),
+      ...(item.broken ? { broken: true } : {}),
+    });
   const play = (sound: Uint8Array, last: boolean): void => {
     for (const speaker of speakers()) speaker.play(sound, last);
   };

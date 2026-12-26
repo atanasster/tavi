@@ -3,7 +3,8 @@ import type { ToolRegistration, ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
 import { isLet, type ReachedChat } from "../chats/reach.js";
-import { describedForModel, offersOf } from "./declared.js";
+import { ACT_TAKES } from "./call-tool.js";
+import { actsOf, describedForModel, offersOf } from "./declared.js";
 import { readable, readDevice, reachedAs, type DeviceReach, type ReachedDevice } from "./reach.js";
 
 /**
@@ -100,7 +101,12 @@ export function registerReachTools(
     offered: reachesAny,
     handler: async ({ input, context }) => {
       const found = reachedAs((await reached(context)).devices, parse(DEVICES_DESCRIBE_TOOL_ID, DescribeSchema, input).device);
-      return { ...describedForModel(found.device, found.approved), canRead: readable(found) };
+      const acts = actsOf(found.device, found.approved);
+      return {
+        ...describedForModel(found.device, found.approved),
+        canRead: readable(found),
+        ...(acts.length === 0 ? {} : { canDo: Object.fromEntries(acts.map((act) => [act, ACT_TAKES[act]])) }),
+      };
     },
   });
 
@@ -108,7 +114,7 @@ export function registerReachTools(
     ...common,
     id: REACH_LIST_TOOL_ID,
     description:
-      "List what this chat can reach. The home's devices: the handle the devices tools take, the name, where it stands, what can be read of it, and whether it hears, speaks, shows or sees. The person's other chats: the short name chats.send and chats.ask take, and which of the two the person let this chat do there, though a rule of theirs may still ask. People are listed by messaging.channels.",
+      "List what this chat can reach. The home's devices: the handle the devices tools take, the name, where it stands, what can be read of it, whether it hears, speaks, shows or sees, and its `acts`, which devices.call takes. The person's other chats: the short name chats.send and chats.ask take, and which of the two the person let this chat do there, though a rule of theirs may still ask. People are listed by messaging.channels.",
     inputSchema: ListSchema,
     offered: async (context) => (await reachesAny(context)) || (context.taskId !== undefined && (await chatsOf(context.taskId)).length > 0),
     handler: async ({ input, context }) => {
@@ -125,7 +131,17 @@ export function registerReachTools(
                 const reads = readable(one);
                 const does = [...(reads.length === 0 ? [] : ["reads"]), ...offersOf(one.device, one.approved)];
                 if (can !== undefined && !does.includes(can)) return [];
-                return [{ device: handle, name, ...(area === null ? {} : { area }), reads, does }];
+                const acts = actsOf(one.device, one.approved);
+                return [
+                  {
+                    device: handle,
+                    name,
+                    ...(area === null ? {} : { area }),
+                    reads,
+                    does,
+                    ...(acts.length === 0 ? {} : { acts, asksFirst: !one.can.includes("operate") }),
+                  },
+                ];
               }),
             }),
         ...(kind !== "chats" && chats.length === 0

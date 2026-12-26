@@ -1,4 +1,5 @@
 import {
+  DEVICES_CALL_TOOL_ID,
   DEVICES_READ_TOOL_ID,
   isPlumbingOrigin,
   MAX_TOOL_RESULT_BYTES,
@@ -100,6 +101,7 @@ export async function buildModelCall(step: ModelStep, instructions: Instructions
     askUserOffered: turnToolIds.has(ASK_USER_TOOL_ID),
     waitsOffered: turnToolIds.has(AGENTS_WAIT_TOOL_ID),
     devicesReadOffered: turnToolIds.has(DEVICES_READ_TOOL_ID),
+    devicesCallOffered: turnToolIds.has(DEVICES_CALL_TOOL_ID),
     chatsOffered: { send: turnToolIds.has("chats.send"), ask: turnToolIds.has("chats.ask"), list: turnToolIds.has("reach.list") },
     // What the offered tools bring (browsing, PDFs, videos, channels), each only while its tool is offered.
     ...offeredToolFlags(turnToolIds),

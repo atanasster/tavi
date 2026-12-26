@@ -10,6 +10,7 @@ import { ConnectRequestSchema, ConnectSettlementSchema } from "./app-connect.js"
 import { TOOL_OUTPUT_REDACTION_KINDS } from "./redaction.js";
 import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
+import { CallRefSchema, deviceSay, deviceShow } from "./device-calls.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
 import { CAMERA_ZONES } from "./sensor-kinds.js";
@@ -82,6 +83,9 @@ export const CLIENT_EVENT_KINDS = [
   "device.live",
   "device.card",
   "device.named",
+  "device.say",
+  "device.show",
+  "device.cancel",
   ...DISPLAY_EVENT_KINDS,
   "tool.started",
   "tool.completed",
@@ -399,6 +403,14 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
    */
   sinceDeviceProtocol(14, z.object({ ...envelope, kind: z.literal("device.named"), ...DeviceNamedSchema.shape })),
   /**
+   * What a chat, seldom the device's own, has it do now: say something aloud, or show it on its screen. It is answered
+   * with `device accept` where it is not taken, and else with one `device result`; `device.cancel` takes back one that
+   * is not over. Device protocol 15, on a named device's watch subscription only, so no client protocol bump.
+   */
+  sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.say"), ...deviceSay })),
+  sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.show"), ...deviceShow })),
+  sinceDeviceProtocol(15, z.object({ ...envelope, kind: z.literal("device.cancel"), id: CallRefSchema })),
+  /**
    * A screen's frames (`display.ts`), on a screen's subscription only (`device display`): the whole scene as it opens,
    * then where to attend, the speech track, a caption, a card, the marks beside the face, and what to clear, each
    * with the scene's `rev`. No other subscription carries them, so no client protocol bump.
@@ -713,6 +725,9 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.live",
   "device.card",
   "device.named",
+  "device.say",
+  "device.show",
+  "device.cancel",
   ...DISPLAY_EVENT_KINDS,
   "approval.required",
   "approval.settled",

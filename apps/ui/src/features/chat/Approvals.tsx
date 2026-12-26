@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { PendingRound } from "@tavi/client/browser";
 import { displaySafe, toolGroupLabel, toolGroupScopeNote, type ApprovalScope } from "@tavi/contracts";
+import { makesRule, permitWords } from "../../lib/always.js";
 import { translateCore, translateNow, useT } from "../../lib/i18n.js";
 import { InlineConfirm, Notice } from "../../ui/Parts.js";
 import { decidableRound } from "./store/runs.js";
@@ -216,6 +217,8 @@ function Pending({
     );
   const chosen = (): boolean | readonly Decision[] => (perCall ? perCallDecisions() : true);
   const saved = round.requests.filter(isChecked);
+  const ruled = saved.filter(({ toolName }) => makesRule(toolName));
+  const permits = permitWords(saved.map(({ toolName }) => toolName));
   const [armed, setArmed] = useState<{ decisions: boolean | readonly Decision[]; signature: string; scope: ApprovalScope }>();
   const signature = JSON.stringify(round.requests);
   const ready = decidableRound(run)?.steps === round.steps;
@@ -391,9 +394,16 @@ function Pending({
           {scopes.includes("always") && saved.length > 0 ? (
             <Button
               disabled={!approvable}
-              title={t(theirs ? "chat.approval.always.theirs.title" : "chat.approval.always.title", {
-                rules: saved.flatMap(ruleSubjects).join("; "),
-              })}
+              title={[
+                ...(ruled.length === 0
+                  ? []
+                  : [
+                      t(theirs ? "chat.approval.always.theirs.title" : "chat.approval.always.title", {
+                        rules: ruled.flatMap(ruleSubjects).join("; "),
+                      }),
+                    ]),
+                ...permits.map((words) => t(words)),
+              ].join(" ")}
               onClick={() => act(chosen(), "always")}
             >
               {t("chat.approval.alwaysAllow")}
@@ -413,16 +423,19 @@ function Pending({
       )}
       {!rejecting && group === undefined && scopes.includes("always") && saved.length > 0 ? (
         <Notice>
-          {withParts(t(theirs ? "chat.approval.always.theirs.notice" : "chat.approval.always.notice"), {
-            rules: saved
-              .flatMap((request) => ruleSubjects(request).map((subject, index) => ({ key: `${request.callId}:${index}`, subject })))
-              .map(({ key, subject }, index) => (
-                <Fragment key={key}>
-                  {index === 0 ? "" : "; "}
-                  <code>{subject}</code>
-                </Fragment>
-              )),
-          })}
+          {ruled.length === 0
+            ? null
+            : withParts(t(theirs ? "chat.approval.always.theirs.notice" : "chat.approval.always.notice"), {
+                rules: ruled
+                  .flatMap((request) => ruleSubjects(request).map((subject, index) => ({ key: `${request.callId}:${index}`, subject })))
+                  .map(({ key, subject }, index) => (
+                    <Fragment key={key}>
+                      {index === 0 ? "" : "; "}
+                      <code>{subject}</code>
+                    </Fragment>
+                  )),
+              })}{" "}
+          {permits.map((words) => t(words)).join(" ")}
         </Notice>
       ) : null}
       {!rejecting && perCall && rejected.length > 0 ? reasonField(t("chat.approval.reason.unchecked")) : null}
