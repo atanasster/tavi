@@ -131,6 +131,8 @@ export interface DeviceRegistry {
     says: Pick<NewWaitingUnit, "client" | "board">,
     cable: () => BoardCable | undefined,
   ) => Promise<WaitingUnit | undefined>;
+  /** Notes how the last check of a board's motion controller ended. */
+  readonly controllerChecked: (id: string, board: string, controller: string, passed: boolean) => Promise<void>;
   /** Notes that the board with this token trusts the root of this digest, which is to take the place of the household's. */
   readonly trusts: (tokenSha256: string, root: string) => Promise<void>;
   /** The boards that said so of it. */
@@ -508,6 +510,11 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
         return await letWait({ client, board: kind, unit, tokenSha256: tokenOfNobody(), cable: on });
       });
     },
+    controllerChecked: async (id, part, controller, passed) =>
+      await alone(async () => {
+        board(id, part);
+        await kept("changed", await repository.setController(id, part, controller, passed));
+      }),
     trusts: async (tokenSha256, root) => await repository.putTrust(tokenSha256, root),
     trusting: async (root) => await repository.trusting(root),
     units: async () => await repository.units(),

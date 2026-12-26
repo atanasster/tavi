@@ -59,6 +59,8 @@ export const BoardCableSchema = z.strictObject({
 });
 export type BoardCable = Readonly<z.infer<typeof BoardCableSchema>>;
 
+/** Twice what one board may declare in all: names it no longer has are kept until it is set up again. */
+const PART_CONTROLLERS_MAX = 32;
 /** A board of a device. */
 export const DevicePartSchema = z.strictObject({
   /** What the board calls itself on the link; it stays through a rename. */
@@ -72,6 +74,8 @@ export const DevicePartSchema = z.strictObject({
   goneAt: z.string().nullable(),
   /** The port it is plugged into, which is all it is known by; null for one that dials in. */
   cable: BoardCableSchema.nullable(),
+  /** Its motion controllers whose last check passed: only these are the owner's to move. */
+  controllers: z.array(LinkNameSchema).max(PART_CONTROLLERS_MAX).optional(),
 });
 export type DevicePart = z.infer<typeof DevicePartSchema>;
 
@@ -178,6 +182,8 @@ interface DeviceRegistryPortDefinition {
   putPart(part: NewDevicePart): DeviceRecord;
   /** As `remove` does, of one board. */
   removePart(deviceId: string, part: string, now: string): DeviceRecord;
+  /** Notes whether the last check of a board's motion controller passed. */
+  setController(deviceId: string, part: string, id: string, passed: boolean): DeviceRecord;
   /** Gives a button its question, in place of the one it had. */
   setButton(deviceId: string, button: DeviceButton): DeviceRecord;
   /** Makes it a button that asks nothing. */

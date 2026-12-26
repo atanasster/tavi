@@ -208,9 +208,15 @@ describe("a new root", () => {
     const ear = { deviceId: "hall", part: "ear", tokenSha256: digest("a"), unitId: null, now: AT };
     await devices.putPart(ear);
     await devices.putTrust(digest("a"), digest("1"));
+    expect((await devices.setController("hall", "ear", "wheels", true)).parts[0]?.controllers).toEqual(["wheels"]);
+    expect((await devices.setController("hall", "ear", "head", true)).parts[0]?.controllers).toEqual(["head", "wheels"]);
+    expect((await devices.setController("hall", "ear", "wheels", false)).parts[0]?.controllers).toEqual(["head"]);
+    await expect(async () => await devices.setController("hall", "nose", "wheels", true)).rejects.toThrow("no board nose");
+    await expect(async () => await devices.setController("hall", "ear", "../head", true)).rejects.toThrow();
     expect(await devices.trusting(digest("1"))).toEqual([{ deviceId: "hall", part: "ear" }]);
     expect(await devices.trusting(digest("2"))).toEqual([]);
-    await devices.putPart({ ...ear, tokenSha256: digest("b") });
+    const again = await devices.putPart({ ...ear, tokenSha256: digest("b") });
+    expect(again.parts[0]).not.toHaveProperty("controllers");
     // The one before it has no say in what this one trusts.
     await devices.putTrust(digest("a"), digest("1"));
     expect(await devices.trusting(digest("1"))).toEqual([]);

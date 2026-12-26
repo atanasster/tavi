@@ -999,6 +999,13 @@ CREATE TABLE tavi_device_released (
       db.exec("ALTER TABLE tavi_devices ADD COLUMN voice_core TEXT");
     },
   },
+  {
+    // A board's motion controllers whose last check passed (a JSON list of their names); NULL for none.
+    id: "0051_device_controllers",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_device_parts ADD COLUMN controllers TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

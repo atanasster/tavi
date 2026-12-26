@@ -94,10 +94,21 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("renew"), finish: z.literal(true).optional(), force: z.literal(true).optional() }),
   /** The board with this token said that it trusts the root of this digest too. */
   z.strictObject({ action: z.literal("trusts"), tokenSha256: TokenDigestSchema, root: ManifestDigestSchema }),
+  /** How a check of controller `id` of a board ended, said by the terminal it was run at. */
+  z.strictObject({
+    action: z.literal("controller"),
+    deviceId: NamedDeviceIdSchema,
+    part: LinkNameSchema,
+    id: LinkNameSchema,
+    passed: z.boolean(),
+  }),
   /** The unit with this token said that it is being reset. */
   z.strictObject({ action: z.literal("left"), tokenSha256: TokenDigestSchema }),
 ]);
 export type DoorPayload = z.infer<typeof DoorPayloadSchema>;
+
+/** What controller `id` of a board goes by at a terminal, and between the owner and the door. */
+export const controllerName = (deviceId: string, board: string, id: string): string => `${deviceId}/${board}/${id}`;
 
 export const DoorWatchResultSchema = z.strictObject({ subscriptionId: IdSchema });
 
@@ -119,6 +130,8 @@ export const DoorStateSchema = z.strictObject({
   cables: z.array(DoorCableSchema).readonly(),
   /** The devices that have a board, connected or not. */
   devices: z.array(NamedDeviceIdSchema).readonly(),
+  /** The motion controllers the owner may have, each `device/board/id`: a check of them passed. */
+  controllers: z.array(z.string().max(100)).readonly(),
 });
 export type DoorState = Readonly<z.infer<typeof DoorStateSchema>>;
 

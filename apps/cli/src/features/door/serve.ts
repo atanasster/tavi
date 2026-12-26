@@ -183,9 +183,11 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     }
     return undefined;
   };
-  const act = async ({ revision, reach, cables: plugged, devices }: DoorState): Promise<boolean> => {
+  const act = async ({ revision, reach, cables: plugged, devices, controllers }: DoorState): Promise<boolean> => {
     const connection = owner;
     if (connection === undefined) return false;
+    // First, and whatever fails or waits after it: one whose check failed is no longer the owner's to move.
+    rooms.controllers(controllers);
     let missed: readonly string[] = [];
     // A board on a cable is not on the network, and is there whether the door is on or not.
     if (!stopping) cables.follow(plugged);

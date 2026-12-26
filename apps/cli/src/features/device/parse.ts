@@ -144,8 +144,11 @@ Actions:
                              with --display it is a version 4 board with a
                              screen, which keeps the rules a screen keeps
   check-controller <path>    Check a motion controller's firmware on the board
-                             (a serial device, or a simulated controller's
-                             socket) against the protocol: the handshake, a
+                             (a serial device, a simulated controller's
+                             socket, or <device>/<board>/<controller> for one
+                             that a board at the door carries, which is moved
+                             only once it passed) against the protocol: the
+                             handshake, a
                              beat's round trip, a stop's, garbage on the line,
                              a new goal mid-move and the deadman, with the
                              numbers measured. It moves the head slowly within
@@ -592,7 +595,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     "simulate-controller": ["--listen", "--block-after-cm", "--pickup-after", "--tap-after", "--tilt-after", "--protocol", "--display"],
     "simulate-qos": ["--format", "--data-dir"],
     "simulate-clock": ["--set", "--advance", "--format", "--data-dir"],
-    "check-controller": ["--baud", "--format"],
+    "check-controller": ["--baud", "--format", "--data-dir"],
     "check-display": ["--baud", "--format"],
     "check-sidecar": ["--device-dir", "--within", "--format", "--data-dir"],
     "check-manifest": ["--format"],

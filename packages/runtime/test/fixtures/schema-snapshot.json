@@ -2140,7 +2140,7 @@
       "type": "table",
       "name": "tavi_device_parts",
       "tbl_name": "tavi_device_parts",
-      "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT, port TEXT, baud INTEGER, trusts TEXT, gone_at TEXT,\n  PRIMARY KEY (device_id, part)\n)"
+      "sql": "CREATE TABLE tavi_device_parts (\n  device_id     TEXT NOT NULL REFERENCES tavi_devices (id) ON DELETE CASCADE,\n  part          TEXT NOT NULL,\n  token_sha256  TEXT NOT NULL UNIQUE,\n  unit_id       TEXT,\n  added_at      TEXT NOT NULL,\n  seen_at       TEXT, port TEXT, baud INTEGER, trusts TEXT, gone_at TEXT, controllers TEXT,\n  PRIMARY KEY (device_id, part)\n)"
     },
     {
       "type": "table",
@@ -3493,6 +3493,10 @@
       },
       {
         "migration_id": "0050_device_speech",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0051_device_controllers",
         "applied_at": "<timestamp>"
       }
     ]

@@ -9,7 +9,7 @@ The messages are fixed by schemas and test vectors, which are generated from Tav
 - [`link.schema.json`](schemas/link.schema.json): every message, each way.
 - [`vectors/link-messages.json`](schemas/vectors/link-messages.json), [`link-lines.json`](schemas/vectors/link-lines.json) and [`link-headers.json`](schemas/vectors/link-headers.json): what each side must accept and refuse. [The schemas' own page](schemas/README.md) says how a reader uses them.
 
-**What works today.** The door serves version 1 of the link over the network (3) and, on macOS and Linux, on a serial cable to its own computer (4). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the short form of a spoken one, the time, reminders, prices, cards and lights. It hears a microphone while a button is held to talk, where the household set up [speech](DEVICE.md#talking-to-a-board), and says the reply aloud on a board with a speaker. It carries the lines of [boards plugged into another](DEVICE.md#a-board-plugged-into-another-board). It carries the frames of a paired [screen](DEVICE.md#a-screen-a-board-carries). It carries no motion controller's lines: that capability is taken, and nothing is asked of it. None is refused but `wake`, which is refused (`later`). Each message below that the door does not send or use yet is marked **later**.
+**What works today.** The door serves version 1 of the link over the network (3) and, on macOS and Linux, on a serial cable to its own computer (4). It takes a board's words, readings, presses, battery and pictures, and shows it the reply, the short form of a spoken one, the time, reminders, prices, cards and lights. It hears a microphone while a button is held to talk, where the household set up [speech](DEVICE.md#talking-to-a-board), and says the reply aloud on a board with a speaker. It carries the lines of [boards plugged into another](DEVICE.md#a-board-plugged-into-another-board). It carries the frames of a paired [screen](DEVICE.md#a-screen-a-board-carries). It carries the lines of a [motion controller](DEVICE.md#a-controller-a-board-carries) that passed a check. No capability is refused but `wake`, which is refused (`later`). Each message below that the door does not send or use yet is marked **later**.
 
 ## 1. Classes
 
@@ -45,7 +45,7 @@ A name (a client's, a capability's `id`, a sensor part's) is 1 to 32 of `A-Za-z0
 | `wake` | `turn`, `ageMs` | It heard the wake word itself; the turn's sound follows, tagged `turn`. **Later** |
 | `turn` | `turn`, `event` (`end`) | The turn it was streaming has ended. **Later** |
 | `sub` | `client`, `line` | A gateway carrying a line of one of its serial clients, as it is, without its newline |
-| `line` | `id`, `text` (1 byte to 64 KiB, no newline) | A line from the screen or controller its `display` or `motion` names, as it is. A controller's are taken and not used: **later** |
+| `line` | `id`, `text` (1 byte to 64 KiB, no newline) | A line from the screen or controller its `display` or `motion` names, as it is. |
 
 After its last `cap` a client sends nothing but `pong` until `welcome`: anything else is `order`, and fatal. The whole opening has 10 seconds; past them the server closes the connection with no `error`.
 
@@ -88,8 +88,8 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 | `hush` | none | To a client with `audio.out`: stop what the speaker is playing, now, and drop what it was sent and has not played. What is still to be said may follow at once |
 | `stream` | `camera`, `fps` (0 to 30; 0 stops) | Send the small stream at this rate, or stop. **Later** |
 | `sub` | `client`, `line` | A line for one of a gateway's serial clients, to be passed on as it is, with a newline after it |
-| `line` | `id`, `text` (as above) | A line for the screen or controller `id` names. For a controller: **later** |
-| `closed` | `id` | The far end of `id`'s lines closed: a screen says `hello` again on its next frame, after at least 2 s and longer each time: it may do so five times at once, then once every 2 s, and one that comes sooner is told `closed` again only 2 s later. A board may have two screens open at once, and the server four; a controller stops on its own deadman (**later**) |
+| `line` | `id`, `text` (as above) | A line for the screen or controller `id` names. |
+| `closed` | `id` | The far end of `id`'s lines closed: a screen says `hello` again on its next frame, after at least 2 s and longer each time: it may do so five times at once, then once every 2 s, and one that comes sooner is told `closed` again only 2 s later. A board may have two screens open at once, and the server four; a controller stops on its own deadman |
 
 A `brief` has one of these forms, by its `kind`: `number` (`title`?, `value`, `note`?: one figure, time, date or length), `change` (`title`?, `value`, `change`, `up`: a price that moved), `weather` (`value`, `picture`, `note`?; `picture` is `sun`, `moon`, `cloud`, `rain`, `snow`, `storm` or `fog`), `yesno` (`yes`, `note`?), `words` (`text`), `list` (`title`?, 2 to 6 `items`) and `choice` (2 or 3 `items`, what the reply asked the person to choose between). In characters: a `title` is 16 at most, a `value` 12 (6 for the weather), a `change` 8, a `note` 24, a `text` 40, a list's item 22 and a choice's 12. None is empty or holds a control character.
 
@@ -127,7 +127,7 @@ The error codes:
 | `wake` | `word` (1 to 32 printable ASCII) | It hears the wake word itself and streams only the turn. Refused `later` today |
 | `gateway` | `max` (1 to 8) | It carries the lines of serial clients plugged into it, each under a `client` name of its choosing that stays the same. The door reads each as it reads a cable (4), checksum and all, so that a line cannot change unseen on the way. A line for one more than `max` is refused `malformed` |
 | `display` | `id` | A screen that speaks [the screen protocol](DEVICE.md#a-screen) itself, its frames carried by `line`, as over a [WebSocket](DEVICE.md#a-screen-on-the-network). It is [paired](DEVICE.md#a-screen-a-board-carries) with the owner by itself |
-| `motion` | `id` | A [motion controller](DEVICE.md#moving), its lines carried by `line`. **Later** |
+| `motion` | `id` | A [motion controller](DEVICE.md#moving), its lines carried by `line`. It is the owner's only once a person has [checked it](DEVICE.md#a-controller-a-board-carries) through the door, and names a deadman of 500 ms or less |
 
 A client names each `id` once. A capability a client has at most one of (`wake`, `cue`, `gateway`, `battery`, `text`, `clock`, `brief`, `remind`, `live`, `card`, `manifest`) is named by its `cap`. A `cap` too malformed to read is named by its slot, as `cap-2`, and refused `malformed`; the rest of the client is still taken.
 

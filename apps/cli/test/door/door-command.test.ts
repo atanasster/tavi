@@ -1,6 +1,8 @@
 import { X509Certificate } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createConnection } from "node:net";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
 
 import type { Connection } from "@tavi/client/node";
@@ -9,6 +11,7 @@ import {
   decodeLinkLine,
   encodeLinkFrame,
   encodeLinkLine,
+  encodeMotionFrame,
   LINK_MAX_LINE,
   LinkServerMessageSchema,
   TODO_ALLOW_RULE_ID,
@@ -36,6 +39,8 @@ import {
 import { cameraFrameOf } from "../../src/features/device/camera.js";
 import { confirmsInForce } from "../../src/features/device/declared.js";
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
+import { startSimulatedController } from "../../src/features/device/motion-sim.js";
+import { controllerCheckSocket, controllerSocket } from "../../src/features/door/motion-tunnel.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { discoveryDialer } from "../../src/server/owner-dialer.js";
 import { closeAll, CODE, onNetwork, simulatedUnit } from "../join/unit.js";
@@ -751,6 +756,81 @@ describe("tavi door", () => {
     await waitFor(() => those("closed").size === 10 && those("line").size === 2);
     expect((await home.device("list")).code).toBe(EXIT.ok);
   });
+
+  it.skipIf(needsPosix(import.meta.url))(
+    "carries the lines of a controller once a check of it passed through the door",
+    async () => {
+      const home = await greenhouse();
+      const { directory } = home;
+      const board = await joined(home, "pi", [{ cap: "motion", id: "wheels" }]);
+      // What its firmware does: its controller's lines both ways, as they are.
+      const plugged = async (socket: string, options = {}) => {
+        const socketPath = join(directory, socket);
+        const controller = await startSimulatedController({ socketPath, ...options });
+        running.push(() => controller.close());
+        const line = createConnection(socketPath);
+        running.push(() => line.destroy());
+        createInterface({ input: line }).on("line", (text) => board.send({ type: "line", id: "wheels", text }));
+        return line;
+      };
+      let line = await plugged("controller.sock");
+      /** The door told the board, that many times by now, that an end is gone: another may come. */
+      const letGo = async (times: number) => await waitFor(() => board.messages.filter(({ type }) => type === "closed").length === times);
+      let passedOn = 0;
+      const passing = setInterval(() => {
+        for (const message of board.messages.slice(passedOn)) if (message.type === "line") line.write(`${String(message["text"])}\n`);
+        passedOn = board.messages.length;
+      }, 1);
+      running.push(() => clearInterval(passing));
+      const device = async (...args: string[]) => {
+        const io = capture();
+        return { exit: await main(["device", ...args, "--data-dir", directory], { io: io.io }), out: io.out(), err: io.err() };
+      };
+      const folder = join(directory, "devices", "greenhouse");
+      const served = controllerSocket(folder, "pi", "wheels");
+      await waitFor(() => existsSync(controllerCheckSocket(folder, "pi", "wheels")));
+      expect(existsSync(served)).toBe(false);
+      expect((await device("check-controller", "greenhouse/pi/head")).err).toContain("greenhouse/pi/head is not at the door");
+
+      const checked = await device("check-controller", "greenhouse/pi/wheels");
+      expect(checked).toMatchObject({ exit: EXIT.ok, err: expect.stringContaining(`--motion-controller ${served}`) });
+      await waitFor(() => existsSync(served));
+      expect((await device("show", "greenhouse")).out).toContain(`controller wheels passed its check: ${served}`);
+      const owner = createConnection(served);
+      running.push(() => owner.destroy());
+      let heard = "";
+      owner.on("data", (data) => (heard += String(data)));
+      owner.write(`${encodeMotionFrame(1, { type: "hello" }, 1)}\n`);
+      await waitFor(() => heard.includes(" hello "));
+
+      // While the owner has it, a check does not reach it, and takes nothing away.
+      expect((await device("check-controller", "greenhouse/pi/wheels")).err).toContain("nothing is noted of it");
+      expect([existsSync(served), owner.destroyed]).toEqual([true, false]);
+      // Checked again with other firmware, it fails, and is the owner's no more.
+      owner.destroy();
+      await letGo(2);
+      const keeps = line;
+      line = await plugged("slower.sock", { deadmanMs: 800 });
+      keeps.destroy();
+      expect(await device("check-controller", "greenhouse/pi/wheels")).toMatchObject({
+        exit: EXIT.unavailable,
+        out: expect.stringContaining("its deadman is 800 ms"),
+        err: expect.stringContaining("is not served to `tavi serve` until a check of it passes"),
+      });
+      await waitFor(() => !existsSync(served));
+      await letGo(3);
+      line.destroy();
+      line = await plugged("again.sock");
+      expect(await device("check-controller", "greenhouse/pi/wheels")).toMatchObject({ exit: EXIT.ok });
+      await waitFor(() => existsSync(served));
+
+      // Set up again, it is another board to whoever would move it.
+      await joined(home, "pi", [{ cap: "motion", id: "wheels" }]);
+      await waitFor(() => !existsSync(served));
+      expect((await device("show", "greenhouse")).out).not.toContain("passed its check");
+    },
+    60_000,
+  );
 
   it("takes a board that another carries, once a person said what it is, and never a yes from it", async () => {
     const home = await greenhouse();

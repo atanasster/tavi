@@ -22,6 +22,7 @@ import {
   type HubListen,
   ServerIdSchema,
   UNIT_SHOWN,
+  controllerName,
   gatewayOf,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
@@ -85,6 +86,7 @@ export interface DoorOptions {
     | "describeUnit"
     | "onSettled"
     | "units"
+    | "controllerChecked"
     | "trusts"
     | "trusting"
     | "released"
@@ -472,6 +474,9 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     ...(settings.on ? { reach: { port: settings.port, addresses: [...addresses], ...definedOnly({ known: names }) } } : {}),
     cables: asker !== undefined && reading.length > 0 && served.get(asker) !== reading[0] ? [] : await cables(),
     devices: (devices?.list() ?? []).filter(({ parts }) => parts.length > 0).map(({ id }) => id),
+    controllers: (devices?.list() ?? []).flatMap(({ id, parts }) =>
+      parts.flatMap(({ part, controllers = [] }) => controllers.map((controller) => controllerName(id, part, controller))),
+    ),
   });
 
   return {
@@ -528,6 +533,15 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           await doors.settled();
           return renewed;
         }
+        case "controller":
+          if (devices === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
+          try {
+            await devices.controllerChecked(payload.deviceId, payload.part, payload.id, payload.passed);
+          } catch (error) {
+            return refusalFrom(error);
+          }
+          await doors.settled();
+          return { ok: true, result: {} };
         case "trusts":
           await devices?.trusts(payload.tokenSha256, payload.root);
           return { ok: true, result: {} };

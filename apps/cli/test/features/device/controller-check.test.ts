@@ -99,6 +99,31 @@ describe("tavi device check-controller", () => {
     expect(controllerReportText(report).split("\n").at(-1)).toBe("It does not conform: see FAIL above.");
   }, 30_000);
 
+  it("fails one across the network whose deadman was not seen to work, and moves nothing when it may not begin", async () => {
+    const head = { ...SIMULATED_LIMITS, turnDeg: 0, moveCm: 0 };
+    const across = async (options: Partial<SimulatedControllerOptions>) => {
+      const { checks, ok } = await checkController((await controller(options)).socketPath, { ...LOADED, networked: true });
+      return { ok, failed: checks.filter(({ result }) => result === "fail").map(({ name, detail }) => `${name}: ${detail}`) };
+    };
+    expect((await across({ limits: head })).ok).toBe(true);
+    // At this computer, a head may name what it likes.
+    const long = { limits: head, deadmanMs: 800 };
+    expect((await checkController((await controller(long)).socketPath, LOADED)).ok).toBe(true);
+    expect(await across(long)).toEqual({ ok: false, failed: [expect.stringContaining("800 ms: at most 500 ms")] });
+    // It keeps a second whatever it names, and its goals end before that.
+    expect(await across({ version: 2 })).toEqual({
+      ok: false,
+      failed: [
+        expect.stringContaining("takes version 3 or later"),
+        expect.stringMatching(/^deadman: .*before the deadman could be timed/u),
+      ],
+    });
+
+    const { socketPath } = await controller();
+    const barred = await checkController(socketPath, { ...LOADED, networked: true, begins: async () => "nobody notes it" });
+    expect(barred).toMatchObject({ ok: false, checks: [{ name: "handshake", result: "fail", detail: "nobody notes it" }] });
+  }, 60_000);
+
   it("opens the line again when a reset drops it, as a native-USB board's does, and says hello again", async () => {
     const socketPath = socketEndpoint(directories.create(), "c.sock");
     let simulated = await startSimulatedController({ socketPath });

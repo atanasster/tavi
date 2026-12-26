@@ -22,6 +22,7 @@ import {
   type LinkSlot,
   type MeasuredSpeech,
   type RecognitionHints,
+  controllerName,
 } from "@tavi/contracts";
 import { SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
@@ -35,6 +36,7 @@ import type { LinkConnection, LinkReader } from "./connection.js";
 import { boardEars, type BoardEars } from "./ears.js";
 import { boardLights, type BoardLights } from "./lights.js";
 import { openGateway } from "./gateway.js";
+import { openControllerTunnels, type ControllerTunnel } from "./motion-tunnel.js";
 import { limitScreens, openScreenTunnel } from "./screen-tunnel.js";
 import type { ScreenSocket } from "../../server/display-relay.js";
 import type { LinkTimes } from "./pulse.js";
@@ -141,6 +143,8 @@ export interface Rooms {
   readonly join: (device: RoomDevice, board: RoomBoard) => Joined;
   /** These devices have a board, here or away. Nothing is held for another, whose last was taken out: no board of it will be back. */
   readonly keep: (deviceIds: readonly string[]) => void;
+  /** The motion controllers whose last check passed, each `device/board/id`: only these are the owner's to move. */
+  readonly controllers: (names: readonly string[]) => void;
   readonly close: () => void;
 }
 
@@ -225,6 +229,10 @@ export function openRooms({
   const voice = madeAhead(speaking);
   /** How many questions were counted here. */
   let asked = 0;
+  const controllerTunnels = openControllerTunnels({ log });
+  /** Of the boards that are here, by `device/board/id`. */
+  const controllersHere = new Map<string, ControllerTunnel>();
+  let checkedControllers: ReadonlySet<string> = new Set();
   const clocks = setInterval(() => {
     for (const { boards, screens, session, settledAtMs } of rooms.values()) {
       if (!has(boards, "clock")) continue;
@@ -636,6 +644,17 @@ export function openRooms({
             : [],
         ),
       );
+      const movers = new Map(
+        slots.flatMap(({ capability }) => {
+          if (capability.cap !== "motion") return [];
+          const { id } = capability;
+          const tunnel = controllerTunnels.open({ folder: device.folder, board: board.part, id }, mine.send);
+          const name = controllerName(device.deviceId, board.part, id);
+          tunnel.passed(checkedControllers.has(name));
+          controllersHere.set(name, tunnel);
+          return [[id, tunnel] as const];
+        }),
+      );
       const carries = slots.flatMap(({ capability }) => (capability.cap === "gateway" ? [capability.max] : []))[0];
       const gateway =
         carries === undefined
@@ -677,9 +696,9 @@ export function openRooms({
                 senses.moved(message, halfTripMs());
                 return;
               case "line": {
-                const screen = carriedScreens.get(message.id);
-                if (screen !== undefined) screen.line(message.text);
-                else if (!slots.some(({ capability }) => capability.cap === "motion" && capability.id === message.id)) refuse("unknown");
+                const carried = carriedScreens.get(message.id) ?? movers.get(message.id);
+                if (carried === undefined) refuse("unknown");
+                else carried.line(message.text);
                 return;
               }
               case "sub": {
@@ -706,7 +725,8 @@ export function openRooms({
           refused: refuse,
           closed: () => {
             gateway?.close();
-            for (const screen of carriedScreens.values()) screen.close();
+            for (const carried of [...carriedScreens.values(), ...movers.values()]) carried.close();
+            for (const [name, tunnel] of controllersHere) if ([...movers.values()].includes(tunnel)) controllersHere.delete(name);
             room.boards.delete(mine);
             room.ears.left(mine);
             // Nobody hears the rest.
@@ -729,6 +749,10 @@ export function openRooms({
           prepare(room);
         },
       };
+    },
+    controllers: (names) => {
+      checkedControllers = new Set(names);
+      for (const [name, tunnel] of controllersHere) tunnel.passed(checkedControllers.has(name));
     },
     keep: (deviceIds) => {
       for (const [deviceId, room] of [...rooms]) {

@@ -1,4 +1,4 @@
-import { chmodSync, chownSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
+import { chmodSync, chownSync, existsSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
 import { join, resolve } from "node:path";
 
 import {
@@ -29,6 +29,7 @@ import {
   type ServedDeviceInfo,
   doorLink,
   UNIT_SHOWN,
+  controllerName,
   gatewayOf,
   type BoardCable,
 } from "@tavi/contracts";
@@ -62,6 +63,8 @@ import type { AskOwner, JoiningHost } from "./join-unit.js";
 import { DEFAULT_MODELS_DIRECTORY, fetchModels, modelStateOf, readModelManifest, type ModelFetch, type ModelState } from "./models.js";
 import { DEFAULT_MIC_TEST_SECONDS, type DeviceCliOptions } from "./parse.js";
 import { SIMULATED_LIMITS, startSimulatedController } from "./motion-sim.js";
+import { namedDeviceFolder } from "./named.js";
+import { controllerCheckSocket, controllerSocket } from "../door/motion-tunnel.js";
 import { checkController, controllerReportText } from "./controller-check.js";
 import { checkDisplay, displayReportText } from "./display-check.js";
 import { checkManifest, manifestReportText } from "./manifest-check.js";
@@ -730,13 +733,14 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
       ...(device.language === null && device.voice === null && device.voiceCore === null ? [] : speechLines(device).slice(1)),
-      ...device.parts.flatMap(({ part, seenAt, goneAt, cable }) => {
+      ...device.parts.flatMap(({ part, seenAt, goneAt, cable, controllers = [] }) => {
         const report = device.reports.find(({ board }) => board === part);
         const now = nowText(report);
         return [
           `  board ${part}${cable === null ? "" : `, on ${cable.port}${rateText(cable)}`}, ${seenAt === null ? "not here yet" : `last connected ${seenAt}`}`,
           ...(goneAt === null ? [] : [`    gone since ${goneAt}: it was reset, and has to join again`]),
           ...(now === "" ? [] : [`    ${now}`]),
+          ...controllers.map((id) => `    controller ${id} passed its check: ${controllerSocket(device.folder, part, id)}`),
           ...(report?.names === undefined
             ? []
             : [
@@ -1383,8 +1387,10 @@ async function askSettingsOnEndpoint(directory: string): Promise<DeviceSettingsR
 const REBOOT_WAIT_MS = 15_000;
 
 /** `tavi device check-controller <path>`: the firmware's conformance, measured; exit 4 when it does not conform. */
-async function checkControllerCommand(options: DeviceCliOptions, io: CliIo): Promise<number> {
+async function checkControllerCommand(options: ResolvedDataDirectory<DeviceCliOptions>, io: CliIo): Promise<number> {
   const path = resolve(options.controllerPath ?? "");
+  const atDoor = existsSync(path) ? undefined : gatewayOf(options.controllerPath ?? "");
+  if (atDoor !== undefined) return await checkControllerAtDoor(options, io, atDoor);
   const report = await checkController(path, {
     ...(options.baud === undefined ? {} : { baud: options.baud }),
     ...(options.reboot === undefined ? {} : { rebootWithinMs: REBOOT_WAIT_MS }),
@@ -1393,6 +1399,78 @@ async function checkControllerCommand(options: DeviceCliOptions, io: CliIo): Pro
   });
   print(io, options, report, `${controllerReportText(report)}\n`);
   return report.ok ? EXIT.ok : EXIT.unavailable;
+}
+
+/**
+ * `tavi device check-controller <device>/<board>/<controller>`: one a board at the door carries, checked across the network it
+ * is on. The owner is told how it ended: only one that passed is served to `tavi serve --motion-controller`.
+ */
+async function checkControllerAtDoor(
+  options: ResolvedDataDirectory<DeviceCliOptions>,
+  io: CliIo,
+  { deviceId, part, client: id }: NonNullable<ReturnType<typeof gatewayOf>>,
+): Promise<number> {
+  const name = controllerName(deviceId, part, id);
+  const folder = namedDeviceFolder(options.dataDirectory, deviceId);
+  const path = controllerCheckSocket(folder, part, id);
+  if (process.platform === "win32") {
+    io.stderr("device: on Windows Tavi moves nothing that a board at the door carries\n");
+    return EXIT.unavailable;
+  }
+  if (!existsSync(path)) {
+    io.stderr(
+      `device: ${name} is not at the door: is \`tavi door serve\` running, the board connected, and that the name of its controller?\n`,
+    );
+    return EXIT.unavailable;
+  }
+  const note = async (passed: boolean): Promise<number | undefined> =>
+    await attachToOwner(
+      options.dataDirectory,
+      "door",
+      { action: "controller", deviceId, part, id, passed },
+      io,
+      () => EXIT.ok,
+      undefined,
+      () => undefined,
+    );
+  let began = false;
+  const report = await checkController(path, {
+    networked: true,
+    // An earlier pass ends as this check begins: whatever cuts it short, it is not served on what was true before.
+    begins: async () => {
+      const noted = await note(false);
+      if (noted === undefined) return "nothing was moved: no owner is running to note how it ends";
+      if (noted !== EXIT.ok) return "nothing was moved: the owner would not note how it ends";
+      began = true;
+      io.stderr("it needs an emergency stop that cuts its power in hardware: have it at hand, for it moves now\n");
+      return undefined;
+    },
+    ...(options.reboot === undefined ? {} : { rebootWithinMs: REBOOT_WAIT_MS }),
+    say: (line) => io.stderr(`${line}\n`),
+  });
+  print(io, options, report, `${controllerReportText(report)}\n`);
+  // One that said nothing was not judged: the owner may have it now, or its board be gone.
+  if (report.controller === undefined) {
+    io.stderr(
+      "device: nothing is noted of it. If a `tavi serve` moves it, start that again without --motion-controller, and check it then\n",
+    );
+    return EXIT.unavailable;
+  }
+  if (!began) {
+    io.stderr("device: start `tavi serve` without --motion-controller, and check again\n");
+    return EXIT.unavailable;
+  }
+  if (!report.ok) {
+    io.stderr(`${name} is not served to \`tavi serve\` until a check of it passes\n`);
+    return EXIT.unavailable;
+  }
+  const noted = await note(true);
+  if (noted === EXIT.ok) {
+    io.stderr(`start \`tavi serve\` with --motion-controller ${controllerSocket(folder, part, id)} for Tavi to move it\n`);
+    return EXIT.ok;
+  }
+  io.stderr("device: it passed, but that could not be noted: start `tavi serve` without --motion-controller, and check again\n");
+  return noted ?? EXIT.unavailable;
 }
 
 /** `tavi device check-display <path>`: a screen's conformance, as a person touches it when asked; exit 4 when it does not conform. */

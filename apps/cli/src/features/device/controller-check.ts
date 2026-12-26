@@ -62,6 +62,10 @@ export interface ControllerReport {
 }
 
 export interface ControllerCheckOptions {
+  /** Its line crosses the network, whose loss only its own deadman notices: it has to name a short one, whatever it moves. */
+  readonly networked?: boolean;
+  /** It answered, and nothing has moved yet. What this resolves to is why nothing may, and ends the check there. */
+  readonly begins?: () => Promise<string | undefined>;
   readonly baud?: number;
   /** Asks for a reset mid-goal and waits this long for it; without it the reboot check is skipped. */
   readonly rebootWithinMs?: number;
@@ -157,13 +161,25 @@ export async function checkController(path: string, options: ControllerCheckOpti
     const kept = session.version >= 3 && deadmanMs !== undefined ? deadmanMs : MOTION_HEARTBEAT_TIMEOUT_MS;
     const beatMs = motionBeatMs(session.version >= 3 ? deadmanMs : undefined);
     const slowMs = Math.max(SLOW_GOAL_MS, kept * 3);
-    const deadmanTooLong = session.version >= 3 && wheels && (deadmanMs === undefined || deadmanMs > MOTION_V3_MAX_DEADMAN_MS);
+    const networked = options.networked === true;
+    const needsDeadman = networked || (session.version >= 3 && wheels);
+    const deadmanTooLong = needsDeadman && (deadmanMs === undefined || deadmanMs > MOTION_V3_MAX_DEADMAN_MS);
+    // One before version 3 keeps a second, whatever it names.
+    const tooOld = networked && session.version < 3;
+    const crosses = `version ${String(hello.version)}, but ${networked ? "its line crosses the network" : "its wheels can move"}`;
+    const barred = await options.begins?.();
+    if (barred !== undefined) {
+      checks.push({ name: "handshake", result: "fail", detail: barred, ms: helloMs });
+      return report(controller);
+    }
     checks.push({
       name: "handshake",
-      result: deadmanTooLong ? "fail" : "pass",
-      detail: deadmanTooLong
-        ? `version ${String(hello.version)}, but its wheels can move and its deadman is ${deadmanMs === undefined ? "not named" : `${String(deadmanMs)} ms`}: at most ${String(MOTION_V3_MAX_DEADMAN_MS)} ms`
-        : `version ${String(hello.version)} (speaking ${String(session.version)}), answered in ${String(helloMs)} ms`,
+      result: deadmanTooLong || tooOld ? "fail" : "pass",
+      detail: tooOld
+        ? `${crosses}, which takes version 3 or later: an older one keeps a deadman of ${String(MOTION_HEARTBEAT_TIMEOUT_MS)} ms`
+        : deadmanTooLong
+          ? `${crosses} and its deadman is ${deadmanMs === undefined ? "not named" : `${String(deadmanMs)} ms`}: at most ${String(MOTION_V3_MAX_DEADMAN_MS)} ms`
+          : `version ${String(hello.version)} (speaking ${String(session.version)}), answered in ${String(helloMs)} ms`,
       ms: helloMs,
     });
     /** The line closed under a check: it fails, and nothing after it can be told. */
@@ -352,7 +368,8 @@ export async function checkController(path: string, options: ControllerCheckOpti
               }
             : {
                 name: "deadman",
-                result: "skipped",
+                // Across the network nothing else stops it: one that was not seen to work is none.
+                result: networked ? "fail" : "skipped",
                 detail: `the goal ended ${stopped.frame.outcome} before the deadman could be timed: a slower goal is needed`,
               },
         );

@@ -29,6 +29,7 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
   waitingUnit: async () => undefined,
   describeUnit: async () => undefined,
   units: async () => [],
+  controllerChecked: async () => {},
   trusts: async () => {},
   trusting: async () => [],
   released: async () => false,
@@ -110,7 +111,7 @@ describe("the door's settings", () => {
       open: [],
       running: false,
     });
-    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables: [], devices: [] });
+    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables: [], devices: [], controllers: [] });
     await ask({ action: "on", listen: ["192.168.1.20"], port: 9500 });
     await ask({ action: "off" });
     expect(await ask<DoorStatus>({ action: "on" })).toMatchObject({ on: true, port: 9500, listen: ["192.168.1.20"] });
@@ -118,7 +119,7 @@ describe("the door's settings", () => {
     const again = await (await open()).command({ action: "state" }, HOST);
     expect(again).toEqual({
       ok: true,
-      result: { revision: 0, reach: { port: 9500, addresses: ["192.168.1.20"], known: KNOWN }, cables: [], devices: [] },
+      result: { revision: 0, reach: { port: 9500, addresses: ["192.168.1.20"], known: KNOWN }, cables: [], devices: [], controllers: [] },
     });
   });
 
@@ -176,6 +177,7 @@ describe("the door's settings", () => {
       reach: { port: 9443, addresses: ["10.0.0.7"], known: KNOWN },
       cables: [],
       devices: [],
+      controllers: [],
     });
     expect(await ask<DoorStatus>({ action: "status" })).toMatchObject({ open: [] });
     net.listable = false;
@@ -439,7 +441,7 @@ describe("a board on a cable", () => {
       arrivedOn: async (port) => (port === cable.port ? { deviceId: "hall", part: "uno" } : undefined),
     });
     const cables = [{ ...cable, board: "hall/uno" }];
-    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables, devices: ["hall"] });
+    expect(await ask<DoorState>({ action: "state" })).toEqual({ revision: 0, cables, devices: ["hall"], controllers: [] });
     await ask({ action: "on" });
     expect(await ask<DoorState>({ action: "state" })).toMatchObject({ reach: { port: 9443 }, cables });
     expect(await ask({ action: "plugged", port: cable.port, client: "uno", board: "uno-r3" })).toEqual({

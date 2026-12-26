@@ -793,6 +793,16 @@ Each goal ends `done`, `blocked` (something was in the way), `limit` (it went as
 
 Try it with no hardware: `tavi device simulate-controller --listen motion.sock` stands in for the controller (pan ±90°, tilt ±30°, turn ±180°, move ±100 cm, and with `--block-after-cm` a move longer than that is blocked halfway; with `--pickup-after <ms>` it is picked up once, that long after the owner says hello; with `--tap-after <ms>` and `--tilt-after <ms>` it is tapped and tipped over once each, that long after the line is up) and says each goal and how it ended, and the reflexes it was given, and `tavi serve --profile device --motion-controller motion.sock` moves it. [Let Tavi move](use-cases/run-and-maintain/let-tavi-move.md) walks through it.
 
+### A controller a board carries
+
+A board at the [door](CLI.md#tavi-door) can carry the lines of a motion controller (a `motion` on the [link](LINK.md)), so that what moves need not be plugged into the computer. The line then crosses your network, and Tavi moves nothing over it before you checked it there:
+
+1. Give it an emergency stop that cuts its power in hardware, and room. Its firmware has to speak version 3 or later, and name and keep a deadman of 500 ms or less: that is what stops it when the network drops, since a link that is gone is an owner that fell silent.
+2. `tavi device check-controller hall/pi/wheels` (the device, its board, and what the board calls the controller) runs the check through the door, and moves it. `tavi serve` notes how it ended.
+3. Passed, it is the owner's at the socket the command names, whenever its board is connected: `tavi serve --motion-controller <data-dir>/devices/hall/m-5f0c2a9b1`. It stays the same, and `tavi device show hall` says it too.
+
+Check it again after you change its firmware or plug another controller into its board: Tavi cannot tell that it is a different one. One end has it at a time, and `tavi serve` is also what notes the check: start it again without `--motion-controller`, run the check, then start it with the flag. The pass ends as a new check begins, and only one that passes gives it back; setting its board up again ends it too, or another board in that one's place. A check that was left open is closed after five minutes. The two sockets are this user's alone. It moves what the computer itself is, as a controller plugged into it does, and no [named device](#devices-by-name). On Windows Tavi serves none.
+
 ### Writing a controller's firmware
 
 The firmware is not shipped with Tavi; a board that follows this is one Tavi can drive. It must:

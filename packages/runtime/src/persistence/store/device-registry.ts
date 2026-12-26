@@ -48,6 +48,8 @@ interface PartRow {
   readonly added_at: string;
   readonly seen_at: string | null;
   readonly gone_at: string | null;
+  /** A JSON list of names. */
+  readonly controllers: string | null;
   readonly port: string | null;
   readonly baud: number | null;
 }
@@ -145,13 +147,14 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         addedAt: row.added_at,
         parts: parts
           .filter((part) => part.device_id === row.id)
-          .map(({ part, unit_id, added_at, seen_at, gone_at, port, baud }) => ({
+          .map(({ part, unit_id, added_at, seen_at, gone_at, port, baud, controllers }) => ({
             part,
             unitId: unit_id,
             addedAt: added_at,
             seenAt: seen_at,
             goneAt: gone_at,
             cable: port === null ? null : { port, baud },
+            ...(controllers === null ? {} : { controllers: JSON.parse(controllers) as unknown }),
           })),
         manifests: manifests
           .filter((manifest) => manifest.device_id === row.id)
@@ -259,7 +262,8 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         .prepare(
           `INSERT INTO tavi_device_parts (device_id, part, token_sha256, unit_id, added_at, port, baud) VALUES (?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (device_id, part) DO UPDATE SET token_sha256 = excluded.token_sha256, unit_id = excluded.unit_id,
-             added_at = excluded.added_at, seen_at = NULL, gone_at = NULL, trusts = NULL, port = excluded.port, baud = excluded.baud`,
+             added_at = excluded.added_at, seen_at = NULL, gone_at = NULL, trusts = NULL, controllers = NULL,
+             port = excluded.port, baud = excluded.baud`,
         )
         .run(deviceId, part, tokenSha256, unitId, now, cable?.port ?? null, cable?.baud ?? null);
       if (cable !== undefined) this.#db().prepare("DELETE FROM tavi_device_units WHERE port = ?").run(cable.port);
@@ -283,6 +287,20 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
       this.#existing(deviceId);
       this.#release(deviceId, part, now);
       if (!this.#dropPart(deviceId, part)) throw new TaviError("NOT_FOUND", `${deviceId} has no board ${part}`);
+      return this.#existing(deviceId);
+    });
+  }
+
+  setController(deviceId: string, part: string, id: string, passed: boolean): DeviceRecord {
+    return this.#transaction(() => {
+      const board = this.#existing(deviceId).parts.find((one) => one.part === part);
+      if (board === undefined) throw new TaviError("NOT_FOUND", `${deviceId} has no board ${part}`);
+      const others = (board.controllers ?? []).filter((one) => one !== id);
+      const now = passed ? [...others, id].sort() : others;
+      this.#db()
+        .prepare("UPDATE tavi_device_parts SET controllers = ? WHERE device_id = ? AND part = ?")
+        .run(now.length === 0 ? null : JSON.stringify(now), deviceId, part);
+      // Read back through its schema: a name it refuses is not kept.
       return this.#existing(deviceId);
     });
   }

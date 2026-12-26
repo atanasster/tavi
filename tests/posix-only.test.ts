@@ -27,7 +27,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // 15: check-sidecar and tavi device's folder cases brought over with the Windows owner's device endpoint, a named pipe.
 // 16: a board on a cable at the door (a POSIX terminal device, which the door does not read on Windows).
 // 17: speech for the boards at the door (its pack is for macOS and Linux).
-const MAX_POSIX_ONLY = 18;
+// 19: a motion controller at the door (its socket is a Unix one; the door serves none on Windows).
+const MAX_POSIX_ONLY = 19;
 
 const testFiles = execFileSync("git", ["ls-files", "-z", "--", "*.test.ts"], { cwd: root, encoding: "utf8" })
   .split("\0")
