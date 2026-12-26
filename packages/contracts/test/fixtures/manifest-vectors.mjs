@@ -257,6 +257,7 @@ export const MESSAGE_VECTORS = [
   refused("JoinTicket", "a ticket with the network's password", { ...ticket, psk: "hunter2" }),
   taken("JoinKept", "a ticket kept", { type: "kept" }),
   taken("JoinKept", "a unit that has a household", { type: "kept", refused: "joined" }),
+  taken("JoinKept", "a unit whose person picked another server", { type: "kept", refused: "server" }),
   taken("JoinLabel", "a new setup code", { type: "label", unit: unit.unit, code: "48151623" }),
   refused("JoinLabel", "a code of seven digits", { type: "label", unit: unit.unit, code: "4815162" }),
   taken("DraftConditionMessage", "a vacuum at work", {

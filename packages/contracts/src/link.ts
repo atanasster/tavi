@@ -37,7 +37,7 @@ import {
 } from "./link-manifest.js";
 import { lineFields, motionChecksum, splitLine } from "./motion-protocol.js";
 import { HALF_CHARACTER_MESSAGE, isWholeText, shownText } from "./shown-text.js";
-import { JoinTokenSchema, RootCertificateSchema, UnitFactsSchema } from "./units.js";
+import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, ServerNameSchema, UnitFactsSchema, UnitIdSchema } from "./units.js";
 
 /**
  * The link: what a thin client (a board that senses, shows, plays and moves, and runs none of the thinking) and the
@@ -70,6 +70,8 @@ export const LINK_REFUSALS = ["class", "later", "malformed", "duplicate", "room"
 /** Why a message, or a client, is refused. */
 export const LINK_ERRORS = ["malformed", "checksum", "version", "token", "pair", "unknown", "order", "busy"] as const;
 export type LinkErrorCode = (typeof LINK_ERRORS)[number];
+/** Why a device that asks to be added is not: it could not be called back, too many ask at once, or a person said no. */
+export const LINK_NOT_ASKED = ["unreachable", "full", "declined"] as const;
 /** What became of a person's typed words. */
 export const LINK_SAID = ["turn", "answered", "ignored", "muted", "failed"] as const;
 
@@ -176,6 +178,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
       "a hello has one of a token, a pairing code and a ticket",
     )
     .refine(({ ticket, unit }) => ticket === undefined || unit !== undefined, "a ticket comes with the unit it lets in"),
+  /** In place of `hello`, of a unit with no home whose person picked this server: it asks to be called back at `port`, where it answers whoever would join it. */
+  z.strictObject({ type: z.literal("asks"), link: z.literal(LINK_VERSION), unit: UnitIdSchema, port: z.number().int().min(1).max(65_535) }),
   LinkCapabilitySchema,
   /** A sensor part's reading, taken `ageMs` ago by the client's own clock: `reading.type` says which kind. Only that it has a type is checked here: whoever takes the reading checks its fields first. */
   z.strictObject({ type: z.literal("sensor"), part: LinkNameSchema, ageMs: u32, reading: z.looseObject({ type: z.string() }) }),
@@ -244,6 +248,8 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("paired"), token }),
   /** It is known, and a person has not said yet what it is to be: it stays connected, and is welcomed once one has. */
   z.strictObject({ type: z.literal("waiting") }),
+  /** To a unit that asks: who this is, and that it is shown to whoever may let it in, or why not. The connection is closed after it. */
+  z.strictObject({ type: z.literal("asked"), server: ServerIdSchema, name: ServerNameSchema, refused: z.enum(LINK_NOT_ASKED).optional() }),
   z.strictObject({ type: z.literal("refuse"), id: LinkNameSchema, reason: z.enum(LINK_REFUSALS) }),
   z.strictObject({ type: z.literal("welcome"), room: LinkNameSchema, hub: z.literal(LINK_VERSION) }),
   /** To a unit: the root that is to take the place of the household's, told over a connection that the one it trusts vouches for. */
@@ -321,12 +327,15 @@ export type ReadLinkMessage<Message> =
   | { readonly ok: true; readonly message: Message }
   | { readonly ok: false; readonly error: Extract<LinkErrorCode, "malformed" | "version"> };
 
-/** Checks `value` as one of `schema`'s messages: a hello in a version this side does not speak is told so, whatever else it holds. */
+/** Checks `value` as one of `schema`'s messages: a first message in a version this side does not speak is told so, whatever else it holds. */
 function checked<Message>(value: unknown, schema: z.ZodType<Message>): ReadLinkMessage<Message> {
   const parsed = schema.safeParse(value);
   if (parsed.success) return { ok: true, message: parsed.data };
   const { type, link } = (typeof value === "object" && value !== null ? value : {}) as { readonly type?: unknown; readonly link?: unknown };
-  return { ok: false, error: type === "hello" && typeof link === "number" && link !== LINK_VERSION ? "version" : "malformed" };
+  return {
+    ok: false,
+    error: (type === "hello" || type === "asks") && typeof link === "number" && link !== LINK_VERSION ? "version" : "malformed",
+  };
 }
 
 /** A WebSocket text frame as a message of the side it is from. */

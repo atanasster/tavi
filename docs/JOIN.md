@@ -25,7 +25,7 @@ Each question goes to a named endpoint and has one answer. One question is asked
 | :--- | :--- | :--- |
 | `proto-ver` | no | Anything. Answers JSON: `prov`, the session offered, as Espressif's own provisioning says it (`sec_ver` 2 and `sec_patch_ver` 1), and `tavi`, a `unit` message |
 | `prov-session` | no | The key exchange (3) |
-| `tavi-join` | yes | One JSON message: `who`, answered `unit`, the same as before but now the unit's own word; or `ticket`, answered `kept`, with `refused` where it was not |
+| `tavi-join` | yes | One JSON message: `who`, answered `unit`, the same as before but now the unit's own word; or `ticket`, answered `kept`, with `refused` where it was not (`joined`, `proof`, `ticket`, `store`, `later` or `server`) |
 | `tavi-label` | no | On a cable alone, and nothing is asked with it. The unit makes a new setup code, in place of the one it had, and answers `label` with it. For a label that was lost, or a first start nobody was there to read. Whoever holds the cable of a `bench` unit could write it anew, so this gives nothing away; a `sealed` unit has none |
 | `prov-scan`, `prov-config` | yes | Espressif's `WiFiScanPayload` and `WiFiConfigPayload`: the networks heard, and the one to join |
 | `prov-ctrl` | yes | Espressif's `WiFiCtrlPayload`. After a network the unit did not get on, `CmdCtrlReset` makes it ready for another: a mistyped password must not end a join |
@@ -33,6 +33,11 @@ Each question goes to a named endpoint and has one answer. One question is asked
 A unit with no Wi-Fi has no `prov-scan`, `prov-config` or `prov-ctrl`. A maker's own may be there and are not used.
 
 **Being found.** While it can be joined and is on a network, a unit announces itself there as a DNS-SD service, `_tavi-unit._tcp`, with the port its HTTP carrier is on (80 where it names none). It puts nothing about itself in the record: whoever finds it asks who it is. It stops announcing itself once it has a home.
+
+**Picked from the unit's side.** **Later**: no board does this yet. A unit with a screen can let its person pick the server, which it then asks to be called back ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)). The order above stays as it is; what is new is who begins, and two things of the unit's:
+
+- **The code on its screen** is made for that once, is kept in its memory alone, and is good for ten minutes or until the page is left. While it is shown it is the only code the unit takes, and the one on its label counts again after. Wrong tries at it are counted apart from the label's: five end it, and a new one needs a press on the unit.
+- **The ticket must be the picked server's.** The unit kept the certificate that server showed when it was asked. It takes a ticket only if the ticket's `root` vouches for that certificate, and its `server` is the id that was picked. Any other it answers with `kept`, `refused` `server`, and keeps nothing of it. Otherwise somebody on the network who reads the code off the screen, and is quicker, would have the unit. A unit whose person picked no server takes any household's ticket, as now.
 
 **The label.** A setup code printed as a QR code is the text `tavi-unit:<unit id>:<setup code>`, such as `tavi-unit:5f0c1d2e3a4b59687786a5b4c3d2e1f0:48151623`, so that a scanned code is never tried at another unit. The eight digits stand beside it, for whoever types them.
 

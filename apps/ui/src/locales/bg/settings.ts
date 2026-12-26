@@ -643,6 +643,7 @@ export const settings = {
   "settings.hardware.find.refused.ticket": "Не можа да прочете това, което получи: обнови фърмуера ѝ или този Tavi.",
   "settings.hardware.find.refused.store": "Не можа да запази това, което получи: паметта ѝ е пълна или повредена.",
   "settings.hardware.find.refused.later": "Сега не приема нищо. Опитай пак след малко.",
+  "settings.hardware.find.refused.server": "На екрана му е избрано друго Tavi. Избери това там и въведи кода, който покаже тогава.",
   "settings.hardware.find.joined": "{title} има всичко нужно. Ще се появи тук, щом се свърже.",
   "settings.hardware.unit.list": "Платки, които те чакат",
   "settings.hardware.unit.bench": "направена на ръка: никой не гарантира за нея",

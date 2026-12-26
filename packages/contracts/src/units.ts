@@ -1,7 +1,9 @@
 import { z } from "zod";
 
+import { utf8Bytes } from "./content-label.js";
 import { BoardCableSchema, type BoardCable } from "./device-registry.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
+import { HALF_CHARACTER_MESSAGE, isWholeText } from "./shown-text.js";
 
 /**
  * A unit: one made board, with an id of its own that a reset leaves alone, and how it comes into a household. Whoever
@@ -26,6 +28,22 @@ export type UnitFacts = Readonly<z.infer<typeof UnitFactsSchema>>;
 
 /** The id a household's server announces itself under on the local network: made at random once, it says nothing of the household. */
 export const ServerIdSchema = z.string().regex(/^[0-9a-f]{16}$/);
+/** The longest name a server is shown by on a device, in UTF-8 bytes. */
+export const SERVER_NAME_MAX_BYTES = 32;
+/** What has no place in that name, since it cannot be seen or turns the words around it: written out, so that a board can hold the same list. */
+const UNSEEN =
+  "\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb\\udb40\\udc00-\\udb40\\udc7f";
+/**
+ * The name a person picks a server by, on a device that looks for one: one line, with no space at either end. Everybody on
+ * the network can read it, and anybody there can say any name, so it proves nothing.
+ */
+export const ServerNameSchema = z
+  .string()
+  .regex(new RegExp(`^[^ ${UNSEEN}](?:[^${UNSEEN}]*[^ ${UNSEEN}])?$`, "u"))
+  .refine((name) => utf8Bytes(name) <= SERVER_NAME_MAX_BYTES, `at most ${String(SERVER_NAME_MAX_BYTES)} bytes`)
+  .refine(isWholeText, HALF_CHARACTER_MESSAGE);
+/** What a server is called that says no name: the first four signs of its id, which also tell two of one name apart. */
+export const serverNameOf = (server: string): string => `Tavi ${server.slice(0, 4).toUpperCase()}`;
 /** What lets one unit in, once: 32 random bytes in hex. */
 export const JoinTokenSchema = z.string().regex(/^[0-9a-f]{64}$/);
 /** A household's root certificate: DER in base64. */

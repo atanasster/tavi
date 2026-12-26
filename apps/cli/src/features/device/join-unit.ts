@@ -57,6 +57,7 @@ const NOT_KEPT: Readonly<Record<JoinRefusal, string>> = {
   ticket: "it could not read what it was given: update its firmware, or this Tavi",
   store: "it could not keep what it was given: its store is full or broken",
   later: "it takes nothing just now: try again in a while",
+  server: "another Tavi was chosen on its screen: choose this one there, and type the code it shows then",
 };
 
 const shortId = (unit: string): string => unit.slice(0, UNIT_SHOWN);

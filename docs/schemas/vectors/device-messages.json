@@ -521,6 +521,15 @@
       "valid": true
     },
     {
+      "name": "a unit whose person picked another server",
+      "definition": "JoinKept",
+      "value": {
+        "type": "kept",
+        "refused": "server"
+      },
+      "valid": true
+    },
+    {
       "name": "a new setup code",
       "definition": "JoinLabel",
       "value": {

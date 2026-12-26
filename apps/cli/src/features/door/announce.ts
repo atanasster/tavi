@@ -1,12 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
 
 import type { Responder } from "@homebridge/ciao";
-import type { DoorState } from "@tavi/contracts";
+import { DOOR_SERVICE, type DoorState } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { isLoopbackHostname } from "@tavi/node-kit";
 
-/** What a unit asks the network for: every door there, each under the id of its server. */
-const DOOR_SERVICE_TYPE = "tavi-door";
 /** How long a goodbye may keep the door from ending. */
 const GOODBYE_MS = 1_000;
 /** How soon it is tried again after it could not be said. */
@@ -106,7 +104,7 @@ export function openDoorAnnouncer(log: (line: string) => void, announce: Announc
 
 const serviceOf = ({ server, port, addresses }: Announcement): AnnouncedService => ({
   name: server,
-  type: DOOR_SERVICE_TYPE,
+  type: DOOR_SERVICE,
   port,
   hostname: `${server}.local`,
   restrictedAddresses: [...addresses],

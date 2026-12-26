@@ -947,7 +947,8 @@
             "proof",
             "ticket",
             "store",
-            "later"
+            "later",
+            "server"
           ]
         }
       },

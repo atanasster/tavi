@@ -632,6 +632,7 @@ export const settings = {
   "settings.hardware.find.refused.ticket": "It could not read what it was given: update its firmware, or this Tavi.",
   "settings.hardware.find.refused.store": "It could not keep what it was given: its store is full or broken.",
   "settings.hardware.find.refused.later": "It takes nothing just now. Try again in a while.",
+  "settings.hardware.find.refused.server": "Another Tavi was chosen on its screen. Choose this one there, and type the code it shows then.",
   "settings.hardware.find.joined": "{title} has what it needs. It appears here once it has connected.",
   "settings.hardware.unit.list": "Boards that wait for you",
   "settings.hardware.unit.bench": "built by hand: nobody signs for it",

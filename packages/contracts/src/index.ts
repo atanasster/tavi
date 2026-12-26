@@ -95,6 +95,7 @@ export {
 } from "./device-calls.js";
 export { shownText } from "./shown-text.js";
 export * from "./device-messages.js";
+export * from "./door-record.js";
 export * from "./join.js";
 export * from "./device-registry.js";
 export * from "./device-voice.js";

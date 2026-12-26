@@ -83,6 +83,16 @@
       }
     },
     {
+      "name": "a unit that asks to be added",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80
+      }
+    },
+    {
       "name": "a camera",
       "from": "client",
       "message": {
@@ -690,6 +700,54 @@
       "from": "hub",
       "message": {
         "type": "waiting"
+      }
+    },
+    {
+      "name": "asked, and shown to whoever may let it in",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Our home"
+      }
+    },
+    {
+      "name": "asked, by a server named in the longest name there is",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Къщата на баба!!!!!!"
+      }
+    },
+    {
+      "name": "asked, and it could not be called back",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Tavi 4F2A",
+        "refused": "unreachable"
+      }
+    },
+    {
+      "name": "asked, with as many asking as there is room for",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Tavi 4F2A",
+        "refused": "full"
+      }
+    },
+    {
+      "name": "asked, and a person said no",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Tavi 4F2A",
+        "refused": "declined"
       }
     },
     {
@@ -1598,6 +1656,84 @@
       "error": "malformed"
     },
     {
+      "name": "asking on a link this side does not speak",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 2,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80
+      },
+      "error": "version"
+    },
+    {
+      "name": "asking with no link",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asking under an address",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "aabbccddeeff",
+        "port": 80
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asking to be called back nowhere",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 0
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asking to be called back past the last port",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 65536
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asking to be called back at another's address",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80,
+        "address": "192.168.1.1"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asking with its code",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80,
+        "code": "48151623"
+      },
+      "error": "malformed"
+    },
+    {
       "name": "sound at 44.1 kHz",
       "from": "client",
       "message": {
@@ -2006,6 +2142,105 @@
         "type": "cap",
         "cap": "brief",
         "id": "b"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by nobody in particular",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "name": "Our home"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a server with no name",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a server whose id is short",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a",
+        "name": "Our home"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a server of an empty name",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": ""
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a server of 33 bytes",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a name that ends in a space",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Our home "
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a name of two lines",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Our\nhome"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a name with a sign nobody sees",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Our​home"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, by a name that turns itself around",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "‮emoh ruO"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, and refused for no reason there is",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Our home",
+        "refused": "later"
       },
       "error": "malformed"
     },

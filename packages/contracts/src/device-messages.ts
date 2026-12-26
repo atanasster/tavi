@@ -107,7 +107,8 @@ export const JoinTicketSchema = z.strictObject({
   token: JoinTokenSchema,
 });
 export type JoinTicket = Readonly<z.infer<typeof JoinTicketSchema>>;
-export const JOIN_REFUSALS = ["joined", "proof", "ticket", "store", "later"] as const;
+/** `server`: a person picked a server on the unit itself, and this ticket is another's. */
+export const JOIN_REFUSALS = ["joined", "proof", "ticket", "store", "later", "server"] as const;
 export type JoinRefusal = (typeof JOIN_REFUSALS)[number];
 /** The unit's answer to a ticket: kept, or why not. */
 export const JoinKeptSchema = z.strictObject({ type: z.literal("kept"), refused: z.enum(JOIN_REFUSALS).optional() });

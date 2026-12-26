@@ -33,6 +33,7 @@ import {
   type LinkPayloadVector,
   type LinkSide,
 } from "../packages/contracts/test/fixtures/link-vectors.mjs";
+import { doorRecordVectors } from "../packages/contracts/test/fixtures/door-vectors.mjs";
 import { joinSessionVectors } from "../packages/contracts/test/fixtures/join-vectors.mjs";
 import { manifestByteVectors } from "../packages/contracts/test/fixtures/manifest-vectors.mjs";
 import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
@@ -436,6 +437,37 @@ describe("the link's page", () => {
   });
 });
 
+describe("the words a door is announced with", () => {
+  const { written, read } = doorRecordVectors(contracts);
+  const bytes = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
+
+  it("are read as each vector says", () => {
+    expect(read).toHaveLength(29);
+    for (const { name, server, record, said } of read) expect(contracts.readDoorRecord(server, record.map(bytes)), name).toEqual(said);
+  });
+
+  it("are read back as they were written, and fit in a hundred bytes with the longest name", () => {
+    const longest = { name: "x".repeat(contracts.SERVER_NAME_MAX_BYTES), asks: true };
+    for (const { said, record } of [
+      ...written,
+      { said: longest, record: Object.entries(contracts.doorRecord(longest)).map((word) => word.join("=")) },
+    ]) {
+      expect(
+        contracts.readDoorRecord(
+          "4f2a9c0711d3e8b6",
+          record.map((string) => Buffer.from(string)),
+        ),
+      ).toEqual(said);
+      // Each string goes with its length before it.
+      expect(record.reduce((sum, string) => sum + 1 + Buffer.byteLength(string), 0)).toBeLessThan(100);
+    }
+  });
+
+  it("name every server that says none, by a name a server may have", () => {
+    expect(contracts.ServerNameSchema.parse(contracts.serverNameOf("4f2a9c0711d3e8b6"))).toBe("Tavi 4F2A");
+  });
+});
+
 describe("the link's vectors", () => {
   /** The schema the side a message is not from reads it with, and its name in the exported file. */
   const readerOf = (from: LinkSide) => (from === "client" ? LinkClientMessageSchema : LinkServerMessageSchema);
@@ -449,7 +481,7 @@ describe("the link's vectors", () => {
     validator.addSchema(exported);
     const passes = (from: LinkSide, message: unknown): boolean | undefined =>
       validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
-    expect(accept.length + refuse.length).toBe(226);
+    expect(accept.length + refuse.length).toBe(249);
     for (const { name, from, message } of accept) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
       expect(passes(from, message), `${name} (ajv)`).toBe(true);

@@ -127,6 +127,11 @@ describe("tavi door", () => {
       await client.closed;
       expect(client.messages).toContainEqual({ type: "error", error, fatal: true });
     }
+    // Nor is a unit that asks to be added: what it is told here makes it show its code all the same.
+    const asks = await dialDoor(port, await rootOf(directory), { trustsAnyone: true });
+    asks.send({ type: "asks", link: 1, unit: "0a".repeat(16), port: 80 });
+    await asks.closed;
+    expect(asks.messages).toEqual([{ type: "error", error: "order", fatal: true }]);
     const early = await dialDoor(port, await rootOf(directory));
     early.send({ type: "say", id: 1, text: "hello" });
     await early.closed;

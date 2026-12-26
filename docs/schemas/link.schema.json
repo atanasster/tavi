@@ -106,6 +106,35 @@
           ]
         },
         {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "asks"
+            },
+            "link": {
+              "type": "number",
+              "const": 1
+            },
+            "unit": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{32}$"
+            },
+            "port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            }
+          },
+          "required": [
+            "type",
+            "link",
+            "unit",
+            "port"
+          ],
+          "additionalProperties": false
+        },
+        {
           "oneOf": [
             {
               "type": "object",
@@ -1392,6 +1421,48 @@
           },
           "required": [
             "type"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "asked"
+            },
+            "server": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{16}$"
+            },
+            "name": {
+              "type": "string",
+              "pattern": "^[^ \\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb\\udb40\\udc00-\\udb40\\udc7f](?:[^\\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb\\udb40\\udc00-\\udb40\\udc7f]*[^ \\u0000-\\u001f\\u007f-\\u009f\\u00ad\\u061c\\u180e\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u206f\\ufeff\\ufff9-\\ufffb\\udb40\\udc00-\\udb40\\udc7f])?$",
+              "maxLength": 32,
+              "x-tavi-rules": [
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                },
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                }
+              ]
+            },
+            "refused": {
+              "type": "string",
+              "enum": [
+                "unreachable",
+                "full",
+                "declined"
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "server",
+            "name"
           ],
           "additionalProperties": false
         },
