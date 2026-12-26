@@ -87,6 +87,7 @@ export * from "./device-voice.js";
 export * from "./pairing.js";
 export * from "./hardware-ipc.js";
 export * from "./permits.js";
+export * from "./chat-reach.js";
 export * from "./link.js";
 export * from "./link-manifest.js";
 export * from "./link-handshake.js";

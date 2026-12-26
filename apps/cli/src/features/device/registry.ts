@@ -3,6 +3,7 @@ import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  type ChatReachRepositoryPort,
   DEFAULT_WORKSPACE_ID,
   DEVICE_ABOUT_MAX,
   DeviceAboutSchema,
@@ -13,6 +14,7 @@ import {
   DEVICES_MAX,
   deviceKey,
   freeDeviceHandle,
+  HOME_HANDLE,
   keyedError,
   LinkNameSchema,
   NamedDeviceIdSchema,
@@ -169,6 +171,7 @@ export interface DeviceRegistryOptions {
   readonly repository: DeviceRegistryPort;
   readonly settings: Pick<DatabaseClient, "getMeta" | "setMeta">;
   readonly people: Pick<PeopleRepositoryPort, "list">;
+  readonly chats: Pick<ChatReachRepositoryPort, "names">;
   readonly dataDirectory: string;
   readonly now: () => string;
   /** The list an earlier release kept could not be read: nothing of it is served, and the next start reads it again. */
@@ -224,12 +227,14 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       }
     return device;
   };
-  const made = (id: string, name: string, more: Partial<Pick<NewDevice, "area" | "about" | "approves" | "by">> = {}): NewDevice => ({
+  const made = async (
+    id: string,
+    name: string,
+    more: Partial<Pick<NewDevice, "area" | "about" | "approves" | "by">> = {},
+  ): Promise<NewDevice> => ({
     id,
-    handle: freeDeviceHandle(
-      id,
-      devices.map((device) => device.handle),
-    ),
+    // One word names one thing: neither Home's nor a chat's name is a device's.
+    handle: freeDeviceHandle(id, [HOME_HANDLE, ...[...devices, ...(await options.chats.names())].map(({ handle }) => handle)]),
     name,
     area: more.area ?? null,
     about: more.about ?? null,
@@ -262,12 +267,12 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
     rmSync(join(namedDeviceFolder(dataDirectory, id), DEVICE_TIMERS_FILE), { force: true });
   };
   /** A device under an id and a name that are both free, its folder empty of any before it. */
-  const fresh = (id: string, name: string, { area, about, by }: DeviceStart = {}): NewDevice => {
+  const fresh = async (id: string, name: string, { area, about, by }: DeviceStart = {}): Promise<NewDevice> => {
     if (!NamedDeviceIdSchema.safeParse(id).success) throw keyedError("INVALID_INPUT", "error.hardware.badId");
     const taken = devices.find((device) => same(device.id, id));
     if (taken !== undefined) throw keyedError("CONFLICT", "error.hardware.idTaken", { id: taken.id });
     if (devices.length >= DEVICES_MAX) throw keyedError("CONFLICT", "error.hardware.tooMany", { most: String(DEVICES_MAX) });
-    const device = made(id, nameOf(name), {
+    const device = await made(id, nameOf(name), {
       area: area === undefined ? null : areaOf(area),
       about: about === undefined ? null : aboutOf(about),
       by,
@@ -353,7 +358,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       if (devices.some((device) => same(device.id, id))) continue;
       const free = !devices.some((device) => same(device.name, name));
       try {
-        await repository.add(made(id, free ? name : id, { approves: approves === true, by }), now());
+        await repository.add(await made(id, free ? name : id, { approves: approves === true, by }), now());
       } catch (error) {
         // One too many, or whose name another took since: it can be added by hand, and holds nothing else up.
         if (!(error instanceof TaviError)) throw error;
@@ -373,7 +378,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       return () => (removals.get(id) === before ? devices.find((device) => device.id === id) : undefined);
     },
     add: async (id, name = id, by = undefined) =>
-      await alone(async () => await kept("added", await repository.add(fresh(id, name, { by }), now()))),
+      await alone(async () => await kept("added", await repository.add(await fresh(id, name, { by }), now()))),
     rename: async (id, name) => await change(id, () => ({ name: nameOf(name, id) })),
     place: async (id, area) => await change(id, () => ({ area: area === null ? null : areaOf(area) })),
     tell: async (id, about) => await change(id, () => ({ about: about === null ? null : aboutOf(about) })),
@@ -553,7 +558,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
           if (replaces !== undefined) unnamed(into, replaces);
           await kept("changed", device);
         } else {
-          device = await repository.acceptUnit({ ...joins, device: { add: fresh(into.id, into.name, into) } });
+          device = await repository.acceptUnit({ ...joins, device: { add: await fresh(into.id, into.name, into) } });
           await kept("added", device);
         }
         await settled(unitId);

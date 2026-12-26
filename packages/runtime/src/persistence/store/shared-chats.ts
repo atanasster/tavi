@@ -148,6 +148,9 @@ function passChat(db: Database, from: PersonRef, taskId: string, heir: string): 
     // What they allowed in it went with them.
     db.prepare("DELETE FROM tavi_session_grants WHERE task_id = ?").run(id);
   }
+  // What it was called was their word for it, and what it may write where theirs to say.
+  db.prepare("DELETE FROM tavi_chat_names WHERE task_id = ?").run(taskId);
+  db.prepare("DELETE FROM tavi_chat_permits WHERE from_kind = 'chat' AND from_id = ?").run(taskId);
   keepMemoryMode(db, taskId);
   // It was opened beside a chat that stays with the one who goes: nothing of that one is this chat's any more.
   db.prepare("UPDATE tavi_tasks SET chat_kind = NULL, parent_chat_id = NULL WHERE task_id = ?").run(taskId);

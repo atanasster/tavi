@@ -61,6 +61,9 @@ function valueOf(table: string, { name, type }: Column, who: string, number: num
   // A holder of a permit is a person, or a device, which is nobody's.
   if (name === "holder_kind") return "person";
   if (name === "holder_id") return who;
+  // Either end of what one chat may do with another.
+  if (name === "from_kind" || name === "to_kind") return "chat";
+  if (name === "from_id" || name === "to_id") return `chat-${who}`;
   if (name === "is_primary") return 0;
   if (type.includes("INT") || type === "REAL") return number;
   const chat = table.startsWith("tavi_routine") ? "routine-run" : "chat";

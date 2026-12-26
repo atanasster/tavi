@@ -274,6 +274,7 @@ type OwnerFamily =
   | "heartbeat"
   | "browser"
   | "chat-context"
+  | "chats"
   | "reset-instance"
   | "people"
   | "hub"

@@ -28,7 +28,7 @@ import { AppProviders } from "./features/shell/AppProviders.js";
 import { ChatMain, type SentExtra } from "./features/shell/ChatMain.js";
 import { ChatPanelView } from "./features/shell/ChatPanelView.js";
 import { PageRoute, retryPageRoutes } from "./features/shell/PageRoute.js";
-import { isOwnChat, listedChat } from "./features/chat/shared-chat.js";
+import { chatReachOf, isOwnChat, listedChat } from "./features/chat/shared-chat.js";
 import { nameAtHome, useAtHomeValue } from "./features/shell/AtHome.js";
 import { Bar } from "./features/shell/Bar.js";
 import { MAIN_ADMIN } from "./features/shell/Workspace.js";
@@ -669,6 +669,7 @@ export function App({
               setBrowserExpanded={setBrowserExpanded}
               chatSummary={chatSummary}
               chatEditable={chatEditable}
+              reach={features.includes("chats") ? chatReachOf(chatRow, principal ?? MAIN_ADMIN) : undefined}
               rename={rename}
               instructionsChanged={instructionsChanged}
               currentWorkers={currentWorkers}

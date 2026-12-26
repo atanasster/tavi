@@ -7,8 +7,10 @@ import { Failure, Pending } from "../../ui/Parts.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import type { Session } from "../shell/shell.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import type { ChatReach } from "../chat/shared-chat.js";
 import { loadArtifacts } from "../chat/tasks-api.js";
 import { chatVersion } from "./load.js";
+import { Reach } from "./Reach.js";
 import { Empty } from "../../ui/Empty.js";
 import { formatBytes, formatCount } from "../../lib/format.js";
 import { fileKind, fileTitle, HeldFilePicture, ReviewBadge, showsImage } from "../chat/held-file.js";
@@ -62,6 +64,7 @@ export function Details({
   modelTarget,
   onChanges,
   onBrowser,
+  reach,
 }: {
   readonly artifact?: ArtifactListRow | undefined;
   readonly session: Session | undefined;
@@ -73,6 +76,8 @@ export function Details({
   readonly onChanges?: (() => void) | undefined;
   /** Open the Command Center's Browser section; absent when the owner does not offer it. */
   readonly onBrowser?: (() => void) | undefined;
+  /** How the chat reaches the reader's others; absent for one that does not. */
+  readonly reach?: ChatReach | undefined;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -143,6 +148,7 @@ export function Details({
         <>
           <Artifacts client={client} taskId={session.taskId} version={chatVersion(session)} onChanges={onChanges} />
           <BrowserSessions client={client} taskId={session.taskId} version={chatVersion(session)} onBrowser={onBrowser} />
+          {reach === undefined ? null : <Reach client={client} taskId={session.taskId} reach={reach} />}
         </>
       )}
       <details className="chat-panel-technical">

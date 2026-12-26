@@ -318,6 +318,14 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
       }
       return hubCliCommand(resolveCommand(parsed.hub), io);
     }
+    case "chats": {
+      const { chatsCliCommand } = await import("./features/chats/client.js");
+      if (parsed.chats === undefined) {
+        io.stderr("chats requires an action\n");
+        return EXIT.usage;
+      }
+      return chatsCliCommand(resolveCommand(parsed.chats), io);
+    }
     case "door": {
       const { doorCliCommand } = await import("./features/door/client.js");
       if (parsed.door === undefined) {

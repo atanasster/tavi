@@ -44,6 +44,9 @@ change behaviour or stored data.
   and say how old the reading is, and so can another device's chat once you let it. You say which chats are told of a device, and whether they
   learn that it senses somebody there, in Settings → **Hardware** or with `tavi device permit`
   ([DEVICE.md](docs/DEVICE.md#which-chats-may-read-a-device)).
+- `tavi chats`, and **Other chats** in a chat's panel, give a chat a short name that your other
+  chats know it by, and say which of them it may leave a message or ask something without
+  asking you ([CLI](docs/CLI.md#tavi-chats)).
 - A board with an id of its own that you remove, turn away or replace is told to erase what your
   home gave it, your Wi-Fi's password too, at once or when it next connects. One that was reset
   is marked as gone, and gets its old place back when it joins again

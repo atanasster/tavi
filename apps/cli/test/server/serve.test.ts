@@ -28,6 +28,7 @@ const PROBES: Record<IpcCommand, unknown> = {
   tasks: {},
   cancel: { taskId: "task-probe", reason: "probe" },
   hub: { action: "status" },
+  chats: { action: "list" },
   door: { action: "status" },
   hardware: { action: "list" },
   recover: { taskId: "task-probe", generation: 1 },

@@ -16,7 +16,7 @@ import { isLocale, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
-import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
+import { UsageError, choicesFlag, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "../ui/parse.js";
 import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenName, touchOf } from "./display-sim.js";
@@ -594,15 +594,9 @@ function speechOf(flags: ReadonlyMap<string, string>): DeviceCliOptions["speaks"
 
 /** What `device permit` lets the chats of `--to` be told. */
 function permitsOf(flags: ReadonlyMap<string, string>): readonly Permit[] | undefined {
-  const can = flags.get("--can");
-  if ((can === undefined) !== (flags.get("--to") === undefined))
+  if ((flags.get("--can") === undefined) !== (flags.get("--to") === undefined))
     throw new UsageError("device permit takes --to <who> and --can <what> together, or neither to say how it is", DEVICE_USAGE);
-  if (can === undefined || can === "none") return can === undefined ? undefined : [];
-  return can.split(",").map((said) => {
-    const permit = PERMITS.find((one) => one === said.trim());
-    if (permit === undefined) throw new UsageError(`--can takes ${PERMITS.join(", ")} with commas between, or none`, DEVICE_USAGE);
-    return permit;
-  });
+  return choicesFlag(flags, "--can", PERMITS, DEVICE_USAGE);
 }
 
 /** An account or group name, as `useradd` takes one. */

@@ -10,6 +10,7 @@ export async function composeDevices({ store, persistencePort, options, clock, l
       repository: persistencePort.repositories.devices,
       settings: store,
       people: persistencePort.repositories.people,
+      chats: persistencePort.repositories.chatReach,
       dataDirectory: options.dataDirectory,
       now: () => clock.now(),
       onUnreadable: (error) =>

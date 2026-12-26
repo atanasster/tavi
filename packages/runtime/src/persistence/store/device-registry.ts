@@ -6,6 +6,7 @@ import {
   DeviceRecordSchema,
   DEVICES_MAX,
   isTokenDigest,
+  keyedError,
   LinkNameSchema,
   PERMITS_AT_FIRST,
   TaviError,
@@ -186,6 +187,9 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     return this.#transaction(() => {
       if (this.list().length >= DEVICES_MAX)
         throw new TaviError("CONFLICT", `one tavi serves at most ${String(DEVICES_MAX)} devices: remove one first`);
+      // A chat may have been called that since the handle was chosen.
+      if (this.#db().prepare("SELECT 1 FROM tavi_chat_names WHERE handle = ?").get(made.handle) !== undefined)
+        throw keyedError("CONFLICT", "error.hardware.handleTaken", { handle: made.handle });
       this.#unique(made, () =>
         this.#db()
           .prepare(

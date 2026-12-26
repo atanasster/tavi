@@ -110,8 +110,26 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_chat_names_1",
+      "tbl_name": "tavi_chat_names",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_chat_names_2",
+      "tbl_name": "tavi_chat_names",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_chat_notices_1",
       "tbl_name": "tavi_chat_notices",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_chat_permits_1",
+      "tbl_name": "tavi_chat_permits",
       "sql": null
     },
     {
@@ -1214,6 +1232,12 @@
     },
     {
       "type": "index",
+      "name": "tavi_chat_permits_to",
+      "tbl_name": "tavi_chat_permits",
+      "sql": "CREATE INDEX tavi_chat_permits_to ON tavi_chat_permits (to_kind, to_id)"
+    },
+    {
+      "type": "index",
       "name": "tavi_chat_steers_message_idx",
       "tbl_name": "tavi_chat_steers",
       "sql": "CREATE UNIQUE INDEX tavi_chat_steers_message_idx ON tavi_chat_steers (task_id, message_id)"
@@ -2102,9 +2126,21 @@
     },
     {
       "type": "table",
+      "name": "tavi_chat_names",
+      "tbl_name": "tavi_chat_names",
+      "sql": "CREATE TABLE tavi_chat_names (\n  task_id       TEXT PRIMARY KEY REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  principal_id  TEXT NOT NULL,\n  handle        TEXT NOT NULL,\n  named_at      TEXT NOT NULL,\n  UNIQUE (principal_id, handle)\n)"
+    },
+    {
+      "type": "table",
       "name": "tavi_chat_notices",
       "tbl_name": "tavi_chat_notices",
       "sql": "CREATE TABLE \"tavi_chat_notices\" (\n  notice_id         TEXT PRIMARY KEY,\n  task_id           TEXT NOT NULL REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,\n  source_key        TEXT NOT NULL,\n  kind              TEXT NOT NULL CHECK (kind IN ('run-result', 'run-settled', 'side-chat-settled', 'earlier-chats', 'reminder', 'conversation', 'epoch', 'folder', 'heartbeat', 'memory', 'mcp')),\n  source_task_id    TEXT,\n  title             TEXT NOT NULL,\n  summary           TEXT NOT NULL,\n  after_seq         INTEGER NOT NULL CHECK (after_seq >= 0),\n  read_by           TEXT,\n  created_at        TEXT NOT NULL,\n  artifact_id       TEXT,\n  heartbeat_item_id TEXT\n, title_key TEXT, title_params_json TEXT, summary_key TEXT, summary_params_json TEXT)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_chat_permits",
+      "tbl_name": "tavi_chat_permits",
+      "sql": "CREATE TABLE tavi_chat_permits (\n  from_kind  TEXT NOT NULL CHECK (from_kind IN ('chat', 'device')),\n  from_id    TEXT NOT NULL,\n  to_kind    TEXT NOT NULL CHECK (to_kind IN ('chat', 'device')),\n  to_id      TEXT NOT NULL,\n  can        TEXT NOT NULL,\n  given_at   TEXT NOT NULL,\n  PRIMARY KEY (from_kind, from_id, to_kind, to_id, can)\n)"
     },
     {
       "type": "table",
@@ -3020,6 +3056,18 @@
     },
     {
       "type": "trigger",
+      "name": "tavi_chat_permits_chat_gone",
+      "tbl_name": "tavi_tasks",
+      "sql": "CREATE TRIGGER tavi_chat_permits_chat_gone AFTER DELETE ON tavi_tasks\nBEGIN DELETE FROM tavi_chat_permits\n WHERE (from_kind = 'chat' AND from_id = OLD.task_id) OR (to_kind = 'chat' AND to_id = OLD.task_id); END"
+    },
+    {
+      "type": "trigger",
+      "name": "tavi_chat_permits_device_gone",
+      "tbl_name": "tavi_devices",
+      "sql": "CREATE TRIGGER tavi_chat_permits_device_gone AFTER DELETE ON tavi_devices\nBEGIN DELETE FROM tavi_chat_permits\n WHERE (from_kind = 'device' AND from_id = OLD.id) OR (to_kind = 'device' AND to_id = OLD.id); END"
+    },
+    {
+      "type": "trigger",
       "name": "tavi_memory_records_center_delete",
       "tbl_name": "tavi_memory_records",
       "sql": "CREATE TRIGGER tavi_memory_records_center_delete AFTER DELETE ON tavi_memory_records BEGIN\n  INSERT INTO tavi_center_versions (scope, kind, version)\n  SELECT s, 'memory', 1 FROM (SELECT CASE WHEN OLD.scope_kind = 'run_local' THEN NULL WHEN OLD.scope_kind = 'shared_workspace' THEN OLD.workspace_id ELSE 'p:' || OLD.principal_id END AS s) WHERE s IS NOT NULL\n  ON CONFLICT (scope, kind) DO UPDATE SET version = version + 1;\nEND"
@@ -3525,6 +3573,10 @@
       },
       {
         "migration_id": "0052_permits",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0053_chat_reach",
         "applied_at": "<timestamp>"
       }
     ]

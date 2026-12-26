@@ -16,6 +16,7 @@ import { BrowserPayloadSchema } from "./browser-ipc.js";
 import { BrowserLiveMessageSchema, BrowserLivePayloadSchema } from "./browser-live.js";
 import { InspectPayloadSchema, IpcInspectSchema } from "./inspect.js";
 import { ChatContextPayloadSchema, ChatInstructionsTextSchema } from "./chat-instructions.js";
+import { ChatsPayloadSchema } from "./chat-reach.js";
 import {
   BrowsePayloadSchema,
   CLIENT_CWD_MAX,
@@ -450,6 +451,7 @@ export const IPC_COMMANDS = [
   "onboarding",
   "browser",
   "chat-context",
+  "chats",
   "browser-live",
   "reset-instance",
   "plugin-commands",
@@ -1383,6 +1385,7 @@ export const IpcCommandPayloadSchemas = {
   onboarding: OnboardingPayloadSchema,
   browser: BrowserPayloadSchema,
   "chat-context": ChatContextPayloadSchema,
+  chats: ChatsPayloadSchema,
   "browser-live": BrowserLivePayloadSchema,
   inspect: InspectPayloadSchema,
   "reset-instance": ResetInstancePayloadSchema,

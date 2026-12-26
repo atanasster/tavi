@@ -6,6 +6,7 @@ import type { useChatSummary } from "../chat-panel/badges.js";
 import { ChatPanel } from "../chat-panel/ChatPanel.js";
 import { isPluginPanelTab, pluginPanelTab } from "../chat-panel/tabs.js";
 import type { CanvasStore } from "../chat/store/types.js";
+import type { ChatReach } from "../chat/shared-chat.js";
 import type { useChatModel } from "../chat/use-chat-model.js";
 import { ChatPanelTop } from "../plugin-host/ChatPanelTop.js";
 import { PluginPanelTab } from "../plugin-host/PluginPanelTab.js";
@@ -69,6 +70,7 @@ export function ChatPanelView({
   setBrowserExpanded,
   chatSummary,
   chatEditable,
+  reach,
   rename,
   instructionsChanged,
   currentWorkers,
@@ -101,6 +103,8 @@ export function ChatPanelView({
   readonly setBrowserExpanded: (expanded: boolean) => void;
   readonly chatSummary: ReturnType<typeof useChatSummary>;
   readonly chatEditable: boolean;
+  /** How the chat reaches the reader's others; absent for one that does not, or an owner that knows nothing of it. */
+  readonly reach: ChatReach | undefined;
   readonly rename: (title: string | null) => Promise<string | undefined>;
   readonly instructionsChanged: boolean;
   readonly currentWorkers: Parameters<typeof waitingOf>[2];
@@ -258,6 +262,7 @@ export function ChatPanelView({
                 session={current}
                 client={client}
                 modelTarget={shownModel}
+                reach={reach}
                 onChanges={() => setPane("changes")}
                 onBrowser={sections.includes("browser") ? () => openSection("browser") : undefined}
               />

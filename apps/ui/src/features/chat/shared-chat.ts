@@ -71,3 +71,16 @@ export function waitsForOther(
   const person = run.askedBy === undefined && run.restored === true ? (row.waitsFor ?? row.principalId) : askerOf(run, row, me);
   return person === me ? undefined : person;
 }
+
+/** How a chat of the reader's own reaches the others: whether it can be given a name, and whether it may write to them. */
+export interface ChatReach {
+  readonly name: boolean;
+  readonly writes: boolean;
+}
+
+/** Undefined for a chat that neither reaches others nor is reached: another's, a run, a worker, a channel's, a private one. */
+export const chatReachOf = (row: TaskListRow | undefined, me: string): ChatReach | undefined => {
+  if (row === undefined || row.memoryMode === "private") return undefined;
+  if (row.chatKind === "home") return row.principalId === me ? { name: false, writes: true } : undefined;
+  return isShareable(row, me) ? { name: true, writes: !isShared(row) } : undefined;
+};

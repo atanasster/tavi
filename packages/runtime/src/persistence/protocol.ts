@@ -1,8 +1,15 @@
 import type { PayloadOperations } from "./payloads.js";
 import type { RoutineOperations } from "./routine-protocol.js";
 import type { StoreOperations } from "./store-protocol.js";
-import { TaviError, TaviErrorCodeSchema, type AsyncPersistencePort, type CheckpointStoragePort, type TaskRecord } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import {
+  TaviError,
+  TaviErrorCodeSchema,
+  type AsyncPersistencePort,
+  type CheckpointStoragePort,
+  type TaskRecord,
+  type TextRef,
+} from "@tavi/contracts";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { RepositoryOperations } from "./repository-protocol.js";
 import type { ServiceOperations } from "./service-protocol.js";
 import type { PluginRegistryOperations } from "./plugin-registry-protocol.js";
@@ -70,6 +77,8 @@ export interface WireError {
   readonly message: string;
   readonly code?: string;
   readonly details?: Record<string, unknown>;
+  /** The message by its key, for whoever is shown it in a language of their own. */
+  readonly i18n?: TextRef;
   readonly outcome: MutationOutcome;
 }
 
@@ -97,7 +106,7 @@ export function wireError(error: unknown, outcome: MutationOutcome): WireError {
       name: error.name,
       message: error.message,
       code: error.code,
-      ...(error.details === undefined ? {} : { details: error.details }),
+      ...definedOnly({ details: error.details, i18n: error.i18n }),
       outcome,
     };
   }
@@ -112,7 +121,11 @@ export function wireError(error: unknown, outcome: MutationOutcome): WireError {
 
 export function restoreError(error: WireError): Error {
   const code = TaviErrorCodeSchema.safeParse(error.code);
-  if (code.success) return new TaviError(code.data, error.message, { details: { ...error.details, mutationOutcome: error.outcome } });
+  if (code.success)
+    return new TaviError(code.data, error.message, {
+      details: { ...error.details, mutationOutcome: error.outcome },
+      ...definedOnly({ i18n: error.i18n }),
+    });
   return Object.assign(new Error(error.message), { name: error.name, code: error.code, mutationOutcome: error.outcome });
 }
 

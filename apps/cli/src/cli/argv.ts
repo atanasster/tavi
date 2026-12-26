@@ -30,6 +30,22 @@ export function integerFlag(raw: string, bounds: { readonly min: number; readonl
   return value;
 }
 
+/** A flag's list out of `choices`, with commas between, or `none` for an empty one; undefined where the flag was not given. */
+export function choicesFlag<Choice extends string>(
+  flags: ReadonlyMap<string, string>,
+  name: string,
+  choices: readonly Choice[],
+  usage: string,
+): readonly Choice[] | undefined {
+  const given = flags.get(name);
+  if (given === undefined || given === "none") return given === undefined ? undefined : [];
+  return given.split(",").map((said) => {
+    const choice = choices.find((one) => one === said.trim());
+    if (choice === undefined) throw new UsageError(`${name} takes ${choices.join(", ")} with commas between, or none`, usage);
+    return choice;
+  });
+}
+
 /**
  * Spread a `--data-dir` only when the operator actually passed one.
  *

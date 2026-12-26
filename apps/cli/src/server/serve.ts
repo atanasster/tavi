@@ -330,6 +330,7 @@ import {
 import { workspaceSettingsCommand } from "./workspace-settings-commands.js";
 import { recordCancellation, terminateExecution } from "../features/tasks/mutations.js";
 import { ChatFollowers } from "../features/tasks/followers.js";
+import { chatsCommand } from "../features/chats/owner.js";
 import { sharingCommand } from "../features/tasks/sharing.js";
 import { chatAccess, listedFor, refusedChatReference, type ChatViewer } from "../features/tasks/access.js";
 import { taskContextLabel } from "../features/tasks/history.js";
@@ -1356,6 +1357,7 @@ const DISPATCHED_IPC_COMMANDS = [
   "onboarding",
   "browser",
   "chat-context",
+  "chats",
   "browser-live",
   "reset-instance",
   "plugin-commands",
@@ -4742,6 +4744,7 @@ async function dispatchCommand(
         value,
       );
     },
+    chats: async (value) => await chatsCommand({ viewer, repositories, now: () => runtime.clock.now() }, value),
     folder: async (value) => {
       // A chat's working folder: shown, changed from the chat's next message, listed and downloaded.
       const picks = picksOf(state, connection);

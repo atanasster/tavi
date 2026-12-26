@@ -29,10 +29,10 @@ export interface SharingDependencies {
 }
 
 /**
- * Whether a chat can be shared. A Home is one person's alone; a run, a worker, a conversation on a channel and
- * Tavi's own background work are no chat somebody opened here.
+ * Whether it is a chat somebody opened here, which can be shared or named. A Home is one person's alone; a run, a
+ * worker, a conversation on a channel and Tavi's own background work are none.
  */
-const isShareable = ({ chatKind, origin }: Pick<TaskRecord, "chatKind" | "origin">): boolean =>
+export const isOpenedChat = ({ chatKind, origin }: Pick<TaskRecord, "chatKind" | "origin">): boolean =>
   (chatKind === undefined || chatKind === "side") && isAttendedOrigin(origin);
 
 export async function sharingCommand(
@@ -93,7 +93,7 @@ export async function sharingCommand(
       // The host's terminal reaches every chat, and still shares none for somebody else.
       if (task.principalId !== asking) return refuseKeyed("NOT_AUTHORIZED", "error.task.onlyItsPerson");
       if (task.chatKind === "home") return refuseKeyed("CONFLICT", "error.share.home");
-      if (!isShareable(task) || task.status === "cancelled") return refuseKeyed("CONFLICT", "error.share.notAChat");
+      if (!isOpenedChat(task) || task.status === "cancelled") return refuseKeyed("CONFLICT", "error.share.notAChat");
       if (!deps.hubOn() || !known.some((person) => hasAccount(person) && person.principalId !== asking))
         return refuseKeyed("NOT_FOUND", "error.share.nobody");
       switch (await tasks.share({ taskId, by: asking, with: payload.with, now: deps.now() })) {

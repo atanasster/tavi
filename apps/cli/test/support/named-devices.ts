@@ -18,6 +18,7 @@ export async function withDevices<T>(
           repository: store.asPort().repositories.devices,
           settings: store,
           people: store.asPort().repositories.people,
+          chats: store.asPort().repositories.chatReach,
           dataDirectory: directory,
           now: nowTimestamp,
           onUnreadable: (error) => {

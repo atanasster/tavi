@@ -64,6 +64,7 @@ The `tavi` Command Line Interface (CLI) is the primary user and operator interfa
   - [`tavi service`](#tavi-service)
   - [`tavi device`](#tavi-device)
   - [`tavi sensor`](#tavi-sensor)
+  - [`tavi chats`](#tavi-chats)
   - [`tavi hub`](#tavi-hub)
   - [`tavi door`](#tavi-door)
   - [`tavi people`](#tavi-people)
@@ -114,6 +115,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi config` | Workspace settings: `get`, `set`, `unset` (see [tavi config](#tavi-config) for every key) |
 | `tavi plugins` / `mcp` / `apps` | Plugins: list, install, review, enable, configure ([PLUGINS.md](PLUGINS.md)) / MCP servers ([MCP.md](MCP.md)) / Connected apps ([APPS.md](APPS.md)) |
 | `tavi schedules` / `agents` / `projects` / `reports` / `service` | Unattended work (`tavi schedules agenda` lists every upcoming reminder, routine and schedule fire); `service` writes a launchd or systemd unit, or a Windows logon task, that keeps `serve` alive |
+| `tavi chats` | Short names for your chats, and which may write to which: `list`, `name`, `permit` |
 | `tavi hub` / `people` | Let your household use Tavi from their own devices: `on`, `off`, `status`, `url`, `tailscale` / give someone who signs in a new password |
 | `tavi door` | Let the home's own boards and sensors reach Tavi over your network: `on`, `off`, `status`, `serve` |
 | `tavi remote connect` | Use the owner on another computer from this one, over SSH ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)) |
@@ -3580,6 +3582,28 @@ these proxies passes on is answered at the https address only, never at a plain
 one. Between a proxy on another computer and this one the pages are plain HTTP,
 passwords included, as on the rest of your home network. Keep the proxy inside
 your home network or a VPN: Tavi is not made to be opened to the whole internet.
+
+---
+
+### `tavi chats`
+
+Your chats, as they reach each other. A chat you give a short name can be sent
+a message, or asked something, by another of yours. Your Home is always called
+`home`. Nothing reaches a chat with no name.
+
+```bash
+tavi chats list [--workspace <id>] [--format text|json]
+tavi chats name <chat> <name>|--none
+tavi chats permit <from> <to> --can send,wake,ask|none
+```
+
+- `list`: The chats that can be reached by name, with whose a chat is when somebody else shares it with you, and which may write to which without asking you.
+- `name <chat> <name>`: Gives a chat its name: small letters and digits, with hyphens between, 24 at most, and none that another of your chats or a device has. A chat is said by its task id ([`tavi tasks`](#tavi-tasks)) or by the name it has. You name only chats you opened yourself, 16 at most, and never a private or a cancelled one. `--none` takes the name back.
+- `permit <from> <to> --can …`: What one of your chats may do with another without asking you each time, one way only. `send` leaves a message that the other reads at its next turn, `wake` has the message begin that turn at once, and `ask` puts a question to it. What you say takes the place of what was said before, and `none` takes it all back. Only your Home and chats you opened yourself write to others, and never a private one or one that others are in: what was let there is listed as not in force.
+
+With no owner running, the commands work on the data directory itself
+(`--data-dir <path>`). The same is in a chat's panel in the canvas, under
+**Details** ([WEB-UI.md](WEB-UI.md#this-chats-panel)).
 
 ---
 

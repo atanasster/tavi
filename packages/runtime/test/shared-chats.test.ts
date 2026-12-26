@@ -59,6 +59,20 @@ describe("a chat of somebody who is taken out", () => {
     expect(await tasks.get("home")).toBeUndefined();
   });
 
+  it("passes without the name they gave it and what they let it write", async () => {
+    const { store, start, add, takeOut } = await household();
+    const { chatReach } = store.asPort().repositories;
+    for (const id of ["trip", "food"]) {
+      await start("leo", id);
+      await chatReach.name({ taskId: id, handle: id }, at(15));
+      await add(id, "sam", 20);
+    }
+    await chatReach.permit({ from: { kind: "chat", id: "trip" }, to: { kind: "chat", id: "food" }, can: ["wake"] }, at(16));
+    await takeOut("leo");
+    expect(await chatReach.names()).toEqual([]);
+    expect(await chatReach.permits()).toEqual([]);
+  });
+
   it("passes to the main admin when everyone at home has it and nobody was named", async () => {
     const { tasks, start, add, takeOut } = await household();
     await start("leo", "chat");

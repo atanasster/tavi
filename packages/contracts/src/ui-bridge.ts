@@ -165,6 +165,8 @@ export const UI_BRIDGE_COMMANDS = [
   "browser",
   // A chat's own instructions, read and saved by the chat panel.
   "chat-context",
+  // What the person calls their chats, and which of them may write to which.
+  "chats",
   // The live view of the agent's browser: a
   // watch is a subscription the bridge routes to its tab, and a tab may ack or
   // unwatch only its own.

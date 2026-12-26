@@ -47,6 +47,8 @@ export const PERSON_ROWS = {
   tavi_chat_instructions: inChat,
   // Who theirs are shared with, and the ones of others they were added to.
   tavi_chat_members: `${inChat} OR (principal_id = @principalId AND task_id IN (SELECT task_id FROM tavi_tasks WHERE workspace_id = @workspaceId))`,
+  tavi_chat_names: inChat,
+  tavi_chat_permits: `(from_kind = 'chat' AND from_id IN ${CHATS}) OR (to_kind = 'chat' AND to_id IN ${CHATS})`,
   tavi_chat_steers: inChat,
   tavi_checkpoint_blobs: inThread,
   tavi_checkpoint_receipts: inChat,

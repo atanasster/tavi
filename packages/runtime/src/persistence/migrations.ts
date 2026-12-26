@@ -1028,6 +1028,37 @@ SELECT 'person', person.principal_id, device.id, given.value, device.added_at
   FROM tavi_devices device, (SELECT DISTINCT principal_id FROM tavi_people WHERE is_primary = 1) person, json_each('["see","read"]') given`);
     },
   },
+  {
+    // What a chat is called by the others, and which chat or device may write to which, one way each. A device has no
+    // key to its own table here, for an end is either kind: a trigger takes its permits with it, and a chat's too.
+    id: "0053_chat_reach",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_chat_names (
+  task_id       TEXT PRIMARY KEY REFERENCES tavi_tasks (task_id) ON DELETE CASCADE,
+  principal_id  TEXT NOT NULL,
+  handle        TEXT NOT NULL,
+  named_at      TEXT NOT NULL,
+  UNIQUE (principal_id, handle)
+)`);
+      db.exec(`CREATE TABLE tavi_chat_permits (
+  from_kind  TEXT NOT NULL CHECK (from_kind IN ('chat', 'device')),
+  from_id    TEXT NOT NULL,
+  to_kind    TEXT NOT NULL CHECK (to_kind IN ('chat', 'device')),
+  to_id      TEXT NOT NULL,
+  can        TEXT NOT NULL,
+  given_at   TEXT NOT NULL,
+  PRIMARY KEY (from_kind, from_id, to_kind, to_id, can)
+)`);
+      db.exec("CREATE INDEX tavi_chat_permits_to ON tavi_chat_permits (to_kind, to_id)");
+      for (const [kind, table, key] of [
+        ["chat", "tavi_tasks", "task_id"],
+        ["device", "tavi_devices", "id"],
+      ] as const)
+        db.exec(`CREATE TRIGGER tavi_chat_permits_${kind}_gone AFTER DELETE ON ${table}
+BEGIN DELETE FROM tavi_chat_permits
+ WHERE (from_kind = '${kind}' AND from_id = OLD.${key}) OR (to_kind = '${kind}' AND to_id = OLD.${key}); END`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1339,6 +1370,8 @@ export const APPLICATION_TABLES = [
   "tavi_device_units",
   "tavi_device_released",
   "tavi_permits",
+  "tavi_chat_names",
+  "tavi_chat_permits",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

@@ -24,6 +24,7 @@ const PARSED_COMMANDS: Readonly<Record<ParsedCommand["command"], true>> = {
   plugins: true,
   mcp: true,
   hub: true,
+  chats: true,
   door: true,
   people: true,
   apps: true,

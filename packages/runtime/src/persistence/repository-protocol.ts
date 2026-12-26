@@ -463,6 +463,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "leave",
   ],
   permits: ["list", "set"],
+  chatReach: ["names", "name", "permits", "permit"],
   needDeliveries: [
     "record",
     "listForWait",

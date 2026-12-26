@@ -21,6 +21,15 @@ export const errors = {
   "error.share.busy": "Tavi is still at work in this chat. Share it once that is done",
   "error.share.ownChat": "This chat is yours. Stop sharing it instead",
   "error.share.withEveryone": "This chat is shared with everyone at home. Only the person whose chat it is can change that",
+  "error.chats.home": "Each person's Home is called home: choose another name",
+  "error.chats.taken": "Another of your chats is called {handle}",
+  "error.chats.device": "A device is called {handle}: choose another name",
+  "error.chats.tooMany": "At most {most} chats can have a name. Take one back first",
+  "error.chats.itself": "A chat cannot write to itself",
+  "error.chats.cannotBeNamed": "Only a chat you opened yourself, that is neither private nor cancelled, can have a name",
+  "error.chats.mayNotWrite":
+    "Only your Home, or a chat you opened that is not private and that nobody else is in, can write to other chats",
+  "error.chats.nobodyCalled": "No chat of yours is called {name}",
   "error.task.notInWorkspace": "No task {taskId} in this workspace",
   "error.task.notInWorkspaceUnnamed": "No task (none named) in this workspace",
   "error.task.homeNeverCancelled":
@@ -87,6 +96,7 @@ export const errors = {
   "error.hardware.unknown": "No device has the id {id}: see `tavi device list`",
   "error.hardware.badId": "A device's id is 1 to 32 letters, digits, dots, hyphens or underscores",
   "error.hardware.badName": "A device's name is 1 to 40 characters on one line",
+  "error.hardware.handleTaken": "A chat was just called {handle}. Add the device again",
   "error.hardware.idTaken": "There is a device {id} already",
   "error.hardware.nameTaken": "{id} is already called {name}: its chat could not be told from this one's",
   "error.hardware.hasSidecar": "{id} has a sidecar of its own, connected now: boards are for a device without one",

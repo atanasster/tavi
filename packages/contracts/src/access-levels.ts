@@ -75,6 +75,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     rewind: "member",
     memory: "member",
   },
+  chats: { list: "member", name: "member", permit: "member" },
   "browser-live": {
     watch: "member",
     ack: "member",

@@ -534,6 +534,13 @@ from persisted provider calls. Missing usage is marked partial. A session whose
 task has ended is marked **Ended**: it stays open, its pages and sign-ins kept,
 for the chat's next turn to pick up, until you press **Close browser**.
 
+Under **Other chats**, in a chat you opened yourself, you give it a **Short
+name** that your other chats know it by, and say for each of those what this one
+may do with it without asking you first: leave it a message, have the message
+begin its turn at once, or ask it something. Home is always called `home`. A
+chat that others are in writes to none of yours, and a private one has
+no name. From a terminal it is [`tavi chats`](CLI.md#tavi-chats).
+
 ### Plugin contributions
 
 UI plugins add to the chat panel: a contributed tab after the built-in five

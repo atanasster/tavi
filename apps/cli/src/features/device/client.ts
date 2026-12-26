@@ -328,6 +328,7 @@ async function changeHardware(
       const registry = await openDeviceRegistry({
         repository: repositories.devices,
         people: repositories.people,
+        chats: repositories.chatReach,
         settings: store,
         dataDirectory,
         now: nowTimestamp,
