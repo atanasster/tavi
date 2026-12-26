@@ -5,6 +5,7 @@ import {
   deviceKey,
   freeDeviceHandle,
   freeDeviceName,
+  makersDeviceName,
   type HardwareList,
   TaviError,
   type BoardCable,
@@ -161,11 +162,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     const board = asked.board ?? replaces ?? unit.client;
     const place = { cameAt: unit.cameAt, board, replaces, approves: digest };
     if (into !== undefined) return { ok: true, result: { device: await shown(await registry.accept(unit.id, { ...place, into })), board } };
-    const made = readable?.declares?.device;
     const name =
       asked.name ??
       freeDeviceName(
-        made?.title ?? made?.model ?? unit.client,
+        makersDeviceName(readable, unit.client),
         registry.list().map((device) => device.name),
       );
     const device = await registry.accept(unit.id, {

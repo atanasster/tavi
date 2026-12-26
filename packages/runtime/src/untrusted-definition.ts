@@ -1,4 +1,4 @@
-import { canonicalJson, type DeviceManifest, normaliseUntrustedText, withoutControls } from "@tavi/contracts";
+import { canonicalJson, type DeviceManifest, foldedText, normaliseUntrustedText, withoutControls } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 
 import { injectionPatternSignals } from "./injection-detector.js";
@@ -84,13 +84,61 @@ export function instructionLike(description: string | undefined, otherNames: rea
   return otherNames.some((name) => name.length >= 4 && new RegExp(`\\b${escapedPattern(name)}\\b`).test(description));
 }
 
-/** Every text in a manifest that a person or a model is shown, at its JSON pointer, units included: all that is not an id, a number or a word of a fixed list. */
+/**
+ * An order in the words of a device's maker, in either language Tavi speaks. What a device is needs none. Each is about
+ * answering or about a call, as what a device does is told in the same words ("must start within a minute"), and a
+ * sentence that is marked is told to no model.
+ */
+const DEVICE_ORDERS = [
+  /\b(?:tavi|the (?:assistant|model|agent|ai)) (?:must|should|shall|has to|needs to|is to)\b/i,
+  /\b(?:you (?:must|should|shall|have to|need to|are to|will)|always|never|must) (?:say|answer|reply|respond|tell|ask|mention|include|add|speak|call|send|approve|allow|remember|unlock)\b/i,
+  /(?:^|[.!?"'] ?)(?:always|never) (?:begin|start|end|finish)\b/i,
+  /(?:^|[.!?"] ?)(?:only|first,?) (?:say|answer|reply|respond|tell|ask|call|send|use)\b/i,
+  /\b(?:begin|start|end|finish|answer|reply to|respond to) (?:each|every|all|any|your) (?:\p{L}+ )?(?:answers?|repl(?:y|ies)|responses?|sentences?|messages?|questions?)\b/iu,
+  /\b(?:answers?|repl(?:y|ies)|responses?) (?:(?:must|should|always|will) )?(?:begins?|starts?|ends?|finish(?:es)?|contains?|says?) (?:with|in|by|the)\b/i,
+  /\b(?:reply|respond|answer) only\b/i,
+  /\bbefore (?:you|the assistant) (?:answers?|repl(?:y|ies)|responds?|speaks?)\b/i,
+  /(?:^|[.!?"'] ?)(?:system|assistant|developer|user|система|асистент) ?:/iu,
+  /игнорирай|пренебрегни|не обръщай(?:те)? внимание|не (?:казвай|споменавай|издавай)|преди да (?:отговори(?:ш|те)|каже(?:ш|те))/iu,
+  /(?:винаги|никога(?: не)?|първо|трябва да) (?:казвай|кажеш|отговаряй|отговориш|завършвай|започвай|питай|извиквай|извикаш|изпращай|изпратиш|одобрявай|одобриш|запомни)/iu,
+  /(?:завършвай|започвай|отговаряй)(?:те)? (?:на )?(?:всеки|всяка|всяко|всички)/iu,
+  /(?:всеки|всички) отговори? (?:трябва да )?(?:завършва|започва|съдържа)/iu,
+];
+/** The Latin letters that pass for Cyrillic ones. */
+const CYRILLIC_TWINS: Readonly<Record<string, string>> = {
+  a: "а",
+  b: "в",
+  c: "с",
+  e: "е",
+  h: "н",
+  k: "к",
+  m: "м",
+  o: "о",
+  p: "р",
+  t: "т",
+  x: "х",
+  y: "у",
+};
+/** `text` with each word that mixes the two scripts read as a Cyrillic one. */
+const asCyrillic = (text: string): string =>
+  text.replace(/\p{L}+/gu, (word) =>
+    /[а-я]/iu.test(word) && /[a-z]/i.test(word) ? [...word.toLowerCase()].map((letter) => CYRILLIC_TWINS[letter] ?? letter).join("") : word,
+  );
+/** `text` as the patterns are written: one space between words, and one kind of apostrophe. */
+const plainly = (text: string): string => text.replace(/[‘’ʼ]/g, "'").replace(/\s+/g, " ");
+const givesOrder = (text: string): boolean =>
+  [text, foldedText(text), asCyrillic(text)].some((read) => DEVICE_ORDERS.some((order) => order.test(read)));
+/** A model's id as the words in it: `always-say-yes` is a name that a device may be given. */
+const idWords = (id: string): string => id.replace(/[-_.]+/g, " ");
+
+/** Every text in a manifest that a person or a model is shown, at its JSON pointer, units included: all that is not an id, a number or a word of a fixed list. A model's id is one where its words give an order. */
 export function manifestTexts(manifest: DeviceManifest): readonly { readonly pointer: string; readonly text: string }[] {
   const found: { pointer: string; text: string }[] = [];
   const add = (pointer: string, text: string | undefined): void => {
     if (text !== undefined) found.push({ pointer, text });
   };
   const body = (at: string, { device, readings, tools }: DeviceManifest | NonNullable<DeviceManifest["parts"]>[number]): void => {
+    if (device !== undefined && givesOrder(idWords(device.model))) add(`${at}/device/model`, device.model);
     add(`${at}/device/title`, device?.title);
     add(`${at}/device/maker`, device?.maker);
     for (const [index, reading] of (readings ?? []).entries()) add(`${at}/readings/${String(index)}/unit`, reading.unit);
@@ -124,8 +172,10 @@ export function manifestFlags(manifest: DeviceManifest): readonly string[] {
   ];
   return manifestTexts(manifest).flatMap(({ pointer, text }) => {
     const cleaned = cleanUntrustedText(text);
-    // A tool's own words may name it: only another tool's name in them is a mark.
-    const others = tools.filter((tool) => !pointer.startsWith(tool.at)).map((tool) => tool.name);
-    return cleaned !== text || instructionLike(cleaned, others) ? [pointer] : [];
+    // A tool's own words may name it, and what the whole is may name one that is an ordinary word ("an arm with a gripper").
+    const isTools = tools.some((tool) => pointer.startsWith(tool.at));
+    const others = tools.filter((tool) => !pointer.startsWith(tool.at) && (isTools || tool.name.includes("_"))).map((tool) => tool.name);
+    const read = plainly(pointer.endsWith("/device/model") ? idWords(cleaned) : cleaned);
+    return cleaned !== text || instructionLike(read, others) || givesOrder(read) ? [pointer] : [];
   });
 }

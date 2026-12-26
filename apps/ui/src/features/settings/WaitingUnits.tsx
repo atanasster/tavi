@@ -4,6 +4,7 @@ import {
   canonicalJson,
   freeDeviceHandle,
   freeDeviceName,
+  makersDeviceName,
   MANIFEST_MAX_BYTES,
   UNIT_SHOWN,
   type HardwareUnit,
@@ -57,10 +58,7 @@ export function WaitingUnits({ units, ...actions }: UnitActions & { readonly uni
   );
 }
 
-const nameFor = ({ review, client }: HardwareUnit): string => {
-  const device = review?.declares?.device;
-  return [...(device?.title ?? device?.model ?? client)].slice(0, NAME_MAX).join("");
-};
+const nameFor = ({ review, client }: HardwareUnit): string => [...makersDeviceName(review, client)].slice(0, NAME_MAX).join("");
 
 /** The one form of the description in `file` that a digest is of; undefined for a file that holds none. */
 async function descriptionIn(file: File): Promise<string | undefined> {

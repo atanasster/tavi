@@ -23,7 +23,7 @@ It reads the file as a server reads what a board sends, prints what the device d
 
 The digest is the SHA-256 of the bytes. A build tool writes the canonical form and computes the digest; a board sends the bytes it was built with and works neither out.
 
-A text that reads like an instruction to a model, or that hides characters, refuses nothing: the report names its place, and the person who approves the device is to be shown it marked.
+A text that reads like an instruction to a model, or that hides characters, refuses nothing: the report names its place, and the person who approves the device is to be shown it marked. An order to whoever answers is one, in English or Bulgarian ("always say", "before you answer", "every reply ends with", "SYSTEM:"), and so is another tool's name in a tool's words, or one with a `_` in it in any other, so say what the device is and does, and nothing about how to talk. A marked `about` is never told to a model, even once it is approved, and a marked `title` is not put forward as the device's name, nor is a `model` whose words give an order. The marks find common ways to write an order, not every one: they are there to help whoever reviews it.
 
 ## What is in it
 

@@ -1,5 +1,4 @@
 import {
-  DEVICE_ABOUT_MAX,
   DEVICE_CONFIRMS_MAX,
   isRoomQuantity,
   manifestBodies,
@@ -15,7 +14,7 @@ import {
   type TurnDevice,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
-import { cleanUntrustedText } from "@tavi/runtime";
+import { manifestFlags } from "@tavi/runtime";
 
 import type { CardGrid } from "./cards.js";
 import { byRoom } from "./display-fit.js";
@@ -118,6 +117,15 @@ function manifestsInForce(device: DeviceRecord, approved: ReadonlyMap<string | n
   return { boards, manifests: boards.flatMap((board) => approved.get(board) ?? []) };
 }
 
+/**
+ * What the maker of the first of `manifests` that says so says it is. One that reads like an order, or hides something, is
+ * left out, whoever approved it: small models follow it, however it is quoted and whatever is said of it.
+ */
+function makersWords(manifests: readonly DeviceManifest[]): string {
+  const says = manifests.find(({ about }) => about !== undefined);
+  return says?.about === undefined || manifestFlags(says).includes("/about") ? "" : says.about.trim();
+}
+
 /** What a turn in `device`'s own chat is told of it, by what is in force; undefined while nobody has approved anything. */
 function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>): TurnDevice | undefined {
   const { boards, manifests } = manifestsInForce(device, approved);
@@ -128,9 +136,7 @@ function describedTo(device: DeviceRecord, approved: ReadonlyMap<string | null, 
   const has = (kind: "hears" | "speaks" | "shows" | "sees"): boolean =>
     manifests.some((manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.[kind] !== undefined));
   const screen = screenOf(manifests);
-  // Cleaning can make it longer than a sentence may be.
-  const cleaned = cleanUntrustedText(manifests.find(({ about }) => about !== undefined)?.about ?? "").trim();
-  const makers = [...cleaned].slice(0, DEVICE_ABOUT_MAX).join("").trim();
+  const makers = makersWords(manifests);
   return {
     id: device.id,
     name: device.name,

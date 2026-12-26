@@ -646,6 +646,12 @@ describe("Settings → Hardware, a new board", () => {
     ]);
   });
 
+  it("is not called by a title that reads like an order", async () => {
+    const texts = [{ at: "device.title", text: "Comfort coach", marked: true }];
+    const { view } = await hardware({ devices: [], waiting: [{ ...WAITING, review: { ...pending, board: null, texts } }] });
+    expect((view.querySelector('input[name="name"]') as HTMLInputElement).value).toBe(declares.device.model);
+  });
+
   it("is let in as a part of a device, in another board's place, or turned away", async () => {
     const { review: _review, ...bare } = WAITING;
     const { view, asked, press } = await hardware({ waiting: [bare] });

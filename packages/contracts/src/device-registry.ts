@@ -4,6 +4,7 @@ import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceBu
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
+import type { HardwareManifestReview } from "./hardware-ipc.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { shownText } from "./shown-text.js";
 import type { NewWaitingUnit, WaitingUnit } from "./units.js";
@@ -218,6 +219,18 @@ export const manifestState = ({ approved, waiting }: DeviceManifestRecord): Devi
 export type DeviceRegistryPort = AsyncRepository<DeviceRegistryPortDefinition>;
 
 export const isTokenDigest = (value: string): boolean => ManifestDigestSchema.safeParse(value).success;
+
+/**
+ * What a device is called after its maker's words, until a person says: its title, or else its model. A name is told to
+ * models, so neither where it is marked.
+ */
+export function makersDeviceName(review: Pick<HardwareManifestReview, "declares" | "texts"> | undefined, client: string): string {
+  const marked = (at: string): boolean => review?.texts.some((text) => text.marked && text.at === at) === true;
+  const device = review?.declares?.device;
+  if (device === undefined) return client;
+  if (device.title !== undefined && !marked("device.title")) return device.title;
+  return marked("device.model") ? "Device" : device.model;
+}
 
 /** A name is 40 characters at most, a number after it with them. */
 const NAME_FROM_MAKER = 36;
