@@ -75,6 +75,7 @@ const InspectTextSchema = z
 /** The sections of a turn's context, as the manifest counts them. */
 export const INSPECT_CONTEXT_SECTIONS = [
   "instructions",
+  "device",
   "skills",
   "recommendedSkills",
   "preferences",

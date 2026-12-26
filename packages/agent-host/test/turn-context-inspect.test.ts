@@ -1,7 +1,8 @@
-import { InspectEventSchema } from "@tavi/contracts";
+import { InspectEventSchema, type TurnDevice } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import type { ContextManifest } from "../src/context/context.js";
+import { defaultEstimateTokens, type ContextManifest } from "../src/context/context.js";
+import { composeSystemPromptLayers, renderDeviceLayer } from "../src/prompts/system-prompt.js";
 import type { ModelCall } from "../src/workflow/nodes/model/context.js";
 import { inspectTurnContext, turnContextEvent, type WorkflowInspect } from "../src/workflow/nodes/model/inspect.js";
 
@@ -87,6 +88,42 @@ describe("turn.context", () => {
     });
     expect(event.tools).toEqual([{ id: "memory.search", tokens: expect.any(Number), deferred: false }]);
     expect(event.reducedReason).toBe("hybrid recall matched by words only");
+  });
+
+  it("counts what a device's own chat is told of the device apart from the other instructions", async () => {
+    const device: TurnDevice = {
+      id: "hall",
+      name: `Hall ${CANARY}`,
+      channel: "speech",
+      hears: true,
+      speaks: true,
+      shows: false,
+      sees: false,
+      whole: true,
+      about: { by: "maker", text: `A small speaker. ${CANARY}` },
+    };
+    const its = defaultEstimateTokens(renderDeviceLayer(device));
+    const of = call();
+    Object.assign(of.step.current.invocation, { turnDevice: device });
+    const base = "Be brief, and say what you found.";
+    const composed = composeSystemPromptLayers({
+      base: { text: base, source: "explicit", templateVersion: null, revision: null },
+      device,
+    }).text;
+    const instructions = defaultEstimateTokens(composed);
+    of.systemPromptResult = { manifest: { ...manifest, sectionTokens: { ...manifest.sectionTokens, instructions } } } as never;
+    const event = InspectEventSchema.parse(await turnContextEvent(of, "attempt-1", inspect));
+    expect(JSON.stringify(event)).not.toContain(CANARY);
+    if (event.kind !== "turn.context") throw new Error("not a turn.context");
+    expect(event.sections.slice(0, 2)).toMatchObject([
+      { name: "instructions", tokens: instructions - its },
+      { name: "device", tokens: its, count: 1 },
+    ]);
+    // No other chat is told of a device; and it is counted once, in what was there before.
+    Object.assign(of.step.current.invocation, { turnDevice: undefined });
+    const other = InspectEventSchema.parse(await turnContextEvent(of, "attempt-1", inspect));
+    expect(other).toMatchObject({ tokenEstimate: event.tokenEstimate });
+    expect(other.kind === "turn.context" && other.sections.some(({ name }) => name === "device")).toBe(false);
   });
 
   it("lists the records the operator sees, and counts a chat's own memory as hidden", async () => {

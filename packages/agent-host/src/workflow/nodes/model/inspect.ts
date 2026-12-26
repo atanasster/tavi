@@ -1,7 +1,8 @@
-import { inspectText, MEMORY_KINDS, type InspectEvent, type InspectPort } from "@tavi/contracts";
+import { inspectText, MEMORY_KINDS, type InspectEvent, type InspectPort, type TurnDevice } from "@tavi/contracts";
 
 import { defaultEstimateTokens, type ContextManifest } from "../../../context/context.js";
 import { EPOCH_MARKER_PATTERN } from "../../epoch.js";
+import { renderDeviceLayer } from "../../../prompts/system-prompt.js";
 import { type ModelCall, callView } from "./context.js";
 
 /**
@@ -25,17 +26,19 @@ type MemoryKind = (typeof MEMORY_KINDS)[number];
 const isMemoryKind = (kind: string): kind is MemoryKind => (MEMORY_KINDS as readonly string[]).includes(kind);
 type Section = TurnContext["sections"][number];
 
-/** The sections the manifest counts, as the feed shows them. */
-function manifestSections(manifest: ContextManifest): Section[] {
+/** The sections the manifest counts, as the feed shows them; what a device's own chat is told of it, apart from the rest. */
+function manifestSections(manifest: ContextManifest, device: TurnDevice | undefined): Section[] {
   const tokens = manifest.sectionTokens;
+  const deviceTokens = device === undefined ? 0 : defaultEstimateTokens(renderDeviceLayer(device));
   return [
     {
       name: "instructions",
-      tokens: tokens.instructions,
+      tokens: Math.max(0, tokens.instructions - deviceTokens),
       count: manifest.instructions === "" ? 0 : 1,
       truncated: false,
       omitted: 0,
     },
+    ...(device === undefined ? [] : [{ name: "device" as const, tokens: deviceTokens, count: 1, truncated: false, omitted: 0 }]),
     {
       name: "skills",
       tokens: tokens.skills,
@@ -99,7 +102,7 @@ export async function turnContextEvent(ctx: ModelCall, attemptId: string, inspec
   // Counted, not listed: hidden by the operator's view, of a kind the feed does not name, or past the list's cap.
   const hidden = evidence.length - Math.min(listed.length, 64) + allPreferences.length - Math.min(preferences.length, 64);
   const sections: Section[] = [
-    ...(manifest === undefined ? [] : manifestSections(manifest)),
+    ...(manifest === undefined ? [] : manifestSections(manifest, current.invocation.turnDevice)),
     { name: "tools", tokens: tools.reduce((sum, tool) => sum + tool.tokens, 0), count: tools.length, truncated: false, omitted: 0 },
     { name: "history", tokens: history.tokens, count: history.messages, truncated: false, omitted: 0 },
   ];

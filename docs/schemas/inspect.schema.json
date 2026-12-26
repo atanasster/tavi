@@ -222,7 +222,7 @@
               "maximum": 9007199254740991
             },
             "sections": {
-              "maxItems": 9,
+              "maxItems": 10,
               "type": "array",
               "items": {
                 "type": "object",
@@ -231,6 +231,7 @@
                     "type": "string",
                     "enum": [
                       "instructions",
+                      "device",
                       "skills",
                       "recommendedSkills",
                       "preferences",
@@ -1536,7 +1537,7 @@
                 "maximum": 9007199254740991
               },
               "sections": {
-                "maxItems": 9,
+                "maxItems": 10,
                 "type": "array",
                 "items": {
                   "type": "object",
@@ -1545,6 +1546,7 @@
                       "type": "string",
                       "enum": [
                         "instructions",
+                        "device",
                         "skills",
                         "recommendedSkills",
                         "preferences",

@@ -47,7 +47,7 @@ Nothing is built while nobody watches. Each place that would emit an event asks 
 | Event | What it says |
 | :--- | :--- |
 | `task.seen` | A run opened: its task, parent, workspace, conversation and how it was admitted |
-| `turn.context` | What a model call was given: per section (instructions, skills, preferences, profile, evidence, mailbox, tools, history), its tokens, how many items and whether it was cut; the records and preferences by id; the tools offered |
+| `turn.context` | What a model call was given: per section (instructions, the device in a device's own chat, skills, preferences, profile, evidence, mailbox, tools, history), its tokens, how many items and whether it was cut; the records and preferences by id; the tools offered |
 | `model.call` | A call's ledger row as it starts and settles: connection, model, purpose, state, timings, token usage, estimated cost, whether the model is local |
 | `memory.used` | The records a turn's call answered with, by id and revision |
 | `memory.proposed` | A proposal filed: its ids and kind, who proposed it, where it came from (`tool`, `capture`, `idle-review`, `consolidation`, `device`) and its integrity |
@@ -105,7 +105,7 @@ An id is a record's id. An `at`, `startedAt` or `finishedAt` is an ISO 8601 time
 | `workspaceId`, `taskId`, `runId`, `attemptId` | The run, and its model attempt |
 | `step` | Which model call of the turn, from 1 |
 | `tokenEstimate`, `budgetTokens` | The context's estimated tokens, and the budget it was built to |
-| `sections[].name` | The section: `instructions`, `skills`, `recommendedSkills`, `preferences`, `profile`, `evidence`, `mailbox`, `tools` or `history` |
+| `sections[].name` | The section: `instructions`, `device` (in a device's own chat, what the model is told the device is), `skills`, `recommendedSkills`, `preferences`, `profile`, `evidence`, `mailbox`, `tools` or `history`. A later release may add a section under the same feed version: pass over a name you do not know |
 | `sections[].tokens`, `sections[].count` | Its tokens and how many items it held |
 | `sections[].truncated`, `sections[].omitted` | Whether it was cut, and how many items were left out |
 | `evidence[].recordId`, `evidence[].revisionId` | A memory record the call was given, and which revision |
