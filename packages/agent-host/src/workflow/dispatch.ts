@@ -31,11 +31,13 @@ import {
   TURN_STOPPED_MESSAGE,
   type ProviderOperationEnvelope,
   WorkflowWaitSuspend,
+  canonicalJson,
   containsRedactionPlaceholder,
   isRefusedEarly,
   zodIssues,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
+import { sha256Hex } from "@tavi/node-kit";
 import { toModelError } from "../models/models.js";
 import {
   scrubToolOutput,
@@ -145,6 +147,8 @@ export async function dispatchTool(
     readonly ruleId?: string | undefined;
     /** The effect the gate verdict raised the call to (`GateVerdict.effect`): a raised read is ledgered as what it is. */
     readonly effect?: ToolEffect | undefined;
+    /** Ledgered though it is judged as a read (`GateVerdict.recorded`). */
+    readonly recorded?: true | undefined;
     readonly tainted?: boolean;
     /** A tainted call's outbound-text disarm (see `ToolHandler`'s `disarmUrls`). */
     readonly disarmUrls?: (text: string) => string;
@@ -228,9 +232,10 @@ export async function dispatchTool(
     }
   }
 
-  // A read-only tool has no external effect, so it is not ledgered. Everything
-  // else is recorded before it is attempted.
-  if (effectiveEffect(definition.effect, scope.effect) === "read-only") {
+  // A read-only tool has no external effect, so it is not ledgered, unless its assessor says that this call does
+  // something a person let before. Everything else is recorded before it is attempted.
+  const readOnly = effectiveEffect(definition.effect, scope.effect) === "read-only";
+  if (readOnly && scope.recorded !== true) {
     // Nothing is ledgered for a read: a replay asks its hooks again, and they answer as they did.
     const denied = await callDeniedByHooks(scope.hooks, call, definition.id);
     if (denied !== undefined) return { ...base, text: "", output: denied, isError: true };
@@ -264,7 +269,11 @@ export async function dispatchTool(
   // The format is fixed: reformatting it would orphan every receipt already
   // recorded, and an orphaned receipt is a re-attempted external effect — the
   // one outcome the ledger exists to prevent.
-  const effectKey = roundEffectKey(scope.taskId, call.id, definition.id, scope.steps);
+  //
+  // A model may give two calls of a step one id. Of calls that are only recorded, two that say other things are two:
+  // their key says which by a digest of what they say.
+  const roundKey = roundEffectKey(scope.taskId, call.id, definition.id, scope.steps);
+  const effectKey = readOnly ? `${roundKey}:${sha256Hex(canonicalJson(validation.value ?? null)).slice(0, 16)}` : roundKey;
   // Plugins' `tool.call` hooks run before the ledger records the call as begun: a crash or a cancel
   // inside a hook then leaves no effect that looks attempted, and a replay of a known effect never asks them again.
   // One call at a time from reading the ledger to beginning the effect: two admissions racing the same
@@ -297,7 +306,13 @@ export async function dispatchTool(
       return {
         ...base,
         text: "",
-        output: { replayed: true, state: begun.effect.state, receipt: begun.effect.receipt },
+        output: {
+          replayed: true,
+          state: begun.effect.state,
+          receipt: begun.effect.receipt,
+          // Why it was refused, where it threw: already masked.
+          ...(begun.effect.error === null ? {} : { detail: begun.effect.error }),
+        },
         isError: begun.effect.state === "rejected" || isWithheldReceipt(begun.effect.receipt),
         ...(definition.sensitivity === "sensitive" ? { sensitivity: "sensitive" as const } : {}),
         ...(isUntrusted(label) && definition.untrustedOutput !== true ? { untrusted: true as const } : {}),
@@ -335,6 +350,7 @@ export async function dispatchTool(
         signal: bounded,
         ...(scope.operatorApproved === true ? { operatorApproved: true } : {}),
         ...definedOnly({
+          recorded: scope.recorded,
           approvedBy: scope.approvedBy,
           approvedContentHash: scope.approvedContentHash,
           assessedSubjects: scope.assessedSubjects,

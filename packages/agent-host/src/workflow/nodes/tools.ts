@@ -222,8 +222,9 @@ export function createToolsNode(scope: WorkflowScope): WorkflowNode {
     try {
       for (const [index, call] of calls.entries()) {
         // Stopped (a barge-in lets the graph run on to record a side-effecting call that started): a call not
-        // started yet never starts, and is answered so the model's next turn reads every call it made answered.
-        if (stopped()) {
+        // started yet never starts, and is answered so the model's next turn reads every call it made answered. One
+        // that ran early and is recorded has done what it does: it is answered with what came of it.
+        if (stopped() && !(prefetched.has(index) && verdictOf(current, call)?.recorded === true)) {
           await refused(call, {
             id: `tool-${call.id}`,
             role: "tool" as const,

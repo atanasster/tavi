@@ -278,6 +278,9 @@ change behaviour or stored data.
 
 ### Fixed
 
+- Forgetting a chat's history also erases the words its tools did things with, such as
+  what a device was told to say. Which tool acted and when stays listed
+  ([CLI](docs/CLI.md)).
 - A recalled memory is shown to the model whole up to 600 characters, not 300:
   a way of eight moves with the reason for it was cut before its first move, so
   a robot that remembered it could not take it.

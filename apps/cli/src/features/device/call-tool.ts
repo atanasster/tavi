@@ -432,7 +432,9 @@ export function registerDeviceCallTool(
       target === undefined || movement === undefined ? undefined : movers.held({ target, movement, knows, turn: turnOf(context) });
     if (mover !== undefined && "why" in mover)
       return { ...base, hardDeny: clip(heldWhy(target?.device.handle ?? name, mover.why, knows), 500) };
-    if (target !== undefined && does !== undefined && nobodyIsAsked(target, turn?.itself, does)) return base;
+    if (target !== undefined && does !== undefined && nobodyIsAsked(target, turn?.itself, does))
+      // A stop, a look and a reading do no harm twice.
+      return does === "stop" || does === "look" || classOf(does) === "read" ? base : { ...base, recorded: true };
     const moves =
       mover === undefined
         ? []
@@ -460,14 +462,15 @@ export function registerDeviceCallTool(
     timeoutMs: Math.max(DEVICE_SAY_WAIT_MS, ANNOUNCE_MAX_MS + DEVICE_CALL_START_MS + MANIFEST_CALL_MAX_MS) + 15_000,
     offered: async (context) => (await reach.devices(context)).some((one) => doesAny(one, context.forDeviceId)),
     assess,
-    handler: async ({ input, context, contextLabel, callId, effectKey, approvedBy, expectedBindingHash, signal }) => {
+    handler: async ({ input, context, contextLabel, callId, effectKey, recorded, approvedBy, expectedBindingHash, signal }) => {
       const asker = await reach.asker(context);
       const called = calledOn(await reach.devices(asker), asker.forDeviceId, input);
       if (called.kind === "wrong") throw refused("INVALID_INPUT", `${DEVICES_CALL_TOOL_ID}: ${called.why}`);
       const { target, does } = called;
       const { id, handle } = target.device;
-      // A call that was asked about is in the ledger. Of any other it was thought that it was let: what was taken back since holds.
-      if (effectKey === undefined && !nobodyIsAsked(target, asker.forDeviceId, does))
+      // Of a call that nobody was asked about it was thought that it was let: what was taken back since holds.
+      const unasked = effectKey === undefined || (recorded === true && approvedBy === undefined);
+      if (unasked && !nobodyIsAsked(target, asker.forDeviceId, does))
         throw refused("NOT_AUTHORIZED", `this chat may not use ${handle} any more without being allowed to: call it again to ask`);
       const head = called.kind === "head" ? called.head : undefined;
       if (expectedBindingHash !== undefined && expectedBindingHash !== boundTo(target, does, head))

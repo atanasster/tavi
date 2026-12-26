@@ -42,6 +42,7 @@ const NO_DEVICES: NonNullable<DoorOptions["devices"]> = {
   controllerChecked: async () => ({}),
   trusts: async () => {},
   trusting: async () => [],
+  saidGone: async () => [],
   released: async () => false,
   left: async () => {},
   onSettled: () => () => {},
@@ -434,6 +435,8 @@ describe("a new root", () => {
       ...NO_DEVICES,
       list: () => [household] as never,
       units: async () => waits as never,
+      // It said so itself.
+      saidGone: async () => [{ deviceId: "hall", part: "eye" }],
       trusts: async (tokenSha256, root) => void trusted.set(tokenSha256 === "e".repeat(64) ? "hall/ear" : "", root),
       trusting: async (root) =>
         [...trusted]
@@ -479,6 +482,23 @@ describe("a new root", () => {
       trusting: [],
       missing: ["hall/ear"],
     });
+  });
+
+  it("counts a board that somebody else may have said is gone, until it said so itself", async () => {
+    const gone = { part: "ear", cable: null, goneAt: "2026-12-26T10:00:00.000Z" };
+    const said: { deviceId: string; part: string }[] = [];
+    const { door, ask } = await owner({
+      ...NO_DEVICES,
+      list: () => [{ id: "hall", parts: [gone] }] as never,
+      saidGone: async () => said,
+    });
+    await ask({ action: "on" });
+    expect(await ask({ action: "renew" })).toMatchObject({ missing: ["hall/ear"] });
+    expect(await door.command({ action: "renew", finish: true }, HOST)).toMatchObject({
+      error: { i18n: { key: "error.door.rootUntrusted", params: { boards: "hall/ear" } } },
+    });
+    said.push({ deviceId: "hall", part: "ear" });
+    expect(await ask({ action: "renew", finish: true })).toMatchObject({ finished: true, missing: [] });
   });
 
   it("is said to be unknown, once, while it cannot be read, and is what it was after", async () => {

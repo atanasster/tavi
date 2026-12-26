@@ -147,6 +147,8 @@ export interface DeviceRegistry {
   readonly trusts: (tokenSha256: string, root: string) => Promise<void>;
   /** The boards that said so of it. */
   readonly trusting: (root: string) => Promise<readonly { readonly deviceId: string; readonly part: string }[]>;
+  /** The boards that said themselves that they were reset: of any other that is gone, only somebody who named its unit did. */
+  readonly saidGone: () => Promise<readonly { readonly deviceId: string; readonly part: string }[]>;
   /** The units that joined with a ticket, and the boards on cables, that wait for a person, in the order they came. */
   readonly units: () => Promise<readonly WaitingUnit[]>;
   /** Whether the token of this digest is of a unit that was released, and is to be told so. */
@@ -543,6 +545,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
       }),
     trusts: async (tokenSha256, root) => await repository.putTrust(tokenSha256, root),
     trusting: async (root) => await repository.trusting(root),
+    saidGone: async () => await repository.left(),
     units: async () => await repository.units(),
     awaits: async (unit) => await alone(async () => await letWait(unit)),
     waitingUnit: async (tokenSha256) => await repository.unitByToken(tokenSha256, now()),

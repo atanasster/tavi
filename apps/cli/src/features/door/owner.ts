@@ -98,6 +98,7 @@ export interface DoorOptions {
     | "controllerChecked"
     | "trusts"
     | "trusting"
+    | "saidGone"
     | "released"
     | "left"
   >;
@@ -312,12 +313,16 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
     if (kept.next === undefined && finish === true) return refuseKeyed("CONFLICT", "error.door.noNewRoot");
     const next = kept.next ?? makeRoot(options.now());
     const trusting = (await boards.trusting(rootDigest(next))).map(({ deviceId, part }) => `${deviceId}/${part}`);
+    const saidGone = (await boards.saidGone()).map(({ deviceId, part }) => `${deviceId}/${part}`);
     const missing = [
-      // One on a cable trusts nobody: it is on this computer. One that was reset trusts nobody any more.
+      // One on a cable trusts nobody: it is on this computer. One that said it was reset trusts nobody any more; of one that
+      // is gone since another joined as its unit, the real one may only be away.
       ...boards
         .list()
         .flatMap(({ id, parts }) =>
-          parts.filter(({ cable, goneAt }) => cable === null && goneAt === null).map(({ part }) => `${id}/${part}`),
+          parts
+            .filter(({ part, cable, goneAt }) => cable === null && (goneAt === null || !saidGone.includes(`${id}/${part}`)))
+            .map(({ part }) => `${id}/${part}`),
         ),
       ...(await boards.units()).filter(({ cable }) => cable === null).map(({ id }) => id),
     ].filter((name) => !trusting.includes(name));

@@ -49,7 +49,7 @@ import { stmt } from "./statement-cache.js";
 import { noteErasure } from "./erasure.js";
 import { deleteIdeasCiting } from "./ideas-repository.js";
 import { saidToSql } from "./store/said-to.js";
-import { storedTextRef, textRefColumns } from "./values.js";
+import { hashEffectInputs, storedTextRef, textRefColumns } from "./values.js";
 
 interface EntryRow {
   readonly task_id: string;
@@ -487,6 +487,17 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
         stmt(db, "DELETE FROM tavi_provider_attempt_requests WHERE run_id = ? AND started_at < ?").run(taskId, before);
         // What the taint step asked of its calls names their tools and why: it goes with the turns that made them.
         stmt(db, "DELETE FROM tavi_gate_observations WHERE task_id = ? AND created_at < ?").run(taskId, before);
+        // What its calls did stays in the ledger, by which tool and when, but not the words they did it with. The words
+        // stay where the outcome is not known, for whoever looks into it, and until a turn at or after theirs has ended:
+        // one that waits runs its step again, and finds what it did by them.
+        stmt(
+          db,
+          `UPDATE tavi_effects SET inputs = 'null', inputs_hash = ?, receipt = NULL, error = NULL
+          WHERE task_id = ? AND created_at < ? AND state IN ('accepted', 'rejected') AND EXISTS (
+            SELECT 1 FROM tavi_admissions own JOIN tavi_admissions ended ON ended.task_id = own.task_id AND ended.created_at >= own.created_at
+            WHERE own.admission_id = tavi_effects.admission_id AND own.task_id = tavi_effects.task_id
+              AND json_valid(ended.result) AND json_extract(ended.result, '$.status') = 'completed')`,
+        ).run(hashEffectInputs(null), taskId, before);
         // The admission record of each erased turn keeps its identity — kind, key and `intent_hash`, which is all a
         // retry of its key is checked against — and its outcome, but not its words: a settled admission from before
         // then whose turn is no longer saved loses every text it carries (`redactIntent`, `redactResult`). One still unsettled keeps

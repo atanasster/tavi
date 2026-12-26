@@ -118,6 +118,41 @@ describe("forgetting leaves no bytes behind", () => {
     for (const word of ["zebrinoctave", "yakutskenvoy"]) expect(occurrences(path, word)).toEqual({ file: 0, log: 0 });
   });
 
+  it("what a forgotten chat had its tools say is gone too, once its turn has ended", async () => {
+    const { store, path } = open();
+    const { effects, tasks, transcripts } = store.asPort().repositories;
+    tasks.admit({
+      workspaceId: "w1",
+      principalId: "alice",
+      operationKey: "op-1",
+      kind: "start",
+      intent: null,
+      checkpointNamespace: "",
+      newTaskId: () => "task-1",
+      newAdmissionId: () => "adm-1",
+      newThreadId: () => "thread-1",
+      now: () => AT,
+    });
+    const now = () => AT;
+    const said = { effectKey: "said", taskId: "task-1", admissionId: "adm-1", toolId: "devices.call", now };
+    effects.begin({ ...said, inputs: { text: long("quagganocturne") } });
+    effects.resolve({ effectKey: "said", state: "accepted", receipt: { note: long("quagganocturne") }, now });
+    effects.begin({ ...said, effectKey: "unknown", inputs: { text: "nobody knows" } });
+    const settle = store.handle.prepare("UPDATE tavi_admissions SET result = ? WHERE admission_id = 'adm-1'");
+
+    // The turn waits for an answer: its step runs again, and finds by these words what it did.
+    settle.run(JSON.stringify({ status: "suspended" }));
+    transcripts.forget("task-1", "2026-10-13T00:00:00.000Z");
+    expect(effects.get("said")?.inputs).toEqual({ text: long("quagganocturne") });
+
+    settle.run(JSON.stringify({ status: "completed" }));
+    transcripts.forget("task-1", "2026-10-13T00:00:00.000Z");
+    await logTruncated(path);
+    expect(occurrences(path, "quagganocturne")).toEqual({ file: 0, log: 0 });
+    expect(effects.get("said")).toMatchObject({ toolId: "devices.call", state: "accepted", inputs: null, receipt: null });
+    expect(effects.get("unknown")?.inputs).toEqual({ text: "nobody knows" });
+  });
+
   it("truncating the log never waits for a reader, and succeeds once the reader lets go", () => {
     const { store, path } = open();
     store.handle.exec("CREATE TABLE scratch (body TEXT)");

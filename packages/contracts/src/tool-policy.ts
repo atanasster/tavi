@@ -306,6 +306,12 @@ export interface CallAssessment {
    */
   readonly effect?: ToolEffect;
   /**
+   * Nobody is asked about the call for what it does, since a person let it before; it is entered in the effect ledger all
+   * the same, so that a turn that is taken up again after the owner stopped does not do it a second time. It changes
+   * nothing of how the call is judged.
+   */
+  readonly recorded?: boolean;
+  /**
    * `always` is offered as a rule for any call of the tool, with no subjects
    * and under taint: the tool's calls differ only in what they ask,
    * not where they go, so the call in front of the person — injected or not —
@@ -592,6 +598,8 @@ export const GateVerdictSchema = z.strictObject({
    * effect that was decided, whatever changed since. Absent: the tool's own.
    */
   effect: ToolEffectSchema.optional(),
+  /** The assessor set `CallAssessment.recorded`: dispatch enters the call in the ledger, though nobody is asked about it. */
+  recorded: z.literal(true).optional(),
   /**
    * Where the call's strings appear in the checkpointed conversation:
    * display only, set on an ask after the decision was made, never read
@@ -1637,6 +1645,7 @@ export function evaluateGate(given: GateEvaluationInput): GateVerdict {
     ...(assessment?.askWhenTainted === true ? { askWhenTainted: true as const } : {}),
     ...(assessment?.attendedOnly === true ? { attendedOnly: true as const } : {}),
     ...(effect === given.effect ? {} : { effect }),
+    ...(assessment?.recorded === true ? { recorded: true as const } : {}),
   };
 
   if (assessment?.hardDeny !== undefined) {

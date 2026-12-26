@@ -65,7 +65,9 @@ export interface ToolRound {
    * `tools.parallelReads` go together. Asking the person is positional
    * (LangGraph matches resumes to interrupts by order), so an early call
    * that asks is stopped there and runs again in order, asking then: being
-   * read-only, running it twice costs only time.
+   * read-only, running it twice costs only time. One that is recorded
+   * (`GateVerdict.recorded`) asks nothing, and is done once: a turn that is
+   * stopped meanwhile still answers it with what came of it.
    */
   readonly prefetched: Map<
     number,
@@ -245,11 +247,12 @@ export async function runDispatch(
   const { config, current, toolInvocation, redact, toolsPolicy } = round;
   const { now, operatorApproved, options, replyDisarm, roundApprover, turnLabel, turnReadLabelOf, turnTainted, verdictOf } = round.scope;
   // A side-effecting call that starts before a barge-in finishes through it, its result recorded: cut short, it
-  // could leave its effect half made. One not started yet sees the turn stopped, as any call does. The effect is
-  // dispatch's own: the declared one, raised by the gate's, never lowered.
+  // could leave its effect half made. One not started yet sees the turn stopped, as any call does. Which these are is
+  // dispatch's own: by the declared effect, raised by the gate's, never lowered, or as a call that is recorded.
   const definition = options.tools.get(call.name);
   const through =
-    definition !== undefined && effectiveEffect(definition.effect, verdictOf(current, call)?.effect) !== "read-only"
+    definition !== undefined &&
+    (effectiveEffect(definition.effect, verdictOf(current, call)?.effect) !== "read-only" || verdictOf(current, call)?.recorded === true)
       ? throughBargeIn(signal)
       : { signal, release: () => {} };
   const callSignal = through.signal;
@@ -286,6 +289,7 @@ export async function runDispatch(
         ...(verdictOf(current, call)?.ruleId === undefined ? {} : { ruleId: verdictOf(current, call)?.ruleId }),
         // The effect the gate decided by, checkpointed with its verdict: never recomputed at dispatch.
         ...(verdictOf(current, call)?.effect === undefined ? {} : { effect: verdictOf(current, call)?.effect }),
+        ...(verdictOf(current, call)?.recorded === true ? { recorded: true as const } : {}),
         tainted: verdictOf(current, call)?.risk.tainted ?? turnTainted(current),
         // What a handler joins into what it stores for later, an artifact.
         contextLabel: turnLabel(current),

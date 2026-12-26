@@ -251,11 +251,20 @@ describe("having a device do something", () => {
     }
   });
 
+  it("is entered in the ledger where a person let it before, and a stop is not", () => {
+    const { assess } = home(["see", "operate"]);
+    expect(assess(say())).toMatchObject({ recorded: true });
+    expect(assess(say())).not.toHaveProperty("effect");
+    expect(home(["see"]).assess(say())).not.toHaveProperty("recorded");
+  });
+
   it("is not done on a permit that was taken back, nor at another device than the one approved", async () => {
     const { state, assess, call, did } = home(["see", "operate"]);
     const { bindingHash } = assess(say());
     state.devices = [device("front-hall", ["see"], SPEAKS)];
     await expect(call(say())).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+    // In the ledger though nobody was asked: that is no yes of a person's.
+    await expect(call(say(), { effectKey: "k", recorded: true })).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
     const approved = { effectKey: "k", expectedBindingHash: bindingHash };
     expect(await call(say(), approved)).toMatchObject({ outcome: "done" });
     const other = device("other", ["see"], SPEAKS);
@@ -286,7 +295,7 @@ describe("looking through a device's camera", () => {
       display: { title: "Look through the camera of “FRONT-HALL”", detail: "zone: left" },
     });
     expect(asks).not.toHaveProperty("attendedOnly");
-    expect(seeing(["see", "look"]).assess(look())).not.toHaveProperty("effect");
+    for (const none of ["effect", "recorded"]) expect(seeing(["see", "look"]).assess(look())).not.toHaveProperty(none);
     expect(seeing(["see", "look"]).assess(say())).toMatchObject({ effect: "external" });
     // Of what a person said yes to, one is not the other.
     expect(assess(look()).bindingHash).not.toBe(assess(say()).bindingHash);

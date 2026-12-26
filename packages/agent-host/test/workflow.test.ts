@@ -395,11 +395,7 @@ function fixtureSkillRollout(overrides: Partial<SkillRolloutRepositoryPort> = {}
 
 function build(options: {
   turns: readonly ScriptedTurn[];
-  tools?: readonly {
-    definition: DeclaredToolDefinition;
-    schema: z.ZodType;
-    handler: (input: unknown, context: InvocationContext) => Promise<unknown>;
-  }[];
+  tools?: Parameters<typeof createRegistry>[0];
   approvalRequiredFor?: readonly ("read-only" | "mutating" | "external")[];
   maxSteps?: number;
   maxToolCalls?: number;
@@ -2569,6 +2565,50 @@ describe("workflow: cancellation", () => {
     const results = (model.calls[1]?.messages ?? []).flatMap((message) => message.toolResults ?? []);
     expect(results.find((result) => result.toolCallId === "call-write")?.output).toMatchObject({ written: true });
     expect(results.find((result) => result.toolCallId === "call-echo")?.output).toMatchObject({ error: "STOPPED" });
+  });
+
+  it("finishes calls that a person let before through a barge-in, and answers each with what came of it", async () => {
+    const controller = new AbortController();
+    const hard = new AbortController();
+    const said: string[] = [];
+    let begun = 0;
+    const { adapter, model } = build({
+      approvalRequiredFor: [],
+      tools: [
+        {
+          definition: { ...echoDefinition, sink: "message" },
+          schema: z.object({ message: z.string() }),
+          assess: () => ({ display: { title: "Say it" }, subjects: [], risk: "low", reasons: [], recorded: true }),
+          // Both rooms are being told when the person talks over the device.
+          handler: async (input) => {
+            begun += 1;
+            if (begun === 2) controller.abort(bargeInStop(hard.signal));
+            await sleep(30);
+            said.push((input as { readonly message: string }).message);
+            return { outcome: "done" };
+          },
+        },
+      ],
+      turns: [
+        {
+          toolCalls: [
+            { id: "kitchen", name: "fixture.echo", input: { message: "dinner, kitchen" } },
+            { id: "hall", name: "fixture.echo", input: { message: "dinner, hall" } },
+          ],
+        },
+        { text: "after the stop" },
+      ],
+    });
+    const stopped = await adapter.admit(
+      { context, operationKey: "said-1", kind: "start", prompt: "call them to dinner" },
+      { signal: controller.signal },
+    );
+    expect(stopped.outcome.status).toBe("stopped");
+    expect(said.toSorted()).toEqual(["dinner, hall", "dinner, kitchen"]);
+    await adapter.admit({ context, taskId: stopped.taskId, operationKey: "said-2", kind: "reply", prompt: "go on" });
+    const results = (model.calls[1]?.messages ?? []).flatMap((message) => message.toolResults ?? []);
+    for (const id of ["kitchen", "hall"])
+      expect(results.find((result) => result.toolCallId === id)?.output).toMatchObject({ outcome: "done" });
   });
 
   it("runs no move after a blocked one of the same step, still runs a stop, and tells the model which did not run", async () => {

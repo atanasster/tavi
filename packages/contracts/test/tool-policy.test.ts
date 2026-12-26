@@ -79,6 +79,16 @@ const base: GateEvaluationInput = {
   tainted: false,
 };
 
+describe("a call that a person let before", () => {
+  it("says that it is recorded, and is judged as it would be", () => {
+    const read = { ...base, effect: "read-only" as const };
+    const { recorded, ...judged } = evaluateGate({ ...read, assessment: { ...assessment(["hall"]), recorded: true } });
+    expect(recorded).toBe(true);
+    expect(judged).toEqual(evaluateGate({ ...read, assessment: assessment(["hall"]) }));
+    expect(judged.decision).toBe("allow");
+  });
+});
+
 describe("a call that nothing from outside may choose", () => {
   const call = { ...assessment(["hall"]), refuseWhenTainted: "read something from outside" };
   const verdict = (more: Partial<GateEvaluationInput>) => evaluateGate({ ...base, assessment: call, ...more });

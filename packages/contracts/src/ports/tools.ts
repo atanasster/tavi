@@ -195,6 +195,8 @@ export type ToolHandler = (input: {
   readonly callId?: string;
   /** The effects ledger's key for this call (`tavi_effects`), when the ledger records it: a stable dedupe key for what the call posts. */
   readonly effectKey?: string;
+  /** It is in the ledger though its assessor asks nobody (`CallAssessment.recorded`): a handler whose leave was taken back since refuses. */
+  readonly recorded?: true;
   /**
    * A person's decision covers this call: they approved it in a round, or a
    * grant they gave for this task or a rule they saved matches it (a browser

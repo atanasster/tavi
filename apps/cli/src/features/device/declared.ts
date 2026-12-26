@@ -57,7 +57,7 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
       manifestBodies(manifest).some(({ capabilities }) =>
         (capabilities?.inputs ?? []).some(({ id, kind }) => kind !== "switch" && id === data["button"]),
       ),
-    what: ({ button }) => `button ${String(button)}`,
+    what: ({ button }) => (button === undefined ? "buttons" : `button ${String(button)}`),
   },
   "presence.entered": asEvent("presence.entered"),
   "presence.left": asEvent("presence.left"),
@@ -72,7 +72,7 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
       manifestBodies(manifest).some(({ readings = [] }) =>
         readings.some((reading) => reading.quantity === quantity && isRoomQuantity(reading.quantity)),
       ),
-    what: ({ quantity }) => String(quantity),
+    what: ({ quantity = "reading" }) => String(quantity),
   },
   "device.reading": {
     // One of a room's quantities is told in the unit those are kept in: a value in another is taken by no name.
@@ -80,7 +80,7 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
       manifestBodies(manifest).some(({ readings = [] }) =>
         readings.some(({ id, quantity, unit }) => id === reading && (!isRoomQuantity(quantity) || isRoomUnit(quantity, unit))),
       ),
-    what: ({ reading }) => String(reading),
+    what: ({ reading = "reading" }) => String(reading),
   },
   "power.battery": {
     declares: (manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery"),

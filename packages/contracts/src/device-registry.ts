@@ -198,6 +198,8 @@ interface DeviceRegistryPortDefinition {
   putTrust(tokenSha256: string, root: string): void;
   /** The boards that said so of it. */
   trusting(root: string): readonly { readonly deviceId: string; readonly part: string }[];
+  /** The boards whose unit said, with its own token, that it was reset. One that is gone and not among them may be the real one, and away. */
+  left(): readonly { readonly deviceId: string; readonly part: string }[];
   /** Keeps it as the one that waits, or lets nothing wait when it is the approved one. Undefined when nobody has its text. */
   takeManifest(manifest: TakenManifest): DeviceRecord | undefined;
   /** Puts the one that waits in force. Refuses a digest that is not its own: the device sent another since. */

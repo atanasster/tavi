@@ -113,7 +113,7 @@ export const errors = {
     "Which boards trust a new certificate is known only while `tavi serve` runs: start it, and `tavi door serve`",
   "error.door.noNewRoot": "There is no new certificate to put in place: make one with `tavi door renew`",
   "error.door.rootUntrusted":
-    "These do not trust the new certificate yet: {boards}. Wait until each has connected, or give --force and set them up again",
+    "These do not trust the new certificate yet: {boards}. Wait until each has connected, take out one that is gone with `tavi device forget`, or give --force and set them up again",
   "error.door.badKey": "That is not a P-256 public key",
   "error.hardware.terminalOnly": "Which devices may approve is said at the computer Tavi runs on, with `tavi device approvals`",
   "error.hardware.unknown": "No device has the id {id}: see `tavi device list`",

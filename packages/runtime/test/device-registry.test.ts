@@ -414,6 +414,7 @@ describe("a unit that leaves", () => {
     await devices.approveManifest({ deviceId: "hall", part: "coach", digest: digest("1"), now: AT });
     expect(await devices.leave(digest("a"), LATER)).toMatchObject({ device: { id: "hall", parts: [{ goneAt: LATER }] } });
     expect(await devices.released(digest("a"))).toBe(true);
+    expect(await devices.left()).toEqual([{ deviceId: "hall", part: "coach" }]);
     // A look at it that was under way changes nothing.
     await devices.seen("hall", "coach", LATER);
     expect([await devices.partByToken(digest("a")), await part()]).toEqual([undefined, expect.objectContaining({ goneAt: LATER })]);
@@ -432,6 +433,7 @@ describe("a unit that leaves", () => {
     await devices.putUnit({ ...coach("a", "b"), now: LATER });
     expect(await part()).toMatchObject({ goneAt: LATER });
     // What joined only said that it was this unit: the board goes on as before.
+    expect(await devices.left()).toEqual([]);
     expect(await devices.partByToken(digest("a"))).toEqual({ deviceId: "hall", part: "coach" });
     await devices.seen("hall", "coach", LATER);
     expect(await part()).toMatchObject({ goneAt: null });

@@ -520,6 +520,13 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
     });
   }
 
+  left(): readonly { readonly deviceId: string; readonly part: string }[] {
+    const rows = this.#db()
+      .prepare(`SELECT device_id, part FROM tavi_device_parts WHERE gone_at IS NOT NULL AND NOT (${NOT_RELEASED})`)
+      .all();
+    return (rows as Pick<PartRow, "device_id" | "part">[]).map((row) => ({ deviceId: row.device_id, part: row.part }));
+  }
+
   /** Notes that the unit of a board, when it has one and it is not `stays`, is to be told that it was released. */
   #release(deviceId: string, part: string, now: string, stays: string | null = null): number {
     return this.#noteReleased(
