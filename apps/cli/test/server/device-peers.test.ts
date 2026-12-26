@@ -1,0 +1,157 @@
+import { canonicalJson } from "@tavi/contracts";
+import { sha256Hex } from "@tavi/node-kit";
+import { waitFor } from "@tavi/test-support";
+import { describe, expect, it } from "vitest";
+
+import { homeWith, programOf } from "../support/device-calls.js";
+import { passesOn } from "../support/passing-chats.js";
+
+const BOX = {
+  manifest: 1,
+  device: { model: "button-box" },
+  style: { channel: "none" },
+  capabilities: { inputs: [{ id: "red", kind: "button" }] },
+  suggests: [
+    { on: "red", do: "stop", to: "mover" },
+    { on: "red", do: "say", to: "speaker" },
+    { on: "nothing", do: "stop" },
+    { on: "red", do: "stop", to: "sensor" },
+    { on: "red", do: "stop", to: "mover" },
+  ],
+};
+const HALL = {
+  manifest: 1,
+  device: { model: "hall" },
+  style: { channel: "speech" },
+  capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
+};
+const ROVER = {
+  manifest: 1,
+  device: { model: "rover" },
+  style: { channel: "none" },
+  tools: [
+    {
+      name: "drive",
+      description: "Drives forward.",
+      inputSchema: { type: "object", properties: {} },
+      exec: { class: "move", maxMs: 5_000 },
+    },
+    {
+      name: "level",
+      description: "How level it stands.",
+      inputSchema: { type: "object", properties: {} },
+      exec: { class: "read" },
+    },
+    { name: "stop", description: "Stops the wheels.", inputSchema: { type: "object", properties: {} }, exec: { class: "gesture" } },
+  ],
+};
+
+describe("the devices that a device may reach", () => {
+  it("are told to it as a person lets it reach them, and no other is", async () => {
+    const home = await homeWith(
+      "box",
+      "Box",
+      { ...BOX, style: HALL.style, capabilities: { ...BOX.capabilities, ...HALL.capabilities } },
+      () => ({}),
+      (requests) => passesOn(requests),
+    );
+    await home.adds("hall", "Hall", HALL);
+    await home.adds("rover", "Rover", ROVER);
+    const { peers: told } = await programOf(home.directory, "box");
+    const now = async (peers: readonly unknown[]) => await waitFor(() => JSON.stringify(told().at(-1)) === JSON.stringify(peers));
+    const person = async (payload: object) => expect(await home.terminal.ask("hardware", payload)).toMatchObject({ ok: true });
+    await now([]);
+
+    await person({ action: "permit", id: "hall", who: "device:box", can: ["see", "read", "operate"] });
+    const hall = { handle: "hall", kind: "speaker", takes: ["read", "say"] };
+    await now([hall]);
+    // What a rule does there and nothing else.
+    await person({
+      action: "add-rule",
+      id: "box",
+      rule: { when: { kind: "button.pressed", button: "red" }, does: { do: "stop", device: "rover" } },
+    });
+    const rover = { handle: "rover", kind: "mover", takes: ["stop"] };
+    await now([hall, rover]);
+    // Its wheels stop where it likes: a person is asked of a gesture each time, whatever was let.
+    await person({ action: "permit", id: "rover", who: "device:box", can: ["see", "operate"] });
+    await now([hall, { ...rover, takes: ["level", "stop"] }]);
+    await person({ action: "permit", id: "rover", who: "device:box", can: [] });
+    await person({ action: "permit", id: "hall", who: "device:box", can: [] });
+    await now([rover]);
+    const chats = async (can: string[]) =>
+      expect(
+        await home.terminal.ask("chats", {
+          action: "permit",
+          from: "box",
+          to: "hall",
+          can,
+        }),
+      ).toMatchObject({ ok: true });
+    await chats(["send", "ask", "wake"]);
+    await now([{ ...hall, takes: ["send", "ask"] }, rover]);
+    // It has no chat any more, and what was let is no use to it.
+    const mute = canonicalJson({ ...HALL, style: { channel: "none" }, capabilities: {} });
+    await home.runtime.devices.describe("hall", null, mute);
+    await home.runtime.devices.approve("hall", null, sha256Hex(mute));
+    await now([{ handle: "hall", takes: [] }, rover]);
+    await chats([]);
+    await now([rover]);
+    const [rule] = ((await home.terminal.ask("hardware", { action: "rules", id: "box" })).result as { rules: { id: string }[] }).rules;
+    await person({ action: "remove-rule", id: "box", rule: rule?.id });
+    await now([]);
+    await person({ action: "permit", id: "rover", who: "device:box", can: ["see"] });
+    await now([{ handle: "rover", kind: "mover", takes: [] }]);
+    await home.runtime.devices.remove("rover");
+    await now([]);
+    expect(JSON.stringify(told())).not.toMatch(/Rover|Hall|operator/u);
+  });
+
+  it("are told as a person always allows its chat one on a card", async () => {
+    const home = await homeWith("kitchen", "Kitchen", HALL, () => ({ device: "hall", tool: "say", input: { text: "Dinner" } }));
+    await home.adds("hall", "Hall", HALL);
+    const { client, peers } = await programOf(home.directory, "kitchen");
+    const permit = { action: "permit", id: "hall", who: "device:kitchen", can: ["see"] };
+    expect(await home.terminal.ask("hardware", permit)).toMatchObject({ ok: true });
+    const hall = { handle: "hall", kind: "speaker", takes: [] as string[] };
+    await waitFor(() => JSON.stringify(peers().at(-1)) === JSON.stringify([hall]));
+    const { result } = await client.request("device", { action: "utterance", text: "tell the hall", utteranceId: "one" } as never, "one");
+    const { taskId } = result as { readonly taskId: string };
+    await home.statusIs(taskId, "waiting");
+    await home.approves(taskId, "always");
+    await waitFor(() => JSON.stringify(peers().at(-1)) === JSON.stringify([{ ...hall, takes: ["say"] }]));
+  });
+
+  it("are offered for what its maker suggests, by their kind", async () => {
+    const home = await homeWith(
+      "box",
+      "Box",
+      BOX,
+      () => ({}),
+      (requests) => passesOn(requests),
+    );
+    await home.adds("hall", "Hall", HALL);
+    await home.adds("rover", "Rover", ROVER);
+    // It says how full its battery is, and measures nothing.
+    await home.adds("remote", "Remote", {
+      manifest: 1,
+      device: { model: "remote" },
+      style: { channel: "none" },
+      capabilities: { power: { source: "battery", gauge: true } },
+    });
+    const red = { kind: "button.pressed", button: "red" };
+    expect(await home.terminal.ask("hardware", { action: "rules", id: "box" })).toMatchObject({
+      ok: true,
+      result: {
+        rules: [],
+        offers: {
+          suggested: [
+            { when: red, do: "stop", to: "mover", devices: ["rover"] },
+            { when: red, do: "say", to: "speaker", devices: ["hall"] },
+            { when: red, do: "stop", to: "sensor", devices: [] },
+          ],
+        },
+      },
+    });
+  });
+});

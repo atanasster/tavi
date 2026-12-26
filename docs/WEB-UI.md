@@ -214,7 +214,7 @@ for you come first.
   to** you say which other devices, and which chats with a short name, it may tell or ask something
   ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)). **What it sets off** has a button of it, somebody
   arriving, or a fall do one thing with no agent asked, such as stopping another device
-  ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)).
+  ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)); what its maker suggests is listed to fill the form in.
   A board that was reset says since when it is gone, and is offered its old
   place when it joins again.
 

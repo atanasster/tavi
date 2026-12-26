@@ -51,6 +51,22 @@ function testWords(t: Translate, test: NonNullable<ShownDeviceRule["while"]>, ca
     : t("settings.rules.while.below", { name, reading: test.reading, figure: test.below });
 }
 
+type Suggested = DeviceRuleOffers["suggested"][number];
+
+/** What its maker suggests, in a few words: at a kind of device. */
+const suggestedWords = (t: Translate, { when, do: act, to }: Suggested): string =>
+  t("settings.rules.sentence", {
+    when: whenWords(t, when),
+    does: t(`settings.rules.suggests.${act}`, { to: t(`settings.rules.kind.${to ?? "any"}`) }),
+  });
+
+/** The choice of the form that a suggestion is, at the first device that would do. */
+function suggestedChoice({ do: act, devices: [device] }: Suggested): string | undefined {
+  if (act === "ask") return "ask";
+  if (device === undefined) return undefined;
+  return act === "say" || act === "show" ? `call:${device}:${act}` : `${act}:${device}`;
+}
+
 interface Choice<T> {
   /** Tells it from the others, where two devices have one name. */
   readonly key: string;
@@ -214,6 +230,11 @@ function NewRule({
     act !== undefined &&
     (!act.takes || typed.words.trim() !== "") &&
     (test?.takes !== true || (figure !== "" && Number.isFinite(Number(figure))));
+  const suggested = offers.suggested.flatMap((one) => {
+    const choice = suggestedChoice(one);
+    const at = offers.when.findIndex((when) => whenWords(t, when) === whenWords(t, one.when));
+    return choice === undefined || at < 0 ? [] : [{ words: suggestedWords(t, one), choice, at: String(at) }];
+  });
   return (
     <form
       className="form"
@@ -230,6 +251,26 @@ function NewRule({
         );
       }}
     >
+      {suggested.length === 0 ? null : (
+        <>
+          <p className="meta-sm">{t("settings.rules.suggested")}</p>
+          <ul className="rows">
+            {suggested.map(({ words, choice, at }) => (
+              <li key={words} className="row">
+                <span>{words}</span>
+                <span className="actions">
+                  <Button
+                    aria-label={t("settings.rules.useLabel", { rule: words })}
+                    onClick={() => setPicked({ when: at, does: choice, test: "" })}
+                  >
+                    {t("settings.rules.use")}
+                  </Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <Field label={t("settings.rules.when")}>
         {(control) => (
           <Select {...control} value={picked.when} onChange={({ target }) => setPicked({ ...picked, when: target.value })}>

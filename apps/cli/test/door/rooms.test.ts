@@ -155,12 +155,13 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
     ...options,
   });
   open.push(rooms);
-  const join = (capabilities: readonly LinkCapability[] = [], deviceId = "hall", part = "ear") => {
+  /** `room`: the longest line it takes. */
+  const join = (capabilities: readonly LinkCapability[] = [], deviceId = "hall", part = "ear", room = Infinity) => {
     const got: LinkServerMessage[] = [];
     const frames: LinkHeader[] = [];
     const connection = {
       from: "192.168.1.30",
-      send: (message: LinkServerMessage) => got.push(message) > 0,
+      send: (message: LinkServerMessage) => JSON.stringify(message).length <= room && got.push(message) > 0,
       sendFrame: (header: LinkHeader) => frames.push(header) > 0,
       read: () => {},
       halfTripMs: () => 0,
@@ -361,6 +362,62 @@ describe("a device made of boards", () => {
     const late = join([], "hall", "eye");
     late.welcomed();
     expect(late.got).toEqual([]);
+  });
+
+  it("tells its boards which devices theirs may reach, on the line each has", async () => {
+    const { sessions, join } = door();
+    const claim: LinkCapability = { type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 };
+    const ear = join([claim]);
+    ear.welcomed();
+    const told = () => ear.got.filter(({ type }) => type === "peers");
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    expect(told()).toEqual([]);
+    // That there are none is said once: it may have been told of some before.
+    const none = { type: "peers", n: 0, last: true };
+    sessions[0]?.push({ kind: "device.peers", peers: [] });
+    sessions[0]?.push({ kind: "device.peers", peers: [] });
+    expect(told()).toEqual([none]);
+    const peers = [
+      { handle: "arm", kind: "mover", takes: ["read", "pose", "stop"] },
+      { handle: "rover", takes: ["stop"] },
+    ];
+    sessions[0]?.push({ kind: "device.peers", peers });
+    sessions[0]?.push({ kind: "device.peers", peers });
+    const said = [
+      { type: "peers", n: 0, last: false, ...peers[0] },
+      { type: "peers", n: 1, last: true, ...peers[1] },
+    ];
+    expect(told()).toEqual([none, ...said]);
+    // One that comes later is told as it is welcomed, and one of an older firmware is not.
+    const eye = join([claim], "hall", "eye");
+    const old = join([], "hall", "old");
+    for (const board of [eye, old]) board.welcomed();
+    expect([eye, old].map(({ got }) => got.filter(({ type }) => type === "peers"))).toEqual([said, []]);
+    sessions[0]?.push({ kind: "device.peers", peers: [] });
+    expect(told().at(-1)).toEqual(none);
+    // A board that was away while they were taken back hears so as it returns.
+    const back = join([claim], "hall", "back");
+    back.welcomed();
+    expect(back.got.filter(({ type }) => type === "peers")).toEqual([none]);
+  });
+
+  it("leaves out of what another device takes what a board's line has no room for", async () => {
+    const { sessions, join } = door();
+    const short = join([{ type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 }], "hall", "ear", 128);
+    short.welcomed();
+    await waitFor(() => sessions[0]?.asked.length === 2);
+    const takes = Array.from({ length: 16 }, (_, at) => `take_the_pose_${String(at)}`);
+    sessions[0]?.push({
+      kind: "device.peers",
+      peers: [
+        { handle: "arm", kind: "mover", takes },
+        { handle: "rover", takes: ["stop"] },
+      ],
+    });
+    expect(short.got.filter(({ type }) => type === "peers")).toEqual([
+      { type: "peers", n: 0, last: false, handle: "arm", kind: "mover", takes: takes.slice(0, 2) },
+      { type: "peers", n: 1, last: true, handle: "rover", takes: ["stop"] },
+    ]);
   });
 
   it("tells a board what of it could not be read, and keeps it", () => {

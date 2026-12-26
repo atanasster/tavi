@@ -39,7 +39,7 @@ import {
   gatewayOf,
   type BoardCable,
 } from "@tavi/contracts";
-import { ruleText } from "./rule-words.js";
+import { ruleText, suggestionText } from "./rule-words.js";
 import { definedOnly, errorMessage, nowTimestamp } from "@tavi/contracts/util";
 import { makePrivateDirectory, ownedHere, privacyProblem, privateRemedy } from "@tavi/node-kit";
 import type { IpcClient } from "@tavi/runtime";
@@ -190,8 +190,13 @@ export async function deviceCliCommand(
               : { action: "remove-rule", id, rule: removesRule }
             : { action: "add-rule", id, rule },
           (result) => {
-            const { device, rules } = result as HardwareRules;
-            print(io, options, rules, rules.length === 0 ? `${device.id} sets nothing off\n` : `${rules.map(ruleText).join("\n")}\n`);
+            const { device, rules, offers } = result as HardwareRules;
+            print(
+              io,
+              options,
+              rules,
+              `${[...(rules.length === 0 ? [`${device.id} sets nothing off`] : rules.map(ruleText)), ...(rule === undefined && removesRule === undefined ? offers.suggested.map(suggestionText) : [])].join("\n")}\n`,
+            );
           },
         );
       }

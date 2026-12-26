@@ -60,6 +60,7 @@ async function programAt(directory: string, id: string, repositories: Awaited<Re
   const events: ClientEvent[] = [];
   client.onEvent(({ event }) => void events.push(event as ClientEvent));
   let said = 0;
+  let sounded = 0;
   const tells = async (payload: object) =>
     expect(await client.request("device", payload as never, `tell-${String((said += 1))}`)).toMatchObject({ ok: true });
   const of = <Kind extends ClientEvent["kind"]>(kind: Kind) =>
@@ -73,8 +74,10 @@ async function programAt(directory: string, id: string, repositories: Awaited<Re
     },
     over: async (taskId: string) =>
       await waitFor(async () => ((await repositories.tasks.latestAdmission(taskId))?.result ?? null) !== null),
-    /** Says the newest of its words, or only begins to. */
+    /** Says the newest of its words, or only begins to: they may come a little after its turn is over. */
     sounds: async (taskId: string, whole = true) => {
+      await waitFor(() => of("speech.chunk").length > sounded);
+      sounded = of("speech.chunk").length;
       const { chunkIndex = 0, text = "" } = of("speech.chunk").at(-1) ?? {};
       await tells({ action: "spoken", taskId, chunkIndex, chars: 0, done: false, started: true });
       if (whole) await tells({ action: "spoken", taskId, chunkIndex, chars: text.length, done: true });

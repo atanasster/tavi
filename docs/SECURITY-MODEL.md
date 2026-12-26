@@ -1285,6 +1285,14 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   asked with the main admin's memory, and answered aloud. A stop so sent goes
   through the network and this server, and is no emergency stop
   ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)).
+- **A device is told of no other but those you let it reach.** Its boards get the
+  handle, the kind and the abilities of each, and no place, no chat and not the
+  name you call it now, though a handle is made from the name you added it under.
+  A stolen board tells which devices it could act on, and keeps the list in
+  memory alone. The list grants nothing, since each call is checked again. What a
+  maker suggests a device should set off is shown to you and does nothing until
+  you make a rule of it
+  ([DEVICE.md](DEVICE.md#which-devices-a-device-may-reach)).
 - **A device writes to no other chat unasked.** It is told of another device or
   of a chat of yours only once you let it write there, since nobody stands
   beside it to be asked, or had it leave a sentence of yours there by a rule.

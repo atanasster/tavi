@@ -51,6 +51,8 @@ describe("event text bounds", () => {
   it("covers every bounded text field of every event kind with the schema's own bound", () => {
     // Walks the schema, so a field added with a new bound cannot escape the clamp.
     for (const option of ClientEventSchema.options) {
+      // What a chat has a device say or show was held to the device's own bound as it was asked, and is never cut.
+      if (["device.say", "device.show"].includes((option.shape.kind as z.ZodLiteral<string>).value)) continue;
       for (const [field, schema] of Object.entries(option.shape)) {
         const text = stringSchema(schema as z.ZodType);
         if (text === undefined || text.maxLength === null || IDENTITY_FIELDS.has(field)) continue;

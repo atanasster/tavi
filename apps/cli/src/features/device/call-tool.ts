@@ -76,7 +76,8 @@ type Called =
   | { readonly kind: "look"; readonly target: ReachedDevice; readonly does: "look"; readonly input: DeviceLook }
   | { readonly kind: "own"; readonly target: ReachedDevice; readonly does: DeviceTool; readonly input: ToolInput }
   | { readonly kind: "wrong"; readonly target?: ReachedDevice; readonly why: string };
-const nameOf = (does: DeviceAct | DeviceTool): string => (typeof does === "string" ? does : does.tool.name);
+/** What it is called, in a call. */
+export const nameOf = (does: DeviceAct | DeviceTool): string => (typeof does === "string" ? does : does.tool.name);
 
 /** What `input` asks of one of `devices`, by the chat of `itself` where it is a device's own. */
 function calledOn(devices: readonly ReachedDevice[], itself: string | undefined, input: unknown): Called {

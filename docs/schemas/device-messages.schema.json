@@ -125,6 +125,46 @@
       ],
       "additionalProperties": false
     },
+    "PeersMessage": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "const": "peers"
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 7
+        },
+        "last": {
+          "type": "boolean"
+        },
+        "handle": {
+          "type": "string",
+          "maxLength": 24,
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "kind": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+        },
+        "takes": {
+          "maxItems": 16,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,32}$"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "n",
+        "last"
+      ],
+      "additionalProperties": false
+    },
     "ReadingMessage": {
       "type": "object",
       "properties": {
@@ -1157,52 +1197,6 @@
         "id",
         "value",
         "status"
-      ],
-      "additionalProperties": false
-    },
-    "DraftPeersMessage": {
-      "type": "object",
-      "properties": {
-        "type": {
-          "type": "string",
-          "const": "peers"
-        },
-        "peers": {
-          "maxItems": 8,
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "handle": {
-                "type": "string",
-                "maxLength": 24,
-                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-              },
-              "kind": {
-                "type": "string",
-                "pattern": "^[a-z][a-z0-9_]{0,31}$"
-              },
-              "takes": {
-                "maxItems": 16,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[a-z][a-z0-9_]{0,31}$"
-                }
-              }
-            },
-            "required": [
-              "handle",
-              "kind",
-              "takes"
-            ],
-            "additionalProperties": false
-          }
-        }
-      },
-      "required": [
-        "type",
-        "peers"
       ],
       "additionalProperties": false
     }

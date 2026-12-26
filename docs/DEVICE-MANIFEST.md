@@ -55,6 +55,7 @@ One for a sensor board, spread over lines here to be read:
 - **`tools`**: at most 16. A tool has a name, a description of at most 200 characters, an input that is a flat object of at most 8 typed values, and `exec`, which says how it runs: whether it only reads, writes, makes a gesture or moves, which part it moves, how long it may take, and whether it can be cancelled. A tool with no annotations is taken for a write that may not be repeated safely, and `readOnlyHint` may be true only on one whose class is `read`. A string is a value from a list, an id from a catalog, or text with a `maxLength`; its `pattern` may be only one set of characters, repeated (`^[a-z0-9]{1,16}$`).
 - **`parts`**: for a device made of several boards, each one's own hardware, readings, events and tools. A message names a reading, an event or a tool alone, so no two parts may use one name.
 - **`catalogs`**: at most 4 lists of the device's own (an arm's poses, a robot's rooms), each with the most entries it may hold (`max`). What it holds is no part of the manifest: the device says it in a [`catalog`](#the-messages-about-it), and a pose taught later needs no new approval. A tool's input takes one of its ids with `from`.
+- **`suggests`**: at most 8 [rules](DEVICE.md#what-a-device-sets-off-by-itself) that its maker would have it set off by itself: `on`, the `id` of an event or a button of its own; `do`, one of `ask`, `tell`, `say`, `show` and `stop`; and `to`, the kind of device to do it at (`mover`, `speaker`, `screen`, `camera`, `sensor`), if any will not do. It holds no words and names no device: both are the household's. The device's page and `tavi device rule` show each beside the rules there are, and it does nothing until a person makes a rule of it.
 - **`states`, `faults`, `settings`, `questions`**, and a tool's `exec.task`, are **drafts**: they are read and checked, nothing runs them yet, and a later version may change their shape.
 - **`ext`**: anything else, under names of the maker's own. Passed over.
 
@@ -72,6 +73,7 @@ What a device and its server say to each other about a manifest, and while a dev
 | `want` | server | link | `digest` | the server has not seen that manifest |
 | `manifest` | device | link | `n`, `text`, `last` | the manifest, in pieces |
 | `named` | server | link | `handle`, `name`, `area` | its handle, name and place |
+| `peers` | server | link | `n`, `last`, `handle`, `kind`, `takes` | one of the devices it may reach |
 | `reading` | device | link, endpoint | `id`, `value`, `ageMs` | a declared number |
 | `event` | device | link, endpoint | `id`, `ageMs`, `data` | a declared event |
 | `call` | server | link, endpoint | `id`, `n`, `tool`, `input`, `ttlMs`, `epoch` | run one of its tools |
@@ -90,7 +92,6 @@ What a device and its server say to each other about a manifest, and while a dev
 | `question` (draft) | device | link, endpoint | `ref`, `question`, `task` | it asks a person |
 | `set` (draft) | server | link, endpoint | `id`, `value`, `n` | the value wanted for a setting |
 | `applied` (draft) | device | link, endpoint | `id`, `value`, `status`, `reason`, `n` | the value in force |
-| `peers` (draft) | server | link, endpoint | `peers` | the devices it may reach |
 
 - **A manifest** is announced by its digest. A server that has seen the digest asks for nothing; one that has not says `want`, and the device sends the bytes in pieces that fit its line, each cut between two characters.
 - **A call** is answered at once by `accept`, which says why when the call is not taken. A call that is taken ends in exactly one `result`, with any number of `progress` before it. Nothing is sent again after a reconnect.

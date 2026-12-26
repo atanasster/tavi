@@ -402,6 +402,12 @@ tavi device rule box --remove rule-1a2b3c
 - **A stop always goes out**, however late and whatever else is so, and takes no `--while`. Only the door sets a limit: of one board it passes on ten presses at once, and five a second. It cuts what the device says and the turn of its chat, takes back what a chat or a rule had it do, and calls the `stop` its manifest declares, if it has one. It goes over your network and through this server, so it is a convenience: what can hurt somebody needs an [emergency stop](#writing-a-controllers-firmware) that cuts its power in hardware.
 - **It ends with what it names.** A rule goes when a device or the chat in it is removed, and when that chat is shared: a device speaks for one person. Other admins see that a rule tells a chat of the main admin's, not which, nor what it says there. One that a new manifest leaves nothing to do stays, and is shown as unable to act.
 
+#### Which devices a device may reach
+
+A device that has code of its own, such as a panel that lists what it can control, is told which others you let it reach, and no more: those its chat [has a permit for](#which-chats-may-read-a-device), those it may write to, and those a rule of its own acts on. For each it gets the handle (made from the name you added it under), what kind of device it is and what it may do there with nobody asked; not the name you call it now, where it stands, your chats, or a device you did not let it reach. With nothing let, it is told of none. It is said as the device connects and each time you change it, to every board of the device that has a manifest, and is kept in memory alone.
+
+Its maker may also **suggest** rules in its [manifest](DEVICE-MANIFEST.md): the page and `tavi device rule` show each, with no words and no device chosen, and you make a rule of it or leave it.
+
 ### A unit that joins with a ticket
 
 A board that has an id of its own, a **unit**, can join your home before anybody says what it is part of. You prove that you hold it with the eight digits of its **setup code**, on its label or its screen. It is then handed a ticket, comes to [the door](CLI.md#tavi-door) by itself and waits for you:

@@ -30,6 +30,7 @@ import {
   ReadingMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
+  PeersMessageSchema,
   ReleasedMessageSchema,
 } from "./link-manifest.js";
 import { lineFields, motionChecksum, splitLine } from "./motion-protocol.js";
@@ -247,6 +248,7 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   ReleasedMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
+  PeersMessageSchema,
   /** `fatal`: the connection is closed after it. `seq`, on a cable: the line it refuses. */
   z.strictObject({ type: z.literal("error"), error: z.enum(LINK_ERRORS), fatal: z.boolean(), seq: u32.optional() }),
   z.strictObject({ type: z.literal("ping"), n: u32 }),

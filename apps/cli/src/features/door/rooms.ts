@@ -12,6 +12,7 @@ import {
   type DeviceWatchedCamera,
   type DeviceHealth,
   type DeviceNamed,
+  type DevicePeer,
   type DevicePayload,
   type DevicePhraseName,
   type DeviceSettingsResult,
@@ -166,6 +167,17 @@ interface Member extends RoomBoard, Screen, Eyes {
   readonly lists: BoardLists;
   welcomed: boolean;
   named: Pick<DeviceNamed, "handle" | "name" | "area"> | undefined;
+  /** The other devices it was told that its device may reach: nothing yet, on this connection. */
+  peers: readonly DevicePeer[] | undefined;
+}
+
+/** Says each of them in a message of its own, with as much of what it takes as the board's line holds. */
+function sendPeers(connection: Pick<LinkConnection, "send">, peers: readonly DevicePeer[]): void {
+  if (peers.length === 0) return void connection.send({ type: "peers", n: 0, last: true });
+  for (const [n, { handle, kind, takes }] of peers.entries()) {
+    const peer = { type: "peers", n, last: n === peers.length - 1, handle, ...definedOnly({ kind }) } as const;
+    for (let fits = takes.length; fits >= 0 && !connection.send({ ...peer, takes: takes.slice(0, fits) }); fits -= 1);
+  }
 }
 
 /** What a device's boards have between them. */
@@ -205,6 +217,8 @@ interface Room {
   isLeft: boolean;
   /** What the owner last said of the device. */
   known: DeviceSettingsResult["device"];
+  /** The other devices that a person let it reach, as the owner last said, if it did: in memory only, and in no log. */
+  peers: readonly DevicePeer[] | undefined;
   /** Where the mute switch of each board that has moved one is: any that is on mutes the device. */
   readonly switches: Map<Member, boolean>;
   /** What the owner is to be told of them, until it has taken it. */
@@ -353,6 +367,7 @@ export function openRooms({
       leaving: undefined,
       isLeft: false,
       known: undefined,
+      peers: undefined,
       switches: new Map(),
       muting: undefined,
       deafSaid: false,
@@ -401,6 +416,10 @@ export function openRooms({
           if (event.kind === "device.cancel") {
             room.announced.get(event.id)?.();
             for (const { calls } of boards) calls.cancel(event.id);
+          }
+          if (event.kind === "device.peers") {
+            room.peers = event.peers;
+            tell(room);
           }
           if (event.kind !== "device.named" || room.known === undefined) return;
           const { handle, name, area, buttons, confirms, language, voice: called } = event;
@@ -523,7 +542,7 @@ export function openRooms({
     for (const board of room.boards) if (board.welcomed && confirmsOf(room, board).length > 0) light(room, board);
   };
   /** Tells each board what the household calls its device, and asks for a manifest the owner has not seen. */
-  const tell = ({ boards, known }: Room): void => {
+  const tell = ({ boards, known, peers }: Room): void => {
     if (known === undefined) return;
     const { handle, name, area } = known;
     for (const board of boards) {
@@ -532,6 +551,11 @@ export function openRooms({
       if (!isDeepStrictEqual(board.named, { handle, name, area })) {
         board.named = { handle, name, area };
         connection.send({ type: "named", handle, name, ...(area === null ? {} : { area }) });
+      }
+      // That there are none is said too: what it was told on an earlier connection may be old.
+      if (peers !== undefined && !isDeepStrictEqual(board.peers, peers)) {
+        board.peers = peers;
+        sendPeers(connection, peers);
       }
       const digest = manifestClaimOf(board.slots)?.digest;
       if (digest === undefined || pieces.waited()) continue;
@@ -722,6 +746,7 @@ export function openRooms({
           nowMs,
         ),
         named: undefined,
+        peers: undefined,
       };
       const listed = catalogPieces();
       const { halfTripMs } = board.connection;

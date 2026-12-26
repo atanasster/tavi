@@ -1215,6 +1215,45 @@
             "additionalProperties": false
           }
         },
+        "suggests": {
+          "minItems": 1,
+          "maxItems": 8,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "on": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,23}$"
+              },
+              "do": {
+                "type": "string",
+                "enum": [
+                  "ask",
+                  "tell",
+                  "say",
+                  "show",
+                  "stop"
+                ]
+              },
+              "to": {
+                "type": "string",
+                "enum": [
+                  "mover",
+                  "speaker",
+                  "screen",
+                  "camera",
+                  "sensor"
+                ]
+              }
+            },
+            "required": [
+              "on",
+              "do"
+            ],
+            "additionalProperties": false
+          }
+        },
         "limits": {
           "type": "object",
           "properties": {

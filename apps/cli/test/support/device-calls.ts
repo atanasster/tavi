@@ -61,6 +61,7 @@ export async function programOf(directory: string, id: string) {
     said: () => events.flatMap((event) => (event.kind === "device.say" ? [event] : [])),
     shown: () => events.flatMap((event) => (event.kind === "device.show" ? [event] : [])),
     called: () => events.flatMap((event) => (event.kind === "device.call" ? [event] : [])),
+    peers: () => events.flatMap((event) => (event.kind === "device.peers" ? [event.peers] : [])),
     captures: () => events.flatMap((event) => (event.kind === "camera.capture" ? [event] : [])),
   };
 }

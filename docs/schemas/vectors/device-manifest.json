@@ -1665,6 +1665,64 @@
       "rule": "manifest.range"
     },
     {
+      "name": "a rule it suggests",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "suggests": [
+          {
+            "on": "red",
+            "do": "stop",
+            "to": "mover"
+          },
+          {
+            "on": "b1",
+            "do": "ask"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a suggestion with words",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "suggests": [
+          {
+            "on": "red",
+            "do": "say",
+            "words": "Hello"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
+      "name": "a suggestion that names a device",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "suggests": [
+          {
+            "on": "red",
+            "do": "stop",
+            "to": "rover"
+          }
+        ]
+      },
+      "valid": false
+    },
+    {
       "name": "a question's default that is no answer",
       "definition": "DeviceManifest",
       "value": {

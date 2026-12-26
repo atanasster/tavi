@@ -22,6 +22,7 @@ import {
   ManifestPieceMessageSchema,
   ManifestWantMessageSchema,
   NamedMessageSchema,
+  PeersMessageSchema,
   ReadingMessageSchema,
   ReleasedMessageSchema,
   manifestClaim,
@@ -35,7 +36,8 @@ import { JoinTokenSchema, RootCertificateSchema, ServerIdSchema, UNIT_KINDS, UNI
  *
  * Each is written so that it fits a line of the link (`link.ts`); one whose content is longer goes in pieces. Over the
  * owner's own socket a sidecar sends the same fields as an action's payload and gets them as an event's, but for the
- * manifest and the name, which have a form of their own there (`device settings`, `device manifest`, `device.named`).
+ * manifest, the name and the peers, which have a form of their own there (`device settings`, `device manifest`,
+ * `device.named`, `device.peers`).
  *
  * A shape whose name begins `Draft` is not in use yet and may change before it is.
  */
@@ -163,12 +165,6 @@ export const DraftQuestionMessageSchema = z.strictObject({
   question: declared,
   task: ref.optional(),
 });
-/** A draft. The devices a person let this one reach, said at each connect and kept in memory alone. */
-export const DraftPeersMessageSchema = z.strictObject({
-  type: z.literal("peers"),
-  peers: z.array(z.strictObject({ handle: ManifestPartIdSchema, kind: declared, takes: z.array(declared).max(16) })).max(8),
-});
-
 /** What carries a message: the link, both ways it runs; the owner's own socket, for a sidecar; a join's session, or what comes before it. */
 export const DEVICE_MESSAGE_CARRIERS = ["link", "endpoint", "join"] as const;
 export type DeviceMessageCarrier = (typeof DEVICE_MESSAGE_CARRIERS)[number];
@@ -201,6 +197,7 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("want", "ManifestWantMessage", ManifestWantMessageSchema, "server", ["link"], "the server has not seen that manifest"),
   entry("manifest", "ManifestPieceMessage", ManifestPieceMessageSchema, "device", ["link"], "the manifest, in pieces"),
   entry("named", "NamedMessage", NamedMessageSchema, "server", ["link"], "its handle, name and place"),
+  entry("peers", "PeersMessage", PeersMessageSchema, "server", ["link"], "one of the devices it may reach"),
   entry("reading", "ReadingMessage", ReadingMessageSchema, "device", both, "a declared number"),
   entry("event", "EventMessage", EventMessageSchema, "device", both, "a declared event"),
   entry("call", "CallMessage", CallMessageSchema, "server", both, "run one of its tools"),
@@ -219,5 +216,4 @@ export const DEVICE_MESSAGES: readonly DeviceMessageEntry[] = [
   entry("question", "DraftQuestionMessage", DraftQuestionMessageSchema, "device", both, "it asks a person"),
   entry("set", "DraftSetMessage", DraftSetMessageSchema, "server", both, "the value wanted for a setting"),
   entry("applied", "DraftAppliedMessage", DraftAppliedMessageSchema, "device", both, "the value in force"),
-  entry("peers", "DraftPeersMessage", DraftPeersMessageSchema, "server", both, "the devices it may reach"),
 ];

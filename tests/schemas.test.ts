@@ -112,8 +112,8 @@ describe("the contracts as JSON Schema", () => {
     expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":13/g)).toHaveLength(4);
   });
 
-  it("mark what device protocol 15 added: what a chat has it say, show or do, one taken back, what became of it, what its lists hold, and whose screen it is", () => {
-    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":15/g)).toHaveLength(9);
+  it("mark what device protocol 15 added: what a chat has it say, show or do, one taken back, what became of it, what its lists hold, whose screen it is, and which others it may reach", () => {
+    expect(JSON.stringify(contractJsonSchemas().files["device.schema.json"]).match(/"x-tavi-since":15/g)).toHaveLength(10);
   });
 
   it("are valid draft 2020-12, and every definition compiles", () => {
@@ -449,7 +449,7 @@ describe("the link's vectors", () => {
     validator.addSchema(exported);
     const passes = (from: LinkSide, message: unknown): boolean | undefined =>
       validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
-    expect(accept.length + refuse.length).toBe(215);
+    expect(accept.length + refuse.length).toBe(219);
     for (const { name, from, message } of accept) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
       expect(passes(from, message), `${name} (ajv)`).toBe(true);

@@ -2,6 +2,7 @@ import {
   DEVICE_RULE_EVENTS,
   DeviceRuleAskedSchema,
   DeviceRuleSchema,
+  type MANIFEST_SUGGESTED_ACTS,
   devicesOfRule,
   keyedError,
   manifestBodies,
@@ -26,6 +27,7 @@ import { inputOf } from "./declared-tools.js";
 import { doesFor } from "./does.js";
 import type { WatchedDevice } from "./last-heard.js";
 import { confirmButtons } from "./manifest-text.js";
+import { isOfKind } from "./peers.js";
 import { readable, readDevice } from "./reach.js";
 import { RULE_KEY } from "./device-chats.js";
 import type { DeviceRegistry } from "./registry.js";
@@ -170,6 +172,7 @@ function isWhen(when: DeviceRule["when"], { kind, data }: HappenedThere): boolea
   return when.kind !== "range.cliff" || data?.["edge"] === true;
 }
 
+const EVENT_KINDS = DEVICE_RULE_EVENTS.filter((kind) => kind !== "button.pressed");
 const isKind = (kind: string): boolean => (DEVICE_RULE_EVENTS as readonly string[]).includes(kind);
 
 const wasDone = (end: DeviceCallEnd): boolean => end.how === "ended" && end.outcome === "done";
@@ -341,6 +344,40 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
     return [...new Set(inputs.flatMap(({ id, kind }) => (kind === "switch" || approving.has(id) ? [] : [id])))];
   };
 
+  /** What the makers of its boards suggest, of what it can set off: with the devices that would do. */
+  const suggestedBy = async (
+    device: DeviceRecord,
+    manifests: readonly DeviceManifest[],
+    others: readonly WatchedDevice[],
+    by: string | undefined,
+  ): Promise<DeviceRuleOffers["suggested"]> => {
+    const buttons = buttonsOf(manifests);
+    const canDo = async (watched: WatchedDevice, act: (typeof MANIFEST_SUGGESTED_ACTS)[number]): Promise<boolean> =>
+      act === "stop" ||
+      (act === "tell"
+        ? by === deps.mainPerson() && (await converses(watched.device.id))
+        : act !== "ask" && doesFor(watched, undefined).acts.includes(act));
+    const all = manifests.flatMap((manifest) =>
+      (manifest.suggests ?? []).map(async ({ on, do: act, to }): Promise<DeviceRuleOffers["suggested"]> => {
+        const kind = manifestBodies(manifest)
+          .flatMap(({ events = [] }) => events)
+          .find(({ id }) => id === on)?.kind;
+        // Another board's button of that name is not the one it means.
+        const when =
+          buttons.includes(on) && buttonsOf([manifest]).includes(on)
+            ? ({ kind: "button.pressed", button: on } as const)
+            : EVENT_KINDS.flatMap((one) => (one === kind ? [{ kind: one }] : []))[0];
+        // What a button asks is said beside it.
+        if (when === undefined || (act === "ask" && (when.kind === "button.pressed" || !(await converses(device.id))))) return [];
+        const fits = await Promise.all(others.map(async (one) => (to === undefined || isOfKind(one, to)) && (await canDo(one, act))));
+        const devices = others.filter((_one, at) => fits[at]).map((one) => one.device.id);
+        return [{ when, do: act, ...definedOnly({ to }), devices: act === "ask" ? [] : devices }];
+      }),
+    );
+    // Two boards of one model suggest the same.
+    return [...new Map((await Promise.all(all)).flat().map((one) => [JSON.stringify(one), one])).values()];
+  };
+
   /** What a rule that was said is: whom each name in it means. */
   const resolved = async (device: DeviceRecord, { when, does, while: test }: DeviceRuleAsked): Promise<DeviceRule> => {
     const called = (name: string) => registry.list().find(({ id, handle }) => id === name || handle === name);
@@ -412,10 +449,10 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
     },
     offers: async (device, by) => {
       const manifests = [...((await deps.look(device.id))?.approved.values() ?? [])];
+      const all = (await Promise.all(registry.list().map(async ({ id }) => await deps.look(id)))).filter((one) => one !== undefined);
       const others = await Promise.all(
-        registry.list().map(async ({ id, name }): Promise<DeviceRuleOffers["devices"]> => {
-          const watched = await deps.look(id);
-          if (watched === undefined) return [];
+        all.map(async (watched): Promise<DeviceRuleOffers["devices"]> => {
+          const { id, name } = watched.device;
           const { acts, tools } = doesFor(watched, undefined);
           const simple = tools.filter(
             ({ tool: { exec, inputSchema } }) => exec.class !== "read" && (inputSchema.required ?? []).length === 0,
@@ -436,10 +473,14 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
       return {
         when: [
           ...buttonsOf(manifests).map((button) => ({ kind: "button.pressed" as const, button })),
-          ...DEVICE_RULE_EVENTS.flatMap((kind) =>
-            kind !== "button.pressed" && manifests.some((manifest) => reportedBy(manifest, kind, {})) ? [{ kind }] : [],
-          ),
+          ...EVENT_KINDS.flatMap((kind) => (manifests.some((manifest) => reportedBy(manifest, kind, {})) ? [{ kind }] : [])),
         ],
+        suggested: await suggestedBy(
+          device,
+          manifests,
+          all.filter((one) => one.device.id !== device.id),
+          by,
+        ),
         asks: await converses(device.id),
         devices: others.flat(),
         chats: by === deps.mainPerson() ? (await deps.chats()).map(({ handle, task }) => ({ id: task.taskId, handle })) : [],

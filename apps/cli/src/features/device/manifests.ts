@@ -279,42 +279,58 @@ export async function manifestReviews(
 }
 
 /**
- * Tells `send` what device `id` is called and where it stands, and again when either is another: what it was told before
- * it watched may be old. Where it stands could not be read: `failed`, and it is told with the next change. Answers how
- * to stop.
+ * Tells `send` what `read` answers, once and again when it is another, until it is stopped by what this answers. `hears`
+ * is given what is to be called after each change that may matter. What could not be read is told with the next one.
  */
-export function watchName(
-  registry: Pick<DeviceRegistry, "get" | "manifests" | "onChange">,
-  id: string,
-  send: (named: DeviceNamed) => void,
+export function watchTold<Told>(
+  read: () => Promise<Told | undefined>,
+  hears: (changed: () => Promise<void>) => () => void,
+  send: (told: Told) => void,
   failed: (error: unknown) => void,
 ): () => void {
   let last: string | undefined;
   let stopped = false;
   let told = Promise.resolve();
-  /** One after another, each as the device then is: a change that came meanwhile is told with it. */
+  /** One after another, each as it then is: a change that came meanwhile is told with it. */
   const tell = (): Promise<void> => {
     told = told
       .then(async () => {
-        const device = registry.get(id);
-        if (device === undefined) return;
-        const named = await namedAs(registry, device);
-        const words = JSON.stringify(named);
+        const now = await read();
+        if (now === undefined) return;
+        const words = JSON.stringify(now);
         if (stopped || words === last) return;
         last = words;
-        send(named);
+        send(now);
       })
       .catch(failed);
     return told;
   };
   // After the watch's own answer, as what else it brings.
   const first = setImmediate(() => void tell());
-  const stop = registry.onChange(async ({ kind, device }) => {
-    if (kind === "changed" && device.id === id) await tell();
-  });
+  const stop = hears(tell);
   return () => {
     stopped = true;
     clearImmediate(first);
     stop();
   };
 }
+
+/** Tells `send` what device `id` is called and where it stands, and again when either is another: what it was told before it watched may be old. */
+export const watchName = (
+  registry: Pick<DeviceRegistry, "get" | "manifests" | "onChange">,
+  id: string,
+  send: (named: DeviceNamed) => void,
+  failed: (error: unknown) => void,
+): (() => void) =>
+  watchTold(
+    async () => {
+      const device = registry.get(id);
+      return device === undefined ? undefined : await namedAs(registry, device);
+    },
+    (changed) =>
+      registry.onChange(async ({ kind, device }) => {
+        if (kind === "changed" && device.id === id) await changed();
+      }),
+    send,
+    failed,
+  );

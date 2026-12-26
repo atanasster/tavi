@@ -52,7 +52,8 @@ import { memoryCommand, workspaceZoneOf } from "../features/memory/owner.js";
 import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf, screenInForce, speaksInForce } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
-import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../features/device/manifests.js";
+import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
+import { peersOf } from "../features/device/peers.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
 import { deviceReach } from "../features/device/reach.js";
@@ -960,7 +961,10 @@ export async function serve(
     const named: Parameters<typeof worldPortOf>[2] = {
       any: () => runtime.devices.list().length > 0,
       told: reach.told,
-      settled: async (settlement) => await letOperateAlways({ reach, permits }, settlement, runtime.clock.now()),
+      settled: async (settlement) => {
+        await letOperateAlways({ reach, permits }, settlement, runtime.clock.now());
+        if (settlement.decisions.some(({ approved, scope }) => approved && scope === "always")) peersMayDiffer(runtime);
+      },
       chats: chatsOfDevices(runtime, () => state.target.workspaceId),
     };
     // They are looked after on any owner: none of them can say that it has gone quiet.
@@ -1617,6 +1621,10 @@ const namedWatchOf = new WeakMap<object, () => void>();
 /** How to have a device served by name end what it says, on each connection that watches for it. */
 const namedHushOf = new WeakMap<ServedDevice, Set<() => void>>();
 
+/** Who is told of the devices that another may reach, of each owner: read again when a person lets it something, or no more. */
+const peersToldOf = new WeakMap<TaviRuntime, Set<() => Promise<void>>>();
+const peersMayDiffer = (runtime: TaviRuntime): void => peersToldOf.get(runtime)?.forEach((again) => void again());
+
 /** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`) and have it do (`device.say`, `device.show`), and the pictures its own chat asks for. */
 function watchNamedDevice(
   runtime: TaviRuntime,
@@ -1630,6 +1638,7 @@ function watchNamedDevice(
   camera: DeviceCamera,
   /** The cameras it holds: undefined, the one that has no name of its own (`DEFAULT_CAMERA_ID`). */
   cameras: readonly DeviceWatchedCamera[] | undefined,
+  look: (device: DeviceRecord) => Promise<WatchedDevice>,
 ): { readonly subscriptionId: string } {
   const subscriptionId = prefixedId("sub");
   // A connection watches once, as the owner's own device does.
@@ -1655,7 +1664,7 @@ function watchNamedDevice(
   // Dropped so, it is not told that it was.
   namedWatchOf.get(connection)?.();
   // The first is sent once what there is has been read, by when the watch's answer is out; the transport holds one that is not.
-  const releases =
+  const releases: (() => void)[] =
     protocolVersion < 12
       ? []
       : [
@@ -1683,6 +1692,38 @@ function watchNamedDevice(
                 ),
               ]),
         ];
+  if (protocolVersion >= CALLS_SINCE) {
+    const { devices, logger } = runtime;
+    const told = peersToldOf.get(runtime) ?? new Set();
+    peersToldOf.set(runtime, told);
+    releases.push(
+      watchTold(
+        async () =>
+          await peersOf(
+            {
+              registry: devices,
+              repositories: runtime.store.asPort().repositories,
+              look: async (id) => {
+                const other = devices.get(id);
+                return other === undefined ? undefined : await look(other);
+              },
+            },
+            deviceId,
+          ),
+        (again) => {
+          told.add(again);
+          // Whoever changed something does not wait for it.
+          const stop = devices.onChange(() => void again());
+          return () => {
+            told.delete(again);
+            stop();
+          };
+        },
+        (peers) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.peers", peers }),
+        (error) => logger.warn("a device could not be told which others it may reach", { deviceId, error: errorMessage(error) }),
+      ),
+    );
+  }
   const ask: CaptureRequest = (captureId, capture) =>
     connection.sendEvent(subscriptionId, { ...envelope(), kind: "camera.capture", captureId, ...capture });
   const device = namedConnections.get(connection);
@@ -5064,7 +5105,7 @@ async function dispatchCommand(
     door: async (value) => await (await doorOf(runtime, state)).command(value, { caller, connection, requestId }),
     hardware: async (value) => {
       const { hardwareCommand } = await import("../features/device/hardware.js");
-      return await hardwareCommand(
+      const answer = await hardwareCommand(
         {
           registry: runtime.devices,
           dataDirectory: runtime.dataDirectory,
@@ -5101,6 +5142,9 @@ async function dispatchCommand(
         value,
         caller,
       );
+      // Though it was refused: what was kept is told on, even where the answer to it then failed.
+      if (["permit", "add-rule", "remove-rule"].includes(value.action)) peersMayDiffer(runtime);
+      return answer;
     },
     inspect: async (value) => {
       // The inspector feed is the owner's own: never through the web bridge, even were the bridge to let it by.
@@ -5149,7 +5193,11 @@ async function dispatchCommand(
         value,
       );
     },
-    chats: async (value) => await chatsCommand({ viewer, repositories, now: () => runtime.clock.now() }, value),
+    chats: async (value) => {
+      const answer = await chatsCommand({ viewer, repositories, now: () => runtime.clock.now() }, value);
+      if (value.action === "permit") peersMayDiffer(runtime);
+      return answer;
+    },
     folder: async (value) => {
       // A chat's working folder: shown, changed from the chat's next message, listed and downloaded.
       const picks = picksOf(state, connection);
@@ -5671,6 +5719,7 @@ async function dispatchCommand(
                   () => sensorStateOf(named).cardsTaken,
                   deviceCameraOf(named),
                   withCamera ? cameras : [],
+                  async (device) => await watchedNow(runtime, state, device),
                 );
                 // Offered in this device's own chat alone, once a person approved the camera (`offeredOn`).
                 if (aNamedCamera(runtime) && !namedCameraOffered.has(runtime))

@@ -580,6 +580,30 @@
       }
     },
     {
+      "name": "a device it may reach",
+      "from": "hub",
+      "message": {
+        "type": "peers",
+        "n": 1,
+        "last": true,
+        "handle": "rover",
+        "kind": "mover",
+        "takes": [
+          "read",
+          "stop"
+        ]
+      }
+    },
+    {
+      "name": "none it may reach",
+      "from": "hub",
+      "message": {
+        "type": "peers",
+        "n": 0,
+        "last": true
+      }
+    },
+    {
       "name": "paired",
       "from": "hub",
       "message": {
@@ -2305,6 +2329,29 @@
       "message": {
         "type": "named",
         "name": "Greenhouse"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a peer of no handle's form",
+      "from": "hub",
+      "message": {
+        "type": "peers",
+        "n": 0,
+        "last": true,
+        "handle": "The rover",
+        "takes": []
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a ninth peer",
+      "from": "hub",
+      "message": {
+        "type": "peers",
+        "n": 8,
+        "last": true,
+        "handle": "rover"
       },
       "error": "malformed"
     },

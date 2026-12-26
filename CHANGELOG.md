@@ -62,8 +62,9 @@ change behaviour or stored data.
   and may write to another device or a chat of yours once you let it ([DEVICE](docs/DEVICE.md#a-devices-chat-and-the-others)).
 - A button of a device, somebody arriving, a tap or a fall can do one thing with no agent asked:
   stop another device, have it say or do something, or tell a chat. You make each rule on the device's page
-  in Settings → **Hardware** or with `tavi device rule`
-  ([DEVICE](docs/DEVICE.md#what-a-device-sets-off-by-itself)).
+  in Settings → **Hardware** or with `tavi device rule`, or complete one that the device's maker suggests
+  ([DEVICE](docs/DEVICE.md#what-a-device-sets-off-by-itself)). A device's own code is told which others you
+  let it reach, and of no more ([DEVICE](docs/DEVICE.md#which-devices-a-device-may-reach)).
 - A board with an id of its own that you remove, turn away or replace is told to erase what your
   home gave it, your Wi-Fi's password too, at once or when it next connects. One that was reset
   is marked as gone, and gets its old place back when it joins again

@@ -160,6 +160,9 @@ export const MANIFEST_VECTORS = [
   { name: "two parts of one id", value: { ...ARM, parts: [ARM.parts[0], ARM.parts[0]] }, valid: false, rule: "manifest.unique" },
   { name: "a least above the greatest", value: { ...LEAST, readings: [{ id: "t", quantity: "temperatureC", unit: "Cel", min: 60, max: -10 }] }, valid: false, rule: "manifest.range" },
   { name: "a setting's default outside its range", value: { ...LEAST, settings: [{ ...SPEAKER.settings[0], default: 11 }] }, valid: false, rule: "manifest.range" },
+  { name: "a rule it suggests", value: { ...LEAST, suggests: [{ on: "red", do: "stop", to: "mover" }, { on: "b1", do: "ask" }] }, valid: true },
+  { name: "a suggestion with words", value: { ...LEAST, suggests: [{ on: "red", do: "say", words: "Hello" }] }, valid: false },
+  { name: "a suggestion that names a device", value: { ...LEAST, suggests: [{ on: "red", do: "stop", to: "rover" }] }, valid: false },
   { name: "a question's default that is no answer", value: { ...LEAST, questions: [{ ...ARM.questions[0], default: "run" }] }, valid: false, rule: "manifest.range" },
   { name: "an input's default that is not in its list", value: input({ mode: { type: "string", enum: ["soft"], default: "firm" } }), valid: false, rule: "manifest.range" },
   { name: "a tool that requires what it does not take", value: input({ a: { type: "boolean" } }, ["b"]), valid: false, rule: "manifest.tool.required" },
@@ -216,6 +219,9 @@ export const MESSAGE_VECTORS = [
   taken("NamedMessage", "a name and a place", { type: "named", handle: "greenhouse", name: "Greenhouse", area: "Garden" }),
   taken("NamedMessage", "a handle alone, on a short line", { type: "named", handle: "greenhouse-2" }),
   refused("NamedMessage", "a handle with an underscore", { type: "named", handle: "green_house" }),
+  taken("PeersMessage", "one it may reach", { type: "peers", n: 0, last: true, handle: "rover", kind: "mover", takes: ["read", "stop"] }),
+  taken("PeersMessage", "none any more", { type: "peers", n: 0, last: true }),
+  refused("PeersMessage", "a ninth", { type: "peers", n: 8, last: true, handle: "rover" }),
   taken("ReadingMessage", "a temperature", { type: "reading", id: "air.temp", value: 21.4, ageMs: 40 }),
   refused("ReadingMessage", "a reading that is words", { type: "reading", id: "air.temp", value: "warm", ageMs: 40 }),
   taken("EventMessage", "a press", { type: "event", id: "b1", ageMs: 0, data: { held_ms: 420 } }),
@@ -272,7 +278,6 @@ export const MESSAGE_VECTORS = [
   taken("DraftQuestionMessage", "a question of its own", { type: "question", ref: "q1", question: "drop_it", task: "t1" }),
   taken("DraftSetMessage", "a volume wanted", { type: "set", id: "volume", value: 3, n: 9 }),
   taken("DraftAppliedMessage", "a volume in force", { type: "applied", id: "volume", value: 3, status: "applied", n: 9 }),
-  taken("DraftPeersMessage", "one neighbour", { type: "peers", peers: [{ handle: "rover", kind: "base", takes: ["stop"] }] }),
 ];
 
 const deep = (levels) => `${"[".repeat(levels)}${"]".repeat(levels)}`;

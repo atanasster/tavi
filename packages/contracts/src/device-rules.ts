@@ -1,3 +1,5 @@
+import { MANIFEST_SUGGESTED_ACTS } from "./device-manifest.js";
+import { DEVICE_KINDS } from "./link-manifest.js";
 import { z } from "zod";
 
 import { NamedDeviceIdSchema } from "./named-device.js";
@@ -147,6 +149,15 @@ export const DeviceRuleOffersSchema = z.strictObject({
       senses: z.boolean(),
       /** Whether it has a chat of its own to tell. */
       answers: z.boolean(),
+    }),
+  ),
+  /** What its maker suggests, with the devices of that kind that there are: none is a rule until a person makes it. */
+  suggested: z.array(
+    z.strictObject({
+      when: DeviceRuleEventSchema,
+      do: z.enum(MANIFEST_SUGGESTED_ACTS),
+      to: z.enum(DEVICE_KINDS).optional(),
+      devices: z.array(NamedDeviceIdSchema),
     }),
   ),
   /** The chats that have a short name, for whom the devices speak for. */

@@ -6,6 +6,7 @@ import { DisplayCapabilitiesSchema } from "./display.js";
 import {
   LinkNameSchema,
   MANIFEST_CALL_MAX_MS,
+  DEVICE_KINDS,
   MANIFEST_COUNTS,
   MANIFEST_MAX_BYTES,
   MANIFEST_STRING_MAX,
@@ -212,6 +213,14 @@ export const DraftManifestSettingSchema = z.discriminatedUnion("type", [
   z.strictObject({ ...settingBase, type: z.literal("boolean"), default: z.boolean() }),
   z.strictObject({ ...settingBase, type: z.literal("string"), values: listOf(id, MANIFEST_COUNTS.values), default: id }),
 ]);
+/** What a rule that a manifest suggests may do. */
+export const MANIFEST_SUGGESTED_ACTS = ["ask", "tell", "say", "show", "stop"] as const;
+/**
+ * An event or a button of its own by its id, one thing to do then, and what kind of device to do it at. It has no words
+ * and names no device: both are the household's. One that names nothing it declares is passed over.
+ */
+const ManifestSuggestionSchema = z.strictObject({ on: id, do: z.enum(MANIFEST_SUGGESTED_ACTS), to: z.enum(DEVICE_KINDS).optional() });
+
 /** A draft. Something it may ask, with fixed answers, and what it does when nobody answers. */
 export const DraftManifestQuestionSchema = z.strictObject({
   id,
@@ -498,6 +507,8 @@ const ManifestShapeSchema = z.strictObject({
   settings: listOf(DraftManifestSettingSchema, MANIFEST_COUNTS.settings).optional(),
   questions: listOf(DraftManifestQuestionSchema, MANIFEST_COUNTS.questions).optional(),
   tools: listOf(ManifestToolSchema, MANIFEST_COUNTS.tools).optional(),
+  /** What its maker would have it set off by itself: a person who agrees makes a rule of it, with a device of theirs. */
+  suggests: listOf(ManifestSuggestionSchema, MANIFEST_COUNTS.suggests).optional(),
   limits: z
     .strictObject({
       /** The longest message it reads. */

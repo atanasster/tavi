@@ -1,4 +1,11 @@
-import { DeviceRuleAskedSchema, type DeviceRuleAsked, type DeviceRuleEventKind, type ShownDeviceRule } from "@tavi/contracts";
+import {
+  DeviceRuleAskedSchema,
+  type DeviceRuleAsked,
+  type DeviceKind,
+  type DeviceRuleEventKind,
+  type DeviceRuleOffers,
+  type ShownDeviceRule,
+} from "@tavi/contracts";
 
 import { UsageError } from "../../cli/argv.js";
 
@@ -102,6 +109,21 @@ function inputSaid(text: string | undefined, wrong: (message: string) => UsageEr
   } catch {
     throw wrong("--input must be JSON, such as '{\"speed\": 2}'");
   }
+}
+
+const TARGETS = {
+  mover: "a device that moves",
+  speaker: "a device that speaks",
+  screen: "a device with a screen",
+  camera: "a device with a camera",
+  sensor: "a device that measures",
+} as const satisfies Record<DeviceKind, string>;
+
+/** What a device's maker suggests, as it would be said here. */
+export function suggestionText({ when, do: act, to }: DeviceRuleOffers["suggested"][number]): string {
+  const event = when.kind === "button.pressed" ? `button:${when.button}` : EVENTS[when.kind][0];
+  const words = act === "ask" ? " <words>" : act === "stop" ? "" : " --words <words>";
+  return `its maker suggests: --when ${event} --${act}${act === "ask" ? "" : ` <${to === undefined ? "a device" : TARGETS[to]}>`}${words}`;
 }
 
 const ENDS = {

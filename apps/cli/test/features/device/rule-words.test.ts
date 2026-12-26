@@ -2,7 +2,7 @@ import type { ShownDeviceRule } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { parseDevice } from "../../../src/features/device/parse.js";
-import { ruleText } from "../../../src/features/device/rule-words.js";
+import { ruleText, suggestionText } from "../../../src/features/device/rule-words.js";
 
 /** A device's rule as it is said at a terminal, and as it is printed there. */
 
@@ -59,6 +59,17 @@ describe("device rule", () => {
       [["--remove", "rule-1", "--when", "tap"], /--remove stands alone/u],
     ];
     for (const [argv, why] of wrong) expect(() => said(...argv), argv.join(" ")).toThrow(why);
+  });
+
+  it("says what a maker suggests as it would be typed", () => {
+    const red = { kind: "button.pressed", button: "red" } as const;
+    expect(suggestionText({ when: red, do: "stop", to: "mover", devices: [] })).toBe(
+      "its maker suggests: --when button:red --stop <a device that moves>",
+    );
+    expect(suggestionText({ when: { kind: "motion.fall" }, do: "tell", devices: [] })).toBe(
+      "its maker suggests: --when fall --tell <a device> --words <words>",
+    );
+    expect(suggestionText({ when: { kind: "motion.fall" }, do: "ask", devices: [] })).toBe("its maker suggests: --when fall --ask <words>");
   });
 
   it("says a rule in a sentence, with whether it can act and what became of it", () => {

@@ -88,6 +88,43 @@
       "valid": false
     },
     {
+      "name": "one it may reach",
+      "definition": "PeersMessage",
+      "value": {
+        "type": "peers",
+        "n": 0,
+        "last": true,
+        "handle": "rover",
+        "kind": "mover",
+        "takes": [
+          "read",
+          "stop"
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "none any more",
+      "definition": "PeersMessage",
+      "value": {
+        "type": "peers",
+        "n": 0,
+        "last": true
+      },
+      "valid": true
+    },
+    {
+      "name": "a ninth",
+      "definition": "PeersMessage",
+      "value": {
+        "type": "peers",
+        "n": 8,
+        "last": true,
+        "handle": "rover"
+      },
+      "valid": false
+    },
+    {
       "name": "a temperature",
       "definition": "ReadingMessage",
       "value": {
@@ -596,23 +633,6 @@
         "value": 3,
         "status": "applied",
         "n": 9
-      },
-      "valid": true
-    },
-    {
-      "name": "one neighbour",
-      "definition": "DraftPeersMessage",
-      "value": {
-        "type": "peers",
-        "peers": [
-          {
-            "handle": "rover",
-            "kind": "base",
-            "takes": [
-              "stop"
-            ]
-          }
-        ]
       },
       "valid": true
     }

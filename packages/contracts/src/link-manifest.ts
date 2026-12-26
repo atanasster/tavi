@@ -25,6 +25,7 @@ export const MANIFEST_COUNTS = {
   entries: 64,
   settings: 16,
   questions: 8,
+  suggests: 8,
   answers: 4,
   tools: 16,
   properties: 8,
@@ -73,5 +74,32 @@ export const NamedMessageSchema = z.strictObject({
   name: shownText(40).optional(),
   area: shownText(40).optional(),
 });
+/** The most devices that one is told it may reach. */
+export const DEVICE_PEERS_MAX = 8;
+/** What a device mainly is, for whoever is told of it or looks for one: the first of these that it is. */
+export const DEVICE_KINDS = ["mover", "speaker", "screen", "camera", "sensor"] as const;
+export type DeviceKind = (typeof DEVICE_KINDS)[number];
+/** What a peer takes: something any device may have done, or a tool of its own. */
+const takes = z.array(LinkNameSchema).max(16);
+/**
+ * One of the devices that a person let this one reach, in the place of the last list from `n` 0 on: a device keeps the
+ * list in memory alone, for this connection. With no `handle` there are none any more. What does not fit the line is
+ * left out of `takes`.
+ */
+export const PeersMessageSchema = z.strictObject({
+  type: z.literal("peers"),
+  n: z
+    .number()
+    .int()
+    .min(0)
+    .max(DEVICE_PEERS_MAX - 1),
+  last: z.boolean(),
+  handle: ManifestPartIdSchema.optional(),
+  kind: LinkNameSchema.optional(),
+  takes: takes.optional(),
+});
+/** The same over the owner's own socket, whole. */
+export const DevicePeerSchema = z.object({ handle: ManifestPartIdSchema, kind: LinkNameSchema.optional(), takes });
+export type DevicePeer = z.infer<typeof DevicePeerSchema>;
 /** The household has removed this device: it erases what the household gave it, and is new again. */
 export const ReleasedMessageSchema = z.strictObject({ type: z.literal("released") });

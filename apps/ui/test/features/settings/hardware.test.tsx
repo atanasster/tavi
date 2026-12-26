@@ -19,7 +19,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Hardware } from "../../../src/features/settings/Hardware.js";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { offered, open, pick, close } from "../../pick.js";
+import { offered, open, pick, close, selected } from "../../pick.js";
 import { button, clickSettled, fill, mountSettled, pageOf, settle } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -90,7 +90,7 @@ async function hardware({
   voices = [],
   permits = [],
   named = [],
-  rules = { rules: [], offers: { when: [], asks: false, devices: [], chats: [] } },
+  rules = { rules: [], offers: { when: [], suggested: [], asks: false, devices: [], chats: [] } },
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -341,6 +341,11 @@ describe("Settings → Hardware", () => {
         ],
         offers: {
           when: [{ kind: "button.pressed", button: "red" }, { kind: "presence.entered" }],
+          suggested: [
+            { when: { kind: "presence.entered" }, do: "say", to: "speaker", devices: ["hall"] },
+            // There is no such device to do it at.
+            { when: { kind: "button.pressed", button: "red" }, do: "stop", to: "mover", devices: [] },
+          ],
           asks: true,
           // Two of one name are still two.
           devices: [hall, { ...hall, id: "hall-2" }],
@@ -353,6 +358,7 @@ describe("Settings → Hardware", () => {
     expect([...(section?.querySelectorAll("li") ?? [])].slice(1).map((row) => row.textContent)).toEqual([
       "When it is tapped: have Arm do pose (name: wave, steps: up,down)Remove",
       "When it is tapped: tell a chat of the main admin’sRemove",
+      "When somebody arrives: have a device that speaks say somethingFill in below",
     ]);
     expect(section?.querySelector("li")?.textContent).toBe(
       "When it falls: tell garden “It fell”It cannot act as things are approved nowThe last time it could not be doneRemove",
@@ -366,8 +372,8 @@ describe("Settings → Hardware", () => {
     // A stop always goes out: it has no condition.
     expect(section?.textContent).not.toContain("Only while");
     await add();
-    await pick(choice("When"), "1");
-    await pick(choice("Then"), "call:hall:say");
+    await press("Fill in below: When somebody arrives: have a device that speaks say something");
+    expect(["When", "Then"].map((label) => selected(choice(label)))).toEqual(["1", "call:hall:say"]);
     await add();
     await fill(section?.querySelector('input[name="words"]'), "Hello");
     await pick(choice("Only while"), "hall:below:temperature");

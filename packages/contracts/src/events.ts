@@ -1,3 +1,4 @@
+import { DEVICE_PEERS_MAX, DevicePeerSchema } from "./link-manifest.js";
 import { z } from "zod";
 
 import { IdSchema, TimestampSchema } from "./ids.js";
@@ -84,6 +85,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.live",
   "device.card",
   "device.named",
+  "device.peers",
   "device.say",
   "device.show",
   "device.call",
@@ -404,6 +406,14 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
    * subscription only, so no client protocol bump.
    */
   sinceDeviceProtocol(14, z.object({ ...envelope, kind: z.literal("device.named"), ...DeviceNamedSchema.shape })),
+  /**
+   * The devices that a person let this one reach, all of them each time, none too: as it begins to watch, and after a
+   * change. Device protocol 15, on a named device's watch subscription only, so no client protocol bump.
+   */
+  sinceDeviceProtocol(
+    15,
+    z.object({ ...envelope, kind: z.literal("device.peers"), peers: z.array(DevicePeerSchema).max(DEVICE_PEERS_MAX).readonly() }),
+  ),
   /**
    * What a chat, seldom the device's own, has it do now: say something aloud, or show it on its screen. It is answered
    * with `device accept` where it is not taken, and else with one `device result`; `device.cancel` takes back one that
@@ -729,6 +739,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.live",
   "device.card",
   "device.named",
+  "device.peers",
   "device.say",
   "device.show",
   "device.call",
