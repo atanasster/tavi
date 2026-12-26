@@ -153,7 +153,7 @@ export function registerReachTools(
                           acts: [...acts, ...tools.map(({ tool }) => tool.name)],
                           ...(takes.length === 0 ? {} : { takes: Object.fromEntries(takes) }),
                           asksFirst: [
-                            ...acts.filter(() => !nobodyIsAsked(one, itself, undefined)),
+                            ...acts.filter((act) => !nobodyIsAsked(one, itself, act)),
                             ...tools.filter((own) => !nobodyIsAsked(one, itself, own)).map(({ tool }) => tool.name),
                           ],
                         }),

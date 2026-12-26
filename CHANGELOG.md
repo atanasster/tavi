@@ -45,10 +45,11 @@ change behaviour or stored data.
   learn that it senses somebody there, in Settings → **Hardware** or with `tavi device permit`
   ([DEVICE.md](docs/DEVICE.md#which-chats-may-read-a-device)).
 - Any chat of yours can have a device say something aloud where it stands, show a few words on its
-  screen, or do what its approved description says it can: "tell them in the kitchen that dinner is
-  ready", "have the arm wave". You are asked first, until you let it, and of a movement each time;
+  screen, look through its camera, or do what its approved description says it can: "tell them in
+  the kitchen that dinner is ready", "is there a parcel at the door", "have the arm wave". You are
+  asked first, until you let it, of a look apart from the rest, and of a movement each time;
   the answer says what came of it. A pose taught at an arm can be used at once
-  ([DEVICE.md](docs/DEVICE.md#having-a-device-say-show-or-do-something)).
+  ([DEVICE.md](docs/DEVICE.md#having-a-device-say-show-look-or-do-something)).
 - `tavi chats`, and **Other chats** in a chat's panel, give a chat a short name that your other
   chats know it by, and say which of them it may leave a message or ask something without
   asking you ([CLI](docs/CLI.md#tavi-chats)). A chat's agent then leaves another a message with

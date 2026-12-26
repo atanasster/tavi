@@ -484,6 +484,7 @@ export const settings = {
   "settings.hardware.permitSee": "Знае, че го има, и какво има в него",
   "settings.hardware.permitRead": "Чете какво измерва и батерията му",
   "settings.hardware.permitOperate": "Говори, показва и действа чрез него, без да те пита",
+  "settings.hardware.permitLook": "Гледа през камерата му, без да те пита",
   "settings.hardware.permitPresence": "Научава дали то усеща някого там",
   "settings.hardware.permitted": "Запазено за {who}. Важи от следващия въпрос.",
   "settings.hardware.about": "Какво е, с твои думи",

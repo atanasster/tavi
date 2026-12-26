@@ -61,6 +61,7 @@ async function programOf(directory: string, id: string) {
     client,
     said: () => events.flatMap((event) => (event.kind === "device.say" ? [event] : [])),
     called: () => events.flatMap((event) => (event.kind === "device.call" ? [event] : [])),
+    captures: () => events.flatMap((event) => (event.kind === "camera.capture" ? [event] : [])),
   };
 }
 
@@ -96,10 +97,13 @@ async function homeWith(id: string, name: string, manifest: object, next: () => 
   };
   const statusIs = async (taskId: string, status: string) =>
     await waitFor(async () => (await repositories.tasks.get(taskId))?.status === status);
-  const approves = async (taskId: string, scope: "once" | "always") =>
+  const approves = async (taskId: string, scope: "once" | "always") => {
+    const waiting = (await repositories.approvals.listForTask(taskId)).findLast(({ state }) => state === "pending");
+    const expectedSteps = waiting?.steps ?? 0;
     expect(
-      await household.bridge.ask("approve", { workspaceId: "default", taskId, expectedSteps: 1, verdict: "approve", scope }, caller),
+      await household.bridge.ask("approve", { workspaceId: "default", taskId, expectedSteps, verdict: "approve", scope }, caller),
     ).toMatchObject({ ok: true });
+  };
   return { directory, requests, runtime, repositories, asks, statusIs, approves };
 }
 
@@ -150,6 +154,42 @@ describe("a chat that has a device say something", () => {
     await heard(2, "interrupted");
     await again;
     expect(JSON.stringify(requests.at(-1))).toContain("Somebody there stopped it before its end.");
+  });
+
+  it("looks through its camera once its person said so, and no more often than that", async () => {
+    const { directory, requests, repositories, asks, statusIs, approves } = await homeWith(
+      "hall",
+      "Hall",
+      { manifest: 1, device: { model: "eye" }, capabilities: { sees: [{ id: "door" }] } },
+      () => ({ device: "Hall", tool: "look", input: {} }),
+    );
+    const { client, captures } = await programOf(directory, "hall");
+    const chat = await asks("look-0");
+    // No camera is there yet: it is found so once its person said yes.
+    await statusIs(chat, "waiting");
+    await approves(chat, "once");
+    await statusIs(chat, "completed");
+    expect(JSON.stringify(requests.at(-1))).toContain("hall has no camera that is connected now");
+
+    await client.request("device", { action: "watch", cameras: [{ id: "door" }] } as never, "watch-camera");
+    const again = asks("look-1", chat);
+    await waitFor(async () => (await repositories.tasks.get(chat))?.status === "waiting");
+    expect(captures()).toEqual([]);
+    await approves(chat, "always");
+    const answers = async (count: number) => {
+      await waitFor(() => captures().length === count);
+      const { captureId = "" } = captures().at(-1) ?? {};
+      const data = "/9j/2Q==";
+      await client.request("device", { action: "frame", captureId, mediaType: "image/jpeg", data } as never, `frame-${String(count)}`);
+    };
+    await answers(1);
+    await again;
+    const holder = { kind: "person", id: "operator" } as const;
+    expect(await repositories.permits.list(holder)).toEqual([{ holder, device: "hall", can: ["see", "read", "look"] }]);
+    const third = asks("look-2", chat);
+    await answers(2);
+    await third;
+    expect(JSON.stringify(requests.at(-1))).toContain("A picture from the camera of hall");
   });
 
   it("has an arm take a pose, and one it was taught since with nothing more to approve of the arm", async () => {

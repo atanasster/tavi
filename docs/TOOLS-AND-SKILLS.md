@@ -95,7 +95,7 @@ are marked `deferred` and wait behind `tools.search`:
 | `reminders.update`, `reminders.cancel`, `reminders.snooze` | creating and listing stay listed |
 | `todos.update`, `todos.remove` | adding, listing and ticking off stay listed |
 | `agents.send`, `agents.request`, `agents.reply`, `agents.cancel` | spawning and waiting stay listed |
-| `devices.describe`, `reach.list` | both; reading a device (`devices.read`), [having one say, show or do something](DEVICE.md#having-a-device-say-show-or-do-something) (`devices.call`) and [writing to another chat](CONCEPTS.md#chats-that-write-to-each-other) (`chats.send`, `chats.ask`) stay listed |
+| `devices.describe`, `reach.list` | both; reading a device (`devices.read`), [having one say, show, look or do something](DEVICE.md#having-a-device-say-show-look-or-do-something) (`devices.call`) and [writing to another chat](CONCEPTS.md#chats-that-write-to-each-other) (`chats.send`, `chats.ask`) stay listed |
 
 `tools.search`'s description carries one line per deferred family the turn
 could use, and one per MCP server waiting behind it, so the model knows what
@@ -401,7 +401,7 @@ installed plugin's are not listed: `tavi plugins show` and `tavi mcp show`
 review them. Nor are the tools an owner composes only once something is set
 up: `web_search` (a search provider), `browser.request_handoff` (when the
 live view is served) and `desktop.*` (with `tavi.desktop` enabled,
-[DESKTOP.md](DESKTOP.md)), `camera.look` and `sensors.snapshot` (on an owner that reads a sensor: a device's, or one with `sensor.os` or `sensor.sources`), `devices.read`, `devices.describe` (which `tavi serve` has, for a chat that [may read a device](DEVICE.md#which-chats-may-read-a-device)), `devices.call` (for one that [can have a device do something](DEVICE.md#having-a-device-say-show-or-do-something)), `reach.list` (for one that may, or that [can write to another chat](CONCEPTS.md#chats-that-write-to-each-other)) and `motion.*` (with `--motion-controller`, [DEVICE.md](DEVICE.md#moving)); `video.*` is offered only where FFmpeg is
+[DESKTOP.md](DESKTOP.md)), `camera.look` and `sensors.snapshot` (on an owner that reads a sensor: a device's, or one with `sensor.os` or `sensor.sources`), `devices.read`, `devices.describe` (which `tavi serve` has, for a chat that [may read a device](DEVICE.md#which-chats-may-read-a-device)), `devices.call` (for one that [can have a device do something](DEVICE.md#having-a-device-say-show-look-or-do-something)), `reach.list` (for one that may, or that [can write to another chat](CONCEPTS.md#chats-that-write-to-each-other)) and `motion.*` (with `--motion-controller`, [DEVICE.md](DEVICE.md#moving)); `video.*` is offered only where FFmpeg is
 found ([VIDEO.md](VIDEO.md)); `tools.search` is the workflow's own,
 added to a turn that has something waiting behind it. The columns are the registration's own fields:
 

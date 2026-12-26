@@ -208,8 +208,8 @@ for you come first.
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
   stays. Under **Whose chats are told of it** you say, for each admin and each other
   device, whether their chats know the device is there, read what it measures, have it
-  say, show and do things without asking you first, and learn whether it senses somebody
-  there; each tick is saved as you make it
+  say, show and do things without asking you first, look through its camera without asking
+  you first (where it has one), and learn whether it senses somebody there; each tick is saved as you make it
   ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)).
   A board that was reset says since when it is gone, and is offered its old
   place when it joins again.

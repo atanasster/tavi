@@ -101,7 +101,7 @@ import {
   SIMULATED_QOS_READINGS,
   simulatingOwners,
 } from "../features/device/qos.js";
-import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration } from "../features/device/camera-tool.js";
+import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration, lookWith, type Eyes, type LookDependencies } from "../features/device/camera-tool.js";
 import { homeCameraSnapshot } from "../features/device/home-cameras.js";
 import { glanceEdgeOf } from "../features/device/glance.js";
 import { homeVisionOf } from "../features/device/home-vision.js";
@@ -929,7 +929,16 @@ export async function serve(
       },
     });
     registerReachTools(runtime.tools, reach, runtime.writableChats);
-    registerDeviceCallTool(runtime.tools, { reach, calls: runtime.deviceCalls });
+    registerDeviceCallTool(runtime.tools, {
+      reach,
+      calls: runtime.deviceCalls,
+      look: async (deviceId, input) => {
+        const eyes = await namedEyesOf(runtime, deviceId);
+        if (eyes === undefined) return undefined;
+        const whose = `the camera of ${runtime.devices.get(deviceId)?.handle ?? deviceId}`;
+        return await lookWith(lookDependenciesOf(runtime, state.target.workspaceId), eyes, input, whose);
+      },
+    });
     const { permits } = runtime.store.asPort().repositories;
     const named: Parameters<typeof worldPortOf>[2] = {
       any: () => runtime.devices.list().length > 0,
@@ -2209,6 +2218,20 @@ const listedCamerasOf = new WeakMap<object, number>();
 /** Takes back each owner's `camera.look`, to offer it again with the cameras listed now. */
 const cameraToolWithdrawals = new WeakMap<object, () => void>();
 
+/** What is looked through where a chat looks through the camera of a named device: undefined while none that a person approved is there. */
+async function namedEyesOf(runtime: TaviRuntime, deviceId: string): Promise<Eyes | undefined> {
+  const found = await namedCameraOf(runtime, deviceId);
+  if (found === undefined) return undefined;
+  return { camera: deviceCameraOf(found.device), cameraId: found.cameraId, muted: () => sensorStateOf(found.device).muted };
+}
+const lookDependenciesOf = (runtime: TaviRuntime, workspaceId: string) =>
+  ({
+    glanceEdge: async () => await cameraGlanceEdge(runtime, workspaceId),
+    qosLevel: () => deviceQosOf(runtime).current.level,
+    // In the workspace's language, with English beside Bulgarian.
+    readText: async (frame) => await runtime.readImageText(frame.data, await runtime.ocrLanguageOf(workspaceId)),
+  }) satisfies LookDependencies;
+
 /**
  * Offers `camera.look`, again, with the cameras it looks through now: the device's own, under the device profile, a
  * named device's in its own chat, and the home's cameras the workspace lists (`camera.listed`), on any owner, while `tavi.sensors` is on (`sensorsOn`). Neither:
@@ -2233,13 +2256,10 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
       const chat = await runtime.store.asPort().repositories.tasks.get(taskId);
       const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
       if (deviceId === undefined) return undefined;
-      const found = await namedCameraOf(runtime, deviceId);
-      if (found === undefined) return "none";
-      return { camera: deviceCameraOf(found.device), cameraId: found.cameraId, muted: () => sensorStateOf(found.device).muted };
+      return (await namedEyesOf(runtime, deviceId)) ?? "none";
     },
     muted: () => sensorStateOf(runtime).muted,
-    glanceEdge: async () => await cameraGlanceEdge(runtime, workspaceId),
-    qosLevel: () => deviceQosOf(runtime).current.level,
+    ...lookDependenciesOf(runtime, workspaceId),
     listed,
     sensorsPaused: () => sensorStateOf(runtime).paused,
     // A camera's detector reports under its camera's id, as the sidecar names its sensors.
@@ -2247,8 +2267,6 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
       const hub = loadedSensorHub(runtime);
       return hub === undefined ? undefined : seenLine(hub.world.visual(`device:${cameraId}`), zone);
     },
-    // In the workspace's language, with English beside Bulgarian.
-    readText: async (frame) => await runtime.readImageText(frame.data, await runtime.ocrLanguageOf(workspaceId)),
     snapshot: async (camera, width) => {
       // Its package left out of this install (the `home-sensors` pack): the line says how to add it.
       if (!builtinInstalled(SENSORS_PLUGIN_ID))

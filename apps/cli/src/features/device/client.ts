@@ -770,6 +770,7 @@ const PERMIT_WORDS = {
   see: "knows it is there",
   read: "reads it",
   operate: "has it say, show and do things without asking",
+  look: "looks through its camera without asking",
   presence: "learns whether somebody is there",
 } as const satisfies Record<Permit, string>;
 /** Whose chats may be told of a device. Nobody but an admin and a device could be. */

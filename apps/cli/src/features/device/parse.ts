@@ -241,7 +241,7 @@ Actions:
                              the device's chat, as if you had typed it, once
                              it is held for 0.3 s and let go; with no question
                              it asks nothing. Such a press approves nothing
-  permit <id> [--to <who> --can see,read,operate,presence|none]
+  permit <id> [--to <who> --can see,read,operate,look,presence|none]
                              Say what the chats of an admin (their name), or the
                              chat of another device (its name or id), may be told
                              of it: that it is there, what it measures, and

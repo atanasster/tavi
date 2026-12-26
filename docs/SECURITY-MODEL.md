@@ -680,7 +680,8 @@ untrusted taints nothing, and a block holding a notice Tavi cannot trace to a
 chat — a reminder's text, "Earlier chats" — taints that turn alone), a side
 chat's background when its parent read untrusted content (it starts with the
 parent's label, no more), a past chat a `sessions.search` found, routine
-output, heartbeat signals and page excerpts, text a camera read (`camera.look` with `read`), a home camera's snapshot,
+output, heartbeat signals and page excerpts, text a camera read (`camera.look` with `read`), whatever a chat saw through another
+device's camera or was told by its tool (`devices.call`), a home camera's snapshot,
 and `sandbox.run` output while
 `downloads/` holds files or after a run whose request reached a granted
 domain (its `requests` show an `allowedCount` above 0, or it failed after
@@ -754,8 +755,8 @@ covers:
   or any form-submitting control outside a strict search form) and acting by
   sight (`browser.vision_act`) ask once, and are refused where nobody attends.
 - **Sending elsewhere** — `messaging.send_to`, `devices.call` (whoever is near
-  the device hears, reads or sees it; not a tool of the device's own that
-  only reads and is given no words), `routines.run` and
+  the device hears, reads or sees it; not a look through its camera, nor a tool of
+  the device's own that only reads and is given no words), `routines.run` and
   `routines.retry_delivery` — except a schedule's own brief: a fire's
   `messaging.send_to` to the schedule's alert destination
   (`--alert-connection`/`--alert-destination`, no other thread or topic) is
@@ -1285,8 +1286,9 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   your memory, files and connected apps, and your **always allow** rules; only
   what would end a reminder or a to-do is asked about each time on a device that
   may approve. It is
-  never offered the motion, device display or sensor tools, nor a camera other
-  than the device's own, which an admin approved by its manifest; whoever is in
+  never offered the motion, device display or sensor tools, nor a home camera; its
+  own device's camera an admin approved by its manifest, and another device's it
+  reaches only where an admin let it, asked about unless that was `look`; whoever is in
   the room or writes in that chat can have it take a picture, which only a local
   model is shown.
   `tools.voiceCore` limits its tools, and turning memory off in its chat keeps

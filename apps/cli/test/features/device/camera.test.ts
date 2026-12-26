@@ -384,6 +384,7 @@ describe("camera.look in a named device's own chat", () => {
     own.attach(
       (captureId, ask) => {
         asks.push(ask);
+        muted = pressed;
         own.deliver(captureId, jpeg);
         return true;
       },
@@ -394,6 +395,7 @@ describe("camera.look in a named device's own chat", () => {
     );
     let muted = false;
     let turned = false;
+    let pressed = false;
     const tool = cameraLookRegistration({
       camera: owners.camera,
       muted: () => false,
@@ -427,5 +429,9 @@ describe("camera.look in a named device's own chat", () => {
     turned = true;
     await expect(look("hall")).rejects.toThrow("mute switch is on");
     expect([owners.asked.length, asks.length]).toEqual([1, 1]);
+    // Pressed while the picture was awaited: it is not passed on.
+    [turned, muted, pressed] = [false, false, true];
+    await expect(look("hall")).rejects.toThrow("mute switch is on");
+    expect(asks).toHaveLength(2);
   });
 });

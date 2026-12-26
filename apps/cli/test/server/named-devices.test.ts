@@ -772,6 +772,8 @@ describe("devices served by name", () => {
       await registry.describe("greenhouse", null, text);
       await registry.approve("greenhouse", null, sha256Hex(text));
     });
+    /** The figure, and not the seconds of a clock time. */
+    const FIGURE = /(?<!:)24\.5/u;
     const { model, requests } = recording(
       createFixtureModel({
         turns: [{ toolCall: { id: "c1", name: "devices.read", input: { device: "Greenhouse" } } }, { text: "24.5 degrees, a moment ago." }],
@@ -824,7 +826,7 @@ describe("devices served by name", () => {
     expect(JSON.stringify(asked)).not.toContain("greenhouse reads");
     // The model asks for it all the same, and is answered as if there were none.
     expect(JSON.stringify(answered)).toContain('no device \\"Greenhouse\\" can be reached from this chat');
-    expect(JSON.stringify(answered)).not.toContain("24.5");
+    expect(JSON.stringify(answered)).not.toMatch(FIGURE);
     // Nor is the person's, once that was taken back.
     await handle.runtime.store
       .asPort()
@@ -945,7 +947,9 @@ describe("devices served by name", () => {
       "(person:operator): is told nothing of it\n",
     );
     expect((await device("permit", "kitchen", "--to", "hall")).err).toContain("--to <who> and --can <what> together");
-    expect((await device("permit", "kitchen", "--to", "hall", "--can", "look")).err).toContain("--can takes see, read, operate, presence");
+    expect((await device("permit", "kitchen", "--to", "hall", "--can", "dance")).err).toContain(
+      "--can takes see, read, operate, look, presence",
+    );
     expect((await device("permit", "kitchen", "--to", "Zed", "--can", "see")).err).toContain("No admin and no device here is called Zed");
     for (const id of ["kitchen", "hall"]) expect((await device("remove", id)).code).toBe(EXIT.ok);
     expect((await device("list")).out).toContain("no device is served by name");

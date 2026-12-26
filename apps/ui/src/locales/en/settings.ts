@@ -476,6 +476,7 @@ export const settings = {
   "settings.hardware.permitSee": "Knows that it is there, and what it has",
   "settings.hardware.permitRead": "Reads what it measures, and its battery",
   "settings.hardware.permitOperate": "Has it say, show and do things without asking you first",
+  "settings.hardware.permitLook": "Looks through its camera without asking you first",
   "settings.hardware.permitPresence": "Learns whether it senses somebody there",
   "settings.hardware.permitted": "Saved for {who}. It holds from the next thing that is asked.",
   "settings.hardware.about": "What it is, in your words",

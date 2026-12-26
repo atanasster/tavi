@@ -114,6 +114,7 @@ const IMAGE_TOOL_IDS: ReadonlySet<string> = new Set([
   "browser.vision_act",
   "camera.look",
   "computer",
+  "devices.call",
   "pdf.render",
   "pdf.fill",
   "pdf.overlay",

@@ -294,6 +294,25 @@ describe("Settings → Hardware", () => {
     expect(asked).toEqual([{ action: "permit", id: "greenhouse", who: "device:greenhouse", can: ["see", "read", "operate"] }]);
   });
 
+  it("asks whether others may look through a device's camera, only where it has one", async () => {
+    const other = { holder: { kind: "person", id: "operator" }, name: "Ana", can: ["see", "read"] } as const;
+    const own = { holder: { kind: "device", id: "greenhouse" }, name: "Greenhouse", can: ["see", "read"] } as const;
+    const looks = async (capabilities: readonly string[]) => {
+      const seeing = { ...listed, declares: { ...listed.declares, capabilities } } as typeof listed;
+      const { view, asked, press } = await hardware({ devices: [{ ...GREENHOUSE, manifests: [seeing] }], permits: [other, own] });
+      await press("Look at it: Greenhouse");
+      const groups = [...view.querySelectorAll('section[aria-label="Whose chats are told of Greenhouse"] fieldset')];
+      const label = (group: Element | undefined) =>
+        [...(group?.querySelectorAll("label") ?? [])].find((one) => one.textContent?.includes("Looks through its camera"));
+      return { asked, others: label(groups[0]), itself: label(groups[1]) };
+    };
+    expect((await looks(["speaks"])).others).toBeUndefined();
+    const { asked, others, itself } = await looks(["speaks", "sees"]);
+    expect(itself).toBeUndefined();
+    await clickSettled(others?.querySelector("input") as HTMLElement);
+    expect(asked).toEqual([{ action: "permit", id: "greenhouse", who: "person:operator", can: ["see", "read", "look"] }]);
+  });
+
   it("takes the name of a voice for a device that speaks for itself", async () => {
     const { view, asked, press } = await hardware({ devices: [HALL], voices: [{ name: "maria", lang: "bg" }] });
     await press("Manage Hall");

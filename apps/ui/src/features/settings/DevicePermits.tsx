@@ -21,6 +21,7 @@ const WORDS = {
   see: "settings.hardware.permitSee",
   read: "settings.hardware.permitRead",
   operate: "settings.hardware.permitOperate",
+  look: "settings.hardware.permitLook",
   presence: "settings.hardware.permitPresence",
 } as const satisfies Record<Permit, string>;
 /** Whose chats may be told of a device, and what of it: each admin of the household, each other device, and its own. */
@@ -34,6 +35,10 @@ export function DevicePermits({
   const t = useT();
   /** Its own chat says and shows what it answers: only a tool of the device's own is asked about there. */
   const runsItsOwn = manifests.some(({ declares }) => (declares?.tools.length ?? 0) > 0);
+  const sees = manifests.some(({ declares }) => declares?.capabilities.includes("sees") === true);
+  /** Whether there is anything to let: its own chat looks through its own camera anyway. */
+  const applies = (permit: Permit, itself: boolean): boolean =>
+    permit === "operate" ? !itself || runsItsOwn : permit === "look" ? !itself && sees : true;
   const { client } = useWorkspace();
   const { data, error, loading, reload } = useLoaded(() => ask<HardwareShown>(client, "hardware", { action: "show", id }), [id]);
   /** What the last change left, until the device is another. */
@@ -66,7 +71,7 @@ export function DevicePermits({
                 ? t("settings.hardware.permitItself")
                 : t(holder.kind === "person" ? "settings.hardware.permitPerson" : "settings.hardware.permitDevice", { who })}
             </legend>
-            {PERMITS.filter((permit) => !itself || permit !== "operate" || runsItsOwn || can.includes(permit)).map((permit) => (
+            {PERMITS.filter((permit) => applies(permit, itself) || can.includes(permit)).map((permit) => (
               <label key={permit}>
                 <input
                   type="checkbox"

@@ -248,8 +248,9 @@ to a model on a local connection (at 127.0.0.1 or `localhost`, or one you
 marked `--local-only`). Text it is asked to read is read on the owner (OCR) or
 by the device itself (a barcode or QR code), and only the text goes to the
 model. The camera of a device served by name, or of its board, is asked for a picture only
-by that device's own chat, once you approved the camera, and follows the same rules; the
-door passes the picture on and keeps none. A home camera you list by hand (`tavi camera add home-assistant`) is
+once you approved the camera: by that device's own chat, and by another chat where you said
+yes to that look or [let its person or device look](DEVICE.md#having-a-device-say-show-look-or-do-something).
+It follows the same rules; the door passes the picture on and keeps none. A home camera you list by hand (`tavi camera add home-assistant`) is
 asked for one snapshot only when Home looks through it, follows the same
 rules, and is off while the sensors are paused. The camera button in the web
 chat takes a picture only when you press **Take**, and it becomes an ordinary

@@ -1986,22 +1986,25 @@ describe("an image only for a model that reads one", () => {
   it("shows a device camera's frame, or a listed home camera's snapshot, only to a model on this machine", async () => {
     const frame = "camera-frame:00000000-0000-4000-8000-000000000001";
     /** A look whose result names the frame: the device's own (no input), or a listed camera's, labelled untrusted. */
-    const lookedWith = (input: Record<string, unknown>, extra: Record<string, unknown>): ModelMessage[] => [
+    const lookedWith = (input: Record<string, unknown>, extra: Record<string, unknown>, name = "camera.look"): ModelMessage[] => [
       viewed[0] as ModelMessage,
-      { ...(viewed[1] as ModelMessage), toolCalls: [{ id: "c1", name: "camera.look", input }] },
+      { ...(viewed[1] as ModelMessage), toolCalls: [{ id: "c1", name, input }] },
       {
         ...(viewed[2] as ModelMessage),
         toolResults: [
           {
             toolCallId: "c1",
-            toolName: "camera.look",
+            toolName: name,
             isError: false,
             output: { taviMedia: { artifactId: frame, mediaType: "image/jpeg" }, ...extra },
           },
         ],
       },
     ];
+    const elsewhere = lookedWith({ device: "hall", tool: "look" }, {}, "devices.call");
     for (const [baseUrl, shown, looked] of [
+      ["http://127.0.0.1:11434/v1", true, elsewhere],
+      ["https://fixture.invalid/v1", false, elsewhere],
       ["http://127.0.0.1:11434/v1", true, lookedWith({}, {})],
       ["https://fixture.invalid/v1", false, lookedWith({}, {})],
       ["https://fixture.invalid/v1", false, lookedWith({ camera: "front door" }, { note: "A snapshot from the front door camera" })],
