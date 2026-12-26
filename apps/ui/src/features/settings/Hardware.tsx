@@ -34,6 +34,7 @@ import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useProven } from "./household-api.js";
 import { buttonWords, nowWords, pluggedWords } from "./hardware-now.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { DeviceChats } from "./DeviceChats.js";
 import { DevicePermits } from "./DevicePermits.js";
 import { DeviceSpeech } from "./DeviceSpeech.js";
 import { FindUnits } from "./FindUnits.js";
@@ -236,6 +237,7 @@ export function Hardware() {
                     }}
                   />
                   <DevicePermits device={device} save={async (permit) => await askHardware<HardwarePermitted>(permit)} />
+                  <DeviceChats device={device} />
                   {parts.length === 0 ? null : (
                     <ul className="rows" aria-label={t("settings.hardware.boardsOf", { name })}>
                       {parts.map(({ part, unitId, seenAt, goneAt, cable }) => {

@@ -210,7 +210,9 @@ for you come first.
   device, whether their chats know the device is there, read what it measures, have it
   say, show and do things without asking you first, look through its camera without asking
   you first (where it has one), and learn whether it senses somebody there; each tick is saved as you make it
-  ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)).
+  ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Under **What its own chat may write
+  to** you say which other devices, and which chats with a short name, it may tell or ask something
+  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
   A board that was reset says since when it is gone, and is offered its old
   place when it joins again.
 
@@ -539,7 +541,8 @@ for the chat's next turn to pick up, until you press **Close browser**.
 Under **Other chats**, in a chat you opened yourself, you give it a **Short
 name** that your other chats know it by, and say for each of those what this one
 may do with it without asking you first: leave it a message, have the message
-begin its turn at once, or ask it something. Home is always called `home`. A
+begin its turn at once, or ask it something. An admin's list has the home's
+devices too, which say their answers aloud. Home is always called `home`. A
 chat that others are in writes to none of yours, and a private one has
 no name. From a terminal it is [`tavi chats`](CLI.md#tavi-chats).
 

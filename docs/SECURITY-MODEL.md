@@ -1276,6 +1276,16 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   (`isVoiceApprovableCall`); anything else needs the device's
   confirm button, which answers exactly the request it lit up for, or the web
   UI ([DEVICE.md](DEVICE.md#approving-on-the-device)).
+- **A device writes to no other chat unasked.** It is told of another device or
+  of a chat of yours only once you let it write there, since nobody stands
+  beside it to be asked. Whatever comes from a device's own chat, a message, a
+  question or an answer, is read as untrusted, whatever that chat had read:
+  anybody in the room may have said it. What your chats ask a device is asked
+  about on a card unless you let it, and always while the chat is tainted, since
+  its answer is said aloud. A device you let write to another is not held up so:
+  whatever it was answered, nobody is there to say yes. Only the main admin's
+  chats write to a device, whose own chat has the main admin's memory
+  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
 - **A device served by name speaks as you too.** Its endpoint opens its own
   chat and no other, and approves nothing by voice. By button it approves only
   where you turned that on for it (`tavi device approvals`, off by default), on

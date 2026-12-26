@@ -1,0 +1,46 @@
+import type { ChatsAnswer, ServedDeviceInfo } from "@tavi/contracts";
+
+import { useAction } from "../../hooks/use-action.js";
+import { useLoaded } from "../../hooks/use-loaded.js";
+import { useT } from "../../lib/i18n.js";
+import { ask, mapOutcome } from "../../lib/ipc.js";
+import { LoadState, PageNote } from "../../ui/Parts.js";
+import { ChatPermits } from "../chat/ChatPermits.js";
+import { useWorkspace } from "../shell/Workspace.js";
+
+/** Whom a device's own chat may write to. Nobody stands there to say yes: it reaches what is ticked here, and nothing else. */
+export function DeviceChats({ device: { id, name } }: { readonly device: Pick<ServedDeviceInfo, "id" | "name"> }) {
+  const t = useT();
+  const { client, workspaceId } = useWorkspace();
+  const { data, error, loading, reload, replace } = useLoaded(
+    () => ask<ChatsAnswer>(client, "chats", { action: "list", workspaceId }),
+    [id],
+  );
+  const { busy, note, tone, run } = useAction(() => undefined);
+  const alone = data !== undefined && data.chats.length === 0 && data.devices.every((one) => one.id === id);
+  // One that neither speaks nor shows what it answers has no chat.
+  if (data !== undefined && !data.devices.some((one) => one.id === id)) return null;
+  return (
+    <section aria-label={t("settings.hardware.chatsOf", { name })}>
+      <h4>{t("settings.hardware.chats")}</h4>
+      <p className="settings-description">{t(alone ? "settings.hardware.chatsNone" : "settings.hardware.chatsHint")}</p>
+      <LoadState error={error} reload={reload} loading={loading && data === undefined}>
+        <PageNote tone={tone} note={note} />
+      </LoadState>
+      {data === undefined ? null : (
+        <ChatPermits
+          from={{ kind: "device", id }}
+          answer={data}
+          busy={busy !== undefined}
+          change={(payload, done) =>
+            void run("permit", async () => {
+              const saved = await ask<ChatsAnswer>(client, "chats", { ...payload, workspaceId });
+              if (saved.ok) replace(saved.value);
+              return mapOutcome(saved, done);
+            })
+          }
+        />
+      )}
+    </section>
+  );
+}

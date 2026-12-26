@@ -27,7 +27,7 @@ export const dispatchRepository = rpcHandlers<"repository", AsyncPersistenceRepo
   REPOSITORY_METHODS,
   {
     "repository.tasks.admit": (repositories, args) => repositories.tasks.admit(admitRequest(repositories, args[0])),
-    "repository.tasks.openHome": (repositories, args) => repositories.tasks.openHome(admitRequest(repositories, args[0])),
+    "repository.tasks.openChat": (repositories, args) => repositories.tasks.openChat(admitRequest(repositories, args[0])),
     "repository.executions.acquire": (repositories, args) => repositories.executions.acquire({ ...args[0], now: workerClock(args[0].now) }),
     "repository.executions.heartbeat": (repositories, args) =>
       repositories.executions.heartbeat({ ...args[0], now: workerClock(args[0].now) }),

@@ -534,6 +534,7 @@ export const terminal = {
   "cli.household.later": "Можеш да го смениш по-късно с `tavi hub on` или `tavi hub off`: нищо не се губи.",
   "cli.household.turnOff": "Всички излизат от профилите си и адресите в мрежата ти се затварят. Да го изключа ли?",
   "cli.chats.of": "на {name}",
+  "cli.chats.device": "устройство",
   "cli.chats.none": "Още няма чат с име: tavi chats name <чат> <име>",
   "cli.chats.may": "{from} може към {to}: {can}",
   "cli.chats.notNow": "На {from} е позволено към {to}: {can} (сега не важи)",

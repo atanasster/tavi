@@ -274,6 +274,12 @@ the answer in this chat.
   somebody else's, can be written to; you are asked each time, whatever you let,
   and they see the short name of the chat that wrote, and never its title.
 
+**A device among them.** A [device served by name](DEVICE.md#devices-by-name)
+that speaks or shows its answers has a chat of its own, which the main admin's
+chats reach by the device's handle: "ask the kitchen whether the beans are on".
+It says or shows its answer where it stands, and gives it back too
+([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
+
 ## Projects
 
 The **project registry** (`tavi projects`) is what the report collectors and

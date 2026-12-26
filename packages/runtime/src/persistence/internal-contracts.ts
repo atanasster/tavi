@@ -16,9 +16,9 @@ type WorkerData<T> = T extends Public.DatabaseTime
       ? { [K in keyof T]: WorkerData<T[K]> }
       : T;
 type WorkerRepository<T> = { [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: WorkerData<A>) => Awaited<R> : T[K] };
-export type TaskRepositoryPort = Omit<WorkerRepository<Public.TaskRepositoryPort>, "admit" | "openHome"> & {
+export type TaskRepositoryPort = Omit<WorkerRepository<Public.TaskRepositoryPort>, "admit" | "openChat"> & {
   admit(request: AdmitRequest): Public.AdmitResult;
-  openHome(request: AdmitRequest): string;
+  openChat(request: AdmitRequest): string;
 };
 export type ExecutionRepositoryPort = WorkerRepository<Public.ExecutionRepositoryPort>;
 export type EffectRepositoryPort = WorkerRepository<Public.EffectRepositoryPort>;

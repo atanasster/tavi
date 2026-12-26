@@ -21,6 +21,8 @@ export const NAMED_CHATS_MAX = 16;
 export const CHAT_MESSAGE_MAX_BYTES = 64 * 1024;
 /** How long a chat waits for another's answer; one that comes later comes as a message, and nothing comes when there is none. */
 export const CHAT_ASK_WAIT_MS = 60_000;
+/** The same for a question of a device's own chat: somebody stands there and waits. */
+export const DEVICE_ASK_WAIT_MS = 20_000;
 /** How long a question waits for its turn to begin: after that it is not asked any more. */
 export const CHAT_ASK_OPEN_MS = 10 * 60_000;
 /** How much of another chat's answer is read at once, in bytes of UTF-8. */
@@ -148,9 +150,15 @@ export const ShownChatPermitSchema = z.strictObject({
 });
 export type ShownChatPermit = Readonly<z.infer<typeof ShownChatPermitSchema>>;
 
+/** A device served by name, which has a chat of its own: it may write to others, and be written to. */
+export const ReachableDeviceSchema = z.strictObject({ id: NamedDeviceIdSchema, handle: DeviceHandleSchema, name: z.string() });
+export type ReachableDevice = Readonly<z.infer<typeof ReachableDeviceSchema>>;
+
 /** What every action of `chats` answers: who can be reached now, and what was let. */
 export const ChatsAnswerSchema = z.strictObject({
   chats: z.array(ReachableChatSchema),
+  /** Those of the home, for an admin, whose chats may use them. */
+  devices: z.array(ReachableDeviceSchema),
   permits: z.array(ShownChatPermitSchema),
 });
 export type ChatsAnswer = Readonly<z.infer<typeof ChatsAnswerSchema>>;

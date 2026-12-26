@@ -91,6 +91,8 @@ export interface AgentCommunicationContext {
    * question outlives no restart of the owner.
    */
   readonly asks: Map<string, ChatAsked>;
+  /** The chats that no question from before this owner waits in: what they are asked since is in `asks`. */
+  readonly asksRead: Set<string>;
   /** The answers being written, so none is given twice. */
   readonly answering: Set<string>;
   /** Since when this owner runs: a turn left without an end before that runs no more. */

@@ -468,6 +468,11 @@ export const settings = {
   "settings.hardware.saveSpeech": "Save how it speaks",
   "settings.hardware.permits": "Whose chats are told of it",
   "settings.hardware.permitsOf": "Whose chats are told of {name}",
+  "settings.hardware.chats": "What its own chat may write to",
+  "settings.hardware.chatsOf": "What the chat of {name} may write to",
+  "settings.hardware.chatsHint":
+    "Nobody stands beside it to say yes, so it writes only to what you tick here. What it says there counts as read from outside.",
+  "settings.hardware.chatsNone": "There is no other device yet, and none of your chats has a short name.",
   "settings.hardware.permitsHint":
     "Only an admin's own chats and a device's own chat can be: never one that others read, nor a member's. Whether somebody is there is a choice of its own, as it says who is home.",
   "settings.hardware.permitPerson": "{who}'s chats",

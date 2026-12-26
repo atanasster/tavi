@@ -25,11 +25,13 @@ export const errors = {
   "error.chats.taken": "Another of your chats is called {handle}",
   "error.chats.device": "A device is called {handle}: choose another name",
   "error.chats.tooMany": "At most {most} chats can have a name. Take one back first",
-  "error.chats.itself": "A chat cannot write to itself",
+  "error.chats.itself": "A chat or a device cannot write to itself",
   "error.chats.cannotBeNamed": "Only a chat you opened yourself, that is neither private nor cancelled, can have a name",
   "error.chats.mayNotWrite":
     "Only your Home, or a chat you opened that is not private and that nobody else is in, can write to other chats",
   "error.chats.nobodyCalled": "No chat of yours is called {name}",
+  "error.chats.notTheDevices": "Only chats of the home's main admin and the devices write to each other, and only the main admin lets them",
+  "error.chats.noChat": "{name} neither speaks nor shows what it answers, so it has no chat to write in",
   "error.task.notInWorkspace": "No task {taskId} in this workspace",
   "error.task.notInWorkspaceUnnamed": "No task (none named) in this workspace",
   "error.task.homeNeverCancelled":

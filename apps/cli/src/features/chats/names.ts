@@ -13,7 +13,11 @@ export const isPersonsChat = (task: Pick<TaskRecord, "chatKind" | "origin" | "cr
  * keeps what is said in it, and in one that others are in too, a group's among them, no one person can answer for it.
  */
 export const mayWrite = (task: Pick<TaskRecord, "chatKind" | "origin" | "creationOperationKey" | "memoryMode" | "members">): boolean =>
-  (task.chatKind === "home" || isPersonsChat(task)) && task.memoryMode !== "private" && task.members === undefined;
+  (task.chatKind === "home" || isPersonsChat(task)) && !isPrivate(task);
+
+/** Whether what is said in it stays there: so its person set it, or others are in it. */
+export const isPrivate = ({ memoryMode, members }: Pick<TaskRecord, "memoryMode" | "members">): boolean =>
+  memoryMode === "private" || members !== undefined;
 
 /** What a chat with no name is shown as: its title, else its id. */
 export const titled = ({ title, taskId }: Pick<TaskRecord, "title" | "taskId">): string =>

@@ -1214,7 +1214,7 @@ const TAINT_SOURCE_WORDS: Readonly<Record<SourceKind, string>> = {
   heartbeat: "from a heartbeat check",
   sandbox: "from a sandbox run",
   webhook: "from a webhook",
-  device: "from what the device's camera read",
+  device: "from what a device heard, saw or answered",
   "unknown-source": "from the web or a document",
 };
 

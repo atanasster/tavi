@@ -364,6 +364,22 @@ What you say holds from the next question. It does not reach back: what a chat w
 - **What comes back.** Done, and whether the device measured that it was; what it did instead, if it could not do quite that; stopped by somebody there; or not known, where it did not answer in the time its manifest gives, or its connection ended. A call whose turn you stop is stopped at the device, and so is one that is under way when Tavi itself stops. What it answers counts as [read from outside](SECURITY-MODEL.md#what-makes-a-chat-tainted), as its maker's words do.
 - **Its own lists.** A tool may take one of a list the device keeps: an arm's poses, a robot's rooms. A pose you teach at the arm can be used at once, with nothing to approve: the tool is the same, and the list only says what it knows. `tavi device show` and Settings → **Hardware** show what each list holds, and what was new when it last changed.
 
+#### A device's chat and the others
+
+A device that speaks or shows its answers can be [written to like a named chat](CONCEPTS.md#chats-that-write-to-each-other), by its handle: "ask the kitchen whether the beans are on", "tell the hall that we leave in ten minutes, and to remind them of the keys". Its agent takes a turn there, with what that chat knows, which is what sets it apart from [having the device say your words](#having-a-device-say-show-look-or-do-something).
+
+- **From your chats.** The Home of the main admin and any chat they opened can write to a device they may [`see`](#which-chats-may-read-a-device). A device answers with the main admin's memory, so the chats of nobody else reach it. You are asked each time, with the words on the card, unless you let that chat; **Always allow** on the card does. A chat that has read something from outside asks even then.
+- **What it answers is said there.** Once the room is quiet, for at most half a minute's wait; a device with a screen and no voice shows the start of it. It is said to whoever is there, and comes back to the chat that asked. A message begins a turn at once too, as a device may not be spoken to for days, and in a new chat if it was quiet for a while, as when somebody speaks to it. A device that is away takes the turn all the same, and nothing is said.
+- **From its own chat.** A device writes only to what you let it, on its page in Settings → **Hardware** or with `tavi chats permit`: another device, or a chat of the main admin's that has a short name. Of any other it is told nothing. A question it asks waits 20 seconds for its answer, since somebody stands there; a later one comes as a message, and is said then.
+- **What it says counts as from outside.** Anybody in the room, or a television, may have had a part in it, so it [taints](SECURITY-MODEL.md#what-makes-a-chat-tainted) the chat that reads it. A device goes on writing to a device you let it, all the same: nobody stands there to be asked again.
+- **Nothing goes round.** Two devices let write to each other each take one turn: what began at one is never sent back to it.
+
+```bash
+tavi chats permit garden kitchen --can send,ask     # the garden chat need not ask you first
+tavi chats permit kitchen hall --can ask            # the kitchen speaker may ask the hall
+tavi chats permit kitchen hall --can none           # and no more
+```
+
 ### A unit that joins with a ticket
 
 A board that has an id of its own, a **unit**, can join your home before anybody says what it is part of. You prove that you hold it with the eight digits of its **setup code**, on its label or its screen. It is then handed a ticket, comes to [the door](CLI.md#tavi-door) by itself and waits for you:

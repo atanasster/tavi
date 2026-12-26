@@ -1,14 +1,4 @@
-import {
-  CHAT_HANDLE_MAX,
-  CHAT_PERMITS,
-  ChatHandleSchema,
-  chatPermitsWhole,
-  HOME_HANDLE,
-  type ChatPermitName,
-  type ChatsAnswer,
-  type ChatsPayload,
-  type ReachableChat,
-} from "@tavi/contracts";
+import { CHAT_HANDLE_MAX, ChatHandleSchema, type ChatsAnswer, type ChatsPayload } from "@tavi/contracts";
 import { useState } from "react";
 
 import { useAction } from "../../hooks/use-action.js";
@@ -18,14 +8,9 @@ import { ask, mapOutcome, type SettingsClient } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
 import { LoadState, PageNote } from "../../ui/Parts.js";
+import { ChatPermits } from "../chat/ChatPermits.js";
 import type { ChatReach } from "../chat/shared-chat.js";
 import { useWorkspace } from "../shell/Workspace.js";
-
-const WORDS = {
-  send: "chatPanel.reach.send",
-  wake: "chatPanel.reach.wake",
-  ask: "chatPanel.reach.ask",
-} as const satisfies Record<ChatPermitName, string>;
 
 /** What the reader's other chats call this one, and which of them it may write to without asking them first. */
 export function Reach({ client, taskId, reach }: { readonly client: SettingsClient; readonly taskId: string; readonly reach: ChatReach }) {
@@ -56,17 +41,7 @@ export function Reach({ client, taskId, reach }: { readonly client: SettingsClie
     void change({ action: "name", workspaceId, chat: taskId, handle }, () =>
       handle === null ? translateNow("chatPanel.reach.unnamed") : translateNow("chatPanel.reach.named", { name: handle }),
     );
-  const others = (answer?.chats ?? []).filter((chat) => chat.taskId !== taskId);
-  const mayWith = (chat: ReachableChat): readonly ChatPermitName[] =>
-    answer?.permits.find(({ from, to }) => from.id === taskId && to.id === chat.taskId)?.can ?? [];
-  const permit = (chat: ReachableChat, one: ChatPermitName, on: boolean): void => {
-    const can = mayWith(chat);
-    // A message that begins a turn is a message left.
-    const next = on ? chatPermitsWhole([...can, one]) : can.filter((had) => had !== one && !(one === "send" && had === "wake"));
-    void change({ action: "permit", workspaceId, from: taskId, to: chat.taskId, can: [...next] }, () =>
-      translateNow("chatPanel.reach.permitted", { name: chat.handle }),
-    );
-  };
+  const others = [...(answer?.chats ?? []).filter((chat) => chat.taskId !== taskId), ...(answer?.devices ?? [])];
   const handle = typed ?? named?.handle ?? "";
   return (
     <section aria-label={t("chatPanel.reach.label")}>
@@ -129,25 +104,15 @@ export function Reach({ client, taskId, reach }: { readonly client: SettingsClie
       ) : others.length === 0 ? null : (
         <>
           <p className="muted">{t("chatPanel.reach.mayHint")}</p>
-          {others.map((chat) => (
-            <fieldset key={chat.taskId}>
-              <legend>
-                {chat.of === undefined ? chat.handle : t("chatPanel.reach.of", { name: chat.handle, who: chat.of })}
-                {chat.title === undefined || chat.handle === HOME_HANDLE ? null : <span className="muted"> · {chat.title}</span>}
-              </legend>
-              {CHAT_PERMITS.map((one) => (
-                <label key={one}>
-                  <input
-                    type="checkbox"
-                    checked={mayWith(chat).includes(one)}
-                    disabled={busy !== undefined}
-                    onChange={({ target }) => permit(chat, one, target.checked)}
-                  />{" "}
-                  {t(WORDS[one])}
-                </label>
-              ))}
-            </fieldset>
-          ))}
+          {answer === undefined ? null : (
+            <ChatPermits
+              from={{ kind: "chat", id: taskId }}
+              answer={answer}
+              busy={busy !== undefined}
+              change={(payload, done) => void change({ ...payload, workspaceId }, done)}
+            />
+          )}
+          {answer?.devices.length === 0 ? null : <p className="muted">{t("chatPanel.reach.devicesHint")}</p>}
         </>
       )}
     </section>

@@ -17,7 +17,7 @@ import { SERVICE_METHODS } from "../src/persistence/service-protocol.js";
 /** The repository operations the worker adapts before the call (a clock, a prompt, an optional method). */
 const ADAPTED = new Set([
   "tasks.admit",
-  "tasks.openHome",
+  "tasks.openChat",
   "executions.acquire",
   "executions.heartbeat",
   "executions.release",

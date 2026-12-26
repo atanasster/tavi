@@ -42,13 +42,14 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { MemoryCommandPlace } from "../features/memory/slash.js";
 import { pendingRoundRefusal } from "../shared/ipc-decisions.js";
 import { registerAgentTools } from "../features/agents/tools.js";
-import { calledIn, chatsReach } from "../features/chats/reach.js";
+import { chatsReach } from "../features/chats/reach.js";
 import { registerChatTools } from "../features/chats/tools.js";
 import { parseApprovalCommand, subjectRoundToken } from "../features/approvals/channel-approval-text.js";
 import { parsePromptCommand, withPromptBlock } from "../features/mcp/prompts.js";
 import { recordCancellation } from "../features/tasks/mutations.js";
 import { sha256Hex } from "@tavi/node-kit";
 import { inboundTurnOf, replyAudienceOf, roomContextBlock, type InboundTurn } from "../features/channels/inbound-turn.js";
+import { withoutMoodTag } from "../features/device/calls.js";
 import type { SchedulesContext } from "./schedules.js";
 
 /** How many of a chat's open questions a typed message reads for one its own tree asked. */
@@ -93,6 +94,7 @@ export function composeConversations(composed: SchedulesContext) {
       // identity or row was missing is reported, so a silently unattended child
       // is observable rather than invisible.
       onDiagnostic: (message, fields) => logger.warn(message, fields),
+      wordsOfReply: withoutMoodTag,
       // A cancelled task's open question is marked withdrawn where it was asked.
       onWaitSettled: (waitId, outcome) => channelApprovals.onQuestionSettled({ waitId, outcome, via: "policy" }),
       mailbox: persistencePort.repositories.agentMailbox,
@@ -126,14 +128,15 @@ export function composeConversations(composed: SchedulesContext) {
       peerMessaging: (context) =>
         access.permissionsFor(context.workspaceId).some((permission) => permission.startsWith(agentMessageGrant(""))),
     });
-    const reach = chatsReach(persistencePort.repositories, agents.chatChain);
+    const reach = chatsReach(persistencePort.repositories, agents.chatChain, () => late.world?.chats);
     late.chatsReach = reach;
     registerChatTools(tools, {
       repositories: persistencePort.repositories,
       reach,
+      devices: () => late.world?.chats,
       agents,
-      shown: async ({ id, from, to, text, asks }) =>
-        await chatNotices.postMessage({ messageId: id, from: { name: calledIn(from, to).name, task: from.task }, to: to.task, text, asks }),
+      shown: async ({ id, from, to, name, text, asks }) =>
+        await chatNotices.postMessage({ messageId: id, from: { name, task: from.task }, to, text, asks }),
       // After the call, not inside it: the other chat's whole turn would run within this one's.
       wake: (taskId) => {
         const woken: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))

@@ -56,6 +56,9 @@ import { MANIFESTS_SINCE, standingOf, takeManifest, watchName } from "../feature
 import { namedDeviceFolder } from "../features/device/named.js";
 import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
 import { deviceReach } from "../features/device/reach.js";
+import type { DeviceCalls } from "../features/device/calls.js";
+import { deviceChats } from "../features/device/device-chats.js";
+import type { DeviceChats } from "../features/chats/reach.js";
 import { registerReachTools } from "../features/device/reach-tools.js";
 import { letOperateAlways, registerDeviceCallTool } from "../features/device/call-tool.js";
 import {
@@ -63,6 +66,7 @@ import {
   type DeviceChatDependencies,
   namedDeviceDependencies,
   namedDeviceRefusal,
+  openDeviceChat,
   serveNamedDevice,
   type ServedDevice,
   startDeviceTurn,
@@ -101,7 +105,13 @@ import {
   SIMULATED_QOS_READINGS,
   simulatingOwners,
 } from "../features/device/qos.js";
-import { CAMERA_LOOK_TOOL_ID, cameraLookRegistration, lookOutside, type Eyes, type LookDependencies } from "../features/device/camera-tool.js";
+import {
+  CAMERA_LOOK_TOOL_ID,
+  cameraLookRegistration,
+  lookOutside,
+  type Eyes,
+  type LookDependencies,
+} from "../features/device/camera-tool.js";
 import { homeCameraSnapshot } from "../features/device/home-cameras.js";
 import { glanceEdgeOf } from "../features/device/glance.js";
 import { homeVisionOf } from "../features/device/home-vision.js";
@@ -934,21 +944,7 @@ export async function serve(
     registerReachTools(runtime.tools, reach, runtime.writableChats);
     registerDeviceCallTool(runtime.tools, {
       reach,
-      calls: {
-        say: runtime.deviceCalls.say,
-        call: runtime.deviceCalls.call,
-        show: async (call) =>
-          await runtime.deviceCalls.show({
-            ...call,
-            draw: () => {
-              const device = servedDevices.get(runtime)?.get(call.deviceId);
-              if (device === undefined) return false;
-              // Who let it be shown there let whoever stands there read it: of its label, only where it came from is told.
-              const label = call.tainted === true ? { ...TRUSTED_PUBLIC, integrity: "untrusted" as const } : TRUSTED_PUBLIC;
-              return namedScreensOf(runtime, device).show({ title: call.text, seconds: SHOWN_SECONDS }, label)["shown"] === true;
-            },
-          }),
-      },
+      calls: callsWithScreens(runtime),
       look: async (deviceId, input) => {
         const eyes = await namedEyesOf(runtime, deviceId);
         if (eyes === undefined) return undefined;
@@ -961,6 +957,7 @@ export async function serve(
       any: () => runtime.devices.list().length > 0,
       told: reach.told,
       settled: async (settlement) => await letOperateAlways({ reach, permits }, settlement, runtime.clock.now()),
+      chats: chatsOfDevices(runtime, () => state.target.workspaceId),
     };
     // They are looked after on any owner: none of them can say that it has gone quiet.
     const startedMs = Date.parse(runtime.clock.now());
@@ -1714,6 +1711,104 @@ function watchNamedDevice(
 
 /** The find-or-open of each person's sensor chat, and of each named device's chat, running: the next waits its turn. */
 const sensorChatOpening = new Map<string, Promise<unknown>>();
+
+/** What finding, titling and keeping the chat of a device served by name needs of the owner. */
+function deviceChatDependencies(runtime: TaviRuntime, workspaceId: string): DeviceChatDependencies {
+  const { repositories } = runtime.store.asPort();
+  const reader = deviceReader(runtime);
+  return {
+    tasks: repositories.tasks,
+    rename: async (input) => await repositories.taskSummaries.rename(input),
+    quietSince: async (taskId) => {
+      const idleMs = voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings);
+      const last = idleMs <= 0 ? undefined : await repositories.tasks.latestAdmission(taskId);
+      // A turn that runs, is being stopped or waits for the person: the chat is in use, however long that takes.
+      if (last === undefined || last.result === null || last.result.status === "waiting") return undefined;
+      return Date.parse(runtime.clock.now()) - Date.parse(last.updatedAt) >= idleMs ? last.updatedAt : undefined;
+    },
+    carried: async (taskId) => {
+      const chat = await repositories.tasks.get(taskId);
+      if (chat === undefined) return {};
+      const scope = { workspaceId: chat.workspaceId, principalId: chat.principalId };
+      try {
+        return definedOnly({
+          memory: chat.memoryMode,
+          // Only one the person chose: a chat on the default follows the default.
+          model: await runtime.taskRouting.chosen?.(scope, taskId),
+          chatInstructions: (await repositories.chatInstructions.current(taskId))?.text,
+        });
+      } catch (error) {
+        if (TaviError.from(error).code === "NOT_CONFIGURED") return undefined;
+        throw error;
+      }
+    },
+    leftTitle: async ({ taskId, title, since }) => {
+      if ((await repositories.tasks.get(taskId))?.title !== title) return undefined;
+      const locale = await reader.localeOf(workspaceId);
+      const zone = await reader.zoneOf(workspaceId);
+      const now = new Date(runtime.clock.now());
+      return `${title} · ${formatReminderTime(new Date(since), zone, now, coreIn(locale))}`;
+    },
+    warn: (message, fields) => runtime.logger.warn(message, fields),
+  };
+}
+
+/** What a device is had to do, with the screens that the owner draws for it among those that show something. */
+const callsWithScreens = (runtime: TaviRuntime): Pick<DeviceCalls, "say" | "show" | "call"> => ({
+  say: runtime.deviceCalls.say,
+  call: runtime.deviceCalls.call,
+  show: async (call) =>
+    await runtime.deviceCalls.show({
+      ...call,
+      draw: () => {
+        const device = servedDevices.get(runtime)?.get(call.deviceId);
+        if (device === undefined) return false;
+        // Who let it be shown there let whoever stands there read it: of its label, only where it came from is told.
+        const label = call.tainted === true ? { ...TRUSTED_PUBLIC, integrity: "untrusted" as const } : TRUSTED_PUBLIC;
+        return namedScreensOf(runtime, device).show({ title: call.text, seconds: SHOWN_SECONDS }, label)["shown"] === true;
+      },
+    }),
+});
+
+/** The devices served by name, as the chats write to them and they to chats. */
+function chatsOfDevices(runtime: TaviRuntime, workspaceOf: () => string): DeviceChats {
+  const { repositories } = runtime.store.asPort();
+  const main = (): { readonly workspaceId: string; readonly principalId: string } => {
+    const workspaceId = workspaceOf();
+    const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+    if (principalId === undefined) throw new TaviError("NOT_CONFIGURED", `workspace ${workspaceId} is nobody's`);
+    return { workspaceId, principalId };
+  };
+  const chatOf = async (id: string): Promise<string | undefined> => {
+    const device = servedDevices.get(runtime)?.get(id);
+    const { workspaceId, principalId } = main();
+    return device === undefined
+      ? undefined
+      : await deviceChatOf(deviceChatDependencies(runtime, workspaceId), device, workspaceId, principalId);
+  };
+  return deviceChats({
+    registry: runtime.devices,
+    repositories,
+    chatOf,
+    openChat: async (deviceId) => {
+      const device = servedDevices.get(runtime)?.get(deviceId);
+      const begin = runtime.workflow?.openDeviceChat;
+      if (device === undefined || begin === undefined)
+        throw new TaviError("UNAVAILABLE", `${deviceId} answers nobody now: no model runs here, or it was only just added`);
+      const who = main();
+      return await openDeviceChat(
+        deviceChatDependencies(runtime, who.workspaceId),
+        device,
+        who,
+        async () => await begin({ ...who, deviceId }),
+        async (work) => await oneAtATime(`device\u0000${device.stateFolder}`, work),
+      );
+    },
+    calls: callsWithScreens(runtime),
+    chatChain: async (taskId, admissionId) => await runtime.chatChain(taskId, admissionId),
+    log: (message, fields) => runtime.logger.info(message, fields),
+  });
+}
 
 /** Runs `work` after the work already running under `key`, one at a time. */
 async function oneAtATime<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -5022,41 +5117,7 @@ async function dispatchCommand(
       if (action === "display" && !displayConnections.has(connection) && sidecar)
         return { ok: false, error: { code: "NOT_AUTHORIZED", message: "the sidecar's connection cannot attach as a screen" } };
       if (named === undefined) noteSidecar(runtime, connection, action);
-      const deviceChats: DeviceChatDependencies = {
-        tasks: repositories.tasks,
-        rename: async (input) => await repositories.taskSummaries.rename(input),
-        quietSince: async (taskId) => {
-          const idleMs = voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings);
-          const last = idleMs <= 0 ? undefined : await repositories.tasks.latestAdmission(taskId);
-          // A turn that runs, is being stopped or waits for the person: the chat is in use, however long that takes.
-          if (last === undefined || last.result === null || last.result.status === "waiting") return undefined;
-          return Date.parse(runtime.clock.now()) - Date.parse(last.updatedAt) >= idleMs ? last.updatedAt : undefined;
-        },
-        carried: async (taskId) => {
-          const chat = await repositories.tasks.get(taskId);
-          if (chat === undefined) return {};
-          const scope = { workspaceId: chat.workspaceId, principalId: chat.principalId };
-          try {
-            return definedOnly({
-              memory: chat.memoryMode,
-              // Only one the person chose: a chat on the default follows the default.
-              model: await runtime.taskRouting.chosen?.(scope, taskId),
-              chatInstructions: (await repositories.chatInstructions.current(taskId))?.text,
-            });
-          } catch (error) {
-            if (TaviError.from(error).code === "NOT_CONFIGURED") return undefined;
-            throw error;
-          }
-        },
-        leftTitle: async ({ taskId, title, since }) => {
-          if ((await repositories.tasks.get(taskId))?.title !== title) return undefined;
-          const locale = await reader.localeOf(workspaceId);
-          const zone = await reader.zoneOf(workspaceId);
-          const now = new Date(runtime.clock.now());
-          return `${title} · ${formatReminderTime(new Date(since), zone, now, coreIn(locale))}`;
-        },
-        warn: (message, fields) => runtime.logger.warn(message, fields),
-      };
+      const deviceChats = deviceChatDependencies(runtime, workspaceId);
       const motionLink = motionLinks.get(runtime);
       const protocolVersion = deviceProtocolVersionOf(connection);
       // A frame is shown only to a local model that reads images: the chat's own, else the default it starts on.

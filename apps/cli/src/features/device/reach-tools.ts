@@ -2,7 +2,7 @@ import { DEVICES_READ_TOOL_ID, TaviError, zodIssues, type InvocationContext, typ
 import type { ToolRegistration, ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
-import { isLet, type ReachedChat } from "../chats/reach.js";
+import { othersRead, isLet, type ReachedChat } from "../chats/reach.js";
 import { ACT_TAKES, nobodyIsAsked } from "./call-tool.js";
 import { describedForModel, offersOf } from "./declared.js";
 import { toolForModel } from "./declared-tools.js";
@@ -121,7 +121,7 @@ export function registerReachTools(
     ...common,
     id: REACH_LIST_TOOL_ID,
     description:
-      "List what this chat can reach. The home's devices: the handle the devices tools take, the name, where it stands, what can be read of it, whether it hears, speaks, shows or sees, and its `acts`, which devices.call takes, with what each of its own takes and, in `asksFirst`, which of them a person is asked about first. The person's other chats: the short name chats.send and chats.ask take, and which of the two the person let this chat do there, though a rule of theirs may still ask. People are listed by messaging.channels.",
+      "List what this chat can reach. The home's devices: the handle the devices tools take, the name, where it stands, what can be read of it, whether it hears, speaks, shows or sees, and its `acts`, which devices.call takes, with what each of its own takes and, in `asksFirst`, which of them a person is asked about first. The person's other chats, and the devices that answer in one: the short name chats.send and chats.ask take, and which of the two the person let this chat do there, though a rule of theirs may still ask. People are listed by messaging.channels.",
     inputSchema: ListSchema,
     offered: async (context) => (await reachesAny(context)) || (context.taskId !== undefined && (await chatsOf(context.taskId)).length > 0),
     handler: async ({ input, context }) => {
@@ -167,7 +167,9 @@ export function registerReachTools(
               chats: chats.map((one) => ({
                 chat: one.handle,
                 let: (["send", "ask"] as const).filter((permit) => isLet(one, permit)).map((permit) => `chats.${permit}`),
-                ...(one.task.members === undefined ? {} : { othersReadIt: true }),
+                ...(othersRead(one) ? { othersReadIt: true } : {}),
+                // It is among the devices by the same name.
+                ...(one.device === undefined ? {} : { device: true }),
               })),
             }),
       };

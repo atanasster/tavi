@@ -5,7 +5,8 @@ import type { DeviceCards } from "../features/device/cards.js";
 import type { DeviceCatalogs } from "../features/device/catalogs.js";
 import type { DeviceNotices } from "../features/device/notices.js";
 import type { DeviceRegistry } from "../features/device/registry.js";
-import type { ReachedChat } from "../features/chats/reach.js";
+import type { ReadChain } from "@tavi/contracts";
+import type { DeviceChats, ReachedChat } from "../features/chats/reach.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
 import type { SpokenReplies } from "../features/device/heard.js";
 import type { InvocationContext, OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
@@ -493,6 +494,8 @@ export interface RuntimeWorldPort extends PresencePort {
   ): Promise<{ readonly devices?: string; readonly reach?: string; readonly acts?: string }>;
   /** A round of approvals was settled: what its person always allows of a device from now on is kept. */
   settled(settlement: ApprovalRoundSettlement): Promise<void>;
+  /** The devices served by name, as chats write to them and they to chats. */
+  readonly chats?: DeviceChats;
 }
 
 export interface TaviRuntime {
@@ -745,6 +748,8 @@ export interface TaviRuntime {
   readonly devices: DeviceRegistry;
   /** The person's other chats that the chat of `taskId` can write to in the turn it takes now. */
   readonly writableChats: (taskId: string) => Promise<readonly ReachedChat[]>;
+  /** The line of messages between chats that the last turn of a chat was part of, if any. */
+  readonly chatChain: (taskId: string, admissionId?: string) => Promise<ReadChain | undefined>;
   /** The numbers a named device keeps on its screen (`device.live`). */
   readonly deviceLive: LiveNumbers;
   /** Admissions in flight through the decorator, so shutdown can drain them. */

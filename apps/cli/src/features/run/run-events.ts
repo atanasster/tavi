@@ -582,7 +582,7 @@ export interface RunEventsOptions {
    * turn did not take are handed on as the chat's next turn. Not
    * awaited; a failure is reported.
    */
-  readonly onAdmissionEnded?: (taskId: string) => Promise<unknown>;
+  readonly onAdmissionEnded?: (taskId: string, admissionId: string | undefined) => Promise<unknown>;
   /** Whether a workspace masks tool data shown to clients (`tools.redactResults`); absent, nothing is masked here. */
   readonly maskInputs?: (workspaceId: string) => Promise<boolean>;
 }
@@ -748,9 +748,9 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
   };
 
   /** A claimed admission ended: its hook runs on, after the caller has the outcome. */
-  const admissionEnded = (taskId: string): void => {
+  const admissionEnded = (taskId: string, admissionId: string | undefined): void => {
     if (options.onAdmissionEnded === undefined) return;
-    void options.onAdmissionEnded(taskId).catch((error: unknown) => {
+    void options.onAdmissionEnded(taskId, admissionId).catch((error: unknown) => {
       report("an ended turn's follow-up failed", { taskId, reason: errorMessage(error) });
     });
   };
@@ -1105,7 +1105,7 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
         const ended = result.outcome.status !== "waiting";
         if (ended) finish(result.taskId);
         await saveTurn(result.taskId, result.outcome);
-        if (claimed) admissionEnded(result.taskId);
+        if (claimed) admissionEnded(result.taskId, admissionId);
         if (claimed && ended) {
           try {
             await options.onTaskEnded?.(result.taskId, admissionId, result.outcome);
@@ -1132,7 +1132,7 @@ export function withRunEvents(workflow: WorkflowPort, options: RunEventsOptions)
           });
           finish(taskId);
           await saveTurn(taskId, { status: "failed", finalText: "", error: { code: failure.code, message: failure.message } });
-          admissionEnded(taskId);
+          admissionEnded(taskId, admissionId);
           try {
             await options.onTaskEnded?.(taskId, admissionId);
           } catch (hookError) {

@@ -3589,7 +3589,9 @@ your home network or a VPN: Tavi is not made to be opened to the whole internet.
 
 Your chats, as they reach each other. A chat you give a short name can be sent
 a message, or asked something, by another of yours. Your Home is always called
-`home`. Nothing reaches a chat with no name.
+`home`. Nothing reaches a chat with no name. A device that answers has a
+chat of its own, reached by the device's handle, and says or shows what it answers
+there ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
 
 ```bash
 tavi chats list [--workspace <id>] [--format text|json]
@@ -3597,9 +3599,9 @@ tavi chats name <chat> <name>|--none
 tavi chats permit <from> <to> --can send,wake,ask|none
 ```
 
-- `list`: The chats that can be reached by name, with whose a chat is when somebody else shares it with you, and which may write to which without asking you.
+- `list`: The chats that can be reached by name, with whose a chat is when somebody else shares it with you, the devices that answer, and which may write to which without asking you.
 - `name <chat> <name>`: Gives a chat its name: small letters and digits, with hyphens between, 24 at most, and none that another of your chats or a device has. A chat is said by its task id ([`tavi tasks`](#tavi-tasks)) or by the name it has. You name only chats you opened yourself, 16 at most, and never a private or a cancelled one. `--none` takes the name back.
-- `permit <from> <to> --can …`: What one of your chats may do with another without asking you each time, one way only. `send` leaves a message that the other reads at its next turn (**Always allow** on the card of such a message gives this one), `wake` has the message begin that turn at once, and `ask` puts a question to it, which begins a turn there and is answered (**Always allow** on a question's card gives this one). What you say takes the place of what was said before, and `none` takes it all back. Only your Home and chats you opened yourself write to others, and never a private one or one that others are in: what was let there is listed as not in force. So is what was let towards a chat that others are in: each message and question there is asked about.
+- `permit <from> <to> --can …`: What one of your chats may do with another without asking you each time, one way only. `send` leaves a message that the other reads at its next turn (**Always allow** on the card of such a message gives this one), `wake` has the message begin that turn at once, and `ask` puts a question to it, which begins a turn there and is answered (**Always allow** on a question's card gives this one). What you say takes the place of what was said before, and `none` takes it all back. Only your Home and chats you opened yourself write to others, and never a private one or one that others are in: what was let there is listed as not in force. So is what was let towards a chat that others are in: each message and question there is asked about. Either of the two may be a device, by its handle or its id, for the main admin, whose chats alone write to devices and are written to by them: a device writes only to what it was let, and each message to one begins a turn there, `wake` or not.
 
 With no owner running, the commands work on the data directory itself
 (`--data-dir <path>`). The same is in a chat's panel in the canvas, under

@@ -18,6 +18,7 @@ import { createIpcClient } from "@tavi/runtime";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, expect } from "vitest";
 
+import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { householdOf } from "./household.js";
 import { withDevices } from "./named-devices.js";
@@ -58,6 +59,7 @@ export async function programOf(directory: string, id: string) {
   return {
     client,
     said: () => events.flatMap((event) => (event.kind === "device.say" ? [event] : [])),
+    shown: () => events.flatMap((event) => (event.kind === "device.show" ? [event] : [])),
     called: () => events.flatMap((event) => (event.kind === "device.call" ? [event] : [])),
     captures: () => events.flatMap((event) => (event.kind === "camera.capture" ? [event] : [])),
   };
@@ -87,12 +89,17 @@ export async function homeWith(
   const { caller } = await household.signIn("Laptop");
   const { runtime } = household.owner.handle;
   const { repositories } = runtime.store.asPort();
-  const asks = async (operationKey: string, taskId?: string): Promise<string> => {
+  const asks = async (
+    operationKey: string,
+    taskId?: string,
+    prompt = `Have the ${name} do it.`,
+    principalId = "operator",
+  ): Promise<string> => {
     const admitted = await runtime.workflow?.admit({
-      context: { workspaceId: "default", principalId: "operator", runId: taskId ?? "pending-admission", caller: "test" },
+      context: { workspaceId: "default", principalId, runId: taskId ?? "pending-admission", caller: "test" },
       operationKey,
       kind: taskId === undefined ? "start" : "reply",
-      prompt: `Have the ${name} do it.`,
+      prompt,
       origin: "web",
       executionPolicy: ATTENDED_TASK_POLICY,
       ...(taskId === undefined ? {} : { taskId }),
@@ -108,5 +115,17 @@ export async function homeWith(
       await household.bridge.ask("approve", { workspaceId: "default", taskId, expectedSteps, verdict: "approve", scope }, caller),
     ).toMatchObject({ ok: true });
   };
-  return { directory, requests, runtime, repositories, asks, statusIs, approves };
+  /** Another device, let in while the owner runs, with its `manifest` approved. */
+  const adds = async (id: string, name: string, manifest: object): Promise<void> => {
+    const described = canonicalJson(manifest);
+    await runtime.devices.add(id, name, "operator");
+    await runtime.devices.describe(id, null, described);
+    await runtime.devices.approve(id, null, sha256Hex(described));
+    await waitFor(async () => {
+      const opened = await connectToDevice(namedDeviceFolder(directory, id)).catch(() => undefined);
+      opened?.close();
+      return opened !== undefined;
+    });
+  };
+  return { directory, requests, runtime, repositories, asks, statusIs, approves, adds };
 }

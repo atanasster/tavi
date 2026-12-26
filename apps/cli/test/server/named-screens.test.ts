@@ -187,22 +187,14 @@ describe("the screen of a device served by name", () => {
 
   it("shows nothing of another device's, nor of the owner's own", async () => {
     const shows = { "display.show": { title: "Bins go out" } };
-    const { directory, runtime, repositories } = await homeWith(
+    const { directory, runtime, repositories, adds } = await homeWith(
       "hall",
       "Hall",
       manifest(SCREEN),
       () => ({}),
       () => uses(shows),
     );
-    const text = canonicalJson(manifest(SCREEN));
-    await runtime.devices.add("den", "Den", "operator");
-    await runtime.devices.describe("den", null, text);
-    await runtime.devices.approve("den", null, sha256Hex(text));
-    await waitFor(async () => {
-      const opened = await connectToDevice(namedDeviceFolder(directory, "den")).catch(() => undefined);
-      opened?.close();
-      return opened !== undefined;
-    });
+    await adds("den", "Den", manifest(SCREEN));
     const [hall, den] = [await screenOf(directory, "hall"), await screenOf(directory, "den")];
     for (const screen of [hall, den]) expect(await screen.attach()).toMatchObject({ ok: true });
     const program = await programAt(directory, "hall", repositories);

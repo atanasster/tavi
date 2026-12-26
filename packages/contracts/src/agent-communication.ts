@@ -1284,8 +1284,11 @@ export interface AgentCommunicationServicePort {
    * the wait begins a turn in the chat that asked.
    */
   askChat(input: ChatAskInput): Promise<ChatAnswer>;
-  /** The line of messages between chats that the turn of `taskId` is part of; none for a turn that a person began. */
-  chatChain(taskId: string): Promise<ReadChain | undefined>;
+  /**
+   * The line of messages between chats that the turn of `taskId` is part of, or the turn that `admissionId` belonged to;
+   * none for one that a person began.
+   */
+  chatChain(taskId: string, admissionId?: string): Promise<ReadChain | undefined>;
 }
 
 /**

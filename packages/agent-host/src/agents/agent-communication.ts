@@ -131,6 +131,8 @@ export interface AgentCommunicationServiceOptions {
    * row was missing. The child still runs (fail closed), but an operator can see
    * that the inheritance rule did not apply.
    */
+  /** What a chat's reply says to another chat: without what is in it for a device's face alone. */
+  readonly wordsOfReply?: (reply: string) => string;
   readonly onDiagnostic?: (message: string, fields?: Record<string, unknown>) => void;
   /**
    * Payload offload: `send`/`request`/`reply`
@@ -179,6 +181,7 @@ export function createAgentCommunicationService(options: AgentCommunicationServi
     expectedReplySchemas: new Map(),
     owed: new Map(),
     asks: new Map(),
+    asksRead: new Set(),
     answering: new Set(),
   };
   return {
@@ -199,6 +202,6 @@ export function createAgentCommunicationService(options: AgentCommunicationServi
     getArtifact: (input) => getArtifact(ctx, input),
     askChat: (input) => askChat(ctx, input),
     writeToChat: (input) => writeToChat(ctx, input),
-    chatChain: (taskId) => chatChain(ctx, taskId),
+    chatChain: (taskId, admissionId) => chatChain(ctx, taskId, admissionId),
   };
 }

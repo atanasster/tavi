@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isDeviceChat, type DevicePayload, type DeviceRecord, type PersistencePort, type RunPayload } from "@tavi/contracts";
+import { isDeviceChat, TaviError, type DevicePayload, type DeviceRecord, type PersistencePort, type RunPayload } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { errorMessage } from "@tavi/contracts/util";
 import { makePrivateDirectory, writeFileAtomicAsync } from "@tavi/node-kit";
@@ -170,6 +170,32 @@ async function dateLeftChat(deps: DeviceChatDependencies, device: ServedDevice, 
   } catch (error) {
     deps.warn("the chat a device left could not be dated", { device: device.id, taskId: left.taskId, reason: errorMessage(error) });
   }
+}
+
+/**
+ * The chat `device` speaks in, for what another chat has to say to it: begun with no turn in it where it has none, and
+ * again after a quiet spell, as `startDeviceTurn` does it. One that was set to a model, a memory or instructions of its
+ * own goes on, as only a turn carries those over. `alone` as there, so that what is said to it meanwhile begins no second one.
+ */
+export async function openDeviceChat(
+  deps: DeviceChatDependencies,
+  device: ServedDevice,
+  who: { readonly workspaceId: string; readonly principalId: string },
+  begin: () => Promise<string>,
+  alone: (work: () => Promise<string>) => Promise<string>,
+): Promise<string> {
+  return await alone(async () => {
+    if (device.record() === undefined) throw new TaviError("NOT_FOUND", `${device.id} is not a device of this home any more`);
+    const there = await deviceChatOf(deps, device, who.workspaceId, who.principalId);
+    const since = there === undefined ? undefined : await deps.quietSince(there);
+    if (there !== undefined && (since === undefined || Object.keys((await deps.carried(there)) ?? { model: undefined }).length > 0))
+      return there;
+    const left = there === undefined ? undefined : readDeviceChat(device);
+    const taskId = await begin();
+    await titleDeviceChat(deps, device, taskId);
+    if (left !== undefined && since !== undefined) await dateLeftChat(deps, device, left, since);
+    return taskId;
+  });
 }
 
 type StartTurn = DeviceCommandDependencies["startTurn"];

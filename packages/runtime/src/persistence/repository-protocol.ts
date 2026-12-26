@@ -7,7 +7,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "recordToolCall",
     "listCallsForTools",
     "admit",
-    "openHome",
+    "openChat",
     "getPromptSnapshot",
     "putTaskSnapshot",
     "get",

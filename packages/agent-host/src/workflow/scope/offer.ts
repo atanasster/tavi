@@ -260,6 +260,7 @@ export function createOfferScope(scope: HookScope) {
           ...offerContextOf(invocation),
           taskId,
           ...definedOnly({
+            task: chat,
             deviceId: chat === undefined ? undefined : deviceOfChat(chat),
             forDeviceId: workedFor === undefined ? undefined : deviceOfChat(workedFor),
           }),

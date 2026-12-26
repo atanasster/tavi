@@ -31,7 +31,7 @@ export const SourceKindSchema = z.enum([
   "heartbeat", // heartbeat signals, page excerpts (heartbeat.fetch), an item's Do it / Chat about this
   "sandbox", // sandbox.run output while downloads/ holds files or after a run reached a granted host; a tainted chat's folder
   "webhook", // what a call to a schedule's webhook carried
-  "device", // what a device's camera read (a QR code, text on a box): the world, not the person (SER8 DEV-5)
+  "device", // what a device's camera read (a QR code, text on a box), or what its own chat says: the world, not the person (SER8 DEV-5)
   "unknown-source", // untrusted from a source not named: a bare taint flag, a stored label that does not parse
 ]);
 export type SourceKind = z.infer<typeof SourceKindSchema>;

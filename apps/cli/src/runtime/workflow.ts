@@ -478,7 +478,7 @@ export function composeWorkflow(composed: AskingContext) {
         onRoundSettled: async (settlement) => {
           pendingBrowserActions.settled(settlement);
           try {
-            await letAlways(persistencePort.repositories, settlement, clock.now());
+            await letAlways(persistencePort.repositories, late.world?.chats, settlement, clock.now());
             await late.world?.settled(settlement);
           } catch (error) {
             logger.warn("what a chat was always allowed could not be kept", { taskId: settlement.taskId, error: errorMessage(error) });
@@ -577,7 +577,7 @@ export function composeWorkflow(composed: AskingContext) {
             },
             // A steer the turn did not take before it ended is the chat's next turn.
             // A worker's result that came while the turn ran, or while it waited, is read now.
-            onAdmissionEnded: async (taskId) => {
+            onAdmissionEnded: async (taskId, admissionId) => {
               await handOnSteers(
                 {
                   repositories: persistencePort.repositories,
@@ -587,6 +587,7 @@ export function composeWorkflow(composed: AskingContext) {
                 },
                 taskId,
               );
+              if (admissionId !== undefined) await late.world?.chats?.ended(taskId, admissionId);
               await late.agentsService?.wakeIfOwed(taskId);
             },
           },

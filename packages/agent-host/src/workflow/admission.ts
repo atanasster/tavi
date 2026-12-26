@@ -1,5 +1,6 @@
 import {
   deviceOfChat,
+  deviceOperationKey,
   isUntrusted,
   type AdmissionOutcome,
   type AdmissionResult,
@@ -69,31 +70,44 @@ function cancelledOutcome(cancellation: {
 }
 
 /** The adapter's `admit`. */
-/** A Home with no turn yet: the person's first message is its first turn. */
-export function createOpenHome({
+/** Chats with no turn yet: a Home, whose first is the person's first message, and a device's, whose first is another chat's. */
+export function createOpenChats({
   newId,
   now,
   options,
   promptPolicy,
-}: Pick<AdmissionScope, "newId" | "now" | "options" | "promptPolicy">): NonNullable<WorkflowPort["openHome"]> {
-  return async ({ workspaceId, principalId }) =>
-    await options.tasks.openHome({
-      workspaceId,
-      principalId,
-      operationKey: `open-home:${principalId}`,
+  promptPolicyOf,
+}: Pick<AdmissionScope, "newId" | "now" | "options" | "promptPolicy" | "promptPolicyOf">): Required<
+  Pick<WorkflowPort, "openHome" | "openDeviceChat">
+> {
+  const open = async (
+    chat: Pick<Parameters<typeof options.tasks.openChat>[0], "workspaceId" | "principalId" | "operationKey" | "chatKind" | "prompt">,
+  ): Promise<string> =>
+    await options.tasks.openChat({
+      ...chat,
       kind: "start",
       intent: { prompt: "" },
       checkpointNamespace: options.checkpointNamespace ?? "",
-      chatKind: "home",
-      // As a Home the canvas starts: its conversation and its source read the same.
+      // As a chat the canvas starts: its conversation and its source read the same.
       origin: "web",
       executionPolicy: ATTENDED_TASK_POLICY,
       newTaskId: newId("task"),
       newThreadId: newId("thread"),
       newAdmissionId: newId("admission"),
       now: now(),
-      prompt: promptPolicy,
     });
+  return {
+    openHome: async ({ workspaceId, principalId }) =>
+      await open({ workspaceId, principalId, operationKey: `open-home:${principalId}`, chatKind: "home", prompt: promptPolicy }),
+    openDeviceChat: async ({ workspaceId, principalId, deviceId }) =>
+      await open({
+        workspaceId,
+        principalId,
+        // As something said to it: that is how a chat is known to be a device's own.
+        operationKey: deviceOperationKey(newId("opened"), deviceId),
+        prompt: promptPolicyOf(await options.turnDevice?.(deviceId)),
+      }),
+  };
 }
 
 export function createAdmit(scope: AdmissionScope) {

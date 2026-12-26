@@ -28,7 +28,10 @@ function owner(before: ChatsAnswer): SettingsClient & { readonly sent: ChatsPayl
         now = { ...now, chats: [...others, ...(asked.handle === null ? [] : [{ taskId: asked.chat, handle: asked.handle }])] };
       }
       if (asked.action === "permit") {
-        const [from, to] = [asked.from, asked.to].map((id) => ({ kind: "chat" as const, id }));
+        const [from, to] = [asked.from, asked.to].map((id) => ({
+          kind: id.startsWith("d-") ? ("device" as const) : ("chat" as const),
+          id,
+        }));
         now = { ...now, permits: [{ from: from!, fromName: asked.from, to: to!, toName: asked.to, can: [...asked.can], inForce: true }] };
       }
       return { ok: true, result: now };
@@ -50,7 +53,7 @@ const box = (page: HTMLElement, chat: string, what: string): HTMLInputElement =>
 
 describe("how a chat reaches the reader's others", () => {
   it("is given a short name, or none, and says why one was refused", async () => {
-    const client = owner({ chats: [HOME, TRIP], permits: [] });
+    const client = owner({ chats: [HOME, TRIP], devices: [], permits: [] });
     const page = await shown(client);
     const field = page.querySelector("input[type=text]") as HTMLInputElement;
     await fill(field, "My Garden");
@@ -75,7 +78,7 @@ describe("how a chat reaches the reader's others", () => {
   });
 
   it("lets it write to each of the others, one way, and a message that begins a turn is one it may leave", async () => {
-    const client = owner({ chats: [HOME, TRIP], permits: [] });
+    const client = owner({ chats: [HOME, TRIP], devices: [], permits: [] });
     const page = await shown(client);
     expect(page.textContent).toContain("trip (Sam)");
     await clickSettled(box(page, "trip", "begin that turn"));
@@ -86,11 +89,23 @@ describe("how a chat reaches the reader's others", () => {
     expect(box(page, "home", "Ask it something").checked).toBe(false);
   });
 
+  it("lets it tell and ask a device, which has no next turn to wait for", async () => {
+    const devices = [{ id: "d-kitchen", handle: "kitchen", name: "Kitchen speaker" }];
+    const client = owner({ chats: [HOME], devices, permits: [] });
+    const page = await shown(client);
+    expect(page.textContent).toContain("kitchen (a device) · Kitchen speaker");
+    expect(page.textContent).toContain("A device says or shows its answers where it stands.");
+    expect(box(page, "kitchen", "begin that turn")).toBeUndefined();
+    await clickSettled(box(page, "kitchen", "Tell it something"));
+    expect(client.sent).toEqual([{ action: "permit", workspaceId: "default", from: "t1", to: "d-kitchen", can: ["send"] }]);
+    expect(box(page, "kitchen", "Tell it something").checked).toBe(true);
+  });
+
   it("names no Home, and lets a chat others are in write to none", async () => {
-    const home = await shown(owner({ chats: [HOME], permits: [] }), { name: false, writes: true });
+    const home = await shown(owner({ chats: [HOME], devices: [], permits: [] }), { name: false, writes: true });
     expect(home.textContent).toContain("Your other chats call this one home.");
     expect(home.querySelector("input[type=text]")).toBeNull();
-    const shared = await shown(owner({ chats: [HOME, TRIP], permits: [] }), { name: true, writes: false });
+    const shared = await shown(owner({ chats: [HOME, TRIP], devices: [], permits: [] }), { name: true, writes: false });
     expect(shared.querySelector("fieldset")).toBeNull();
     expect(shared.textContent).toContain("Others are in this chat too");
   });

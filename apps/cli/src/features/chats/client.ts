@@ -34,8 +34,8 @@ export async function chatsCliCommand(options: ResolvedDataDirectory<ChatsComman
   });
 }
 
-/** Each chat that can be reached on a line, then who may write to whom. */
-function chatsText({ chats, permits }: ChatsAnswer, t: CoreT): string {
+/** Each chat and each device that can be reached on a line, then who may write to whom. */
+function chatsText({ chats, devices, permits }: ChatsAnswer, t: CoreT): string {
   return [
     ...chats.map(({ handle, title, of, taskId }) =>
       [
@@ -48,6 +48,7 @@ function chatsText({ chats, permits }: ChatsAnswer, t: CoreT): string {
         .join(" · "),
     ),
     ...(chats.length === 0 ? [t("cli.chats.none")] : []),
+    ...devices.map(({ handle, name, id }) => [handle, terminalText(name), t("cli.chats.device"), id].join(" · ")),
     ...permits.map(({ fromName, toName, can, inForce }) =>
       t(inForce ? "cli.chats.may" : "cli.chats.notNow", { from: terminalText(fromName), to: terminalText(toName), can: can.join(", ") }),
     ),

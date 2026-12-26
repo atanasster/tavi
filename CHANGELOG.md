@@ -58,6 +58,8 @@ change behaviour or stored data.
   asking you ([CLI](docs/CLI.md#tavi-chats)). A chat's agent then leaves another a message with
   `chats.send`, which you are asked about unless you let it; the other chat shows it and reads it
   at its next turn. With `chats.ask` it puts a question to that chat and quotes what it answers ([CONCEPTS](docs/CONCEPTS.md#chats-that-write-to-each-other)).
+  A device served by name can be written to and asked as well, says its answer aloud where it stands,
+  and may write to another device or a chat of yours once you let it ([DEVICE](docs/DEVICE.md#a-devices-chat-and-the-others)).
 - A board with an id of its own that you remove, turn away or replace is told to erase what your
   home gave it, your Wi-Fi's password too, at once or when it next connects. One that was reset
   is marked as gone, and gets its old place back when it joins again

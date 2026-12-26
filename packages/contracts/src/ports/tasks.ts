@@ -333,8 +333,11 @@ interface TaskRepositoryPortDefinition {
   listCallsForTools(input: ToolCallActivityQuery): readonly ToolCallActivity[];
   /** Create the task and its admission intent in one transaction, or resolve a retry. */
   admit(request: AdmitRequest): AdmitResult;
-  /** A person's Home with no turn in it: its task and prompt snapshot, and no admission. The Home they have, if they have one. */
-  openHome(request: AdmitRequest): string;
+  /**
+   * A chat with no turn in it: its task and prompt snapshot, and no admission. A person has one Home, and gets that one
+   * again; any other is the one its operation key opened before.
+   */
+  openChat(request: AdmitRequest): string;
   /**
    * The base this task selected at admission — or, with `admissionId`, the
    * base that admission's turn runs under.
@@ -444,9 +447,9 @@ interface TaskRepositoryPortDefinition {
   listMembers(taskId: string): readonly ChatMember[];
 }
 
-export type TaskRepositoryPort = Omit<AsyncRepository<TaskRepositoryPortDefinition>, "admit" | "openHome"> & {
+export type TaskRepositoryPort = Omit<AsyncRepository<TaskRepositoryPortDefinition>, "admit" | "openChat"> & {
   admit(input: SerializableAdmitRequest): Promise<AdmitResult>;
-  openHome(input: SerializableAdmitRequest): Promise<string>;
+  openChat(input: SerializableAdmitRequest): Promise<string>;
 };
 
 /**

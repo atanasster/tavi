@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import {
+  type ChatsAnswer,
+  type ChatsPayload,
   type HardwareJoin,
   type HardwareList,
   type HardwareManifestReview,
@@ -86,6 +88,7 @@ async function hardware({
   ports = [],
   voices = [],
   permits = [],
+  named = [],
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -101,10 +104,20 @@ async function hardware({
   ports?: string[];
   voices?: HardwareShown["voices"];
   permits?: HardwareShown["permits"];
+  /** The chats of the reader's that have a short name. */
+  named?: ChatsAnswer["chats"];
 } = {}) {
+  /** What was said of whom a device may write to. */
+  const reaches: object[] = [];
   const asked: HardwarePayload[] = [];
   const state = { devices, waiting };
   const request = async (command: string, given?: unknown) => {
+    if (command === "chats") {
+      const { action, ...payload } = given as ChatsPayload;
+      if (action === "permit") reaches.push(payload);
+      const chats: ChatsAnswer = { chats: named, devices: devices.map(({ id, handle, name }) => ({ id, handle, name })), permits: [] };
+      return { ok: true, result: chats };
+    }
     expect(command).toBe("hardware");
     const payload = given as HardwarePayload;
     if (payload.action === "list") return { ok: true, result: { devices: state.devices, door } };
@@ -148,7 +161,13 @@ async function hardware({
       <Hardware />
     </InWorkspace>,
   );
-  return { view, asked, state, ...pageOf(view) };
+  return {
+    reaches,
+    view,
+    asked,
+    state,
+    ...pageOf(view),
+  };
 }
 
 describe("Settings → Hardware", () => {
@@ -276,6 +295,18 @@ describe("Settings → Hardware", () => {
       { action: "permit", id: "hall", who: "device:greenhouse", can: ["see", "read"] },
       { action: "permit", id: "hall", who: "person:operator", can: [] },
     ]);
+  });
+
+  it("says whom a device's own chat may write to: another device, and a chat with a name", async () => {
+    const { view, reaches, press } = await hardware({ named: [{ taskId: "t-home", handle: "home" }] });
+    await press("Manage Hall");
+    const groups = [...view.querySelectorAll('section[aria-label="What the chat of Hall may write to"] fieldset')];
+    expect(groups.map((group) => group.querySelector("legend")?.textContent)).toEqual(["home", "greenhouse (a device)"]);
+    await clickSettled(groups[1]?.querySelectorAll("input")[1] as HTMLElement);
+    expect(reaches).toEqual([{ workspaceId: "default", from: "hall", to: "greenhouse", can: ["ask"] }]);
+    const alone = await hardware({ devices: [HALL] });
+    await alone.press("Manage Hall");
+    expect(alone.view.textContent).toContain("There is no other device yet, and none of your chats has a short name.");
   });
 
   it("asks whether a device's own chat may use what the device does itself, where it does something", async () => {

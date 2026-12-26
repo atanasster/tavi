@@ -1,5 +1,5 @@
 import { type ContentLabel, type CheckpointDescriptor, type InvocationContext, TaviError, type WorkflowMessage } from "@tavi/contracts";
-import { createAdmit, createOpenHome } from "./admission.js";
+import { createAdmit, createOpenChats } from "./admission.js";
 import { isEpochSummaryMessage } from "./epoch.js";
 import { latestCheckpointOf, listCheckpoints, buildWorkflowGraph, type CompiledWorkflowGraph } from "./graph.js";
 import { createIdleFolds } from "./idle-fold.js";
@@ -56,7 +56,7 @@ export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
 
     admit,
 
-    openHome: createOpenHome(scope),
+    ...createOpenChats(scope),
 
     prepareIdleFold: idleFolds.prepareIdleFold,
 

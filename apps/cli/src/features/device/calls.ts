@@ -1,7 +1,7 @@
 import { DEVICE_SAY_TTL_MS, DEVICE_SPOKEN_MAX, type CallRefusal, type DeviceClientEvent, type DevicePayload } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
-import { scriptLanguage, speakable } from "@tavi/plugin-device/speech";
+import { MoodTagReader, scriptLanguage, speakable } from "@tavi/plugin-device/speech";
 
 import { REAL_DEVICE_TIME, type DeviceTime, type DeviceTimer } from "./device-time.js";
 
@@ -21,6 +21,12 @@ export type DeviceAsk = Asked extends infer One
     ? Omit<One, "protocolVersion" | "epoch" | "sequence" | "runId" | "attemptId" | "at">
     : never
   : never;
+
+/** A whole reply without the tag that names its mood (`voice.moodTag`), which is for a face and not for words. */
+export function withoutMoodTag(reply: string): string {
+  const reader = new MoodTagReader();
+  return `${reader.push(reply)}${reader.end()}`;
+}
 
 /** What a device answers to one of them. */
 export type DeviceCallAnswer = Extract<DevicePayload, { readonly action: "accept" | "progress" | "result" }>;

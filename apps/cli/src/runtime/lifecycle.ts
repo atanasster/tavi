@@ -505,6 +505,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     router,
     routerProviders,
     writableChats: async (taskId) => openChats(await late.chatsReach?.listing(taskId)),
+    chatChain: async (taskId, admissionId) => await late.agentsService?.chatChain(taskId, admissionId),
     attachWorld: (world) => {
       late.world = world;
     },

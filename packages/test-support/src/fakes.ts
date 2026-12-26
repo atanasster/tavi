@@ -427,9 +427,12 @@ export function createInMemoryTaskRepository(
       return pinned ?? own;
     },
     putTaskSnapshot: async (...args) => writeSnapshot(...args),
-    async openHome(request: SerializableAdmitRequest): Promise<string> {
+    async openChat(request: SerializableAdmitRequest): Promise<string> {
       const existing = [...tasks.values()].find(
-        (task) => task.chatKind === "home" && task.workspaceId === request.workspaceId && task.principalId === request.principalId,
+        (task) =>
+          (request.chatKind === "home" ? task.chatKind === "home" : task.creationOperationKey === request.operationKey) &&
+          task.workspaceId === request.workspaceId &&
+          task.principalId === request.principalId,
       );
       if (existing !== undefined) return existing.taskId;
       const { task, admission } = await this.admit(request);

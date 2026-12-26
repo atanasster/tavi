@@ -7,14 +7,13 @@ import {
   type ChatPermitName,
   type ChatsAnswer,
   type ContentLabel,
-  type ModelOutcome,
-  type ModelPort,
   type ModelRequest,
 } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { householdOf, SAM, withSam } from "../support/household.js";
+import { passesOn } from "../support/passing-chats.js";
 
 /** One chat's agent leaves another a message: whom it may, when it is read, and where it ends. */
 
@@ -23,33 +22,6 @@ const running: (() => unknown)[] = [];
 afterEach(async () => {
   for (const stop of running.splice(0).reverse()) await stop();
   directories.cleanup();
-});
-
-/**
- * Passes on what it was last told: "route:garden,trip" is sent to garden as "route:trip", and "query:garden,trip" asked of
- * it as "query:trip". Then says what came of it. Asked "slow", it answers once `slow` lets it.
- */
-const passesOn = (requests: ModelRequest[], slow: { until?: Promise<void> }): ModelPort => ({
-  stream: async (request): Promise<ModelOutcome> => {
-    requests.push(request);
-    const { attemptId, messages } = request;
-    const asked = messages.findLastIndex(({ role, text }) => role === "user" && !text.startsWith("Runtime facts"));
-    const said = JSON.stringify(messages[asked]);
-    const done = messages.slice(asked + 1).find(({ role }) => role === "tool");
-    const [, how, first, rest] = /(route|query):([a-z]+),?([a-z,]*)/u.exec(said) ?? [];
-    const base = { status: "completed", attemptId, usage: {} } as const;
-    const answer = (text: string): ModelOutcome => ({ ...base, text, toolCalls: [], finishReason: "stop" });
-    if (how === "query" && done !== undefined) return answer(`It said: ${JSON.stringify(done)}`);
-    if (said.includes("slow?")) await slow.until;
-    if (said.includes("how many beans")) return answer("Forty beans.");
-    if (done !== undefined || first === undefined) return answer("Noted.");
-    const words = (last: string): string => (rest === "" ? last : `${how ?? ""}:${rest ?? ""}`);
-    const [name, input] =
-      how === "route"
-        ? ["chats.send", { to: first, message: words("the beans want water") }]
-        : ["chats.ask", { to: first, question: words("how many beans?") }];
-    return { ...base, text: "", toolCalls: [{ id: "call-a", name, input }], finishReason: "tool-calls" };
-  },
 });
 
 async function home() {

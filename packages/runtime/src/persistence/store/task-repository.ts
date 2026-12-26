@@ -460,9 +460,13 @@ export class SqliteTaskRepository implements TaskRepositoryPort {
     return this.#findTaskByOperationKey(workspaceId, principalId, operationKey);
   }
 
-  openHome(request: AdmitRequest): string {
+  openChat(request: AdmitRequest): string {
     return this.#store.transactionImmediate(() => {
-      const existing = this.homeOf(request.workspaceId, request.principalId);
+      const { workspaceId, principalId, operationKey } = request;
+      const existing =
+        request.chatKind === "home"
+          ? this.homeOf(workspaceId, principalId)
+          : this.getByOperationKey(workspaceId, principalId, operationKey)?.taskId;
       if (existing !== undefined) return existing;
       const { task, admission } = this.admit(request);
       // The task and its snapshot stay; the admission would read as a turn nobody took.

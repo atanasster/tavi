@@ -1,4 +1,5 @@
-import type { ChatsAnswer, ChatsPayload } from "@tavi/contracts";
+import { canonicalJson, type ChatsAnswer, type ChatsPayload } from "@tavi/contracts";
+import { sha256Hex } from "@tavi/node-kit";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -156,6 +157,88 @@ describe("what one chat may do with another", () => {
     });
   });
 
+  it("is said of a device by its handle, from it and to it, by an admin", async () => {
+    const directory = await withChats({ h: { chatKind: "home" }, t1: {}, sams: { principalId: SAM } });
+    await addDevices(directory, [
+      ["kitchen", "Kitchen speaker"],
+      ["hall", "Hall"],
+      ["buttons", "Button box"],
+    ]);
+    const silent = canonicalJson({ manifest: 1, device: { model: "box" }, style: { channel: "none" } });
+    await withDevices(directory, async (registry, { people }) => {
+      await registry.describe("buttons", null, silent);
+      await registry.approve("buttons", null, sha256Hex(silent));
+      await people.add({ workspaceId: "default", principalId: SAM, name: "Sam", role: "admin", state: "active", now: AT });
+    });
+    await asking(directory, { action: "name", chat: "t1", handle: "garden" });
+    await asking(directory, { action: "name", chat: "sams", handle: "shed" }, SAM);
+    // One that says it answers nobody has no chat to write to.
+    const seen = await asking(directory, { action: "permit", from: "garden", to: "kitchen", can: ["ask"] });
+    expect(seen).toMatchObject({
+      devices: [{ handle: "kitchen", name: "Kitchen speaker" }, { handle: "hall" }],
+      permits: [{ fromName: "garden", to: { kind: "device" }, toName: "kitchen", can: ["ask"], inForce: true }],
+    });
+    expect(await asking(directory, { action: "permit", from: "garden", to: "buttons", can: ["ask"] })).toBe("error.chats.noChat");
+    for (const [from, to] of [
+      ["kitchen", "hall"],
+      ["kitchen", "garden"],
+    ] as const)
+      await asking(directory, { action: "permit", from, to, can: ["send"] });
+    expect(await asking(directory, { action: "permit", from: "hall", to: "hall", can: ["send"] })).toBe("error.chats.itself");
+    // A device speaks for the main admin: another admin's chats and the devices write nothing to each other, and what was
+    // let is neither told to them nor theirs to take back.
+    for (const [from, to, can] of [
+      ["kitchen", "shed", ["send"]],
+      ["shed", "kitchen", ["ask"]],
+      ["hall", "kitchen", ["ask"]],
+      ["kitchen", "t1", []],
+    ] as const)
+      expect(await asking(directory, { action: "permit", from, to, can: [...can] }, SAM)).toBe("error.chats.notTheDevices");
+    expect(await asking(directory, { action: "list" }, SAM)).toMatchObject({ devices: [], permits: [] });
+  });
+
+  it("means the chat with a name that is a device's id too, and that device by its handle", async () => {
+    const directory = await withChats({ t1: {}, t2: {} });
+    await asking(directory, { action: "name", chat: "t1", handle: "garden" });
+    // Its handle is another, since a chat has that name.
+    await addDevices(directory, ["garden", "hall"]);
+    const speaker = await withDevices(directory, (registry) => registry.get("garden")?.handle ?? "");
+    expect(speaker).not.toBe("garden");
+    const seen = await asking(directory, { action: "permit", from: "garden", to: speaker, can: ["send"] });
+    expect(seen).toMatchObject({ permits: [{ from: { kind: "chat", id: "t1" }, to: { kind: "device", id: "garden" } }] });
+    expect(await asking(directory, { action: "permit", from: "t2", to: "garden", can: ["send"] })).toMatchObject({
+      permits: [{ to: { kind: "device" } }, { from: { id: "t2" }, to: { kind: "chat", id: "t1" } }],
+    });
+    // By its id too, while no chat is called so.
+    expect(await asking(directory, { action: "permit", from: "t2", to: "hall", can: ["send"] })).not.toBeTypeOf("string");
+  });
+
+  it("lists what a device was let that answers nobody any more, as not in force, and takes it back", async () => {
+    const directory = await withChats({ t1: {} });
+    await addDevices(directory, ["kitchen"]);
+    await asking(directory, { action: "permit", from: "t1", to: "kitchen", can: ["ask"] });
+    const silent = canonicalJson({ manifest: 1, device: { model: "box" }, style: { channel: "none" } });
+    await withDevices(directory, async (registry) => {
+      await registry.describe("kitchen", null, silent);
+      await registry.approve("kitchen", null, sha256Hex(silent));
+    });
+    expect(await asking(directory, { action: "list" })).toMatchObject({ devices: [], permits: [{ toName: "kitchen", inForce: false }] });
+    expect(await asking(directory, { action: "permit", from: "t1", to: "kitchen", can: [] })).toMatchObject({ permits: [] });
+  });
+
+  it("names no device to a member, whose chats use none", async () => {
+    const directory = await withChats({ sams: { principalId: SAM } });
+    await addDevices(directory, ["hall"]);
+    await withStore(directory, async (store) => {
+      const { people } = store.asPort().repositories;
+      await people.add({ workspaceId: "default", principalId: SAM, name: "Sam", role: "member", state: "active", now: AT });
+    });
+    await asking(directory, { action: "name", chat: "sams", handle: "shed" }, SAM);
+    expect(await asking(directory, { action: "list" }, SAM)).toMatchObject({ devices: [] });
+    expect(await asking(directory, { action: "permit", from: "shed", to: "hall", can: ["send"] }, SAM)).toBe("error.chats.nobodyCalled");
+    expect(await asking(directory, { action: "permit", from: "hall", to: "shed", can: ["send"] }, SAM)).toBe("error.chats.nobodyCalled");
+  });
+
   it("is a member's own to say on their page, and nobody else's", async () => {
     const { admin, sam, theirs } = await twoPeople(directories.create(), running);
     expect(await admin.ask("chats", { action: "name", chat: theirs.approving, handle: "garden" })).toMatchObject({ ok: true });
@@ -178,6 +261,10 @@ describe("tavi chats", () => {
     const directory = await withChats({ h: { chatKind: "home" }, t1: {} });
     expect((await run(directory, "name", "t1", "garden")).out).toMatch(/^home · .*h\ngarden · .*t1\n$/);
     expect((await run(directory, "permit", "garden", "home", "--can", "send,ask")).out).toContain("garden may write to home: send, ask\n");
+    await addDevices(directory, ["hall"]);
+    expect((await run(directory, "permit", "hall", "garden", "--can", "ask")).out).toMatch(
+      /\nhall · hall · a device · hall\n[\s\S]*hall may write to garden: ask\n/u,
+    );
     expect((await run(directory, "name", "nobody", "x")).err).toContain("No chat of yours is called nobody");
     await withStore(directory, async (store) => {
       await store.asPort().repositories.tasks.addMember({ taskId: "t1", principalId: SAM, addedBy: "operator", addedAt: AT });

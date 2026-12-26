@@ -386,8 +386,8 @@ describe("the tools that read devices", () => {
   it("list the person's other chats too, and by themselves where no device is reached", async () => {
     const task = (more: Partial<TaskRecord> = {}) => ({ taskId: "t", ...more }) as TaskRecord;
     const chats: ReachedChat[] = [
-      { handle: "garden", own: true, task: task(), can: ["send", "wake"] },
-      { handle: "trip", own: true, task: task({ members: ["sam"] }), can: ["send", "ask"] },
+      { handle: "garden", end: { kind: "chat", id: "t" }, task: task(), can: ["send", "wake"] },
+      { handle: "trip", end: { kind: "chat", id: "t" }, task: task({ members: ["sam"] }), can: ["send", "ask"] },
     ];
     const { call, offered } = home(undefined, chats);
     const listed = [

@@ -10,7 +10,9 @@ export const CHATS_USAGE = `tavi chats <action> [options]
 
 Your chats, as they reach each other. A chat you give a short name can be sent
 a message, or asked something, by another of yours. Your Home is always called
-home. Nothing reaches a chat with no name.
+home. Nothing reaches a chat with no name. A device that answers (tavi device
+list) has a chat of its own, reached by the device's handle, and says aloud
+what it answers there.
 
 Actions:
   list                  The chats that can be reached, and which may write to
@@ -24,7 +26,9 @@ Actions:
                         asking you each time: leave it a message that it reads
                         at its next turn (send), have its message begin that
                         turn at once (wake), or ask it something (ask). One way
-                        only: the other needs a permit of its own
+                        only: the other needs a permit of its own.
+                        Either may be a device, by its handle. A device writes
+                        only to what you let it: nobody is there to be asked
 
 Options:
   --workspace <id>      The chats' workspace (default: ${DEFAULT_WORKSPACE_ID})

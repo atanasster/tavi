@@ -476,6 +476,11 @@ export const settings = {
   "settings.hardware.saveSpeech": "Запази как говори",
   "settings.hardware.permits": "Чии разговори знаят за него",
   "settings.hardware.permitsOf": "Чии разговори знаят за {name}",
+  "settings.hardware.chats": "На кого може да пише собственият му разговор",
+  "settings.hardware.chatsOf": "На кого може да пише разговорът на {name}",
+  "settings.hardware.chatsHint":
+    "До него няма кой да каже „да“, затова то пише само там, където отбележиш тук. Казаното от него се приема за прочетено отвън.",
+  "settings.hardware.chatsNone": "Още няма друго устройство, нито твой чат с кратко име.",
   "settings.hardware.permitsHint":
     "Може само разговор на администратор или на устройство: никога такъв, който четат и други, нито на член на дома. Дали има някого там, се избира отделно, защото казва кой си е у дома.",
   "settings.hardware.permitPerson": "Разговорите на {who}",

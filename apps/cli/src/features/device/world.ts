@@ -1,4 +1,5 @@
 import type { CameraZone, HeartbeatSignal, HeartbeatSignalSource, PresenceReading } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
 import type { SensorHub, VisualSlice, WorldSnapshot } from "@tavi/sensors";
 import { z } from "zod";
@@ -117,7 +118,7 @@ export function worldPortOf(
   workspaceId: () => string,
   hub: () => SensorHub | undefined,
   /** Whether any device is served by name, and what a chat is told of them. */
-  devices: { readonly any: () => boolean; readonly told: RuntimeWorldPort["told"]; readonly settled: RuntimeWorldPort["settled"] },
+  devices: { readonly any: () => boolean } & Pick<RuntimeWorldPort, "told" | "settled" | "chats">,
 ): RuntimeWorldPort {
   const mine = (asked: string): SensorHub | undefined => (asked === workspaceId() ? hub() : undefined);
   return {
@@ -135,6 +136,7 @@ export function worldPortOf(
     settled: async (settlement) => {
       if (settlement.invocation.workspaceId === workspaceId()) await devices.settled(settlement);
     },
+    ...definedOnly({ chats: devices.chats }),
   };
 }
 

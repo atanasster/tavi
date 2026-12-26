@@ -3,21 +3,22 @@ import { describe, expect, it } from "vitest";
 
 import { homeWith, programOf } from "../support/device-calls.js";
 
+const SPEAKS = {
+  manifest: 1,
+  device: { model: "ear" },
+  style: { channel: "speech" },
+  capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
+};
+
 /** A chat has a device in another room say something, from the card its person answers to what the model is told. */
 
 describe("a chat that has a device say something", () => {
   it("asks its person, no more once they always allow it, and is told what came of it", async () => {
-    const { directory, requests, repositories, asks, statusIs, approves } = await homeWith(
-      "hall",
-      "Hall",
-      {
-        manifest: 1,
-        device: { model: "ear" },
-        style: { channel: "speech" },
-        capabilities: { speaks: { rateHz: 16_000, duplex: "half" } },
-      },
-      () => ({ device: "Hall", tool: "say", input: { text: "Dinner is ready." } }),
-    );
+    const { directory, requests, repositories, asks, statusIs, approves } = await homeWith("hall", "Hall", SPEAKS, () => ({
+      device: "Hall",
+      tool: "say",
+      input: { text: "Dinner is ready." },
+    }));
     const { client, said } = await programOf(directory, "hall");
     /** Answers the newest of what the hall was given to say. */
     const heard = async (count: number, outcome: string) => {
@@ -152,5 +153,44 @@ describe("a chat that has a device say something", () => {
     await ends(2);
     expect(called()[1]).toMatchObject({ input: { name: "bow" }, n: 2 });
     await statusIs(taught, "completed");
+  });
+
+  it("is a device's own chat too, once that device was let: a speaker puts a line on the display of another", async () => {
+    const { directory, runtime, repositories, adds } = await homeWith("kitchen", "Kitchen", SPEAKS, () => ({
+      device: "hall",
+      tool: "show",
+      input: { text: "Dinner is ready" },
+    }));
+    const shows = {
+      catalog: ["caption", "card.message"],
+      face: "none",
+      width: 128,
+      height: 64,
+      shape: "rect",
+      color: "mono",
+      update: "fast",
+      pointer: "none",
+      buttons: 0,
+      text: { scripts: ["latin"], lines: 2, columns: 20 },
+    };
+    await adds("hall", "Hall", { manifest: 1, device: { model: "panel" }, capabilities: { shows } });
+    const [kitchen, hall] = [await programOf(directory, "kitchen"), await programOf(directory, "hall")];
+    const shown: string[] = [];
+    hall.client.onEvent(({ event }) => {
+      const { kind, id, text } = event as { readonly kind: string; readonly id?: string; readonly text?: string };
+      if (kind !== "device.show") return;
+      shown.push(text ?? "");
+      void hall.client.request("device", { action: "result", id, outcome: "done" } as never, "shown");
+    });
+    await repositories.permits.set(
+      { holder: { kind: "device", id: "kitchen" }, device: "hall", can: ["see", "read", "operate"] },
+      runtime.clock.now(),
+    );
+    const { result } = await kitchen.client.request("device", { action: "utterance", text: "tell the hall", utteranceId: "one" }, "one");
+    const { taskId } = result as { readonly taskId: string };
+    await waitFor(() => shown.length === 1);
+    expect(shown).toEqual(["Dinner is ready"]);
+    // It was let once, and nobody is asked each time.
+    expect(await repositories.approvals.listForTask(taskId)).toEqual([]);
   });
 });

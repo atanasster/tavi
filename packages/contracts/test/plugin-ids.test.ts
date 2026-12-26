@@ -34,7 +34,7 @@ describe("isTaintReason", () => {
 
   it("names where the untrusted content came from: a camera read is not the web (SER8 DEV-5)", () => {
     const camera = { ...UNTRUSTED_UNKNOWN_SOURCE, sources: ["device" as const] };
-    expect(taintReasonOf(camera)).toBe("the conversation contains untrusted content from what the device's camera read");
+    expect(taintReasonOf(camera)).toBe("the conversation contains untrusted content from what a device heard, saw or answered");
     expect(taintReasonOf({ ...camera, sources: ["web", "email"] })).toBe(
       "the conversation contains untrusted content from the web and from an email",
     );

@@ -16,7 +16,7 @@ import {
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
-import { beginsTurn, leaveInChat } from "./chats.js";
+import { beginsTurn, leaveInChat, roomLabel } from "./chats.js";
 import { endedLabel, offloadIfNeeded, type AgentCommunicationContext, type Hold } from "./context.js";
 import { atWork, clipUtf8, owe, suspended, takesNoWake, takeUpMail, wake } from "./results.js";
 
@@ -91,6 +91,8 @@ export async function askChat(ctx: AgentCommunicationContext, input: ChatAskInpu
     // Nobody hears an answer to a call that failed: with no other that waits, it is not asked any more.
     asked.tell.delete(settle);
     if (asked.tell.size === 0) ctx.asks.delete(messageId);
+    // It may have been left there all the same.
+    ctx.asksRead.delete(recipientTaskId);
     throw error;
   }
   // It goes on once somebody answered there: nobody here waits that long.
@@ -153,7 +155,7 @@ async function settleAsk(ctx: AgentCommunicationContext, ask: AgentMailboxEnvelo
     const [answers, asker] = await Promise.all([tasks.get(ask.recipientTaskId), tasks.get(ask.senderTaskId)]);
     if (answers === undefined || asker === undefined || ask.chat === undefined) return undefined;
     // All that the chat had read when it answered: a page it was told by taints whoever reads the answer.
-    const label = crossPrincipalLabel(await endedLabel(ctx, answers), answers, asker.principalId);
+    const label = roomLabel(crossPrincipalLabel(await endedLabel(ctx, answers), answers, asker.principalId), answers);
     const asked = ctx.asks.get(ask.messageId);
     const waiting = [...(asked?.tell ?? [])];
     // Late, it begins a turn: never one whose hold went with an earlier owner, nor one that others read by now, as the
@@ -194,18 +196,27 @@ async function settleAsk(ctx: AgentCommunicationContext, ask: AgentMailboxEnvelo
   }
 }
 
+/** Whether a chat asked `taskId` something since this owner runs that is not answered yet. */
+const isAsked = (ctx: AgentCommunicationContext, taskId: string): boolean => [...ctx.asks.values()].some(({ to }) => to === taskId);
+
 /** Answers what `taskId` was asked and is done with. Answers with the chats that wait no more, which are to be woken. */
 async function settleAsks(ctx: AgentCommunicationContext, taskId: string): Promise<readonly string[]> {
   const { mailbox, tasks } = ctx.options;
+  // Every turn of every chat ends here, and hardly any was asked something.
+  if (ctx.asksRead.has(taskId) && !isAsked(ctx, taskId)) return [];
   const asks = await mailbox.listAsks(taskId);
-  if (asks.length === 0) return [];
+  if (asks.length === 0) {
+    ctx.asksRead.add(taskId);
+    return [];
+  }
   const [task, admissions] = await Promise.all([tasks.get(taskId), tasks.listAdmissions(taskId)]);
   const woken: string[] = [];
   for (const ask of asks) {
     const came = cameOf(ctx, ask, admissions);
     if (came === "open" && task !== undefined && !takesNoWake(task)) continue;
     try {
-      const asker = await settleAsk(ctx, ask, came === "open" ? "" : (came.said ?? "").trim());
+      const said = came === "open" ? "" : (came.said ?? "");
+      const asker = await settleAsk(ctx, ask, (ctx.options.wordsOfReply?.(said) ?? said).trim());
       if (asker !== undefined) woken.push(asker);
     } catch (error) {
       // The next to be settled there tries it again: neither the chat's other questions nor its mail wait for it.
@@ -217,6 +228,7 @@ async function settleAsks(ctx: AgentCommunicationContext, taskId: string): Promi
 
 /** Begins the turn of the question that has waited longest, if `taskId` is free to take one; of the next, if that one cannot begin. */
 async function beginAsk(ctx: AgentCommunicationContext, taskId: string): Promise<boolean> {
+  if (!isAsked(ctx, taskId)) return false;
   for (const ask of await ctx.options.mailbox.listAsks(taskId)) {
     const hold = ask.deliveryState === "pending" ? ctx.asks.get(ask.messageId)?.hold : undefined;
     if (hold === undefined) continue;

@@ -5,6 +5,7 @@ import {
   CHAT_TURNS_MAX,
   CHAT_TURNS_WINDOW_MS,
   CHAT_UNREAD_MAX,
+  DEVICE_ASK_WAIT_MS,
   MAX_AGENT_ENVELOPE_INLINE_BYTES,
   TaviError,
   TOOL_LABEL_KEY,
@@ -15,6 +16,7 @@ import {
   type CallAssessment,
   type ChatPermitName,
   type InvocationContext,
+  type TaskRecord,
   type TaviErrorCode,
   type ToolHandler,
   type ToolResultLabel,
@@ -29,12 +31,14 @@ import { cardWords } from "../approvals/card-words.js";
 import type { ChatNameRepositories } from "./names.js";
 import {
   calledIn,
-  chatEnd,
   isLet,
+  isWoken,
+  othersRead,
   reachedChat,
   whyNotNow,
   writingChat,
   type ChatsReach,
+  type DeviceChats,
   type ReachedChat,
   type WritingChat,
 } from "./reach.js";
@@ -69,15 +73,24 @@ const AskSchema = z.strictObject({
     .describe("One question, whole in itself: the other chat has read nothing of this one"),
 });
 
+const isLetBy = (toolId: string, target: ReachedChat): boolean => {
+  const permit = PERMIT_OF.get(toolId);
+  return permit !== undefined && isLet(target, permit);
+};
+
 export interface ChatToolsDependencies {
-  readonly repositories: Pick<AsyncPersistenceRepositories, "agentMailbox">;
+  readonly repositories: Pick<AsyncPersistenceRepositories, "agentMailbox" | "tasks">;
   readonly reach: ChatsReach;
+  /** The devices served by name, once the owner serves them. */
+  readonly devices: () => DeviceChats | undefined;
   readonly agents: Pick<AgentCommunicationServicePort, "writeToChat" | "askChat">;
   /** Shows the message in the chat it went to, for whoever reads that chat. Best effort. */
   readonly shown: (message: {
     readonly id: string;
     readonly from: WritingChat;
-    readonly to: ReachedChat;
+    readonly to: TaskRecord;
+    /** What the chat it came from is called there. */
+    readonly name: string | undefined;
     readonly text: string;
     /** Whether it asks for an answer. */
     readonly asks: boolean;
@@ -117,7 +130,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
     const said = typeof to === "string" ? to : "?";
     const target = reaches === undefined ? undefined : reachedChat(reaches, said);
     const called = target?.handle ?? clip(said, 80);
-    const others = target?.task.members !== undefined;
+    const others = target !== undefined && othersRead(target);
     const base: CallAssessment = {
       ...(target === undefined ? {} : { bindingHash: readersOf(target) }),
       display: {
@@ -127,17 +140,35 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
       },
       subjects: [called],
       risk: "medium",
-      reasons: [t("approval.reason.otherChat"), ...(others ? [t("approval.reason.othersRead")] : [])],
+      reasons: [
+        t(target?.device !== undefined ? "approval.reason.deviceChat" : "approval.reason.otherChat"),
+        ...(others ? [t("approval.reason.othersRead")] : []),
+      ],
       // Whoever is in the other chat reads it: each message there is asked about, and what is private here most of all.
       ...(others ? { sink: "reply", groupDestination: true, onceOnly: true } : {}),
+      // Whoever is in that room hears what comes of it. A device that was let reach another is asked about no more: what
+      // it is answered counts as from outside each time, and nobody stands there to say yes.
+      ...(target?.device !== undefined && !(turn?.chat.end.kind === "device" && isLetBy(toolId, target)) ? { sink: "message" } : {}),
     };
     // It can only fail, so nobody is asked about it.
     if (reaches !== undefined && target === undefined)
       return { ...base, hardDeny: clip(`${toolId} refused: ${nobody(said, reaches)}`, 500) };
     const barred = turn === undefined || target === undefined ? undefined : whyNotNow(turn, target);
     if (barred !== undefined) return { ...base, hardDeny: clip(`${toolId} refused: ${barred}`, 500) };
-    const permit = PERMIT_OF.get(toolId);
-    return permit !== undefined && target !== undefined && isLet(target, permit) ? base : { ...base, effect: "external" };
+    return target !== undefined && isLetBy(toolId, target) ? base : { ...base, effect: "external" };
+  };
+
+  /** The chat a device speaks in: a new one where nothing was said to it yet, or not for a while. */
+  const chatOf = async (deviceId: string): Promise<TaskRecord | undefined> => {
+    const devices = deps.devices();
+    if (devices === undefined) return undefined;
+    try {
+      return await repositories.tasks.get(await devices.open(deviceId));
+    } catch (error) {
+      // Nothing was written: the call did not fail half way.
+      const { code, message } = TaviError.from(error);
+      throw refused(code, message);
+    }
   };
 
   /** Who `to` is, once it is certain that this call may reach it, and the line of messages that it goes on with. */
@@ -153,15 +184,17 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
       throw refused("NOT_AUTHORIZED", `this chat may not reach ${target.handle} any more without being allowed to: call it again to ask`);
     if (expectedBindingHash !== undefined && expectedBindingHash !== readersOf(target))
       throw refused("CONFLICT", `who reads ${target.handle} changed since this was approved: call it again to ask`);
-    const { taskId } = target.task;
     // The same call run again leaves the same message. A model may give two calls of a turn one id.
-    const id = `chat-${sha256Hex(JSON.stringify([toolId, context.runId, context.turnStartedAt, callId, taskId, words])).slice(0, 40)}`;
+    const id = `chat-${sha256Hex(JSON.stringify([toolId, context.runId, context.turnStartedAt, callId, target.end.id, words])).slice(0, 40)}`;
     const barred = whyNotNow(turn, target);
     if (barred !== undefined) throw refused("CONFLICT", barred);
     const { chain } = turn;
+    const there = target.device === undefined ? target.task : await chatOf(target.device.id);
+    if (there === undefined) throw refused("NOT_FOUND", nobody(to, from.reaches));
     return {
       from,
       target,
+      there,
       id,
       line: { ...calledIn(from, target), hops: (chain?.hops ?? 0) + 1, origin: chain?.origin ?? from.end },
     };
@@ -182,11 +215,11 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
     sink: "none",
     version: "1.0.0",
     description:
-      'Leave a message in another of the person\'s chats, by its short name, as "home" or "garden": to hand over what was found or decided here, or when they ask to tell that chat something. The agent there reads it as a note from this chat when that chat next takes a turn. No answer comes back: for one, chats.ask. To message a person, use messaging.send_to; for a task you delegated, agents.send.',
+      'Leave a message in another of the person\'s chats, by its short name, as "home" or "garden", or with a device that answers, by its handle: to hand over what was found or decided here, or when they ask to tell that chat something. The agent there reads it as a note from this chat when that chat next takes a turn. No answer comes back: for one, chats.ask. To message a person, use messaging.send_to; for a task you delegated, agents.send.',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: SendSchema,
-    offered: async ({ taskId }) => taskId !== undefined && (await reach.listing(taskId)) !== undefined,
+    offered: async ({ taskId, task }) => taskId !== undefined && (await reach.listing(taskId, task)) !== undefined,
     assess: (input, context) => assess(CHATS_SEND_TOOL_ID, input, context),
     handler: async (call) => {
       const { input, context, contextLabel } = call;
@@ -195,8 +228,8 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
       const { to, message } = parsed.data;
       if (Buffer.byteLength(message) > CHAT_MESSAGE_MAX_BYTES)
         throw refused("INVALID_INPUT", `a message is at most ${String(CHAT_MESSAGE_MAX_BYTES)} bytes of UTF-8`);
-      const { from, target, id, line } = await reached(CHATS_SEND_TOOL_ID, to, message, call);
-      const { taskId } = target.task;
+      const { from, target, there, id, line } = await reached(CHATS_SEND_TOOL_ID, to, message, call);
+      const { taskId } = there;
       // One at a time for each chat: calls of one step run together, and each counts what those before it left.
       const { wakes } = await inTurn(taskId, async () => {
         const mailbox = repositories.agentMailbox;
@@ -208,7 +241,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
             "CONFLICT",
             `${target.handle} has not read the last ${String(unread.length)} messages of this chat yet: leave no more now`,
           );
-        const wakes = isLet(target, "wake") && (await turnsBegun(context.runId, taskId, id)) < CHAT_TURNS_MAX;
+        const wakes = isWoken(target) && (await turnsBegun(context.runId, taskId, id)) < CHAT_TURNS_MAX;
         return await agents.writeToChat({
           actor: { ...labelledActorFrom(context, contextLabel, undefined), runId: context.runId },
           messageId: id,
@@ -217,7 +250,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
           chat: { ...line, ...(wakes ? { wakes: true } : {}) },
         });
       });
-      await deps.shown({ id, from, to: target, text: message, asks: false });
+      await deps.shown({ id, from, to: there, name: line.name, text: message, asks: false });
       if (wakes) deps.wake(taskId);
       return {
         to: target.handle,
@@ -233,7 +266,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
     sink: "none",
     version: "1.0.0",
     description:
-      "Ask another of the person's chats a question, by its short name, and get its answer here: for what that chat knows and this one does not, as what was decided there. The agent there takes a turn to answer, which takes a while; it cannot see this chat. To tell it something, chats.send. For what a device measures, devices.read.",
+      "Ask another of the person's chats a question, by its short name, or a device that answers, by its handle, and get the answer here: for what that chat knows and this one does not, as what was decided there. The agent there takes a turn to answer, which takes a while; it cannot see this chat. To tell it something, chats.send. For what a device measures, devices.read.",
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: AskSchema,
@@ -242,7 +275,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
     // The answer carries the label of all that chat had read, as another agent's words do.
     outputSource: "agent",
     labelledByStore: true,
-    offered: async ({ taskId }) => taskId !== undefined && (await reach.listing(taskId)) !== undefined,
+    offered: async ({ taskId, task }) => taskId !== undefined && (await reach.listing(taskId, task)) !== undefined,
     assess: (input, context) => assess(CHATS_ASK_TOOL_ID, input, context),
     handler: async (call) => {
       const { input, context, contextLabel, signal } = call;
@@ -254,8 +287,8 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
           "INVALID_INPUT",
           `a question is at most ${String(MAX_AGENT_ENVELOPE_INLINE_BYTES)} bytes of UTF-8: leave what is longer with chats.send first`,
         );
-      const { from, target, id, line } = await reached(CHATS_ASK_TOOL_ID, to, question, call);
-      const { taskId } = target.task;
+      const { from, target, there, id, line } = await reached(CHATS_ASK_TOOL_ID, to, question, call);
+      const { taskId } = there;
       const asking = await inTurn(taskId, async () => {
         // Stopped while it waited for its turn to ask: nothing is begun for it.
         if (signal.aborted) throw new TaviError("CANCELLED", `${CHATS_ASK_TOOL_ID} was cancelled`);
@@ -274,10 +307,11 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
           content: question,
           chat: { ...line, wakes: true },
           askedBy: target.handle,
-          waitMs: CHAT_ASK_WAIT_MS,
+          // Whoever asked a device stands there and waits.
+          waitMs: from.end.kind === "device" ? DEVICE_ASK_WAIT_MS : CHAT_ASK_WAIT_MS,
           signal,
           begin: async () => {
-            await deps.shown({ id, from, to: target, text: question, asks: true });
+            await deps.shown({ id, from, to: there, name: line.name, text: question, asks: true });
             deps.wake(taskId);
             left();
           },
@@ -288,7 +322,11 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
       const came = await asking.answer;
       if (signal.aborted) throw new TaviError("CANCELLED", `${CHATS_ASK_TOOL_ID} was cancelled`);
       if (came.answered)
-        return { from: target.handle, answer: came.text, [TOOL_LABEL_KEY]: { stored: came.label } satisfies ToolResultLabel };
+        return {
+          from: target.handle,
+          answer: came.text,
+          [TOOL_LABEL_KEY]: { stored: came.label } satisfies ToolResultLabel,
+        };
       return {
         from: target.handle,
         answered: false,
@@ -303,7 +341,8 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
 }
 
 /** Which chat is meant, and who reads it: what a person approves a message for. */
-const readersOf = ({ task }: ReachedChat): string => sha256Hex(JSON.stringify([task.taskId, task.members ?? []]));
+const readersOf = ({ end, device, task }: ReachedChat): string =>
+  sha256Hex(JSON.stringify([end.kind, end.id, device?.addedAt ?? null, task?.members ?? []]));
 
 /** Nothing was written: the call is over, and not one whose end nobody knows. */
 const refused = (code: TaviErrorCode, message: string): TaviError => new TaviError(code, message, { details: { refused: true } });
@@ -311,7 +350,7 @@ const refused = (code: TaviErrorCode, message: string): TaviError => new TaviErr
 /** The refusal of a chat that cannot be written to from here: there is none, or it is none of this person's. */
 function nobody(said: string, reaches: readonly ReachedChat[]): string {
   const others = reaches.map(({ handle }) => handle).join(", ");
-  return `no chat ${JSON.stringify(said)} can be written to from this one${others === "" ? "" : `; these can: ${others}`}`;
+  return `no chat ${JSON.stringify(said)} can be written to from this one${others === "" ? "" : `; these can: ${others}`}. A device that answers in no chat has devices.read and devices.call`;
 }
 
 /** Whether "always" said of `toolId` in a card is a permit of the chat that asked, and no rule for all of a person's. */
@@ -320,6 +359,7 @@ export const alwaysIsPermit = (toolId: string): boolean => PERMIT_OF.has(toolId)
 /** Lets the chat of a settled round do from now on what its person always allows it, beside what it was let already. */
 export async function letAlways(
   repositories: ChatNameRepositories,
+  devices: DeviceChats | undefined,
   { taskId, decisions }: Pick<ApprovalRoundSettlement, "taskId" | "decisions">,
   now: string,
 ): Promise<void> {
@@ -327,10 +367,10 @@ export async function letAlways(
     const can = PERMIT_OF.get(toolName);
     if (!approved || scope !== "always" || can === undefined) continue;
     for (const { argMatcher } of created ?? []) {
-      const chat = await writingChat(repositories, taskId);
+      const chat = await writingChat(repositories, taskId, devices);
       const target = argMatcher === undefined || chat === undefined ? undefined : reachedChat(chat.reaches, argMatcher);
-      if (chat === undefined || target === undefined || target.task.members !== undefined) continue;
-      await repositories.chatReach.permit({ from: chat.end, to: chatEnd(target.task.taskId), can: [...target.can, can] }, now);
+      if (chat === undefined || target === undefined || othersRead(target)) continue;
+      await repositories.chatReach.permit({ from: chat.end, to: target.end, can: [...target.can, can] }, now);
     }
   }
 }
