@@ -8,6 +8,7 @@ import {
   agentMessageGrant,
   type AgentActor,
   type AgentEnvelope,
+  type ChatAnswer,
   type InvocationContext,
   type TaskRecord,
   type FrontEnd,
@@ -84,6 +85,24 @@ export interface AgentCommunicationContext {
    * in the mailbox for the task's next turn.
    */
   readonly owed: Map<string, Hold>;
+  /**
+   * What chats asked others and is not answered: who asked whom, what the
+   * asking turn was held to, and how to tell it while it waits. In memory: a
+   * question outlives no restart of the owner.
+   */
+  readonly asks: Map<string, ChatAsked>;
+  /** The answers being written, so none is given twice. */
+  readonly answering: Set<string>;
+  /** Since when this owner runs: a turn left without an end before that runs no more. */
+  readonly startedAt: string;
+}
+
+interface ChatAsked {
+  readonly from: string;
+  readonly to: string;
+  readonly hold: Hold;
+  /** The calls that wait for the answer; none once they waited long enough. */
+  readonly tell: Set<(answer: ChatAnswer) => void>;
 }
 
 /**

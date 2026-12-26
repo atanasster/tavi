@@ -8,6 +8,9 @@ import {
 import type { StoreContext } from "./context.js";
 import { parseStoredRow, storedLabelOf } from "./stored-values.js";
 
+/** A question of another chat's: only the turn that is begun for it reads it. */
+const ASKED = "(kind = 'request' AND chat_json IS NOT NULL)";
+
 export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort {
   readonly #store: StoreContext;
 
@@ -64,7 +67,7 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
     const rows = this.#store.handle
       .prepare(
         `SELECT * FROM tavi_agent_mailbox
-          WHERE recipient_task_id = ? AND delivery_state = 'pending'
+          WHERE recipient_task_id = ? AND delivery_state = 'pending' AND NOT ${ASKED}
           ORDER BY created_at ASC, rowid ASC LIMIT ?`,
       )
       .all(taskId, limit) as AgentMailboxRow[];
@@ -92,7 +95,7 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
       const candidates = this.#store.handle
         .prepare(
           `SELECT message_id FROM tavi_agent_mailbox
-            WHERE recipient_task_id = ? AND delivery_state = 'pending'
+            WHERE recipient_task_id = ? AND delivery_state = 'pending' AND NOT ${ASKED}
             ORDER BY created_at ASC LIMIT ?`,
         )
         .all(input.taskId, input.limit) as { readonly message_id: string }[];
@@ -142,6 +145,7 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
     readonly leaseId: string;
     readonly limit: number;
     readonly readLeases?: readonly string[];
+    readonly ask?: string;
   }): {
     readonly envelopes: readonly AgentMailboxEnvelopeRecord[];
     readonly more: number;
@@ -151,7 +155,9 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
       const countPending = (): number =>
         (
           this.#store.handle
-            .prepare("SELECT COUNT(*) AS n FROM tavi_agent_mailbox WHERE recipient_task_id = ? AND delivery_state = 'pending'")
+            .prepare(
+              `SELECT COUNT(*) AS n FROM tavi_agent_mailbox WHERE recipient_task_id = ? AND delivery_state = 'pending' AND NOT ${ASKED}`,
+            )
             .get(input.taskId) as { readonly n: number }
         ).n;
       const held = this.#store.handle
@@ -168,7 +174,8 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
       const stale = this.#store.handle
         .prepare(
           `SELECT message_id, lease_id FROM tavi_agent_mailbox
-            WHERE recipient_task_id = ? AND delivery_state = 'delivered' AND lease_id LIKE 'mailbox-%' AND lease_id <> ?`,
+            WHERE recipient_task_id = ? AND delivery_state = 'delivered' AND lease_id LIKE 'mailbox-%' AND lease_id <> ?
+              AND NOT ${ASKED}`,
         )
         .all(input.taskId, input.leaseId) as { readonly message_id: string; readonly lease_id: string }[];
       for (const row of stale) {
@@ -181,10 +188,10 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
       const fresh = this.#store.handle
         .prepare(
           `SELECT * FROM tavi_agent_mailbox
-            WHERE recipient_task_id = ? AND delivery_state = 'pending'
+            WHERE recipient_task_id = ? AND delivery_state = 'pending' AND ${input.ask === undefined ? `NOT ${ASKED}` : `${ASKED} AND message_id = ?`}
             ORDER BY created_at DESC, rowid DESC LIMIT ?`,
         )
-        .all(input.taskId, Math.max(0, input.limit)) as AgentMailboxRow[];
+        .all(input.taskId, ...(input.ask === undefined ? [] : [input.ask]), Math.max(0, input.limit)) as AgentMailboxRow[];
       const pending = countPending();
       if (fresh.length === 0) return { envelopes: [], more: pending };
       const messageIds = fresh.map((row) => row.message_id);
@@ -197,7 +204,7 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
         envelopes: fresh.map((row) =>
           toAgentMailboxEnvelopeRecord({ ...row, delivery_state: "delivered", lease_id: input.leaseId, lease_expires_at: null }),
         ),
-        more: pending - fresh.length,
+        more: input.ask === undefined ? pending - fresh.length : pending,
       };
     });
   }
@@ -220,6 +227,18 @@ export class SqliteAgentMailboxRepository implements AgentMailboxRepositoryPort 
           WHERE recipient_task_id = ? AND delivery_state IN ('pending', 'delivered') AND created_at < ?`,
       )
       .run(taskId, before).changes;
+  }
+
+  listAsks(taskId: string): readonly AgentMailboxEnvelopeRecord[] {
+    const rows = this.#store.handle
+      .prepare(
+        `SELECT * FROM tavi_agent_mailbox
+          WHERE recipient_task_id = ? AND ${ASKED}
+            AND NOT EXISTS (SELECT 1 FROM tavi_agent_mailbox AS answer WHERE answer.message_id = tavi_agent_mailbox.message_id || '-answer')
+          ORDER BY created_at ASC, rowid ASC`,
+      )
+      .all(taskId) as AgentMailboxRow[];
+    return rows.map(toAgentMailboxEnvelopeRecord);
   }
 
   listReadBy(leaseId: string): readonly AgentMailboxEnvelopeRecord[] {

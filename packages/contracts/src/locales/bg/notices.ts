@@ -40,6 +40,8 @@ export const notices = {
     one: "{n} по-ранно съобщение е обобщено и архивирано като {artifact}.",
     other: "{n} по-ранни съобщения са обобщени и архивирани като {artifact}.",
   },
+  "notice.question.title": "Въпрос от чата „{name}“",
+  "notice.question.unnamed": "Въпрос от друг чат",
   "notice.message.unnamed": "Съобщение от друг чат",
   "notice.message.title": "Съобщение от чата „{name}“",
   "notice.folder.title": "Папката на този чат е почти пълна",

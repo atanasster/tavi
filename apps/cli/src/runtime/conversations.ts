@@ -129,14 +129,14 @@ export function composeConversations(composed: SchedulesContext) {
     registerChatTools(tools, {
       repositories: persistencePort.repositories,
       agents,
-      shown: async ({ id, from, to, text }) =>
-        await chatNotices.postMessage({ messageId: id, from: { name: calledIn(from, to).name, task: from.task }, to: to.task, text }),
+      shown: async ({ id, from, to, text, asks }) =>
+        await chatNotices.postMessage({ messageId: id, from: { name: calledIn(from, to).name, task: from.task }, to: to.task, text, asks }),
       // After the call, not inside it: the other chat's whole turn would run within this one's.
       wake: (taskId) => {
         const woken: Promise<void> = new Promise<void>((resolve) => setImmediate(resolve))
           .then(async () => void (await agents.wakeIfOwed(taskId)))
           .catch((error: unknown) => {
-            logger.warn("a chat could not be begun to read a message", { taskId, reason: errorMessage(error) });
+            logger.warn("a chat could not be begun to read what another wrote", { taskId, reason: errorMessage(error) });
           })
           .finally(() => pendingAnnounces.delete(woken));
         pendingAnnounces.add(woken);

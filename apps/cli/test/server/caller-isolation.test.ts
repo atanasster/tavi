@@ -598,6 +598,7 @@ const NO_ROW: Readonly<Record<string, readonly string[]>> = {
     "agents.read_payload",
     "agents.reply",
     "agents.wait",
+    "chats.ask",
     "chats.send",
     "devices.describe",
     "devices.read",

@@ -671,7 +671,7 @@ sources are: a web page (`web_fetch`, `browser.*`), a search result
 forwarded part or an unverified email, a chat message from someone other than
 the task's person, a forwarded chat message, channel media, a managed
 download, an MCP result, an external plugin's result, a worker's or peer's
-message carrying an untrusted label, another chat's message when that chat had
+message carrying an untrusted label, another chat's message, question or answer when that chat had
 read untrusted content or is another person's, a notice read in Home about a run or
 side chat that read untrusted content (its label, private data included, stays
 with Home as a worker's result's does; a notice about a chat that read nothing

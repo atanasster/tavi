@@ -6,6 +6,8 @@ import {
   type AgentMailboxEnvelopeRecord,
   type AgentWaitOutcome,
   type AgentWakeInput,
+  ROUND_REFUSED,
+  TaviError,
   type TaskRecord,
   waitResumeOperationKey,
   WORKER_RESULT_TEXT_MAX,
@@ -52,10 +54,21 @@ function hearsLateResults(task: Pick<TaskRecord, "origin" | "executionPolicy">):
  * approval or review round, which has no wait row). A new admission over a
  * pending round sets it aside, so nothing wakes such a task.
  */
-async function suspended(ctx: AgentCommunicationContext, taskId: string): Promise<boolean> {
+export async function suspended(ctx: AgentCommunicationContext, taskId: string): Promise<boolean> {
   const { options } = ctx;
   if ((await options.waits.getActiveByTask(taskId)) !== undefined) return true;
   return (await options.tasks.latestSettledAdmission(taskId))?.result?.status === "waiting";
+}
+
+/**
+ * Whether a turn of `task` is queued, runs, or waits on somebody: none is begun on the side then. Its status says so of
+ * its first turn only, so its latest admission is asked, but for one that an earlier owner left without an end.
+ */
+export async function atWork(ctx: AgentCommunicationContext, task: Pick<TaskRecord, "taskId" | "status">): Promise<boolean> {
+  if (task.status === "running" || task.status === "admitted") return true;
+  const latest = await ctx.options.tasks.latestAdmission(task.taskId);
+  if (latest?.result === null && Date.parse(latest.updatedAt) >= Date.parse(ctx.startedAt)) return true;
+  return await suspended(ctx, task.taskId);
 }
 
 /** What an owed wake is held to: a sender's hold joins one already owed, never replacing it with none. */
@@ -211,16 +224,17 @@ export async function announceWorkerResult(ctx: AgentCommunicationContext, worke
   if (explicit.length > 0) return;
   // Otherwise a parent that hears back from its workers takes a turn to read it — now, when it
   // neither runs nor waits, else once its admission ends and it does
-  // neither (`wakeIfOwed`). A parent suspended on a round or a question is
+  // neither (`takeUpMail`). A parent suspended on a round or a question is
   // never woken over it: a new admission would set the round aside. Any
   // other — nobody there to read on — keeps it in its mailbox.
   const parent = await options.tasks.get(parentTaskId);
   if (parent === undefined || !hearsLateResults(parent) || takesNoWake(parent)) return;
   owe(ctx, parentTaskId, delegation);
-  await wakeIfOwed(ctx, parentTaskId);
+  await takeUpMail(ctx, parentTaskId);
 }
 
-export async function wakeIfOwed(ctx: AgentCommunicationContext, taskId: string): Promise<boolean> {
+/** Begins the turn `taskId` is owed to read its mail, if it neither runs nor waits. */
+export async function takeUpMail(ctx: AgentCommunicationContext, taskId: string): Promise<boolean> {
   const { options, owed } = ctx;
   if (!owed.has(taskId)) return false;
   const hold = owed.get(taskId) ?? {};
@@ -233,7 +247,7 @@ export async function wakeIfOwed(ctx: AgentCommunicationContext, taskId: string)
   const task = await options.tasks.get(taskId);
   if (task === undefined || takesNoWake(task) || !hearsLateResults(task)) return false;
   // Running: its admission's end asks again. Waiting: the turn that resumes it asks again once it ends.
-  if (task.status === "running" || task.status === "admitted" || (await suspended(ctx, taskId))) return keep();
+  if (await atWork(ctx, task)) return keep();
   // Only mail not yet read is owed a turn: a turn that ran since took it.
   const [mail] = await options.mailbox.listPending(taskId, 1);
   if (mail === undefined) return false;
@@ -245,16 +259,22 @@ export async function wakeIfOwed(ctx: AgentCommunicationContext, taskId: string)
   // One who is not there any more is woken for nothing: the chat's next turn reads it.
   if (starter !== undefined && !mayTakeTurn(task, starter)) return false;
   const reader = starter ?? task.principalId;
-  await wake(ctx, {
-    actor: {
-      workspaceId: task.workspaceId,
-      principalId: reader,
-      runId: taskId,
-      caller: "agent",
-      ...definedOnly({ heldChannel: hold.heldChannel, heldConnectionId: hold.heldConnectionId, frontEnd: hold.frontEnd }),
-    },
-    taskId,
-  });
+  try {
+    await wake(ctx, {
+      actor: {
+        workspaceId: task.workspaceId,
+        principalId: reader,
+        runId: taskId,
+        caller: "agent",
+        ...definedOnly({ heldChannel: hold.heldChannel, heldConnectionId: hold.heldConnectionId, frontEnd: hold.frontEnd }),
+      },
+      taskId,
+    });
+  } catch (error) {
+    // Another turn got in before it and waits for somebody: once that one ends, this is asked again.
+    if (isRoundRefused(error)) return keep();
+    throw error;
+  }
   return true;
 }
 
@@ -296,7 +316,11 @@ export async function announceUnreported(
   return announced;
 }
 
-export async function wake(ctx: AgentCommunicationContext, input: AgentWakeInput): Promise<void> {
+const isRoundRefused = (error: unknown): boolean =>
+  error instanceof TaviError && error.code === "CONFLICT" && error.details?.["reason"] === ROUND_REFUSED;
+
+/** `operationKey` names what the turn is begun for, when it may be begun for it once only. */
+export async function wake(ctx: AgentCommunicationContext, input: AgentWakeInput, operationKey?: string): Promise<void> {
   const { options, newId } = ctx;
   // Coalescing wake intents without a second concurrent writer is satisfied by the existing task-serialization
   // guarantee (one active execution slot per task) rather than
@@ -323,7 +347,7 @@ export async function wake(ctx: AgentCommunicationContext, input: AgentWakeInput
         : {}),
       ...(context.frontEnd === undefined && input.actor.frontEnd !== undefined ? { frontEnd: input.actor.frontEnd } : {}),
     },
-    operationKey: newId("wake"),
+    operationKey: operationKey ?? newId("wake"),
     kind: "reply",
     taskId: input.taskId,
     ...(stopped ? { afterStop: true } : {}),

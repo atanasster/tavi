@@ -19,9 +19,15 @@ export const HOME_HANDLE = "home";
 export const NAMED_CHATS_MAX = 16;
 /** The most one message between chats holds, in bytes of UTF-8: what does not go in its envelope is kept as a file. */
 export const CHAT_MESSAGE_MAX_BYTES = 64 * 1024;
+/** How long a chat waits for another's answer; one that comes later comes as a message, and nothing comes when there is none. */
+export const CHAT_ASK_WAIT_MS = 60_000;
+/** How long a question waits for its turn to begin: after that it is not asked any more. */
+export const CHAT_ASK_OPEN_MS = 10 * 60_000;
+/** How much of another chat's answer is read at once, in bytes of UTF-8. */
+export const CHAT_ANSWER_MAX_BYTES = 16 * 1024;
 /** How many chats a message, and what each writes because of it, may go through. */
 export const CHAT_HOPS_MAX = 3;
-/** How many messages of one chat's begin a turn in another within `CHAT_TURNS_WINDOW_MS`: any more wait for its next. */
+/** How many messages and questions of one chat's begin a turn in another within `CHAT_TURNS_WINDOW_MS`. */
 export const CHAT_TURNS_MAX = 6;
 export const CHAT_TURNS_WINDOW_MS = 10 * 60_000;
 /** The most messages of one chat's that wait to be read by another. */

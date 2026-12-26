@@ -7,7 +7,8 @@ import {
   type InvocationContext,
   type WorkflowMessage,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
+import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { askOf } from "../agents/agent-communication/asks.js";
 import { turnLease } from "../agents/agent-communication/context.js";
 import { rewoundFrom, PENDING_SEEDS_KEPT } from "./admission-input.js";
 import type { CompiledWorkflowGraph, WorkflowThreadState } from "./graph.js";
@@ -103,7 +104,13 @@ export function createTurnSupport(scope: WorkflowScope & { readonly compiled: Co
     const leaseId = turnLease(admissionId);
     try {
       const readLeases = input.taskId === undefined ? [] : [...(await mailboxBlocksIn(threadId, readCheckpoint))];
-      const claim = await options.mailbox.claimForTurn({ taskId, leaseId, limit: MAILBOX_NOTE_MAX_MESSAGES, readLeases });
+      const claim = await options.mailbox.claimForTurn({
+        taskId,
+        leaseId,
+        limit: MAILBOX_NOTE_MAX_MESSAGES,
+        readLeases,
+        ...definedOnly({ ask: askOf(input) }),
+      });
       if (claim.envelopes.length === 0) return undefined;
       const spoken = await stepFactsOf(invocation, taskId).readAloud();
       const note = mailboxContextNote(claim.envelopes, { more: claim.more, spoken });

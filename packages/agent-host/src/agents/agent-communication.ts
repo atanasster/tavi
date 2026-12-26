@@ -12,10 +12,11 @@ import type {
 } from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 import { type AgentCommunicationContext, TERMINAL_TASK_STATUSES } from "./agent-communication/context.js";
+import { askChat, wakeIfOwed } from "./agent-communication/asks.js";
 import { chatChain, writeToChat } from "./agent-communication/chats.js";
 import { spawn } from "./agent-communication/spawn.js";
 import { send, receive, ack, status, cancel, getArtifact } from "./agent-communication/mail.js";
-import { wake, announceWorkerResult, workersOutstanding, wakeIfOwed, announceUnreported } from "./agent-communication/results.js";
+import { wake, announceWorkerResult, workersOutstanding, announceUnreported } from "./agent-communication/results.js";
 import { request, reply, waitFor } from "./agent-communication/waits.js";
 
 export { TERMINAL_TASK_STATUSES };
@@ -168,13 +169,17 @@ export interface AgentCommunicationServiceOptions {
 }
 
 export function createAgentCommunicationService(options: AgentCommunicationServiceOptions): AgentCommunicationServicePort {
+  const now = options.now ?? nowTimestamp;
   const ctx: AgentCommunicationContext = {
     options,
-    now: options.now ?? nowTimestamp,
+    now,
+    startedAt: now(),
     newId: options.newId ?? ((prefix: string): string => `${prefix}-${crypto.randomUUID()}`),
     leaseMs: options.leaseMs ?? DEFAULT_LEASE_MS,
     expectedReplySchemas: new Map(),
     owed: new Map(),
+    asks: new Map(),
+    answering: new Set(),
   };
   return {
     spawn: (input) => spawn(ctx, input),
@@ -192,6 +197,7 @@ export function createAgentCommunicationService(options: AgentCommunicationServi
     wakeIfOwed: (taskId) => wakeIfOwed(ctx, taskId),
     announceUnreported: (input) => announceUnreported(ctx, input),
     getArtifact: (input) => getArtifact(ctx, input),
+    askChat: (input) => askChat(ctx, input),
     writeToChat: (input) => writeToChat(ctx, input),
     chatChain: (taskId) => chatChain(ctx, taskId),
   };

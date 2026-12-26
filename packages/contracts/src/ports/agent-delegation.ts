@@ -60,7 +60,7 @@ export type AgentDelegationRepositoryPort = AsyncRepository<AgentDelegationRepos
 interface AgentMailboxRepositoryPortDefinition {
   insertEnvelope(envelope: AgentMailboxEnvelopeRecord): void;
   getEnvelope(messageId: string): AgentMailboxEnvelopeRecord | undefined;
-  /** Envelopes addressed to this task still pending delivery, oldest first (ties in insertion order). */
+  /** Envelopes addressed to this task still pending delivery, oldest first (ties in insertion order); no question of another chat's. */
   listPending(taskId: string, limit: number): readonly AgentMailboxEnvelopeRecord[];
   /**
    * Envelopes matching a correlation id regardless of delivery state — used
@@ -89,13 +89,15 @@ interface AgentMailboxRepositoryPortDefinition {
    * are settled: acknowledged when that lease is in `readLeases` (its block
    * reached the chat's conversation), handed back to `pending` otherwise;
    * then up to `limit` pending ones, newest first. `more` counts the pending
-   * ones left behind.
+   * ones left behind. A question of another chat's is claimed by no turn but
+   * the one begun for it, which names it (`ask`) and reads nothing else.
    */
   claimForTurn(input: {
     readonly taskId: string;
     readonly leaseId: string;
     readonly limit: number;
     readonly readLeases?: readonly string[];
+    readonly ask?: string;
   }): {
     readonly envelopes: readonly AgentMailboxEnvelopeRecord[];
     readonly more: number;
@@ -108,6 +110,8 @@ interface AgentMailboxRepositoryPortDefinition {
    * `forget`). Answers how many.
    */
   acknowledgeBefore(taskId: string, before: string): number;
+  /** What other chats asked this one (a `request` that says which chat wrote it) and has no answer yet, oldest first. */
+  listAsks(taskId: string): readonly AgentMailboxEnvelopeRecord[];
   /** What the turn that claimed under `leaseId` was given to read, whether it has been settled since or not. */
   listReadBy(leaseId: string): readonly AgentMailboxEnvelopeRecord[];
   /** The envelopes of `kind` that `senderTaskId` sent `recipientTaskId` at or after `since`, oldest first. */

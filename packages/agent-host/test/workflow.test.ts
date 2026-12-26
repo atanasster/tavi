@@ -9702,6 +9702,27 @@ describe("a one-to-one chat's owed answer (channel reply relay)", () => {
     expect(outcome.channelReply).toBeUndefined();
   });
 
+  it("is not owed for what another chat asked, also once a card for it was answered", async () => {
+    const { adapter } = build({
+      approvalRequiredFor: ["external"],
+      executionPolicy: "attended",
+      tools: [
+        send,
+        { definition: { ...echoDefinition, id: "fixture.order", effect: "external" }, schema: z.object({}), handler: async () => ({}) },
+      ],
+      turns: [{ text: "Hello there" }, { toolCall: { id: "o", name: "fixture.order", input: {} } }, { text: "Forty beans." }],
+      toolPolicy: { rules: async () => [allowSend], sessionGrants: async () => [] },
+    });
+    const theirs = { ...context, messagingReplyTo: replyTo };
+    const { taskId, outcome } = await adapter.admit({ context: theirs, operationKey: "mine", kind: "start", prompt: "hi" });
+    expect(outcome.channelReply).toBeDefined();
+    const asked = await adapter.admit({ context, operationKey: "chat-ask:q-1", kind: "reply", taskId });
+    expect(asked.outcome.status).toBe("waiting");
+    const answered = await adapter.admit({ context, operationKey: "yes", kind: "approval", taskId, resume: { approved: true } });
+    expect(answered.outcome).toMatchObject({ status: "completed", finalText: "Forty beans." });
+    expect(answered.outcome.channelReply).toBeUndefined();
+  });
+
   it("is disarmed in a tainted turn, keeping the person's own URL", async () => {
     const page = {
       definition: { ...echoDefinition, id: "fixture.page", untrustedOutput: true },

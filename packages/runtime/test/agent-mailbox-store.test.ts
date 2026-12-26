@@ -73,6 +73,36 @@ function envelope(overrides: Partial<AgentMailboxEnvelopeRecord> = {}): AgentMai
 }
 
 describe("agent mailbox", () => {
+  it("leaves what another chat asked to the turn that is begun for it, until it has an answer", () => {
+    const { store } = fixture();
+    createTask(store, "t-worker-1");
+    createTask(store, "t-orchestrator");
+    const mailbox = store.asPort().repositories.agentMailbox;
+    const chat = { hops: 1, origin: { kind: "chat", id: "t0" } } as const;
+    mailbox.insertEnvelope(envelope({ messageId: "q1", kind: "request", content: "how many?", chat }));
+    mailbox.insertEnvelope(envelope({ messageId: "q2", kind: "request", content: "and when?", chat }));
+    // Between agents a request is mail as any other.
+    mailbox.insertEnvelope(envelope({ messageId: "m1", kind: "request", content: "look at this" }));
+    const ids = (envelopes: readonly { readonly messageId: string }[]) => envelopes.map(({ messageId }) => messageId);
+    expect(ids(mailbox.listPending("t-worker-1", 10))).toEqual(["m1"]);
+    expect(ids(mailbox.listAsks("t-worker-1"))).toEqual(["q1", "q2"]);
+    const claim = (leaseId: string, ask?: string) => {
+      const { envelopes, more } = mailbox.claimForTurn({ taskId: "t-worker-1", leaseId, limit: 5, ...(ask === undefined ? {} : { ask }) });
+      return [ids(envelopes), more];
+    };
+    expect(claim("mailbox-a1", "q1")).toEqual([["q1"], 1]);
+    // The same turn begun again reads the same, and another neither takes it nor gives it back.
+    expect(claim("mailbox-a1", "q1")).toEqual([["q1"], 1]);
+    expect(claim("mailbox-a2")).toEqual([["m1"], 0]);
+    expect(mailbox.getEnvelope("q1")?.deliveryState).toBe("delivered");
+    expect(ids(mailbox.listAsks("t-worker-1"))).toEqual(["q1", "q2"]);
+    mailbox.insertEnvelope(
+      envelope({ messageId: "q1-answer", kind: "reply", recipientTaskId: "t-orchestrator", correlationId: "q1", chat }),
+    );
+    expect(ids(mailbox.listAsks("t-worker-1"))).toEqual(["q2"]);
+    expect(ids(mailbox.claim({ taskId: "t-worker-1", limit: 5, leaseId: "l", leaseExpiresAt: AT }))).toEqual([]);
+  });
+
   it("keeps which chat wrote a message, and which turn was given it to read", () => {
     const { store } = fixture();
     createTask(store, "t-worker-1");

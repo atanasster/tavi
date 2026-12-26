@@ -44,6 +44,8 @@ export const notices = {
     one: "{n} earlier message(s) were summarized and archived as {artifact}.",
     other: "{n} earlier message(s) were summarized and archived as {artifact}.",
   },
+  "notice.question.title": "A question from the chat “{name}”",
+  "notice.question.unnamed": "A question from another chat",
   "notice.message.unnamed": "A message from another chat",
   "notice.message.title": "A message from the chat “{name}”",
   "notice.folder.title": "This chat's folder is nearly full",

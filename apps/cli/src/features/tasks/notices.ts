@@ -269,6 +269,8 @@ export interface ChatNotices {
     readonly from: { readonly name: string | undefined; readonly task: Pick<TaskRecord, "taskId" | "principalId"> };
     readonly to: Pick<TaskRecord, "taskId" | "principalId" | "members">;
     readonly text: string;
+    /** Whether it asks for an answer. */
+    readonly asks: boolean;
   }): Promise<void>;
 }
 
@@ -558,8 +560,9 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
       }
     },
 
-    async postMessage({ messageId, from, to, text }) {
+    async postMessage({ messageId, from, to, text, asks }) {
       try {
+        const kind = asks ? "question" : "message";
         // The chat it came from is opened from here by its own person alone.
         const opens = to.members === undefined && to.principalId === from.task.principalId;
         await post({
@@ -567,7 +570,7 @@ export function createChatNotices(deps: ChatNoticeDependencies): ChatNotices {
           kind: "message",
           sourceKey: `message:${messageId}`,
           ...(opens ? { sourceTaskId: from.task.taskId } : {}),
-          title: from.name === undefined ? textRef("notice.message.unnamed") : textRef("notice.message.title", { name: from.name }),
+          title: from.name === undefined ? textRef(`notice.${kind}.unnamed`) : textRef(`notice.${kind}.title`, { name: from.name }),
           summary: clip(normaliseUntrustedText(text).trim(), NOTICE_SUMMARY_MAX),
         });
       } catch (error) {

@@ -17,6 +17,8 @@ import {
   type AgentActor,
   type AgentMailboxRepositoryPort,
   type AgentWaitOutcome,
+  type AdmissionOutcome,
+  type ChatAskInput,
   type ChatMessageInput,
   type ArtifactRepositoryPort,
   type ContentLabel,
@@ -32,7 +34,7 @@ import {
   UNATTENDED_TASK_POLICY,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
-import { createAgentCommunicationService } from "@tavi/agent-host/agent-communication";
+import { createAgentCommunicationService, type AgentCommunicationServiceOptions } from "@tavi/agent-host/agent-communication";
 import {
   admitFixtureTask,
   createInMemoryAgentDelegationRepository,
@@ -152,6 +154,12 @@ async function admitOrchestratorTask(tasks: TaskRepositoryPort): Promise<void> {
   });
 }
 
+/** Gives the latest turn of `taskId` its end, as the workflow does. */
+async function settled(tasks: TaskRepositoryPort, taskId: string, result: AdmissionOutcome): Promise<void> {
+  const latest = await tasks.latestAdmission(taskId);
+  await tasks.commitAdmission({ admissionId: latest?.admissionId ?? "", taskId, state: "committed", result });
+}
+
 /** Admits an arbitrary task, for peer-messaging tests that need two independent sibling tasks. */
 async function admitTask(tasks: TaskRepositoryPort, taskId: string, at = AT): Promise<void> {
   await admitFixtureTask(tasks, taskId, fixturePromptPolicy, {
@@ -234,7 +242,7 @@ function build(
   const delegations = createInMemoryAgentDelegationRepository(tasks);
   const workflow = createFixtureWorkflow(tasks);
   const cancelled: { taskId: string; reason: string; operator: string }[] = [];
-  const service = createAgentCommunicationService({
+  const parts: AgentCommunicationServiceOptions = {
     mailbox,
     waits,
     delegations,
@@ -251,8 +259,11 @@ function build(
       await tasks.updateStatus(input.taskId, "cancelled", null);
     },
     now: options.now ?? (() => AT),
-  });
-  return { tasks, mailbox, waits, delegations, workflow, service, cancelled };
+  };
+  const service = createAgentCommunicationService(parts);
+  /** The owner after it was started again: what it kept, and nothing that it only remembered. */
+  const restarted = () => createAgentCommunicationService(parts);
+  return { tasks, mailbox, waits, delegations, workflow, service, cancelled, restarted };
 }
 
 describe("spawn", () => {
@@ -1849,7 +1860,7 @@ describe("workers that report back", () => {
       newThreadId: (() => "thread-orchestrator")(),
       now: (() => AT)(),
     });
-    await tasks.updateStatus("t-orchestrator", "completed", "done");
+    await settled(tasks, "t-orchestrator", { status: "completed", finalText: "done" });
   }
 
   it("answers a background spawn once the worker's task exists, while its turn still runs — for a spawner that hears back from it", async () => {
@@ -1993,7 +2004,7 @@ describe("workers that report back", () => {
       newThreadId: (() => "thread-orchestrator")(),
       now: (() => AT)(),
     });
-    await tasks.updateStatus("t-orchestrator", "completed", "done");
+    await settled(tasks, "t-orchestrator", { status: "completed", finalText: "done" });
     const spawned = await service.spawn({ actor, agentDefinitionId: "x", input: "a", operationKey: "op-f" });
     await tasks.updateStatus(spawned.workerTaskId, "running", null);
     expect(await service.workersOutstanding("t-orchestrator")).toBe(true);
@@ -2994,7 +3005,7 @@ describe("a message from one chat to another", () => {
       newThreadId: "thread-trip",
       now: AT,
     });
-    await tasks.updateStatus("t-trip", "completed", "");
+    await settled(tasks, "t-trip", { status: "completed", finalText: "" });
     const wakes = message({ chat: { ...chat, wakes: true } });
     await service.writeToChat(wakes);
     // The same store, and nothing owed in memory.
@@ -3088,5 +3099,224 @@ describe("a message from one chat to another", () => {
     // Between agents nothing is said of chats.
     const [{ chat: _chat, ...agents }] = envelopes as [(typeof envelopes)[number]];
     expect(mailboxContextNote([agents])?.text).not.toContain("other chats");
+  });
+});
+
+describe("a question from one chat to another", () => {
+  const setup = async (options: Parameters<typeof build>[0] = {}) => {
+    let clock = Date.parse(AT);
+    const built = build({ ...options, now: () => new Date(clock).toISOString() });
+    for (const taskId of [ORCHESTRATOR, "t-trip"])
+      await built.tasks.admit({
+        prompt: fixturePromptPolicy,
+        workspaceId: actor.workspaceId,
+        principalId: actor.principalId,
+        operationKey: `op-${taskId}`,
+        kind: "start",
+        intent: "hello",
+        checkpointNamespace: "",
+        executionPolicy: ATTENDED_TASK_POLICY,
+        newTaskId: taskId,
+        newAdmissionId: `adm-${taskId}`,
+        newThreadId: `thread-${taskId}`,
+        now: AT,
+      });
+    await settled(built.tasks, ORCHESTRATOR, { status: "completed", finalText: "hi" });
+    await settled(built.tasks, "t-trip", { status: "completed", finalText: "hi" });
+    built.workflow.labels.set("thread-t-trip", TRUSTED_PUBLIC);
+    const { service } = built;
+    let beginning: Promise<unknown> = Promise.resolve();
+    const ask = (more: Partial<ChatAskInput> = {}) =>
+      service.askChat({
+        actor: { ...actor, runId: ORCHESTRATOR, label: TRUSTED_PUBLIC },
+        messageId: "q-1",
+        recipientTaskId: "t-trip",
+        content: "how many beans?",
+        chat: { hops: 1, origin: { kind: "chat", id: ORCHESTRATOR }, wakes: true },
+        askedBy: "trip",
+        waitMs: 10_000,
+        begin: () => void (beginning = service.wakeIfOwed("t-trip")),
+        ...more,
+      });
+    /** Until the turn for `messageId` is on record. */
+    const begun = async (messageId = "q-1") =>
+      await vi.waitFor(async () => expect(await built.tasks.getAdmission("t-trip", `chat-ask:${messageId}`)).toBeDefined());
+    return { ...built, ask, begun, tried: async () => await beginning, later: (ms: number) => (clock += ms) };
+  };
+
+  it("has the last words of the turn begun for it as its answer, however often the call is run", async () => {
+    const { service, tasks, mailbox, workflow, ask, begun } = await setup();
+    const answer = ask();
+    await begun();
+    // Waiting for a card there, it is not answered yet.
+    await settled(tasks, "t-trip", { status: "waiting", finalText: "" });
+    await service.wakeIfOwed("t-trip");
+    expect(await mailbox.listAsks("t-trip")).toHaveLength(1);
+    await settled(tasks, "t-trip", { status: "completed", finalText: " Forty beans. " });
+    await service.wakeIfOwed("t-trip");
+    expect(await answer).toEqual({ answered: true, text: "Forty beans.", label: TRUSTED_PUBLIC });
+    expect(await ask()).toEqual({ answered: true, text: "Forty beans.", label: TRUSTED_PUBLIC });
+    // One turn there, and none here: this one was told.
+    expect(workflow.calls.map(({ taskId, prompt }) => [taskId, prompt])).toEqual([["t-trip", undefined]]);
+    expect(await mailbox.listPending(ORCHESTRATOR, 5)).toEqual([]);
+  });
+
+  it("is told by a turn of its own when the answer comes late", async () => {
+    const { service, tasks, mailbox, workflow, ask, begun } = await setup();
+    expect(await ask({ waitMs: 1 })).toEqual({ answered: false, why: "later" });
+    await begun();
+    await settled(tasks, "t-trip", { status: "completed", finalText: "Forty beans." });
+    await service.wakeIfOwed("t-trip");
+    expect(await mailbox.listPending(ORCHESTRATOR, 5)).toMatchObject([
+      { kind: "reply", correlationId: "q-1", content: "Forty beans.", chat: { handle: "trip", hops: 1, origin: { id: ORCHESTRATOR } } },
+    ]);
+    expect(workflow.calls.map(({ taskId }) => taskId)).toEqual(["t-trip", ORCHESTRATOR]);
+  });
+
+  it("has no answer from a turn that failed, a chat that was stopped, or one that was not begun in time", async () => {
+    const { service, tasks, mailbox, ask, begun, tried, later } = await setup();
+    const failed = ask();
+    await begun();
+    await settled(tasks, "t-trip", { status: "failed", finalText: "half a word" });
+    await service.wakeIfOwed("t-trip");
+    expect(await failed).toEqual({ answered: false, why: "none" });
+    // It waits for its person: nobody waits for that, and in the end it is not asked any more.
+    await settled(tasks, "t-trip", { status: "waiting", finalText: "" });
+    expect(await ask({ messageId: "q-2" })).toEqual({ answered: false, why: "later" });
+    await tried();
+    expect(await tasks.getAdmission("t-trip", "chat-ask:q-2")).toBeUndefined();
+    later(11 * 60_000);
+    await settled(tasks, "t-trip", { status: "completed", finalText: "hi" });
+    await service.wakeIfOwed("t-trip");
+    expect(await tasks.getAdmission("t-trip", "chat-ask:q-2")).toBeUndefined();
+    expect([await mailbox.listAsks("t-trip"), await mailbox.listPending(ORCHESTRATOR, 5)]).toEqual([[], []]);
+    // Nor is a turn of it waited for any more.
+    expect((await mailbox.getEnvelope("q-2"))?.deliveryState).toBe("acknowledged");
+    await tasks.updateStatus("t-trip", "stopped", "");
+    await expect(ask({ messageId: "q-3" })).rejects.toMatchObject({ code: "CONFLICT", details: { refused: true } });
+  });
+
+  it("is let go of when its call is stopped, and takes one question at a time", async () => {
+    const { service, tasks, ask, begun } = await setup();
+    const stop = new AbortController();
+    const first = ask({ signal: stop.signal });
+    const second = ask({ messageId: "q-2" });
+    await begun();
+    stop.abort();
+    expect(await first).toEqual({ answered: false, why: "later" });
+    // Its status says "completed" while a later turn of it runs.
+    expect((await tasks.get("t-trip"))?.status).toBe("completed");
+    await service.wakeIfOwed("t-trip");
+    expect(await tasks.getAdmission("t-trip", "chat-ask:q-2")).toBeUndefined();
+    await settled(tasks, "t-trip", { status: "completed", finalText: "One." });
+    void service.wakeIfOwed("t-trip");
+    await begun("q-2");
+    await settled(tasks, "t-trip", { status: "completed", finalText: "Two." });
+    await service.wakeIfOwed("t-trip");
+    expect(await second).toMatchObject({ answered: true, text: "Two." });
+  });
+
+  it("keeps a late answer's turn to the channel the question was held to, and begins none once the owner was started again", async () => {
+    const { service, tasks, mailbox, workflow, ask, begun, restarted } = await setup();
+    const held = { ...actor, runId: ORCHESTRATOR, label: TRUSTED_PUBLIC, heldChannel: "messaging" as const };
+    await ask({ actor: held, waitMs: 1 });
+    await begun();
+    await settled(tasks, "t-trip", { status: "completed", finalText: "Forty beans." });
+    await service.wakeIfOwed("t-trip");
+    expect(workflow.calls.at(-1)).toMatchObject({ taskId: ORCHESTRATOR, context: { heldChannel: "messaging" } });
+    await settled(tasks, ORCHESTRATOR, { status: "completed", finalText: "Noted." });
+    await ask({ actor: held, waitMs: 1, messageId: "q-2" });
+    await begun("q-2");
+    await settled(tasks, "t-trip", { status: "completed", finalText: "Forty-one." });
+    const calls = workflow.calls.length;
+    await restarted().wakeIfOwed("t-trip");
+    expect(workflow.calls).toHaveLength(calls);
+    expect(await mailbox.listAsks("t-trip")).toEqual([]);
+    expect(JSON.stringify(await mailbox.listPending(ORCHESTRATOR, 5))).not.toContain("Forty-one");
+  });
+
+  it("does not come late to a chat that others read by now", async () => {
+    const { service, tasks, mailbox, workflow, ask, begun } = await setup();
+    await ask({ waitMs: 1 });
+    await begun();
+    await tasks.addMember({ taskId: ORCHESTRATOR, principalId: "sam", addedBy: actor.principalId, addedAt: AT });
+    await settled(tasks, "t-trip", { status: "completed", finalText: "Forty beans." });
+    await service.wakeIfOwed("t-trip");
+    expect(workflow.calls.map(({ taskId }) => taskId)).toEqual(["t-trip"]);
+    expect((await mailbox.getEnvelope("q-1-answer"))?.content).toBeUndefined();
+  });
+
+  it("is given whole however often the call is run, and in part where it could not be kept", async () => {
+    const long = "bean ".repeat(1_800).trim();
+    const artifacts = createInMemoryArtifactRepository();
+    const { service, tasks, mailbox, ask, begun } = await setup({ artifacts });
+    const answer = ask();
+    await begun();
+    await settled(tasks, "t-trip", { status: "completed", finalText: long });
+    await service.wakeIfOwed("t-trip");
+    expect(await answer).toMatchObject({ text: long });
+    expect(await ask()).toMatchObject({ text: long });
+    artifacts.putArtifact = async () => await Promise.reject(new Error("disk full"));
+    await ask({ messageId: "q-2", waitMs: 1 });
+    await begun("q-2");
+    await settled(tasks, "t-trip", { status: "completed", finalText: long });
+    await service.wakeIfOwed("t-trip");
+    const [late] = await mailbox.listPending(ORCHESTRATOR, 5);
+    expect(late?.content).toMatch(/^bean bean .*…$/u);
+    expect(late?.artifactId).toBeUndefined();
+  });
+
+  it("tells each of two calls that are the same one", async () => {
+    const { service, tasks, workflow, ask, begun } = await setup();
+    const first = ask();
+    await begun();
+    const both = [first, ask()];
+    await settled(tasks, "t-trip", { status: "completed", finalText: "Forty beans." });
+    await service.wakeIfOwed("t-trip");
+    expect(await Promise.all(both)).toMatchObject([{ text: "Forty beans." }, { text: "Forty beans." }]);
+    expect(workflow.calls).toHaveLength(1);
+  });
+
+  it("does not wait behind one that cannot begin", async () => {
+    const { tasks, mailbox, workflow, service, ask, begun } = await setup();
+    const latest = await tasks.latestAdmission("t-trip");
+    await tasks.setAdmissionResult(latest?.admissionId ?? "", null);
+    const both = [ask(), ask({ messageId: "q-2" })];
+    await vi.waitFor(async () => expect(await mailbox.listAsks("t-trip")).toHaveLength(2));
+    await settled(tasks, "t-trip", { status: "completed", finalText: "hi" });
+    vi.spyOn(workflow, "admit").mockRejectedValueOnce(new Error("no slot"));
+    void service.wakeIfOwed("t-trip");
+    expect(await both[0]).toEqual({ answered: false, why: "none" });
+    await begun("q-2");
+    await settled(tasks, "t-trip", { status: "completed", finalText: "Two." });
+    await service.wakeIfOwed("t-trip");
+    expect(await both[1]).toMatchObject({ text: "Two." });
+  });
+
+  it("is answered by a turn that ran long, whatever waits behind it or was refused beside it", async () => {
+    const { service, tasks, ask, begun, later } = await setup();
+    const answer = ask();
+    await begun();
+    const own = await tasks.getAdmission("t-trip", "chat-ask:q-1");
+    const behind = async () => await service.wake({ actor: { ...actor, runId: "t-trip" }, taskId: "t-trip" });
+    await behind();
+    const refused = await tasks.latestAdmission("t-trip");
+    await tasks.commitAdmission({
+      admissionId: refused?.admissionId ?? "",
+      taskId: "t-trip",
+      state: "refused",
+      result: { status: "failed", finalText: "not now" },
+    });
+    await behind();
+    later(11 * 60_000);
+    await service.wakeIfOwed("t-trip");
+    await tasks.commitAdmission({
+      admissionId: own?.admissionId ?? "",
+      taskId: "t-trip",
+      state: "committed",
+      result: { status: "completed", finalText: "Forty beans." },
+    });
+    await service.wakeIfOwed("t-trip");
+    expect(await answer).toMatchObject({ answered: true, text: "Forty beans." });
   });
 });

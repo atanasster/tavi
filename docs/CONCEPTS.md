@@ -241,15 +241,28 @@ chat that it will rain". The agent uses `chats.send`, and you are asked first,
 with the message on the card. **Always allow** there means that this chat may
 write to that one from then on, and you take it back in the same places.
 
-- The other chat shows the message to you as a notice, and its agent reads it at
-  the next turn there. Where you let the first chat **wake** the other, the
-  message begins that turn at once, six times in ten minutes at most.
-- A message says which chat wrote it, and carries what that chat had read: one
-  from a chat that read a web page taints the chat that reads it
+It can also ask: "what did we decide about the beans in the garden chat?" The
+agent uses `chats.ask`, which you are asked about in the same way, and quotes
+the answer in this chat.
+
+- A question begins a turn in the other chat, for that question alone, once it
+  neither runs nor waits for you. What the agent says there at the end is the
+  answer. This chat waits a minute for it; one that comes later comes as a
+  message, which begins a turn here, and nothing comes when there is no answer.
+  A chat that is busy for ten minutes is not asked any more, and neither is one
+  that you stopped.
+- The other chat shows the message or the question to you as a notice. Its agent
+  reads a message at the next turn there; where you let the first chat **wake**
+  the other, the message begins that turn at once. One chat begins six turns in another in ten
+  minutes at most, by messages and questions together.
+- A message, a question and an answer say which chat they are from, and carry
+  what that chat had read: one from a chat that read a web page taints the chat
+  that reads it
   ([SECURITY-MODEL.md](SECURITY-MODEL.md#untrusted-content-and-the-taint-gate)).
-- Messages do not go round. A turn begun by a message writes none back to the
-  chat where it started, and a message goes through three chats at most.
-- One is up to 64 KB, and twenty of one chat's can wait to be read by another. A
+- Nothing goes round. A turn begun by a message or a question writes nothing back
+  to the chat where it started, two chats never wait for each other's answer, and
+  a message goes through three chats at most.
+- A question is up to 2 KB, and an answer is read up to 16 KB. A message is up to 64 KB, and twenty of one chat's can wait to be read by another. A
   long one is kept whole beside its start. In a turn that is spoken, the agent
   reads the start of the newest one alone.
 - Only Home and chats you opened yourself write to others: not a private chat,

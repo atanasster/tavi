@@ -15,8 +15,8 @@ import { clipUtf8, owe } from "./results.js";
 
 /** Whether the one chat may write to the other is the caller's to know, and what it is called is not the model's to say. */
 export async function writeToChat(ctx: AgentCommunicationContext, input: ChatMessageInput): Promise<{ readonly wakes: boolean }> {
-  const { options, now } = ctx;
-  const { actor, messageId, recipientTaskId, content, chat } = input;
+  const { options } = ctx;
+  const { actor, messageId, recipientTaskId, chat } = input;
   const there = await options.mailbox.getEnvelope(messageId);
   if (there !== undefined) {
     // Left before the owner went down, and the turn it was let begin did not.
@@ -24,6 +24,19 @@ export async function writeToChat(ctx: AgentCommunicationContext, input: ChatMes
     if (wakes && there.deliveryState === "pending") owe(ctx, recipientTaskId, { ...actor, wokenBy: actor.principalId });
     return { wakes };
   }
+  await leaveInChat(ctx, { ...input, kind: "message" });
+  if (chat.wakes === true) owe(ctx, recipientTaskId, { ...actor, wokenBy: actor.principalId });
+  return { wakes: chat.wakes === true };
+}
+
+/** Puts what one chat says to another in its mailbox, unless it is there: a message, or a question by the name it was asked by. */
+export async function leaveInChat(
+  ctx: AgentCommunicationContext,
+  input: ChatMessageInput & { readonly kind: "message" | "request"; readonly askedBy?: string },
+): Promise<void> {
+  const { options, now } = ctx;
+  const { actor, messageId, recipientTaskId, content, chat, kind } = input;
+  if ((await options.mailbox.getEnvelope(messageId)) !== undefined) return;
   const recipient = await options.tasks.get(recipientTaskId);
   if (recipient === undefined) throw new TaviError("NOT_FOUND", `Task ${recipientTaskId} does not exist`);
   // What is another person's is never trusted in a chat, however clean the chat it comes from.
@@ -41,9 +54,9 @@ export async function writeToChat(ctx: AgentCommunicationContext, input: ChatMes
     workspaceId: actor.workspaceId,
     senderAgentId: actor.runId,
     senderTaskId: actor.runId,
-    recipientAgentId: recipientTaskId,
+    recipientAgentId: input.askedBy ?? recipientTaskId,
     recipientTaskId,
-    kind: "message",
+    kind,
     createdAt: now(),
     deliveryState: "pending",
     retentionState: "active",
@@ -51,11 +64,9 @@ export async function writeToChat(ctx: AgentCommunicationContext, input: ChatMes
     chat,
     ...definedOnly({ label, artifactId }),
   });
-  if (chat.wakes === true) owe(ctx, recipientTaskId, { ...actor, wokenBy: actor.principalId });
-  return { wakes: chat.wakes === true };
 }
 
-const beginsTurn = (kind: AdmissionKind): boolean => kind === "start" || kind === "reply";
+export const beginsTurn = (kind: AdmissionKind): boolean => kind === "start" || kind === "reply";
 /** How many workers' results, one begun because of another, are followed back to the message they come from. */
 const RESULTS_FOLLOWED = 8;
 

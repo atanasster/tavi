@@ -27,6 +27,8 @@ import {
   type ToolDispatchEvent,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
+import { askOf } from "../agents/agent-communication/asks.js";
+import { beginsTurn } from "../agents/agent-communication/chats.js";
 import {
   seedMessages,
   inboundMessages,
@@ -130,6 +132,12 @@ export function createAdmit(scope: AdmissionScope) {
     deviceChats.set(task.taskId, deviceOfChat(task));
     const oldest = deviceChats.size > MAX_REMEMBERED_CHATS ? deviceChats.keys().next().value : undefined;
     if (oldest !== undefined) deviceChats.delete(oldest);
+  };
+  /** Whether what a turn says goes to the chat that asked it, also where it goes on after a card or a wait. */
+  const answersChat = async (taskId: string, input: AdmitInput): Promise<boolean> => {
+    if (input.resume === undefined) return askOf(input) !== undefined;
+    const began = (await options.tasks.listAdmissions(taskId)).findLast(({ kind, state }) => beginsTurn(kind) && state !== "refused");
+    return began !== undefined && askOf({ operationKey: began.operationKey }) !== undefined;
   };
   /** The people in a chat that is shared; one whose names cannot be read is as shared, under the ids it holds. */
   const chatPeopleOf = async (task: TaskRecord, asker: string): Promise<ChatPeople> => {
@@ -389,6 +397,24 @@ export function createAdmit(scope: AdmissionScope) {
           });
           throw anothers;
         }
+      }
+
+      // A turn that nobody wrote (an agent's result, what another chat said) never goes over what the chat waits for: whoever
+      // began it looked before the queue, and a turn that was in it since may have stopped for an approval.
+      if (
+        input.kind === "reply" &&
+        input.taskId !== undefined &&
+        [input.resume, input.prompt, input.inbound, input.trigger, input.firstCalls].every((one) => one === undefined) &&
+        (await options.tasks.latestSettledAdmission(admitted.task.taskId))?.result?.status === "waiting"
+      ) {
+        const message = "the chat waits for somebody: a turn that nobody wrote does not begin now";
+        await options.tasks.commitAdmission({
+          admissionId: admitted.admission.admissionId,
+          taskId: admitted.task.taskId,
+          state: "refused",
+          result: { status: "failed", finalText: message, error: { code: "CONFLICT", message } },
+        });
+        throw new TaviError("CONFLICT", message, { details: { reason: ROUND_REFUSED } });
       }
 
       // The invocation slot is taken before any node runs and released after,
@@ -961,7 +987,11 @@ export function createAdmit(scope: AdmissionScope) {
             waitInterrupt: invocation.waitInterrupt,
             reviewInterrupt: invocation.reviewInterrupt,
             error: invocation.error,
-            channelReply: invocation.channelReply,
+            // What another chat asked is answered there, and not in the conversation this chat goes on in.
+            channelReply:
+              invocation.channelReply === undefined || (await answersChat(admitted.task.taskId, input))
+                ? undefined
+                : invocation.channelReply,
           }),
         };
         // Record the application receipt for the checkpoint that is durable

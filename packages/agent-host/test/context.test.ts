@@ -792,6 +792,7 @@ function fixtureMailbox(overrides: Partial<AgentMailboxRepositoryPort> = {}): Ag
     claimForTurn: async () => ({ envelopes: [], more: 0 }),
     releaseClaim: async () => undefined,
     acknowledgeBefore: async () => 0,
+    listAsks: async () => [],
     listReadBy: async () => [],
     listSent: async () => [],
     claim: () => {

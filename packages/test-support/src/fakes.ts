@@ -1223,6 +1223,8 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
   const rows = new Map<string, AgentMailboxEnvelopeRecord>();
   /** The lease of the turn that was given each to read. */
   const readBy = new Map<string, string>();
+  /** A question of another chat's: only the turn that is begun for it reads it. */
+  const asked = (r: AgentMailboxEnvelopeRecord): boolean => r.kind === "request" && r.chat !== undefined;
   return {
     insertEnvelope: async (envelope) => {
       if (rows.has(envelope.messageId)) throw new TaviError("CONFLICT", `duplicate message id ${envelope.messageId}`);
@@ -1232,14 +1234,14 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
     // Oldest first, as the store lists them; insertion order breaks a tie.
     listPending: async (taskId, limit) =>
       [...rows.values()]
-        .filter((r) => r.recipientTaskId === taskId && r.deliveryState === "pending")
+        .filter((r) => r.recipientTaskId === taskId && r.deliveryState === "pending" && !asked(r))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .slice(0, limit),
     listByCorrelation: async (correlationId) => [...rows.values()].filter((r) => r.correlationId === correlationId),
     // Oldest first, as the store's `claim`; insertion order breaks a tie.
     claim: async ({ taskId, limit, leaseId, leaseExpiresAt }) => {
       const taken = [...rows.values()]
-        .filter((r) => r.recipientTaskId === taskId && r.deliveryState === "pending")
+        .filter((r) => r.recipientTaskId === taskId && r.deliveryState === "pending" && !asked(r))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
         .slice(0, limit);
       return taken.map((r) => {
@@ -1257,9 +1259,9 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
       }
     },
     // Insertion order stands in for the store's creation order, newest last.
-    claimForTurn: async ({ taskId, leaseId, limit, readLeases }) => {
+    claimForTurn: async ({ taskId, leaseId, limit, readLeases, ask }) => {
       const mine = (): AgentMailboxEnvelopeRecord[] => [...rows.values()].filter((r) => r.recipientTaskId === taskId);
-      const countPending = (): number => mine().filter((r) => r.deliveryState === "pending").length;
+      const countPending = (): number => mine().filter((r) => r.deliveryState === "pending" && !asked(r)).length;
       const held = mine()
         .filter((r) => r.deliveryState === "delivered" && r.leaseId === leaseId)
         .reverse();
@@ -1268,13 +1270,13 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
       // What a turn that died between its claim and its settle still holds.
       const read = new Set(readLeases ?? []);
       for (const r of mine()) {
-        if (r.deliveryState !== "delivered" || r.leaseId === undefined || !r.leaseId.startsWith("mailbox-")) continue;
+        if (r.deliveryState !== "delivered" || asked(r) || r.leaseId === undefined || !r.leaseId.startsWith("mailbox-")) continue;
         const { leaseId: stale, leaseExpiresAt: _expiry, ...rest } = r;
         rows.set(r.messageId, { ...rest, deliveryState: read.has(stale) ? "acknowledged" : "pending" });
         if (!read.has(stale)) readBy.delete(r.messageId);
       }
       const pending = mine()
-        .filter((r) => r.deliveryState === "pending")
+        .filter((r) => r.deliveryState === "pending" && (ask === undefined ? !asked(r) : r.messageId === ask))
         .reverse();
       const fresh = pending.slice(0, Math.max(0, limit));
       const claimed = fresh.map((r) => {
@@ -1284,7 +1286,7 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
         readBy.set(r.messageId, leaseId);
         return next;
       });
-      return { envelopes: claimed, more: pending.length - fresh.length };
+      return { envelopes: claimed, more: ask === undefined ? pending.length - fresh.length : countPending() };
     },
     releaseClaim: async ({ taskId, leaseId, messageIds }) => {
       for (const r of [...rows.values()]) {
@@ -1295,6 +1297,8 @@ export function createInMemoryAgentMailboxRepository(): AgentMailboxRepositoryPo
         readBy.delete(r.messageId);
       }
     },
+    listAsks: async (taskId) =>
+      [...rows.values()].filter((r) => r.recipientTaskId === taskId && asked(r) && !rows.has(`${r.messageId}-answer`)),
     listReadBy: async (leaseId) => [...rows.values()].filter((r) => readBy.get(r.messageId) === leaseId),
     acknowledgeBefore: async (taskId, before) => {
       let count = 0;

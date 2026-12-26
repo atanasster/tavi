@@ -34,7 +34,7 @@ import {
   offloadIfNeeded,
   type AgentCommunicationContext,
 } from "./context.js";
-import { owe, deliveredThroughWait, takesNoWake, wakeIfOwed, wake } from "./results.js";
+import { owe, deliveredThroughWait, takesNoWake, takeUpMail, wake } from "./results.js";
 
 /**
  * Shared by `send` and `reply`: insert the envelope, then either settle a
@@ -103,7 +103,7 @@ export async function deliverAndWake(
     if (recipient !== undefined && takesNoWake(recipient)) return;
     if (recipient?.executionPolicy.mode === "attended") {
       owe(ctx, recipientTaskId, actor);
-      await wakeIfOwed(ctx, recipientTaskId);
+      await takeUpMail(ctx, recipientTaskId);
       return;
     }
     await wake(ctx, { actor, taskId: recipientTaskId });

@@ -25,27 +25,40 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** Passes on what it was last told: "route:garden,trip" is sent to garden as "route:trip". Then says what came of it. */
-const passesOn = (requests: ModelRequest[]): ModelPort => ({
+/**
+ * Passes on what it was last told: "route:garden,trip" is sent to garden as "route:trip", and "query:garden,trip" asked of
+ * it as "query:trip". Then says what came of it. Asked "slow", it answers once `slow` lets it.
+ */
+const passesOn = (requests: ModelRequest[], slow: { until?: Promise<void> }): ModelPort => ({
   stream: async (request): Promise<ModelOutcome> => {
     requests.push(request);
     const { attemptId, messages } = request;
-    const asked = messages.findLastIndex(({ role }) => role === "user");
-    const done = messages.slice(asked + 1).some(({ role }) => role === "tool");
-    const [, first, rest] = /route:([a-z]+),?([a-z,]*)/u.exec(JSON.stringify(messages[asked])) ?? [];
+    const asked = messages.findLastIndex(({ role, text }) => role === "user" && !text.startsWith("Runtime facts"));
+    const said = JSON.stringify(messages[asked]);
+    const done = messages.slice(asked + 1).find(({ role }) => role === "tool");
+    const [, how, first, rest] = /(route|query):([a-z]+),?([a-z,]*)/u.exec(said) ?? [];
     const base = { status: "completed", attemptId, usage: {} } as const;
-    if (done || first === undefined) return { ...base, text: "Noted.", toolCalls: [], finishReason: "stop" };
-    const input = { to: first, message: rest === "" ? "the beans want water" : `route:${rest ?? ""}` };
-    return { ...base, text: "", toolCalls: [{ id: "call-a", name: "chats.send", input }], finishReason: "tool-calls" };
+    const answer = (text: string): ModelOutcome => ({ ...base, text, toolCalls: [], finishReason: "stop" });
+    if (how === "query" && done !== undefined) return answer(`It said: ${JSON.stringify(done)}`);
+    if (said.includes("slow?")) await slow.until;
+    if (said.includes("how many beans")) return answer("Forty beans.");
+    if (done !== undefined || first === undefined) return answer("Noted.");
+    const words = (last: string): string => (rest === "" ? last : `${how ?? ""}:${rest ?? ""}`);
+    const [name, input] =
+      how === "route"
+        ? ["chats.send", { to: first, message: words("the beans want water") }]
+        : ["chats.ask", { to: first, question: words("how many beans?") }];
+    return { ...base, text: "", toolCalls: [{ id: "call-a", name, input }], finishReason: "tool-calls" };
   },
 });
 
 async function home() {
   const requests: ModelRequest[] = [];
+  const slow: { until?: Promise<void> } = {};
   const household = await householdOf(directories.create(), running, {
     prepare: withSam,
     runtime: { defaultConnectionId: "fixture-conn", scheduleSweepEnabled: false },
-    overrides: { modelOverride: passesOn(requests) },
+    overrides: { modelOverride: passesOn(requests, slow) },
   });
   const { caller } = await household.signIn("Laptop");
   const { runtime } = household.owner.handle;
@@ -72,6 +85,7 @@ async function home() {
   };
   return {
     requests,
+    slow,
     runtime,
     repositories,
     says,
@@ -96,15 +110,21 @@ async function home() {
       to: string,
       message: string,
       callId: string,
-      more: Partial<{ contextLabel: ContentLabel; principalId: string; effectKey: string | undefined }> = {},
+      more: Partial<{
+        contextLabel: ContentLabel;
+        principalId: string;
+        effectKey: string | undefined;
+        tool: string;
+        signal: AbortSignal;
+      }> = {},
     ) => {
-      const { principalId = "operator", contextLabel, ...rest } = more;
-      const tool = runtime.tools.get("chats.send");
+      const { principalId = "operator", contextLabel, tool: name = "chats.send", ...rest } = more;
+      const tool = runtime.tools.get(name);
       try {
         return (await tool?.handler({
-          input: { to, message },
+          input: name === "chats.ask" ? { to, question: message } : { to, message },
           context: { workspaceId: "default", principalId, runId: from, caller: "test" },
-          signal: new AbortController().signal,
+          signal: rest.signal ?? new AbortController().signal,
           callId,
           // As the ledger has it for a call that was approved; one that was let is in none.
           ...("effectKey" in rest ? {} : { effectKey: `effect-${callId}` }),
@@ -329,5 +349,132 @@ describe("a message from one chat to another", () => {
     expect(await ask("approve", { taskId: two, expectedSteps: 2, verdict: "approve" })).toMatchObject({ ok: true });
     await waitFor(async () => (await sent(two, three)).length === 1);
     expect((await sent(two, three))[0]?.chat).toMatchObject({ hops: 2, origin: { kind: "chat", id: one } });
+  });
+});
+
+describe("a question from one chat to another", () => {
+  it("is answered in one call, by a turn that is begun for it alone", async () => {
+    const { of, says, named, ask, statusIs, let: permit, repositories, send } = await home();
+    const [garden, trip] = [await named("garden"), await named("trip")];
+    // What waits there for its next turn is not read with the question.
+    await send(trip, "garden", "for later", "z");
+    const asker = await says("query:garden");
+    await statusIs(asker, "waiting");
+    expect(await ask("approve", { taskId: asker, expectedSteps: 1, verdict: "approve" })).toMatchObject({ ok: true });
+    await statusIs(asker, "completed");
+    expect((await repositories.tasks.get(asker))?.finalText).toContain("Forty beans.");
+    expect(of(garden)).toHaveLength(2);
+    const asked = JSON.stringify(of(garden)[1]);
+    expect(asked).toContain("goes back to that chat as the answer");
+    expect(asked).not.toContain("for later");
+    expect((await repositories.agentMailbox.listPending(garden, 10)).map(({ content }) => content)).toEqual(["for later"]);
+    expect(await repositories.agentMailbox.listAsks(garden)).toEqual([]);
+    const notices = (await repositories.transcripts.notices(garden, { limit: 10 })).filter(({ kind }) => kind === "message");
+    expect(notices.map(({ title }) => title)).toContain("A question from another chat");
+    // Let ask, it asks nobody.
+    await permit(trip, garden, ["ask"]);
+    await says("query:garden", trip);
+    expect((await repositories.tasks.get(trip))?.finalText).toContain("Forty beans.");
+    // What was read since is not read again, and nothing more was begun.
+    expect(of(garden)).toHaveLength(3);
+    expect(await repositories.agentMailbox.listPending(trip, 10)).toEqual([]);
+  });
+
+  it("goes through no chat twice, and no two chats wait for each other", async () => {
+    const { named, says, let: permit, repositories, slow, of } = await home();
+    const [one, two, three] = [await named("one"), await named("two"), await named("three")];
+    await permit(one, two, ["ask"]);
+    await permit(two, one, ["ask"]);
+    await permit(two, three, ["ask"]);
+    await permit(three, one, ["ask"]);
+    await says("query:two,one", one);
+    expect((await repositories.tasks.get(one))?.finalText).toContain("began in one");
+    await says("query:two,three,one", one);
+    expect((await repositories.tasks.get(one))?.finalText).toContain("began in one");
+    // Its own person asks two something while one waits for it.
+    let go = (): void => undefined;
+    slow.until = new Promise((resolve) => (go = resolve));
+    const seen = of(two).length;
+    const busy = says("slow? query:one", two);
+    await waitFor(() => of(two).length > seen);
+    const waiting = says("query:two", one);
+    await waitFor(async () => (await repositories.agentMailbox.listAsks(two)).length === 1);
+    go();
+    await busy;
+    expect((await repositories.tasks.get(two))?.finalText).toContain("waits for an answer from this one");
+    await waiting;
+    expect((await repositories.tasks.get(one))?.finalText).toContain("Forty beans.");
+  });
+
+  it("does not go over a card that the other chat's turn stopped for while it was asked", async () => {
+    const { named, says, ask, let: permit, repositories, runtime, slow, of, statusIs } = await home();
+    const [one, two] = [await named("one"), await named("two"), await named("three")];
+    await permit(one, two, ["ask"]);
+    let go = (): void => undefined;
+    slow.until = new Promise((resolve) => (go = resolve));
+    const busy = says("slow? route:three", two);
+    await waitFor(() => of(two).length > 1);
+    const waiting = says("query:two", one);
+    await waitFor(async () => (await repositories.agentMailbox.listAsks(two)).length === 1);
+    // One that got into the queue before the card was there does not go over it either.
+    const context = { workspaceId: "default", principalId: "operator", runId: two, caller: "agent" };
+    const queued = runtime.workflow?.admit({ context, operationKey: "wake-1", kind: "reply", taskId: two });
+    const refused = expect(queued).rejects.toMatchObject({ code: "CONFLICT" });
+    go();
+    await busy;
+    await refused;
+    await statusIs(two, "waiting");
+    expect(await ask("approve", { taskId: two, expectedSteps: 2, verdict: "approve" })).toMatchObject({ ok: true });
+    await waiting;
+    expect((await repositories.tasks.get(one))?.finalText).toContain("Forty beans.");
+  });
+
+  it("is shown nowhere when it was refused, and not asked by a call that was stopped", async () => {
+    const { named, let: permit, send, repositories } = await home();
+    const [garden, trip] = [await named("garden"), await named("trip")];
+    await permit(trip, garden, ["ask"]);
+    const stopped = new AbortController();
+    stopped.abort();
+    expect(await send(trip, "garden", "how many beans?", "s", { tool: "chats.ask", signal: stopped.signal })).toMatchObject({
+      refused: expect.stringContaining("cancelled"),
+    });
+    await repositories.tasks.updateStatus(garden, "stopped", "");
+    expect(await send(trip, "garden", "how many beans?", "q", { tool: "chats.ask" })).toMatchObject({
+      refused: expect.stringContaining("stopped"),
+    });
+    const notices = await repositories.transcripts.notices(garden, { limit: 10 });
+    expect(notices.filter(({ kind }) => kind === "message")).toEqual([]);
+    expect(await repositories.agentMailbox.listAsks(garden)).toEqual([]);
+  });
+
+  it("taints whoever reads the answer of a chat that was tainted", async () => {
+    const { named, says, let: permit, repositories, runtime, send } = await home();
+    const [garden, trip] = [await named("garden"), await named("trip")];
+    const labelOf = async (taskId: string) => {
+      const threadId = (await repositories.tasks.get(taskId))?.threadId ?? "";
+      return (await runtime.workflow?.checkpoints.contextLabel?.(threadId))?.integrity;
+    };
+    await permit(trip, garden, ["ask"]);
+    await says("query:garden", trip);
+    expect(await labelOf(trip)).toBe("trusted");
+    await send(await named("web"), "garden", "read on a page", "w", { contextLabel: untrustedLabel("web") });
+    await says("anything new?", garden);
+    expect([await labelOf(garden), await labelOf(trip)]).toEqual(["untrusted", "trusted"]);
+    await says("query:garden", trip);
+    expect(await labelOf(trip)).toBe("untrusted");
+  });
+
+  it("is held to as many turns as messages are, and to what fits", async () => {
+    const { named, let: permit, send, repositories } = await home();
+    const [garden, trip] = [await named("garden"), await named("trip")];
+    await permit(trip, garden, ["send", "wake", "ask"]);
+    for (let n = 0; n < CHAT_TURNS_MAX; n += 1) await send(trip, "garden", `message ${String(n)}`, `c${String(n)}`);
+    expect(await send(trip, "garden", "how many beans?", "q", { tool: "chats.ask" })).toMatchObject({
+      refused: expect.stringContaining("asked and told enough"),
+    });
+    expect(await send(trip, "garden", "ш".repeat(1_500), "r", { tool: "chats.ask" })).toMatchObject({
+      refused: expect.stringContaining("chats.send first"),
+    });
+    expect(await repositories.agentMailbox.listAsks(garden)).toEqual([]);
   });
 });

@@ -204,6 +204,7 @@ export const safety = {
   "approval.card.reply": "Reply in this conversation",
   "approval.card.replyArtifact": "Reply in this conversation with artifact {artifactId}",
   "approval.card.sendArtifact": "Send artifact {artifactId} to {destination}",
+  "approval.card.chatQuestion": "Ask the chat “{chat}”",
   "approval.card.chatMessage": "Leave a message in the chat “{chat}”",
   "approval.card.sendMessage": "Send a message to {destination}",
   "approval.card.sendFile": "Send {name} ({size} bytes) to {destination}",
