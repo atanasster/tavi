@@ -1,7 +1,7 @@
 import { type MotionGoal, TaviError } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
-import type { DeviceCallEnd } from "./calls.js";
+import { STOPPED_LATE, type DeviceCallEnd } from "./calls.js";
 import { REAL_DEVICE_TIME, type DeviceTime, type DeviceTimer } from "./device-time.js";
 import { createMotionLink, type MotionLink, type MotionTelemetry } from "./motion.js";
 import { MOTION_GOAL_TIMEOUT_MS } from "./motion-tools.js";
@@ -21,7 +21,10 @@ interface DeviceController {
 export interface DeviceBodies {
   /** Points the head there, to its end. */
   readonly lookAt: (
-    at: DeviceController,
+    at: DeviceController & {
+      /** It stands still so soon once it is told to, by what it says of itself. */
+      readonly stopMs?: number | undefined;
+    },
     goal: Pick<Extract<MotionGoal, { readonly goal: "look_at" }>, "panDeg" | "tiltDeg">,
     signal?: AbortSignal,
   ) => Promise<DeviceCallEnd>;
@@ -39,6 +42,8 @@ interface Held {
   /** It is the owner's own line, which is not ours to let go. */
   readonly shared: boolean;
   using: number;
+  /** When it was last told to stop, by our clock. */
+  toldMs?: number;
   idle?: DeviceTimer | undefined;
 }
 
@@ -92,6 +97,18 @@ export function deviceBodies({
       const one = heldOf(at);
       time.clearTimeout(one.idle);
       one.using += 1;
+      delete one.toldMs;
+      const told = (): void => void (one.toldMs ??= time.monotonicMs());
+      signal?.addEventListener("abort", told, { once: true });
+      let [sent, answered] = [false, true];
+      /** Whoever told it to stop: how long that took, where it says how long it takes. */
+      const measured = (said: boolean): void => {
+        const { stopMs } = at;
+        if (!sent || stopMs === undefined || one.toldMs === undefined) return;
+        const tookMs = Math.round(time.monotonicMs() - one.toldMs);
+        if (!said || tookMs > stopMs)
+          log(STOPPED_LATE, { device: at.deviceId, tool: "look_at", withinMs: stopMs, ...(said ? { tookMs } : {}) });
+      };
       try {
         // Opened first: a line that does not open is a device that is not there, and nothing was sent.
         try {
@@ -105,8 +122,16 @@ export function deviceBodies({
         if (one.shared && one.link.movedWithin(0)) return { how: "refused", refused: "busy" };
         const outcome = await one.link.goal(
           { goal: "look_at", panDeg, tiltDeg },
-          { timeoutMs: MOTION_GOAL_TIMEOUT_MS, ...(signal === undefined ? {} : { signal }) },
+          {
+            timeoutMs: MOTION_GOAL_TIMEOUT_MS,
+            ...(signal === undefined ? {} : { signal }),
+            told: (what) => {
+              if (what === "sent") sent = true;
+              else answered = false;
+            },
+          },
         );
+        measured(answered);
         return outcome === "done"
           ? { how: "ended", outcome, verified: "measured" }
           : { how: "ended", outcome, ...(outcome === "blocked" ? { reason: "obstacle" as const } : {}) };
@@ -114,10 +139,12 @@ export function deviceBodies({
         if (!(error instanceof TaviError)) throw error;
         const notMoved = error.details?.["notMoved"];
         if (notMoved === "refused" || notMoved === "busy") return { how: "refused", refused: notMoved };
+        measured(false);
         // It was sent, and how it ended was not said; the controller was told to stop, or stopped by itself.
         log("a device's movement did not end as it should", { device: at.deviceId, reason: error.message });
         return { how: "unknown" };
       } finally {
+        signal?.removeEventListener("abort", told);
         one.using -= 1;
         if (one.using === 0 && !one.shared && held.get(at.path) === one) {
           one.idle = time.setTimeout(() => {
@@ -128,7 +155,9 @@ export function deviceBodies({
       }
     },
     stop: (deviceId, paths) => {
-      const lines = [...held.values()].flatMap((one) => (one.deviceId === deviceId ? [one.link] : []));
+      const its = [...held.values()].filter((one) => one.deviceId === deviceId);
+      for (const one of its) one.toldMs ??= time.monotonicMs();
+      const lines = its.map(({ link }) => link);
       for (const link of new Set([...lines, ...paths.flatMap((path) => sharedLink(path) ?? [])])) link.stop();
     },
     close: () => {

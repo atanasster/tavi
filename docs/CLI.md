@@ -3316,7 +3316,7 @@ generated, never installed or reboot-tested, so that check is the operator's.
 
 ### `tavi device`
 
-Set up and check a spoken device: a small board running `tavi serve --profile device`, with a sidecar (`tavi-device`) that hears and speaks ([DEVICE.md](DEVICE.md)). Run these on the device, as the owner's user. `add`, `pair`, `list`, `rename`, `approvals` and `remove` are for any Tavi: the devices it serves by name.
+Set up and check a spoken device: a small board running `tavi serve --profile device`, with a sidecar (`tavi-device`) that hears and speaks ([DEVICE.md](DEVICE.md)). Run these on the device, as the owner's user. From `add` to `decline` they are for any Tavi: the devices it serves by name.
 
 ```bash
 tavi device <action> [options]

@@ -11,6 +11,7 @@ const MANIFEST = canonicalJson({
     { id: "soil", quantity: "soilMoisture", unit: "%", everyS: { min: 1, max: 1 } },
     { id: "rain", quantity: "rainfallMm", unit: "mm", everyS: { min: 1, max: 3_600 } },
   ],
+  settings: [{ id: "volume", level: "preference", type: "integer", min: 0, max: 100, default: 60, unit: "%" }],
   tools: [{ name: "tare", description: "Sets it to zero.", inputSchema: { type: "object", properties: {} }, exec: { class: "write" } }],
 });
 export const EVERYTHING = [
@@ -47,6 +48,8 @@ export interface Faults {
   readonly misnames?: boolean;
   /** What it answers a call of a tool it does not have: nothing at all, or that it takes it. */
   readonly calls?: "silent" | "takes";
+  /** It never says what its setting has, or takes one it does not have. */
+  readonly settings?: "silent" | "takes";
   /** No fault: its pad is touched before anybody is asked to. */
   readonly touched?: boolean;
 }
@@ -80,6 +83,8 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
     if (caps.some((one) => "cap" in one && one.cap === "manifest"))
       every(50, () => now.send({ type: "reading", id: faults.misnames === true ? "sol" : "soil", value: 31.5, ageMs: 0 }));
     if (faults.touched === true) now.send(TOUCH);
+    if (caps.some((one) => "cap" in one && one.cap === "manifest") && faults.settings !== "silent")
+      now.send({ type: "applied", id: "volume", value: 60, status: "applied" });
     if (faults.garbles === true) {
       now.send({ type: "shout", text: "a secret" });
       now.socket.send(Uint8Array.of(1, 2));
@@ -106,6 +111,12 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
       }
       if (message.type === "call" && faults.calls !== "silent")
         now.send({ type: "accept", id: message["id"], ...(faults.calls === "takes" ? {} : { refused: "unknown" }) });
+      if (message.type === "set")
+        now.send({
+          type: "applied",
+          ...{ id: message["id"], value: message["value"], n: message["n"] },
+          ...(faults.settings === "takes" ? { status: "applied" } : { status: "refused", reason: "unknown" }),
+        });
       if (message.type === "want") now.send({ type: "manifest", n: 0, text: MANIFEST, last: true });
     });
   };

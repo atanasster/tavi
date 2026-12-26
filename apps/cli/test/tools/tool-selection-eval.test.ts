@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DEFAULT_VOICE_CORE } from "@tavi/contracts";
+import { DEVICES_CALL_TOOL_ID, DEVICES_READ_TOOL_ID, DEVICES_SET_TOOL_ID, DEFAULT_VOICE_CORE } from "@tavi/contracts";
 import { deferAttendedFamilies, discoverTools, documentTools, mentionsReminder, shortlistTools } from "@tavi/agent-host/workflow";
 import { temporaryDirectories } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -37,7 +37,12 @@ const PLANNED_TOOLS = new Set<string>([]);
 /** Families a live case may expect that a fixture registry never holds: an account's mailbox, a connected server's. */
 const CONNECTED_FAMILIES = new Set(["gmail", "mcp"]);
 /** Tools registered only once something can be connected, which a fixture registry has not. */
-const CONNECTED_TOOLS = new Set(["apps.request_connect"]);
+const CONNECTED_TOOLS: ReadonlySet<string> = new Set([
+  "apps.request_connect",
+  DEVICES_READ_TOOL_ID,
+  DEVICES_CALL_TOOL_ID,
+  DEVICES_SET_TOOL_ID,
+]);
 const directories = temporaryDirectories();
 let runtime: TaviRuntime;
 
@@ -122,7 +127,7 @@ describe("the offline tool-selection eval", () => {
     expect(writing).toEqual([]);
     // A case's own look-up names a tool there is.
     const unknown = cases.flatMap((entry) =>
-      (entry.leadIn ?? []).filter((id) => !id.includes("*") && !ids.has(id)).map((id) => `${entry.id}: ${id}`),
+      (entry.leadIn ?? []).filter((id) => !id.includes("*") && !ids.has(id) && !CONNECTED_TOOLS.has(id)).map((id) => `${entry.id}: ${id}`),
     );
     expect(unknown).toEqual([]);
   });
@@ -146,6 +151,7 @@ describe("the offline tool-selection eval", () => {
         const fields = entry.expect
           .filter((id) => ids.has(id))
           .map((id) => runtime.tools.inputJsonSchemaOf(id) as { properties?: Record<string, unknown> } | undefined);
+        if (entry.expect.some((id) => CONNECTED_TOOLS.has(id))) continue;
         if (!fields.some((schema) => schema?.properties?.[field] !== undefined))
           problems.push(`${entry.id}: no expected tool takes ${field}`);
       }

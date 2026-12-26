@@ -23,6 +23,7 @@ import { canonicalHash, quantityGivesOrder, type ToolRegistry } from "@tavi/runt
 import { z } from "zod";
 
 import { cardWords } from "../approvals/card-words.js";
+import type { CallRate } from "./call-rate.js";
 import { DEVICE_CALL_START_MS, DEVICE_SAY_WAIT_MS, type DeviceCallEnd, type DeviceCalls } from "./calls.js";
 import type { DeviceBodies } from "./bodies.js";
 import { DeviceLookSchema, type DeviceLook } from "./camera-tool.js";
@@ -313,9 +314,11 @@ export interface DeviceCallToolDependencies {
   readonly reach: DeviceReach;
   readonly calls: Pick<DeviceCalls, "say" | "show" | "call">;
   readonly movers: Pick<Movers, "held" | "move">;
+  /** Refuses what is asked of one device too often. */
+  readonly rate: CallRate;
   /** Points the head behind `controller` of the board. */
   readonly lookAt: (
-    at: { readonly deviceId: string; readonly board: string; readonly controller: string },
+    at: { readonly deviceId: string; readonly board: string; readonly controller: string; readonly stopMs?: number | undefined },
     goal: Parameters<DeviceBodies["lookAt"]>[1],
     signal: AbortSignal,
   ) => Promise<DeviceCallEnd>;
@@ -382,7 +385,7 @@ const knowsWhoIsThere = ({ device, can }: ReachedDevice, itself: string | undefi
 
 export function registerDeviceCallTool(
   registry: ToolRegistry,
-  { reach, calls, movers, lookAt, stop, look }: DeviceCallToolDependencies,
+  { reach, calls, movers, rate, lookAt, stop, look }: DeviceCallToolDependencies,
 ): void {
   /** What a person is shown of the call, and whether they are asked. */
   const assess = (input: unknown, context: InvocationContext): CallAssessment => {
@@ -457,7 +460,7 @@ export function registerDeviceCallTool(
     timeoutMs: Math.max(DEVICE_SAY_WAIT_MS, ANNOUNCE_MAX_MS + DEVICE_CALL_START_MS + MANIFEST_CALL_MAX_MS) + 15_000,
     offered: async (context) => (await reach.devices(context)).some((one) => doesAny(one, context.forDeviceId)),
     assess,
-    handler: async ({ input, context, contextLabel, callId, effectKey, expectedBindingHash, signal }) => {
+    handler: async ({ input, context, contextLabel, callId, effectKey, approvedBy, expectedBindingHash, signal }) => {
       const asker = await reach.asker(context);
       const called = calledOn(await reach.devices(asker), asker.forDeviceId, input);
       if (called.kind === "wrong") throw refused("INVALID_INPUT", `${DEVICES_CALL_TOOL_ID}: ${called.why}`);
@@ -471,6 +474,7 @@ export function registerDeviceCallTool(
         throw refused("CONFLICT", `${handle} is another device since this was approved, or does it another way: call it again to ask`);
       // The same call run again does nothing again. A model may give two calls of a turn one id.
       const key = sha256Hex(JSON.stringify([context.runId, context.turnStartedAt, callId, id, nameOf(does), called.input]));
+      if (does !== "stop") rate({ deviceId: id, key, asked: approvedBy !== undefined });
       const call = { deviceId: id, key, signal };
       const knows = knowsWhoIsThere(target, asker.forDeviceId);
       const moving = { target, knows, turn: turnOf(context), key, signal };
@@ -487,7 +491,7 @@ export function registerDeviceCallTool(
         }
         case "head": {
           const { head: it, input: goal } = called;
-          const at = { deviceId: id, board: it.movement.board, controller: it.controller };
+          const at = { deviceId: id, board: it.movement.board, controller: it.controller, stopMs: it.stopMs };
           const end = await movers.move({ ...moving, movement: it.movement }, async (until) => await lookAt(at, goal, until));
           return toldOwn(handle, called.does, goal, end, knows);
         }

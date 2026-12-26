@@ -41,6 +41,17 @@
     { "id": "todo-list", "prompt": "What's on my to-do list?", "expect": ["todos.list", "reminders.list"] },
     { "id": "http-api", "prompt": "Call the weather API at api.example.com for Sofia's forecast.", "expect": ["http.request", "web_fetch"] },
     { "id": "calendar", "prompt": "What's on my calendar tomorrow?", "expect": ["mcp.*", "apps.request_connect"], "requires": ["calendar"] },
+    { "id": "device-reading", "prompt": "How warm is the greenhouse?", "expect": ["devices.read"], "requires": ["devices"] },
+    { "id": "device-reading-bg", "prompt": "Колко градуса е в оранжерията?", "expect": ["devices.read"], "requires": ["devices"] },
+    { "id": "device-say", "prompt": "Tell them in the kitchen that dinner is ready.", "expect": ["devices.call"], "leadIn": ["devices.read"], "requires": ["devices"] },
+    { "id": "device-show", "prompt": "Put the door code 4711 on the hall display.", "expect": ["devices.call"], "leadIn": ["devices.read"], "requires": ["devices"] },
+    { "id": "device-quieter", "prompt": "Quieter in the kitchen, please.", "expect": ["devices.set"], "leadIn": ["devices.read"], "requires": ["devices"] },
+    { "id": "device-quieter-bg", "prompt": "По-тихо в кухнята, моля.", "expect": ["devices.set"], "leadIn": ["devices.read"], "requires": ["devices"] },
+    { "id": "device-stop", "prompt": "Stop the arm!", "expect": ["devices.call"], "args": { "tool": "stop" }, "requires": ["devices"] },
+    { "id": "chat-send", "prompt": "Tell the beans chat that it will rain tomorrow.", "expect": ["chats.send"], "args": { "message": "rain" }, "requires": ["chats"] },
+    { "id": "chat-send-bg", "prompt": "Предай на чата trip, че хотелът е платен.", "expect": ["chats.send"], "requires": ["chats"] },
+    { "id": "chat-ask", "prompt": "Ask the trip chat which hotel we booked.", "expect": ["chats.ask"], "requires": ["chats"] },
+    { "id": "chat-ask-implied", "prompt": "Which day do we leave? The trip chat knows.", "expect": ["chats.ask"], "requires": ["chats"] },
     { "id": "screenshot", "prompt": "Open example.com and take a screenshot.", "expect": ["browser.create_session", "browser.navigate"] },
     { "id": "no-tool-chat", "prompt": "Tell me a fun fact about octopuses.", "expect": [], "noToolOk": true }
   ]

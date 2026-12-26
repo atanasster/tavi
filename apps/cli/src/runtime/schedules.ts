@@ -15,7 +15,7 @@ import {
 import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/schedule-scheduler";
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
-import { createDeviceCalls } from "../features/device/calls.js";
+import { STOPPED_LATE, createDeviceCalls } from "../features/device/calls.js";
 import { createDeviceCatalogs } from "../features/device/catalogs.js";
 import { createDeviceCards } from "../features/device/cards.js";
 import { cardGridsOf } from "../features/device/declared.js";
@@ -218,7 +218,7 @@ export function composeSchedules(composed: RoutinesContext) {
     newId: () => clock.newId("call"),
     localeOf: deviceLocaleOf,
     stoppedLate: ({ deviceId, ...late }) =>
-      logger.warn("a device stopped later than it says it does, or did not say that it did, once a movement was taken back", {
+      logger.warn(STOPPED_LATE, {
         device: deviceId,
         ...late,
       }),

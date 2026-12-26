@@ -86,6 +86,9 @@ interface DeviceCall {
   readonly signal?: AbortSignal;
 }
 
+/** What the log says of a device that moved on. */
+export const STOPPED_LATE = "a device stopped later than it says it does, or did not say that it did, once a movement was taken back";
+
 /** The longest the words of one call take to be said, by a slow voice. */
 const SAYING_MS = 150_000;
 export const DEVICE_SAY_WAIT_MS = DEVICE_SAY_TTL_MS + SAYING_MS;

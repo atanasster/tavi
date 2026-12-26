@@ -11,7 +11,7 @@ import { definedOnly } from "@tavi/contracts/util";
 
 import { nameOf, nobodyIsAsked } from "./call-tool.js";
 import { hasChat, turnDeviceOf } from "./declared.js";
-import { doesFor } from "./does.js";
+import { doesFor, doesForChat } from "./does.js";
 import type { WatchedDevice } from "./last-heard.js";
 import { readable } from "./reach.js";
 import type { DeviceRegistry } from "./registry.js";
@@ -32,7 +32,9 @@ export interface PeersDependencies {
 const IS: Record<DeviceKind, (watched: WatchedDevice) => boolean> = {
   mover: ({ approved }) =>
     [...approved.values()].some((manifest) =>
-      manifestBodies(manifest).some(({ tools = [] }) => tools.some(({ exec }) => exec.class === "move")),
+      manifestBodies(manifest).some(
+        ({ capabilities, tools = [] }) => capabilities?.moves !== undefined || tools.some(({ exec }) => exec.class === "move"),
+      ),
     ),
   speaker: (watched) => doesFor(watched, undefined).acts.includes("say"),
   screen: (watched) => doesFor(watched, undefined).acts.includes("show"),
@@ -62,6 +64,7 @@ export async function peersOf({ registry, repositories, look }: PeersDependencie
     const watched = await look(id);
     if (watched === undefined) return [];
     const { acts, tools } = doesFor(watched, undefined);
+    const canStop = doesForChat(watched, undefined).acts.includes("stop");
     const can = permit?.can ?? [];
     const free = [...acts, ...tools].filter((one) => nobodyIsAsked({ ...watched, can }, deviceId, one));
     const talks = hasChat(await turnDeviceOf(registry, id));
@@ -71,6 +74,8 @@ export async function peersOf({ registry, repositories, look }: PeersDependencie
       return name === "send" || name === "ask" ? talks : [...acts, ...tools].some((one) => nameOf(one) === name);
     };
     const takes = [
+      // Whoever is told of a device that can may have it stop. It is first, since a short line leaves out the last.
+      ...((can.length > 0 && canStop) || ruled.includes("stop") ? ["stop"] : []),
       ...can.filter((one) => one === "read" || one === "presence"),
       ...free.map(nameOf),
       ...[...(chat?.can ?? []).filter((one) => one !== "wake"), ...ruled].filter(has),

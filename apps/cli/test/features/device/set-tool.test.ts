@@ -16,6 +16,7 @@ import {
 import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
+import { createCallRate, DEVICE_CALLS_BURST } from "../../../src/features/device/call-rate.js";
 import type { SettingShape } from "../../../src/features/device/declared-settings.js";
 import type { DeviceReach, ReachedDevice } from "../../../src/features/device/reach.js";
 import type { SettingChange, SettingEnd, StandingSetting } from "../../../src/features/device/settings.js";
@@ -52,6 +53,7 @@ function home(can: readonly Permit[] = ["see"], settings: readonly StandingSetti
   const tools = new ToolRegistry();
   registerDeviceSetTool(tools, {
     reach,
+    rate: createCallRate(() => 0),
     settings: {
       want: async (_device, changes) => {
         wanted.push(changes.map(({ board, id, value }) => ({ board, id, value })));
@@ -82,6 +84,18 @@ const rule = (toolPattern: string, decision: ToolRule["decision"]): ToolRule => 
 });
 
 describe("changing a device's settings from a chat", () => {
+  it("is refused once it was too often, but for what a person let", async () => {
+    const { call, wanted } = home(["see", "configure"]);
+    const quieter = { device: "front-hall", values: { volume: 20 } };
+    for (let n = 0; n < DEVICE_CALLS_BURST; n += 1) await call(quieter, { callId: String(n) });
+    await expect(call(quieter, { callId: "more" })).rejects.toMatchObject({
+      code: "UNAVAILABLE",
+      message: expect.stringContaining("too often"),
+    });
+    await call(quieter, { callId: "yes", effectKey: "asked", approvedBy: "operator" });
+    expect(wanted).toHaveLength(DEVICE_CALLS_BURST + 1);
+  });
+
   it("is offered where a device has one that a chat may change", async () => {
     const { offered, state } = home();
     expect(await offered()).toBe(1);

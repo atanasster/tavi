@@ -48,8 +48,8 @@ export interface ChoiceCase {
   readonly requires?: readonly string[];
 }
 
-/** What a case may require of the data directory: a connected mail account, a connected calendar. A template holds neither. */
-export const REQUIREMENTS = new Set(["mail", "calendar"]);
+/** What a case may require of the data directory: a connected mail account, a connected calendar, devices served by name, chats that others may write to. A template holds none. */
+export const REQUIREMENTS = new Set(["mail", "calendar", "devices", "chats"]);
 
 export interface ChoiceCasesFile {
   readonly version: 1;
@@ -306,7 +306,9 @@ export function parseArgs(argv: readonly string[]): RunnerOptions {
   const unknown = available.filter((need) => !REQUIREMENTS.has(need));
   if (unknown.length > 0) throw new Error(`--with takes ${[...REQUIREMENTS].join(", ")}, not ${unknown.join(", ")}`);
   if (available.length > 0 && flags.template !== undefined)
-    throw new Error("--with needs --data-dir: a template holds no mail account or calendar, so its runs could not use them");
+    throw new Error(
+      "--with needs --data-dir: a template holds no mail account, calendar, device or named chat, so its runs could not use them",
+    );
   return {
     casesPath: flags.file,
     available,

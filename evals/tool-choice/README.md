@@ -9,7 +9,7 @@ deferral behind `tools.search` included.
   must carry (`args`). `noToolOk` marks a request a plain answer serves too;
   `leadIn` names look-ups beyond the default set the case allows before its
   call; `requires` names what the data directory must hold (`mail`,
-  `calendar`) for the case to run at all.
+  `calendar`, `devices`, `chats`) for the case to run at all.
 - `eval.ts` — the runner and its pure parts (the stream it reads, scoring,
   pass^k), tested in `tests/tool-choice-eval.test.ts`.
 - `results/` — one JSON report per run (git-ignored).
@@ -59,8 +59,8 @@ node evals/tool-choice/eval.ts --template "$EVAL_TEMPLATE" --case remind-monthly
 ```
 
 Options: `--template <dir>` or `--data-dir <dir>`, `--case <id[,id]>`,
-`--with <mail,calendar>` (what the `--data-dir` holds; a template holds
-neither),
+`--with <mail,calendar,devices,chats>` (what the `--data-dir` holds; a
+template holds none of them),
 `--connection`/`--model`, `--label`, `--out <dir>`, `--timeout-s <seconds
 per run>` (default 120), `--repeat <n>` (default 3), `--cases <file>`. It
 exits 0 when every case passed every run.
@@ -74,10 +74,17 @@ argument its schema lacks, or when a planned tool has since been built.
 
 Some cases name tools a plain data directory does not offer: the mail cases
 need a connected account, the calendar case a connected calendar (an MCP
-server, or an app to connect). They carry `requires`, and are skipped — and
+server, or an app to connect), the device cases devices served by name, and
+the chat cases chats that may be written to. They carry `requires`, and are skipped — and
 reported as skipped — unless `--with` says the `--data-dir` holds it; a
 run that would skip every case it chose is refused. A
 template never does: its allowlist refuses accounts and servers.
+
+For `devices` the data directory needs a `greenhouse` that reads the
+temperature, a `kitchen` that speaks and declares a `volume`, a `hall` with a
+screen and an `arm`; for `chats`, chats named `beans` and `trip` (`tavi chats
+name`). A device need not be connected: the choice is what counts, and no call
+that asks is run.
 
 ## Baseline
 

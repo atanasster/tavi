@@ -14,6 +14,7 @@ import {
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
+import { settingsIn } from "../device/declared-settings.js";
 import { median, type LineCheck } from "../device/line-check.js";
 import { checkManifest } from "../device/manifest-check.js";
 import type { LinkConnection } from "./connection.js";
@@ -178,6 +179,8 @@ async function playTone({ sendFrame }: LinkConnection, slot: number): Promise<vo
 
 /** A tool that no manifest may declare to do anything: the check has it run. */
 const NO_TOOL = "tavi_has_none";
+/** The same of a setting: the check has it changed. */
+const NO_SETTING = NO_TOOL;
 
 /**
  * Judges what the client on `connection` declared, a row at a time. `trips` are the round trips of the pings it was sent
@@ -288,6 +291,33 @@ export async function checkClient(
           : why === "unknown"
             ? "it refuses a tool that it does not have"
             : `it answered a tool it does not have with ${why ?? "yes"}, not unknown`,
+      ),
+    );
+  };
+
+  /** One whose manifest declares settings says what each has, once it was let in, and refuses one it does not have. None of its own is changed. */
+  const judgeSettings = async (ids: readonly string[]): Promise<void> => {
+    const said = (id: string) => saidOf("applied", (message) => message.id === id);
+    const until = performance.now() + WAIT_MS;
+    const silent: string[] = [];
+    // What it said before its manifest was here counts.
+    for (const id of ids) if ((await next(said(id), Math.max(0, until - performance.now()), 0)) === undefined) silent.push(id);
+    if (silent.length > 0)
+      return void checks.push(
+        judged("settings", false, `it does not say what is in force of ${silent.join(", ")}, in ${seconds(WAIT_MS)}`),
+      );
+    send({ type: "set", id: NO_SETTING, value: 0, n: 1 });
+    const came = await next(said(NO_SETTING), WAIT_MS);
+    const { status, reason } = came?.message ?? {};
+    checks.push(
+      judged(
+        "settings",
+        status === "refused" && reason === "unknown",
+        came === undefined
+          ? `a change of a setting it does not have was not answered in ${seconds(WAIT_MS)}`
+          : status !== "refused" || reason !== "unknown"
+            ? `it answered a change of a setting it does not have with ${reason ?? status ?? "nothing"}, not unknown`
+            : `it says what ${ids.length === 1 ? "its one has" : `each of its ${String(ids.length)} has`}, and refuses one that it does not have`,
       ),
     );
   };
@@ -463,6 +493,8 @@ export async function checkClient(
         checks.push(judged("manifest", report.ok, report.ok ? "a server takes it" : (report.why ?? "a server does not take it")));
         if (report.manifest === undefined) return;
         if (manifestBodies(report.manifest).some(({ tools = [] }) => tools.length > 0)) await judgeCalls();
+        const settings = settingsIn(report.manifest).map(({ setting }) => setting.id);
+        if (settings.length > 0) await judgeSettings([...new Set(settings)]);
         return await judgeDeclared(report.manifest);
       }
       case "text": {

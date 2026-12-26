@@ -1,4 +1,5 @@
 import { manifestBodies, type DeviceManifest } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import { actsOf, type DeviceAct } from "./declared.js";
 import { toolsOf, type DeviceTool } from "./declared-tools.js";
@@ -25,6 +26,8 @@ export interface DeviceHead {
   /** How far from straight ahead it goes, to either side. */
   readonly panDeg: number;
   readonly tiltDeg: number;
+  /** It stands still so soon once it is told to, by what it says of itself. */
+  readonly stopMs?: number | undefined;
   readonly movement: Movement & { readonly board: string };
   /** It says that it notices people by itself, which nobody has checked. */
   readonly detectsPeople: boolean;
@@ -45,11 +48,12 @@ function headOf({ device: { parts }, approved }: Doer): DeviceHead | undefined {
     );
     const moves = body?.capabilities?.moves;
     if (moves === undefined) continue;
-    const { limits, detectsPeople } = moves;
+    const { limits, detectsPeople, stopMs } = moves;
     return {
       controller,
       panDeg: Math.min(limits?.panDeg ?? HEAD_LIMITS.panDeg, HEAD_LIMITS.panDeg),
       tiltDeg: Math.min(limits?.tiltDeg ?? HEAD_LIMITS.tiltDeg, HEAD_LIMITS.tiltDeg),
+      ...definedOnly({ stopMs }),
       // A controller is told where to point and nothing else: whatever announces it is not on its line.
       movement: { kind: "gesture", board },
       detectsPeople: detectsPeople === true,

@@ -75,7 +75,7 @@ describe("the devices that a device may reach", () => {
     await now([hall, rover]);
     // Its wheels stop where it likes: a person is asked of a gesture each time, whatever was let.
     await person({ action: "permit", id: "rover", who: "device:box", can: ["see", "operate"] });
-    await now([hall, { ...rover, takes: ["level", "stop"] }]);
+    await now([hall, { ...rover, takes: ["stop", "level"] }]);
     await person({ action: "permit", id: "rover", who: "device:box", can: [] });
     await person({ action: "permit", id: "hall", who: "device:box", can: [] });
     await now([rover]);
@@ -101,7 +101,7 @@ describe("the devices that a device may reach", () => {
     await person({ action: "remove-rule", id: "box", rule: rule?.id });
     await now([]);
     await person({ action: "permit", id: "rover", who: "device:box", can: ["see"] });
-    await now([{ handle: "rover", kind: "mover", takes: [] }]);
+    await now([rover]);
     await home.runtime.devices.remove("rover");
     await now([]);
     expect(JSON.stringify(told())).not.toMatch(/Rover|Hall|operator/u);

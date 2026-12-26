@@ -20,6 +20,7 @@ import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
 import { cardWords } from "../approvals/card-words.js";
+import type { CallRate } from "./call-rate.js";
 import { ruleIdOf } from "./call-tool.js";
 import { isTold, mayBeSet, takesOfSetting, takesValue, type SettingShape } from "./declared-settings.js";
 import { findReached, holderOfAsker, type DeviceReach, type ReachedDevice } from "./reach.js";
@@ -140,9 +141,10 @@ function toldOf(wanted: SettingValue, end: SettingEnd): Readonly<Record<string, 
 export interface DeviceSetToolDependencies {
   readonly reach: DeviceReach;
   readonly settings: Pick<DeviceSettings, "want">;
+  readonly rate: CallRate;
 }
 
-export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings }: DeviceSetToolDependencies): void {
+export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings, rate }: DeviceSetToolDependencies): void {
   /** What a person is shown of the call, and whether they are asked. */
   const assess = (input: unknown, context: InvocationContext): CallAssessment => {
     const t = cardWords(context);
@@ -195,7 +197,7 @@ export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings 
     timeoutMs: 15_000,
     offered: async (context) => (await reach.devices(context)).some((one) => settable(one).length > 0),
     assess,
-    handler: async ({ input, context, effectKey, expectedBindingHash }) => {
+    handler: async ({ input, context, callId, effectKey, approvedBy, expectedBindingHash }) => {
       const asked = askedOf(await reach.devices(await reach.asker(context)), input);
       if (asked.kind === "wrong") throw refused("INVALID_INPUT", `${DEVICES_SET_TOOL_ID}: ${asked.why}`);
       const { target, changes } = asked;
@@ -205,6 +207,8 @@ export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings 
         throw refused("NOT_AUTHORIZED", `this chat may not change that of ${handle} without being allowed to: call it again to ask`);
       if (expectedBindingHash !== undefined && expectedBindingHash !== boundTo(target))
         throw refused("CONFLICT", `${handle} is another device since this was approved: call it again to ask`);
+      const key = JSON.stringify([context.runId, context.turnStartedAt, callId, input]);
+      rate({ deviceId: target.device.id, key, asked: approvedBy !== undefined });
       const ends = await settings.want(target.device, changes);
       return {
         device: handle,

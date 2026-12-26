@@ -3,6 +3,7 @@ import { socketEndpoint, temporaryDirectories, waitFor } from "@tavi/test-suppor
 import { afterEach, describe, expect, it } from "vitest";
 
 import { deviceBodies } from "../../../src/features/device/bodies.js";
+import { STOPPED_LATE } from "../../../src/features/device/calls.js";
 import { createMotionLink, type MotionLink } from "../../../src/features/device/motion.js";
 import { startSimulatedController } from "../../../src/features/device/motion-sim.js";
 
@@ -17,17 +18,18 @@ describe("the motors of the devices served by name", () => {
   async function head(options: { readonly msPer?: number; readonly idleMs?: number; readonly shared?: MotionLink } = {}) {
     const path = socketEndpoint(directories.create(), "m");
     const said: string[] = [];
+    const logged: object[] = [];
     const lifted: string[] = [];
     const controller = await startSimulatedController({ socketPath: path, msPer: options.msPer ?? 1, log: (line) => said.push(line) });
     const bodies = deviceBodies({
       sharedLink: () => options.shared,
       onPickup: (deviceId) => lifted.push(deviceId),
-      log: () => undefined,
+      log: (message, fields) => logged.push({ message, ...fields }),
       ...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
     });
     running.push(controller.close, bodies.close);
     const at = { deviceId: "desk", path };
-    return { path, controller, bodies, at, said, lifted };
+    return { path, controller, bodies, at, said, lifted, logged };
   }
 
   it("point a head, and say how that ended", async () => {
@@ -51,6 +53,51 @@ describe("the motors of the devices served by name", () => {
     bodies.stop("another", []);
     bodies.stop("desk", []);
     expect(await second).toEqual({ how: "ended", outcome: "stopped" });
+  });
+
+  it("are noted when they stop later than the device says it does, whoever told them to", async () => {
+    const { bodies, at, said, logged } = await head({ msPer: 200 });
+    const moves = () => said.filter((line) => line.includes("look")).length;
+    const stopped = async (stopMs: number, stops: (turn: AbortController) => void) => {
+      const [turn, from] = [new AbortController(), moves()];
+      const moving = bodies.lookAt({ ...at, stopMs }, { panDeg: from % 2 === 0 ? 30 : -30, tiltDeg: 0 }, turn.signal);
+      await waitFor(() => moves() > from);
+      stops(turn);
+      expect(await moving).toMatchObject({ outcome: "stopped" });
+    };
+    await stopped(60_000, (turn) => turn.abort());
+    expect(logged).toEqual([]);
+    await stopped(-1, (turn) => turn.abort());
+    await stopped(-1, () => bodies.stop("desk", []));
+    const late = { message: STOPPED_LATE, device: "desk", tool: "look_at", withinMs: -1, tookMs: expect.any(Number) };
+    expect(logged).toEqual([late, late]);
+    // Nothing went out: it was taken back while the line opened, and nothing moved on.
+    const early = await head({ msPer: 200 });
+    const turn = new AbortController();
+    const never = early.bodies.lookAt({ ...early.at, stopMs: -1 }, { panDeg: 30, tiltDeg: 0 }, turn.signal);
+    turn.abort();
+    expect(await never).toMatchObject({ outcome: "stopped" });
+    expect(early.logged).toEqual([]);
+    // One that came to its end was told nothing.
+    expect(await bodies.lookAt({ ...at, stopMs: -1 }, { panDeg: 0, tiltDeg: 0 })).toMatchObject({ how: "ended" });
+    expect(logged).toHaveLength(2);
+  });
+
+  it("are noted when they never say that they stopped, however long they say it takes", async () => {
+    const link = {
+      open: async () => undefined,
+      movedWithin: () => false,
+      goal: async (_goal: unknown, { told }: Parameters<MotionLink["goal"]>[1]) => {
+        told?.("sent");
+        bodies.stop("desk", []);
+        told?.("unanswered");
+        return "stopped";
+      },
+      stop: () => true,
+    };
+    const { bodies, at, logged } = await head({ shared: link as unknown as MotionLink });
+    await bodies.lookAt({ ...at, stopMs: 60_000 }, { panDeg: 5, tiltDeg: 0 });
+    expect(logged).toEqual([{ message: STOPPED_LATE, device: "desk", tool: "look_at", withinMs: 60_000 }]);
   });
 
   it("tell of one that is lifted, which stops by itself", async () => {

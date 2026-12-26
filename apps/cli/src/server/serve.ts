@@ -63,6 +63,7 @@ import { deviceChats } from "../features/device/device-chats.js";
 import { deviceRules, type DeviceRules } from "../features/device/rules.js";
 import type { DeviceChats } from "../features/chats/reach.js";
 import { registerReachTools } from "../features/device/reach-tools.js";
+import { createCallRate } from "../features/device/call-rate.js";
 import { ANNOUNCE_MAX_MS, letOperateAlways, noteDeniedMoves, registerDeviceCallTool } from "../features/device/call-tool.js";
 import type { DeviceCallEnd } from "../features/device/calls.js";
 import { deviceBodies, type DeviceBodies } from "../features/device/bodies.js";
@@ -958,7 +959,8 @@ export async function serve(
         return { ...watched, settings };
       },
     });
-    registerDeviceSetTool(runtime.tools, { reach, settings: settingsOf(runtime) });
+    const rate = createCallRate();
+    registerDeviceSetTool(runtime.tools, { reach, rate, settings: settingsOf(runtime) });
     registerReachTools(runtime.tools, reach, runtime.writableChats);
     registerDeviceCallTool(runtime.tools, {
       reach,
@@ -969,10 +971,11 @@ export async function serve(
         const whose = `the camera of ${runtime.devices.get(deviceId)?.handle ?? deviceId}`;
         return await lookOutside(lookDependenciesOf(runtime, state.target.workspaceId), eyes, input, whose);
       },
+      rate,
       movers: motionOf(runtime, state).movers,
-      lookAt: async ({ deviceId, board, controller }, goal, signal) =>
+      lookAt: async ({ deviceId, board, controller, stopMs }, goal, signal) =>
         await motionOf(runtime, state).bodies.lookAt(
-          { deviceId, path: controllerPathOf(runtime, deviceId, board, controller) },
+          { deviceId, path: controllerPathOf(runtime, deviceId, board, controller), stopMs },
           goal,
           signal,
         ),

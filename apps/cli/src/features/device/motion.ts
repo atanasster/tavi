@@ -41,6 +41,10 @@ import { isPipeEndpoint } from "@tavi/node-kit";
 import { openSerialLine } from "./serial-line.js";
 import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-time.js";
 
+/** It was told to stop, and did not say that it did. */
+const UNANSWERED = Symbol("unanswered");
+type GoalEnd = MotionOutcome | Error | typeof UNANSWERED;
+
 /**
  * The owner's end of the line to a device's actuator controller
  * (`motion-protocol.ts` in `@tavi/contracts`): a USB serial device such as
@@ -58,7 +62,15 @@ import { type DeviceTime, type DeviceTimer, REAL_DEVICE_TIME } from "./device-ti
  */
 export interface MotionLink {
   /** One goal, to its end: the controller's outcome, or refused when the controller cannot be reached or does not answer. */
-  goal(goal: GoalRequest, options: { readonly timeoutMs: number; readonly signal?: AbortSignal }): Promise<MotionOutcome>;
+  goal(
+    goal: GoalRequest,
+    options: {
+      readonly timeoutMs: number;
+      readonly signal?: AbortSignal;
+      /** The goal went out; or it was told to stop and did not say that it did, and is taken as stopped. */
+      readonly told?: (what: "sent" | "unanswered") => void;
+    },
+  ): Promise<MotionOutcome>;
   /**
    * Stop every motor now. Sent only when connected: a controller the owner
    * cannot reach has stopped on its own. A goal still waiting for the line is
@@ -270,7 +282,7 @@ interface Connected {
   readonly send: (frame: OwnerMotionFrame) => number | undefined;
   /** `stop`, written again every few milliseconds until the line takes it or closes. */
   readonly stop: () => void;
-  readonly waiting: Map<string, (outcome: MotionOutcome | Error) => void>;
+  readonly waiting: Map<string, (outcome: GoalEnd) => void>;
   readonly sentGoals: Map<number, string>;
   /** The controller's frames lost on this line: gaps in their numbers. */
   readonly lost: () => number;
@@ -412,7 +424,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       const unanswered = told.filter((goalId) => link.waiting.has(goalId));
       if (unanswered.length === 0 || connected !== link) return;
       for (const goalId of unanswered) {
-        link.waiting.get(goalId)?.("stopped");
+        link.waiting.get(goalId)?.(UNANSWERED);
         link.waiting.delete(goalId);
       }
       link.stop();
@@ -517,7 +529,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       }, STOP_RETRY_MS);
       retry.unref?.();
     };
-    const waiting = new Map<string, (outcome: MotionOutcome | Error) => void>();
+    const waiting = new Map<string, (outcome: GoalEnd) => void>();
     const sentGoals = new Map<number, string>();
     let hello: ((frame: Extract<ControllerMotionFrame, { type: "hello" }> | Error, seq?: number) => void) | undefined;
     /** Hellos said again that may still be answered after the first answer, and that answer's number. */
@@ -774,7 +786,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
     async refreshReflexes() {
       if (connected !== undefined) await sendReflexes(connected);
     },
-    async goal(request, { timeoutMs, signal }) {
+    async goal(request, { timeoutMs, signal, told }) {
       if (closed) throw new TaviError("UNAVAILABLE", "the owner is closing");
       const stopsBefore = stops;
       const aborted = (): boolean => signal?.aborted === true;
@@ -785,12 +797,13 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
       if (closed) throw new TaviError("UNAVAILABLE", "the owner is closing");
       const goalId = randomUUID().replaceAll("-", "").slice(0, 16);
       return await new Promise<MotionOutcome>((resolve, reject) => {
-        const finish = (outcome: MotionOutcome | Error) => {
+        const finish = (outcome: GoalEnd) => {
           lastEndedMs = time.monotonicMs();
           time.clearTimeout(timer);
           signal?.removeEventListener("abort", stopOnAbort);
-          if (outcome instanceof Error) reject(outcome);
-          else resolve(outcome);
+          if (outcome instanceof Error) return reject(outcome);
+          if (outcome === UNANSWERED) told?.("unanswered");
+          resolve(outcome === UNANSWERED ? "stopped" : outcome);
         };
         const timer = time.setTimeout(() => {
           // Still waited on, with nothing left to tell, until the controller says the goal ended.
@@ -814,6 +827,7 @@ export function createMotionLink(path: string, options: MotionLinkOptions = {}):
           );
           return;
         }
+        told?.("sent");
         link.sentGoals.set(seq, goalId);
         for (const old of [...link.sentGoals.keys()].slice(0, Math.max(0, link.sentGoals.size - 64))) link.sentGoals.delete(old);
       });

@@ -17,6 +17,7 @@ import {
 import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
+import { createCallRate, DEVICE_CALL_EVERY_MS, DEVICE_CALLS_BURST } from "../../../src/features/device/call-rate.js";
 import { letOperateAlways, noteDeniedMoves, registerDeviceCallTool, ruleIdOf } from "../../../src/features/device/call-tool.js";
 import type { DeviceCallEnd } from "../../../src/features/device/calls.js";
 import { deviceMovers } from "../../../src/features/device/movers.js";
@@ -62,6 +63,7 @@ function home(can: readonly Permit[] = ["see"], itself?: string) {
   registerDeviceCallTool(tools, {
     reach,
     movers,
+    rate: createCallRate(() => at.nowMs),
     lookAt: async ({ deviceId, board, controller }, goal) => (did.push(["look_at", deviceId, board, controller, goal]), end),
     stop: async (deviceId, _key, { hush }) => (did.push(["stop", deviceId, hush]), stopped),
     look: async (deviceId, input) => {
@@ -116,6 +118,25 @@ const say = (text = "Dinner is ready", more: object = {}) => ({ device: "front-h
 const show = (text: string) => say(text, { tool: "show" });
 
 describe("having a device do something", () => {
+  it("is refused once it was too often, but for a stop and what a person let", async () => {
+    const { call, did, at, state } = home(["see", "operate"]);
+    const moves = { kind: "head", goals: ["look_at"] };
+    state.devices = [device("front-hall", ["see", "operate"], manifest({ ...SPEAKS.capabilities, moves }))];
+    for (let n = 0; n < DEVICE_CALLS_BURST; n += 1) await call(say(`Number ${String(n)}`));
+    await expect(call(say("One more"))).rejects.toMatchObject({ code: "UNAVAILABLE", message: expect.stringContaining("too often") });
+    expect(did).toHaveLength(DEVICE_CALLS_BURST);
+    expect(await call({ device: "front-hall", tool: "stop", input: {} })).toMatchObject({ tool: "stop" });
+    expect(await call(say("A person said yes"), { effectKey: "asked", approvedBy: "operator" })).toMatchObject({ outcome: "done" });
+    // A rule that lets it is no person who looked at this one.
+    await expect(call(say("A rule said yes"), { effectKey: "ruled" })).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    // The last that was let, run again: it was done, and is told so.
+    expect(await call(say(`Number ${String(DEVICE_CALLS_BURST - 1)}`), { callId: `call-${String(DEVICE_CALLS_BURST)}` })).toMatchObject({
+      outcome: "done",
+    });
+    at.nowMs += 2 * DEVICE_CALL_EVERY_MS;
+    expect(await call(say("Later"))).toMatchObject({ outcome: "done" });
+  });
+
   it("is offered where another device takes something, and told by name", async () => {
     const { offered, state } = home();
     expect(await offered()).toBe(1);
