@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   DeviceNoticeIdSchema,
   LinkServerMessageSchema,
@@ -10,8 +12,10 @@ import {
   type LinkClientMessage,
   type LinkServerMessage,
   HOME_READING_KINDS,
+  linkChartPieces,
   linkHomePieces,
   type DeviceHome,
+  type HomeDay,
 } from "@tavi/contracts";
 
 import type { Asks } from "./bells.js";
@@ -45,6 +49,7 @@ type CardUp = Extract<LinkServerMessage, { readonly type: "card"; readonly secon
 type Live = Extract<LinkServerMessage, { readonly type: "live" }>;
 type Remind = Extract<LinkServerMessage, { readonly type: "remind" }>;
 type Answer = Extract<LinkClientMessage, { readonly type: "answer" }>;
+type Open = Extract<LinkClientMessage, { readonly type: "open" }>;
 type Notice = Omit<Extract<DevicePayload, { readonly action: "notice" }>, "action">;
 
 export interface BoardScreensOptions {
@@ -73,6 +78,8 @@ export interface BoardScreens {
   readonly joined: (screen: Screen) => void;
   /** What a person answered on a board; false when that board shows nothing of the kind. */
   readonly answer: (screen: Screen, answer: Answer) => boolean;
+  /** A person opened a chart on a board; false when that board shows no home. */
+  readonly open: (screen: Screen, open: Open) => boolean;
   /** A card is up that a press on the confirm button says yes to: never one of what cannot be undone. */
   readonly asks: () => boolean;
   /**
@@ -141,9 +148,40 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
 
   let live: Live | undefined;
   let home: DeviceHome = NO_HOME;
+  /** The last day of each reading that is kept, by what it is of: a board drops those of a home that no longer has them. */
+  let days = new Map<string, HomeDay>();
+  const sendDay = (screen: Screen, day: HomeDay): boolean => screen.send({ type: "spark", ...day });
   const sendHome = (screen: Screen): void => {
     if (!screen.shows("home")) return;
     for (const piece of linkHomePieces(home)) screen.send(piece);
+  };
+  const homeCame = ({ days: came = [], ...now }: DeviceHome): void => {
+    const shown = screens().filter((screen) => screen.shows("home"));
+    if (!isDeepStrictEqual(now, home)) {
+      home = now;
+      for (const screen of shown) sendHome(screen);
+    }
+    const before = days;
+    days = new Map(came.map((day) => [`${day.reading} ${day.room}`, day]));
+    for (const [key, day] of days) {
+      if (isDeepStrictEqual(day, before.get(key))) continue;
+      for (const screen of shown) sendDay(screen, day);
+    }
+  };
+
+  /** The chart that each board waits for, and the one its person opened meanwhile: only the last is wanted. */
+  const opening = new WeakMap<Screen, { next: Open | undefined }>();
+  const openOn = async (screen: Screen, first: Open): Promise<void> => {
+    const mine: { next: Open | undefined } = { next: first };
+    opening.set(screen, mine);
+    while (mine.next !== undefined) {
+      const { id, room, reading, ago } = mine.next;
+      mine.next = undefined;
+      const chart = await ask({ action: "chart", room, reading, ago });
+      // With the owner away there is none: the board asks again.
+      if (chart !== undefined && mine.next === undefined) for (const piece of linkChartPieces(id, chart)) screen.send(piece);
+    }
+    opening.delete(screen);
   };
 
   /** Reminders no board was there to show, by their names. */
@@ -203,10 +241,14 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
           return;
         }
         case "device.home": {
-          const { rooms, doors, alarms } = event;
-          home = { rooms, doors, alarms };
-          for (const screen of screens()) sendHome(screen);
-          return;
+          const { rooms, doors, alarms, kept, days: last } = event;
+          return homeCame({
+            rooms,
+            doors,
+            alarms,
+            ...(kept === undefined ? {} : { kept }),
+            ...(last === undefined ? {} : { days: last }),
+          });
         }
         case "device.card": {
           const { cardId: id, card: kind, title, note, seconds } = event;
@@ -251,6 +293,7 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
       tellTimeTo(screen);
       if (live !== undefined && live.numbers.length > 0 && screen.shows("live")) screen.send(live);
       sendHome(screen);
+      if (screen.shows("home")) for (const day of days.values()) sendDay(screen, day);
       const seconds = card === undefined ? 0 : Math.floor((card.untilMs - nowMs()) / 1_000);
       if (card !== undefined && seconds > 0 && screen.shows("card")) {
         screen.send({ ...card.message, seconds });
@@ -275,6 +318,13 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
       // Only the card that is up, and once: with the owner away there is none.
       if (card?.message.id !== id) return true;
       settleCard(id, answer);
+      return true;
+    },
+    open: (screen, open) => {
+      if (!screen.shows("home")) return false;
+      const waits = opening.get(screen);
+      if (waits === undefined) void openOn(screen, open);
+      else waits.next = open;
       return true;
     },
     asks: () => asked() !== undefined,
@@ -309,7 +359,8 @@ function whole<Message extends LinkServerMessage>(message: unknown): Message | u
 const NO_HOME: DeviceHome = { rooms: [], doors: [], alarms: [] };
 
 /** A home that nobody hears any more: nothing is said to be closed, dry or empty that was so as the owner went. */
-const unheard = ({ rooms, doors, alarms }: DeviceHome, now: number): DeviceHome => ({
+const unheard = ({ rooms, doors, alarms, ...rest }: DeviceHome, now: number): DeviceHome => ({
+  ...rest,
   rooms: rooms.map(({ who: _who, ...room }) => ({
     ...room,
     lost: Object.fromEntries(

@@ -11,7 +11,8 @@ import {
   deviceBriefForms,
 } from "./device-ipc.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
-import { DeviceHomeSchema, type DeviceHome } from "./home-sensors.js";
+import { HOME_CHART_ASK, HomeChartSchema, type HomeChart } from "./home-charts.js";
+import { DeviceHomeSchema, HomeDaySchema, type DeviceHome } from "./home-sensors.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import {
   AcceptMessageSchema,
@@ -60,6 +61,8 @@ export const LINK_TUNNEL_MAX_BYTES = 64 * 1_024;
 /** One message of a home's sensors, in UTF-8 bytes, and the most that one home takes. */
 export const LINK_HOME_PIECE_BYTES = LINK_MAX_LINE;
 export const LINK_HOME_PIECES_MAX = 16;
+/** The most that one chart takes. */
+export const LINK_CHART_PIECES_MAX = 3;
 export const LINK_HOME_MESSAGE = "n is less than of";
 /** Words for a person to read, or a person's own, in UTF-8 bytes. */
 export const LINK_WORDS_MAX_BYTES = 512;
@@ -234,6 +237,8 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
     id: LinkNameSchema,
     answer: z.enum([...DEVICE_NOTICE_ANSWERS, ...DEVICE_CARD_ANSWERS]).exclude(["said"]),
   }),
+  /** The person opened the chart of one of the home's readings: its pieces (`chart`) say `id`. */
+  z.strictObject({ type: z.literal("open"), id: u32, ...HOME_CHART_ASK }),
 ]);
 export type LinkClientMessage = z.infer<typeof LinkClientMessageSchema>;
 
@@ -335,9 +340,26 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
         .min(0)
         .max(LINK_HOME_PIECES_MAX - 1),
       of: z.number().int().min(1).max(LINK_HOME_PIECES_MAX),
+      kept: DeviceHomeSchema.shape.kept,
       rooms: DeviceHomeSchema.shape.rooms.optional(),
       doors: DeviceHomeSchema.shape.doors.optional(),
       alarms: DeviceHomeSchema.shape.alarms.optional(),
+    })
+    .refine(({ n, of }) => n < of, LINK_HOME_MESSAGE),
+  /** The last day of a reading of the home's that is kept, in place of the one before. */
+  z.strictObject({ type: z.literal("spark"), ...HomeDaySchema.shape }),
+  /** The chart that was asked for as `id` (`open`), in pieces as a home comes: of a part that is in none, nothing is known. */
+  z
+    .strictObject({
+      type: z.literal("chart"),
+      id: u32,
+      n: z
+        .number()
+        .int()
+        .min(0)
+        .max(LINK_CHART_PIECES_MAX - 1),
+      of: z.number().int().min(1).max(LINK_CHART_PIECES_MAX),
+      ...HomeChartSchema.shape,
     })
     .refine(({ n, of }) => n < of, LINK_HOME_MESSAGE),
   /** What the person is asked, or told was done, in place of any card before. */
@@ -354,7 +376,7 @@ type HomePiece = Extract<LinkServerMessage, { readonly type: "home" }>;
 export function linkHomePieces(home: DeviceHome): readonly HomePiece[] {
   // The longest numbers there are, so that a piece is no longer once it is known which of how many it is.
   const none: HomePiece = { type: "home", n: LINK_HOME_PIECES_MAX - 1, of: LINK_HOME_PIECES_MAX };
-  const pieces: HomePiece[] = [none];
+  const pieces: HomePiece[] = [home.kept === undefined ? none : { ...none, kept: home.kept }];
   for (const list of ["rooms", "doors", "alarms"] as const)
     for (const one of home[list]) {
       const last = pieces.at(-1) ?? none;
@@ -363,6 +385,24 @@ export function linkHomePieces(home: DeviceHome): readonly HomePiece[] {
       else pieces.push({ ...none, [list]: [one] });
     }
   return pieces.map((piece, n) => ({ ...piece, n, of: pieces.length }));
+}
+
+type ChartPiece = Extract<LinkServerMessage, { readonly type: "chart" }>;
+/** Every number of a part is cut to at most so many characters, so that the part is one message: no home has such a reading. */
+const cutTo = (characters: number, reads: readonly (number | null)[]): (number | null)[] => {
+  const most = 10 ** characters - 1;
+  const least = 1 - 10 ** (characters - 1);
+  return reads.map((read) => (read === null ? null : Math.min(most, Math.max(least, read))));
+};
+/** What a chart is sent as: each part that is known in a message of its own, none longer than `LINK_HOME_PIECE_BYTES`. */
+export function linkChartPieces(id: number, { day, past, hours }: HomeChart): readonly ChartPiece[] {
+  const parts: readonly HomeChart[] = [
+    ...(day === undefined ? [] : [{ day: cutTo(5, day) }]),
+    ...(past === undefined ? [] : [{ past }]),
+    ...(hours === undefined ? [] : [{ hours: cutTo(4, hours) }]),
+  ];
+  const all = parts.length === 0 ? [{}] : parts;
+  return all.map((part, n) => ({ type: "chart", id, n, of: all.length, ...part }));
 }
 
 /** A message as it was read, or why it was not. */

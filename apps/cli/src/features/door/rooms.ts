@@ -893,6 +893,9 @@ export function openRooms({
                 if (!room.screens.answer(mine, message)) refuse("unknown");
                 else if (message.answer === "done" || message.answer === "later") room.bells.settled(message.id);
                 return;
+              case "open":
+                if (!room.screens.open(mine, message)) refuse("unknown");
+                return;
               case "input":
                 senses.moved(message, halfTripMs());
                 return;

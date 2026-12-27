@@ -3,10 +3,11 @@ import {
   type ClientEvent,
   type DevicePayload,
   type DeviceSettingsResult,
+  type HomeChart,
   type LinkCapabilityKind,
   type LinkServerMessage,
 } from "@tavi/contracts";
-import { waitFor } from "@tavi/test-support";
+import { delay, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { boardScreens } from "../../src/features/door/screens.js";
@@ -18,7 +19,8 @@ function device() {
   const asked: DevicePayload[] = [];
   const log: string[] = [];
   const changes = { asks: 0 };
-  const owner = { away: false, recorded: true };
+  /** `answer`: what a chart it is asked for is, or undefined as it is away. */
+  const owner = { away: false, recorded: true, answer: undefined as HomeChart | undefined };
   const wire = { open: true };
   const clock = { ms: 0, wall: NOON };
   const boards: { shows: (kind: LinkCapabilityKind) => boolean; send: (message: LinkServerMessage) => boolean }[] = [];
@@ -27,6 +29,7 @@ function device() {
     screens: () => boards,
     ask: (async (payload: DevicePayload) => {
       asked.push(payload);
+      if (payload.action === "chart") return owner.answer;
       return owner.away ? undefined : { recorded: owner.recorded };
     }) as never,
     log: (line) => log.push(line),
@@ -346,6 +349,77 @@ describe("the home's sensors", () => {
       doors: pieces.flatMap(({ doors = [] }) => doors),
       alarms: pieces.flatMap(({ alarms = [] }) => alarms),
     }).toEqual(many);
+  });
+
+  it("bring the last day of what is kept, each when it is another than before, and all of them to a board that comes later", () => {
+    const { join, event } = device();
+    const { got } = join("home");
+    const day = (value: number) => ({ room: "Kitchen", reading: "temperature", day: Array.from({ length: 48 }, () => value) });
+    const damp = { ...day(48), reading: "humidity" };
+    const kept = ["temperature", "humidity"];
+    const spark = (of: object) => ({ type: "spark", ...of });
+    event("device.home", { ...home, kept, days: [day(210), damp] });
+    const [whole] = got.slice(1);
+    expect(whole).toEqual({ type: "home", n: 0, of: 1, ...home, kept });
+    expect(got.slice(2)).toEqual([spark(day(210)), spark(damp)]);
+    // Ten minutes later one of them is another; the home is as it was.
+    event("device.home", { ...home, kept, days: [day(211), damp] });
+    expect(got.slice(4)).toEqual([spark(day(211))]);
+    expect(join("home").got).toEqual([whole, spark(day(211)), spark(damp)]);
+    // None of it is kept any more: the home says so, and a board drops them with it.
+    event("device.home", home);
+    expect(got.slice(5)).toEqual([{ type: "home", n: 0, of: 1, ...home }]);
+    expect(join("home").got).toHaveLength(1);
+  });
+
+  it("have a chart, sent to the board whose person opened it, and of two the last", async () => {
+    const { screens, join, asked, owner, wire } = device();
+    const [mine, other, lamp] = [join("home"), join("home"), join("live")];
+    const day = Array.from({ length: 144 }, (_, step) => (step < 100 ? 200 + step : null));
+    owner.answer = { day };
+    const ask = { room: "Kitchen", reading: "temperature", ago: 0 } as const;
+    expect(screens.open(lamp.board, { type: "open", id: 1, ...ask })).toBe(false);
+    for (const [id, ago] of [
+      [2, 0],
+      [3, 1],
+      [4, 2],
+    ] as const)
+      expect(screens.open(mine.board, { type: "open", id, ...ask, ago })).toBe(true);
+    await waitFor(() => mine.got.length > 1);
+    expect(mine.got.slice(1)).toEqual([{ type: "chart", id: 4, n: 0, of: 1, day }]);
+    expect(asked).toEqual([
+      { action: "chart", ...ask },
+      { action: "chart", ...ask, ago: 2 },
+    ]);
+    expect(other.got).toHaveLength(1);
+    // Nothing is known of it: that is an answer. With the owner away there is none.
+    owner.answer = {};
+    screens.open(mine.board, { type: "open", id: 5, ...ask });
+    await waitFor(() => mine.got.length > 2);
+    expect(mine.got.at(-1)).toEqual({ type: "chart", id: 5, n: 0, of: 1 });
+    owner.answer = undefined;
+    screens.open(mine.board, { type: "open", id: 6, ...ask });
+    await waitFor(() => asked.length === 4);
+    await delay(20);
+    expect(mine.got).toHaveLength(3);
+    // The owner went between two that were asked for: the one before is not sent for the last.
+    owner.answer = { day };
+    screens.open(mine.board, { type: "open", id: 7, ...ask });
+    screens.open(mine.board, { type: "open", id: 8, ...ask, ago: 1 });
+    owner.answer = undefined;
+    await waitFor(() => asked.length === 6);
+    await delay(20);
+    expect(mine.got).toHaveLength(3);
+    // A board that left while its chart was read is asked for no more, and the next one that opens is served.
+    owner.answer = { day };
+    screens.open(mine.board, { type: "open", id: 9, ...ask });
+    wire.open = false;
+    await delay(20);
+    wire.open = true;
+    expect(mine.got).toHaveLength(3);
+    screens.open(other.board, { type: "open", id: 1, ...ask });
+    await waitFor(() => other.got.length === 2);
+    expect(other.got.at(-1)).toMatchObject({ type: "chart", id: 1 });
   });
 
   it("are not said to be closed, dry or empty once the owner is away", () => {

@@ -17,6 +17,7 @@ import {
   type DeviceBriefResult,
   type DeviceCardAnswer,
   type DeviceNoticeAnswer,
+  type HomeChart,
   type DeviceManifestResult,
   type DeviceNoticeResult,
   type DeviceClockResult,
@@ -253,6 +254,8 @@ export interface DeviceCommandDependencies {
   readonly loudness?: (change: LoudnessChange) => Promise<Loudness | undefined>;
   /** What the person made of a card the watch brought (`device card`); absent for a device that is sent none. */
   readonly answerCard?: (cardId: string, answer: DeviceCardAnswer) => Promise<boolean>;
+  /** The chart of one of the home's readings that a named device's screen shows; absent for a device with no such screen. */
+  readonly chart?: (ask: Extract<DevicePayload, { readonly action: "chart" }>) => Promise<HomeChart>;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
   readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
   /**
@@ -390,6 +393,7 @@ export type DeviceAnswer =
         | DeviceSimulateResult
         | DeviceClockResult
         | DeviceBriefResult
+        | HomeChart
         | DeviceNoticeResult
         | DeviceManifestResult;
     }
@@ -467,6 +471,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "card") return { ok: true, result: { recorded: (await deps.answerCard?.(input.cardId, input.answer)) ?? false } };
   if (input.action === "accept" || input.action === "progress" || input.action === "result")
     return { ok: true, result: { recorded: deps.answerCall?.(input) ?? false } };
+  if (input.action === "chart") return { ok: true, result: (await deps.chart?.(input)) ?? {} };
   if (input.action === "catalog") return { ok: true, result: { recorded: deps.takeCatalog?.(input) ?? false } };
   if (input.action === "applied") return { ok: true, result: { recorded: (await deps.takeSetting?.(input)) ?? false } };
   if (input.action === "timing") {

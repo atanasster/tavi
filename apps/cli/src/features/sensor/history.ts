@@ -2,11 +2,13 @@ import {
   HOME_HISTORY_STEP_S,
   homeHistoryKept,
   type HomeHistoryBatch,
+  type HomeHistoryOf,
   type HomeHistoryRepositoryPort,
+  type HomeHistoryStretch,
   type HomeSensors,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
-import type { HomeRecorder } from "@tavi/sensors";
+import type { HomeRecorder, joinedStretches } from "@tavi/sensors";
 
 import { REAL_DEVICE_TIME, type DeviceTime } from "../device/device-time.js";
 
@@ -23,7 +25,7 @@ const WAITING_MAX = 1_024;
 export interface HomeHistoryDependencies {
   readonly store: HomeHistoryRepositoryPort;
   /** Loaded once something is remembered. */
-  readonly recorder: () => Promise<HomeRecorder>;
+  readonly recorder: () => Promise<{ readonly recorder: HomeRecorder; readonly joinedStretches: typeof joinedStretches }>;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
   readonly time?: Pick<DeviceTime, "now" | "setInterval" | "clearInterval">;
 }
@@ -33,12 +35,18 @@ export interface HomeHistory {
   named(workspaceId: string, home: HomeSensors | undefined, on: boolean): Promise<void>;
   /** Takes what was written so far to the store. */
   save(): Promise<void>;
+  /**
+   * The ten minutes of one reading from `from` on, in milliseconds since 1970, to those of now, with what the store has not taken
+   * yet: undefined where they could not be read.
+   */
+  stretches(workspaceId: string, of: HomeHistoryOf, from: number): Promise<readonly HomeHistoryStretch[] | undefined>;
   stop(): Promise<void>;
 }
 
 export function createHomeHistory({ store, recorder, warn, time = REAL_DEVICE_TIME }: HomeHistoryDependencies): HomeHistory {
   let workspace: string | undefined;
   let writes: HomeRecorder | undefined;
+  let joined: typeof joinedStretches | undefined;
   let waiting: readonly HomeHistoryBatch[] = [];
   let timers: readonly ReturnType<DeviceTime["setInterval"]>[] = [];
   /** What `named` was told and the store has not taken up yet. */
@@ -80,7 +88,11 @@ export function createHomeHistory({ store, recorder, warn, time = REAL_DEVICE_TI
     workspace = workspaceId;
     const known = await store.keep(workspaceId, kept);
     const follows = on && known.length > 0;
-    if (follows) writes ??= await recorder();
+    if (follows && writes === undefined) {
+      const loaded = await recorder();
+      joined = loaded.joinedStretches;
+      writes = loaded.recorder;
+    }
     writes?.follow(follows ? known : []);
     if (follows) writes?.tick();
     if (asked === now) asked = undefined;
@@ -97,6 +109,21 @@ export function createHomeHistory({ store, recorder, warn, time = REAL_DEVICE_TI
       await next(followNamed, NOT_READ);
     },
     save,
+    async stretches(workspaceId, of, from) {
+      let read: readonly HomeHistoryStretch[] | undefined;
+      await next(async () => {
+        const first = Math.floor(from / 1_000);
+        const stored = await store.stretches(workspaceId, of, HOME_HISTORY_STEP_S, first, Math.floor(time.now() / 1_000) + 1);
+        if (workspaceId !== workspace || joined === undefined) {
+          read = stored;
+          return;
+        }
+        const join = joined;
+        const mine = waiting.filter(({ sensor, is }) => sensor === of.sensor && is === of.is).map(({ stretches }) => stretches);
+        read = [...mine, writes?.open(of) ?? []].reduce(join, stored).filter(({ at }) => at >= first);
+      }, "what is remembered of the home could not be read for a screen");
+      return read;
+    },
     async stop() {
       rest();
       await next(() => take(true), "the home's last readings could not be saved");

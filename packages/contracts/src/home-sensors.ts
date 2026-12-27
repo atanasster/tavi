@@ -117,6 +117,16 @@ export const HOME_READING_MAX = { temperature: 3_000, humidity: 3_000, co2: 30_0
 >;
 const reading = (kind: HomeReadingKind) => z.number().min(-HOME_READING_MAX[kind]).max(HOME_READING_MAX[kind]).nullable().optional();
 
+/** What was read, as a chart draws it: a temperature in tenths of a degree, the others in whole ones. */
+export const homeRead = z.number().int().min(-30_000).max(30_000);
+/** So many of them, one after another: `null` where nobody knows. */
+export const homeReads = (count: number) => z.array(homeRead.nullable()).length(count);
+
+/** The last 24 hours of a room's reading, by the half-hour. */
+export const HOME_DAY_STEPS = 48;
+export const HomeDaySchema = z.strictObject({ room: HomeNameSchema, reading: z.enum(HOME_READING_KINDS), day: homeReads(HOME_DAY_STEPS) });
+export type HomeDay = z.infer<typeof HomeDaySchema>;
+
 /**
  * A room as a screen is sent it: each reading that is measured there, `null` for one nobody has read. `lost` names those
  * that were not heard for too long, with when each last was. No `who`: it is not known, or not for this device to say.
@@ -156,11 +166,24 @@ export const HomeAlarmSchema = z.strictObject({
 });
 export type HomeAlarm = z.infer<typeof HomeAlarmSchema>;
 
+export const HOME_KEPT_MESSAGE = "each kind of reading is kept once";
+
 /** What a device's screen shows of the home, whole. Times are seconds since 1970, UTC. */
 export const DeviceHomeSchema = z.strictObject({
   rooms: z.array(HomeRoomSchema).max(HOME_ROOMS_MAX),
   doors: z.array(HomeDoorSchema).max(HOME_DOORS_MAX),
   alarms: z.array(HomeAlarmSchema).max(HOME_ALARMS_MAX),
+  /** Of which kinds it may ask for a chart: those that are remembered. */
+  kept: z
+    .array(z.enum(HOME_READING_KINDS))
+    .max(HOME_READING_KINDS.length)
+    .refine((kinds) => new Set(kinds).size === kinds.length, HOME_KEPT_MESSAGE)
+    .optional(),
+  /** The last day of each of those readings in short, once it is known. */
+  days: z
+    .array(HomeDaySchema)
+    .max(HOME_ROOMS_MAX * HOME_READING_KINDS.length)
+    .optional(),
 });
 export type DeviceHome = z.infer<typeof DeviceHomeSchema>;
 

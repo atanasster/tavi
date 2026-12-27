@@ -11,6 +11,8 @@ import {
   type LinkServerMessage,
   type LinkTransport,
   manifestBodies,
+  HOME_CHART_STEPS,
+  linkChartPieces,
   linkHomePieces,
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
@@ -296,6 +298,21 @@ export async function checkClient(
     );
   };
 
+  /** One that shows a home may have charts of it: where it has, it asks for the one that is opened, and shows what it is sent. */
+  const judgeChart = async (): Promise<void> => {
+    if (person === undefined) return;
+    const from = heard.length;
+    const opened = await person.confirm("Can a chart of the Kitchen's temperature be opened on it? Open it, and then say yes.");
+    if (opened !== true) return void checks.push(skipped("home, a chart", opened === false ? "it has none" : "nobody answered"));
+    const last = heard.findLast((one, at) => at >= from && "message" in one && one.message.type === "open");
+    const came = last === undefined ? await next(saidOf("open"), WAIT_MS, from) : last;
+    if (came === undefined || !("message" in came) || came.message.type !== "open")
+      return void checks.push(judged("home, a chart", false, `it did not ask for the chart in ${seconds(WAIT_MS)}`));
+    const { id } = came.message;
+    const day = Array.from({ length: HOME_CHART_STEPS }, (_, step) => 190 + Math.round((30 * step) / (HOME_CHART_STEPS - 1)));
+    await seen("home, a chart", () => linkChartPieces(id, { day }).forEach(send), "Does it show a day that rises from 19 to 22 degrees?");
+  };
+
   /** One whose manifest declares settings says what each has, once it was let in, and refuses one it does not have. None of its own is changed. */
   const judgeSettings = async (ids: readonly string[]): Promise<void> => {
     const said = (id: string) => saidOf("applied", (message) => message.id === id);
@@ -550,6 +567,7 @@ export async function checkClient(
           () => {
             const heard = Math.floor(Date.now() / 1_000);
             linkHomePieces({
+              kept: ["temperature"],
               rooms: [{ name: "Kitchen", picture: "pot", temperature: 21.4, humidity: 48 }],
               doors: [{ name: "Front door", open: true, since: heard - 300 }],
               alarms: [{ name: "Under the sink", is: "water", state: "fine", heard, battery: 80 }],
@@ -557,6 +575,7 @@ export async function checkClient(
           },
           "Does it have a Kitchen at 21.4 degrees, a Front door that is open, and a leak sensor Under the sink that is dry?",
         );
+        await judgeChart();
         return await seen(
           "home, taken off",
           () => linkHomePieces({ rooms: [], doors: [], alarms: [] }).forEach(send),

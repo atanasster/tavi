@@ -236,6 +236,23 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
 const secondsOf = (at: number | undefined): number => (at === undefined ? 0 : Math.max(0, Math.floor(at / 1_000)));
 const heardOf = (at: number | undefined): number => Math.floor(secondsOf(at) / HEARD_STEP_S) * HEARD_STEP_S;
 
+/** A room's reading that is remembered: whose chart a device that shows its kind may ask for. */
+export interface HomeRemembered {
+  readonly room: string;
+  readonly reading: HomeReadingKind;
+  readonly sensor: string;
+}
+export function homeRememberedOf(home: HomeSensors, shows: readonly HomeShow[]): readonly HomeRemembered[] {
+  const kinds = HOME_READING_KINDS.filter((kind) => shows.includes(kind) && home.history?.kinds.includes(kind) === true);
+  return home.rooms.slice(0, HOME_ROOMS_MAX).flatMap(({ name }) =>
+    kinds.flatMap((reading) => {
+      // The one whose reading the room shows (`homeOf`).
+      const sensor = home.sensors.find(({ room, is }) => room === name && is === reading);
+      return sensor === undefined ? [] : [{ room: name, reading, sensor: sensor.sensor }];
+    }),
+  );
+}
+
 /**
  * What a device that may show `shows` is sent of the home: only those kinds, and of a room only what is measured there. A
  * room with nothing left to show is left out, as its name alone says that there is something.

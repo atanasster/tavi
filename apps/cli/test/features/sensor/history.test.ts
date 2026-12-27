@@ -10,7 +10,7 @@ import {
   type HomeSensors,
 } from "@tavi/contracts";
 import { DatabaseClient } from "@tavi/runtime";
-import { createSensorHub, type SensorHub } from "@tavi/sensors";
+import { createSensorHub, joinedStretches, type SensorHub } from "@tavi/sensors";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -84,7 +84,7 @@ async function owner(databasePath: string) {
       hub = made;
       history = createHomeHistory({
         store: repositories.homeHistory,
-        recorder: async () => made.recorder,
+        recorder: async () => ({ recorder: made.recorder, joinedStretches }),
         warn: (message) => void warned.push(message),
         time: {
           now: () => clock.wall,
@@ -380,16 +380,20 @@ describe("what an owner remembers of a home's readings", () => {
     const home = await opened();
     const { homeHistory } = home.repositories;
     let refuses = true;
+    let unread = false;
     const history = createHomeHistory({
       store: {
         keep: async (...said) => await homeHistory.keep(...said),
-        stretches: async (...said) => await homeHistory.stretches(...said),
+        stretches: async (...said) => {
+          if (unread) throw new Error("the database is locked");
+          return await homeHistory.stretches(...said);
+        },
         add: async (...said) => {
           if (refuses) throw new Error("the database is locked");
           await homeHistory.add(...said);
         },
       },
-      recorder: async () => home.hub.recorder,
+      recorder: async () => ({ recorder: home.hub.recorder, joinedStretches }),
       warn: (message) => void home.warned.push(message),
       time: { now: () => home.clock.wall, setInterval: () => ({}), clearInterval: () => {} },
     });
@@ -400,9 +404,40 @@ describe("what an owner remembers of a home's readings", () => {
     await history.save();
     expect(home.warned).toHaveLength(1);
     expect(await home.of(QUICK, "temperature")).toEqual([]);
+    // What waits is read all the same; and where the store cannot be read at all, that is not the same as nothing.
+    const read = async () => await history.stretches("default", { sensor: QUICK, is: "temperature" }, 0);
+    expect(ats((await read()) ?? [])).toEqual([0, 600]);
+    unread = true;
+    expect(await read()).toBeUndefined();
+    unread = false;
     refuses = false;
     await history.save();
     expect(ats(await home.of(QUICK, "temperature"))).toEqual([0, 600]);
+  });
+
+  it("is read with what was not saved yet, and of its own workspace alone", async () => {
+    const home = await opened();
+    await home.start();
+    const read = async (from = 0, workspaceId = "default") =>
+      await home.history.stretches(workspaceId, { sensor: QUICK, is: "temperature" }, from);
+    home.hear(QUICK, 21);
+    home.pass(10 * MINUTE);
+    home.hear(QUICK, 23);
+    await home.history.save();
+    home.pass(5 * MINUTE);
+    home.hear(QUICK, 25);
+    home.pass(MINUTE);
+    const now = await read();
+    expect(now?.map(({ at, mean }) => [at - AT / 1_000, Math.round(mean)])).toEqual([
+      [0, 210],
+      [600, Math.round((230 * 5 + 250) / 6)],
+    ]);
+    // Reading it writes nothing: what the store has, once it is saved, is the same.
+    expect(ats((await read()) ?? [])).toEqual([0, 600]);
+    await home.history.save();
+    expect(await read()).toEqual(now);
+    expect(ats((await read(AT + 600_000)) ?? [])).toEqual([600]);
+    expect(await read(0, "another")).toEqual([]);
   });
 
   it("begins to remember once it can, where the store did not answer as it started", async () => {
@@ -419,7 +454,7 @@ describe("what an owner remembers of a home's readings", () => {
         stretches: async (...said) => await homeHistory.stretches(...said),
         add: async (...said) => await homeHistory.add(...said),
       },
-      recorder: async () => home.hub.recorder,
+      recorder: async () => ({ recorder: home.hub.recorder, joinedStretches }),
       warn: (message) => void home.warned.push(message),
       time: { now: () => home.clock.wall, setInterval: (run) => (timers.push(run), {}), clearInterval: () => {} },
     });

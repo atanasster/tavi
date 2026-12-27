@@ -1,0 +1,130 @@
+import {
+  HOME_CHART_DAYS,
+  HOME_CHART_HOURS,
+  HOME_CHART_STEPS,
+  HOME_DAY_STEPS,
+  HOME_HISTORY_STEP_S,
+  instantForLocalTime,
+  localDateTime,
+  shiftLocalDate,
+  type HomeChart,
+  type HomeHistoryStretch,
+  type HomeReadingKind,
+} from "@tavi/contracts";
+
+/**
+ * What was remembered of a reading, as a screen draws it (`HomeChart`). Its days are those of the home, by the clock on the
+ * wall: also the one of 23 hours, where nothing is in the hour that was left out, and the one of 25, where the hour that came
+ * twice is one. An hour or a day in which nobody heard the sensor is `null`, and no number is made up for it.
+ */
+
+const STEP_MS = HOME_HISTORY_STEP_S * 1_000;
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+/** A usual week is of so many of them: each day of it as often as the others. */
+const WEEKS = 4;
+
+interface Heard {
+  low: number;
+  high: number;
+  sum: number;
+  covered: number;
+}
+
+/** Stretches put together by where they are drawn: each counts for the time that it was known for. */
+class Places {
+  readonly #all: (Heard | undefined)[];
+  constructor(count: number) {
+    this.#all = Array.from<undefined>({ length: count });
+  }
+  put(place: number, { low, mean, high, covered }: HomeHistoryStretch): void {
+    if (place < 0 || place >= this.#all.length) return;
+    const there = this.#all[place];
+    if (there === undefined) {
+      this.#all[place] = { low, high, sum: mean * covered, covered };
+      return;
+    }
+    there.low = Math.min(there.low, low);
+    there.high = Math.max(there.high, high);
+    there.sum += mean * covered;
+    there.covered += covered;
+  }
+  /** Each as `draws` has it; undefined where there is none. */
+  drawn<Drawn>(draws: (heard: Heard) => Drawn): (Drawn | null)[] | undefined {
+    if (this.#all.every((heard) => heard === undefined)) return undefined;
+    return this.#all.map((heard) => (heard === undefined ? null : draws(heard)));
+  }
+}
+
+/** Kept in tenths: a temperature is drawn in them, and the others in whole ones. */
+const numberOf =
+  (reading: HomeReadingKind) =>
+  (tenths: number): number =>
+    // Never minus nothing, which is another number to whoever compares them.
+    Math.round(reading === "temperature" ? tenths : tenths / 10) + 0;
+const meanOf = ({ sum, covered }: Heard): number => sum / covered;
+
+/** The beginning of each of the home's days from `first` days ago to tomorrow's. */
+function midnights(now: number, zone: string, first: number): readonly number[] {
+  const today = localDateTime(new Date(now), zone);
+  return Array.from({ length: first + 2 }, (_, day) =>
+    instantForLocalTime({ ...shiftLocalDate(today, day - first), hour: 0, minute: 0 }, zone).getTime(),
+  );
+}
+
+/** From when on `homeChartOf` wants what is remembered. */
+export const homeChartFrom = (now: number): number => now - (HOME_CHART_DAYS + 1) * DAY_MS;
+
+/** The ten minutes that the last 24 hours begin with, those of now being their last. */
+const firstOf = (now: number, count: number): number => (Math.floor(now / STEP_MS) + 1 - count) * STEP_MS;
+
+export function homeChartOf(
+  stretches: readonly HomeHistoryStretch[],
+  { reading, ago, now, zone }: { readonly reading: HomeReadingKind; readonly ago: number; readonly now: number; readonly zone: string },
+): HomeChart {
+  const read = numberOf(reading);
+  const begins = midnights(now, zone, HOME_CHART_DAYS - 1);
+  const first = begins[0] ?? now;
+  const day = new Places(HOME_CHART_STEPS);
+  const past = new Places(HOME_CHART_DAYS);
+  const hours = new Places(HOME_CHART_HOURS);
+  const recent = firstOf(now, HOME_CHART_STEPS);
+  const { weekday } = localDateTime(new Date(first), zone);
+
+  let which = 0;
+  for (const stretch of stretches) {
+    const at = stretch.at * 1_000;
+    if (at > now) break;
+    if (ago === 0) day.put(Math.floor((at - recent) / STEP_MS), stretch);
+    if (at < first) continue;
+    while (at >= (begins[which + 1] ?? Infinity)) which += 1;
+    const since = begins[which] ?? at;
+    // Where the clock was changed on that day, it is read; on any other the time since midnight is what it shows.
+    let onWall = at - since;
+    if ((begins[which + 1] ?? 0) - since !== DAY_MS) {
+      const { hour, minute } = localDateTime(new Date(at), zone);
+      onWall = hour * HOUR_MS + minute * 60_000;
+    }
+    past.put(which, stretch);
+    if (which >= HOME_CHART_DAYS - WEEKS * 7) hours.put(((weekday + 6 + which) % 7) * 24 + Math.floor(onWall / HOUR_MS), stretch);
+    if (ago > 0 && which === HOME_CHART_DAYS - 1 - ago) day.put(Math.floor(onWall / STEP_MS), stretch);
+  }
+  const drawn = {
+    day: day.drawn((heard) => read(meanOf(heard))),
+    past: past.drawn((heard): [number, number, number] => [read(heard.low), read(heard.high), read(meanOf(heard))]),
+    hours: hours.drawn((heard) => read(meanOf(heard))),
+  };
+  return Object.fromEntries(Object.entries(drawn).filter(([, part]) => part !== undefined)) as HomeChart;
+}
+
+/** From when on `homeDayOf` wants it. */
+export const homeDayFrom = (now: number): number => firstOf(now, HOME_CHART_STEPS);
+
+/** The last 24 hours in short (`HomeDay`). */
+export function homeDayOf(stretches: readonly HomeHistoryStretch[], reading: HomeReadingKind, now: number): (number | null)[] {
+  const read = numberOf(reading);
+  const day = new Places(HOME_DAY_STEPS);
+  for (const stretch of stretches)
+    day.put(Math.floor((stretch.at * 1_000 - homeDayFrom(now)) / ((STEP_MS * HOME_CHART_STEPS) / HOME_DAY_STEPS)), stretch);
+  return day.drawn((heard) => read(meanOf(heard))) ?? Array.from({ length: HOME_DAY_STEPS }, () => null);
+}

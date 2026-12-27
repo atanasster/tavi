@@ -8,8 +8,16 @@ import {
   DeviceClientEventSchema,
   DeviceDiscoverySchema,
   HOME_HISTORY_STEP_S,
+  HomeChartSchema,
+  instantForLocalTime,
+  linkChartPieces,
+  localDateTime,
+  shiftLocalDate,
+  LinkServerMessageSchema,
   type ClientEvent,
   type DeviceHome,
+  type HomeChart,
+  type HomeChartAsk,
 } from "@tavi/contracts";
 import { createIpcClient, DatabaseClient } from "@tavi/runtime";
 import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
@@ -88,12 +96,20 @@ async function watcher(directory: string, id: string, speaks?: number): Promise<
     DeviceClientEventSchema.parse(event);
     const { kind, ...rest } = event as ClientEvent;
     if (kind !== "device.home") return;
-    const { rooms, doors, alarms } = rest as unknown as DeviceHome;
-    homes.push({ rooms, doors, alarms });
+    const { rooms, doors, alarms, kept, days } = rest as unknown as DeviceHome;
+    homes.push({ rooms, doors, alarms, ...(kept === undefined ? {} : { kept }), ...(days === undefined ? {} : { days }) });
   });
   await client.request("device", { action: "watch", camera: false } as never, `watch-${id}`);
+  charts.set(homes, async (ask) => {
+    const answer = await client.request("device", { action: "chart", ...ask } as never, `chart-${String(asks++)}`);
+    if (!answer.ok) throw new Error(answer.error?.code);
+    return HomeChartSchema.parse(answer.result);
+  });
   return homes;
 }
+let asks = 0;
+/** What the sidecar of a watcher is answered of a chart. */
+const charts = new WeakMap<readonly DeviceHome[], (ask: HomeChartAsk) => Promise<HomeChart>>();
 
 describe("a home's sensors on a device's screen", () => {
   it("come from the home system by the names a person gave them, a leak within two seconds, and only what was turned on", async () => {
@@ -203,5 +219,83 @@ describe("a home's sensors on a device's screen", () => {
     const seen = await written();
     expect([Math.min(...seen), Math.max(...seen)]).toEqual([195, 221]);
     expect(logged.join("\n")).not.toMatch(/Pantry|19\.5|22\.1/u);
+  });
+
+  it("are drawn as they were: a day on the glass is the one in the store, with its gaps where they were", async () => {
+    const directory = directories.create();
+    const home = await matterServer();
+    const logged: string[] = [];
+    const start = async () => {
+      const owner = await serve(
+        fixtureServeOptions(directory, { logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) } }),
+        { dataDirectory: directory, drainDeadlineMs: 5_000 },
+        { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
+        { modelOverride: createFixtureModel({ turns: [{ text: "Sure." }] }) },
+      );
+      running.push(() => owner.shutdown("test cleanup"));
+      return owner;
+    };
+    const tavi = async (...argv: string[]): Promise<void> => {
+      const io = capture();
+      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
+    };
+    const first = await start();
+    await tavi("device", "add", "hall");
+    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3");
+    await tavi("sensor", "place", "4/3", "--is", "temperature", "--room", "Pantry");
+    await tavi("sensor", "history", "--kinds", "temperature");
+    await tavi("device", "shows", "hall", "--kinds", "temperature");
+    await first.shutdown("a day is put into its store");
+
+    // Thirty hours up to an hour ago, of which nobody heard three: another number each ten minutes.
+    const step = HOME_HISTORY_STEP_S;
+    const end = Math.floor(Date.now() / 1_000 / step) * step - 3_600;
+    const gone = (at: number): boolean => at >= end - 10 * 3_600 && at < end - 7 * 3_600;
+    const stretches = Array.from({ length: 180 }, (_, back) => end - (179 - back) * step)
+      .filter((at) => !gone(at))
+      .map((at) => ({ at, low: 150, mean: 160 + ((at / step) % 90), high: 260, covered: step }));
+    const store = await DatabaseClient.open({
+      databasePath: join(directory, "tavi.sqlite"),
+      artifactsDirectory: join(directory, "artifacts"),
+    });
+    const { workspaceSettings, homeHistory } = store.asPort().repositories;
+    const sensor = (await workspaceSettings.get("default")).settings.sensorHome?.sensors[0]?.sensor ?? "";
+    const zone = (await workspaceSettings.get("default")).settings.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const of = { sensor, is: "temperature" } as const;
+    await homeHistory.add("default", [{ ...of, until: end + step, habit: { longestMs: 0, secondMs: 0, followedMs: 0 }, stretches }], end);
+    await store.close();
+
+    await start();
+    const hall = await watcher(directory, "hall");
+    await waitFor(() => (hall.at(-1)?.days?.length ?? 0) > 0);
+    expect(hall.at(-1)).toMatchObject({ kept: ["temperature"], days: [{ room: "Pantry", reading: "temperature" }] });
+    const chart = await charts.get(hall)?.({ room: "Pantry", reading: "temperature", ago: 0 });
+    if (chart?.day === undefined) throw new Error("no day came");
+    // The test may run over the end of ten minutes: then all of it is one further on.
+    const last = Math.floor(Date.now() / 1_000 / step) * step;
+    const drawn = new Map(chart.day.map((read, place) => [place, read]));
+    const inStore = new Map(stretches.map(({ at, mean }) => [at, mean]));
+    const shift = [last, last - step].find((now) => drawn.get(143 - (now - end) / step) === inStore.get(end)) ?? last;
+    for (let place = 0; place < 137; place++) {
+      const at = shift - (143 - place) * step;
+      expect(drawn.get(place), `the ten minutes ${String(143 - place)} back`).toBe(inStore.get(at) ?? null);
+    }
+    expect([...drawn.values()].filter((read) => read === null).length).toBeGreaterThanOrEqual(18);
+    expect(chart.past?.at(-1)).not.toBeNull();
+    for (const piece of linkChartPieces(7, chart)) {
+      expect(LinkServerMessageSchema.parse(piece)).toEqual(piece);
+      expect(Buffer.byteLength(JSON.stringify(piece))).toBeLessThanOrEqual(1_024);
+    }
+    // Yesterday, from its midnight on by the household's clock.
+    const { year, month, day } = shiftLocalDate(localDateTime(new Date(), zone), -1);
+    const midnight = instantForLocalTime({ year, month, day, hour: 0, minute: 0 }, zone).getTime() / 1_000;
+    const before = await charts.get(hall)?.({ room: "Pantry", reading: "temperature", ago: 1 });
+    for (let place = 0; place < 144; place++)
+      expect(before?.day?.[place], `yesterday's ten minutes ${String(place)}`).toBe(inStore.get(midnight + place * step) ?? null);
+    expect(await charts.get(hall)?.({ room: "Pantry", reading: "humidity", ago: 0 })).toEqual({});
+    await tavi("sensor", "history", "--kinds", "none");
+    await waitFor(() => hall.at(-1)?.kept === undefined);
+    expect(await charts.get(hall)?.({ room: "Pantry", reading: "temperature", ago: 0 })).toEqual({});
+    expect(logged.join("\n")).not.toMatch(/Pantry|"day"/u);
   });
 });

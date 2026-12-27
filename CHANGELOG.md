@@ -44,7 +44,8 @@ change behaviour or stored data.
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen), [CLI](docs/CLI.md#tavi-sensor)).
 - `tavi sensor history` has the home's temperature, humidity, CO₂ or noise remembered: every ten minutes
   for 30 days, and by the hour for a year if you want that. Off until you turn it on, never of doors,
-  alarms or presence, and what you turn off is deleted
+  alarms or presence, and what you turn off is deleted. A device's screen that shows them draws the last
+  day, each day before it, and a usual week (`device chart`, and `spark`, `open` and `chart` on the link)
   ([DEVICE.md](docs/DEVICE.md#what-is-remembered-of-the-home)).
 - A device's own chat is told what the device is: its name, its room, whether it hears,
   speaks, shows and sees, and that sentence. One you approved as answering on a screen is

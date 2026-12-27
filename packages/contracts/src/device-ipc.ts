@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { callAccept, callProgress, callResult, catalogPiece } from "./device-calls.js";
 import { settingApplied } from "./device-settings.js";
+import { HOME_CHART_ASK, HomeChartSchema } from "./home-charts.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { utf8Bytes } from "./content-label.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
@@ -68,6 +69,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   result: { id: 15 },
   card: { cardId: 13 },
   manifest: { text: 14 },
+  chart: { reading: 16 },
   watch: { "cameras.source": 14 },
   display: { part: 15 },
 };
@@ -870,6 +872,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * (`tavi device approvals`).
    */
   sinceDeviceProtocol(13, z.strictObject({ action: z.literal("card"), cardId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_CARD_ANSWERS) })),
+  /** The person at a named device opened the chart of one of the home's readings that its screen shows (device protocol 16). */
+  sinceDeviceProtocol(16, z.strictObject({ action: z.literal("chart"), ...HOME_CHART_ASK })),
   /**
    * What became of something the watch asked it to do (`device.say`, `device.show`, `device.call`, device protocol 15):
    * not taken, and why, or taken; how far it is; and how it ended, once.
@@ -1167,6 +1171,7 @@ export const DEVICE_ANSWER_SCHEMAS = {
   report: DeviceSensorResultSchema,
   notice: DeviceNoticeResultSchema,
   card: DeviceCardResultSchema,
+  chart: HomeChartSchema,
   accept: DeviceCallAnswerResultSchema,
   progress: DeviceCallAnswerResultSchema,
   catalog: DeviceCallAnswerResultSchema,
@@ -1203,7 +1208,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
  * - 15: a named device does something for a chat that need not be its own: the `device.say`, `device.show` and
  *   `device.cancel` events on its watch, and what became of it (`device accept`, `device result`). It runs a tool that
  *   its manifest declares (`device.call`, `device progress`), and says what its lists hold (`device catalog`).
- * - 16: what a named device's screen shows of the home's sensors, the `device.home` event on its watch.
+ * - 16: what a named device's screen shows of the home's sensors, the `device.home` event on its watch, and the chart of one
+ *   that is remembered (`device chart`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */

@@ -19,6 +19,7 @@ export * from "./chat-folders.js";
 export * from "./content-label.js";
 export * from "./untrusted-envelope.js";
 export * from "./terminal-text.js";
+export * from "./home-charts.js";
 export * from "./home-history.js";
 export * from "./home-sensors.js";
 export * from "./html-text.js";
@@ -221,7 +222,15 @@ export * from "./async-persistence.js";
 export * from "./checkpoint-storage.js";
 export * from "./persistence-services.js";
 
-export { fireDisposition, instantForLocalTime, lateRunNote, localDateTime, ON_TIME_TOLERANCE_MS, type LocalDate } from "./schedule-time.js";
+export {
+  fireDisposition,
+  instantForLocalTime,
+  lateRunNote,
+  localDateTime,
+  ON_TIME_TOLERANCE_MS,
+  shiftLocalDate,
+  type LocalDate,
+} from "./schedule-time.js";
 export {
   heartbeatJitterMs,
   heartbeatWindowAt,

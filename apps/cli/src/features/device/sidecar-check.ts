@@ -381,6 +381,7 @@ export async function checkSidecar(options: SidecarCheckOptions): Promise<Sideca
       case "timing":
         return { recorded: true };
       case "brief":
+      case "chart":
         return {};
       case "notice":
       case "card":

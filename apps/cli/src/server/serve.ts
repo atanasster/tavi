@@ -1674,7 +1674,10 @@ function homeHistoryOf(runtime: TaviRuntime): HomeHistory {
     homeHistories.get(runtime) ??
     createHomeHistory({
       store: runtime.store.asPort().repositories.homeHistory,
-      recorder: async () => (await sensorHubOf(runtime)).recorder,
+      recorder: async () => {
+        const [{ recorder }, { joinedStretches }] = await Promise.all([sensorHubOf(runtime), import("@tavi/sensors")]);
+        return { recorder, joinedStretches };
+      },
       warn: (message, fields) => runtime.logger.warn(message, fields),
     });
   homeHistories.set(runtime, made);
@@ -1689,9 +1692,11 @@ function homeScreensOf(runtime: TaviRuntime): HomeScreens {
     createHomeScreens({
       devices: runtime.devices,
       sensors: async () => {
-        const [hub, { homeOf }] = await Promise.all([sensorHubOf(runtime), import("@tavi/sensors")]);
-        return { ledger: hub.home, homeOf };
+        const [hub, draws] = await Promise.all([sensorHubOf(runtime), import("@tavi/sensors")]);
+        return { ledger: hub.home, draws };
       },
+      history: homeHistoryOf(runtime),
+      zoneOf: async (workspaceId) => await deviceReader(runtime).zoneOf(workspaceId),
       warn: (message, fields) => runtime.logger.warn(message, fields),
     });
   homeScreens.set(runtime, made);
@@ -5985,6 +5990,7 @@ async function dispatchCommand(
                 const isIts = part === null ? parts.length === 0 : parts.some((one) => one.part === part);
                 return isIts && runtime.deviceCatalogs.taken(named.id, part, piece, runtime.clock.now());
               },
+              chart: async ({ action: _action, ...chart }) => await homeScreensOf(runtime).chart(named.id, workspaceId, chart),
               takeSetting: async ({ action: _action, part = null, ...said }) => await settingsOf(runtime).said(named.id, part, said),
               loudness: async (change) => {
                 const device = named.record();

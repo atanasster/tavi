@@ -1,5 +1,5 @@
-import type { DeviceHome, DeviceRecord, HomeSensors, HomeShow } from "@tavi/contracts";
-import { createHomeLedger, homeOf } from "@tavi/sensors";
+import type { DeviceHome, DeviceRecord, HomeHistoryOf, HomeHistoryStretch, HomeSensors, HomeShow } from "@tavi/contracts";
+import * as draws from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
 
 import { createHomeScreens } from "../../../src/features/device/home-screens.js";
@@ -16,13 +16,29 @@ const NOTHING: DeviceHome = { rooms: [], doors: [], alarms: [] };
 
 function setUp(shows: Record<string, HomeShow[]>) {
   const clock = { ms: 1_000_000, wall: Date.parse("2026-12-06T08:00:00.000Z") };
-  const ledger = createHomeLedger({ monotonicMs: () => clock.ms, wallMs: () => clock.wall });
+  const ledger = draws.createHomeLedger({ monotonicMs: () => clock.ms, wallMs: () => clock.wall });
   const waits = new Set<{ readonly at: number; readonly act: () => void }>();
   const warned: string[] = [];
   const changed: ((event: { readonly kind: "changed"; readonly device: DeviceRecord }) => void)[] = [];
   const record = (id: string) => (shows[id] === undefined ? undefined : ({ id, shows: shows[id] } as unknown as DeviceRecord));
   const reads = { count: 0, fails: false };
+  const history = {
+    of: new Map<string, readonly HomeHistoryStretch[]>(),
+    read: [] as HomeHistoryOf[],
+    fails: false,
+    held: Promise.resolve(),
+  };
   const screens = createHomeScreens({
+    history: {
+      stretches: async (_workspace, of, from) => {
+        history.read.push(of);
+        await history.held;
+        if (history.fails) return undefined;
+        return (history.of.get(of.sensor) ?? []).filter(({ at }) => at * 1_000 >= from);
+      },
+    },
+    zoneOf: async () => "Europe/Sofia",
+    now: () => clock.wall,
     devices: {
       get: record,
       onChange: (listener) => {
@@ -33,7 +49,7 @@ function setUp(shows: Record<string, HomeShow[]>) {
     sensors: async () => {
       reads.count++;
       if (reads.fails) throw new Error("not installed");
-      return { ledger, homeOf };
+      return { ledger, draws };
     },
     warn: (message) => void warned.push(message),
     after: (ms, act) => {
@@ -65,7 +81,7 @@ function setUp(shows: Record<string, HomeShow[]>) {
     if (device !== undefined) for (const listener of changed) listener({ kind: "changed", device });
   };
   const loaded = async (): Promise<void> => await new Promise((resolve) => void setImmediate(resolve));
-  return { ledger, screens, pass, watch, show, loaded, waits, warned, reads };
+  return { ledger, screens, pass, watch, show, loaded, waits, warned, reads, history, clock };
 }
 
 const wet = (on: boolean) => ({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on }, ageMs: 0 }) as const;
@@ -144,5 +160,92 @@ describe("what a device's screen shows of the home", () => {
     await loaded();
     // Nobody heard it yet: that is not dry.
     expect(got.at(-1)).toEqual({ ...NOTHING, alarms: [{ name: "Sink", is: "water", state: "lost", heard: 0 }] });
+  });
+
+  it("has the last day of what is remembered, made again each ten minutes, and a chart of nothing else", async () => {
+    const { ledger, screens, pass, watch, show, loaded, history, clock } = setUp({ hall: ["temperature", "presence"], desk: ["alarms"] });
+    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    const at = clock.wall / 1_000;
+    const ten = (from: number, mean: number): HomeHistoryStretch => ({ at: from, low: mean, mean, high: mean, covered: 600 });
+    history.of.set("ha:sensor.kitchen", [ten(at - 1_800, 200), ten(at, 210)]);
+    const ask = { room: "Kitchen", reading: "temperature", ago: 0 } as const;
+    const chart = async (id: string, more: object = {}, workspace = "default") => await screens.chart(id, workspace, { ...ask, ...more });
+    screens.named("default", HOME);
+    const [hall, desk] = [watch("hall"), watch("desk")];
+    await loaded();
+    await loaded();
+    // It is shown, and not remembered.
+    expect(hall.got.at(-1)).not.toHaveProperty("kept");
+    expect([await chart("hall"), history.read]).toEqual([{}, []]);
+
+    const kept: HomeSensors = { ...HOME, history: { kinds: ["temperature", "humidity"], keep: "month" } };
+    screens.named("default", kept);
+    await loaded();
+    const last = hall.got.at(-1);
+    expect(last).toMatchObject({ kept: ["temperature"], days: [{ room: "Kitchen", reading: "temperature" }] });
+    expect(last?.days?.[0]?.day.slice(-2)).toEqual([200, 210]);
+    expect(history.read).toHaveLength(1);
+    pass(5 * 60_000);
+    await loaded();
+    expect(history.read).toHaveLength(1);
+    history.of.set("ha:sensor.kitchen", [ten(at, 210), ten(at + 600, 230)]);
+    pass(6 * 60_000);
+    await loaded();
+    expect(history.read).toHaveLength(2);
+    expect(hall.got.at(-1)?.days?.[0]?.day.at(-1)).toBe(220);
+
+    expect((await chart("hall")).day?.slice(-2)).toEqual([210, 230]);
+    for (const none of [
+      await chart("desk"),
+      await chart("nobody"),
+      await chart("hall", { room: "Bedroom" }),
+      await chart("hall", { reading: "humidity" }),
+      await chart("hall", {}, "another"),
+    ])
+      expect(none).toEqual({});
+    expect(JSON.stringify(desk.got)).not.toContain("kept");
+    // Turned off for that screen: gone from it at once, its days too.
+    show("hall", ["presence"]);
+    expect(hall.got.at(-1)).toEqual({ rooms: [{ name: "Kitchen", picture: "room" }], doors: [], alarms: [] });
+    expect(await chart("hall")).toEqual({});
+  });
+
+  it("is not said to be unknown where it could not be read, and is read again a minute later", async () => {
+    const { ledger, screens, pass, watch, loaded, history, clock } = setUp({ hall: ["temperature"] });
+    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    history.of.set("ha:sensor.kitchen", [{ at: clock.wall / 1_000, low: 210, mean: 210, high: 210, covered: 600 }]);
+    history.fails = true;
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
+    const { got } = watch("hall");
+    await loaded();
+    await loaded();
+    expect(got.at(-1)).toMatchObject({ kept: ["temperature"], days: [] });
+    const chart = async () => await screens.chart("hall", "default", { room: "Kitchen", reading: "temperature", ago: 0 });
+    const failure: unknown = await chart().catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: "UNAVAILABLE" });
+    expect(String(failure)).not.toContain("Kitchen");
+    const reads = history.read.length;
+    history.fails = false;
+    pass(61_000);
+    await loaded();
+    expect(history.read).toHaveLength(reads + 1);
+    expect(got.at(-1)?.days?.[0]?.day.at(-1)).toBe(210);
+    expect((await chart()).day?.at(-1)).toBe(210);
+  });
+
+  it("is not drawn once it was turned off while it was read", async () => {
+    const { screens, show, watch, loaded, history, clock } = setUp({ hall: ["temperature"] });
+    history.of.set("ha:sensor.kitchen", [{ at: clock.wall / 1_000, low: 210, mean: 210, high: 210, covered: 600 }]);
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
+    watch("hall");
+    await loaded();
+    await loaded();
+    let read = (): void => {};
+    history.held = new Promise((resolve) => void (read = resolve));
+    const chart = screens.chart("hall", "default", { room: "Kitchen", reading: "temperature", ago: 0 });
+    await loaded();
+    show("hall", []);
+    read();
+    expect(await chart).toEqual({});
   });
 });

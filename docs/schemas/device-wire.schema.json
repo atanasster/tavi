@@ -1403,6 +1403,81 @@
                     ],
                     "additionalProperties": false
                   }
+                },
+                "kept": {
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "temperature",
+                      "humidity",
+                      "co2",
+                      "noise"
+                    ]
+                  },
+                  "x-tavi-rules": [
+                    {
+                      "rule": "link.home.kept",
+                      "text": "A home names each kind of reading that is kept once."
+                    }
+                  ]
+                },
+                "days": {
+                  "maxItems": 48,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "room": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+                        "maxLength": 64,
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          },
+                          {
+                            "rule": "utf8-bytes",
+                            "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                          }
+                        ]
+                      },
+                      "reading": {
+                        "type": "string",
+                        "enum": [
+                          "temperature",
+                          "humidity",
+                          "co2",
+                          "noise"
+                        ]
+                      },
+                      "day": {
+                        "minItems": 48,
+                        "maxItems": 48,
+                        "type": "array",
+                        "items": {
+                          "anyOf": [
+                            {
+                              "type": "integer",
+                              "minimum": -30000,
+                              "maximum": 30000
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "required": [
+                      "room",
+                      "reading",
+                      "day"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [

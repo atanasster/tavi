@@ -106,8 +106,8 @@ describe("the link, as a board that knows only what is published speaks it", () 
     for (const { name, message } of fromBoards(accept).filter(({ message }) => message.type !== "hello" && message.type !== "cap")) {
       // It carries nobody's lines, sends another manifest than it said, and is no unit, which alone takes a new root or leaves.
       const unasked = ["sub", "manifest", "trusts", "leaving"].includes(message.type);
-      // Nor was it asked to do anything.
-      const answers = ["accept", "progress", "result"].includes(message.type);
+      // Nor was it asked to do anything, and it shows no home.
+      const answers = ["accept", "progress", "result", "open"].includes(message.type);
       expect(await say(board, message), name).toEqual(unasked ? refusal("malformed") : answers ? refusal("unknown") : []);
       if (["say", "answer", "line", "reading", "catalog", "applied"].includes(message.type))
         expect(await say(plain, message), name).toEqual(refusal("unknown"));
