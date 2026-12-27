@@ -1,0 +1,131 @@
+import type { HomeHistoryBatch, HomeSensors } from "@tavi/contracts";
+import { afterEach, describe, expect, it } from "vitest";
+
+import { SqliteStore } from "../src/persistence/store.js";
+
+const stores: SqliteStore[] = [];
+afterEach(() => {
+  for (const store of stores.splice(0)) store.close();
+});
+
+const AT = "2026-12-03T12:00:00.000Z";
+const NOW = Date.parse(AT) / 1_000;
+const DAY = 86_400;
+const HALL = { sensor: "ha:sensor.hall", is: "temperature" } as const;
+const BATH = { sensor: "ha:sensor.bath", is: "humidity" } as const;
+const HOME: HomeSensors = {
+  rooms: [{ name: "Hall" }, { name: "Bath" }],
+  sensors: [
+    { ...HALL, room: "Hall" },
+    { ...BATH, room: "Bath" },
+  ],
+  history: { kinds: ["temperature", "humidity"], keep: "month" },
+};
+const batch = (of: typeof HALL | typeof BATH, at = NOW - 600): HomeHistoryBatch => ({
+  ...of,
+  until: at + 600,
+  habit: { longestMs: 60_000, secondMs: 50_000, followedMs: 9_000_000 },
+  stretches: [{ at, low: 200, mean: 205.5, high: 210, covered: 600 }],
+});
+
+const opened = () => {
+  const store = new SqliteStore({ databasePath: ":memory:", inMemory: true });
+  stores.push(store);
+  const { homeHistory, workspaceSettings } = store.asPort().repositories;
+  const rows = (): unknown => store.handle.prepare("SELECT COUNT(*) FROM tavi_home_stretches").pluck().get();
+  return { homeHistory, workspaceSettings, rows };
+};
+
+describe("what is remembered of a home", () => {
+  it("is kept of what was asked for, and taken up where it was left", () => {
+    const { homeHistory } = opened();
+    expect(homeHistory.keep("default", [{ ...HALL, keep: "month" }])).toMatchObject([{ ...HALL, until: 0 }]);
+    homeHistory.add("default", [batch(HALL), batch(BATH)], NOW);
+    expect(homeHistory.stretches("default", HALL, 600, 0, NOW)).toEqual(batch(HALL).stretches);
+    expect(homeHistory.stretches("default", BATH, 600, 0, NOW)).toEqual([]);
+    expect(homeHistory.stretches("another", HALL, 600, 0, NOW)).toEqual([]);
+    const { stretches: _, ...known } = batch(HALL);
+    expect(homeHistory.keep("default", [{ ...HALL, keep: "month" }])).toEqual([known]);
+  });
+
+  it("goes with the setting that asked for it, in one with it", () => {
+    const { homeHistory, workspaceSettings, rows } = opened();
+    const set = (sensorHome: HomeSensors | undefined, expectedRevision: number) =>
+      workspaceSettings.set({
+        workspaceId: "default",
+        settings: sensorHome === undefined ? {} : { sensorHome },
+        expectedRevision,
+        actor: "operator",
+        now: AT,
+      });
+    set(HOME, 0);
+    homeHistory.keep("default", [
+      { ...HALL, keep: "month" },
+      { ...BATH, keep: "month" },
+    ]);
+    homeHistory.keep("another", [{ ...HALL, keep: "month" }]);
+    homeHistory.add("default", [batch(HALL), batch(BATH)], NOW);
+    homeHistory.add("another", [batch(HALL)], NOW);
+    expect(() => set(undefined, 7), "refused, and nothing is deleted").toThrow(/changed since/);
+    expect(rows()).toBe(3);
+    set({ ...HOME, history: { kinds: ["humidity"], keep: "month" } }, 1);
+    expect(homeHistory.stretches("default", HALL, 600, 0, NOW)).toEqual([]);
+    expect(homeHistory.stretches("default", BATH, 600, 0, NOW)).toHaveLength(1);
+    set(undefined, 2);
+    expect(rows(), "of another workspace").toBe(1);
+  });
+
+  it("loses the hours of a year with the setting that keeps a month, whether an owner runs or not", () => {
+    const { homeHistory, workspaceSettings } = opened();
+    const set = (keep: "month" | "year", expectedRevision: number) =>
+      workspaceSettings.set({
+        workspaceId: "default",
+        settings: { sensorHome: { ...HOME, history: { kinds: ["temperature"], keep } } },
+        expectedRevision,
+        actor: "operator",
+        now: AT,
+      });
+    set("year", 0);
+    homeHistory.keep("default", [{ ...HALL, keep: "year" }]);
+    homeHistory.add("default", [batch(HALL)], NOW);
+    expect(homeHistory.stretches("default", HALL, 3_600, 0, NOW)).toHaveLength(1);
+    set("month", 1);
+    expect(homeHistory.stretches("default", HALL, 3_600, 0, NOW)).toEqual([]);
+    expect(homeHistory.stretches("default", HALL, 600, 0, NOW)).toHaveLength(1);
+  });
+
+  it("is not lost to a setting that cannot be read", () => {
+    const { homeHistory } = opened();
+    homeHistory.keep("default", [{ ...HALL, keep: "month" }]);
+    homeHistory.add("default", [batch(HALL)], NOW);
+    expect(homeHistory.keep("default", []), "nothing is written").toEqual([]);
+    expect(homeHistory.stretches("default", HALL, 600, 0, NOW)).toHaveLength(1);
+  });
+
+  const ats = (homeHistory: ReturnType<typeof opened>["homeHistory"], step: 600 | 3_600 = 600) =>
+    homeHistory.stretches("default", HALL, step, 0, 5e9).map(({ at }) => at);
+
+  it("holds nothing that is still to come, once the clock is right again for a day: it was ahead when it was written", () => {
+    const { homeHistory } = opened();
+    homeHistory.keep("default", [{ ...HALL, keep: "year" }]);
+    homeHistory.add("default", [batch(HALL, NOW + 3 * DAY)], NOW + 3 * DAY + 600);
+    homeHistory.add("default", [batch(HALL)], NOW);
+    expect(ats(homeHistory)).toHaveLength(2);
+    homeHistory.add("default", [batch(HALL, NOW + DAY - 600)], NOW + DAY);
+    expect(ats(homeHistory)).toEqual([NOW - 600, NOW + DAY - 600]);
+    expect(ats(homeHistory, 3_600)).toEqual([NOW - 3_600, NOW + DAY - 3_600]);
+  });
+
+  it("is still there after a start with a clock that is years off", () => {
+    for (const off of [-400 * DAY, 400 * DAY]) {
+      const { homeHistory } = opened();
+      homeHistory.keep("default", [{ ...HALL, keep: "year" }]);
+      homeHistory.add("default", [batch(HALL)], NOW);
+      for (let minutes = 0; minutes < 60; minutes += 10) homeHistory.add("default", [], NOW + off + minutes * 60);
+      expect(ats(homeHistory)).toEqual([NOW - 600]);
+      homeHistory.add("default", [batch(HALL, NOW + 3_000)], NOW + 3_600);
+      expect(ats(homeHistory)).toEqual([NOW - 600, NOW + 3_000]);
+      expect(ats(homeHistory, 3_600)).toHaveLength(2);
+    }
+  });
+});

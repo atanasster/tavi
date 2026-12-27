@@ -146,6 +146,7 @@ import { deviceDecisionsLog, type SensorDecisionLine } from "../features/device/
 import { deviceDirectionsLog } from "../features/device/voice-learning.js";
 import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
+import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
@@ -1322,6 +1323,7 @@ export async function serve(
         // The stepped time is the process's: the next owner in it starts from real time. The folder keeps the step.
         if (simulatedClockFolders.has(runtime)) OWNER_TIME.reset();
         stopSensorSources(runtime);
+        await withDeadline(homeHistories.get(runtime)?.stop() ?? Promise.resolve(), remaining());
         // 2. Let the admissions already running finish, publishing their ends.
         //    Any still running at the deadline are aborted, so they end — with an
         //    `ABORTED` failure an attached client sees — rather than run on
@@ -1664,6 +1666,20 @@ const namedHushOf = new WeakMap<ServedDevice, Set<() => void>>();
 /** Who is told of the devices that another may reach, of each owner: read again when a person lets it something, or no more. */
 const peersToldOf = new WeakMap<TaviRuntime, Set<() => Promise<void>>>();
 const peersMayDiffer = (runtime: TaviRuntime): void => peersToldOf.get(runtime)?.forEach((again) => void again());
+
+/** What each owner remembers of the home's readings. */
+const homeHistories = new WeakMap<TaviRuntime, HomeHistory>();
+function homeHistoryOf(runtime: TaviRuntime): HomeHistory {
+  const made =
+    homeHistories.get(runtime) ??
+    createHomeHistory({
+      store: runtime.store.asPort().repositories.homeHistory,
+      recorder: async () => (await sensorHubOf(runtime)).recorder,
+      warn: (message, fields) => runtime.logger.warn(message, fields),
+    });
+  homeHistories.set(runtime, made);
+  return made;
+}
 
 /** What the screens of each owner's devices show of the home's sensors. */
 const homeScreens = new WeakMap<TaviRuntime, HomeScreens>();
@@ -2721,6 +2737,8 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   const workspaceId = state.target.workspaceId;
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
   const on = await sensorsOn(runtime);
+  // Before anything is read, so that the first reading is written down too.
+  await homeHistoryOf(runtime).named(workspaceId, settings.sensorHome, on);
   await startSensorSources(runtime, on ? (settings.sensorSources ?? {}) : {}, {
     home: settings.sensorHome,
     now: () => new Date(runtime.clock.now()),

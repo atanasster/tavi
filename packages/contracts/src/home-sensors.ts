@@ -69,6 +69,10 @@ const NamedSensorSchema = z.strictObject({
 });
 export type NamedSensor = z.infer<typeof NamedSensorSchema>;
 
+/** For how long the history of a reading is kept: thirty days, and by the hour for a year. */
+export const HOME_HISTORY_KEEPS = ["month", "year"] as const;
+export type HomeHistoryKeep = (typeof HOME_HISTORY_KEEPS)[number];
+
 /** Why a home is not one, in the words of its schema. */
 export const HOME_SENSORS_MESSAGE = "each room once, and each sensor once, in a room that is there, as many as a screen has room for";
 
@@ -77,6 +81,13 @@ export const HomeSensorsSchema = z
   .strictObject({
     rooms: z.array(z.strictObject({ name: HomeNameSchema, picture: z.enum(HOME_PICTURES).optional() })).max(HOME_ROOMS_MAX),
     sensors: z.array(NamedSensorSchema).max(HOME_SENSORS_MAX),
+    /** The kinds of reading that are remembered. Absent: none, for tavi remembers nothing of a home until a person says so. */
+    history: z
+      .strictObject({
+        kinds: z.array(z.enum(HOME_READING_KINDS)).min(1).max(HOME_READING_KINDS.length),
+        keep: z.enum(HOME_HISTORY_KEEPS),
+      })
+      .optional(),
   })
   .refine(({ rooms, sensors }) => {
     const names = new Set(rooms.map(({ name }) => name));

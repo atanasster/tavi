@@ -19,6 +19,7 @@ export * from "./chat-folders.js";
 export * from "./content-label.js";
 export * from "./untrusted-envelope.js";
 export * from "./terminal-text.js";
+export * from "./home-history.js";
 export * from "./home-sensors.js";
 export * from "./html-text.js";
 export * from "./domain-sources.js";

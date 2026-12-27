@@ -469,6 +469,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
   chatReach: ["names", "name", "permits", "permit"],
   deviceRules: ["list", "add", "remove"],
   deviceSettings: ["list", "put"],
+  homeHistory: ["keep", "add", "stretches"],
   needDeliveries: [
     "record",
     "listForWait",

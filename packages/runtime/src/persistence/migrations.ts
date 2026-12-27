@@ -1141,6 +1141,40 @@ BEGIN DELETE FROM tavi_chat_permits
       db.exec("ALTER TABLE tavi_devices ADD COLUMN shows TEXT NOT NULL DEFAULT '[]'");
     },
   },
+  {
+    // What the home's readings were. A stretch is ten minutes or an hour, by its seconds, and in UTC.
+    id: "0058_home_history",
+    up: (db) => {
+      db.exec(`CREATE TABLE tavi_home_series (
+  series        INTEGER PRIMARY KEY,
+  workspace_id  TEXT NOT NULL,
+  sensor        TEXT NOT NULL,
+  kind          TEXT NOT NULL,
+  keep          TEXT NOT NULL,
+  until         INTEGER NOT NULL DEFAULT 0,
+  longest_ms    INTEGER NOT NULL DEFAULT 0,
+  second_ms     INTEGER NOT NULL DEFAULT 0,
+  followed_ms   INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (workspace_id, sensor, kind)
+)`);
+      db.exec(`CREATE TABLE tavi_home_stretches (
+  series   INTEGER NOT NULL REFERENCES tavi_home_series (series) ON DELETE CASCADE,
+  step     INTEGER NOT NULL,
+  at       INTEGER NOT NULL,
+  low      INTEGER NOT NULL,
+  mean     REAL NOT NULL,
+  high     INTEGER NOT NULL,
+  covered  INTEGER NOT NULL,
+  PRIMARY KEY (series, step, at)
+) WITHOUT ROWID`);
+      // The time as it was last, and since when it is one that nothing is deleted by.
+      db.exec(`CREATE TABLE tavi_home_clock (
+  workspace_id  TEXT PRIMARY KEY,
+  seen          INTEGER NOT NULL,
+  doubted       INTEGER
+)`);
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1456,6 +1490,8 @@ export const APPLICATION_TABLES = [
   "tavi_chat_permits",
   "tavi_device_rules",
   "tavi_device_settings",
+  "tavi_home_series",
+  "tavi_home_stretches",
   "tavi_messaging_inbound_activity",
   "tavi_messaging_conversation_tasks",
   "tavi_messaging_grants",

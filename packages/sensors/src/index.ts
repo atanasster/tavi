@@ -3,19 +3,23 @@ import type { DeviceSensorResult } from "@tavi/contracts";
 import { decideSensor } from "./decide.js";
 import { worldDigest, worldSignals, type WorldSignal } from "./digest.js";
 import { createHeldItems, type HeldItems } from "./held.js";
+import { createHomeRecorder, type HomeRecorder } from "./history.js";
 import { createHomeLedger, type HomeLedger } from "./home.js";
 import { createSensorIngress, type SensorIngress } from "./ingress.js";
 import { createKindLimiter, hardRuleOf, type HardRuleInput, type KindLimiter } from "./limits.js";
+import { createQuietHabits } from "./quiet.js";
 import { createWorldState, type WorldState } from "./world-state.js";
 
 export * from "./decide.js";
 export * from "./digest.js";
 export * from "./held.js";
+export * from "./history.js";
 export * from "./home.js";
 export * from "./ingress.js";
 export * from "./learn.js";
 export * from "./limits.js";
 export * from "./os/index.js";
+export * from "./quiet.js";
 export * from "./world-state.js";
 
 /** What a sensor's observation does with no turn: a phrase or words said, and a chime. */
@@ -37,6 +41,8 @@ export interface SensorHub {
   readonly world: WorldState;
   /** What each sensor of the home says that it is now, and when it was heard, for a page that shows them. */
   readonly home: HomeLedger;
+  /** What its readings are, for the store to remember: of none until it is told which (`follow`). */
+  readonly recorder: HomeRecorder;
   readonly limiter: KindLimiter;
   readonly held: HeldItems<HeldSensor>;
   /** The decision model (`decideSensor`), with the prior weights. */
@@ -49,13 +55,16 @@ export interface SensorHub {
   readonly signals: () => readonly WorldSignal[];
 }
 
-export function createSensorHub(options: { readonly monotonicMs: () => number }): SensorHub {
+export function createSensorHub(options: { readonly monotonicMs: () => number; readonly wallMs?: () => number }): SensorHub {
   const limiter = createKindLimiter();
   const world = createWorldState(options);
+  const quiet = createQuietHabits();
+  const recorder = createHomeRecorder({ ...options, quiet });
   return {
     ingress: createSensorIngress(options),
     world,
-    home: createHomeLedger(options),
+    home: createHomeLedger({ ...options, quiet, recorder }),
+    recorder,
     limiter,
     held: createHeldItems<HeldSensor>(),
     decide: decideSensor,

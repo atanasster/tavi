@@ -5,6 +5,7 @@ import {
   HomeSensorsSchema,
   homeFactOf,
   homeShowOf,
+  type HomeHistoryKeep,
   type HomeSensors,
   type NamedSensor,
   type SensorSources,
@@ -18,7 +19,8 @@ import type { SensorCliOptions } from "./parse.js";
 import { readSensorSetting, saveSensorSetting } from "./setting.js";
 
 /**
- * `tavi sensor place|unplace|room|home`: the home's rooms, and which sensor is what in them (`sensor.home`). A person
+ * `tavi sensor place|unplace|room|home|history`: the home's rooms, which sensor is what in them, and which readings are
+ * remembered (`sensor.home`). A person
  * says each: what a home system calls a sensor is text of somebody else's, and "ZG-204ZL occupancy" is nobody's bedroom.
  */
 
@@ -48,12 +50,16 @@ const nameOf = (flag: string, said: string | undefined): string | undefined => {
 };
 
 /** Without the rooms that nothing is in any more. */
-const withoutEmpty = ({ rooms, sensors }: HomeSensors): HomeSensors => ({
+const withoutEmpty = ({ rooms, sensors, ...rest }: HomeSensors): HomeSensors => ({
+  ...rest,
   rooms: rooms.filter(({ name }) => sensors.some(({ room }) => room === name)),
   sensors,
 });
 
-type HomeEdit = Pick<SensorCliOptions, "action" | "sensor" | "is" | "name" | "battery" | "room" | "picture" | "rename" | "at">;
+type HomeEdit = Pick<
+  SensorCliOptions,
+  "action" | "sensor" | "is" | "name" | "battery" | "room" | "picture" | "rename" | "at" | "kinds" | "keep"
+>;
 
 /** `home` once the command is carried out; throws `Refused`, saying why, where it cannot be. */
 function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): HomeSensors {
@@ -66,7 +72,16 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
     if (name !== room && home.rooms.some((one) => one.name === name)) throw new Refused(`there is a room ${JSON.stringify(name)} already`);
     const rooms = home.rooms.filter((one) => one !== before);
     rooms.splice(edit.at === undefined ? from : edit.at - 1, 0, { ...before, name, ...definedOnly({ picture }) });
-    return { rooms, sensors: home.sensors.map((one) => (one.room === room ? { ...one, room: name } : one)) };
+    return { ...home, rooms, sensors: home.sensors.map((one) => (one.room === room ? { ...one, room: name } : one)) };
+  }
+  if (edit.action === "history") {
+    const { history, ...rest } = home;
+    const kinds = edit.kinds ?? history?.kinds ?? [];
+    if (kinds.length === 0) {
+      if (edit.keep !== undefined) throw new Refused("say which readings to remember with --kinds, such as --kinds temperature,humidity");
+      return rest;
+    }
+    return { ...rest, history: { kinds: [...new Set(kinds)], keep: edit.keep ?? history?.keep ?? "month" } };
   }
   const sensor = homeSensorId(edit.sensor ?? "", sources);
   const theirs = (one: NamedSensor): boolean => one.sensor === sensor && (edit.is === undefined || one.is === edit.is);
@@ -97,6 +112,7 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
   // A door that is a window after all is the same one: both say whether it is open.
   const at = home.sensors.findIndex((one) => one.sensor === sensor && homeFactOf(one.is) === homeFactOf(is));
   const next = withoutEmpty({
+    ...home,
     rooms: room === undefined || home.rooms.some((one) => one.name === room) ? home.rooms : [...home.rooms, { name: room }],
     sensors: at === -1 ? [...home.sensors, placed] : home.sensors.map((one, index) => (index === at ? placed : one)),
   });
@@ -123,13 +139,30 @@ function homeText({ rooms, sensors }: HomeSensors): string {
   ].join("");
 }
 
+const KEPT = {
+  month: "every ten minutes for 30 days",
+  year: "every ten minutes for 30 days, and every hour for a year",
+} as const satisfies Record<HomeHistoryKeep, string>;
+
+/** What is remembered, as `sensor history` prints it. */
+function historyText({ sensors, history }: HomeSensors): string {
+  if (history === undefined) return "No reading is remembered. Choose which with tavi sensor history --kinds <kinds>.\n";
+  const none = history.kinds.filter((kind) => !sensors.some(({ is }) => is === kind));
+  return `Remembered: ${history.kinds.join(", ")}, ${KEPT[history.keep]}.\n${
+    none.length === 0 ? "" : `No sensor of ${none.join(", ")} has a place yet: give it one with tavi sensor place.\n`
+  }${history.kinds.includes("co2") ? "CO₂ over a day also shows when somebody was in a room.\n" : ""}`;
+}
+
 export async function homeCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
   const read = await readSensorSetting(options.dataDirectory, "sensor.home", io);
   if (read.code !== EXIT.ok) return read.code;
   const home = read.value ?? NOTHING;
-  const print = (shown: HomeSensors): void =>
-    io.stdout(options.format === "json" ? `${JSON.stringify(shown, null, 2)}\n` : homeText(shown));
-  if (options.action === "home") {
+  const isHistory = options.action === "history";
+  const print = (shown: HomeSensors): void => {
+    const told = isHistory ? (shown.history ?? null) : shown;
+    io.stdout(options.format === "json" ? `${JSON.stringify(told, null, 2)}\n` : isHistory ? historyText(shown) : homeText(shown));
+  };
+  if (options.action === "home" || (isHistory && options.kinds === undefined && options.keep === undefined)) {
     print(home);
     return EXIT.ok;
   }

@@ -7,10 +7,11 @@ import {
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
   DeviceDiscoverySchema,
+  HOME_HISTORY_STEP_S,
   type ClientEvent,
   type DeviceHome,
 } from "@tavi/contracts";
-import { createIpcClient } from "@tavi/runtime";
+import { createIpcClient, DatabaseClient } from "@tavi/runtime";
 import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
@@ -153,5 +154,54 @@ describe("a home's sensors on a device's screen", () => {
     expect(desk).toEqual([nothing]);
     expect(older).toEqual([]);
     expect(logged.join("\n")).not.toMatch(/Pantry|sink|gate|21\.5/u);
+  });
+
+  it("are remembered by an owner that was told to, from the first reading to the last before it stops", async () => {
+    const directory = directories.create();
+    const home = await matterServer();
+    const logged: string[] = [];
+    const start = async () =>
+      await serve(
+        fixtureServeOptions(directory, { logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) } }),
+        { dataDirectory: directory, drainDeadlineMs: 5_000 },
+        { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
+        { modelOverride: createFixtureModel({ turns: [{ text: "Sure." }] }) },
+      );
+    const tavi = async (...argv: string[]): Promise<void> => {
+      const io = capture();
+      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
+    };
+    let owner = await start();
+    running.push(() => owner.shutdown("test cleanup"));
+    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3");
+    await tavi("sensor", "place", "4/3", "--is", "temperature", "--room", "Pantry");
+    const written = async (): Promise<readonly number[]> => {
+      const store = await DatabaseClient.open({
+        databasePath: join(directory, "tavi.sqlite"),
+        artifactsDirectory: join(directory, "artifacts"),
+      });
+      try {
+        const { workspaceSettings, homeHistory } = store.asPort().repositories;
+        const { settings } = await workspaceSettings.get("default");
+        const sensor = settings.sensorHome?.sensors[0]?.sensor ?? "";
+        const stretches = await homeHistory.stretches("default", { sensor, is: "temperature" }, HOME_HISTORY_STEP_S, 0, 5e9);
+        return stretches.flatMap(({ low, high }) => [low, high]);
+      } finally {
+        await store.close();
+      }
+    };
+    await owner.shutdown("nothing was asked for");
+    expect(await written()).toEqual([]);
+
+    owner = await start();
+    await tavi("sensor", "history", "--kinds", "temperature");
+    home.send("attribute_updated", [4, "3/1026/0", 1950]);
+    await delay(300);
+    home.send("attribute_updated", [4, "3/1026/0", 2210]);
+    await delay(300);
+    await owner.shutdown("the last is saved");
+    const seen = await written();
+    expect([Math.min(...seen), Math.max(...seen)]).toEqual([195, 221]);
+    expect(logged.join("\n")).not.toMatch(/Pantry|19\.5|22\.1/u);
   });
 });

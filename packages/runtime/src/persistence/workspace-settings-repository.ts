@@ -13,10 +13,12 @@ import {
   type WorkspaceSettings,
   type WorkspaceSettingsRecord,
   parseOrThrow,
+  homeHistoryKept,
 } from "@tavi/contracts";
 import { isRecord } from "@tavi/contracts/util";
 
 import type { Database } from "./sqlite-loader.js";
+import { forgetHomeHistory } from "./store/home-history.js";
 
 interface WorkspaceSettingsRow {
   readonly workspace_id: string;
@@ -126,6 +128,8 @@ export class SqliteWorkspaceSettingsRepository implements WorkspaceSettingsRepos
              settings_json = @settingsJson, revision = @revision, actor = @actor, updated_at = @now`,
         )
         .run({ workspaceId, settingsJson: JSON.stringify(document), revision: current + 1, actor, now });
+      // What is not remembered of the home any more goes with the setting that said so, whether an owner runs or not.
+      forgetHomeHistory(this.#store.handle, workspaceId, homeHistoryKept(settings.sensorHome));
       return this.get(workspaceId);
     });
   }

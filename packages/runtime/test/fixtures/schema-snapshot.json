@@ -296,6 +296,18 @@
     },
     {
       "type": "index",
+      "name": "sqlite_autoindex_tavi_home_clock_1",
+      "tbl_name": "tavi_home_clock",
+      "sql": null
+    },
+    {
+      "type": "index",
+      "name": "sqlite_autoindex_tavi_home_series_1",
+      "tbl_name": "tavi_home_series",
+      "sql": null
+    },
+    {
+      "type": "index",
       "name": "sqlite_autoindex_tavi_idea_feedback_1",
       "tbl_name": "tavi_idea_feedback",
       "sql": null
@@ -2242,7 +2254,7 @@
       "type": "table",
       "name": "tavi_devices",
       "tbl_name": "tavi_devices",
-      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT)"
+      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT, shows TEXT NOT NULL DEFAULT '[]')"
     },
     {
       "type": "table",
@@ -2297,6 +2309,24 @@
       "name": "tavi_heartbeats",
       "tbl_name": "tavi_heartbeats",
       "sql": "CREATE TABLE tavi_heartbeats (\n  workspace_id       TEXT NOT NULL,\n  principal_id       TEXT NOT NULL,\n  enabled            INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),\n  config_json        TEXT NOT NULL,\n  revision           INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),\n  paused_reason      TEXT CHECK (paused_reason IN ('user', 'budget', 'failures', 'provider')),\n  paused_until       TEXT,\n  next_tick_at       TEXT,\n  last_deep_tick_at  TEXT,\n  last_tick_at       TEXT,\n  memo               TEXT,\n  offer_dismissed_at TEXT,\n  created_at         TEXT NOT NULL,\n  updated_at         TEXT NOT NULL, provider_since TEXT, forgot_usage_json TEXT,\n  PRIMARY KEY (workspace_id, principal_id)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_home_clock",
+      "tbl_name": "tavi_home_clock",
+      "sql": "CREATE TABLE tavi_home_clock (\n  workspace_id  TEXT PRIMARY KEY,\n  seen          INTEGER NOT NULL,\n  doubted       INTEGER\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_home_series",
+      "tbl_name": "tavi_home_series",
+      "sql": "CREATE TABLE tavi_home_series (\n  series        INTEGER PRIMARY KEY,\n  workspace_id  TEXT NOT NULL,\n  sensor        TEXT NOT NULL,\n  kind          TEXT NOT NULL,\n  keep          TEXT NOT NULL,\n  until         INTEGER NOT NULL DEFAULT 0,\n  longest_ms    INTEGER NOT NULL DEFAULT 0,\n  second_ms     INTEGER NOT NULL DEFAULT 0,\n  followed_ms   INTEGER NOT NULL DEFAULT 0,\n  UNIQUE (workspace_id, sensor, kind)\n)"
+    },
+    {
+      "type": "table",
+      "name": "tavi_home_stretches",
+      "tbl_name": "tavi_home_stretches",
+      "sql": "CREATE TABLE tavi_home_stretches (\n  series   INTEGER NOT NULL REFERENCES tavi_home_series (series) ON DELETE CASCADE,\n  step     INTEGER NOT NULL,\n  at       INTEGER NOT NULL,\n  low      INTEGER NOT NULL,\n  mean     REAL NOT NULL,\n  high     INTEGER NOT NULL,\n  covered  INTEGER NOT NULL,\n  PRIMARY KEY (series, step, at)\n) WITHOUT ROWID"
     },
     {
       "type": "table",
@@ -3625,6 +3655,14 @@
       },
       {
         "migration_id": "0056_device_settings",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0057_device_shows",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0058_home_history",
         "applied_at": "<timestamp>"
       }
     ]

@@ -126,7 +126,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi browser history` / `close` / `clear-profile` / `recipes` / `site-notes` / `live` | Browser sessions of the last 30 days (`--live` for open ones) / close one, or every one whose task ended (`--inactive`) / forget the workspace's browser profile / the steps that last led to results on each site (`--forget <host>`, `--forget-all`) / the operator's site notes, each off until turned on / write a task's live view frames to a folder as JPEGs |
 | `tavi sandbox` | Check the sandbox on this host, and set it up where it needs root once |
 | `tavi device` | Set up and check a spoken device: its folder, models, microphone and speaker, or simulate one ([DEVICE.md](DEVICE.md#setting-up-a-device)) |
-| `tavi sensor` | What a spoken device's sensors learned of your answers (`review`), to accept or reset ([DEVICE.md](DEVICE.md#what-the-device-sees)); telling Tavi from your own automation that you are busy (`report`); the home systems it reads sensors from (`source`) |
+| `tavi sensor` | What a spoken device's sensors learned of your answers (`review`), to accept or reset ([DEVICE.md](DEVICE.md#what-the-device-sees)); telling Tavi from your own automation that you are busy (`report`); the home systems it reads sensors from (`source`); which sensor is what in the home, for a device's screen (`place`, `room`); and which readings are remembered (`history`) |
 | `tavi bindings` / `inbox` | Link a channel sender to a Tavi user (a principal) / see and replay held inbound messages |
 | `tavi channels` | Add, change, test and remove channel connections, sign them in with `connect`, and link or revoke people with `link`, `unlink` and `people` ([CHANNELS.md](CHANNELS.md); a channel of your own: [CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md)) |
 | `tavi memory` / `skills` | Memory and skills (`tavi memory proposals`, `approve`, `reject` review what the agent proposed; `tavi memory config` pauses memory, turns suggestions or the digest off, tidy-up suggestions on, and sets its limits; [MEMORY.md](MEMORY.md)) |
@@ -2715,7 +2715,8 @@ Keys:
 - `sensor.sources`: JSON — the home systems Tavi reads sensors from, set with
   `tavi sensor source add`. Unset: none.
 - `sensor.home`: JSON — the home's rooms and which sensor is what in them, set
-  with `tavi sensor place`, `unplace` and `room`. Unset: none.
+  with `tavi sensor place`, `unplace` and `room`, and which readings are
+  remembered, with `tavi sensor history`. Unset: none.
 - `motion.reflexes`: any of `faceVoice,stopOnPickup,expressive`, or `none` —
   the reflexes that are on, for the motion controller and for a body the
   device's sidecar drives (`device settings`). Unset:
@@ -3440,6 +3441,7 @@ tavi sensor <action> [options]
 - `unplace <sensor> [--is <kind>]`: Take it out again, all that it is, or one kind. A room nothing is in any more goes with it.
 - `room <name> [--picture <picture>] [--rename <name>] [--at <n>]`: Change a room's picture, its name, or its place among the rooms.
 - `home`: The rooms, and the sensors in them.
+- `history [--kinds <a,b>|none] [--keep <month|year>]`: Which readings are remembered ([DEVICE.md](DEVICE.md#what-is-remembered-of-the-home)): `temperature`, `humidity`, `co2` or `noise`, of the sensors you placed, and none to begin with. Of each, the lowest, the average and the highest of every ten minutes are kept for 30 days, and with `--keep year` those of every hour for a year. A kind you leave out is deleted with all that was remembered of it, so is a sensor you `unplace`, and `--keep month` deletes the hours. `--kinds none` ends it. With neither option it says what is remembered; `--format json` prints `kinds` and `keep`, or `null`.
 
 #### Options
 - `--accept <n|all>` (`review`): Accept the statement numbered `n`, or all of them.
@@ -3461,6 +3463,8 @@ tavi sensor <action> [options]
 - `--picture <picture>` (`room`): `sofa`, `bed`, `pot`, `tub`, `desk` or `room`.
 - `--rename <name>` (`room`): Its new name.
 - `--at <n>` (`room`): Its place in the list, from 1.
+- `--kinds <a,b>|none` (`history`): The readings remembered.
+- `--keep <month|year>` (`history`): For how long (default: `month`).
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 

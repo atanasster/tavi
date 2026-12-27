@@ -20,6 +20,9 @@ import {
   type NamedSensor,
 } from "@tavi/contracts";
 
+import type { HomeRecorder } from "./history.js";
+import { createQuietHabits, READING_SILENT_MS, type QuietHabits } from "./quiet.js";
+
 /**
  * A home's sensors as they are now, for a page that shows them. The world state answers "what holds now" and lets go of
  * what it was not told again; a page has to say more than that: that the kitchen is dry because its sensor said so ten
@@ -27,9 +30,10 @@ import {
  * heard, however long ago. In memory only.
  */
 
-/** A reading not heard for this long is not said to be so any more. Many sensors speak only when something changes. */
-export const READING_SILENT_MS = 60 * 60_000;
-/** The same of a door, an alarm or presence, most of them on a battery, which say that they are there every few hours. */
+/**
+ * A door, an alarm or presence that was not heard for this long is not said to be so any more: most are on a battery, and
+ * say that they are there every few hours. Of a reading, its sensor's habit says how long (`createQuietHabits`).
+ */
 export const STATE_SILENT_MS = 6 * 60 * 60_000;
 /** A home system that cannot be reached for this long hears no leak either. */
 export const SOURCE_DOWN_MS = 2 * 60_000;
@@ -64,13 +68,13 @@ export interface HomeLedger {
 }
 
 /** A moment on both clocks: the monotonic one stops as the computer sleeps, and the other is set. */
-interface Moment {
+export interface Moment {
   readonly at: number;
   readonly ms: number;
 }
 /** Later on either clock: one that was set back hides nothing that was heard since, nor one that slept. */
 const isLater = (moment: Moment, than: Moment): boolean => moment.ms > than.ms || moment.at > than.at;
-const isEarlier = (moment: Moment, than: Moment): boolean =>
+export const isEarlier = (moment: Moment, than: Moment): boolean =>
   !isLater({ at: moment.at + CLOCKS_APART_MS, ms: moment.ms + CLOCKS_APART_MS }, than);
 
 interface Kept {
@@ -101,7 +105,17 @@ const valueOf = (fact: HomeSensorFact): number | boolean => {
 const isAlarm = (is: HomeSensorFact["is"]): boolean => (HOME_ALARM_KINDS as readonly string[]).includes(is);
 const isReading = (is: HomeSensorFact["is"]): boolean => (HOME_READING_KINDS as readonly string[]).includes(is);
 
-export function createHomeLedger(options: { readonly monotonicMs: () => number; readonly wallMs?: () => number }): HomeLedger {
+export interface HomeLedgerOptions {
+  readonly monotonicMs: () => number;
+  readonly wallMs?: () => number;
+  /** How long each sensor is used to being silent; one of its own by default. */
+  readonly quiet?: QuietHabits;
+  /** What is written down of what is heard; absent, nothing is. */
+  readonly recorder?: Pick<HomeRecorder, "heard" | "away" | "back">;
+}
+
+export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
+  const { recorder, quiet = createQuietHabits() } = options;
   const wallMs = options.wallMs ?? Date.now;
   const facts = new Map<string, Kept>();
   const silent = new Set<string>();
@@ -127,6 +141,12 @@ export function createHomeLedger(options: { readonly monotonicMs: () => number; 
     heard({ sensor, fact, ageMs, sinceMs }) {
       const at = wallMs();
       const heard: Moment | undefined = ageMs === undefined ? undefined : { at: at - ageMs, ms: options.monotonicMs() - ageMs };
+      // A state somebody else holds says nothing of whether the sensor is there.
+      if (heard !== undefined || !silent.has(sensor)) recorder?.back([sensor]);
+      // Before its habit is told of it: the silence that ends here is judged by those before.
+      recorder?.heard(sensor, fact, heard);
+      if (heard !== undefined && (ofSensor(sensor).some((kept) => isReading(kept.fact.is)) || (fact !== undefined && isReading(fact.is))))
+        quiet.heard(sensor, heard.ms);
       let differs = downSince.delete(sensor);
       // A state somebody else holds says nothing of whether the sensor is there.
       if (heard !== undefined) differs = silent.delete(sensor) || differs;
@@ -165,15 +185,26 @@ export function createHomeLedger(options: { readonly monotonicMs: () => number; 
     },
     silent(sensors) {
       const before = silent.size;
-      for (const sensor of sensors) silent.add(sensor);
+      const now = { at: wallMs(), ms: options.monotonicMs() };
+      for (const sensor of sensors) {
+        silent.add(sensor);
+        quiet.broke(sensor);
+      }
+      recorder?.away(sensors, now);
       if (silent.size !== before) changed();
     },
     back(sensors) {
-      if (sensors.map((sensor) => silent.delete(sensor)).includes(true)) changed();
+      const there = sensors.filter((sensor) => silent.delete(sensor));
+      recorder?.back(there.filter((sensor) => !downSince.has(sensor)));
+      if (there.length > 0) changed();
     },
     down(sensors) {
       const nowMs = options.monotonicMs();
-      for (const sensor of sensors) if (!downSince.has(sensor)) downSince.set(sensor, nowMs);
+      for (const sensor of sensors) {
+        if (!downSince.has(sensor)) downSince.set(sensor, nowMs);
+        quiet.broke(sensor);
+      }
+      recorder?.away(sensors, { at: wallMs(), ms: nowMs });
     },
     now(sensor, is) {
       const kept = facts.get(keyOf(sensor, is));
@@ -182,6 +213,8 @@ export function createHomeLedger(options: { readonly monotonicMs: () => number; 
       const heard = kept.heard;
       const ageMs = heard === undefined ? undefined : Math.max(nowMs - heard.ms, wallMs() - heard.at);
       const since = downSince.get(sensor);
+      // While its home system is away, how long its sensor is used to being silent says nothing.
+      const silentAfterMs = Math.min(quiet.silentAfterMs(sensor), since === undefined ? Infinity : READING_SILENT_MS);
       return {
         fact: kept.fact,
         heardAt: heard?.at,
@@ -189,7 +222,7 @@ export function createHomeLedger(options: { readonly monotonicMs: () => number; 
         lost:
           ageMs === undefined ||
           silent.has(sensor) ||
-          ageMs >= (isReading(is) ? READING_SILENT_MS : STATE_SILENT_MS) ||
+          ageMs >= (isReading(is) ? silentAfterMs : STATE_SILENT_MS) ||
           (!isReading(is) && since !== undefined && nowMs - since >= SOURCE_DOWN_MS),
       };
     },

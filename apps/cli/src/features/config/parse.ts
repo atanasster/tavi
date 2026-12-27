@@ -308,7 +308,8 @@ Keys:
                              with tavi sensor source add (JSON here).
                              Default: none
   sensor.home                The home's rooms, and which sensor is what in
-                             them, set with tavi sensor place (JSON here).
+                             them, set with tavi sensor place, and which
+                             readings are remembered (tavi sensor history).
                              Default: none
   motion.reflexes            Any of faceVoice,stopOnPickup,expressive, or none:
                              the motion controller's own reflexes that are on.

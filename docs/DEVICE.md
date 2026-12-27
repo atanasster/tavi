@@ -283,9 +283,17 @@ tavi device shows kitchen --kinds temperature,humidity,doors,alarms
 
 - **You give the names.** What a home system calls a sensor is never taken up. A sensor you only place is shown, and starts nothing.
 - **Nothing is shown until you turn its kind on**, for each device by itself: anyone in the room can read a screen. A kind that is off is not sent to the device at all, and one you turn off is gone from its screen at once. Doors and presence say when somebody is home; a door that is closed says so without since when.
-- **A sensor that is not heard is never said to be dry, closed or quiet.** That is so when its home system says it is unavailable or unknown, when that system cannot be reached for two minutes, or after six hours with no word from a door, an alarm or a presence sensor, and one hour from a reading. It says when it was last heard, or that it was not heard yet. An alarm that sounded and then fell silent stays an alarm.
+- **A sensor that is not heard is never said to be dry, closed or quiet.** That is so when its home system says it is unavailable or unknown, when that system cannot be reached for two minutes, or after six hours with no word from a door, an alarm or a presence sensor. A reading has the time that its own sensor is used to being silent, between half an hour and six hours, and one hour until that is known or while its home system cannot be reached. It says when it was last heard, or that it was not heard yet. An alarm that sounded and then fell silent stays an alarm.
 - **After a home system restarts**, it says again how each sensor was before, and may say it as if it were new: for up to six hours a leak sensor whose battery has run out can then look heard. Zigbee2MQTT says when each sensor was last heard once you turn on its `last_seen` setting, which is worth doing for leak, smoke and CO sensors. Home Assistant has no such setting.
-- Nothing of it is logged, and tavi keeps how each sensor is in memory alone.
+- Nothing of it is logged, and tavi keeps how each sensor is in memory alone, but for the readings you have it remember.
+
+<a id="what-is-remembered-of-the-home"></a>**What is remembered of the home.** Nothing, until you say so. `tavi sensor history --kinds temperature,humidity` remembers those readings of the sensors you placed: of every ten minutes the lowest, the average and the highest, for 30 days. With `--keep year`, those of every hour are kept for a year as well. `tavi sensor history` says what is remembered, and `--kinds none` ends it.
+
+- **Temperature, humidity, CO₂ and noise alone.** Doors, alarms and whether somebody is there are never remembered. CO₂ over a day also shows when somebody was in a room, so think twice about a bedroom's.
+- **What you turn off is deleted**, with all that was remembered of it, from the file as well. So is what was remembered of a sensor that you unplace.
+- **What nobody heard is a gap.** While tavi or the home system was off, this computer slept, or a sensor was silent for longer than it is used to, nothing is written: no line is drawn over it.
+- **A clock that is suddenly days off deletes nothing.** What is past its time goes once the clock has held for a day.
+- It stays in tavi's own database and is in no log and no report. A copy you make of the data directory holds it.
 
 **Its boards.** `tavi device replace kitchen ear` gives a code for a new board to take the place of the one called `ear`, with what you approved of it, so the same model is not asked about again. `tavi device forget kitchen ear` takes a board out.
 

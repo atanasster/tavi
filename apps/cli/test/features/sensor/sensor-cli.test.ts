@@ -392,7 +392,7 @@ describe("tavi sensor source", () => {
   });
 });
 
-describe("tavi sensor place, unplace, room and home", () => {
+describe("tavi sensor place, unplace, room, home and history", () => {
   it("parses them, and refuses what is not one", () => {
     const parsed = (...argv: string[]) => parseArgs(["sensor", ...argv]);
     expect(
@@ -464,6 +464,37 @@ describe("tavi sensor place, unplace, room and home", () => {
       expect(refused.code, refused.err).toBe(EXIT.usage);
       expect(refused.err).toContain(why);
     }
+  });
+
+  it("remember the readings a person chose, for as long as they said, and none before", async () => {
+    expect(parseArgs(["sensor", "history", "--kinds", "temperature,co2", "--keep", "year"])).toMatchObject({
+      sensor: { action: "history", kinds: ["temperature", "co2"], keep: "year" },
+    });
+    expect(parseArgs(["sensor", "history", "--kinds", "none"])).toMatchObject({ sensor: { kinds: [] } });
+    expect(() => parseArgs(["sensor", "history", "--kinds", "presence"])).toThrow(/--kinds takes temperature, humidity, co2, noise/);
+    expect(() => parseArgs(["sensor", "history", "--keep", "forever"])).toThrow(/--keep must be one of month, year/);
+
+    const dataDirectory = directories.create();
+    const run = async (options: Record<string, unknown>) => {
+      const io = capture();
+      const code = await sensorCliCommand({ dataDirectory, ...options } as never, io.io);
+      return { code, out: io.out(), err: io.err() };
+    };
+    await run({ action: "place", sensor: "sensor.kitchen", is: "temperature", room: "Kitchen" });
+    expect((await run({ action: "history" })).out).toBe(
+      "No reading is remembered. Choose which with tavi sensor history --kinds <kinds>.\n",
+    );
+    expect(await run({ action: "history", keep: "year" })).toMatchObject({ code: EXIT.usage });
+    expect((await run({ action: "history", kinds: ["temperature", "co2", "co2"] })).out).toBe(
+      "Remembered: temperature, co2, every ten minutes for 30 days.\nNo sensor of co2 has a place yet: give it one with tavi sensor place.\nCO₂ over a day also shows when somebody was in a room.\n",
+    );
+    await run({ action: "history", keep: "year" });
+    // It stays as the home around it changes.
+    await run({ action: "place", sensor: "sensor.bed", is: "temperature", room: "Bedroom" });
+    await run({ action: "room", room: "Bedroom", picture: "bed" });
+    await run({ action: "unplace", sensor: "sensor.bed" });
+    expect(JSON.parse((await run({ action: "history", format: "json" })).out)).toEqual({ kinds: ["temperature", "co2"], keep: "year" });
+    expect((await run({ action: "history", kinds: [] })).out).toContain("No reading is remembered");
   });
 
   it("change a door to a window, and move the last sensor of a room to a new one where there is room for no more", async () => {

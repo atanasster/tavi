@@ -42,6 +42,10 @@ change behaviour or stored data.
   A sensor that is not heard is never said to be dry or closed (`device.home`, in device protocol 16,
   and `home` on the link). tavi-device's boards that draw their state show it
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen), [CLI](docs/CLI.md#tavi-sensor)).
+- `tavi sensor history` has the home's temperature, humidity, CO₂ or noise remembered: every ten minutes
+  for 30 days, and by the hour for a year if you want that. Off until you turn it on, never of doors,
+  alarms or presence, and what you turn off is deleted
+  ([DEVICE.md](docs/DEVICE.md#what-is-remembered-of-the-home)).
 - A device's own chat is told what the device is: its name, its room, whether it hears,
   speaks, shows and sees, and that sentence. One you approved as answering on a screen is
   asked for plain text that fits it, and is told its size. The cards of any device, and the

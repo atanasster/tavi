@@ -1,24 +1,29 @@
 import {
   DEFAULT_HOME_ASSISTANT_TOKEN_REF,
+  HOME_HISTORY_KEEPS,
   HOME_PICTURES,
+  HOME_READING_KINDS,
   HOME_ROOMS_MAX,
   HOME_SENSOR_KINDS,
   SENSOR_SOURCE_ADAPTERS,
+  type HomeHistoryKeep,
   type HomePicture,
+  type HomeReadingKind,
   type HomeSensorKind,
   type SensorSourceAdapter,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
-import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
+import { UsageError, choicesFlag, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
 /**
- * `tavi sensor review|report|source|place|unplace|room|home`: what the owner's sensors learned, telling the owner
- * something yourself, the home systems it reads, and what the home's sensors are called and in which rooms they are.
+ * `tavi sensor review|report|source|place|unplace|room|home|history`: what the owner's sensors learned, telling the owner
+ * something yourself, the home systems it reads, what the home's sensors are called and in which rooms they are, and which
+ * of their readings are remembered.
  */
-const SENSOR_ACTIONS = ["review", "report", "source", "place", "unplace", "room", "home"] as const;
+const SENSOR_ACTIONS = ["review", "report", "source", "place", "unplace", "room", "home", "history"] as const;
 type SensorAction = (typeof SENSOR_ACTIONS)[number];
 
 /** @public Read through the module namespace by test/cli/usage-text.test.ts, which checks every command's usage. */
@@ -65,6 +70,17 @@ Actions:
   room <name>                Change a room: its --picture, its name (--rename),
                              or its place among the rooms (--at)
   home                       The rooms, and the sensors in them
+  history [--kinds <a,b>|none] [--keep <month|year>]
+                             Which readings are remembered, for the charts on
+                             your devices: temperature, humidity, co2 or
+                             noise; none to begin with. Of each, the lowest,
+                             the average and the highest of every ten minutes
+                             are kept for 30 days, and with --keep year those
+                             of every hour for a year. A kind you leave out,
+                             and a sensor you unplace, is deleted with all
+                             that was remembered of it. Doors, alarms and
+                             presence are never remembered. CO₂ over a day
+                             also shows when somebody was in a room
 
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
@@ -107,6 +123,8 @@ Options:
   --picture <picture>        (room) sofa, bed, pot, tub, desk or room
   --rename <name>            (room) Its new name
   --at <n>                   (room) Its place in the list, from 1
+  --kinds <a,b>|none         (history) The kinds of reading remembered, or none
+  --keep <month|year>        (history) For how long (default: month)
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
                              <data-dir>/device)
   --format <text|json>       Output format (default: text)
@@ -146,6 +164,9 @@ export interface SensorCliOptions {
   readonly picture?: HomePicture;
   readonly rename?: string;
   readonly at?: number;
+  /** (history) Which readings are remembered, and for how long. */
+  readonly kinds?: readonly HomeReadingKind[];
+  readonly keep?: HomeHistoryKeep;
   /** (report) The kind reported, and whether it is on. */
   readonly kind?: SensorReportKind;
   readonly on?: boolean;
@@ -174,7 +195,8 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
   if (!(SENSOR_ACTIONS as readonly string[]).includes(action))
     throw new UsageError(`Unknown sensor action ${JSON.stringify(action)}; expected ${SENSOR_ACTIONS.join(", ")}`, SENSOR_USAGE);
   if (action === "source") return parseSource(rest);
-  if (action === "place" || action === "unplace" || action === "room" || action === "home") return parseHome(action, rest);
+  if (action === "place" || action === "unplace" || action === "room" || action === "home" || action === "history")
+    return parseHome(action, rest);
   const args = parseFlags(rest, {
     usage: SENSOR_USAGE,
     valued: action === "review" ? ["--accept", "--reset", "--adopt", "--device-dir", "--format", "--data-dir"] : ["--format", "--data-dir"],
@@ -300,6 +322,7 @@ const HOME_ACTIONS = {
   unplace: { flags: ["--is"], about: "a sensor", example: "unplace binary_sensor.front_door" },
   room: { flags: ["--picture", "--rename", "--at"], about: "a room", example: "room Bedroom --picture bed" },
   home: { flags: [], about: undefined, example: "home" },
+  history: { flags: ["--kinds", "--keep"], about: undefined, example: "history --kinds temperature,humidity" },
 } as const satisfies Partial<Record<SensorAction, { flags: readonly string[]; about: string | undefined; example: string }>>;
 
 /** One of `of`, or a usage error naming them. */
@@ -347,6 +370,8 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
         battery: flags.get("--battery"),
         picture: oneOf("--picture", flags.get("--picture"), HOME_PICTURES),
         rename: flags.get("--rename"),
+        kinds: choicesFlag(flags, "--kinds", HOME_READING_KINDS, SENSOR_USAGE),
+        keep: oneOf("--keep", flags.get("--keep"), HOME_HISTORY_KEEPS),
         at:
           at === undefined
             ? undefined

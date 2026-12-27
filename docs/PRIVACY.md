@@ -179,8 +179,8 @@ by the id the feed showed ([INSPECT.md](INSPECT.md)).
 
 Forgotten means gone from the database file, not only from its tables. The
 database runs SQLite's `secure_delete`, so forgetting a memory, forgetting or
-rewinding a chat, or deleting a chat's checkpoints overwrites the deleted text
-with zeros, and about a second later the write-ahead log (`tavi.sqlite-wal`),
+rewinding a chat, deleting a chat's checkpoints, or no longer having the home's
+readings remembered overwrites what was deleted with zeros, and about a second later the write-ahead log (`tavi.sqlite-wal`),
 whose older frames could still hold it, is checkpointed and truncated. A
 reader holding an older snapshot (a backup in progress) delays that; it is
 retried every 30 seconds. Not reached: text deleted before this release, which
@@ -203,6 +203,15 @@ screen is sent your reminders and what waits for your approval, for anyone in
 the room to read. A board that carries a screen of its own shows what the device
 says and the cards its chat makes, once you approved it with one, and nothing
 private.
+
+The readings of your home's sensors are kept in memory too, until you have some
+of them [remembered](DEVICE.md#what-is-remembered-of-the-home)
+(`tavi sensor history`): then the temperature, humidity, CO₂ or noise of the
+sensors you placed is written to tavi's database, every ten minutes of it for 30
+days, and by the hour for a year if you want that. CO₂ over a day also shows when
+somebody was in a room. Doors, alarms and whether somebody is there are never
+written. Turning a kind off, or unplacing its sensor, deletes what was
+remembered of it.
 
 Small boards reach Tavi over your home network, through a door that is off
 until you turn it on ([`tavi door`](CLI.md#tavi-door)): encrypted, and only
