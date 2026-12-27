@@ -218,6 +218,8 @@ describe("what a device is sent of a home", () => {
       doors: ["Front door", "Kitchen", "window"],
       alarms: ["Sink", "water"],
       presence: ["Bedroom", "somebody"],
+      // Alone it is of nothing: whoever turns it on turns presence on with it.
+      "presence-day": [],
     };
     for (const show of HOME_SHOWS) {
       const text = JSON.stringify(homeOf(HOME, home, [show]));

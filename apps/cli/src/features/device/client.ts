@@ -851,7 +851,13 @@ const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): read
 ];
 
 const showsLine = ({ id, shows }: ServedDeviceInfo): string =>
-  `${id} shows ${shows.length === 0 ? "nothing of your home's sensors" : `of your home: ${shows.join(", ")}`}\n`;
+  `${id} shows ${shows.length === 0 ? "nothing of your home's sensors" : `of your home: ${shows.join(", ")}`}\n${
+    shows.includes("presence-day")
+      ? "Everybody who sees its screen learns when somebody was home over the last 24 hours, and when nobody was.\n"
+      : shows.includes("presence")
+        ? "Everybody who sees its screen learns whether somebody is home now.\n"
+        : ""
+  }`;
 
 const PERMIT_WORDS = {
   see: "knows it is there",

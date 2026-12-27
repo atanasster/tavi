@@ -361,7 +361,7 @@ const NO_HOME: DeviceHome = { rooms: [], doors: [], alarms: [] };
 /** A home that nobody hears any more: nothing is said to be closed, dry or empty that was so as the owner went. */
 const unheard = ({ rooms, doors, alarms, ...rest }: DeviceHome, now: number): DeviceHome => ({
   ...rest,
-  rooms: rooms.map(({ who: _who, ...room }) => ({
+  rooms: rooms.map(({ who: _who, was: _was, ...room }) => ({
     ...room,
     lost: Object.fromEntries(
       HOME_READING_KINDS.filter((kind) => typeof room[kind] === "number").map((kind) => [kind, room.lost?.[kind] ?? now]),

@@ -21,6 +21,7 @@ import {
 } from "@tavi/contracts";
 
 import type { HomeRecorder } from "./history.js";
+import type { PresenceDays, PresencePlace } from "./presence-day.js";
 import { createQuietHabits, READING_SILENT_MS, type QuietHabits } from "./quiet.js";
 
 /**
@@ -253,11 +254,22 @@ export function homeRememberedOf(home: HomeSensors, shows: readonly HomeShow[]):
   );
 }
 
+/** The rooms whose day a device that shows `shows` draws, each with its sensor. */
+export const homePresenceOf = (home: HomeSensors, shows: readonly HomeShow[]): readonly PresencePlace[] =>
+  shows.includes("presence-day")
+    ? home.sensors.flatMap(({ sensor, is, room }) => (is === "presence" && room !== undefined ? [{ sensor, room }] : []))
+    : [];
+
 /**
- * What a device that may show `shows` is sent of the home: only those kinds, and of a room only what is measured there. A
+ * What a device that may show `shows` is sent of the home, with the days of presence that are noted: only those kinds, and of a room only what is measured there. A
  * room with nothing left to show is left out, as its name alone says that there is something.
  */
-export function homeOf(home: HomeSensors, ledger: Pick<HomeLedger, "now">, shows: readonly HomeShow[]): DeviceHome {
+export function homeOf(
+  home: HomeSensors,
+  ledger: Pick<HomeLedger, "now">,
+  shows: readonly HomeShow[],
+  days?: Pick<PresenceDays, "day">,
+): DeviceHome {
   const may = new Set(shows);
   const named = home.sensors.filter(({ is }) => may.has(homeShowOf(is)));
   const nowOf = ({ sensor, is }: NamedSensor): HomeSensorNow | undefined => ledger.now(sensor, homeFactOf(is));
@@ -277,6 +289,7 @@ export function homeOf(home: HomeSensors, ledger: Pick<HomeLedger, "now">, shows
     }
     const presence = here.find(({ is }) => is === "presence");
     const who = presence === undefined ? undefined : nowOf(presence);
+    const day = presence === undefined || !may.has("presence-day") ? undefined : days?.day({ sensor: presence.sensor, room: name });
     return [
       {
         name,
@@ -284,6 +297,7 @@ export function homeOf(home: HomeSensors, ledger: Pick<HomeLedger, "now">, shows
         ...readings,
         ...(Object.keys(lost).length === 0 ? {} : { lost }),
         ...(who === undefined || who.lost || who.fact.is !== "presence" ? {} : { who: who.fact.there ? "somebody" : "nobody" }),
+        ...(day === undefined ? {} : { was: day }),
       },
     ];
   });

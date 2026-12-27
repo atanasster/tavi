@@ -1287,6 +1287,10 @@
                           "nobody",
                           "somebody"
                         ]
+                      },
+                      "was": {
+                        "type": "string",
+                        "pattern": "^[01-]{96}$"
                       }
                     },
                     "required": [

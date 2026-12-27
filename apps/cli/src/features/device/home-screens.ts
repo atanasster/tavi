@@ -1,6 +1,15 @@
-import { HOME_HISTORY_STEP_S, type DeviceHome, type HomeChart, type HomeChartAsk, type HomeSensors, TaviError } from "@tavi/contracts";
+import {
+  type DeviceRecord,
+  HOME_HISTORY_STEP_S,
+  type DeviceHome,
+  type HomeChart,
+  type HomeChartAsk,
+  type HomeSensors,
+  TaviError,
+} from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import type {
+  createPresenceDays,
   HomeLedger,
   HomeRemembered,
   homeChartFrom,
@@ -8,7 +17,10 @@ import type {
   homeDayFrom,
   homeDayOf,
   homeOf,
+  homePresenceOf,
   homeRememberedOf,
+  PresenceDays,
+  PresencePlace,
 } from "@tavi/sensors";
 
 import type { HomeHistory } from "../sensor/history.js";
@@ -18,8 +30,8 @@ import type { DeviceRegistry } from "./registry.js";
 /**
  * What the screens of the devices served by name show of the home's sensors (`device.home`): of each, the kinds that a
  * person turned on for it, as they are now, and of those that are remembered the last day in short and the charts that are
- * asked for. A leak is on the glass at once; a kind that is turned off is gone from it as soon as that is saved. Nothing of
- * it is written anywhere, and nothing of it is logged.
+ * asked for. A leak is on the glass at once; a kind that is turned off is gone from it as soon as that is saved. The last day
+ * of who was in is noted here, in memory, for as long as a device shows it. Nothing of it is written anywhere or logged.
  */
 
 /** Sensors speak several at a time: what they say together is sent as one. */
@@ -30,7 +42,7 @@ const EVERY_MS = 60_000;
 const NOTHING: DeviceHome = { rooms: [], doors: [], alarms: [] };
 
 export interface HomeScreensDependencies {
-  readonly devices: Pick<DeviceRegistry, "get" | "onChange">;
+  readonly devices: Pick<DeviceRegistry, "get" | "list" | "onChange">;
   /** The home's sensors as they are now; loaded when the first device shows any. */
   readonly sensors: () => Promise<{ readonly ledger: Pick<HomeLedger, "now" | "onChange">; readonly draws: HomeDraws }>;
   readonly history: Pick<HomeHistory, "stretches">;
@@ -46,6 +58,8 @@ export interface HomeScreensDependencies {
 /** What `@tavi/sensors` makes of a home for a screen. */
 interface HomeDraws {
   readonly homeOf: typeof homeOf;
+  readonly homePresenceOf: typeof homePresenceOf;
+  readonly createPresenceDays: typeof createPresenceDays;
   readonly homeRememberedOf: typeof homeRememberedOf;
   readonly homeChartOf: typeof homeChartOf;
   readonly homeChartFrom: typeof homeChartFrom;
@@ -93,6 +107,21 @@ export function createHomeScreens({
   const watching = new Map<string, Watching>();
   let named: { readonly workspaceId: string; readonly home: HomeSensors } | undefined;
   let loaded: Awaited<ReturnType<HomeScreensDependencies["sensors"]>> | undefined;
+  /** Noted also while the device is away: its screen has the whole day as it comes back. */
+  let presence: PresenceDays | undefined;
+  /** The devices whose screen has it, or will as they come back: of one that is there, its workspace is known. */
+  const withDays = (): readonly DeviceRecord[] =>
+    devices
+      .list()
+      .filter(
+        ({ id, shows }) => shows.includes("presence-day") && (watching.get(id)?.workspaceId ?? named?.workspaceId) === named?.workspaceId,
+      );
+  const noted = (): readonly PresencePlace[] => {
+    if (loaded === undefined || named === undefined) return [];
+    const { draws } = loaded;
+    const { home } = named;
+    return withDays().flatMap(({ shows }) => draws.homePresenceOf(home, shows));
+  };
   let callOffSoon: (() => void) | undefined;
   let callOffNext = (): void => {};
 
@@ -133,7 +162,7 @@ export function createHomeScreens({
   };
 
   const homeFor = (watch: Watching, { draws, ledger }: NonNullable<typeof loaded>, home: HomeSensors): DeviceHome => {
-    const now = draws.homeOf(home, ledger, devices.get(watch.deviceId)?.shows ?? []);
+    const now = draws.homeOf(home, ledger, devices.get(watch.deviceId)?.shows ?? [], presence);
     const remembered = rememberedFor(watch);
     if (remembered.length === 0) return now;
     return {
@@ -150,7 +179,10 @@ export function createHomeScreens({
     callOffSoon?.();
     callOffSoon = undefined;
     callOffNext();
-    let any = false;
+    const notes = noted();
+    presence?.follow(notes);
+    if (loaded !== undefined) presence?.look(loaded.ledger);
+    let any = notes.length > 0;
     for (const watch of watching.values()) {
       if (!watch.open) continue;
       const shows = showsAny(watch);
@@ -174,6 +206,7 @@ export function createHomeScreens({
     loading = true;
     try {
       loaded = await sensors();
+      presence = loaded.draws.createPresenceDays({ wallMs: now });
       loaded.ledger.onChange(soon);
       tell();
     } catch (error) {
@@ -184,12 +217,10 @@ export function createHomeScreens({
   };
   /** Tells every device what it shows now, and reads the sensors first where one of them shows any. */
   const begin = (): void => {
-    if (loaded === undefined && [...watching.values()].some(showsAny)) void load();
+    if (loaded === undefined && ([...watching.values()].some(showsAny) || (named !== undefined && withDays().length > 0))) void load();
     tell();
   };
-  devices.onChange(({ device }) => {
-    if (watching.has(device.id)) begin();
-  });
+  devices.onChange(begin);
 
   return {
     watch(deviceId, workspaceId, send) {
@@ -203,7 +234,7 @@ export function createHomeScreens({
         clearImmediate(first);
         if (watching.get(deviceId) !== mine) return;
         watching.delete(deviceId);
-        if (watching.size === 0) callOffNext();
+        if (watching.size === 0) tell();
       };
     },
     named(workspaceId, home) {

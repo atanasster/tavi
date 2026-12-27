@@ -254,10 +254,12 @@ Actions:
   shows <id> [--kinds <a,b>|none]
                              What of your home's sensors its screen shows, each
                              kind by itself: temperature, humidity, co2, noise,
-                             doors, alarms and presence. Nothing until you say
-                             so, since anyone in the room can read it, and a kind
-                             that is not named is never sent to it. With no
-                             --kinds, says which they are
+                             doors, alarms, presence (who is in now) and
+                             presence-day (and when somebody was, over the last
+                             day). Nothing until you say so, since anyone in the
+                             room can read it, and a kind that is not named is
+                             never sent to it. With no --kinds, says which they
+                             are
   button <id> <button> [<question>]
                              Give a button of its boards something to ask in
                              the device's chat, as if you had typed it, once

@@ -39,7 +39,7 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** A leak detector on endpoint 1, a contact sensor on 2 and a thermometer on 3. */
+/** A leak detector on endpoint 1, a contact sensor on 2, a thermometer on 3 and a sensor of who is there on 5. */
 const NODE = {
   node_id: 4,
   available: true,
@@ -49,6 +49,7 @@ const NODE = {
     "2/29/0": [{ "0": 21, "1": 1 }],
     "2/69/0": true,
     "3/1026/0": 2146,
+    "5/1030/0": 1,
   },
 };
 
@@ -163,8 +164,22 @@ describe("a home's sensors on a device's screen", () => {
     home.send("node_updated", { ...NODE, available: false });
     await waitFor(() => hall.at(-1)?.alarms[0]?.state === "lost");
 
+    // Who was in is noted from now on, and said to be told to everybody who sees it.
+    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3", "--entity", "4/5");
+    await tavi("sensor", "place", "4/5", "--is", "presence", "--room", "Pantry");
+    expect(await tavi("device", "shows", "hall", "--kinds", "presence-day")).toBe(
+      "hall shows of your home: presence, presence-day\nEverybody who sees its screen learns when somebody was home over the last 24 hours, and when nobody was.\n",
+    );
+    home.send("node_updated", NODE);
+    await waitFor(() => hall.at(-1)?.rooms[0]?.was?.endsWith("1") === true);
+    expect(hall.at(-1)?.rooms).toMatchObject([{ name: "Pantry", who: "somebody", was: `${"-".repeat(95)}1` }]);
+    home.send("attribute_updated", [4, "5/1030/0", 0]);
+    await waitFor(() => hall.at(-1)?.rooms[0]?.who === "nobody");
+    // Somebody was, in that quarter of an hour.
+    expect(hall.at(-1)?.rooms[0]?.was).toContain("1");
+
     await tavi("device", "shows", "hall", "--kinds", "none");
-    await waitFor(() => hall.at(-1)?.alarms.length === 0);
+    await waitFor(() => hall.at(-1)?.rooms.length === 0);
     expect(hall.at(-1)).toEqual(nothing);
     expect(JSON.stringify(hall)).not.toContain("gate");
     expect(desk).toEqual([nothing]);

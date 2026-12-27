@@ -41,6 +41,7 @@ function setUp(shows: Record<string, HomeShow[]>) {
     now: () => clock.wall,
     devices: {
       get: record,
+      list: () => Object.keys(shows).flatMap((id) => record(id) ?? []),
       onChange: (listener) => {
         changed.push(listener as never);
         return () => {};
@@ -247,5 +248,49 @@ describe("what a device's screen shows of the home", () => {
     show("hall", []);
     read();
     expect(await chart).toEqual({});
+  });
+
+  it("has the last day of who was in only where that was turned on too, noted while the device is away, and gone with it", async () => {
+    const { ledger, screens, pass, watch, show, loaded, clock, waits } = setUp({ hall: ["presence"], desk: ["presence"] });
+    const is = (there: boolean): void => ledger.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "presence", there }, ageMs: 0 });
+    const last = (got: readonly DeviceHome[]) => got.at(-1)?.rooms[0];
+    is(true);
+    screens.named("default", HOME);
+    const [hall, desk] = [watch("hall"), watch("desk")];
+    await loaded();
+    expect(last(hall.got)).toEqual({ name: "Kitchen", picture: "room", who: "somebody" });
+    // From the beginning of a quarter of an hour.
+    pass(900_000 - (clock.wall % 900_000));
+    show("hall", ["presence", "presence-day"]);
+    const day = (was: string): string => was.padStart(96, "-");
+    expect(last(hall.got)).toMatchObject({ who: "somebody", was: day("1") });
+    const sent = hall.got.length;
+    is(true);
+    pass(10 * 60_000);
+    // Nobody came or went: until the next quarter there is nothing to send.
+    expect(hall.got).toHaveLength(sent);
+    pass(21 * 60_000);
+    expect(last(hall.got)).toMatchObject({ was: day("111") });
+    hall.stop();
+    desk.stop();
+    is(false);
+    pass(60 * 60_000);
+    const again = watch("hall");
+    await loaded();
+    expect(last(again.got)).toMatchObject({ who: "nobody", was: day("1110000") });
+    expect(JSON.stringify(desk.got)).not.toContain("was");
+    show("hall", ["presence"]);
+    expect(last(again.got)).toEqual({ name: "Kitchen", picture: "room", who: "nobody" });
+    show("hall", ["presence", "presence-day"]);
+    expect(last(again.got)).toMatchObject({ was: day("-") });
+    // One that is of another workspace is shown none of it, and nothing is noted for it.
+    again.stop();
+    const elsewhere = watch("hall", "other");
+    pass(60 * 60_000);
+    elsewhere.stop();
+    expect(last(watch("hall").got)).toBeUndefined();
+    show("hall", []);
+    again.stop();
+    expect(waits.size).toBe(0);
   });
 });

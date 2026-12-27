@@ -425,7 +425,7 @@ describe("the home's sensors", () => {
   it("are not said to be closed, dry or empty once the owner is away", () => {
     const { screens, join, event } = device();
     const { got } = join("home");
-    event("device.home", home);
+    event("device.home", { ...home, rooms: home.rooms.map((room) => ({ ...room, was: "1".repeat(96) })) });
     screens.lost();
     expect(got.at(-1)).toEqual({
       type: "home",

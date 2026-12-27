@@ -221,7 +221,7 @@ export function deviceWireVectors({
           ...envelope,
           sequence: 5,
           kind: "device.home",
-          rooms: [{ name: "Kitchen", picture: "pot", temperature: 21.4, lost: { temperature: 1796544000 }, who: "nobody" }],
+          rooms: [{ name: "Kitchen", picture: "pot", temperature: 21.4, lost: { temperature: 1796544000 }, who: "nobody", was: "0".repeat(96) }],
           doors: [{ name: "Front door", open: true, since: 1796544000 }],
           alarms: [{ name: "Under the sink", is: "water", state: "fine", heard: 1796544000, battery: 80 }],
           kept: ["temperature"],

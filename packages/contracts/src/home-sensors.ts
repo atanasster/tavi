@@ -31,7 +31,7 @@ export const HOME_ALARM_KINDS = ["water", "smoke", "co"] as const satisfies read
 export type HomeAlarmKind = (typeof HOME_ALARM_KINDS)[number];
 
 /** What a person lets a device's screen show, each by itself: anybody in the room can read it. */
-export const HOME_SHOWS = ["temperature", "humidity", "co2", "noise", "doors", "alarms", "presence"] as const;
+export const HOME_SHOWS = ["temperature", "humidity", "co2", "noise", "doors", "alarms", "presence", "presence-day"] as const;
 export type HomeShow = (typeof HOME_SHOWS)[number];
 /** Which of those a kind of sensor goes by. */
 export const homeShowOf = (kind: HomeSensorKind): HomeShow =>
@@ -127,6 +127,12 @@ export const HOME_DAY_STEPS = 48;
 export const HomeDaySchema = z.strictObject({ room: HomeNameSchema, reading: z.enum(HOME_READING_KINDS), day: homeReads(HOME_DAY_STEPS) });
 export type HomeDay = z.infer<typeof HomeDaySchema>;
 
+/** The last 24 hours of who was in a room, by the quarter of an hour: those of the clock, the one that is now the last. */
+export const HOME_WAS_STEPS = 96;
+export const HOME_WAS_STEP_S = 900;
+/** One character a quarter: `1` somebody was there in it, `0` nobody was, `-` nobody can tell. */
+const homeWas = z.string().regex(/^[01-]{96}$/);
+
 /**
  * A room as a screen is sent it: each reading that is measured there, `null` for one nobody has read. `lost` names those
  * that were not heard for too long, with when each last was. No `who`: it is not known, or not for this device to say.
@@ -140,6 +146,8 @@ export const HomeRoomSchema = z.strictObject({
   noise: reading("noise"),
   lost: z.partialRecord(z.enum(HOME_READING_KINDS), seconds).optional(),
   who: z.enum(["nobody", "somebody"]).optional(),
+  /** Only where a person has the device show the last day of presence too. */
+  was: homeWas.optional(),
 });
 export type HomeRoom = z.infer<typeof HomeRoomSchema>;
 

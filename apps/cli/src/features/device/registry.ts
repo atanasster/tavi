@@ -400,7 +400,11 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
           voiceCore: tools === undefined || tools === null ? tools : coreOf(tools),
         }),
       ),
-    show: async (id, shows) => await change(id, () => ({ shows: HOME_SHOWS.filter((one) => shows.includes(one)) })),
+    // The last day of presence says who is in now as well.
+    show: async (id, shows) =>
+      await change(id, () => ({
+        shows: HOME_SHOWS.filter((one) => shows.includes(one) || (one === "presence" && shows.includes("presence-day"))),
+      })),
     setApprovals: async (id, on) => await change(id, () => ({ approves: on })),
     remove: async (id) =>
       await alone(async () => {

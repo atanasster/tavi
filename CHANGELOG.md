@@ -39,6 +39,7 @@ change behaviour or stored data.
   ([DEVICE.md](docs/DEVICE.md#how-it-speaks)).
 - The home's sensors on a device's screen: `tavi sensor place` and `room` say which sensor is what and
   where, in your own names, and `tavi device shows` which kinds a device shows, none until you say so.
+  When somebody was in a room over the last day is a choice of its own (`presence-day`), kept in memory alone.
   A sensor that is not heard is never said to be dry or closed (`device.home`, in device protocol 16,
   and `home` on the link). tavi-device's boards that draw their state show it
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen), [CLI](docs/CLI.md#tavi-sensor)).

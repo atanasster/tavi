@@ -1451,6 +1451,55 @@
       }
     },
     {
+      "name": "who was in over the last day",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Kitchen",
+            "picture": "pot",
+            "who": "somebody",
+            "was": "----------------------------------------00000000000000000000000000000011111111111111111111111111"
+          },
+          {
+            "name": "Hall",
+            "picture": "room",
+            "was": "------------------------------------------------------------------------------------------------"
+          }
+        ]
+      }
+    },
+    {
+      "name": "the longest room",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 16,
+        "rooms": [
+          {
+            "name": "щщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщ",
+            "picture": "room",
+            "temperature": -3000,
+            "humidity": 100,
+            "co2": 30000,
+            "noise": 99.5,
+            "lost": {
+              "temperature": 4294967295,
+              "humidity": 4294967295,
+              "co2": 4294967295,
+              "noise": 0
+            },
+            "who": "somebody",
+            "was": "111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111"
+          }
+        ]
+      }
+    },
+    {
       "name": "a home with nothing to show",
       "from": "hub",
       "message": {
@@ -4143,6 +4192,171 @@
         "n": 0,
         "of": 1,
         "scenes": []
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a day of presence of an hour less",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Kitchen",
+            "picture": "pot",
+            "was": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a day of presence with an hour more",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Kitchen",
+            "picture": "pot",
+            "was": "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a day of presence with a word nobody knows",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Kitchen",
+            "picture": "pot",
+            "was": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002"
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a day of presence that is a list",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Kitchen",
+            "picture": "pot",
+            "was": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        ]
       },
       "error": "malformed"
     },
