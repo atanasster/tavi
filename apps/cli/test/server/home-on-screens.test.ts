@@ -7,6 +7,7 @@ import {
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
   DeviceDiscoverySchema,
+  HOME_HISTORY_HOUR_S,
   HOME_HISTORY_STEP_S,
   HomeChartSchema,
   instantForLocalTime,
@@ -19,8 +20,10 @@ import {
   type HomeChart,
   type HomeChartAsk,
   type HomePage,
+  HomePageSchema,
   type ModelRequest,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 import { createIpcClient, DatabaseClient, type IpcClient } from "@tavi/runtime";
 import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -105,8 +108,8 @@ async function watcher(directory: string, id: string, speaks?: number): Promise<
     const { kind, ...rest } = event as ClientEvent;
     kinds.push(kind);
     if (kind === "device.page") {
-      const { page, room } = rest as unknown as HomePage;
-      opened.push({ page, ...(room === undefined ? {} : { room }) });
+      const { page, room, reading, ago, days } = rest as unknown as HomePage;
+      opened.push(HomePageSchema.parse(definedOnly({ page, room, reading, ago, days })));
     }
     if (kind !== "device.home") return;
     const { rooms, doors, alarms, kept, days } = rest as unknown as DeviceHome;
@@ -353,6 +356,8 @@ describe("a home's sensors on a device's screen", () => {
         { text: "Twenty-one and a half." },
         ask("h2", { what: "presence" }),
         { text: "I may not say." },
+        ask("h3", { room: "pantry", what: "temperature", when: "year" }),
+        { text: "It was colder before." },
       ],
     });
     const model = {
@@ -405,6 +410,42 @@ describe("a home's sensors on a device's screen", () => {
     await waitFor(() => requests.length === 4);
     expect(JSON.stringify(requests[3]?.messages)).toContain("this device may not say anything of presence");
     expect(pages.get(hall)).toHaveLength(1);
+    await waitFor(() => spoken.get(hall)?.filter((kind) => kind === "task.completed").length === 2);
+
+    // An hour of forty days ago, which only a year still has, and one of today.
+    await tavi("sensor", "history", "--kinds", "temperature", "--keep", "year");
+    const store = await DatabaseClient.open({
+      databasePath: join(directory, "tavi.sqlite"),
+      artifactsDirectory: join(directory, "artifacts"),
+    });
+    const { workspaceSettings, homeHistory } = store.asPort().repositories;
+    const sensor = (await workspaceSettings.get("default")).settings.sensorHome?.sensors[0]?.sensor ?? "";
+    const of = { sensor, is: "temperature" } as const;
+    const now = Math.floor(Date.now() / 1_000 / 3_600) * 3_600;
+    const before = now - 40 * 86_400;
+    const stretch = (at: number, mean: number) => ({ at, low: mean - 5, mean, high: mean + 5, covered: 600 });
+    const batch = {
+      ...of,
+      until: now,
+      habit: { longestMs: 0, secondMs: 0, followedMs: 0 },
+      stretches: [stretch(before, 42), stretch(now, 187)],
+    };
+    // Kept once the server has taken the setting up.
+    const deadline = Date.now() + 20_000;
+    let hours: readonly unknown[] = [];
+    while (hours.length === 0 && Date.now() < deadline) {
+      await homeHistory.add("default", [batch], now);
+      hours = await homeHistory.stretches("default", of, HOME_HISTORY_HOUR_S, before, before + 1);
+      if (hours.length === 0) await delay(100);
+    }
+    await store.close();
+    expect(hours).toHaveLength(1);
+    await say("u3", "How was the pantry this year?");
+    await waitFor(() => requests.length === 6);
+    const year = JSON.stringify(requests[5]?.messages);
+    expect(year).toContain("monthsNotKnown");
+    expect(year).toContain("3.7");
+    expect(pages.get(hall)?.at(-1)).toEqual({ page: "span", room: "Pantry", reading: "temperature", days: 30 });
     expect(logged.join("\n")).not.toMatch(/Pantry|21\.5/u);
   });
 });
