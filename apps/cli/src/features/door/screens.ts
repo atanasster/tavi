@@ -249,9 +249,7 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
             rooms,
             doors,
             alarms,
-            ...(kept === undefined ? {} : { kept }),
-            ...(comfortable === undefined ? {} : { comfortable }),
-            ...(last === undefined ? {} : { days: last }),
+            ...definedOnly({ kept, comfortable, days: last }),
           });
         }
         case "device.page": {

@@ -18,6 +18,19 @@ const briefOf = (from: ReturnType<typeof source>, answer: Record<string, unknown
   checkedBrief(JSON.stringify(answer), planBrief(from), from);
 const sizes = (text: string): number[] => namedNumbers(text).map(({ size }) => size);
 
+/** Briefs over a model that gives these answers one after another, and what it was asked. */
+const answering = (...answers: readonly string[]) => {
+  const asked: ModelRequest[] = [];
+  const briefs = createSpokenBriefs({ now: () => "2026-12-25T10:00:00.000Z", newId: () => "1", signal: new AbortController().signal });
+  const models = briefs.recording({
+    stream: async (request: ModelRequest) => {
+      asked.push(request);
+      return { status: "completed", text: answers[asked.length - 1] ?? "", toolCalls: [] };
+    },
+  } as unknown as Pick<ModelPort, "stream">);
+  return { asked, briefs, models };
+};
+
 describe("the numbers a text names", () => {
   it.each([
     ["two hundred seventy‑three dollars and forty cents", 273.4],
@@ -179,15 +192,10 @@ describe("a checked brief", () => {
   });
 
   it("is made for the screen of the device the reply was read by", async () => {
-    const asked: ModelRequest[] = [];
-    const answers = ["384,400 kilometres.", JSON.stringify({ kind: "number", title: "Distance", value: "384,400 km", note: "" })];
-    const briefs = createSpokenBriefs({ now: () => "2026-12-25T10:00:00.000Z", newId: () => "1", signal: new AbortController().signal });
-    const models = briefs.recording({
-      stream: async (request: ModelRequest) => {
-        asked.push(request);
-        return { status: "completed", text: answers[asked.length - 1] ?? "", toolCalls: [] };
-      },
-    } as unknown as Pick<ModelPort, "stream">);
+    const { asked, briefs, models } = answering(
+      "384,400 kilometres.",
+      JSON.stringify({ kind: "number", title: "Distance", value: "384,400 km", note: "" }),
+    );
     const screen = { lines: 4, columns: 10, captions: false };
     await models.stream(
       { spoken: true, messages: [{ id: "u", role: "user", text: "How far is the moon?" }] } as unknown as ModelRequest,
@@ -206,15 +214,7 @@ describe("a checked brief", () => {
     };
     const said = '{"kind":"parts","column":"kwh","title":"Energy","unit":"kWh"}';
     const madeOf = async (tool: string, figures?: true) => {
-      const asked: ModelRequest[] = [];
-      const answers = ["Mostly the heating, twelve kWh.", said];
-      const briefs = createSpokenBriefs({ now: () => "2026-12-25T10:00:00.000Z", newId: () => "1", signal: new AbortController().signal });
-      const models = briefs.recording({
-        stream: async (request: ModelRequest) => {
-          asked.push(request);
-          return { status: "completed", text: answers[asked.length - 1] ?? "", toolCalls: [] };
-        },
-      } as unknown as Pick<ModelPort, "stream">);
+      const { asked, briefs, models } = answering("Mostly the heating, twelve kWh.", said);
       const messages = [
         { id: "u", role: "user", text: "What uses the energy?" },
         { id: "a", role: "assistant", text: "", toolCalls: [{ id: "c", name: tool, input: {} }] },
