@@ -9,6 +9,7 @@ export {
   createHomeAssistantSource,
   HOME_ASSISTANT_KINDS,
   HOME_ASSISTANT_SOURCE_ID,
+  homeAssistantFact,
   homeAssistantObservation,
   homeAssistantSocketUrl,
   type HomeAssistantSourceOptions,
@@ -27,4 +28,4 @@ export {
   stateOf,
   valueJsonKey,
 } from "./mqtt.js";
-export { createMatterSource, MATTER_KINDS, MATTER_SOURCE_ID, type MatterSourceOptions, matterObservation } from "./matter.js";
+export { createMatterSource, MATTER_KINDS, MATTER_SOURCE_ID, type MatterSourceOptions, matterFact, matterObservation } from "./matter.js";

@@ -11,6 +11,7 @@ import {
   type LinkServerMessage,
   type LinkTransport,
   manifestBodies,
+  linkHomePieces,
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
@@ -543,6 +544,24 @@ export async function checkClient(
           "Does it keep two numbers in view, Apple at 273.40 and Outside at 21 C?",
         );
         return await seen("live, taken off", () => send({ type: "live", numbers: [] }), "Are the two numbers gone?");
+      case "home":
+        await seen(
+          "home",
+          () => {
+            const heard = Math.floor(Date.now() / 1_000);
+            linkHomePieces({
+              rooms: [{ name: "Kitchen", picture: "pot", temperature: 21.4, humidity: 48 }],
+              doors: [{ name: "Front door", open: true, since: heard - 300 }],
+              alarms: [{ name: "Under the sink", is: "water", state: "fine", heard, battery: 80 }],
+            }).forEach(send);
+          },
+          "Does it have a Kitchen at 21.4 degrees, a Front door that is open, and a leak sensor Under the sink that is dry?",
+        );
+        return await seen(
+          "home, taken off",
+          () => linkHomePieces({ rooms: [], doors: [], alarms: [] }).forEach(send),
+          "Is all of that gone?",
+        );
       case "clock": {
         const now = new Date();
         return await seen(

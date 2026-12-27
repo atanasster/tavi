@@ -1,22 +1,31 @@
-import { DEFAULT_HOME_ASSISTANT_TOKEN_REF, SENSOR_SOURCE_ADAPTERS, type SensorSourceAdapter } from "@tavi/contracts";
+import {
+  DEFAULT_HOME_ASSISTANT_TOKEN_REF,
+  HOME_PICTURES,
+  HOME_ROOMS_MAX,
+  HOME_SENSOR_KINDS,
+  SENSOR_SOURCE_ADAPTERS,
+  type HomePicture,
+  type HomeSensorKind,
+  type SensorSourceAdapter,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
-import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
+import { UsageError, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
 
 /**
- * `tavi sensor review|report|source`: what the owner's sensors learned, telling the owner something yourself, and
- * the home systems it reads.
+ * `tavi sensor review|report|source|place|unplace|room|home`: what the owner's sensors learned, telling the owner
+ * something yourself, the home systems it reads, and what the home's sensors are called and in which rooms they are.
  */
-const SENSOR_ACTIONS = ["review", "report", "source"] as const;
+const SENSOR_ACTIONS = ["review", "report", "source", "place", "unplace", "room", "home"] as const;
 type SensorAction = (typeof SENSOR_ACTIONS)[number];
 
 /** @public Read through the module namespace by test/cli/usage-text.test.ts, which checks every command's usage. */
 export const SENSOR_USAGE = `tavi sensor <action> [options]
 
-What Tavi's sensors learned, telling Tavi yourself what they cannot see, and
-the home systems it reads sensors from.
+What Tavi's sensors learned, telling Tavi yourself what they cannot see, the
+home systems it reads sensors from, and which sensor is in which room.
 
 Actions:
   review                     What the decision model learned from the times
@@ -46,6 +55,16 @@ Actions:
                              matterjs-server you run, with no Home Assistant
   source list                The home systems read, with their entities
   source remove <system>     Stop reading home-assistant, mqtt or matter
+  place <sensor>             Say what a sensor is and where, for the screens
+                             of your devices to show: --is <kind>, and --room,
+                             --name or both. Placing it again changes it. It is
+                             read from its home system, and starts nothing. A
+                             device shows it once you turn that kind on
+                             (tavi device shows)
+  unplace <sensor>           Take it out again, all that it is or one --is
+  room <name>                Change a room: its --picture, its name (--rename),
+                             or its place among the rooms (--at)
+  home                       The rooms, and the sensors in them
 
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
@@ -78,6 +97,16 @@ Options:
                              broker's password; without it, none is sent
   --discovery-prefix <p>     (source add mqtt) Where the discovery messages
                              are (default: homeassistant)
+  --is <kind>                (place, unplace) temperature, humidity, co2,
+                             noise, presence, door, window, water, smoke or co
+  --room <name>              (place) The room it is in, added if it is new
+  --name <name>              (place) What it is called: a door's or an alarm's
+                             own name, such as "Front door"
+  --battery <sensor>         (place) The sensor that says how full its battery
+                             is
+  --picture <picture>        (room) sofa, bed, pot, tub, desk or room
+  --rename <name>            (room) Its new name
+  --at <n>                   (room) Its place in the list, from 1
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
                              <data-dir>/device)
   --format <text|json>       Output format (default: text)
@@ -107,6 +136,16 @@ export interface SensorCliOptions {
   readonly username?: string;
   readonly passwordRef?: string;
   readonly discoveryPrefix?: string;
+  /** (place, unplace) The sensor, as its home system names it, and what it is; (place) the room, the name and the battery. */
+  readonly sensor?: string;
+  readonly is?: HomeSensorKind;
+  readonly name?: string;
+  readonly battery?: string;
+  /** (place) The room a sensor is in; (room) the one that is changed, and to what. */
+  readonly room?: string;
+  readonly picture?: HomePicture;
+  readonly rename?: string;
+  readonly at?: number;
   /** (report) The kind reported, and whether it is on. */
   readonly kind?: SensorReportKind;
   readonly on?: boolean;
@@ -135,6 +174,7 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
   if (!(SENSOR_ACTIONS as readonly string[]).includes(action))
     throw new UsageError(`Unknown sensor action ${JSON.stringify(action)}; expected ${SENSOR_ACTIONS.join(", ")}`, SENSOR_USAGE);
   if (action === "source") return parseSource(rest);
+  if (action === "place" || action === "unplace" || action === "room" || action === "home") return parseHome(action, rest);
   const args = parseFlags(rest, {
     usage: SENSOR_USAGE,
     valued: action === "review" ? ["--accept", "--reset", "--adopt", "--device-dir", "--format", "--data-dir"] : ["--format", "--data-dir"],
@@ -244,6 +284,79 @@ function parseSource(argv: readonly string[]): ParsedCommand {
         passwordRef: flags.get("--password-ref"),
         discoveryPrefix: flags.get("--discovery-prefix"),
         format: format as "text" | "json" | undefined,
+      }),
+      ...dataDirectoryFlag(flags),
+    },
+  };
+}
+
+/** What each of the home's actions takes, and what it is about. */
+const HOME_ACTIONS = {
+  place: {
+    flags: ["--is", "--room", "--name", "--battery"],
+    about: "a sensor",
+    example: "place binary_sensor.front_door --is door --name 'Front door'",
+  },
+  unplace: { flags: ["--is"], about: "a sensor", example: "unplace binary_sensor.front_door" },
+  room: { flags: ["--picture", "--rename", "--at"], about: "a room", example: "room Bedroom --picture bed" },
+  home: { flags: [], about: undefined, example: "home" },
+} as const satisfies Partial<Record<SensorAction, { flags: readonly string[]; about: string | undefined; example: string }>>;
+
+/** One of `of`, or a usage error naming them. */
+function oneOf<T extends string>(flag: string, value: string | undefined, of: readonly T[]): T | undefined {
+  if (value === undefined || (of as readonly string[]).includes(value)) return value as T | undefined;
+  throw new UsageError(`${flag} must be one of ${of.join(", ")}, received ${JSON.stringify(value)}`, SENSOR_USAGE);
+}
+
+/** `tavi sensor place|unplace <sensor>`, `room <name>` and `home`. */
+function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): ParsedCommand {
+  const { flags: valued, about, example } = HOME_ACTIONS[action];
+  const args = parseFlags(argv, {
+    usage: SENSOR_USAGE,
+    valued: [...valued, "--format", "--data-dir"],
+    switches: [],
+    unknown: (name) => `sensor ${action} does not accept ${name}`,
+    positional: (_token, taken) =>
+      about === undefined
+        ? `sensor ${action} takes no positional arguments`
+        : taken.length > 0
+          ? `sensor ${action} takes ${about}`
+          : undefined,
+  });
+  if (args === "help") return { command: "help", usage: SENSOR_USAGE };
+  const { flags, positionals } = args;
+  const [subject] = positionals;
+  const missing = about !== undefined && subject === undefined;
+  if (missing) throw new UsageError(`sensor ${action} needs ${about}, such as: tavi sensor ${example}`, SENSOR_USAGE);
+  const is = oneOf("--is", flags.get("--is"), HOME_SENSOR_KINDS);
+  if (action === "place" && is === undefined)
+    throw new UsageError(`sensor place needs --is, such as: tavi sensor ${example}`, SENSOR_USAGE);
+  const at = flags.get("--at");
+  if (action === "room" && valued.every((flag) => !flags.has(flag)))
+    throw new UsageError("sensor room needs --picture, --rename or --at", SENSOR_USAGE);
+  const format = oneOf("--format", flags.get("--format"), ["text", "json"]);
+  return {
+    command: "sensor",
+    sensor: {
+      action,
+      ...definedOnly({
+        sensor: action === "room" ? undefined : subject,
+        room: action === "room" ? subject : flags.get("--room"),
+        is,
+        name: flags.get("--name"),
+        battery: flags.get("--battery"),
+        picture: oneOf("--picture", flags.get("--picture"), HOME_PICTURES),
+        rename: flags.get("--rename"),
+        at:
+          at === undefined
+            ? undefined
+            : integerFlag(
+                at,
+                { min: 1, max: HOME_ROOMS_MAX },
+                `--at must be a place in the list, from 1 to ${String(HOME_ROOMS_MAX)}`,
+                SENSOR_USAGE,
+              ),
+        format,
       }),
       ...dataDirectoryFlag(flags),
     },

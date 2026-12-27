@@ -3,6 +3,7 @@ import type { DeviceSensorResult } from "@tavi/contracts";
 import { decideSensor } from "./decide.js";
 import { worldDigest, worldSignals, type WorldSignal } from "./digest.js";
 import { createHeldItems, type HeldItems } from "./held.js";
+import { createHomeLedger, type HomeLedger } from "./home.js";
 import { createSensorIngress, type SensorIngress } from "./ingress.js";
 import { createKindLimiter, hardRuleOf, type HardRuleInput, type KindLimiter } from "./limits.js";
 import { createWorldState, type WorldState } from "./world-state.js";
@@ -10,6 +11,7 @@ import { createWorldState, type WorldState } from "./world-state.js";
 export * from "./decide.js";
 export * from "./digest.js";
 export * from "./held.js";
+export * from "./home.js";
 export * from "./ingress.js";
 export * from "./learn.js";
 export * from "./limits.js";
@@ -33,6 +35,8 @@ export interface HeldSensor {
 export interface SensorHub {
   readonly ingress: SensorIngress;
   readonly world: WorldState;
+  /** What each sensor of the home says that it is now, and when it was heard, for a page that shows them. */
+  readonly home: HomeLedger;
   readonly limiter: KindLimiter;
   readonly held: HeldItems<HeldSensor>;
   /** The decision model (`decideSensor`), with the prior weights. */
@@ -51,6 +55,7 @@ export function createSensorHub(options: { readonly monotonicMs: () => number })
   return {
     ingress: createSensorIngress(options),
     world,
+    home: createHomeLedger(options),
     limiter,
     held: createHeldItems<HeldSensor>(),
     decide: decideSensor,

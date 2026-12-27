@@ -42,6 +42,8 @@ Run `tavi doctor`. Its Home Assistant line says whether Tavi is connected, how m
   <img src="../../assets/use-cases/run-and-maintain/connect-your-homes-sensors/04-see-what-tavi-knows-of-the-house.svg" alt="tavi sensor source list: Home Assistant and its four entities">
 </picture>
 
+Have a device with a screen? Say which sensor is what, in your own names, and turn on what the screen may show: `tavi sensor place binary_sensor.front_door --is door --name "Front door"`, then `tavi device shows kitchen --kinds doors` ([DEVICE.md](../../DEVICE.md#the-homes-sensors-on-its-screen)).
+
 Have cameras in Home Assistant too? List one by the name you call it: `tavi camera add home-assistant --entity camera.front_door --name "front door"`. Then ask "what does the front door camera see?" and, on a local vision model, Tavi takes one snapshot and looks ([DEVICE.md](../../DEVICE.md#looking-through-the-camera)). `tavi camera list` shows them, and `tavi camera remove "front door"` takes one off.
 
 ## What Tavi will and won't do

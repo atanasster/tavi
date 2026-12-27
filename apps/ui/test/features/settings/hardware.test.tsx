@@ -68,6 +68,7 @@ const device = (id: string, name: string, over: Partial<ServedDeviceInfo> = {}):
   language: null,
   voice: null,
   voiceCore: null,
+  shows: [],
   addedAt: AT,
   parts: [],
   manifests: [],

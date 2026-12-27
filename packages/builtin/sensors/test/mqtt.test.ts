@@ -157,6 +157,8 @@ describe("the MQTT discovery reading", () => {
       valueKey: "contact",
       payloadOn: "false",
       payloadOff: "true",
+      availability: [],
+      anyAvailable: false,
     });
     expect(contact === undefined ? undefined : stateOf(contact, '{"contact":false}')).toBe("on");
     expect(discoveredEntity("homeassistant", "homeassistant/light/x/config", "{")).toBeUndefined();
@@ -179,6 +181,28 @@ describe("the MQTT discovery reading", () => {
     ).toMatchObject({ entity: "sensor.x", stateTopic: "state/tele/plug" });
   });
 
+  it("reads where a config says whether the sensor can be reached", () => {
+    const read = (config: Record<string, unknown>) =>
+      discoveredEntity("homeassistant", "homeassistant/binary_sensor/x/config", JSON.stringify({ stat_t: "a", ...config }));
+    expect(
+      read({
+        availability: [
+          { topic: "bridge", value_template: "{{ value_json.state }}" },
+          { t: "~/there", pl_not_avail: "gone" },
+        ],
+        "~": "x",
+      }),
+    ).toMatchObject({
+      availability: [
+        { topic: "bridge", valueKey: "state", away: "offline" },
+        { topic: "x/there", away: "gone" },
+      ],
+      anyAvailable: false,
+    });
+    expect(read({ avty_t: "y", avty_mode: "any" })).toMatchObject({ availability: [{ topic: "y", away: "offline" }], anyAvailable: true });
+    expect(read({ availability: ["y", { topic: "all/#" }] })).toMatchObject({ availability: [] });
+  });
+
   it("reads the retain flag, and ends on a malformed length", () => {
     expect(packetReader().push(publish("a", "1"))).toEqual([expect.objectContaining({ retain: true })]);
     expect(packetReader().push(publish("a", "1", false))).toEqual([expect.objectContaining({ retain: false })]);
@@ -197,6 +221,69 @@ describe("the MQTT discovery reading", () => {
 });
 
 describe("the MQTT source", () => {
+  it("counts a message that comes as a sign of life, and one the broker held only when it says when it is from", async () => {
+    const at = Date.parse("2026-12-03T12:00:00.000Z");
+    const leak = (name: string) =>
+      JSON.stringify({
+        object_id: name,
+        state_topic: `z/${name}`,
+        value_template: "{{ value_json.leak }}",
+        payload_on: true,
+        payload_off: false,
+        device_class: "moisture",
+        availability: [{ topic: "z/bridge", value_template: "{{ value_json.state }}" }, { topic: `z/${name}/there` }],
+      });
+    const broker = await scriptedBroker({
+      "homeassistant/binary_sensor/a/leak/config": leak("sink"),
+      "homeassistant/binary_sensor/b/leak/config": leak("cellar"),
+      "z/sink": JSON.stringify({ leak: false }),
+      "z/cellar": JSON.stringify({ leak: false, last_seen: new Date(at - 90_000).toISOString() }),
+      "z/bridge": JSON.stringify({ state: "online" }),
+      "z/sink/there": "online",
+      "z/cellar/there": "offline",
+    });
+    servers.push(broker);
+    const source = createMqttSource({
+      url: broker.url,
+      entities: ["binary_sensor.sink", "binary_sensor.cellar"],
+      password: async () => "secret",
+      now: () => new Date(at),
+      sleep: async () => {},
+    });
+    const { heard, silent, back, controller, running } = collect(source);
+    await waitFor(() => heard.length === 2 && silent.length > 0 && broker.subscribed.includes("z/sink/there"));
+    expect(heard).toEqual([
+      { sensor: "mqtt:binary_sensor.sink", fact: { is: "water", on: false } },
+      { sensor: "mqtt:binary_sensor.cellar", fact: { is: "water", on: false }, ageMs: 90_000 },
+    ]);
+    expect(new Set(silent)).toEqual(new Set(["mqtt:binary_sensor.cellar"]));
+    broker.send("z/sink", JSON.stringify({ leak: true }));
+    await waitFor(() => heard.length === 3);
+    expect(heard[2]).toEqual({ sensor: "mqtt:binary_sensor.sink", fact: { is: "water", on: true }, ageMs: 0 });
+    // It can be reached again, which does not say that it was heard.
+    broker.send("z/cellar/there", "online");
+    await waitFor(() => back.length === 1);
+    expect(back).toEqual(["mqtt:binary_sensor.cellar"]);
+    // The bridge is away, and with it all that it speaks for. As it starts it says again what it kept, and when that is from.
+    const before = silent.length;
+    broker.send("z/bridge", JSON.stringify({ state: "offline" }));
+    await waitFor(() => silent.length === before + 2);
+    broker.send("z/bridge", JSON.stringify({ state: "online" }));
+    await waitFor(() => back.length === 3);
+    expect(heard).toHaveLength(3);
+    broker.send("z/cellar", JSON.stringify({ leak: false, last_seen: at - 20 * 24 * 3_600_000 }));
+    await waitFor(() => heard.length === 4);
+    expect(heard[3]).toMatchObject({ sensor: "mqtt:binary_sensor.cellar", ageMs: 20 * 24 * 3_600_000 });
+    // It does not know; and a message that says nothing of it changes nothing.
+    const known = silent.length;
+    broker.send("z/cellar", JSON.stringify({ battery: 90 }));
+    broker.send("z/cellar", JSON.stringify({ leak: null }));
+    await waitFor(() => silent.length === known + 1);
+    expect(heard).toHaveLength(4);
+    controller.abort();
+    await running;
+  });
+
   it("subscribes to the listed entities' state topics only, says their state and each change, and goes down when dropped", async () => {
     const broker = await scriptedBroker(RETAINED);
     servers.push(broker);
@@ -220,7 +307,7 @@ describe("the MQTT source", () => {
       ["mqtt:binary_sensor.front_door_contact", "contact.closed"],
       ["mqtt:binary_sensor.hall_motion_occupancy", "presence.entered"],
     ]);
-    expect(source.status()).toMatchObject({ state: "connected", sensors: 2, lastEventAt: "2026-12-03T12:00:00.000Z" });
+    expect(source.status()).toMatchObject({ state: "connected", sensors: 2 });
     broker.send("zigbee2mqtt/Front door", JSON.stringify({ contact: false }));
     await waitFor(() => emitted.length === 3);
     expect(emitted[2]).toMatchObject({ sensor: "mqtt:binary_sensor.front_door_contact", kind: "contact.opened" });

@@ -18,7 +18,7 @@ A client is sorted by what it can carry. Its class decides its transport and whi
 | Class | Transport | May declare |
 | :--- | :--- | :--- |
 | `S`, serial: an Uno, a Nano, a Mega, a Pico, an STM32 | The serial line (4), over USB or a UART | `sensor`, `input`, `cue`, `battery`, `manifest` |
-| `W`, a Wi-Fi microcontroller: an ESP32, an Uno R4 WiFi, a Pico W | A secure WebSocket (3) | All of `S`, and `camera`, `audio.in`, `audio.out`, `wake`, `gateway`, `display`, `motion`, `text`, `clock`, `brief`, `remind`, `live`, `card` |
+| `W`, a Wi-Fi microcontroller: an ESP32, an Uno R4 WiFi, a Pico W | A secure WebSocket (3) | All of `S`, and `camera`, `audio.in`, `audio.out`, `wake`, `gateway`, `display`, `motion`, `text`, `clock`, `brief`, `remind`, `live`, `card`, `home` |
 | `L`, a Linux board: a Pi, an RK3588 | A secure WebSocket (3) | All of `W` |
 
 ## 2. Messages
@@ -91,6 +91,7 @@ One of these with a field missing or of another kind is `malformed`. A quantity 
 | `clock` | `unix` (seconds since 1970, UTC), `offsetMin` (how far the household's time zone is ahead of UTC now, -720 to 840), and `lang` (`en`, `bg`) where the household speaks one of them | To a client with `clock`: on its `welcome`, every hour, and within a minute of the server's clock being set or the zone's offset changing; another zone or language is told within the hour. The client counts on from it, and shows no time before the first |
 | `remind` | `id` (a name), `text` (1 to 80 characters, no control character; longer words end in `…`), `due` (seconds since 1970, UTC) | To a client with `remind`: a reminder is due. The client shows it until it is answered, or, with nobody there, for a while |
 | `live` | `numbers`: at most four, the one asked for last at the end, each with `title` (1 to 16 characters), `value` (1 to 12), `change` and `up` (by how much it moved, 1 to 8 characters with no sign, and whether up: both or neither), `state` (`live`; `late`: some minutes behind; `closed`: its market is; `paused`: not read of late) and `at` (when it was so: seconds since 1970, UTC) | To a client with `live`: every number kept in view, in place of those before, as it connects and as any of them changes. None takes them off. A client forgets them as it is welcomed, and shows a `paused` one as old |
+| `home` | `n` and `of` (this is piece `n`, from 0, of `of`, at most 16), and what it holds of `rooms` (at most 12), `doors` and `alarms` (at most 16 each), whole ones, in their order, as [`device.home`](IPC.md) has them. A piece is at most 1024 bytes of UTF-8 | To a client with `home`: what it shows of the home's sensors, in place of all it showed, once the last piece came; as it connects and as anything changes. The pieces of one come one after another, and piece 0 begins another. With nothing in it, nothing is to be shown, and that is what a client is sent as it connects while the server does not know how the home is. A client that lost its connection shows nothing of it as dry, closed or empty after two minutes |
 | `card` | `id` (a name), `card` (`ask`: may this be done?; `careful`: the same, of what cannot be undone; `set`: it was done, and may be undone; `undone`: it was; `app`: it waits in the app, and is not answered here; `gone`: the card `id` names is over), and but for `gone`, `seconds` (how long it is up, 1 to 600), `title` (1 to 80 characters; `ask` and `careful` always have one) and `note` (1 to 30) if there is one | To a client with `card`: what its person is asked, or told was done, in place of any card before. It is sent again, for what is left of its time, as a client connects, so a client forgets the one it has as it is welcomed |
 | `want` | `digest` | This manifest has not been seen here: send it. One that is not the client's own is not answered |
 | `named` | `handle` (words of lower-case letters and digits, `-` between, 24 at most, a letter first), and `name` and `area` (1 to 40 characters each) if they are known | To a client with `manifest`: what the household calls the device, and where it is, as it connects and after a change |
@@ -131,6 +132,7 @@ The error codes:
 | `clock` | none | It shows the time and words of its own, and is told `clock` |
 | `remind` | none | It shows a reminder that is due, and its person answers it there |
 | `live` | none | It keeps numbers in view, a price, and is told them as they change |
+| `home` | none | It has pages for the home's sensors, and is told how those are that a person lets it show |
 | `card` | none | It shows a card that asks its person something, or says what was done, and they answer it there |
 | `manifest` | `digest` (a SHA-256 in lower-case hex), `bytes` (2 to 8,192) | It has a [manifest](DEVICE-MANIFEST.md): what the device is and does, in its maker's words, in the canonical form `tavi device check-manifest` takes |
 | `audio.in` | `id`, `rate` (16000), `echo` (`board`: it cancels its own speaker's echo; `none`) | A microphone, 16 kHz 16-bit mono |
@@ -141,7 +143,7 @@ The error codes:
 | `display` | `id` | A screen that speaks [the screen protocol](DEVICE.md#a-screen) itself, its frames carried by `line`, as over a [WebSocket](DEVICE.md#a-screen-on-the-network). Its `hello` with no token makes it [its own device's screen](DEVICE.md#a-screen-a-board-carries), once the board's manifest was approved with one; with a code, and then its token, it is [paired](DEVICE.md#a-screen-on-the-network) with the owner by itself |
 | `motion` | `id` | A [motion controller](DEVICE.md#moving), its lines carried by `line`. It is the owner's only once a person has [checked it](DEVICE.md#a-controller-a-board-carries) through the door, and names a deadman of 500 ms or less |
 
-A client names each `id` once. A capability a client has at most one of (`wake`, `cue`, `gateway`, `battery`, `text`, `clock`, `brief`, `remind`, `live`, `card`, `manifest`) is named by its `cap`. A `cap` too malformed to read is named by its slot, as `cap-2`, and refused `malformed`; the rest of the client is still taken.
+A client names each `id` once. A capability a client has at most one of (`wake`, `cue`, `gateway`, `battery`, `text`, `clock`, `brief`, `remind`, `live`, `card`, `home`, `manifest`) is named by its `cap`. A `cap` too malformed to read is named by its slot, as `cap-2`, and refused `malformed`; the rest of the client is still taken.
 
 The boards of one device name each camera, sensor part, button, microphone and speaker once among them: a second board's with an `id` the device has is refused (`room`), as is a fifth camera. Each board has its own mute switch.
 
@@ -255,7 +257,7 @@ A board that declared `battery` has its level reported as a reading too, once it
 | `reading <id>` | Each reading of its manifest that is none of Tavi's own quantities comes within its `everyS.max`, and 2 s at least, with 3 s to spare; one that may take over a minute is skipped. One sent under an id its manifest does not have fails, as do more than 32 of them, and a reading of one of Tavi's quantities in a unit that is not that quantity's |
 | `input <id>` | A person's press is here within 250 ms |
 | `sound <mic>` | Listened to for a minute, it is heard within 2 s and to the end, at most 1% of its frames are lost, its clock runs within 2000 millionths of the server's, and it is silent a second after it is told to stop |
-| `speaker <id>`, `cue`, `clock`, `brief`, `live` | A person hears or sees what it was sent, and that the numbers go again. The speaker plays a second of a tone, in frames of 20 ms at most 300 ms ahead |
+| `speaker <id>`, `cue`, `clock`, `brief`, `live`, `home` | A person hears or sees what it was sent, and that the numbers and the home go again. The speaker plays a second of a tone, in frames of 20 ms at most 300 ms ahead |
 | `text` | A person's `say` comes, and they see the reply |
 | `remind`, `card` | A person's answer to it comes back by its `id`; the card's is yes |
 | `manifest` | It comes whole, is the one its digest names, and a server takes it; skipped on serial, where only the digest is said |

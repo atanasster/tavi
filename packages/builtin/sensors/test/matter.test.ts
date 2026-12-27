@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { describe, expect, it } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 
-import { createMatterSource, matterObservation } from "../src/index.js";
+import { createMatterSource, matterFact, matterObservation } from "../src/index.js";
 import { collect, ignoring, servers, stopAtFirstWait } from "./support.js";
 
 /** Node 4: an occupancy sensor on endpoint 1 and a contact sensor on endpoint 2. Node 7: a leak detector and a switch. */
@@ -33,9 +33,9 @@ const NODES = [
 
 /**
  * A scripted matterjs-server in the test process: its server information on connect, then `start_listening` answered
- * with every node, as the real one does; `send` sends an event, `fail` makes it refuse to listen.
+ * with every node, as the real one does; `send` sends an event, `fail` makes it refuse to listen, and `hangs` answer no more.
  */
-async function scriptedMatterServer(options: { readonly fail?: boolean } = {}) {
+async function scriptedMatterServer(options: { readonly fail?: boolean; hangs?: boolean } = {}) {
   const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   await new Promise<void>((resolve) => server.once("listening", () => resolve()));
   const sockets: WebSocket[] = [];
@@ -49,6 +49,9 @@ async function scriptedMatterServer(options: { readonly fail?: boolean } = {}) {
     socket.on("message", (raw) => {
       const message = JSON.parse(String(raw)) as { message_id: string; command: string };
       commands.push(message);
+      if (options.hangs === true) return;
+      if (message.command === "server_info")
+        socket.send(JSON.stringify({ message_id: message.message_id, result: { schema_version: 11 } }));
       if (message.command !== "start_listening") return;
       socket.send(
         JSON.stringify(
@@ -134,7 +137,7 @@ describe("the Matter source", () => {
       ["matter:4/2", "contact.closed", undefined],
       ["matter:7/2", "env.reading", { quantity: "illuminanceLux", value: 1000 }],
     ]);
-    expect(source.status()).toMatchObject({ state: "connected", sensors: 4, lastEventAt: "2026-12-03T12:00:00.000Z" });
+    expect(source.status()).toMatchObject({ state: "connected", sensors: 4 });
 
     server.send({ event: "attribute_updated", data: [4, "2/69/0", false] });
     server.send({ event: "attribute_updated", data: [7, "2/59/1", 1] });
@@ -166,6 +169,83 @@ describe("the Matter source", () => {
     expect(down[0]).toEqual(["matter:4/1", "matter:4/2", "matter:7/1", "matter:7/2"]);
     controller.abort();
     await running;
+  });
+
+  it("says that a sensor is heard for as long as its node answers, and when that ends", async () => {
+    const options: { hangs?: boolean } = {};
+    const server = await scriptedMatterServer(options);
+    servers.push(server);
+    let again = (): void => {};
+    const source = createMatterSource({
+      url: server.url,
+      endpoints: ["4/2", "7/1"],
+      now: () => new Date(),
+      sleep: async () => {},
+      every: (tick) => {
+        again = tick;
+        return () => {};
+      },
+    });
+    const { heard, silent, down, controller, running } = collect(source);
+    await waitFor(() => heard.some(({ fact }) => fact?.is === "water"));
+    expect(heard).toContainEqual({ sensor: "matter:4/2", fact: { is: "contact", open: false }, ageMs: 0 });
+    // Dry, which no observation says.
+    expect(heard).toContainEqual({ sensor: "matter:7/1", fact: { is: "water", on: false }, ageMs: 0 });
+    server.send({ event: "node_updated", data: { ...NODES[1], available: false } });
+    await waitFor(() => silent.length === 1);
+    expect(silent).toEqual(["matter:7/1"]);
+    // What the server holds of it is what it last heard, whenever that was.
+    const held = { sensor: "matter:7/1", fact: { is: "water", on: false } };
+    expect(heard.at(-1)).toEqual(held);
+    const shut = { sensor: "matter:4/2", fact: { is: "contact", open: false }, ageMs: 0 };
+    let before = heard.length;
+    again();
+    await waitFor(() => heard.length === before + 2);
+    expect(heard.slice(before)).toEqual([shut, held]);
+    server.send({ event: "node_updated", data: { ...NODES[1], available: true } });
+    await waitFor(() => heard.length === before + 3);
+    expect(heard.at(-1)).toEqual({ ...held, ageMs: 0 });
+    // It says that it does not know.
+    const known = silent.length;
+    server.send({ event: "attribute_updated", data: [7, "1/69/0", null] });
+    await waitFor(() => silent.length === known + 1);
+    server.send({ event: "attribute_updated", data: [7, "1/69/0", false] });
+    await waitFor(() => heard.length === before + 4);
+    // One that was taken away is not heard, however long the server runs on.
+    server.send({ event: "endpoint_removed", data: { node_id: 4, endpoint_id: 2 } });
+    server.send({ event: "node_removed", data: 7 });
+    await waitFor(() => silent.length === known + 3);
+    expect(silent.slice(known)).toEqual(["matter:7/1", "matter:4/2", "matter:7/1"]);
+    before = heard.length;
+    again();
+    await waitFor(() => silent.length === known + 4);
+    expect(heard).toHaveLength(before);
+    // A server that answers no more says of nobody that they are away.
+    options.hangs = true;
+    again();
+    expect(down).toEqual([]);
+    again();
+    await waitFor(() => down.length > 0);
+    controller.abort();
+    await running;
+  });
+
+  it("reads an alarm that is over, and nothing of a cluster no page shows", () => {
+    const attributes = new Map<string, unknown>([
+      ["1/92/1", 0],
+      ["1/92/2", 2],
+      ["1/1026/0", 2146],
+      ["1/1029/0", 4_500],
+      ["1/1024/0", 1],
+      ["1/1030/0", 0],
+    ]);
+    expect(matterFact(attributes, "1", 92, 1)).toEqual({ is: "smoke", on: false });
+    expect(matterFact(attributes, "1", 92, 2)).toEqual({ is: "co", on: true });
+    expect(matterFact(attributes, "1", 92, 3)).toBeUndefined();
+    expect(matterFact(attributes, "1", 1026, 0)).toEqual({ is: "temperature", value: 21.5 });
+    expect(matterFact(attributes, "1", 1029, 0)).toEqual({ is: "humidity", value: 45 });
+    expect(matterFact(attributes, "1", 1024, 0)).toBeUndefined();
+    expect(matterFact(attributes, "1", 1030, 0)).toEqual({ is: "presence", there: false });
   });
 
   it("says when the server will not listen, and tries again", async () => {

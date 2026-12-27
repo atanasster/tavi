@@ -1134,6 +1134,13 @@ BEGIN DELETE FROM tavi_chat_permits
 )`);
     },
   },
+  {
+    // What a device's screen shows of the home's sensors, a JSON list. A device that was here before shows nothing of them.
+    id: "0057_device_shows",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN shows TEXT NOT NULL DEFAULT '[]'");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

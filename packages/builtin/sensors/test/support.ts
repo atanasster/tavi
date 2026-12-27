@@ -1,4 +1,4 @@
-import type { SensorSource, SensorSourceEmission } from "@tavi/contracts";
+import type { HomeSensorSign, SensorSource, SensorSourceEmission } from "@tavi/contracts";
 import { afterEach } from "vitest";
 
 /** The fake servers a test started, closed after it. */
@@ -11,17 +11,31 @@ afterEach(async () => {
 export function collect(source: SensorSource): {
   readonly emitted: SensorSourceEmission[];
   readonly down: string[][];
+  /** What it said of how its sensors are, and which of them it said cannot be reached. */
+  readonly heard: HomeSensorSign[];
+  readonly silent: string[];
+  /** Which it said can be reached again. */
+  readonly back: string[];
   readonly controller: AbortController;
   readonly running: Promise<void>;
 } {
   const emitted: SensorSourceEmission[] = [];
   const down: string[][] = [];
+  const heard: HomeSensorSign[] = [];
+  const silent: string[] = [];
+  const back: string[] = [];
   const controller = new AbortController();
   const running = source.start(
-    { emit: (emission) => emitted.push(emission), down: (sensors) => down.push([...sensors]) },
+    {
+      emit: (emission) => emitted.push(emission),
+      down: (sensors) => down.push([...sensors]),
+      heard: (sign) => heard.push(sign),
+      silent: (sensors) => silent.push(...sensors),
+      back: (sensors) => back.push(...sensors),
+    },
     controller.signal,
   );
-  return { emitted, down, controller, running };
+  return { emitted, down, heard, silent, back, controller, running };
 }
 
 /** A source's sleep that keeps each wait and stops the source at the first: its first connection's ending alone. */

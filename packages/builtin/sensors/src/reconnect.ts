@@ -46,6 +46,13 @@ export function sourceStatus(sensors: number): SourceStatus {
   };
 }
 
+/** Runs `tick` every `ms`, and keeps nothing alive for it. */
+export const defaultEvery = (tick: () => void, ms: number): (() => void) => {
+  const timer = setInterval(tick, ms);
+  timer.unref?.();
+  return () => clearInterval(timer);
+};
+
 /** Waits `ms`, or less when `signal` aborts. */
 export const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve) => {

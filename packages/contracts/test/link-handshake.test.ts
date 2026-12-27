@@ -124,7 +124,7 @@ describe("the link's handshake", () => {
 describe("a capability's class", () => {
   it("is every one but a line too short for it", () => {
     const kinds = LinkCapabilitySchema.options.map((option) => option.shape.cap.value);
-    expect(kinds).toHaveLength(18);
+    expect(kinds).toHaveLength(19);
     expect(kinds.filter((kind) => linkClassRefusal("S", kind) === undefined)).toEqual(["sensor", "input", "cue", "battery", "manifest"]);
     for (const kind of kinds) expect([linkClassRefusal("W", kind), linkClassRefusal("L", kind)]).toEqual([undefined, undefined]);
   });

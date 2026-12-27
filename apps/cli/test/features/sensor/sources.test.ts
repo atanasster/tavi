@@ -59,7 +59,7 @@ describe("the owner's home sensor sources", () => {
     source.send({ sensor: "ha:binary_sensor.front_door", kind: "contact.opened" });
     expect(noted).toBe(4);
     expect(sensorSourceReports(runtime)).toEqual([
-      { adapter: "home-assistant", state: "connected", sensors: 1, capped: 2, refusedText: 1 },
+      { adapter: "home-assistant", state: "connected", sensors: 1, lastEventAt: "2026-12-03T12:00:00.000Z", capped: 2, refusedText: 1 },
     ]);
     expect(hub?.ingress.sources()).toContainEqual(
       expect.objectContaining({ source: "ha:binary_sensor.kitchen_smoke", received: 5, rateLimited: 2 }),
@@ -87,6 +87,87 @@ describe("the owner's home sensor sources", () => {
     );
     expect(source.stopped()).toBe(true);
     expect(sensorSourceReports(runtime)).toEqual([]);
+    stopSensorSources(runtime);
+  });
+
+  it("reads the sensors a home names too, says how they are, and has one that is only named start nothing", async () => {
+    const runtime = {};
+    const asked: unknown[] = [];
+    let noted = 0;
+    let handlers: Parameters<SensorSource["start"]>[0] | undefined;
+    const source: SensorSource = {
+      id: "ha",
+      kinds: ["safety.water", "contact.opened"],
+      start: async (given, abort) => {
+        handlers = given;
+        await new Promise<void>((resolve) => abort.addEventListener("abort", () => resolve(), { once: true }));
+      },
+      status: () => ({ state: "connected", sensors: 2 }),
+    };
+    await startSensorSources(
+      runtime,
+      { "home-assistant": HOME },
+      {
+        now: () => new Date(),
+        monotonicMs: () => 0,
+        readSecret: async () => "token",
+        onNoted: () => void noted++,
+        home: {
+          rooms: [],
+          sensors: [
+            { sensor: "ha:binary_sensor.sink", is: "water", name: "Sink", battery: "ha:sensor.sink_battery" },
+            { sensor: "mqtt:binary_sensor.hall", is: "door", name: "Hall" },
+          ],
+        },
+        make: async (_adapter, sources) => {
+          asked.push(sources["home-assistant"]?.entities);
+          return source;
+        },
+      },
+    );
+    expect(asked).toEqual([["binary_sensor.kitchen_smoke", "binary_sensor.sink", "sensor.sink_battery"]]);
+    await waitFor(() => handlers !== undefined);
+    handlers?.emit({ eventId: "e1", kind: "safety.water", sensor: "ha:binary_sensor.sink" });
+    handlers?.heard?.({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on: true }, ageMs: 0 });
+    const hub = loadedSensorHub(runtime);
+    expect(noted).toBe(0);
+    // When a door that is only shown last opened is nobody's to read in a report.
+    expect(sensorSourceReports(runtime)[0]).not.toHaveProperty("lastEventAt");
+    expect(hub?.home.now("ha:binary_sensor.sink", "water")).toMatchObject({ fact: { on: true }, lost: false });
+    handlers?.silent?.(["ha:binary_sensor.sink"]);
+    expect(hub?.home.now("ha:binary_sensor.sink", "water")).toMatchObject({ lost: true });
+    stopSensorSources(runtime);
+  });
+
+  it("counts an alarm that a source says again as it is started again only once", async () => {
+    const runtime = {};
+    let source = drivenSource();
+    let noted = 0;
+    const start = async (entities: string[]): Promise<void> => {
+      source = drivenSource();
+      await startSensorSources(
+        runtime,
+        { "home-assistant": { ...HOME, entities } },
+        {
+          now: () => new Date(),
+          monotonicMs: () => 0,
+          readSecret: async () => "token",
+          onNoted: () => (noted += 1),
+          make: async () => source,
+        },
+      );
+    };
+    const entities = [...HOME.entities];
+    for (let more = 0; more < 4; more += 1) {
+      entities.push(`binary_sensor.other_${String(more)}`);
+      await start(entities);
+      source.send({ sensor: "ha:binary_sensor.kitchen_smoke", kind: "safety.smoke" });
+    }
+    expect(noted).toBe(4);
+    // So there is room for two others in this hour, and for no third.
+    for (const sensor of ["ha:binary_sensor.hall_smoke", "ha:binary_sensor.attic_smoke", "ha:binary_sensor.shed_smoke"])
+      source.send({ sensor, kind: "safety.smoke" });
+    expect(noted).toBe(6);
     stopSensorSources(runtime);
   });
 

@@ -35,6 +35,7 @@ import {
   DEFAULT_SENSOR_DECIDE,
   DEFAULT_SENSOR_LEARN,
   SENSOR_SOURCE_ADAPTERS,
+  type HomeSensors,
   type SensorSources,
   DEFAULT_MOTION_REFLEXES,
   formatSensorKindNumbers,
@@ -44,7 +45,7 @@ import {
   voiceDirectionRulesOf,
 } from "@tavi/contracts";
 import { recordedConnectionProviders, registerBuiltinChannelsOf } from "../channels/catalog.js";
-import { nowTimestamp } from "@tavi/contracts/util";
+import { nowTimestamp, plural } from "@tavi/contracts/util";
 import { operatorActor } from "../people/caller.js";
 import { applyWorkspaceSetting, workspaceSettingsAnswerFor } from "../../server/workspace-settings-commands.js";
 import type { ConfigCommandOptions, ConfigKey } from "./parse.js";
@@ -112,6 +113,7 @@ const CONFIG_KEY_TO_SETTING: Readonly<Record<ConfigKey, WorkspaceSettingKey>> = 
   "sensor.learn": "sensorLearn",
   "sensor.os": "sensorOs",
   "sensor.sources": "sensorSources",
+  "sensor.home": "sensorHome",
   "motion.reflexes": "motionReflexes",
   memory: "memory",
   "security.taint": "securityTaint",
@@ -177,6 +179,7 @@ const SETTING_TO_CONFIG_KEY: Readonly<Record<WorkspaceSettingKey, ConfigKey>> = 
   sensorLearn: "sensor.learn",
   sensorOs: "sensor.os",
   sensorSources: "sensor.sources",
+  sensorHome: "sensor.home",
   motionReflexes: "motion.reflexes",
   memory: "memory",
   securityTaint: "security.taint",
@@ -225,181 +228,195 @@ function configLine(answer: WorkspaceSettingsAnswer, key: WorkspaceSettingKey): 
                     ? (answer.settings.sensorOs ?? []).join(",") || "none"
                     : key === "sensorSources"
                       ? formatSensorSources(answer.settings.sensorSources)
-                      : key === "motionReflexes"
-                        ? (answer.settings.motionReflexes ?? DEFAULT_MOTION_REFLEXES).join(",") || "none"
-                        : key === "locale"
-                          ? (answer.effective.locale ?? localeOf(answer.settings))
-                          : key === "activitySummaries"
-                            ? answer.effective.activitySummaries
-                              ? "on"
-                              : "off"
-                            : key === "homeChat"
-                              ? answer.effective.homeChat === true
+                      : key === "sensorHome"
+                        ? formatHome(answer.settings.sensorHome)
+                        : key === "motionReflexes"
+                          ? (answer.settings.motionReflexes ?? DEFAULT_MOTION_REFLEXES).join(",") || "none"
+                          : key === "locale"
+                            ? (answer.effective.locale ?? localeOf(answer.settings))
+                            : key === "activitySummaries"
+                              ? answer.effective.activitySummaries
                                 ? "on"
                                 : "off"
-                              : key === "travelFlightSearch"
-                                ? answer.effective.travelFlightSearch === false
-                                  ? "off"
-                                  : "on"
-                                : key === "travelGoogleFlights"
-                                  ? answer.effective.travelGoogleFlights === false
+                              : key === "homeChat"
+                                ? answer.effective.homeChat === true
+                                  ? "on"
+                                  : "off"
+                                : key === "travelFlightSearch"
+                                  ? answer.effective.travelFlightSearch === false
                                     ? "off"
                                     : "on"
-                                  : key === "skillSuggestions"
-                                    ? answer.effective.skillSuggestions === false
+                                  : key === "travelGoogleFlights"
+                                    ? answer.effective.travelGoogleFlights === false
                                       ? "off"
                                       : "on"
-                                    : key === "pdfEnabled"
-                                      ? answer.effective.pdfEnabled === false
+                                    : key === "skillSuggestions"
+                                      ? answer.effective.skillSuggestions === false
                                         ? "off"
                                         : "on"
-                                      : key === "videoEnabled"
-                                        ? answer.effective.videoEnabled === false
+                                      : key === "pdfEnabled"
+                                        ? answer.effective.pdfEnabled === false
                                           ? "off"
                                           : "on"
-                                        : key === "videoKeepDays"
-                                          ? `${String(answer.effective.videoKeepDays ?? answer.settings.videoKeepDays ?? DEFAULT_VIDEO_KEEP_DAYS)} days`
-                                          : key === "browserSessionIdleMinutes"
-                                            ? idleMinutesText(
-                                                answer.effective.browserSessionIdleMinutes ??
-                                                  answer.settings.browserSessionIdleMinutes ??
-                                                  DEFAULT_BROWSER_SESSION_IDLE_MINUTES,
-                                              )
-                                            : key === "browserVisionEngine"
-                                              ? (answer.effective.browserVisionEngine ?? answer.settings.browserVisionEngine ?? "generic")
-                                              : key === "browserVisionMarks"
-                                                ? (answer.settings.browserVisionMarks ?? "auto")
-                                                : key === "browserDownloadMaxMiB"
-                                                  ? `${String(answer.effective.browserDownloadMaxMiB ?? answer.settings.browserDownloadMaxMiB ?? DEFAULT_BROWSER_DOWNLOAD_MAX_MIB)} MiB`
-                                                  : key === "redactToolResults"
-                                                    ? answer.effective.redactToolResults === false
-                                                      ? "off"
-                                                      : "on"
-                                                    : key === "parallelReads"
-                                                      ? String(
-                                                          answer.effective.parallelReads ??
-                                                            answer.settings.parallelReads ??
-                                                            DEFAULT_PARALLEL_READS,
-                                                        )
-                                                      : key === "voiceFollowUpMs"
-                                                        ? `${String(answer.effective.voiceFollowUpMs ?? voiceTurnTakingOf(answer.settings).followUpMs)} ms`
-                                                        : key === "voiceEndpointMs"
-                                                          ? `${String(answer.effective.voiceEndpointMs ?? voiceTurnTakingOf(answer.settings).endpointMs)} ms`
-                                                          : key === "voiceSessionIdleMs"
-                                                            ? voiceSessionIdleMsOf(answer.settings) === 0
-                                                              ? "off"
-                                                              : `${String(voiceSessionIdleMsOf(answer.settings))} ms (under --profile device)`
-                                                            : key === "voiceSpeculativePrefill"
-                                                              ? speculativePrefillOn(answer.settings)
-                                                                ? "on"
-                                                                : "off"
-                                                              : key === "voiceShortFirstChunk"
-                                                                ? shortFirstChunkOn(answer.settings)
+                                        : key === "videoEnabled"
+                                          ? answer.effective.videoEnabled === false
+                                            ? "off"
+                                            : "on"
+                                          : key === "videoKeepDays"
+                                            ? `${String(answer.effective.videoKeepDays ?? answer.settings.videoKeepDays ?? DEFAULT_VIDEO_KEEP_DAYS)} days`
+                                            : key === "browserSessionIdleMinutes"
+                                              ? idleMinutesText(
+                                                  answer.effective.browserSessionIdleMinutes ??
+                                                    answer.settings.browserSessionIdleMinutes ??
+                                                    DEFAULT_BROWSER_SESSION_IDLE_MINUTES,
+                                                )
+                                              : key === "browserVisionEngine"
+                                                ? (answer.effective.browserVisionEngine ?? answer.settings.browserVisionEngine ?? "generic")
+                                                : key === "browserVisionMarks"
+                                                  ? (answer.settings.browserVisionMarks ?? "auto")
+                                                  : key === "browserDownloadMaxMiB"
+                                                    ? `${String(answer.effective.browserDownloadMaxMiB ?? answer.settings.browserDownloadMaxMiB ?? DEFAULT_BROWSER_DOWNLOAD_MAX_MIB)} MiB`
+                                                    : key === "redactToolResults"
+                                                      ? answer.effective.redactToolResults === false
+                                                        ? "off"
+                                                        : "on"
+                                                      : key === "parallelReads"
+                                                        ? String(
+                                                            answer.effective.parallelReads ??
+                                                              answer.settings.parallelReads ??
+                                                              DEFAULT_PARALLEL_READS,
+                                                          )
+                                                        : key === "voiceFollowUpMs"
+                                                          ? `${String(answer.effective.voiceFollowUpMs ?? voiceTurnTakingOf(answer.settings).followUpMs)} ms`
+                                                          : key === "voiceEndpointMs"
+                                                            ? `${String(answer.effective.voiceEndpointMs ?? voiceTurnTakingOf(answer.settings).endpointMs)} ms`
+                                                            : key === "voiceSessionIdleMs"
+                                                              ? voiceSessionIdleMsOf(answer.settings) === 0
+                                                                ? "off"
+                                                                : `${String(voiceSessionIdleMsOf(answer.settings))} ms (under --profile device)`
+                                                              : key === "voiceSpeculativePrefill"
+                                                                ? speculativePrefillOn(answer.settings)
                                                                   ? "on"
                                                                   : "off"
-                                                                : key === "voiceMoodTag"
-                                                                  ? moodTagOn(answer.settings)
+                                                                : key === "voiceShortFirstChunk"
+                                                                  ? shortFirstChunkOn(answer.settings)
                                                                     ? "on"
                                                                     : "off"
-                                                                  : key === "voiceIgnoreDirections" ||
-                                                                      key === "voiceIgnoreBeams" ||
-                                                                      key === "voiceDirectionMinConfidence"
-                                                                    ? voiceDirectionsLine(answer.settings, key)
-                                                                    : key === "voiceHints"
-                                                                      ? formatVoiceHints(answer.settings.voiceHints ?? [])
-                                                                      : key === "cameraGlanceBudgetMs"
-                                                                        ? `${String(cameraGlanceBudgetMsOf(answer.settings))} ms`
-                                                                        : key === "cameraListed"
-                                                                          ? formatListedCameras(answer.settings.cameraListed)
-                                                                          : key === "homeDmLink"
-                                                                            ? answer.settings.homeDmLink === undefined ||
-                                                                              answer.settings.homeDmLink.length === 0
-                                                                              ? "off"
-                                                                              : `${answer.settings.homeDmLink.map(formatHomeDmIdentity).join(",")}${answer.effective.homeDmLink === true ? "" : " (off: chat.home is off)"}`
-                                                                            : key === "desktopGrantedApps"
-                                                                              ? (answer.settings.desktopGrantedApps ?? []).length === 0
-                                                                                ? "none"
-                                                                                : (answer.settings.desktopGrantedApps ?? []).join(",")
-                                                                              : key === "voiceCore"
-                                                                                ? voiceCoreOf(answer.settings).join(",")
-                                                                                : key === "browserNoThumbnailHosts"
-                                                                                  ? hosts(
-                                                                                      answer.settings.browserNoThumbnailHosts ??
-                                                                                        answer.effective.browserNoThumbnailHosts ??
-                                                                                        [],
-                                                                                    )
-                                                                                  : key === "uiRoles"
-                                                                                    ? answer.settings.uiRoles === undefined
-                                                                                      ? "built-in"
-                                                                                      : JSON.stringify(answer.settings.uiRoles)
-                                                                                    : key === "uiPlacements"
-                                                                                      ? answer.settings.uiPlacements === undefined
-                                                                                        ? "each manifest's own"
-                                                                                        : JSON.stringify(answer.settings.uiPlacements)
-                                                                                      : key === "memory"
-                                                                                        ? answer.settings.memory === undefined
-                                                                                          ? "defaults"
-                                                                                          : JSON.stringify(answer.settings.memory)
-                                                                                        : // The mode in force: an owner's `serve --taint-policy` over the workspace's own.
-                                                                                          key === "securityTaint"
-                                                                                          ? `${answer.effective.securityTaint ?? answer.settings.securityTaint ?? DEFAULT_TAINT_MODE}${answer.taintPolicy === undefined ? "" : ` (serve --taint-policy; this workspace's own is ${answer.settings.securityTaint ?? DEFAULT_TAINT_MODE})`}`
-                                                                                          : key === "securityInjectionDetector"
-                                                                                            ? (answer.effective.securityInjectionDetector ??
-                                                                                              answer.settings.securityInjectionDetector ??
-                                                                                              DEFAULT_INJECTION_DETECTOR_MODE)
-                                                                                            : key === "sandboxDomains"
-                                                                                              ? hosts(answer.settings.sandboxDomains ?? [])
-                                                                                              : key === "sandboxNetwork"
-                                                                                                ? sandboxNetworkModeOf(answer.settings)
-                                                                                                : key === "mcpServers" ||
-                                                                                                    key === "mcpPeople"
-                                                                                                  ? (answer.settings[key] ?? []).length ===
-                                                                                                    0
-                                                                                                    ? "none"
-                                                                                                    : (answer.settings[key] ?? []).join(",")
-                                                                                                  : key === "keptModelRequests"
-                                                                                                    ? String(
-                                                                                                        answer.effective
-                                                                                                          .keptModelRequests ??
-                                                                                                          answer.settings
-                                                                                                            .keptModelRequests ??
-                                                                                                          DEFAULT_KEPT_MODEL_REQUESTS,
-                                                                                                      )
-                                                                                                    : key === "maxOutputTokens"
+                                                                  : key === "voiceMoodTag"
+                                                                    ? moodTagOn(answer.settings)
+                                                                      ? "on"
+                                                                      : "off"
+                                                                    : key === "voiceIgnoreDirections" ||
+                                                                        key === "voiceIgnoreBeams" ||
+                                                                        key === "voiceDirectionMinConfidence"
+                                                                      ? voiceDirectionsLine(answer.settings, key)
+                                                                      : key === "voiceHints"
+                                                                        ? formatVoiceHints(answer.settings.voiceHints ?? [])
+                                                                        : key === "cameraGlanceBudgetMs"
+                                                                          ? `${String(cameraGlanceBudgetMsOf(answer.settings))} ms`
+                                                                          : key === "cameraListed"
+                                                                            ? formatListedCameras(answer.settings.cameraListed)
+                                                                            : key === "homeDmLink"
+                                                                              ? answer.settings.homeDmLink === undefined ||
+                                                                                answer.settings.homeDmLink.length === 0
+                                                                                ? "off"
+                                                                                : `${answer.settings.homeDmLink.map(formatHomeDmIdentity).join(",")}${answer.effective.homeDmLink === true ? "" : " (off: chat.home is off)"}`
+                                                                              : key === "desktopGrantedApps"
+                                                                                ? (answer.settings.desktopGrantedApps ?? []).length === 0
+                                                                                  ? "none"
+                                                                                  : (answer.settings.desktopGrantedApps ?? []).join(",")
+                                                                                : key === "voiceCore"
+                                                                                  ? voiceCoreOf(answer.settings).join(",")
+                                                                                  : key === "browserNoThumbnailHosts"
+                                                                                    ? hosts(
+                                                                                        answer.settings.browserNoThumbnailHosts ??
+                                                                                          answer.effective.browserNoThumbnailHosts ??
+                                                                                          [],
+                                                                                      )
+                                                                                    : key === "uiRoles"
+                                                                                      ? answer.settings.uiRoles === undefined
+                                                                                        ? "built-in"
+                                                                                        : JSON.stringify(answer.settings.uiRoles)
+                                                                                      : key === "uiPlacements"
+                                                                                        ? answer.settings.uiPlacements === undefined
+                                                                                          ? "each manifest's own"
+                                                                                          : JSON.stringify(answer.settings.uiPlacements)
+                                                                                        : key === "memory"
+                                                                                          ? answer.settings.memory === undefined
+                                                                                            ? "defaults"
+                                                                                            : JSON.stringify(answer.settings.memory)
+                                                                                          : // The mode in force: an owner's `serve --taint-policy` over the workspace's own.
+                                                                                            key === "securityTaint"
+                                                                                            ? `${answer.effective.securityTaint ?? answer.settings.securityTaint ?? DEFAULT_TAINT_MODE}${answer.taintPolicy === undefined ? "" : ` (serve --taint-policy; this workspace's own is ${answer.settings.securityTaint ?? DEFAULT_TAINT_MODE})`}`
+                                                                                            : key === "securityInjectionDetector"
+                                                                                              ? (answer.effective
+                                                                                                  .securityInjectionDetector ??
+                                                                                                answer.settings.securityInjectionDetector ??
+                                                                                                DEFAULT_INJECTION_DETECTOR_MODE)
+                                                                                              : key === "sandboxDomains"
+                                                                                                ? hosts(
+                                                                                                    answer.settings.sandboxDomains ?? [],
+                                                                                                  )
+                                                                                                : key === "sandboxNetwork"
+                                                                                                  ? sandboxNetworkModeOf(answer.settings)
+                                                                                                  : key === "mcpServers" ||
+                                                                                                      key === "mcpPeople"
+                                                                                                    ? (answer.settings[key] ?? [])
+                                                                                                        .length === 0
+                                                                                                      ? "none"
+                                                                                                      : (answer.settings[key] ?? []).join(
+                                                                                                          ",",
+                                                                                                        )
+                                                                                                    : key === "keptModelRequests"
                                                                                                       ? String(
                                                                                                           answer.effective
-                                                                                                            .maxOutputTokens ??
-                                                                                                            maxOutputTokensOf(
-                                                                                                              answer.settings,
-                                                                                                            ),
+                                                                                                            .keptModelRequests ??
+                                                                                                            answer.settings
+                                                                                                              .keptModelRequests ??
+                                                                                                            DEFAULT_KEPT_MODEL_REQUESTS,
                                                                                                         )
-                                                                                                      : key === "toolDeferral"
-                                                                                                        ? (answer.effective.toolDeferral ??
-                                                                                                          toolDeferralOf(answer.settings))
-                                                                                                        : key === "toolProfile"
-                                                                                                          ? (answer.effective.toolProfile ??
-                                                                                                            toolProfileOf(answer.settings))
-                                                                                                          : key === "tasksHome"
-                                                                                                            ? (answer.effective.tasksHome ??
-                                                                                                              tasksHomeOf(answer.settings))
-                                                                                                            : key === "promptLayout"
+                                                                                                      : key === "maxOutputTokens"
+                                                                                                        ? String(
+                                                                                                            answer.effective
+                                                                                                              .maxOutputTokens ??
+                                                                                                              maxOutputTokensOf(
+                                                                                                                answer.settings,
+                                                                                                              ),
+                                                                                                          )
+                                                                                                        : key === "toolDeferral"
+                                                                                                          ? (answer.effective
+                                                                                                              .toolDeferral ??
+                                                                                                            toolDeferralOf(answer.settings))
+                                                                                                          : key === "toolProfile"
+                                                                                                            ? (answer.effective
+                                                                                                                .toolProfile ??
+                                                                                                              toolProfileOf(
+                                                                                                                answer.settings,
+                                                                                                              ))
+                                                                                                            : key === "tasksHome"
                                                                                                               ? (answer.effective
-                                                                                                                  .promptLayout ??
-                                                                                                                answer.settings
-                                                                                                                  .promptLayout ??
-                                                                                                                DEFAULT_PROMPT_LAYOUT)
-                                                                                                              : key ===
-                                                                                                                  "scheduledMonthlyTokenBudget"
-                                                                                                                ? answer.settings
-                                                                                                                    .scheduledMonthlyTokenBudget ===
-                                                                                                                  undefined
-                                                                                                                  ? "none"
-                                                                                                                  : `${String(answer.settings.scheduledMonthlyTokenBudget)} tokens a month`
-                                                                                                                : answer.settings
-                                                                                                                      .activitySummaryModel ===
+                                                                                                                  .tasksHome ??
+                                                                                                                tasksHomeOf(
+                                                                                                                  answer.settings,
+                                                                                                                ))
+                                                                                                              : key === "promptLayout"
+                                                                                                                ? (answer.effective
+                                                                                                                    .promptLayout ??
+                                                                                                                  answer.settings
+                                                                                                                    .promptLayout ??
+                                                                                                                  DEFAULT_PROMPT_LAYOUT)
+                                                                                                                : key ===
+                                                                                                                    "scheduledMonthlyTokenBudget"
+                                                                                                                  ? answer.settings
+                                                                                                                      .scheduledMonthlyTokenBudget ===
                                                                                                                     undefined
-                                                                                                                  ? "the fast role when bound, else the task's own model"
-                                                                                                                  : `${answer.settings.activitySummaryModel.connectionId}/${answer.settings.activitySummaryModel.model}`;
+                                                                                                                    ? "none"
+                                                                                                                    : `${String(answer.settings.scheduledMonthlyTokenBudget)} tokens a month`
+                                                                                                                  : answer.settings
+                                                                                                                        .activitySummaryModel ===
+                                                                                                                      undefined
+                                                                                                                    ? "the fast role when bound, else the task's own model"
+                                                                                                                    : `${answer.settings.activitySummaryModel.connectionId}/${answer.settings.activitySummaryModel.model}`;
   const fallback = key === "timezone" ? "(default: host zone)" : "(default)";
   return `${SETTING_TO_CONFIG_KEY[key]} = ${value} ${set ? "(set)" : fallback}\n`;
 }
@@ -507,6 +524,13 @@ export async function configCommand(options: ResolvedDataDirectory<ConfigCommand
 /** `camera.listed` as a line: each camera's name and entity, or none. */
 function formatListedCameras(cameras: readonly ListedCamera[] | undefined): string {
   return cameras === undefined || cameras.length === 0 ? "none" : cameras.map((camera) => `${camera.name} (${camera.entity})`).join(", ");
+}
+
+/** `sensor.home` as a line: how many sensors are named, and the rooms, or none. */
+function formatHome(home: HomeSensors | undefined): string {
+  if (home === undefined || home.sensors.length === 0) return "none";
+  const rooms = home.rooms.map(({ name }) => name).join(", ");
+  return `${plural(home.sensors.length, "sensor")}${rooms === "" ? "" : ` (${rooms})`}`;
 }
 
 /** `sensor.sources` as a line: each home system with its address and how many entities it reads, or none. */

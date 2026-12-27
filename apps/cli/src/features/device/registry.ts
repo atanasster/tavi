@@ -39,6 +39,8 @@ import {
   DeviceVoiceSchema,
   VOICE_CORE_MAX,
   VoiceCoreSchema,
+  HOME_SHOWS,
+  type HomeShow,
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
@@ -93,6 +95,8 @@ export interface DeviceRegistry {
   readonly tell: (id: string, about: string | null) => Promise<DeviceRecord>;
   /** How it speaks, and the only tools its chat may use: what is given changes, and null is as the household has it. */
   readonly speaks: (id: string, next: DeviceSpeech) => Promise<DeviceRecord>;
+  /** What its screen shows of the home's sensors, and nothing else of them. */
+  readonly show: (id: string, shows: readonly HomeShow[]) => Promise<DeviceRecord>;
   readonly setApprovals: (id: string, on: boolean) => Promise<DeviceRecord>;
   /** Takes it out, and forgets which chat was its own: the chat stays, and a device added under the same id later begins another. */
   readonly remove: (id: string) => Promise<DeviceRecord>;
@@ -396,6 +400,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
           voiceCore: tools === undefined || tools === null ? tools : coreOf(tools),
         }),
       ),
+    show: async (id, shows) => await change(id, () => ({ shows: HOME_SHOWS.filter((one) => shows.includes(one)) })),
     setApprovals: async (id, on) => await change(id, () => ({ approves: on })),
     remove: async (id) =>
       await alone(async () => {

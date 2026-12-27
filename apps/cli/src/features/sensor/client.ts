@@ -15,7 +15,6 @@ import {
   SENSOR_SOURCE_ENTITIES_MAX,
   type SensorSourceAdapter,
   type SensorSources,
-  type WorkspaceSettingsAnswer,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { LearnedShift } from "@tavi/sensors";
@@ -24,13 +23,14 @@ import { EXIT } from "../../cli/exit.js";
 import { attachToOwner } from "../../cli/owner.js";
 import type { CliIo } from "../../cli/io.js";
 import type { ResolvedDataDirectory } from "../../cli/store.js";
-import { configCommand } from "../config/client.js";
 import { listCredentialRefs } from "../credentials/store.js";
 import { readAllDeviceDecisions } from "../device/decisions.js";
 import { deviceNow } from "../device/device-time.js";
 import { deviceStateDirectoryOf } from "../device/state.js";
 import { parseAdoptedShifts, readLearned, relearn, writeLearned, type LearnedFile, type RelearnResult } from "../device/learned.js";
+import { homeCommand } from "./home.js";
 import type { SensorCliOptions, SensorPick, SensorReportKind } from "./parse.js";
+import { readSensorSetting, saveSensorSetting } from "./setting.js";
 
 /** One statement of what was learned, as `review` lists it. */
 interface SensorStatement {
@@ -43,7 +43,7 @@ interface SensorStatement {
 }
 
 /**
- * `tavi sensor review|report|source`. The time is the device's: real, unless an owner started with `--simulate` stepped
+ * `tavi sensor review|report|source|place|unplace|room|home`. The time is the device's: real, unless an owner started with `--simulate` stepped
  * its clock, when a reset is stamped in that stepped time, as the decisions it hides were.
  */
 export async function sensorCliCommand(
@@ -51,21 +51,16 @@ export async function sensorCliCommand(
   io: CliIo,
   now: () => Date = () => deviceNow(deviceStateDirectoryOf(options)),
 ): Promise<number> {
-  if (options.action === "source") return await sourceCommand(options, io);
-  return options.action === "report" ? await reportCommand(options, io, now) : await reviewCommand(options, io, now);
-}
-
-/** `sensor.sources` as `tavi config get` answers it, read through the owner when one runs, else the database. */
-async function readSources(
-  dataDirectory: string,
-  io: CliIo,
-): Promise<{ readonly code: number; readonly sources?: SensorSources; readonly revision?: number }> {
-  let text = "";
-  const quiet: CliIo = { ...io, stdout: (chunk) => (text += chunk) };
-  const code = await configCommand({ action: "get", key: "sensor.sources", format: "json", dataDirectory }, quiet);
-  if (code !== EXIT.ok) return { code };
-  const answer = JSON.parse(text) as WorkspaceSettingsAnswer;
-  return { code, sources: answer.settings.sensorSources ?? {}, revision: answer.revision };
+  switch (options.action) {
+    case "source":
+      return await sourceCommand(options, io);
+    case "report":
+      return await reportCommand(options, io, now);
+    case "review":
+      return await reviewCommand(options, io, now);
+    default:
+      return await homeCommand(options, io);
+  }
 }
 
 type SourceConfig = HomeAssistantSourceConfig | MqttSourceConfig | MatterSourceConfig;
@@ -113,9 +108,9 @@ const sourceLine = (adapter: string, config: SourceConfig): string => {
 
 /** `tavi sensor source add|list|remove`: the home systems the owner reads, kept in `sensor.sources`. */
 async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
-  const read = await readSources(options.dataDirectory, io);
-  if (read.sources === undefined) return read.code;
-  const current = read.sources;
+  const read = await readSensorSetting(options.dataDirectory, "sensor.sources", io);
+  if (read.code !== EXIT.ok) return read.code;
+  const current = read.value ?? {};
   if (options.sourceVerb === "list") {
     if (options.format === "json") io.stdout(`${JSON.stringify(current, null, 2)}\n`);
     else {
@@ -172,19 +167,7 @@ async function sourceCommand(options: ResolvedDataDirectory<SensorCliOptions>, i
     next = { ...current };
     delete next[adapter];
   }
-  let text = "";
-  const quiet: CliIo = { ...io, stdout: (chunk) => (text += chunk) };
-  const code = await configCommand(
-    {
-      action: "set",
-      key: "sensor.sources",
-      value: JSON.stringify(next),
-      ...(read.revision === undefined ? {} : { expectedRevision: read.revision }),
-      format: "json",
-      dataDirectory: options.dataDirectory,
-    },
-    quiet,
-  );
+  const code = await saveSensorSetting(options.dataDirectory, "sensor.sources", next, read.revision, io);
   if (code !== EXIT.ok) return code;
   const added = next[adapter];
   if (options.format === "json") io.stdout(`${JSON.stringify(next, null, 2)}\n`);

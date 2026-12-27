@@ -34,7 +34,7 @@ import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, Speech
 import { DeviceClientEventSchema } from "./events.js";
 import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
-import { LinkClientMessageSchema, LinkServerMessageSchema } from "./link.js";
+import { LinkClientMessageSchema, LinkServerMessageSchema, LINK_HOME_MESSAGE } from "./link.js";
 import {
   DeviceManifestSchema,
   ManifestCatalogSchema,
@@ -133,6 +133,7 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     text: "A client's hello has at most one of a token, a pairing code and a ticket.",
     message: "a hello has one of a token, a pairing code and a ticket",
   },
+  { rule: "link.home.piece", text: "A home's piece is one of as many as it says: n is less than of.", message: LINK_HOME_MESSAGE },
   {
     rule: "link.hello.unit",
     text: "A client's hello with a ticket has its unit.",

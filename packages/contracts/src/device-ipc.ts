@@ -1203,10 +1203,11 @@ export const DEVICE_ANSWER_SCHEMAS = {
  * - 15: a named device does something for a chat that need not be its own: the `device.say`, `device.show` and
  *   `device.cancel` events on its watch, and what became of it (`device accept`, `device result`). It runs a tool that
  *   its manifest declares (`device.call`, `device progress`), and says what its lists hold (`device catalog`).
+ * - 16: what a named device's screen shows of the home's sensors, the `device.home` event on its watch.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 15;
+export const DEVICE_PROTOCOL_VERSION = 16;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

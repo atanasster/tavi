@@ -1,9 +1,9 @@
 import { errorMessage } from "@tavi/contracts/util";
-import { MATTER_ENDPOINT_PATTERN } from "@tavi/contracts";
-import type { SensorSource, SensorSourceEmission } from "@tavi/contracts";
+import { MATTER_ENDPOINT_PATTERN, homeReadingOf } from "@tavi/contracts";
+import type { HomeSensorFact, SensorSource, SensorSourceEmission, SensorSourceHandlers } from "@tavi/contracts";
 
 import { MAX_MESSAGE_BYTES, type SocketLike } from "./home-assistant.js";
-import { defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconnect.js";
+import { defaultEvery, defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconnect.js";
 
 /**
  * Matter as a sensor source, for a board with no Home Assistant: a client of matterjs-server's WebSocket API
@@ -14,6 +14,9 @@ import { defaultSleep, type Ending, keepConnected, sourceStatus } from "./reconn
  * the endpoint's device type), smoke and CO alarms, illuminance, temperature, humidity, and a switch's press. Only
  * kinds and numbers are kept. Checked against matterjs-server's ws-client model (2026-12); rs-matter-server, which
  * claims the same protocol, is untested.
+ *
+ * The server keeps a subscription to each node, and says when one no longer answers (`available`): until then its
+ * endpoints are heard, however long nothing changed, as long as the server itself answers.
  */
 
 /** The source's id: every sensor it names is `matter:<node id>/<endpoint>`. */
@@ -59,7 +62,12 @@ export interface MatterSourceOptions {
   readonly now: () => Date;
   readonly connect?: (url: string) => SocketLike;
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  /** Runs `tick` every `ms` until the returned stop is called; an unref'd `setInterval` by default. */
+  readonly every?: (tick: () => void, ms: number) => () => void;
 }
+
+/** How often the server is asked whether it is there; when it says so, the endpoints of the nodes that answer are heard. */
+const ASK_EVERY_MS = 5 * 60_000;
 
 type Attributes = ReadonlyMap<string, unknown>;
 type Observation = Pick<SensorSourceEmission, "kind" | "data">;
@@ -131,6 +139,28 @@ export function matterObservation(
   }
 }
 
+/** What one attribute of an endpoint says of how it is now, an alarm that is over among it; undefined when that is nothing a page shows. */
+export function matterFact(attributes: Attributes, endpoint: string, cluster: number, attribute: number): HomeSensorFact | undefined {
+  const value = attributes.get(`${endpoint}/${String(cluster)}/${String(attribute)}`);
+  if (cluster === CLUSTER.smokeCoAlarm)
+    return typeof value !== "number" || (attribute !== 1 && attribute !== 2)
+      ? undefined
+      : { is: attribute === 1 ? "smoke" : "co", on: value >= 1 };
+  if (
+    cluster === CLUSTER.booleanState &&
+    typeof value === "boolean" &&
+    deviceTypesOf(attributes, endpoint).includes(DEVICE_TYPE.waterLeakDetector)
+  )
+    return { is: "water", on: value };
+  const said = matterObservation(attributes, endpoint, cluster, attribute, false);
+  if (said?.kind === "contact.opened" || said?.kind === "contact.closed") return { is: "contact", open: said.kind === "contact.opened" };
+  if (said?.kind === "presence.entered" || said?.kind === "presence.left")
+    return { is: "presence", there: said.kind === "presence.entered" };
+  const { quantity, value: read } = said?.data ?? {};
+  const is = homeReadingOf(quantity);
+  return is === undefined || typeof read !== "number" ? undefined : { is, value: read };
+}
+
 /** The attributes an endpoint is read for, as `[cluster, attribute]`. */
 const READ: readonly (readonly [number, number])[] = [
   [CLUSTER.occupancy, 0],
@@ -154,10 +184,11 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
   const sensors = endpoints.map((endpoint) => `${MATTER_SOURCE_ID}:${endpoint}`);
   const connect = options.connect ?? defaultConnect;
   const sleep = options.sleep ?? defaultSleep;
+  const every = options.every ?? defaultEvery;
   const status = sourceStatus(endpoints.length);
   let sent = 0;
 
-  const once = (emit: (emission: SensorSourceEmission) => void, signal: AbortSignal): Promise<Ending> =>
+  const once = (handlers: SensorSourceHandlers, signal: AbortSignal): Promise<Ending> =>
     new Promise<Ending>((resolve) => {
       if (signal.aborted) {
         resolve({ refused: false, reason: "stopped", authed: false });
@@ -165,12 +196,15 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
       }
       /** Each node's attributes, by node id. */
       const nodes = new Map<string, Map<string, unknown>>();
+      /** The nodes that do not answer the server. */
+      const away = new Set<string>();
       let listening = false;
       let settled = false;
       let socket: SocketLike;
       const end = (reason: string): void => {
         if (settled) return;
         settled = true;
+        stopAsking();
         signal.removeEventListener("abort", abort);
         try {
           socket.close();
@@ -187,9 +221,37 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
         const observation = matterObservation(attributes, endpoint, cluster, attribute, changed);
         if (observation === undefined) return;
         sent += 1;
-        status.set({ lastEventAt: options.now().toISOString() });
-        emit({ eventId: `matter-${String(sent)}`, sensor: `${MATTER_SOURCE_ID}:${key}`, ...observation });
+        handlers.emit({ eventId: `matter-${String(sent)}`, sensor: `${MATTER_SOURCE_ID}:${key}`, ...observation });
       };
+      /**
+       * How a node's endpoints are, for a page that shows them. One is heard for as long as the server can reach its node,
+       * unless it is not there any more or says that it does not know (`null`). Else what the server holds is what it last
+       * heard, and nobody knows when.
+       */
+      const tell = (node: string): void => {
+        const attributes = nodes.get(node) ?? new Map<string, unknown>();
+        for (const endpoint of endpoints) {
+          if (!endpoint.startsWith(`${node}/`)) continue;
+          const sensor = `${MATTER_SOURCE_ID}:${endpoint}`;
+          const local = endpoint.slice(node.length + 1);
+          const held = READ.map(([cluster, attribute]) => attributes.get(`${local}/${String(cluster)}/${String(attribute)}`));
+          const heard = !away.has(node) && held.some((value) => value !== undefined) && !held.includes(null);
+          if (!heard) handlers.silent?.([sensor]);
+          for (const [cluster, attribute] of READ) {
+            const fact = matterFact(attributes, local, cluster, attribute);
+            if (fact !== undefined) handlers.heard?.({ sensor, fact, ...(heard ? { ageMs: 0 } : {}) });
+          }
+        }
+      };
+      /** The server was asked whether it is there, and has not answered yet. */
+      let unanswered = false;
+      const stopAsking = every(() => {
+        if (!listening) return;
+        // A server that hangs keeps its connection, and says of no node that it is away.
+        if (unanswered) return end("the server stopped answering");
+        unanswered = true;
+        socket.send(JSON.stringify({ message_id: "alive", command: "server_info" }));
+      }, ASK_EVERY_MS);
       /** A node as the server holds it: its attributes replace what was known, and each listed endpoint says its state. */
       const onNode = (value: unknown): void => {
         const node = recordOf(value);
@@ -198,6 +260,9 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
         const before = nodes.get(id);
         const attributes = new Map(Object.entries(recordOf(node["attributes"])));
         nodes.set(id, attributes);
+        if (node["available"] === false) away.add(id);
+        else away.delete(id);
+        tell(id);
         for (const endpoint of endpoints) {
           if (!endpoint.startsWith(`${id}/`)) continue;
           const local = endpoint.slice(id.length + 1);
@@ -230,6 +295,26 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
           for (const node of Array.isArray(message["result"]) ? message["result"] : []) onNode(node);
           return;
         }
+        if (message["message_id"] === "alive") {
+          unanswered = false;
+          for (const node of nodes.keys()) tell(node);
+          return;
+        }
+        if (message["event"] === "node_removed") {
+          const id = String(message["data"]);
+          nodes.delete(id);
+          away.delete(id);
+          tell(id);
+          return;
+        }
+        if (message["event"] === "endpoint_removed") {
+          const data = recordOf(message["data"]);
+          const id = String(data["node_id"]);
+          const attributes = nodes.get(id);
+          for (const path of attributes?.keys() ?? []) if (path.startsWith(`${String(data["endpoint_id"])}/`)) attributes?.delete(path);
+          tell(id);
+          return;
+        }
         if (message["event"] === "attribute_updated" && Array.isArray(message["data"])) {
           const [node, path, value] = message["data"] as [unknown, unknown, unknown];
           if (typeof path !== "string") return;
@@ -239,6 +324,9 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
           if (attributes === undefined || endpoint === undefined || cluster === undefined || attribute === undefined) return;
           const before = JSON.stringify(attributes.get(path));
           attributes.set(path, value);
+          // Whoever says something is there.
+          away.delete(id);
+          tell(id);
           if (before !== JSON.stringify(value)) say(id, endpoint, Number(cluster), Number(attribute), true);
           return;
         }
@@ -249,8 +337,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
           const key = `${String(data["node_id"])}/${String(data["endpoint_id"])}`;
           if (!listed.has(key)) return;
           sent += 1;
-          status.set({ lastEventAt: options.now().toISOString() });
-          emit({ eventId: `matter-${String(sent)}`, sensor: `${MATTER_SOURCE_ID}:${key}`, kind: "button.pressed" });
+          handlers.emit({ eventId: `matter-${String(sent)}`, sensor: `${MATTER_SOURCE_ID}:${key}`, kind: "button.pressed" });
           return;
         }
         if (message["event"] === "node_added" || message["event"] === "node_updated") onNode(message["data"]);
@@ -258,6 +345,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
       try {
         socket = connect(options.url);
       } catch (error) {
+        stopAsking();
         resolve({ refused: false, reason: errorMessage(error), authed: false });
         return;
       }
@@ -284,7 +372,7 @@ export function createMatterSource(options: MatterSourceOptions): SensorSource {
         secret: async () => undefined,
         secretRequired: false,
         missingReason: "",
-        once: async () => await once(handlers.emit, signal),
+        once: async () => await once(handlers, signal),
         status,
         down: () => handlers.down(sensors),
         sleep,

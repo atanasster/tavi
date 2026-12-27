@@ -54,6 +54,7 @@ import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf, screenInF
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
 import { peersOf } from "../features/device/peers.js";
+import { createHomeScreens, type HomeScreens } from "../features/device/home-screens.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
@@ -1652,6 +1653,8 @@ async function openNamedDevices(
 const CARDS_SINCE = 13;
 /** The one it is asked to do something from (`device.say`, `device.show`). */
 const CALLS_SINCE = 15;
+/** The one it is told of the home's sensors from (`device.home`). */
+const HOME_SINCE = 16;
 
 /** What lets go of all that a named device's watch on a connection holds. */
 const namedWatchOf = new WeakMap<object, () => void>();
@@ -1662,7 +1665,24 @@ const namedHushOf = new WeakMap<ServedDevice, Set<() => void>>();
 const peersToldOf = new WeakMap<TaviRuntime, Set<() => Promise<void>>>();
 const peersMayDiffer = (runtime: TaviRuntime): void => peersToldOf.get(runtime)?.forEach((again) => void again());
 
-/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.card`) and have it do (`device.say`, `device.show`), and the pictures its own chat asks for. */
+/** What the screens of each owner's devices show of the home's sensors. */
+const homeScreens = new WeakMap<TaviRuntime, HomeScreens>();
+function homeScreensOf(runtime: TaviRuntime): HomeScreens {
+  const made =
+    homeScreens.get(runtime) ??
+    createHomeScreens({
+      devices: runtime.devices,
+      sensors: async () => {
+        const [hub, { homeOf }] = await Promise.all([sensorHubOf(runtime), import("@tavi/sensors")]);
+        return { ledger: hub.home, homeOf };
+      },
+      warn: (message, fields) => runtime.logger.warn(message, fields),
+    });
+  homeScreens.set(runtime, made);
+  return made;
+}
+
+/** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.home`, `device.card`) and have it do (`device.say`, `device.show`), and the pictures its own chat asks for. */
 function watchNamedDevice(
   runtime: TaviRuntime,
   connection: IpcConnection,
@@ -1716,6 +1736,13 @@ function watchNamedDevice(
             : [
                 runtime.deviceCards.watch(deviceId, workspaceId, screen, (card) =>
                   connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.card", ...card }),
+                ),
+              ]),
+          ...(protocolVersion < HOME_SINCE
+            ? []
+            : [
+                homeScreensOf(runtime).watch(deviceId, workspaceId, (home) =>
+                  connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.home", ...home }),
                 ),
               ]),
           ...(protocolVersion < MANIFESTS_SINCE
@@ -2693,12 +2720,15 @@ async function sensorsOn(runtime: TaviRuntime): Promise<boolean> {
 async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState): Promise<void> {
   const workspaceId = state.target.workspaceId;
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
-  await startSensorSources(runtime, (await sensorsOn(runtime)) ? (settings.sensorSources ?? {}) : {}, {
+  const on = await sensorsOn(runtime);
+  await startSensorSources(runtime, on ? (settings.sensorSources ?? {}) : {}, {
+    home: settings.sensorHome,
     now: () => new Date(runtime.clock.now()),
     monotonicMs,
     readSecret: runtime.readSecret,
     onNoted: () => presenceChangedOn(runtime, workspaceId),
   });
+  homeScreensOf(runtime).named(workspaceId, on ? settings.sensorHome : undefined);
   offerSnapshotTool(runtime);
   // The home's cameras go through the same connection: offered, or taken back, with it.
   await offerCameraTool(runtime, state);
@@ -5058,8 +5088,9 @@ async function dispatchCommand(
             },
           };
       }
-      // A home system added, changed or removed is connected to, or let go, from now.
-      if (answer.ok && value.key === "sensorSources" && value.action !== "get") await refreshSensorSources(runtime, state);
+      // A home system added, changed or removed is connected to, or let go, from now; and a sensor that was named is read.
+      if (answer.ok && (value.key === "sensorSources" || value.key === "sensorHome") && value.action !== "get")
+        await refreshSensorSources(runtime, state);
       // A camera listed or taken off is in camera.look's description from the next turn.
       if (answer.ok && value.key === "cameraListed" && value.action !== "get") await offerCameraTool(runtime, state);
       return answer;

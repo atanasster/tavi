@@ -13,6 +13,7 @@ import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { callAsked, CallRefSchema, deviceSay, deviceShow } from "./device-calls.js";
 import { settingAsked } from "./device-settings.js";
+import { DeviceHomeSchema } from "./home-sensors.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { LinkNameSchema } from "./link-manifest.js";
 import { DEVICE_FILLER_NAMES } from "./voice-fillers.js";
@@ -84,6 +85,7 @@ export const CLIENT_EVENT_KINDS = [
   "device.hints",
   "device.notice",
   "device.live",
+  "device.home",
   "device.card",
   "device.named",
   "device.peers",
@@ -383,6 +385,12 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
     12,
     z.object({ ...envelope, kind: z.literal("device.live"), numbers: z.array(DeviceLiveNumberSchema).max(DEVICE_LIVE_MAX) }),
   ),
+  /**
+   * What a named device's screen shows of the home's sensors, whole and in place of any before: only the kinds that a
+   * person turned on for it (`DeviceRecord.shows`), and nothing in any list where that is none. Sent as a watch opens,
+   * and as it changes. Device protocol 16, on a device's watch subscription only, so no client protocol bump.
+   */
+  sinceDeviceProtocol(16, z.object({ ...envelope, kind: z.literal("device.home"), ...DeviceHomeSchema.shape })),
   /**
    * A card for a named device's small screen, in place of any before (`DEVICE_CARDS`): `title` is what it is about,
    * `note` one line under that, and `say` what the device says as it comes. It stays `seconds`; `gone` takes it off
@@ -754,6 +762,7 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.hints",
   "device.notice",
   "device.live",
+  "device.home",
   "device.card",
   "device.named",
   "device.peers",

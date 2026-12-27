@@ -15,6 +15,8 @@ import {
   type SettingLevel,
   type SettingValue,
   gatewayOf,
+  HOME_SHOWS,
+  type HomeShow,
 } from "@tavi/contracts";
 import { isLocale, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
@@ -52,6 +54,7 @@ const DEVICE_ACTIONS = [
   "area",
   "about",
   "speech",
+  "shows",
   "button",
   "permit",
   "rule",
@@ -89,6 +92,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   area: ["the device's id"],
   about: ["the device's id"],
   speech: ["the device's id"],
+  shows: ["the device's id"],
   permit: ["the device's id"],
   rule: ["the device's id"],
   setting: ["the device's id"],
@@ -247,6 +251,13 @@ Actions:
                              it speaks with, and the only tools its chat may use,
                              each home for as the rest of your home. With none of
                              them, says how they are and which voices there are
+  shows <id> [--kinds <a,b>|none]
+                             What of your home's sensors its screen shows, each
+                             kind by itself: temperature, humidity, co2, noise,
+                             doors, alarms and presence. Nothing until you say
+                             so, since anyone in the room can read it, and a kind
+                             that is not named is never sent to it. With no
+                             --kinds, says which they are
   button <id> <button> [<question>]
                              Give a button of its boards something to ask in
                              the device's chat, as if you had typed it, once
@@ -493,6 +504,8 @@ export interface DeviceCliOptions {
   readonly deviceArea?: string;
   /** (speech) How it speaks, and the only tools its chat may use; null for as the rest of the home. */
   readonly speaks?: Omit<Extract<HardwarePayload, { readonly action: "speech" }>, "action" | "id">;
+  /** (shows) What its screen shows of the home's sensors; absent, it is only said. */
+  readonly shows?: readonly HomeShow[];
   /** (about, accept) What it is, in the household's words. */
   readonly deviceAbout?: string;
   /** (permit) Whose chats, and what they may be told; none with an empty list. */
@@ -731,6 +744,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
+    shows: ["--kinds", "--format", "--data-dir"],
     permit: ["--to", "--can", "--format", "--data-dir"],
     rule: [...RULE_FLAGS, "--format", "--data-dir"],
     setting: ["--board", "--level", "--format", "--data-dir"],
@@ -995,6 +1009,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         replaces: flags.get("--replace"),
         deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
         speaks: action === "speech" ? speechOf(flags) : undefined,
+        shows: action === "shows" ? choicesFlag(flags, "--kinds", HOME_SHOWS, DEVICE_USAGE) : undefined,
         permitTo: flags.get("--to"),
         permits: permitsOf(flags),
         rule: action === "rule" ? ruleSaid(flags, DEVICE_USAGE) : undefined,

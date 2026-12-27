@@ -67,7 +67,7 @@ export async function fetchHomeAssistantSnapshot(options: HomeAssistantSnapshotO
 }
 
 /** The body, read a piece at a time and stopped at `maxBytes`: a body that says no length is never taken whole first. */
-async function readAtMost(response: Response, maxBytes: number): Promise<Uint8Array> {
+export async function readAtMost(response: Response, maxBytes: number): Promise<Uint8Array> {
   const reader = response.body?.getReader();
   if (reader === undefined) return new Uint8Array();
   const chunks: Uint8Array[] = [];

@@ -2714,6 +2714,8 @@ Keys:
   Unset: none.
 - `sensor.sources`: JSON — the home systems Tavi reads sensors from, set with
   `tavi sensor source add`. Unset: none.
+- `sensor.home`: JSON — the home's rooms and which sensor is what in them, set
+  with `tavi sensor place`, `unplace` and `room`. Unset: none.
 - `motion.reflexes`: any of `faceVoice,stopOnPickup,expressive`, or `none` —
   the reflexes that are on, for the motion controller and for a body the
   device's sidecar drives (`device settings`). Unset:
@@ -3350,6 +3352,7 @@ tavi device <action> [options]
 - `area <id> [<place>]`: Say where a device stands, at most 40 characters; with no place, nowhere in particular.
 - `about <id> [<sentence>]`: Say what a device is in your own words, one line of at most 240 characters, which `show` prints beside its maker's sentence; with none, it is taken away.
 - `speech <id> [--language en|bg|home] [--voice <name>|home] [--tools <a,b>|home]`: The language a device says things in by itself and has typed words answered in (what you say to it is answered in the language you said it in), the voice it speaks with, and the only tools its chat may use (one to eight, in place of `tools.voiceCore`), each `home` for as the rest of your home ([DEVICE.md](DEVICE.md#how-it-speaks)). What you leave out stays. With none of them it says how they are, and which voices are set up on this computer. For a device made of boards the voice must be one of those.
+- `shows <id> [--kinds <a,b>|none]`: What of your home's sensors its screen shows, each kind by itself: `temperature`, `humidity`, `co2`, `noise`, `doors` (and windows), `alarms` (water, smoke and CO) and `presence`. Nothing until you say so, since anyone in the room can read it, and a kind that is not named is never sent to it ([DEVICE.md](DEVICE.md#the-homes-sensors-on-its-screen)). With no `--kinds` it says which they are.
 - `button <id> <button> [<question>]`: Give a button of one of its boards something to ask in the device's chat, as if you had typed it: one line of at most 512 bytes, asked once the button was held for 0.3 s and let go ([DEVICE.md](DEVICE.md#what-a-named-device-senses)). The board must be approved, and the device not muted. With no question it asks nothing, and a press is only reported. It approves nothing. At most 16 of a device's buttons ask something.
 - `rule <id> [--when <event> … | --remove <rule>]`: Have something that happens at a device do one thing with no agent asked ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)). `--when` is `button:<button>`, `arrives`, `leaves`, `tap`, `pickup`, `tilt`, `fall` or `edge`. Then one of `--ask <words>` (its own chat, not for a button), `--tell <chat or device>`, `--say <device>` or `--show <device>`, each of these three with `--words <words>`, `--call <device>/<tool>` with `--input <json>` for what it takes, and `--stop <device>`, which ends what that device says and does. `--while "<device>/<reading> above <n>"` (or `below`), or `--while "<device> somebody"` (or `nobody`), is looked at first. `--remove <rule>` takes one away. With no flag it says which rules there are, whether each can act as things are approved now, and what became of it last, and then what the device's maker suggests, for you to complete (not with `--json`, which gives the rules). It needs Tavi running.
 - `setting <id> [<setting> [<value>]] [--board <board>] [--pin|--unpin] [--level <level>]`: What a device is set to, such as its volume ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)). Alone, it says of each setting the value the device says is in force, what is wanted where that is another, what it takes and who may change it; with a setting's name, of that one. With a value (a number, `true` or `false`, or one of its names) it sets it, and prints what came of it: a device that is away has it once it is back. `--pin` holds it to what was chosen here though somebody changes it at the device, and `--unpin` does so no more. `--level` says who may change it from now on: `preference` (a chat that may `configure` the device), `behaviour` (you are asked each time), `safety` or `private` (nobody but at the device, so not with this command either), and never a looser one than the setting's name or its maker asks for. Where several boards of the device have it, `--board` says which. `tavi serve` must be running.
@@ -3433,6 +3436,10 @@ tavi sensor <action> [options]
 - `source add matter`: Read the Matter endpoints you list from a matterjs-server you run (Tavi neither runs nor installs it), with no Home Assistant: its WebSocket at `--url` (`ws://` or `wss://`, such as `ws://127.0.0.1:5580/ws`), and each endpoint as `--entity <node id>/<endpoint>`, such as `4/1`. An endpoint is read by its clusters: occupancy to someone arriving or leaving, a contact sensor's state to a door opened or closed, a water leak detector's to an alarm, smoke and CO alarms, illuminance, temperature and humidity to a reading, and a switch's press. Its air quality and battery are not read. The server takes no credential. rs-matter-server, which claims the same protocol, is untested.
 - `source list`: The home systems read, with their entities and the credential each one's token or password is kept under.
 - `source remove <home-assistant|mqtt|matter>`: Stop reading it.
+- `place <sensor> --is <kind> [--room <name>] [--name <name>] [--battery <sensor>]`: Say what a sensor is and where, for the screens of your devices to show ([DEVICE.md](DEVICE.md#the-homes-sensors-on-its-screen)). The sensor is an entity id, or a Matter endpoint such as `4/1`; with Home Assistant and an MQTT broker both read, say which with `ha:` or `mqtt:` before it. A reading or a presence sensor needs its room; a door, a window or an alarm needs a room or a name. A room holds one sensor of each reading. Placing a sensor again changes it, and one that is two things (a thermometer that also measures humidity) is placed once for each. Its home system is asked for it whether or not `source add` listed it; one that is only placed is shown and nothing else: it starts nothing, and raises no alarm.
+- `unplace <sensor> [--is <kind>]`: Take it out again, all that it is, or one kind. A room nothing is in any more goes with it.
+- `room <name> [--picture <picture>] [--rename <name>] [--at <n>]`: Change a room's picture, its name, or its place among the rooms.
+- `home`: The rooms, and the sensors in them.
 
 #### Options
 - `--accept <n|all>` (`review`): Accept the statement numbered `n`, or all of them.
@@ -3447,6 +3454,13 @@ tavi sensor <action> [options]
 - `--username <name>` (`source add mqtt`): The broker's user name.
 - `--password-ref <ref>` (`source add mqtt`): The credential holding the broker's password; without it, none is sent.
 - `--discovery-prefix <prefix>` (`source add mqtt`): Where the discovery messages are (default: `homeassistant`).
+- `--is <kind>` (`place`, `unplace`): `temperature`, `humidity`, `co2`, `noise`, `presence`, `door`, `window`, `water`, `smoke` or `co`.
+- `--room <name>` (`place`): The room it is in, at most 32 characters and 64 bytes; added when it is new, up to 12.
+- `--name <name>` (`place`): What a door, a window or an alarm is called, at most 32 characters and 64 bytes (default: its room's name).
+- `--battery <sensor>` (`place`): The sensor that says how full its battery is, such as `sensor.sink_leak_battery`.
+- `--picture <picture>` (`room`): `sofa`, `bed`, `pot`, `tub`, `desk` or `room`.
+- `--rename <name>` (`room`): Its new name.
+- `--at <n>` (`room`): Its place in the list, from 1.
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 

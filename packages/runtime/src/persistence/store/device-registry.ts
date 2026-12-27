@@ -42,6 +42,8 @@ interface DeviceRow {
   readonly voice: string | null;
   /** A JSON list of tool ids. */
   readonly voice_core: string | null;
+  /** A JSON list of what it shows of the home. */
+  readonly shows: string;
   readonly added_at: string;
 }
 
@@ -148,6 +150,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         language: row.language,
         voice: row.voice,
         voiceCore: row.voice_core === null ? null : (JSON.parse(row.voice_core) as unknown),
+        shows: JSON.parse(row.shows) as unknown,
         addedAt: row.added_at,
         parts: parts
           .filter((part) => part.device_id === row.id)
@@ -181,7 +184,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   add({ by, ...device }: NewDevice, now: string): DeviceRecord {
     const made = DeviceRecordSchema.parse({
       ...device,
-      ...{ language: null, voice: null, voiceCore: null },
+      ...{ language: null, voice: null, voiceCore: null, shows: [] },
       ...{ addedAt: now, parts: [], manifests: [], buttons: [] },
     });
     return this.#transaction(() => {
@@ -219,11 +222,11 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         this.#db()
           .prepare(
             `UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, about = ?, approves = ?,
-               language = ?, voice = ?, voice_core = ? WHERE id = ?`,
+               language = ?, voice = ?, voice_core = ?, shows = ? WHERE id = ?`,
           )
           .run(
             ...[next.handle, next.name, deviceKey(next.name), next.area, next.about, next.approves ? 1 : 0],
-            ...[next.language, next.voice, next.voiceCore === null ? null : JSON.stringify(next.voiceCore), id],
+            ...[next.language, next.voice, next.voiceCore === null ? null : JSON.stringify(next.voiceCore), JSON.stringify(next.shows), id],
           ),
       );
       return next;

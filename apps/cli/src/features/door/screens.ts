@@ -9,15 +9,18 @@ import {
   type LinkCapabilityKind,
   type LinkClientMessage,
   type LinkServerMessage,
+  HOME_READING_KINDS,
+  linkHomePieces,
+  type DeviceHome,
 } from "@tavi/contracts";
 
 import type { Asks } from "./bells.js";
 import type { DeviceSession } from "./session.js";
 
 /**
- * What the small screens of a device's boards show: the time, a reminder that is due, the card its person is asked on
- * and the numbers they keep in view. The door decides nothing: it passes on what the owner sends its device, to the
- * boards that show it, and what a person answers there back.
+ * What the small screens of a device's boards show: the time, a reminder that is due, the card its person is asked on,
+ * the numbers they keep in view and how the home's sensors are. The door decides nothing: it passes on what the owner
+ * sends its device, to the boards that show it, and what a person answers there back.
  */
 
 /** A board is told the time again this often, however well its own clock runs. */
@@ -137,6 +140,11 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
   };
 
   let live: Live | undefined;
+  let home: DeviceHome = NO_HOME;
+  const sendHome = (screen: Screen): void => {
+    if (!screen.shows("home")) return;
+    for (const piece of linkHomePieces(home)) screen.send(piece);
+  };
 
   /** Reminders no board was there to show, by their names. */
   const unshown = new Map<string, Remind>();
@@ -194,6 +202,12 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
           show("live", live);
           return;
         }
+        case "device.home": {
+          const { rooms, doors, alarms } = event;
+          home = { rooms, doors, alarms };
+          for (const screen of screens()) sendHome(screen);
+          return;
+        }
         case "device.card": {
           const { cardId: id, card: kind, title, note, seconds } = event;
           if (kind === "gone") return cardOver(id);
@@ -227,6 +241,8 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
       cardOver();
       // It sends again what it was not told was said.
       unshown.clear();
+      home = unheard(home, Math.floor(wallMs() / 1_000));
+      for (const screen of screens()) sendHome(screen);
       if (live === undefined || live.numbers.every(({ state }) => state === "paused")) return;
       live = { type: "live", numbers: live.numbers.map((number) => ({ ...number, state: "paused" as const })) };
       show("live", live);
@@ -234,6 +250,7 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
     joined: (screen) => {
       tellTimeTo(screen);
       if (live !== undefined && live.numbers.length > 0 && screen.shows("live")) screen.send(live);
+      sendHome(screen);
       const seconds = card === undefined ? 0 : Math.floor((card.untilMs - nowMs()) / 1_000);
       if (card !== undefined && seconds > 0 && screen.shows("card")) {
         screen.send({ ...card.message, seconds });
@@ -287,6 +304,21 @@ function whole<Message extends LinkServerMessage>(message: unknown): Message | u
   const read = LinkServerMessageSchema.safeParse(message);
   return read.success ? (read.data as Message) : undefined;
 }
+
+/** Until an owner says how the home is, a board is told that there is nothing to show: it may show what it was sent before this door was started. */
+const NO_HOME: DeviceHome = { rooms: [], doors: [], alarms: [] };
+
+/** A home that nobody hears any more: nothing is said to be closed, dry or empty that was so as the owner went. */
+const unheard = ({ rooms, doors, alarms }: DeviceHome, now: number): DeviceHome => ({
+  rooms: rooms.map(({ who: _who, ...room }) => ({
+    ...room,
+    lost: Object.fromEntries(
+      HOME_READING_KINDS.filter((kind) => typeof room[kind] === "number").map((kind) => [kind, room.lost?.[kind] ?? now]),
+    ),
+  })),
+  doors: doors.map(({ since: _since, ...door }) => ({ ...door, open: false, lost: door.lost ?? now })),
+  alarms: alarms.map((alarm) => (alarm.state === "fine" ? { ...alarm, state: "lost" as const } : alarm)),
+});
 
 const secondsOf = (at: string): number => Math.floor(Date.parse(at) / 1_000);
 

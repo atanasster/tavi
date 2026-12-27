@@ -90,6 +90,7 @@ import {
   SensorLearnSchema,
   SensorOsSchema,
   ListedCamerasSchema,
+  HomeSensorsSchema,
   SensorSourcesSchema,
   MotionReflexesSchema,
   SensorTurnsPerHourSchema,
@@ -712,6 +713,20 @@ function workspaceSettingValue(key: WorkspaceSettingKey, value: string): Workspa
       const sources = SensorSourcesSchema.safeParse(parsed);
       if (!sources.success) throw refused("error.settings.sensorSources", { value: JSON.stringify(value) }, key);
       return sources.data;
+    }
+    case "sensorHome": {
+      // JSON, as `tavi sensor place` writes it: `{"rooms": [{"name"}], "sensors": [{"sensor", "is", "room"}]}`.
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(value);
+      } catch {
+        throw refused("error.settings.sensorHome", { at: "sensor.home" }, key);
+      }
+      const home = HomeSensorsSchema.safeParse(parsed);
+      // Where it is wrong, and not what it holds: that is the names of a home.
+      if (!home.success)
+        throw refused("error.settings.sensorHome", { at: ["sensor.home", ...(home.error.issues[0]?.path ?? [])].join(".") }, key);
+      return home.data;
     }
     case "motionReflexes": {
       // `none`, or names comma-separated, each once.

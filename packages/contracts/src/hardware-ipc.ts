@@ -8,6 +8,7 @@ import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
+import { DeviceShowsSchema } from "./home-sensors.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
@@ -47,6 +48,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     voice: said.nullable().optional(),
     tools: z.array(said).max(64).nullable().optional(),
   }),
+  /** What its screen shows of the home's sensors, in place of what it showed; none with an empty list. */
+  z.strictObject({ action: z.literal("shows"), id: said, shows: DeviceShowsSchema }),
   /** What one of its buttons asks in its chat when a person presses it; null for nothing. */
   z.strictObject({
     action: z.literal("button"),

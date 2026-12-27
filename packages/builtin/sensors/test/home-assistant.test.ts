@@ -1,17 +1,25 @@
-import { waitFor } from "@tavi/test-support";
+import { delay, waitFor } from "@tavi/test-support";
 import type { AddressInfo } from "node:net";
 
 import { describe, expect, it } from "vitest";
 import { type WebSocket, WebSocketServer } from "ws";
 
-import { createHomeAssistantSource, homeAssistantObservation, homeAssistantSocketUrl, type SocketLike } from "../src/index.js";
+import {
+  createHomeAssistantSource,
+  homeAssistantFact,
+  homeAssistantObservation,
+  homeAssistantSocketUrl,
+  type SocketLike,
+} from "../src/index.js";
 import { collect, ignoring, servers, stopAtFirstWait } from "./support.js";
 
 /**
  * A scripted Home Assistant in the test process: it asks for the token, refuses any but `good`, and answers
  * `subscribe_entities` with the entities asked for, as the real one does; `push` sends a change.
  */
-async function scriptedHomeAssistant(states: Readonly<Record<string, { s: string; a: Record<string, unknown> }>>) {
+async function scriptedHomeAssistant(
+  states: Readonly<Record<string, { s: string; a: Record<string, unknown>; lc?: number; lu?: number }>>,
+) {
   const server = new WebSocketServer({ port: 0, host: "127.0.0.1" });
   await new Promise<void>((resolve) => server.once("listening", () => resolve()));
   const sockets: WebSocket[] = [];
@@ -80,6 +88,28 @@ describe("homeAssistantObservation", () => {
     expect(homeAssistantObservation("light.desk", "on", {}, true)).toBeUndefined();
   });
 
+  it("says how a sensor is now, an alarm that ended among it", () => {
+    expect(homeAssistantFact("binary_sensor.sink", "off", { device_class: "moisture" })).toEqual({ is: "water", on: false });
+    expect(homeAssistantFact("binary_sensor.hall", "on", { device_class: "smoke" })).toEqual({ is: "smoke", on: true });
+    expect(homeAssistantFact("binary_sensor.cellar", "off", { device_class: "carbon_monoxide" })).toEqual({ is: "co", on: false });
+    expect(homeAssistantFact("binary_sensor.window", "on", { device_class: "window" })).toEqual({ is: "contact", open: true });
+    expect(homeAssistantFact("binary_sensor.hall", "off", { device_class: "motion" })).toEqual({ is: "presence", there: false });
+    expect(homeAssistantFact("sensor.office", "71.6", { device_class: "temperature", unit_of_measurement: "°F" })).toEqual({
+      is: "temperature",
+      value: 22,
+    });
+    expect(homeAssistantFact("sensor.sink_battery", "8", { device_class: "battery" })).toEqual({ is: "battery", pct: 8 });
+    // What nobody knows is not a fact, and neither is what no page shows.
+    for (const [entity, state, deviceClass] of [
+      ["binary_sensor.sink", "unavailable", "moisture"],
+      ["sensor.sink_battery", "unknown", "battery"],
+      ["sensor.sink_battery", "101", "battery"],
+      ["sensor.office", "300", "illuminance"],
+      ["binary_sensor.x", "on", "constructor"],
+    ] as const)
+      expect(homeAssistantFact(entity, state, { device_class: deviceClass })).toBeUndefined();
+  });
+
   it("finds the WebSocket under the address's path", () => {
     expect(homeAssistantSocketUrl("http://homeassistant.local:8123")).toBe("ws://homeassistant.local:8123/api/websocket");
     expect(homeAssistantSocketUrl("https://home.example/ha/")).toBe("wss://home.example/ha/api/websocket");
@@ -107,7 +137,7 @@ describe("the Home Assistant source", () => {
       ["ha:binary_sensor.front_door", "contact.closed"],
       ["ha:binary_sensor.hall", "presence.entered"],
     ]);
-    expect(source.status()).toMatchObject({ state: "connected", sensors: 2, lastEventAt: "2026-12-03T12:00:00.000Z" });
+    expect(source.status()).toMatchObject({ state: "connected", sensors: 2 });
     ha.push({ "binary_sensor.front_door": { "+": { s: "on", lc: 1 } } });
     // An attribute alone changing says nothing new.
     ha.push({ "binary_sensor.hall": { "+": { a: { friendly_name: "Hall" } } } });
@@ -121,6 +151,95 @@ describe("the Home Assistant source", () => {
     controller.abort();
     await running;
     expect(emitted.length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("says when each sensor was heard, asks again every few minutes, and says which it cannot reach", async () => {
+    const at = Date.parse("2026-12-03T12:00:00.000Z");
+    const ha = await scriptedHomeAssistant({
+      "binary_sensor.sink": { s: "off", a: { device_class: "moisture" }, lc: at / 1_000 - 7_200, lu: at / 1_000 - 60 },
+      "binary_sensor.cellar": { s: "unavailable", a: { device_class: "moisture" }, lc: at / 1_000 - 60 },
+    });
+    servers.push(ha);
+    const asked: { url: string; authorization: string | null; redirect: string | undefined }[] = [];
+    let again = (): void => {};
+    let stopped = 0;
+    const source = createHomeAssistantSource({
+      url: `${ha.url}/`,
+      entities: ["binary_sensor.sink", "binary_sensor.cellar"],
+      token: async () => "good",
+      now: () => new Date(at),
+      sleep: async () => {},
+      fetch: async (url, init) => {
+        asked.push({ url: String(url), authorization: new Headers(init?.headers).get("authorization"), redirect: init?.redirect });
+        return asked.length === 2
+          ? new Response("no", { status: 500 })
+          : new Response(JSON.stringify({ state: "off", last_reported: new Date(at - 30_000).toISOString() }));
+      },
+      every: (tick) => {
+        again = tick;
+        return () => void (stopped += 1);
+      },
+    });
+    const { heard, silent, controller, running } = collect(source);
+    await waitFor(() => heard.length === 2);
+    expect(heard[0]).toEqual({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on: false }, ageMs: 60_000, sinceMs: 7_200_000 });
+    const dry = { sensor: "ha:binary_sensor.sink", fact: { is: "water", on: false }, sinceMs: 7_200_000 };
+    expect(heard[1]).toEqual({ ...dry, ageMs: 30_000 });
+    expect(silent).toEqual(["ha:binary_sensor.cellar"]);
+    expect(asked).toEqual([{ url: `${ha.url}/api/states/binary_sensor.sink`, authorization: "Bearer good", redirect: "error" }]);
+    // One that cannot be asked is asked again the next time.
+    again();
+    // While one round is asked, another is not begun.
+    again();
+    await waitFor(() => asked.length === 2);
+    await delay(50);
+    again();
+    await waitFor(() => heard.length === 3);
+    expect(asked).toHaveLength(3);
+    // Written again with the same state: it was heard, and nothing changed.
+    ha.push({ "binary_sensor.sink": { "+": { lu: at / 1_000 - 5 } } });
+    await waitFor(() => heard.length === 4);
+    expect(heard[3]).toEqual({ ...dry, ageMs: 5_000 });
+    ha.push({ "binary_sensor.sink": { "+": { s: "unavailable", lc: at / 1_000 } } });
+    await waitFor(() => silent.length === 2);
+    controller.abort();
+    await running;
+    expect(stopped).toBeGreaterThan(0);
+  });
+
+  it("takes no answer of a sensor that went away while it was asked, and none of one that says nothing", async () => {
+    const at = Date.parse("2026-12-03T12:00:00.000Z");
+    const heat = { device_class: "temperature" };
+    const ha = await scriptedHomeAssistant({
+      "binary_sensor.sink": { s: "off", a: { device_class: "moisture" }, lc: at / 1_000 },
+      "sensor.hall": { s: "21.5", a: heat, lc: at / 1_000 },
+    });
+    servers.push(ha);
+    const answers: (() => void)[] = [];
+    const source = createHomeAssistantSource({
+      url: ha.url,
+      entities: ["binary_sensor.sink", "sensor.hall"],
+      token: async () => "good",
+      now: () => new Date(at),
+      sleep: async () => {},
+      fetch: async () => {
+        await new Promise<void>((resolve) => answers.push(resolve));
+        return new Response(JSON.stringify({ state: "unavailable", last_reported: new Date(at).toISOString() }));
+      },
+      every: () => () => {},
+    });
+    const { heard, silent, controller, running } = collect(source);
+    await waitFor(() => heard.length === 2 && answers.length === 1);
+    ha.push({ "binary_sensor.sink": { "+": { s: "unavailable" } }, "sensor.hall": { "+": { s: "nan" } } });
+    await waitFor(() => silent.length === 2);
+    answers[0]?.();
+    // The hall's says nothing, so it is not asked about; and nothing was heard of the sink.
+    await delay(50);
+    expect(answers).toHaveLength(1);
+    expect(heard).toHaveLength(2);
+    expect(silent).toEqual(["ha:binary_sensor.sink", "ha:sensor.hall"]);
+    controller.abort();
+    await running;
   });
 
   it("says a refused token, and tries it again only after a long wait", async () => {

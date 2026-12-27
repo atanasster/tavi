@@ -1,0 +1,276 @@
+import {
+  HOME_ALARM_KINDS,
+  HOME_ALARMS_MAX,
+  HOME_DOORS_MAX,
+  HOME_READING_KINDS,
+  HOME_READING_MAX,
+  HOME_ROOMS_MAX,
+  homeFactOf,
+  homeShowOf,
+  type DeviceHome,
+  type HomeAlarm,
+  type HomeAlarmKind,
+  type HomeDoor,
+  type HomeReadingKind,
+  type HomeRoom,
+  type HomeSensorFact,
+  type HomeSensors,
+  type HomeSensorSign,
+  type HomeShow,
+  type NamedSensor,
+} from "@tavi/contracts";
+
+/**
+ * A home's sensors as they are now, for a page that shows them. The world state answers "what holds now" and lets go of
+ * what it was not told again; a page has to say more than that: that the kitchen is dry because its sensor said so ten
+ * minutes ago, and that the cellar's was last heard on Tuesday. So here each sensor's last state is kept with when it was
+ * heard, however long ago. In memory only.
+ */
+
+/** A reading not heard for this long is not said to be so any more. Many sensors speak only when something changes. */
+export const READING_SILENT_MS = 60 * 60_000;
+/** The same of a door, an alarm or presence, most of them on a battery, which say that they are there every few hours. */
+export const STATE_SILENT_MS = 6 * 60 * 60_000;
+/** A home system that cannot be reached for this long hears no leak either. */
+export const SOURCE_DOWN_MS = 2 * 60_000;
+/** Two readings of a clock for one moment differ by as much: a time this little earlier is not an earlier one. */
+const CLOCKS_APART_MS = 2_000;
+/** The most facts kept: past it the oldest goes. */
+const FACTS_MAX = 1_024;
+/** When an alarm sensor was last heard is told to this, so a page is not sent again for each sign of life. */
+const HEARD_STEP_S = 600;
+
+/** One fact of a sensor's, and how far it can be relied on. */
+export interface HomeSensorNow {
+  readonly fact: HomeSensorFact;
+  /** When it was last heard, on the wall clock; undefined where nobody knows. */
+  readonly heardAt: number | undefined;
+  /** Since when it is so: when it was first seen so, where its home system does not say. */
+  readonly sinceAt: number;
+  readonly lost: boolean;
+}
+
+export interface HomeLedger {
+  heard(sign: HomeSensorSign): void;
+  /** Their home system says that it cannot reach them, or that it does not know how they are. */
+  silent(sensors: readonly string[]): void;
+  /** It can reach them again. That says nothing of when they were heard. */
+  back(sensors: readonly string[]): void;
+  /** Their home system cannot be reached. */
+  down(sensors: readonly string[]): void;
+  now(sensor: string, is: HomeSensorFact["is"]): HomeSensorNow | undefined;
+  /** Told of anything that may make a page look different. Answers how to stop. */
+  onChange(listener: () => void): () => void;
+}
+
+/** A moment on both clocks: the monotonic one stops as the computer sleeps, and the other is set. */
+interface Moment {
+  readonly at: number;
+  readonly ms: number;
+}
+/** Later on either clock: one that was set back hides nothing that was heard since, nor one that slept. */
+const isLater = (moment: Moment, than: Moment): boolean => moment.ms > than.ms || moment.at > than.at;
+const isEarlier = (moment: Moment, than: Moment): boolean =>
+  !isLater({ at: moment.at + CLOCKS_APART_MS, ms: moment.ms + CLOCKS_APART_MS }, than);
+
+interface Kept {
+  readonly sensor: string;
+  readonly fact: HomeSensorFact;
+  /** When its sensor said the fact, and when it was last heard at all. */
+  readonly said: Moment | undefined;
+  readonly heard: Moment | undefined;
+  readonly sinceAt: number;
+}
+
+const valueOf = (fact: HomeSensorFact): number | boolean => {
+  switch (fact.is) {
+    case "contact":
+      return fact.open;
+    case "presence":
+      return fact.there;
+    case "battery":
+      return fact.pct;
+    case "water":
+    case "smoke":
+    case "co":
+      return fact.on;
+    default:
+      return fact.value;
+  }
+};
+const isAlarm = (is: HomeSensorFact["is"]): boolean => (HOME_ALARM_KINDS as readonly string[]).includes(is);
+const isReading = (is: HomeSensorFact["is"]): boolean => (HOME_READING_KINDS as readonly string[]).includes(is);
+
+export function createHomeLedger(options: { readonly monotonicMs: () => number; readonly wallMs?: () => number }): HomeLedger {
+  const wallMs = options.wallMs ?? Date.now;
+  const facts = new Map<string, Kept>();
+  const silent = new Set<string>();
+  /** Since when each sensor's home system is away, on the monotonic clock. */
+  const downSince = new Map<string, number>();
+  const listeners = new Set<() => void>();
+  const changed = (): void => {
+    for (const listener of listeners) listener();
+  };
+  const keyOf = (sensor: string, is: HomeSensorFact["is"]): string => `${sensor} ${is}`;
+  const ofSensor = (sensor: string): Kept[] => [...facts.values()].filter((kept) => kept.sensor === sensor);
+  /**
+   * Whether a fact, said `heard`, gives way to the one that is kept. A broker may hold a state from last month and hand it
+   * over again: it must not end an alarm that was heard since. One that begins an alarm is believed whatever its time,
+   * as the clock of a home system may be behind.
+   */
+  const isOver = (fact: HomeSensorFact, heard: Moment | undefined, kept: Kept): boolean => {
+    if (kept.said === undefined || (isAlarm(fact.is) && valueOf(fact) === true)) return false;
+    return heard === undefined ? isAlarm(fact.is) && valueOf(kept.fact) === true : isEarlier(heard, kept.said);
+  };
+
+  return {
+    heard({ sensor, fact, ageMs, sinceMs }) {
+      const at = wallMs();
+      const heard: Moment | undefined = ageMs === undefined ? undefined : { at: at - ageMs, ms: options.monotonicMs() - ageMs };
+      let differs = downSince.delete(sensor);
+      // A state somebody else holds says nothing of whether the sensor is there.
+      if (heard !== undefined) differs = silent.delete(sensor) || differs;
+      if (heard !== undefined)
+        for (const kept of ofSensor(sensor)) {
+          // An older sign never takes the place of a later one.
+          if (kept.heard !== undefined && !isLater(heard, kept.heard)) continue;
+          facts.set(keyOf(sensor, kept.fact.is), { ...kept, heard });
+          differs = true;
+        }
+      const key = fact === undefined ? "" : keyOf(sensor, fact.is);
+      const before = facts.get(key);
+      if (fact !== undefined && (before === undefined || !isOver(fact, heard, before))) {
+        const same = before !== undefined && valueOf(before.fact) === valueOf(fact);
+        const saidSince = sinceMs === undefined ? undefined : at - sinceMs;
+        const sinceAt =
+          same && (saidSince === undefined || Math.abs(saidSince - before.sinceAt) <= CLOCKS_APART_MS)
+            ? before.sinceAt
+            : (saidSince ?? heard?.at ?? at);
+        facts.delete(key);
+        facts.set(key, {
+          sensor,
+          fact,
+          said: heard ?? (same ? before.said : undefined),
+          // Another state with no time of its own: when its sensor was last heard was of the one before it.
+          heard: heard === undefined && !same ? undefined : (before?.heard ?? heard),
+          sinceAt,
+        });
+        if (facts.size > FACTS_MAX) {
+          const oldest = facts.keys().next().value;
+          if (oldest !== undefined) facts.delete(oldest);
+        }
+        differs ||= !same || before.sinceAt !== sinceAt;
+      }
+      if (differs) changed();
+    },
+    silent(sensors) {
+      const before = silent.size;
+      for (const sensor of sensors) silent.add(sensor);
+      if (silent.size !== before) changed();
+    },
+    back(sensors) {
+      if (sensors.map((sensor) => silent.delete(sensor)).includes(true)) changed();
+    },
+    down(sensors) {
+      const nowMs = options.monotonicMs();
+      for (const sensor of sensors) if (!downSince.has(sensor)) downSince.set(sensor, nowMs);
+    },
+    now(sensor, is) {
+      const kept = facts.get(keyOf(sensor, is));
+      if (kept === undefined) return undefined;
+      const nowMs = options.monotonicMs();
+      const heard = kept.heard;
+      const ageMs = heard === undefined ? undefined : Math.max(nowMs - heard.ms, wallMs() - heard.at);
+      const since = downSince.get(sensor);
+      return {
+        fact: kept.fact,
+        heardAt: heard?.at,
+        sinceAt: kept.sinceAt,
+        lost:
+          ageMs === undefined ||
+          silent.has(sensor) ||
+          ageMs >= (isReading(is) ? READING_SILENT_MS : STATE_SILENT_MS) ||
+          (!isReading(is) && since !== undefined && nowMs - since >= SOURCE_DOWN_MS),
+      };
+    },
+    onChange(listener) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+  };
+}
+
+const secondsOf = (at: number | undefined): number => (at === undefined ? 0 : Math.max(0, Math.floor(at / 1_000)));
+const heardOf = (at: number | undefined): number => Math.floor(secondsOf(at) / HEARD_STEP_S) * HEARD_STEP_S;
+
+/**
+ * What a device that may show `shows` is sent of the home: only those kinds, and of a room only what is measured there. A
+ * room with nothing left to show is left out, as its name alone says that there is something.
+ */
+export function homeOf(home: HomeSensors, ledger: Pick<HomeLedger, "now">, shows: readonly HomeShow[]): DeviceHome {
+  const may = new Set(shows);
+  const named = home.sensors.filter(({ is }) => may.has(homeShowOf(is)));
+  const nowOf = ({ sensor, is }: NamedSensor): HomeSensorNow | undefined => ledger.now(sensor, homeFactOf(is));
+
+  const rooms = home.rooms.slice(0, HOME_ROOMS_MAX).flatMap(({ name, picture }): HomeRoom[] => {
+    const here = named.filter(({ room, is }) => room === name && homeShowOf(is) === is);
+    if (here.length === 0) return [];
+    const readings: Partial<Record<HomeReadingKind, number | null>> = {};
+    const lost: Partial<Record<HomeReadingKind, number>> = {};
+    for (const kind of HOME_READING_KINDS) {
+      const sensor = here.find(({ is }) => is === kind);
+      if (sensor === undefined) continue;
+      const now = nowOf(sensor);
+      const most = HOME_READING_MAX[kind];
+      readings[kind] = now === undefined ? null : Math.min(most, Math.max(-most, Number(valueOf(now.fact))));
+      if (now?.lost === true) lost[kind] = secondsOf(now.heardAt);
+    }
+    const presence = here.find(({ is }) => is === "presence");
+    const who = presence === undefined ? undefined : nowOf(presence);
+    return [
+      {
+        name,
+        picture: picture ?? "room",
+        ...readings,
+        ...(Object.keys(lost).length === 0 ? {} : { lost }),
+        ...(who === undefined || who.lost || who.fact.is !== "presence" ? {} : { who: who.fact.there ? "somebody" : "nobody" }),
+      },
+    ];
+  });
+
+  const nameOf = ({ name, room }: NamedSensor): string => name ?? room ?? "";
+  const doors = named
+    .filter(({ is }) => is === "door" || is === "window")
+    .slice(0, HOME_DOORS_MAX)
+    .map((sensor): HomeDoor => {
+      const now = nowOf(sensor);
+      const open = now !== undefined && !now.lost && valueOf(now.fact) === true;
+      return {
+        name: nameOf(sensor),
+        ...(sensor.is === "window" ? { window: true as const } : {}),
+        open,
+        ...(open ? { since: secondsOf(now.sinceAt) } : {}),
+        ...(now === undefined || now.lost ? { lost: secondsOf(now?.heardAt) } : {}),
+      };
+    });
+
+  const alarms = named
+    .filter((sensor): sensor is NamedSensor & { is: HomeAlarmKind } => (HOME_ALARM_KINDS as readonly string[]).includes(sensor.is))
+    .slice(0, HOME_ALARMS_MAX)
+    .map((sensor): HomeAlarm => {
+      const now = nowOf(sensor);
+      const sounds = now !== undefined && valueOf(now.fact) === true;
+      const battery = sensor.battery === undefined ? undefined : ledger.now(sensor.battery, "battery");
+      return {
+        name: nameOf(sensor),
+        is: sensor.is,
+        // One that sounded and then fell silent may stand in the water: it is an alarm until it says otherwise.
+        state: sounds ? "alarm" : now === undefined || now.lost ? "lost" : "fine",
+        heard: heardOf(now?.heardAt),
+        ...(sounds ? { since: secondsOf(now.sinceAt) } : {}),
+        // However long ago it was said: a battery that was nearly empty is why its sensor is not heard.
+        ...(battery === undefined ? {} : { battery: Math.round(Math.min(100, Math.max(0, Number(valueOf(battery.fact))))) }),
+      };
+    });
+  return { rooms, doors, alarms };
+}

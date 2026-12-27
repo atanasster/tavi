@@ -315,6 +315,13 @@ export async function deviceCliCommand(
               { action: "speech", id, ...options.speaks },
               (device) => `${speechLines(device).join("\n")}\n`,
             );
+      case "shows":
+        return options.shows === undefined
+          ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
+              const { device } = result as HardwareShown;
+              print(io, options, { shows: device.shows }, showsLine(device));
+            })
+          : await changeDevice(options, io, host, { action: "shows", id, shows: [...options.shows] }, showsLine);
       case "permit":
         return options.permitTo === undefined
           ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
@@ -843,6 +850,9 @@ const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): read
   `  tools: ${voiceCore === null ? "as the rest of your home" : `only ${voiceCore.join(", ")}`}`,
 ];
 
+const showsLine = ({ id, shows }: ServedDeviceInfo): string =>
+  `${id} shows ${shows.length === 0 ? "nothing of your home's sensors" : `of your home: ${shows.join(", ")}`}\n`;
+
 const PERMIT_WORDS = {
   see: "knows it is there",
   read: "reads it",
@@ -873,6 +883,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       `  handle ${device.handle}, ${answersText(device.answers, atOwner)}, ${device.approves ? "approves on its screen" : "approves nothing"}`,
       `  its folder is ${device.folder}`,
       ...(device.language === null && device.voice === null && device.voiceCore === null ? [] : speechLines(device).slice(1)),
+      ...(device.shows.length === 0 ? [] : [`  its screen shows of your home: ${device.shows.join(", ")}`]),
       ...device.parts.flatMap(({ part, seenAt, goneAt, cable, controllers = [] }) => {
         const report = device.reports.find(({ board }) => board === part);
         const now = nowText(report);

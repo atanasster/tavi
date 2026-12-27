@@ -11,6 +11,7 @@ import {
   deviceBriefForms,
 } from "./device-ipc.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
+import { DeviceHomeSchema, type DeviceHome } from "./home-sensors.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import {
   AcceptMessageSchema,
@@ -56,6 +57,10 @@ export const LINK_MIN_LINE = 128;
 export const LINK_DEFAULT_LINE = 512;
 /** The most a tunnel carries in one message, in UTF-8 bytes: a screen's or a controller's own line. */
 export const LINK_TUNNEL_MAX_BYTES = 64 * 1_024;
+/** One message of a home's sensors, in UTF-8 bytes, and the most that one home takes. */
+export const LINK_HOME_PIECE_BYTES = LINK_MAX_LINE;
+export const LINK_HOME_PIECES_MAX = 16;
+export const LINK_HOME_MESSAGE = "n is less than of";
 /** Words for a person to read, or a person's own, in UTF-8 bytes. */
 export const LINK_WORDS_MAX_BYTES = 512;
 
@@ -143,6 +148,8 @@ export const LinkCapabilitySchema = z.discriminatedUnion("cap", [
   bare("remind"),
   bare("live"),
   bare("card"),
+  /** It has pages for the home's sensors, and is told how those are that a person lets it show. */
+  bare("home"),
   /** It has a manifest, which says what it is: declared last. */
   ManifestCapabilitySchema,
 ]);
@@ -314,6 +321,25 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
       )
       .max(DEVICE_LIVE_MAX),
   }),
+  /**
+   * What it shows of the home's sensors, in place of all it showed: in pieces, one after another from `n` 0 to the last of
+   * `of`, each with whole rooms, doors and alarms in their order. It holds once the last has come. Nothing in it: nothing
+   * is to be shown.
+   */
+  z
+    .strictObject({
+      type: z.literal("home"),
+      n: z
+        .number()
+        .int()
+        .min(0)
+        .max(LINK_HOME_PIECES_MAX - 1),
+      of: z.number().int().min(1).max(LINK_HOME_PIECES_MAX),
+      rooms: DeviceHomeSchema.shape.rooms.optional(),
+      doors: DeviceHomeSchema.shape.doors.optional(),
+      alarms: DeviceHomeSchema.shape.alarms.optional(),
+    })
+    .refine(({ n, of }) => n < of, LINK_HOME_MESSAGE),
   /** What the person is asked, or told was done, in place of any card before. */
   z.discriminatedUnion("card", [
     z.strictObject({ type: z.literal("card"), id: LinkNameSchema, card: z.literal("gone") }),
@@ -322,6 +348,22 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   ]),
 ]);
 export type LinkServerMessage = z.infer<typeof LinkServerMessageSchema>;
+
+type HomePiece = Extract<LinkServerMessage, { readonly type: "home" }>;
+/** What a home is sent as: as few messages of `LINK_HOME_PIECE_BYTES` as hold it, each with whole rooms, doors and alarms. */
+export function linkHomePieces(home: DeviceHome): readonly HomePiece[] {
+  // The longest numbers there are, so that a piece is no longer once it is known which of how many it is.
+  const none: HomePiece = { type: "home", n: LINK_HOME_PIECES_MAX - 1, of: LINK_HOME_PIECES_MAX };
+  const pieces: HomePiece[] = [none];
+  for (const list of ["rooms", "doors", "alarms"] as const)
+    for (const one of home[list]) {
+      const last = pieces.at(-1) ?? none;
+      const longer: HomePiece = { ...last, [list]: [...(last[list] ?? []), one] };
+      if (utf8Bytes(JSON.stringify(longer)) <= LINK_HOME_PIECE_BYTES) pieces[pieces.length - 1] = longer;
+      else pieces.push({ ...none, [list]: [one] });
+    }
+  return pieces.map((piece, n) => ({ ...piece, n, of: pieces.length }));
+}
 
 /** A message as it was read, or why it was not. */
 export type ReadLinkMessage<Message> =

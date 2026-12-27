@@ -1,4 +1,5 @@
 import { MotionReflexesSchema } from "./motion-protocol.js";
+import { HomeSensorsSchema } from "./home-sensors.js";
 import {
   SensorDebounceSchema,
   SensorDecideSchema,
@@ -595,6 +596,8 @@ export const WorkspaceSettingsSchema = z.strictObject({
   sensorOs: SensorOsSchema.optional(),
   /** `sensor.sources`: the home systems read, with their entities (`tavi sensor source`). Absent: none. */
   sensorSources: SensorSourcesSchema.optional(),
+  /** `sensor.home`: the home's rooms, and which sensor is what in them (`tavi sensor place`). Absent: none is named. */
+  sensorHome: HomeSensorsSchema.optional(),
   /** `motion.reflexes`: the motion controller's reflexes that are on (`MOTION_REFLEXES`). Absent: `DEFAULT_MOTION_REFLEXES`. */
   motionReflexes: MotionReflexesSchema.optional(),
   /**
@@ -735,6 +738,7 @@ export const WORKSPACE_SETTING_KEYS = [
   "sensorLearn",
   "sensorOs",
   "sensorSources",
+  "sensorHome",
   "motionReflexes",
   "memory",
   "securityTaint",

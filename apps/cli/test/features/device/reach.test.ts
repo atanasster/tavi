@@ -40,6 +40,7 @@ const record = (id: string, name: string, more: Partial<DeviceRecord> = {}): Dev
   language: null,
   voice: null,
   voiceCore: null,
+  shows: [],
   addedAt: AT,
   parts: [],
   manifests: [],

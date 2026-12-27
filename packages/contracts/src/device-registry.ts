@@ -4,6 +4,7 @@ import { DEVICE_BUTTONS_MAX, DEVICE_PARTS_MAX, DeviceButtonSchema, type DeviceBu
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { LinkNameSchema, ManifestDigestSchema } from "./link-manifest.js";
 import { NamedDeviceIdSchema, NamedDeviceNameSchema } from "./named-device.js";
+import { DeviceShowsSchema } from "./home-sensors.js";
 import type { HardwareManifestReview } from "./hardware-ipc.js";
 import type { AsyncRepository } from "./persistence-types.js";
 import { shownText } from "./shown-text.js";
@@ -107,6 +108,8 @@ export const DeviceRecordSchema = z.strictObject({
   voice: DeviceVoiceSchema.nullable(),
   /** The only tools its chat may use, whatever `tools.voiceCore` says; null for as that says. */
   voiceCore: VoiceCoreSchema.nullable(),
+  /** What its screen shows of the home's sensors. Nothing until a person says so: anybody in the room can read it. */
+  shows: DeviceShowsSchema,
   addedAt: z.string(),
   parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
   /** Of its boards, and of itself when it brings its own sidecar. */
@@ -117,7 +120,7 @@ export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 
 /** What a person changes of a device. */
 export type DeviceChange = Partial<
-  Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore">
+  Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore" | "shows">
 >;
 
 /** A board let in, and what it proves itself with from now on: the token is the board's alone, and its digest is kept. */

@@ -297,3 +297,69 @@ describe("numbers kept in view", () => {
     expect(join("live").got).toEqual([]);
   });
 });
+
+describe("the home's sensors", () => {
+  const AT = NOON / 1_000;
+  const kitchen = { name: "Kitchen", picture: "pot", temperature: 21.4, humidity: 48, who: "nobody" };
+  const home = {
+    rooms: [kitchen],
+    doors: [{ name: "Front door", open: true, since: AT - 300 }],
+    alarms: [
+      { name: "Sink", is: "water", state: "fine", heard: AT - 600 },
+      { name: "Boiler", is: "co", state: "alarm", heard: AT - 600, since: AT - 60 },
+    ],
+  };
+
+  it("go to the boards that have pages for them, whole, and to one that comes later", () => {
+    const { join, event } = device();
+    const { got } = join("home");
+    const other = join("live").got;
+    // Nobody has said how the home is, and the board may still show what it was sent before this door was started.
+    expect(got).toEqual([{ type: "home", n: 0, of: 1 }]);
+    event("device.home", home);
+    expect(got.slice(1)).toEqual([{ type: "home", n: 0, of: 1, ...home }]);
+    expect(join("home").got).toEqual(got.slice(1));
+    // Nothing is shown any more.
+    event("device.home", { rooms: [], doors: [], alarms: [] });
+    expect(got.at(-1)).toEqual({ type: "home", n: 0, of: 1 });
+    expect(join("home").got).toEqual([{ type: "home", n: 0, of: 1 }]);
+    expect(other).toEqual([]);
+  });
+
+  it("go in pieces that a board has room for, with nothing left out", () => {
+    const { join, event } = device();
+    const { got } = join("home");
+    const many = {
+      rooms: Array.from({ length: 12 }, (_, n) => ({ ...kitchen, name: `${"щ".repeat(30)}${String(n + 10)}`, lost: { temperature: AT } })),
+      doors: Array.from({ length: 16 }, (_, n) => ({ name: `${"щ".repeat(30)}${String(n + 10)}`, open: false, lost: AT })),
+      alarms: Array.from({ length: 16 }, (_, n) => ({ name: `Sensor ${String(n)}`, is: "smoke", state: "lost", heard: 0, battery: 3 })),
+    };
+    event("device.home", many);
+    const pieces = got.slice(1) as Extract<LinkServerMessage, { readonly type: "home" }>[];
+    expect(pieces.length).toBeGreaterThan(3);
+    pieces.forEach((piece, n) => {
+      expect(piece).toMatchObject({ n, of: pieces.length });
+      expect(Buffer.byteLength(JSON.stringify(piece))).toBeLessThanOrEqual(1_024);
+    });
+    expect({
+      rooms: pieces.flatMap(({ rooms = [] }) => rooms),
+      doors: pieces.flatMap(({ doors = [] }) => doors),
+      alarms: pieces.flatMap(({ alarms = [] }) => alarms),
+    }).toEqual(many);
+  });
+
+  it("are not said to be closed, dry or empty once the owner is away", () => {
+    const { screens, join, event } = device();
+    const { got } = join("home");
+    event("device.home", home);
+    screens.lost();
+    expect(got.at(-1)).toEqual({
+      type: "home",
+      n: 0,
+      of: 1,
+      rooms: [{ name: "Kitchen", picture: "pot", temperature: 21.4, humidity: 48, lost: { temperature: AT, humidity: AT } }],
+      doors: [{ name: "Front door", open: false, lost: AT }],
+      alarms: [{ name: "Sink", is: "water", state: "lost", heard: AT - 600 }, home.alarms[1]],
+    });
+  });
+});

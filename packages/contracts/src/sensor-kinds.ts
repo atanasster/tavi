@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { HomeSensorSign } from "./home-sensors.js";
 import { LinkNameSchema } from "./link-manifest.js";
 
 /**
@@ -344,13 +345,20 @@ export interface SensorSourceEmission {
   readonly ttlMs?: number;
 }
 
+/** What a source tells the owner. */
+export interface SensorSourceHandlers {
+  readonly emit: (emission: SensorSourceEmission) => void;
+  readonly down: (sensors: readonly string[]) => void;
+  readonly heard?: (sign: HomeSensorSign) => void;
+  readonly silent?: (sensors: readonly string[]) => void;
+  readonly back?: (sensors: readonly string[]) => void;
+}
+
 /** How a source is doing, for `tavi doctor`. */
 export interface SensorSourceStatus {
   readonly state: "connecting" | "connected" | "down" | "refused";
   /** The entities or sensors it reads. */
   readonly sensors: number;
-  /** When it last sent an observation, as an ISO time. */
-  readonly lastEventAt?: string;
   /** Why it is down or refused: the last error, in a few words. */
   readonly reason?: string;
 }
@@ -359,6 +367,10 @@ export interface SensorSourceStatus {
  * A sensor source: a home system or a device's sidecar the owner reads observations from. It names the kinds it may
  * send and how often it expects to, starts on `start` and stops when `signal` aborts, reconnecting on its own while
  * it runs. `down` is called when it loses its connection, so what it said goes stale in the world state.
+ *
+ * `emit` is for what may start something. `heard` and `silent` are for a page that shows the home as it is: each sensor's
+ * state with when it was heard, an alarm that ended, and a sensor its home system cannot reach or says nothing sure of.
+ * `back` ends a `silent`: it can be reached again, which does not say that it was heard.
  */
 export interface SensorSource {
   /** `ha`, `mqtt`, `matter`: the prefix of every sensor it names. */
@@ -366,9 +378,6 @@ export interface SensorSource {
   readonly kinds: readonly string[];
   /** How often it reports when nothing changes; absent, it reports only on change. */
   readonly expectedIntervalMs?: number;
-  start(
-    handlers: { readonly emit: (emission: SensorSourceEmission) => void; readonly down: (sensors: readonly string[]) => void },
-    signal: AbortSignal,
-  ): Promise<void>;
+  start(handlers: SensorSourceHandlers, signal: AbortSignal): Promise<void>;
   status(): SensorSourceStatus;
 }

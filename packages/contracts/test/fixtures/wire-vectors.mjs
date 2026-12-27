@@ -218,6 +218,23 @@ export function deviceWireVectors({
         subscriptionId: "sub-1",
         event: {
           ...envelope,
+          sequence: 5,
+          kind: "device.home",
+          rooms: [{ name: "Kitchen", picture: "pot", temperature: 21.4, lost: { temperature: 1796544000 }, who: "nobody" }],
+          doors: [{ name: "Front door", open: true, since: 1796544000 }],
+          alarms: [{ name: "Under the sink", is: "water", state: "fine", heard: 1796544000, battery: 80 }],
+        },
+      },
+    },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: {
+          ...envelope,
           sequence: 6,
           kind: "device.card",
           cardId: "card-0001",
