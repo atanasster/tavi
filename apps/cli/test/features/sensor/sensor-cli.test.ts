@@ -392,7 +392,7 @@ describe("tavi sensor source", () => {
   });
 });
 
-describe("tavi sensor place, unplace, room, home and history", () => {
+describe("tavi sensor place, unplace, room, home, history and comfortable", () => {
   it("parses them, and refuses what is not one", () => {
     const parsed = (...argv: string[]) => parseArgs(["sensor", ...argv]);
     expect(
@@ -495,6 +495,42 @@ describe("tavi sensor place, unplace, room, home and history", () => {
     await run({ action: "unplace", sensor: "sensor.bed" });
     expect(JSON.parse((await run({ action: "history", format: "json" })).out)).toEqual({ kinds: ["temperature", "co2"], keep: "year" });
     expect((await run({ action: "history", kinds: [] })).out).toContain("No reading is remembered");
+  });
+
+  it("say what is comfortable in this home, and take it back", async () => {
+    expect(parseArgs(["sensor", "comfortable", "--temperature", "20-23.5", "--humidity", "usual"])).toMatchObject({
+      sensor: { action: "comfortable", temperature: [20, 23.5], humidity: "usual" },
+    });
+    for (const wrong of ["20", "20-", "warm", "-5-20", "20 23"])
+      expect(() => parseArgs(["sensor", "comfortable", "--temperature", wrong]), wrong).toThrow(/--temperature/);
+
+    const dataDirectory = directories.create();
+    const run = async (options: Record<string, unknown>) => {
+      const io = capture();
+      const code = await sensorCliCommand({ dataDirectory, action: "comfortable", ...options } as never, io.io);
+      return { code, out: io.out(), err: io.err() };
+    };
+    expect((await run({})).out).toBe("Comfortable: 19 to 24 °C, and 30 to 60% humidity.\n");
+    expect((await run({ temperature: [20, 23.5] })).out).toBe("Comfortable: 20 to 23.5 °C, and 30 to 60% humidity.\n");
+    // What is remembered, and what is in which room, stays as it was.
+    await run({ action: "place", sensor: "sensor.kitchen", is: "temperature", room: "Kitchen" });
+    await run({ action: "history", kinds: ["temperature"] });
+    expect(JSON.parse((await run({ humidity: [35, 55], format: "json" })).out)).toEqual({ temperature: [20, 23.5], humidity: [35, 55] });
+    expect(JSON.parse((await run({ action: "home", format: "json" })).out)).toMatchObject({
+      history: { kinds: ["temperature"] },
+      comfortable: { temperature: [20, 23.5], humidity: [35, 55] },
+    });
+    for (const [wrong, what] of [
+      [{ temperature: [24, 20] }, "the lower one first"],
+      [{ temperature: [19.2, 24] }, "by the half"],
+      [{ humidity: [40, 101] }, "from 0 to 100%"],
+    ] as const) {
+      const refused = await run(wrong);
+      expect(refused.code).toBe(EXIT.usage);
+      expect(refused.err).toContain(what);
+    }
+    await run({ temperature: "usual", humidity: "usual" });
+    expect(JSON.parse((await run({ action: "home", format: "json" })).out)).not.toHaveProperty("comfortable");
   });
 
   it("change a door to a window, and move the last sensor of a room to a new one where there is room for no more", async () => {

@@ -1509,6 +1509,32 @@
       }
     },
     {
+      "name": "a home that says what is comfortable in it",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "comfortable": {
+          "temperature": [
+            17.5,
+            22
+          ],
+          "humidity": [
+            35,
+            55
+          ]
+        },
+        "rooms": [
+          {
+            "name": "Kitchen",
+            "picture": "pot",
+            "temperature": 21.4
+          }
+        ]
+      }
+    },
+    {
       "name": "a home that keeps two of its readings",
       "from": "hub",
       "message": {
@@ -3387,6 +3413,86 @@
         "kept": [
           "doors"
         ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home that is comfortable from warm to cold",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "comfortable": {
+          "temperature": [
+            24,
+            19
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home that is comfortable colder than any",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "comfortable": {
+          "temperature": [
+            4,
+            19
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home that is comfortable by the hundredth of a degree",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "comfortable": {
+          "temperature": [
+            19.25,
+            24
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home that is comfortable in part of a percent",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "comfortable": {
+          "humidity": [
+            30.5,
+            60
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home that is comfortable by its noise",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "comfortable": {
+          "noise": [
+            30,
+            60
+          ]
+        }
       },
       "error": "malformed"
     },

@@ -1,6 +1,7 @@
 import {
   HOME_ALARM_KINDS,
   HOME_ALARMS_MAX,
+  HOME_COMFORT_KINDS,
   HOME_DOORS_MAX,
   HOME_READING_KINDS,
   HOME_READING_MAX,
@@ -336,5 +337,11 @@ export function homeOf(
         ...(battery === undefined ? {} : { battery: Math.round(Math.min(100, Math.max(0, Number(valueOf(battery.fact))))) }),
       };
     });
-  return { rooms, doors, alarms };
+  const comfortable = Object.fromEntries(
+    HOME_COMFORT_KINDS.flatMap((kind) => {
+      const range = home.comfortable?.[kind];
+      return range === undefined || !may.has(kind) ? [] : [[kind, range]];
+    }),
+  );
+  return { rooms, doors, alarms, ...(Object.keys(comfortable).length === 0 ? {} : { comfortable }) };
 }

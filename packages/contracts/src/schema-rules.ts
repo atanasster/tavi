@@ -35,7 +35,7 @@ import { DeviceClientEventSchema } from "./events.js";
 import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { HomeChartSchema } from "./home-charts.js";
-import { HOME_KEPT_MESSAGE } from "./home-sensors.js";
+import { HOME_COMFORTABLE_MESSAGE, HOME_KEPT_MESSAGE } from "./home-sensors.js";
 import { LinkClientMessageSchema, LinkServerMessageSchema, LINK_HOME_MESSAGE } from "./link.js";
 import {
   DeviceManifestSchema,
@@ -110,6 +110,7 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
   },
   { rule: "device.manifests.unique", text: "No two manifests are of one board.", message: "a board has one manifest" },
   { rule: "link.home.kept", text: "A home names each kind of reading that is kept once.", message: HOME_KEPT_MESSAGE },
+  { rule: "link.home.comfortable", text: "What is comfortable begins under where it ends.", message: HOME_COMFORTABLE_MESSAGE },
   { rule: "device.cameras.unique", text: "No two cameras share an id.", message: "camera ids are unique" },
   {
     rule: "device.sensor.event-or-kind",

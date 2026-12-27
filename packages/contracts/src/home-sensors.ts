@@ -73,6 +73,25 @@ export type NamedSensor = z.infer<typeof NamedSensorSchema>;
 export const HOME_HISTORY_KEEPS = ["month", "year"] as const;
 export type HomeHistoryKeep = (typeof HOME_HISTORY_KEEPS)[number];
 
+/** What is comfortable until a person says otherwise, in °C and in hundredths: what a device calls cool, warm, dry or damp is outside of it. */
+export const HOME_COMFORTABLE = { temperature: [19, 24], humidity: [30, 60] } as const satisfies Partial<
+  Record<HomeReadingKind, readonly [number, number]>
+>;
+export type HomeComfortKind = keyof typeof HOME_COMFORTABLE;
+export const HOME_COMFORT_KINDS = ["temperature", "humidity"] as const satisfies readonly HomeComfortKind[];
+export const HOME_COMFORTABLE_MESSAGE = "what is comfortable begins under where it ends";
+const comfortable = (end: z.ZodNumber) =>
+  z
+    .tuple([end, end])
+    .refine(([low, high]) => low < high, HOME_COMFORTABLE_MESSAGE)
+    .optional();
+/** Of each, from where to where it is comfortable, where a person said. */
+export const HomeComfortableSchema = z.strictObject({
+  temperature: comfortable(z.number().min(5).max(35).multipleOf(0.5)),
+  humidity: comfortable(z.number().int().min(0).max(100)),
+});
+export type HomeComfortable = z.infer<typeof HomeComfortableSchema>;
+
 /** Why a home is not one, in the words of its schema. */
 export const HOME_SENSORS_MESSAGE = "each room once, and each sensor once, in a room that is there, as many as a screen has room for";
 
@@ -88,6 +107,8 @@ export const HomeSensorsSchema = z
         keep: z.enum(HOME_HISTORY_KEEPS),
       })
       .optional(),
+    /** Absent, and of a kind that is not in it: `HOME_COMFORTABLE`. */
+    comfortable: HomeComfortableSchema.optional(),
   })
   .refine(({ rooms, sensors }) => {
     const names = new Set(rooms.map(({ name }) => name));
@@ -187,6 +208,8 @@ export const DeviceHomeSchema = z.strictObject({
     .max(HOME_READING_KINDS.length)
     .refine((kinds) => new Set(kinds).size === kinds.length, HOME_KEPT_MESSAGE)
     .optional(),
+  /** Of the kinds it shows, where a person said what is comfortable: else it is as `HOME_COMFORTABLE` has it. */
+  comfortable: HomeComfortableSchema.optional(),
   /** The last day of each of those readings in short, once it is known. */
   days: z
     .array(HomeDaySchema)

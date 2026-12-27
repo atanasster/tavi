@@ -4467,6 +4467,62 @@
                 }
               ]
             },
+            "comfortable": {
+              "type": "object",
+              "properties": {
+                "temperature": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number",
+                      "minimum": 5,
+                      "maximum": 35,
+                      "multipleOf": 0.5
+                    },
+                    {
+                      "type": "number",
+                      "minimum": 5,
+                      "maximum": 35,
+                      "multipleOf": 0.5
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "x-tavi-rules": [
+                    {
+                      "rule": "link.home.comfortable",
+                      "text": "What is comfortable begins under where it ends."
+                    }
+                  ]
+                },
+                "humidity": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 100
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "x-tavi-rules": [
+                    {
+                      "rule": "link.home.comfortable",
+                      "text": "What is comfortable begins under where it ends."
+                    }
+                  ]
+                }
+              },
+              "additionalProperties": false
+            },
             "days": {
               "maxItems": 48,
               "type": "array",

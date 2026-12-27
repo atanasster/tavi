@@ -241,12 +241,13 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
           return;
         }
         case "device.home": {
-          const { rooms, doors, alarms, kept, days: last } = event;
+          const { rooms, doors, alarms, kept, comfortable, days: last } = event;
           return homeCame({
             rooms,
             doors,
             alarms,
             ...(kept === undefined ? {} : { kept }),
+            ...(comfortable === undefined ? {} : { comfortable }),
             ...(last === undefined ? {} : { days: last }),
           });
         }

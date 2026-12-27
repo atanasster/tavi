@@ -1,10 +1,15 @@
 import {
+  HOME_COMFORT_KINDS,
+  HOME_COMFORTABLE,
   HOME_SENSORS_MESSAGE,
   HomeNameSchema,
   HomeSensorIdSchema,
   HomeSensorsSchema,
   homeFactOf,
   homeShowOf,
+  type HomeComfortable,
+  HomeComfortableSchema,
+  type HomeComfortKind,
   type HomeHistoryKeep,
   type HomeSensors,
   type NamedSensor,
@@ -19,9 +24,8 @@ import type { SensorCliOptions } from "./parse.js";
 import { readSensorSetting, saveSensorSetting } from "./setting.js";
 
 /**
- * `tavi sensor place|unplace|room|home|history`: the home's rooms, which sensor is what in them, and which readings are
- * remembered (`sensor.home`). A person
- * says each: what a home system calls a sensor is text of somebody else's, and "ZG-204ZL occupancy" is nobody's bedroom.
+ * `tavi sensor place|unplace|room|home|history|comfortable`: the home's rooms, which sensor is what in them, which readings
+ * are remembered and what is comfortable (`sensor.home`). A person says each: what a home system calls a sensor is text of somebody else's, and "ZG-204ZL occupancy" is nobody's bedroom.
  */
 
 const NOTHING: HomeSensors = { rooms: [], sensors: [] };
@@ -58,7 +62,7 @@ const withoutEmpty = ({ rooms, sensors, ...rest }: HomeSensors): HomeSensors => 
 
 type HomeEdit = Pick<
   SensorCliOptions,
-  "action" | "sensor" | "is" | "name" | "battery" | "room" | "picture" | "rename" | "at" | "kinds" | "keep"
+  "action" | "sensor" | "is" | "name" | "battery" | "room" | "picture" | "rename" | "at" | "kinds" | "keep" | HomeComfortKind
 >;
 
 /** `home` once the command is carried out; throws `Refused`, saying why, where it cannot be. */
@@ -82,6 +86,20 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
       return rest;
     }
     return { ...rest, history: { kinds: [...new Set(kinds)], keep: edit.keep ?? history?.keep ?? "month" } };
+  }
+  if (edit.action === "comfortable") {
+    const { comfortable: before, ...rest } = home;
+    const comfortable: HomeComfortable = { ...before };
+    for (const kind of HOME_COMFORT_KINDS) {
+      const range = edit[kind];
+      if (range === "usual") delete comfortable[kind];
+      else if (range !== undefined) comfortable[kind] = [...range];
+    }
+    if (!HomeComfortableSchema.safeParse(comfortable).success)
+      throw new Refused(
+        "a temperature is from 5 to 35 °C, by the half, and a humidity from 0 to 100%, whole; each with the lower one first",
+      );
+    return Object.keys(comfortable).length === 0 ? rest : { ...rest, comfortable };
   }
   const sensor = homeSensorId(edit.sensor ?? "", sources);
   const theirs = (one: NamedSensor): boolean => one.sensor === sensor && (edit.is === undefined || one.is === edit.is);
@@ -153,16 +171,38 @@ function historyText({ sensors, history }: HomeSensors): string {
   }${history.kinds.includes("co2") ? "CO₂ over a day also shows when somebody was in a room.\n" : ""}`;
 }
 
+/** What is comfortable, whether a person said so or not. */
+const comfortableOf = ({ comfortable }: HomeSensors) => ({
+  temperature: comfortable?.temperature ?? HOME_COMFORTABLE.temperature,
+  humidity: comfortable?.humidity ?? HOME_COMFORTABLE.humidity,
+});
+/** The same as `sensor comfortable` prints it. */
+function comfortableText(home: HomeSensors): string {
+  const { temperature, humidity } = comfortableOf(home);
+  return `Comfortable: ${temperature.join(" to ")} °C, and ${humidity.join(" to ")}% humidity.\n`;
+}
+
 export async function homeCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
   const read = await readSensorSetting(options.dataDirectory, "sensor.home", io);
   if (read.code !== EXIT.ok) return read.code;
   const home = read.value ?? NOTHING;
-  const isHistory = options.action === "history";
+  const { action } = options;
   const print = (shown: HomeSensors): void => {
-    const told = isHistory ? (shown.history ?? null) : shown;
-    io.stdout(options.format === "json" ? `${JSON.stringify(told, null, 2)}\n` : isHistory ? historyText(shown) : homeText(shown));
+    const [told, text] =
+      action === "history"
+        ? [shown.history ?? null, historyText]
+        : action === "comfortable"
+          ? [comfortableOf(shown), comfortableText]
+          : [shown, homeText];
+    io.stdout(options.format === "json" ? `${JSON.stringify(told, null, 2)}\n` : text(shown));
   };
-  if (options.action === "home" || (isHistory && options.kinds === undefined && options.keep === undefined)) {
+  const changes =
+    action === "history"
+      ? options.kinds !== undefined || options.keep !== undefined
+      : action === "comfortable"
+        ? options.temperature !== undefined || options.humidity !== undefined
+        : action !== "home";
+  if (!changes) {
     print(home);
     return EXIT.ok;
   }

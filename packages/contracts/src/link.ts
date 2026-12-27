@@ -25,6 +25,7 @@ import {
   SetMessageSchema,
 } from "./device-messages.js";
 import { LINK_HEALTH } from "./link-health.js";
+import { definedOnly } from "./util.js";
 import {
   LINK_MAX_LINE,
   LinkNameSchema,
@@ -341,6 +342,7 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
         .max(LINK_HOME_PIECES_MAX - 1),
       of: z.number().int().min(1).max(LINK_HOME_PIECES_MAX),
       kept: DeviceHomeSchema.shape.kept,
+      comfortable: DeviceHomeSchema.shape.comfortable,
       rooms: DeviceHomeSchema.shape.rooms.optional(),
       doors: DeviceHomeSchema.shape.doors.optional(),
       alarms: DeviceHomeSchema.shape.alarms.optional(),
@@ -376,7 +378,7 @@ type HomePiece = Extract<LinkServerMessage, { readonly type: "home" }>;
 export function linkHomePieces(home: DeviceHome): readonly HomePiece[] {
   // The longest numbers there are, so that a piece is no longer once it is known which of how many it is.
   const none: HomePiece = { type: "home", n: LINK_HOME_PIECES_MAX - 1, of: LINK_HOME_PIECES_MAX };
-  const pieces: HomePiece[] = [home.kept === undefined ? none : { ...none, kept: home.kept }];
+  const pieces: HomePiece[] = [{ ...none, ...definedOnly({ kept: home.kept, comfortable: home.comfortable }) }];
   for (const list of ["rooms", "doors", "alarms"] as const)
     for (const one of home[list]) {
       const last = pieces.at(-1) ?? none;

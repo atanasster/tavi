@@ -225,6 +225,7 @@ export function deviceWireVectors({
           doors: [{ name: "Front door", open: true, since: 1796544000 }],
           alarms: [{ name: "Under the sink", is: "water", state: "fine", heard: 1796544000, battery: 80 }],
           kept: ["temperature"],
+          comfortable: { temperature: [20, 23.5] },
           days: [{ room: "Kitchen", reading: "temperature", day: Array.from({ length: 48 }, (_, half) => (half < 4 ? null : 200 + half)) }],
         },
       },

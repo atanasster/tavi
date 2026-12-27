@@ -351,6 +351,16 @@ describe("the home's sensors", () => {
     }).toEqual(many);
   });
 
+  it("say once, with the first piece, what is comfortable, also while the owner is away", () => {
+    const { screens, join, event } = device();
+    const { got } = join("home");
+    const comfortable = { temperature: [18, 22.5] };
+    event("device.home", { ...home, comfortable });
+    expect(got.at(-1)).toEqual({ type: "home", n: 0, of: 1, ...home, comfortable });
+    screens.lost();
+    expect(got.at(-1)).toMatchObject({ comfortable });
+  });
+
   it("bring the last day of what is kept, each when it is another than before, and all of them to a board that comes later", () => {
     const { join, event } = device();
     const { got } = join("home");

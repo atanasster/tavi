@@ -210,6 +210,10 @@ describe("what a device is sent of a home", () => {
   it("holds nothing of a kind that is not turned on", () => {
     const { home } = filled();
     expect(homeOf(HOME, home, [])).toEqual({ rooms: [], doors: [], alarms: [] });
+    // What is comfortable goes with the reading it is of, and says of no other that there is one.
+    const said: HomeSensors = { ...HOME, comfortable: { temperature: [18, 22], humidity: [35, 55] } };
+    expect(homeOf(said, home, ["temperature", "doors"]).comfortable).toEqual({ temperature: [18, 22] });
+    expect(homeOf(said, home, ["doors"])).not.toHaveProperty("comfortable");
     const words: Record<HomeShow, readonly string[]> = {
       temperature: ["Kitchen", "21.4"],
       humidity: [],

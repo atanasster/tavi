@@ -2716,7 +2716,8 @@ Keys:
   `tavi sensor source add`. Unset: none.
 - `sensor.home`: JSON — the home's rooms and which sensor is what in them, set
   with `tavi sensor place`, `unplace` and `room`, and which readings are
-  remembered, with `tavi sensor history`. Unset: none.
+  remembered (`tavi sensor history`) and what is comfortable
+  (`tavi sensor comfortable`). Unset: none.
 - `motion.reflexes`: any of `faceVoice,stopOnPickup,expressive`, or `none` —
   the reflexes that are on, for the motion controller and for a body the
   device's sidecar drives (`device settings`). Unset:
@@ -3442,6 +3443,7 @@ tavi sensor <action> [options]
 - `room <name> [--picture <picture>] [--rename <name>] [--at <n>]`: Change a room's picture, its name, or its place among the rooms.
 - `home`: The rooms, and the sensors in them.
 - `history [--kinds <a,b>|none] [--keep <month|year>]`: Which readings are remembered ([DEVICE.md](DEVICE.md#what-is-remembered-of-the-home)): `temperature`, `humidity`, `co2` or `noise`, of the sensors you placed, and none to begin with. Of each, the lowest, the average and the highest of every ten minutes are kept for 30 days, and with `--keep year` those of every hour for a year. A kind you leave out is deleted with all that was remembered of it, so is a sensor you `unplace`, and `--keep month` deletes the hours. `--kinds none` ends it. With neither option it says what is remembered; `--format json` prints `kinds` and `keep`, or `null`.
+- `comfortable [--temperature <from-to|usual>] [--humidity <from-to|usual>]`: What is comfortable in this home: what your devices call cool, warm, dry or damp is outside of it, and their charts mark it. It is 19 to 24 °C and 30 to 60% until you say otherwise, a temperature from 5 to 35 °C by the half, and `usual` puts one back. With neither option it says what it is now.
 
 #### Options
 - `--accept <n|all>` (`review`): Accept the statement numbered `n`, or all of them.

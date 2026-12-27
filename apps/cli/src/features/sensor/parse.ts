@@ -19,11 +19,11 @@ import { UsageError, choicesFlag, dataDirectoryFlag, integerFlag, parseFlags } f
 import type { ParsedCommand } from "../../cli/parse.js";
 
 /**
- * `tavi sensor review|report|source|place|unplace|room|home|history`: what the owner's sensors learned, telling the owner
- * something yourself, the home systems it reads, what the home's sensors are called and in which rooms they are, and which
- * of their readings are remembered.
+ * `tavi sensor review|report|source|place|unplace|room|home|history|comfortable`: what the owner's sensors learned, telling the owner
+ * something yourself, the home systems it reads, what the home's sensors are called and in which rooms they are, which
+ * of their readings are remembered, and what is comfortable.
  */
-const SENSOR_ACTIONS = ["review", "report", "source", "place", "unplace", "room", "home", "history"] as const;
+const SENSOR_ACTIONS = ["review", "report", "source", "place", "unplace", "room", "home", "history", "comfortable"] as const;
 type SensorAction = (typeof SENSOR_ACTIONS)[number];
 
 /** @public Read through the module namespace by test/cli/usage-text.test.ts, which checks every command's usage. */
@@ -81,6 +81,10 @@ Actions:
                              that was remembered of it. Doors, alarms and
                              presence are never remembered. CO₂ over a day
                              also shows when somebody was in a room
+  comfortable [--temperature <from-to|usual>] [--humidity <from-to|usual>]
+                             What is comfortable in this home, for what your
+                             devices call cool, warm, dry or damp: 19 to 24 °C
+                             and 30 to 60% until you say otherwise
 
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
@@ -125,6 +129,10 @@ Options:
   --at <n>                   (room) Its place in the list, from 1
   --kinds <a,b>|none         (history) The kinds of reading remembered, or none
   --keep <month|year>        (history) For how long (default: month)
+  --temperature <range>      (comfortable) From and to, in °C, such as
+                             20-23.5, or usual
+  --humidity <range>         (comfortable) From and to, in %, such as 35-55, or
+                             usual
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
                              <data-dir>/device)
   --format <text|json>       Output format (default: text)
@@ -167,6 +175,9 @@ export interface SensorCliOptions {
   /** (history) Which readings are remembered, and for how long. */
   readonly kinds?: readonly HomeReadingKind[];
   readonly keep?: HomeHistoryKeep;
+  /** (comfortable) From where to where, or as it is with no word of a person's. */
+  readonly temperature?: readonly [number, number] | "usual";
+  readonly humidity?: readonly [number, number] | "usual";
   /** (report) The kind reported, and whether it is on. */
   readonly kind?: SensorReportKind;
   readonly on?: boolean;
@@ -195,7 +206,14 @@ export function parseSensor(argv: readonly string[]): ParsedCommand {
   if (!(SENSOR_ACTIONS as readonly string[]).includes(action))
     throw new UsageError(`Unknown sensor action ${JSON.stringify(action)}; expected ${SENSOR_ACTIONS.join(", ")}`, SENSOR_USAGE);
   if (action === "source") return parseSource(rest);
-  if (action === "place" || action === "unplace" || action === "room" || action === "home" || action === "history")
+  if (
+    action === "place" ||
+    action === "unplace" ||
+    action === "room" ||
+    action === "home" ||
+    action === "history" ||
+    action === "comfortable"
+  )
     return parseHome(action, rest);
   const args = parseFlags(rest, {
     usage: SENSOR_USAGE,
@@ -323,6 +341,7 @@ const HOME_ACTIONS = {
   room: { flags: ["--picture", "--rename", "--at"], about: "a room", example: "room Bedroom --picture bed" },
   home: { flags: [], about: undefined, example: "home" },
   history: { flags: ["--kinds", "--keep"], about: undefined, example: "history --kinds temperature,humidity" },
+  comfortable: { flags: ["--temperature", "--humidity"], about: undefined, example: "comfortable --temperature 20-23" },
 } as const satisfies Partial<Record<SensorAction, { flags: readonly string[]; about: string | undefined; example: string }>>;
 
 /** One of `of`, or a usage error naming them. */
@@ -331,7 +350,17 @@ function oneOf<T extends string>(flag: string, value: string | undefined, of: re
   throw new UsageError(`${flag} must be one of ${of.join(", ")}, received ${JSON.stringify(value)}`, SENSOR_USAGE);
 }
 
-/** `tavi sensor place|unplace <sensor>`, `room <name>` and `home`. */
+/** `20-23.5` as from where to where, or `usual` for as it is with no word of a person's. */
+function rangeFlag(flags: ReadonlyMap<string, string>, flag: string): readonly [number, number] | "usual" | undefined {
+  const value = flags.get(flag);
+  if (value === undefined || value === "usual") return value;
+  const [, low, high] = /^(\d{1,3}(?:\.\d)?)-(\d{1,3}(?:\.\d)?)$/.exec(value) ?? [];
+  if (low === undefined || high === undefined)
+    throw new UsageError(`${flag} takes from and to, such as 20-23, or usual, received ${JSON.stringify(value)}`, SENSOR_USAGE);
+  return [Number(low), Number(high)];
+}
+
+/** `tavi sensor place|unplace <sensor>`, `room <name>`, `home`, `history` and `comfortable`. */
 function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): ParsedCommand {
   const { flags: valued, about, example } = HOME_ACTIONS[action];
   const args = parseFlags(argv, {
@@ -371,6 +400,8 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
         picture: oneOf("--picture", flags.get("--picture"), HOME_PICTURES),
         rename: flags.get("--rename"),
         kinds: choicesFlag(flags, "--kinds", HOME_READING_KINDS, SENSOR_USAGE),
+        temperature: rangeFlag(flags, "--temperature"),
+        humidity: rangeFlag(flags, "--humidity"),
         keep: oneOf("--keep", flags.get("--keep"), HOME_HISTORY_KEEPS),
         at:
           at === undefined
