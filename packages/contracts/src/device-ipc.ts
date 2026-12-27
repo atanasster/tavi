@@ -645,6 +645,51 @@ export function deviceBriefForms(text: (most: number) => z.ZodString) {
 export const DeviceBriefSchema = deviceBriefForms((most) => z.string().min(1).max(most));
 export type DeviceBrief = z.infer<typeof DeviceBriefSchema>;
 
+/** The most days and the most parts that a screen draws of an answer, and the fewest of each that are worth a picture. */
+export const FIGURES_DAYS_MAX = 30;
+export const FIGURES_DAYS_MIN = 3;
+export const FIGURES_PARTS_MAX = 8;
+export const FIGURES_PARTS_MIN = 2;
+export const FIGURES_MESSAGE = "there is enough to draw, and not all of it is nothing";
+/** In tenths, and never under nothing, which a bar cannot show. */
+const figure = z.number().int().min(0).max(9_999_999);
+/** The kinds of picture that an answer's own numbers make, each text made by `text` as a brief's are. */
+export function deviceFiguresForms(text: (most: number) => z.ZodString) {
+  const titled = { title: text(24), unit: text(8).optional() };
+  const some = (figures: readonly (number | null)[], least: number): boolean =>
+    figures.filter((one) => one !== null).length >= least && figures.some((one) => one !== null && one > 0);
+  return z.discriminatedUnion("kind", [
+    /** How much of one thing each day, today the last: `null` where the answer says nothing of that day. */
+    z
+      .strictObject({ kind: z.literal("bars"), ...titled, days: z.array(figure.nullable()).min(FIGURES_DAYS_MIN).max(FIGURES_DAYS_MAX) })
+      .refine(({ days }) => some(days, FIGURES_DAYS_MIN), FIGURES_MESSAGE),
+    /** What a whole is made of. */
+    z
+      .strictObject({
+        kind: z.literal("parts"),
+        ...titled,
+        parts: z
+          .array(z.strictObject({ name: text(24), value: figure }))
+          .min(FIGURES_PARTS_MIN)
+          .max(FIGURES_PARTS_MAX),
+      })
+      .refine(
+        ({ parts }) =>
+          some(
+            parts.map(({ value }) => value),
+            FIGURES_PARTS_MIN,
+          ),
+        FIGURES_MESSAGE,
+      ),
+  ]);
+}
+/**
+ * The numbers of an answer that was a table of them, for a device with a screen that draws bars and parts (device protocol 16).
+ * Each is one that this turn's tools gave (`figuresOf`): a model chooses which are drawn, and writes none.
+ */
+export const DeviceFiguresSchema = deviceFiguresForms((most) => z.string().min(1).max(most));
+export type DeviceFigures = z.infer<typeof DeviceFiguresSchema>;
+
 /**
  * What `device brief` answers. No `brief`: the reply has nothing worth showing (small talk), none could be made, or
  * the person has said something since. `private`: it came from something of the person's own (their calendar, memory,
@@ -652,6 +697,8 @@ export type DeviceBrief = z.infer<typeof DeviceBriefSchema>;
  */
 export const DeviceBriefResultSchema = z.object({
   brief: DeviceBriefSchema.optional(),
+  /** In its place, only to a device that asked for them (`figures`). */
+  figures: sinceDeviceProtocol(16, DeviceFiguresSchema.optional()),
   private: z.literal(true).optional(),
 });
 export type DeviceBriefResult = z.infer<typeof DeviceBriefResultSchema>;
@@ -849,7 +896,15 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * the turn's end and only with a screen to show it on; the answer may take seconds, and the next thing the person
    * says ends it with none.
    */
-  sinceDeviceProtocol(11, z.strictObject({ action: z.literal("brief"), taskId: IdSchema })),
+  sinceDeviceProtocol(
+    11,
+    z.strictObject({
+      action: z.literal("brief"),
+      taskId: IdSchema,
+      /** Device protocol 16: it draws the numbers of an answer too (`DeviceFiguresSchema`). */
+      figures: sinceDeviceProtocol(16, z.literal(true).optional()),
+    }),
+  ),
   /**
    * A manifest the owner said it wants (`device settings`, device protocol 14), whole: the text whose digest the device
    * named, and whose it is. A person approves it before anything is made of it.
@@ -915,6 +970,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
         hints: sinceDeviceProtocol(10, z.boolean().optional()),
         /** Device protocol 13: it has a screen for cards, and a way to answer one (`device.card`). */
         cards: sinceDeviceProtocol(13, z.boolean().optional()),
+        /** Device protocol 16: it has a screen with the pages of a home's sensors, which can be told to open one (`device.page`). */
+        home: sinceDeviceProtocol(16, z.boolean().optional()),
         /** Device protocol 14: the manifests it has, one for each board that has one. The answer says which to send (`device manifest`). */
         manifests: sinceDeviceProtocol(
           14,
@@ -1209,7 +1266,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   `device.cancel` events on its watch, and what became of it (`device accept`, `device result`). It runs a tool that
  *   its manifest declares (`device.call`, `device progress`), and says what its lists hold (`device catalog`).
  * - 16: what a named device's screen shows of the home's sensors, the `device.home` event on its watch, and the chart of one
- *   that is remembered (`device chart`).
+ *   that is remembered (`device chart`); the page of it that it is to open, the `device.page` event there; and the numbers of
+ *   an answer that it draws (`device brief`'s `figures`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */

@@ -234,8 +234,8 @@ removes them all.
 
 A member's agent has the tools an admin's has, except what reaches the computer
 Tavi runs on or the device beside it: `desktop.*`, `camera.*`, `display.*`,
-`motion.*` and `sensors.*`, and what reads the home's devices, `devices.*`, are
-denied, no rule lifts that, and a member's chat has its own working folder with
+`motion.*` and `sensors.*`, and what reads the home's devices and says who is
+in, `devices.*` and `home.sensors`, are denied, no rule lifts that, and a member's chat has its own working folder with
 no folder of the computer attached. `reach.list` is theirs too, and lists only
 their chats, since a member's chats reach no device. Somebody who
 stops being an admin loses both at once.
@@ -1343,7 +1343,9 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   your memory, files and connected apps, and your **always allow** rules; only
   what would end a reminder or a to-do is asked about each time on a device that
   may approve. It is
-  never offered the motion, device display or sensor tools, nor a home camera; its
+  never offered the motion, device display or sensor tools, nor a home camera, and
+  is told of the home's sensors (`home.sensors`) only the kinds that a person lets
+  its screen show; its
   own device's camera an admin approved by its manifest, and another device's it
   reaches only where an admin let it, asked about unless that was `look`; whoever is in
   the room or writes in that chat can have it take a picture, which only a local

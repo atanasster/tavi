@@ -2159,6 +2159,123 @@
       }
     },
     {
+      "name": "the home at a glance is asked for",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "house"
+      }
+    },
+    {
+      "name": "a room's week is asked for",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "span",
+        "room": "Спалня",
+        "reading": "temperature",
+        "days": 7
+      }
+    },
+    {
+      "name": "a day four weeks ago is asked for",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "line",
+        "room": "Kitchen",
+        "reading": "co2",
+        "ago": 29
+      }
+    },
+    {
+      "name": "an answer's days, one of which it does not say",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "bars",
+          "title": "Energy",
+          "unit": "kWh",
+          "days": [
+            112,
+            null,
+            0,
+            9999999
+          ]
+        }
+      }
+    },
+    {
+      "name": "an answer's parts, that a person is to ask for",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "parts",
+          "title": "Ток",
+          "parts": [
+            {
+              "name": "Отопление",
+              "value": 124
+            },
+            {
+              "name": "Вода",
+              "value": 0
+            }
+          ]
+        },
+        "private": true
+      }
+    },
+    {
+      "name": "the longest parts",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "parts",
+          "title": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+          "unit": "щщщщщщщщ",
+          "parts": [
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            },
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            },
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            },
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            },
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            },
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            },
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            },
+            {
+              "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+              "value": 9999999
+            }
+          ]
+        },
+        "private": true
+      }
+    },
+    {
       "name": "a chart of which nothing is known",
       "from": "hub",
       "message": {
@@ -3626,6 +3743,130 @@
           200,
           200
         ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a page that there is none of",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "attic"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a page of today by its number",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "line",
+        "room": "Kitchen",
+        "reading": "co2",
+        "ago": 0
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a page of ten days",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "span",
+        "room": "Kitchen",
+        "reading": "co2",
+        "days": 10
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "two days alone",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "bars",
+          "title": "Energy",
+          "days": [
+            1,
+            2,
+            null
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "days of nothing",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "bars",
+          "title": "Energy",
+          "days": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a whole of one part",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "parts",
+          "title": "Energy",
+          "parts": [
+            {
+              "name": "Heating",
+              "value": 1
+            }
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a part of less than nothing",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "parts",
+          "title": "Energy",
+          "parts": [
+            {
+              "name": "Heating",
+              "value": 1
+            },
+            {
+              "name": "Sun",
+              "value": -1
+            }
+          ]
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "figures with no title",
+      "from": "hub",
+      "message": {
+        "type": "figures",
+        "figures": {
+          "kind": "bars",
+          "title": "",
+          "days": [
+            1,
+            2,
+            3
+          ]
+        }
       },
       "error": "malformed"
     },

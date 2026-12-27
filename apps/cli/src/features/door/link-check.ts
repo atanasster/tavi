@@ -575,6 +575,28 @@ export async function checkClient(
           },
           "Does it have a Kitchen at 21.4 degrees, a Front door that is open, and a leak sensor Under the sink that is dry?",
         );
+        await seen(
+          "home, a page",
+          () => send({ type: "page", page: "room", room: "Kitchen" }),
+          "Did it open the Kitchen's page by itself?",
+        );
+        await seen(
+          "home, an answer's figures",
+          () =>
+            send({
+              type: "figures",
+              figures: {
+                kind: "parts",
+                title: "Energy",
+                unit: "kWh",
+                parts: [
+                  { name: "Heating", value: 124 },
+                  { name: "Water", value: 40 },
+                ],
+              },
+            }),
+          "Does it show Heating at 12.4 and Water at 4 kWh?",
+        );
         await judgeChart();
         return await seen(
           "home, taken off",

@@ -213,6 +213,8 @@ interface Room {
   stopped: SpokenPart | undefined;
   /** The last thing that was asked, spoken or typed. */
   asked: object | undefined;
+  /** The last of them that a page of the home answers on a screen. */
+  paged: object | undefined;
   /** In what language, voice and words the household is spoken to. */
   spokenTo: Pick<DeviceSettingsResult, "language" | "voice" | "phrases" | "fillers"> | undefined;
   /** The names the household gave, as they are misheard: the last list the owner sent. */
@@ -320,6 +322,9 @@ export function openRooms({
       onAsks: () => {
         relight(room);
       },
+      onPage: () => {
+        room.paged = room.asked;
+      },
       nowMs,
       wallMs,
     });
@@ -373,6 +378,7 @@ export function openRooms({
       announced: new Map(),
       stopped: undefined,
       asked: undefined,
+      paged: undefined,
       spokenTo: undefined,
       hints: undefined,
       settledAtMs: nowMs(),
@@ -676,11 +682,20 @@ export function openRooms({
   const shorten = async (room: Room, asked: object, taskId: string): Promise<void> => {
     if (!has(room.boards, "brief") || room.asked !== asked) return;
     const presses = room.replies.presses();
-    const made = await room.session.ask({ action: "brief", taskId });
-    if (made?.brief === undefined || room.asked !== asked || room.replies.presses() !== presses) return;
-    const message = LinkServerMessageSchema.safeParse({ type: "brief", ...made });
+    // On a board with the pages of a home, the page that was opened for it says it already.
+    const showing = (): readonly Member[] =>
+      [...room.boards].filter((board) => board.welcomed && board.shows("brief") && !(room.paged === asked && board.shows("home")));
+    if (room.paged === asked && showing().length === 0) return;
+    // Only where all of them draw it: the others would be left with nothing.
+    const draws = showing().length > 0 && showing().every((board) => board.shows("home"));
+    const made = await room.session.ask({ action: "brief", taskId, ...(draws ? { figures: true as const } : {}) });
+    if (made === undefined || room.asked !== asked || room.replies.presses() !== presses) return;
+    const type = made.figures === undefined ? "brief" : "figures";
+    if (made[type] === undefined) return;
+    const message = LinkServerMessageSchema.safeParse({ type, [type]: made[type], ...definedOnly({ private: made.private }) });
     if (!message.success) return void log(`door: ${room.known?.handle ?? "a device"}: a reply's short form does not fit a board's screen`);
-    for (const board of room.boards) if (board.welcomed && board.shows("brief")) board.send(message.data);
+    // One without those pages may have come since.
+    for (const board of showing()) if (type === "brief" || board.shows("home")) board.send(message.data);
   };
   /** Says what a chat has the device say, and tells the owner how it ended. */
   const announce = (room: Room, { id, text, lang, ttlMs }: Extract<ClientEvent, { readonly kind: "device.say" }>): void => {
@@ -1039,7 +1054,7 @@ function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
     .sort((left, right) => (left.part < right.part ? -1 : 1));
   const kinds = [...new Set([...boards].flatMap(({ slots }) => slots.flatMap(({ capability }) => kindsOf(capability))))].sort();
   return {
-    device: { kinds, hints: has(boards, "audio.in"), cards: has(boards, "card"), manifests },
+    device: { kinds, hints: has(boards, "audio.in"), cards: has(boards, "card"), home: has(boards, "home"), manifests },
     cameras: [...boards].flatMap(camerasOf),
   };
 }

@@ -48,8 +48,11 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     voice: said.nullable().optional(),
     tools: z.array(said).max(64).nullable().optional(),
   }),
-  /** What its screen shows of the home's sensors, in place of what it showed; none with an empty list. */
-  z.strictObject({ action: z.literal("shows"), id: said, shows: DeviceShowsSchema }),
+  /**
+   * What its screen shows of the home's sensors, always and only when it is asked for: each list in place of the one before,
+   * and none with an empty one. A list that is not there stays, but for a kind that the other one takes.
+   */
+  z.strictObject({ action: z.literal("shows"), id: said, shows: DeviceShowsSchema.optional(), asked: DeviceShowsSchema.optional() }),
   /** What one of its buttons asks in its chat when a person presses it; null for nothing. */
   z.strictObject({
     action: z.literal("button"),

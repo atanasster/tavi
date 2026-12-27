@@ -43,8 +43,8 @@ export function messagingProfileRules(allowed: readonly string[], liftedInOwnCha
     }));
 }
 
-/** The tools that act on the computer Tavi runs on or on a device beside it, or read the home's devices. */
-const HOST_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*"] as const;
+/** The tools that act on the computer Tavi runs on or on a device beside it, or read the home's devices and say who is in. */
+const HOST_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"] as const;
 
 /** What a chat of someone who is not an admin is held back from: the host itself. No rule of theirs or anyone's lifts it. */
 export const MEMBER_PROFILE_RULES: readonly ToolRule[] = HOST_TOOLS.map((toolPattern) => ({

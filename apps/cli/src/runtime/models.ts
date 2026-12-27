@@ -1,5 +1,6 @@
 import { createSpokenBriefs } from "../features/device/brief.js";
 import { recordingVoicePrefix, speculativePrefill, type SpokenReplyHolder } from "./voice-warm-up.js";
+import { workspaceZoneOf } from "../features/memory/owner.js";
 import { cameraFrameOf } from "../features/device/camera.js";
 import { providerCredentialRevision } from "../features/models/credential-revision.js";
 import { z } from "zod";
@@ -844,6 +845,7 @@ export async function composeModels(composed: PluginsContext) {
     newId: () => clock.newId("attempt"),
     signal: providerLifetime.signal,
     warn: (message, fields) => logger.warn(message, fields),
+    zoneOf: workspaceZoneOf(persistencePort.repositories.workspaceSettings),
   });
   const spokenModels = spokenBriefs.recording(scheduled);
   const modelAdapter = memoryProfile.deviceProfile

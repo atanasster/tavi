@@ -208,6 +208,19 @@ export const SCHEMA_VECTORS = {
       valid: true,
     },
     { name: "a reply with nothing worth showing", schema: "DeviceBriefResult", value: {}, valid: true },
+    {
+      name: "a reply's days, drawn",
+      schema: "DeviceBriefResult",
+      value: { figures: { kind: "bars", title: "Energy", unit: "kWh", days: [112, null, 0, 90] }, private: true },
+      valid: true,
+    },
+    {
+      name: "a reply's parts, none of which is anything",
+      schema: "DeviceBriefResult",
+      value: { figures: { kind: "parts", title: "Energy", parts: [{ name: "Heating", value: 0 }, { name: "Water", value: 0 }] } },
+      valid: false,
+      rule: "device.figures.some",
+    },
     { name: "a weather picture no device draws", schema: "DeviceBriefResult", value: { brief: { kind: "weather", value: "24°", picture: "tornado" } }, valid: false },
     { name: "a choice of one", schema: "DeviceBriefResult", value: { brief: { kind: "choice", items: ["Hall"] } }, valid: false },
     {

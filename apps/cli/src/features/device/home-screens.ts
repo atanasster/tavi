@@ -1,10 +1,14 @@
 import {
   type DeviceRecord,
+  HOME_ASKED_FOR_MS,
   HOME_HISTORY_STEP_S,
+  HOME_SHOWS,
   type DeviceHome,
   type HomeChart,
   type HomeChartAsk,
+  type HomePage,
   type HomeSensors,
+  type HomeShow,
   TaviError,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -25,12 +29,14 @@ import type {
 
 import type { HomeHistory } from "../sensor/history.js";
 import { REAL_DEVICE_TIME } from "./device-time.js";
+import type { HomeSubject, HomeView } from "./home-ask.js";
 import type { DeviceRegistry } from "./registry.js";
 
 /**
  * What the screens of the devices served by name show of the home's sensors (`device.home`): of each, the kinds that a
  * person turned on for it, as they are now, and of those that are remembered the last day in short and the charts that are
- * asked for. A leak is on the glass at once; a kind that is turned off is gone from it as soon as that is saved. The last day
+ * asked for. What it shows only when it is asked for is there for five minutes once somebody did, and the page that answers
+ * them is opened. A leak is on the glass at once; a kind that is turned off is gone from it as soon as that is saved. The last day
  * of who was in is noted here, in memory, for as long as a device shows it. Nothing of it is written anywhere or logged.
  */
 
@@ -67,13 +73,31 @@ interface HomeDraws {
   readonly homeDayFrom: typeof homeDayFrom;
 }
 
+/** The glass of a device that watches. */
+interface HomeGlass {
+  /** Whether one of its boards has the pages of a home, as it said last. */
+  readonly has: () => boolean;
+  readonly open: (page: HomePage) => void;
+}
+
 export interface HomeScreens {
   /** The device watches: it is sent what it shows now, and again as that changes. Answers how to stop. */
-  watch(deviceId: string, workspaceId: string, send: (home: DeviceHome) => void): () => void;
+  watch(deviceId: string, workspaceId: string, send: (home: DeviceHome) => void, glass?: HomeGlass): () => void;
   /** The home's rooms and sensors as a person named them, in the workspace whose home systems are read: no other is shown them. */
   named(workspaceId: string, home: HomeSensors | undefined): void;
   /** The chart that a person opened on the device: with nothing in it where the device does not show that reading, or it is not remembered. */
   chart(deviceId: string, workspaceId: string, ask: HomeChartAsk): Promise<HomeChart>;
+  /** Whether anything may be told of the home in this workspace, or in that device's own chat. */
+  tells(workspaceId: string, deviceId: string | undefined): boolean;
+  /** The home as it is now, for a question: in a device's own chat only what a person lets that device show, always or once it is asked. Undefined where none is known. */
+  view(workspaceId: string, deviceId: string | undefined): Promise<HomeView | undefined>;
+  /** What is remembered of a reading, for a question: undefined where nothing is, and where whoever asks may not be told. */
+  remembered(workspaceId: string, deviceId: string | undefined, ask: HomeChartAsk): Promise<HomeChart | undefined>;
+  zoneOf(workspaceId: string): Promise<string>;
+  /** Shows `kinds` on the device for five minutes, where it does so when it is asked, and opens the page: false where no screen of its has any. */
+  open(deviceId: string, workspaceId: string, page: HomePage, kinds: readonly HomeShow[], subject: HomeSubject | undefined): boolean;
+  /** What was asked for there last, for five minutes: also by a finger on a chart. */
+  subject(deviceId: string): HomeSubject | undefined;
 }
 
 interface Watching {
@@ -84,6 +108,15 @@ interface Watching {
   sent: string | undefined;
   /** The watch's own answer went out, which comes before what else it brings. */
   open: boolean;
+  readonly glass: HomeGlass | undefined;
+}
+
+/** What somebody asked a device for: until when it shows each kind because of it, and what the last question was about, and until when. */
+interface AskedFor {
+  readonly kinds: ReadonlyMap<HomeShow, number>;
+  readonly subject: HomeSubject | undefined;
+  readonly untilMs: number;
+  readonly callOff: () => void;
 }
 
 /** The day of a reading, by the sensor that has it: in a room with another sensor it is another day. */
@@ -107,6 +140,38 @@ export function createHomeScreens({
   const watching = new Map<string, Watching>();
   let named: { readonly workspaceId: string; readonly home: HomeSensors } | undefined;
   let loaded: Awaited<ReturnType<HomeScreensDependencies["sensors"]>> | undefined;
+  const askedFor = new Map<string, AskedFor>();
+  /** Those a person lets the device show, always or only when it is asked. */
+  const mayShow = (deviceId: string): readonly HomeShow[] => {
+    const { shows = [], showsAsked = [] } = devices.get(deviceId) ?? {};
+    return HOME_SHOWS.filter((kind) => shows.includes(kind) || showsAsked.includes(kind));
+  };
+  /** And those that it shows now. */
+  const showsNow = (deviceId: string): readonly HomeShow[] => {
+    const { shows = [] } = devices.get(deviceId) ?? {};
+    return mayShow(deviceId).filter((kind) => shows.includes(kind) || askedFor.get(deviceId)?.kinds.has(kind) === true);
+  };
+  /** Sets what is asked for of a device, and the wait for the first of it to be over. */
+  const setAsked = (deviceId: string, { kinds, subject, untilMs }: Omit<AskedFor, "callOff">): void => {
+    const firstMs = Math.min(untilMs, ...kinds.values());
+    // By the wait and not by the clock, which may be set back meanwhile.
+    const callOff = after(Math.max(0, firstMs - now()), () => {
+      const left = new Map([...kinds].filter(([, until]) => until > firstMs));
+      const last = Math.max(untilMs, ...left.values());
+      if (last <= firstMs) askedFor.delete(deviceId);
+      else
+        setAsked(deviceId, { kinds: left, subject: untilMs > firstMs ? subject : undefined, untilMs: untilMs > firstMs ? untilMs : last });
+      tell();
+    });
+    askedFor.set(deviceId, { kinds, subject, untilMs, callOff });
+  };
+  /** These kinds stay for five minutes from now, and any other that was asked for before only until its own are over. */
+  const keepFor = (deviceId: string, kinds: readonly HomeShow[], subject: HomeSubject | undefined): void => {
+    const before = askedFor.get(deviceId);
+    before?.callOff();
+    const untilMs = now() + HOME_ASKED_FOR_MS;
+    setAsked(deviceId, { kinds: new Map([...(before?.kinds ?? []), ...kinds.map((kind) => [kind, untilMs] as const)]), subject, untilMs });
+  };
   /** Noted also while the device is away: its screen has the whole day as it comes back. */
   let presence: PresenceDays | undefined;
   /** The devices whose screen has it, or will as they come back: of one that is there, its workspace is known. */
@@ -114,24 +179,24 @@ export function createHomeScreens({
     devices
       .list()
       .filter(
-        ({ id, shows }) => shows.includes("presence-day") && (watching.get(id)?.workspaceId ?? named?.workspaceId) === named?.workspaceId,
+        ({ id }) => mayShow(id).includes("presence-day") && (watching.get(id)?.workspaceId ?? named?.workspaceId) === named?.workspaceId,
       );
   const noted = (): readonly PresencePlace[] => {
     if (loaded === undefined || named === undefined) return [];
     const { draws } = loaded;
     const { home } = named;
-    return withDays().flatMap(({ shows }) => draws.homePresenceOf(home, shows));
+    return withDays().flatMap(({ id }) => draws.homePresenceOf(home, mayShow(id)));
   };
   let callOffSoon: (() => void) | undefined;
   let callOffNext = (): void => {};
 
   const showsAny = ({ deviceId, workspaceId }: Pick<Watching, "deviceId" | "workspaceId">): boolean =>
-    named?.workspaceId === workspaceId && (devices.get(deviceId)?.shows.length ?? 0) > 0;
+    named?.workspaceId === workspaceId && showsNow(deviceId).length > 0;
   /** Of what the device shows, what is remembered. */
   const rememberedFor = (device: Pick<Watching, "deviceId" | "workspaceId">): readonly HomeRemembered[] =>
     !showsAny(device) || loaded === undefined || named === undefined
       ? []
-      : loaded.draws.homeRememberedOf(named.home, devices.get(device.deviceId)?.shows ?? []);
+      : loaded.draws.homeRememberedOf(named.home, showsNow(device.deviceId));
 
   /** The last day of each reading that a screen shows, and what it is of: other ten minutes, or other readings, and it is made again. */
   let days: ReadonlyMap<string, readonly (number | null)[]> = new Map();
@@ -162,7 +227,7 @@ export function createHomeScreens({
   };
 
   const homeFor = (watch: Watching, { draws, ledger }: NonNullable<typeof loaded>, home: HomeSensors): DeviceHome => {
-    const now = draws.homeOf(home, ledger, devices.get(watch.deviceId)?.shows ?? [], presence);
+    const now = draws.homeOf(home, ledger, showsNow(watch.deviceId), presence);
     const remembered = rememberedFor(watch);
     if (remembered.length === 0) return now;
     return {
@@ -200,10 +265,14 @@ export function createHomeScreens({
   const soon = (): void => {
     callOffSoon ??= after(TOGETHER_MS, tell);
   };
-  let loading = false;
+  let loading: Promise<void> | undefined;
   const load = async (): Promise<void> => {
-    if (loading) return;
-    loading = true;
+    loading ??= loadOnce().finally(() => {
+      loading = undefined;
+    });
+    await loading;
+  };
+  const loadOnce = async (): Promise<void> => {
     try {
       loaded = await sensors();
       presence = loaded.draws.createPresenceDays({ wallMs: now });
@@ -211,8 +280,6 @@ export function createHomeScreens({
       tell();
     } catch (error) {
       warn("the home's sensors could not be read for a screen", { reason: errorMessage(error) });
-    } finally {
-      loading = false;
     }
   };
   /** Tells every device what it shows now, and reads the sensors first where one of them shows any. */
@@ -220,11 +287,42 @@ export function createHomeScreens({
     if (loaded === undefined && ([...watching.values()].some(showsAny) || (named !== undefined && withDays().length > 0))) void load();
     tell();
   };
-  devices.onChange(begin);
+  devices.onChange(({ kind, device }) => {
+    // What another device under its id is asked is another's.
+    if (kind !== "changed") {
+      askedFor.get(device.id)?.callOff();
+      askedFor.delete(device.id);
+    }
+    begin();
+  });
+
+  const chartOf = async (
+    workspaceId: string,
+    { room, reading, ago }: HomeChartAsk,
+    those: () => readonly HomeRemembered[],
+  ): Promise<HomeChart | undefined> => {
+    const find = (): HomeRemembered | undefined => those().find((one) => one.room === room && one.reading === reading);
+    const asked = find();
+    if (asked === undefined || loaded === undefined) return undefined;
+    const { draws } = loaded;
+    const at = now();
+    const [zone, stretches] = await Promise.all([
+      zoneOf(workspaceId),
+      history.stretches(workspaceId, { sensor: asked.sensor, is: reading }, draws.homeChartFrom(at)),
+    ]);
+    // It may have been turned off, or deleted, while it was read.
+    if (find()?.sensor !== asked.sensor) return undefined;
+    // An empty chart would say that nothing is known.
+    if (stretches === undefined)
+      throw new TaviError("UNAVAILABLE", "what is remembered of the home could not be read; it can be asked for again");
+    return draws.homeChartOf(stretches, { reading, ago, now: at, zone });
+  };
+  /** What whoever asks may be told: in a device's own chat what is said is heard, and seen, by everybody there. */
+  const mayTell = (deviceId: string | undefined): readonly HomeShow[] => (deviceId === undefined ? HOME_SHOWS : mayShow(deviceId));
 
   return {
-    watch(deviceId, workspaceId, send) {
-      const mine: Watching = { deviceId, workspaceId, send, sent: undefined, open: false };
+    watch(deviceId, workspaceId, send, glass) {
+      const mine: Watching = { deviceId, workspaceId, send, sent: undefined, open: false, glass };
       watching.set(deviceId, mine);
       const first = setImmediate(() => {
         mine.open = true;
@@ -241,23 +339,45 @@ export function createHomeScreens({
       named = home === undefined ? undefined : { workspaceId, home };
       begin();
     },
-    async chart(deviceId, workspaceId, { room, reading, ago }) {
-      const find = (): HomeRemembered | undefined =>
-        rememberedFor({ deviceId, workspaceId }).find((one) => one.room === room && one.reading === reading);
-      const asked = find();
-      if (asked === undefined || loaded === undefined) return {};
-      const { draws } = loaded;
-      const at = now();
-      const [zone, stretches] = await Promise.all([
-        zoneOf(workspaceId),
-        history.stretches(workspaceId, { sensor: asked.sensor, is: reading }, draws.homeChartFrom(at)),
-      ]);
-      // It may have been turned off, or deleted, while it was read.
-      if (find()?.sensor !== asked.sensor) return {};
-      // An empty chart would say that nothing is known.
-      if (stretches === undefined)
-        throw new TaviError("UNAVAILABLE", "what is remembered of the home could not be read; it can be asked for again");
-      return draws.homeChartOf(stretches, { reading, ago, now: at, zone });
+    async chart(deviceId, workspaceId, ask) {
+      const chart = await chartOf(workspaceId, ask, () => rememberedFor({ deviceId, workspaceId }));
+      if (chart === undefined) return {};
+      const up = askedFor.get(deviceId);
+      const { room, reading, ago } = ask;
+      const same = up?.subject?.room === room && up.subject.reading === reading;
+      // A chart of more days is asked for with the last of them: which it is was said as it was opened.
+      const when = ago === 1 ? "yesterday" : same && ago === 0 ? up.subject.when : "today";
+      keepFor(deviceId, [reading], { room, reading, when });
+      return chart;
+    },
+    tells: (workspaceId, deviceId) => named?.workspaceId === workspaceId && mayTell(deviceId).length > 0,
+    async view(workspaceId, deviceId) {
+      if (loaded === undefined && named?.workspaceId === workspaceId) await load();
+      if (loaded === undefined || named?.workspaceId !== workspaceId) return undefined;
+      const may = mayTell(deviceId);
+      return {
+        home: loaded.draws.homeOf(named.home, loaded.ledger, may),
+        may,
+        remembered: loaded.draws.homeRememberedOf(named.home, may),
+      };
+    },
+    remembered: async (workspaceId, deviceId, ask) =>
+      await chartOf(workspaceId, ask, () =>
+        loaded === undefined || named?.workspaceId !== workspaceId ? [] : loaded.draws.homeRememberedOf(named.home, mayTell(deviceId)),
+      ),
+    zoneOf,
+    open(deviceId, workspaceId, page, kinds, subject) {
+      const watch = watching.get(deviceId);
+      if (watch?.open !== true || watch.workspaceId !== workspaceId || watch.glass?.has() !== true) return false;
+      keepFor(deviceId, kinds, subject);
+      // What is on the page is there before it is opened.
+      tell();
+      watch.glass.open(page);
+      return true;
+    },
+    subject(deviceId) {
+      const asked = askedFor.get(deviceId);
+      return asked === undefined || asked.untilMs <= now() ? undefined : asked.subject;
     },
   };
 }

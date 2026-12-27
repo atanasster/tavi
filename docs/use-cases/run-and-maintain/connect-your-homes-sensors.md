@@ -44,6 +44,8 @@ Run `tavi doctor`. Its Home Assistant line says whether Tavi is connected, how m
 
 Have a device with a screen? Say which sensor is what, in your own names, and turn on what the screen may show: `tavi sensor place binary_sensor.front_door --is door --name "Front door"`, then `tavi device shows kitchen --kinds doors` ([DEVICE.md](../../DEVICE.md#the-homes-sensors-on-its-screen)).
 
+Would you rather it showed nothing until you ask? `tavi device shows kitchen --asked temperature,co2`. Then "how is the bedroom?" or "show the air today" opens the page for five minutes.
+
 Want to see how a room was yesterday, or last month? Have its readings remembered: `tavi sensor history --kinds temperature,humidity`. A device that shows them then has their charts: open a room on it. Tavi keeps none until you ask, and deletes what you turn off ([DEVICE.md](../../DEVICE.md#what-is-remembered-of-the-home)).
 
 Have cameras in Home Assistant too? List one by the name you call it: `tavi camera add home-assistant --entity camera.front_door --name "front door"`. Then ask "what does the front door camera see?" and, on a local vision model, Tavi takes one snapshot and looks ([DEVICE.md](../../DEVICE.md#looking-through-the-camera)). `tavi camera list` shows them, and `tavi camera remove "front door"` takes one off.

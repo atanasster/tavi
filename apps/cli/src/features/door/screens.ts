@@ -17,6 +17,7 @@ import {
   type DeviceHome,
   type HomeDay,
 } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import type { Asks } from "./bells.js";
 import type { DeviceSession } from "./session.js";
@@ -59,6 +60,8 @@ export interface BoardScreensOptions {
   readonly log: (line: string) => void;
   /** Whether a press on the confirm button would be a yes now is another than it was. */
   readonly onAsks: () => void;
+  /** A page was opened that answers what was just asked. */
+  readonly onPage: () => void;
   /** What the card that came up says aloud, if anything; undefined as it goes. */
   readonly onCard: (asks: Asks | undefined) => void;
   /** On a clock that never goes back. */
@@ -95,7 +98,7 @@ export interface BoardScreens {
   readonly owes: () => boolean;
 }
 
-export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs }: BoardScreensOptions): BoardScreens {
+export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs, wallMs }: BoardScreensOptions): BoardScreens {
   /** Whether any board was sent it. */
   const show = (kind: LinkCapabilityKind, message: LinkServerMessage): boolean =>
     screens().filter((screen) => screen.shows(kind) && screen.send(message)).length > 0;
@@ -250,6 +253,12 @@ export function boardScreens({ screens, ask, log, onAsks, onCard, nowMs, wallMs 
             ...(comfortable === undefined ? {} : { comfortable }),
             ...(last === undefined ? {} : { days: last }),
           });
+        }
+        case "device.page": {
+          const { page, room, reading, ago, days: back } = event;
+          // Over the answer's short form, which says the same again.
+          if (show("home", { type: "page", page, ...definedOnly({ room, reading, ago, days: back }) })) onPage();
+          return;
         }
         case "device.card": {
           const { cardId: id, card: kind, title, note, seconds } = event;

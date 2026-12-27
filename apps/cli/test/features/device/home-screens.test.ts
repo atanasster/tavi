@@ -1,4 +1,4 @@
-import type { DeviceHome, DeviceRecord, HomeHistoryOf, HomeHistoryStretch, HomeSensors, HomeShow } from "@tavi/contracts";
+import type { DeviceHome, DeviceRecord, HomeHistoryOf, HomeHistoryStretch, HomePage, HomeSensors, HomeShow } from "@tavi/contracts";
 import * as draws from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
 
@@ -14,13 +14,15 @@ const HOME: HomeSensors = {
 };
 const NOTHING: DeviceHome = { rooms: [], doors: [], alarms: [] };
 
-function setUp(shows: Record<string, HomeShow[]>) {
+function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow[]> = {}) {
   const clock = { ms: 1_000_000, wall: Date.parse("2026-12-06T08:00:00.000Z") };
   const ledger = draws.createHomeLedger({ monotonicMs: () => clock.ms, wallMs: () => clock.wall });
   const waits = new Set<{ readonly at: number; readonly act: () => void }>();
   const warned: string[] = [];
-  const changed: ((event: { readonly kind: "changed"; readonly device: DeviceRecord }) => void)[] = [];
-  const record = (id: string) => (shows[id] === undefined ? undefined : ({ id, shows: shows[id] } as unknown as DeviceRecord));
+  const boards = { home: true };
+  const changed: ((event: { readonly kind: "changed" | "removed"; readonly device: DeviceRecord }) => void)[] = [];
+  const record = (id: string) =>
+    shows[id] === undefined ? undefined : ({ id, shows: shows[id], showsAsked: asked[id] ?? [] } as unknown as DeviceRecord);
   const reads = { count: 0, fails: false };
   const history = {
     of: new Map<string, readonly HomeHistoryStretch[]>(),
@@ -74,7 +76,14 @@ function setUp(shows: Record<string, HomeShow[]>) {
   };
   const watch = (id: string, workspaceId = "default") => {
     const got: DeviceHome[] = [];
-    return { got, stop: screens.watch(id, workspaceId, (home) => got.push(home)) };
+    const pages: HomePage[] = [];
+    const glass = { has: () => boards.home, open: (page: HomePage) => void pages.push(page) };
+    return { got, pages, stop: screens.watch(id, workspaceId, (home) => got.push(home), glass) };
+  };
+  const remove = (id: string): void => {
+    const device = record(id);
+    delete shows[id];
+    if (device !== undefined) for (const listener of changed) listener({ kind: "removed", device });
   };
   const show = (id: string, next: HomeShow[]): void => {
     shows[id] = next;
@@ -82,7 +91,7 @@ function setUp(shows: Record<string, HomeShow[]>) {
     if (device !== undefined) for (const listener of changed) listener({ kind: "changed", device });
   };
   const loaded = async (): Promise<void> => await new Promise((resolve) => void setImmediate(resolve));
-  return { ledger, screens, pass, watch, show, loaded, waits, warned, reads, history, clock };
+  return { ledger, screens, pass, watch, show, remove, boards, loaded, waits, warned, reads, history, clock };
 }
 
 const wet = (on: boolean) => ({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on }, ageMs: 0 }) as const;
@@ -292,5 +301,99 @@ describe("what a device's screen shows of the home", () => {
     show("hall", []);
     again.stop();
     expect(waits.size).toBe(0);
+  });
+
+  it("has a kind that it shows only when it is asked for five minutes, and what is on a page before the page is opened", async () => {
+    const { ledger, screens, pass, watch, show, remove, boards, loaded, waits } = setUp(
+      { hall: ["alarms"], desk: [] },
+      { hall: ["temperature"] },
+    );
+    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    screens.named("default", HOME);
+    const [hall, desk] = [watch("hall"), watch("desk")];
+    await loaded();
+    expect(hall.got.at(-1)?.rooms).toEqual([]);
+    const page = { page: "rank" } as const;
+    const kitchen = { room: "Kitchen", reading: "temperature", when: "now" } as const;
+    boards.home = false;
+    expect(screens.open("hall", "default", page, ["temperature"], kitchen)).toBe(false);
+    boards.home = true;
+    expect(screens.open("hall", "other", page, ["temperature"], kitchen)).toBe(false);
+    expect(screens.open("nobody", "default", page, ["temperature"], kitchen)).toBe(false);
+    expect([hall.pages, hall.got.at(-1)?.rooms, screens.subject("hall")]).toEqual([[], [], undefined]);
+
+    expect(screens.open("hall", "default", page, ["temperature", "presence"], kitchen)).toBe(true);
+    expect(hall.pages).toEqual([page]);
+    // Who is in was asked for as well, and no person lets this one show it.
+    expect(hall.got.at(-1)?.rooms).toEqual([{ name: "Kitchen", picture: "room", temperature: 21 }]);
+    expect(screens.subject("hall")).toEqual(kitchen);
+    // Asked for again it is there for as long again; and another question leaves it there no longer.
+    pass(4 * 60_000);
+    screens.open("hall", "default", page, ["temperature"], kitchen);
+    pass(4 * 60_000);
+    expect(hall.got.at(-1)?.rooms).toHaveLength(1);
+    expect(screens.open("hall", "default", { page: "alarms" }, ["alarms"], undefined)).toBe(true);
+    pass(59_000);
+    expect(hall.got.at(-1)?.rooms).toHaveLength(1);
+    pass(1_000);
+    expect(hall.got.at(-1)?.rooms).toEqual([]);
+    expect(hall.got.at(-1)?.alarms).toHaveLength(1);
+    expect(desk.got).toEqual([NOTHING]);
+    expect(desk.pages).toEqual([]);
+
+    // A device that comes under this id later was asked nothing.
+    screens.open("hall", "default", page, ["temperature"], kitchen);
+    remove("hall");
+    show("hall", []);
+    expect(hall.got.at(-1)).toEqual(NOTHING);
+    expect(screens.subject("hall")).toBeUndefined();
+    hall.stop();
+    desk.stop();
+    expect(waits.size).toBe(0);
+  });
+
+  it("goes on from the chart that a finger opened, and keeps the days that were asked for as it is asked for again", async () => {
+    const { ledger, screens, pass, watch, loaded } = setUp({ hall: ["temperature"] });
+    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
+    watch("hall");
+    await loaded();
+    const of = { room: "Kitchen", reading: "temperature" } as const;
+    expect(screens.subject("hall")).toBeUndefined();
+    await screens.chart("hall", "default", { ...of, ago: 1 });
+    expect(screens.subject("hall")).toEqual({ ...of, when: "yesterday" });
+    screens.open("hall", "default", { page: "span", ...of, days: 7 }, ["temperature"], { ...of, when: "week" });
+    await screens.chart("hall", "default", { ...of, ago: 0 });
+    expect(screens.subject("hall")).toEqual({ ...of, when: "week" });
+    pass(5 * 60_000);
+    expect(screens.subject("hall")).toBeUndefined();
+  });
+
+  it("is told in a device's own chat as far as a person lets it show, asked for or not, and in any other whole", async () => {
+    const { ledger, screens, loaded } = setUp({ hall: ["alarms"], desk: [] }, { hall: ["temperature"] });
+    ledger.heard({ sensor: "ha:sensor.kitchen", fact: { is: "temperature", value: 21 }, ageMs: 0 });
+    ledger.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "presence", there: true }, ageMs: 0 });
+    ledger.heard(wet(false));
+    expect(await screens.view("default", undefined)).toBeUndefined();
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
+    // No screen shows any yet: they are read for the question.
+    const hall = await screens.view("default", "hall");
+    expect(hall).toMatchObject({ may: ["temperature", "alarms"], remembered: [{ room: "Kitchen", reading: "temperature" }] });
+    expect(hall?.home.rooms).toEqual([{ name: "Kitchen", picture: "room", temperature: 21 }]);
+    expect(hall?.home.alarms).toHaveLength(1);
+    expect((await screens.view("default", "desk"))?.home).toEqual(NOTHING);
+    expect((await screens.view("default", undefined))?.home.rooms[0]).toMatchObject({ temperature: 21, who: "somebody" });
+    expect(await screens.view("other", undefined)).toBeUndefined();
+    await loaded();
+    expect([screens.tells("default", "hall"), screens.tells("default", "desk"), screens.tells("default", undefined)]).toEqual([
+      true,
+      false,
+      true,
+    ]);
+    expect(screens.tells("other", undefined)).toBe(false);
+    const ask = { room: "Kitchen", reading: "temperature", ago: 0 } as const;
+    expect(await screens.remembered("default", "hall", ask)).toBeDefined();
+    expect(await screens.remembered("default", "desk", ask)).toBeUndefined();
+    expect(await screens.remembered("other", undefined, ask)).toBeUndefined();
   });
 });

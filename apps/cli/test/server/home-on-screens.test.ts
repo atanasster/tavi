@@ -18,8 +18,10 @@ import {
   type DeviceHome,
   type HomeChart,
   type HomeChartAsk,
+  type HomePage,
+  type ModelRequest,
 } from "@tavi/contracts";
-import { createIpcClient, DatabaseClient } from "@tavi/runtime";
+import { createIpcClient, DatabaseClient, type IpcClient } from "@tavi/runtime";
 import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { afterEach, describe, expect, it } from "vitest";
@@ -93,9 +95,19 @@ async function watcher(directory: string, id: string, speaks?: number): Promise<
   });
   running.push(() => client.close());
   const homes: DeviceHome[] = [];
+  const opened: HomePage[] = [];
+  const kinds: string[] = [];
+  pages.set(homes, opened);
+  spoken.set(homes, kinds);
+  devices.set(homes, client);
   client.onEvent(({ event }) => {
     DeviceClientEventSchema.parse(event);
     const { kind, ...rest } = event as ClientEvent;
+    kinds.push(kind);
+    if (kind === "device.page") {
+      const { page, room } = rest as unknown as HomePage;
+      opened.push({ page, ...(room === undefined ? {} : { room }) });
+    }
     if (kind !== "device.home") return;
     const { rooms, doors, alarms, kept, days } = rest as unknown as DeviceHome;
     homes.push({ rooms, doors, alarms, ...(kept === undefined ? {} : { kept }), ...(days === undefined ? {} : { days }) });
@@ -109,6 +121,10 @@ async function watcher(directory: string, id: string, speaks?: number): Promise<
   return homes;
 }
 let asks = 0;
+/** The pages that the device of a watcher was told to open, the kinds of all that it was sent, and its connection. */
+const pages = new WeakMap<readonly DeviceHome[], readonly HomePage[]>();
+const spoken = new WeakMap<readonly DeviceHome[], readonly string[]>();
+const devices = new WeakMap<readonly DeviceHome[], IpcClient>();
 /** What the sidecar of a watcher is answered of a chart. */
 const charts = new WeakMap<readonly DeviceHome[], (ask: HomeChartAsk) => Promise<HomeChart>>();
 
@@ -178,10 +194,21 @@ describe("a home's sensors on a device's screen", () => {
     // Somebody was, in that quarter of an hour.
     expect(hall.at(-1)?.rooms[0]?.was).toContain("1");
 
-    await tavi("device", "shows", "hall", "--kinds", "none");
+    // Who is in now goes with when somebody was, and what is said of one list is taken out of the other.
+    expect(await tavi("device", "shows", "hall", "--asked", "presence")).toContain("hall shows nothing of your home's sensors by itself\n");
     await waitFor(() => hall.at(-1)?.rooms.length === 0);
-    expect(hall.at(-1)).toEqual(nothing);
+    expect(JSON.parse(await tavi("device", "shows", "hall", "--format", "json"))).toEqual({ shows: [], asked: ["presence"] });
+    // Its doors were turned on only now.
     expect(JSON.stringify(hall)).not.toContain("gate");
+    expect(JSON.parse(await tavi("device", "shows", "hall", "--kinds", "doors", "--asked", "doors,co2", "--format", "json"))).toMatchObject(
+      {
+        device: { shows: ["doors"], showsAsked: ["co2"] },
+      },
+    );
+
+    await tavi("device", "shows", "hall", "--kinds", "none", "--asked", "none");
+    await waitFor(() => hall.at(-1)?.doors.length === 0);
+    expect(hall.at(-1)).toEqual(nothing);
     expect(desk).toEqual([nothing]);
     expect(older).toEqual([]);
     expect(logged.join("\n")).not.toMatch(/Pantry|sink|gate|21\.5/u);
@@ -312,5 +339,72 @@ describe("a home's sensors on a device's screen", () => {
     await waitFor(() => hall.at(-1)?.kept === undefined);
     expect(await charts.get(hall)?.({ room: "Pantry", reading: "temperature", ago: 0 })).toEqual({});
     expect(logged.join("\n")).not.toMatch(/Pantry|"day"/u);
+  });
+
+  it("answer who asks a device by voice, open the page on its glass, and stay there for as long as it is asked", async () => {
+    const directory = directories.create();
+    const home = await matterServer();
+    const logged: string[] = [];
+    const ask = (id: string, input: object) => ({ text: "", toolCalls: [{ id, name: "home.sensors", input }] });
+    const requests: ModelRequest[] = [];
+    const answers = createFixtureModel({
+      turns: [
+        ask("h1", { room: "pantry" }),
+        { text: "Twenty-one and a half." },
+        ask("h2", { what: "presence" }),
+        { text: "I may not say." },
+      ],
+    });
+    const model = {
+      ...answers,
+      stream: async (...given: Parameters<typeof answers.stream>) => {
+        requests.push(given[0]);
+        return await answers.stream(...given);
+      },
+    };
+    const handle = await serve(
+      fixtureServeOptions(directory, { logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) } }),
+      { dataDirectory: directory, drainDeadlineMs: 2_000 },
+      { stdout: (text) => void logged.push(text), stderr: (text) => void logged.push(text), isTty: false },
+      { modelOverride: model },
+    );
+    running.push(() => handle.shutdown("test cleanup"));
+    const tavi = async (...argv: string[]): Promise<string> => {
+      const io = capture();
+      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
+      return io.out();
+    };
+    await tavi("device", "add", "hall");
+    await tavi("sensor", "source", "add", "matter", "--url", home.url, "--entity", "4/3");
+    await tavi("sensor", "place", "4/3", "--is", "temperature", "--room", "Pantry");
+    expect(await tavi("device", "shows", "hall", "--asked", "temperature")).toContain("temperature");
+    const hall = await watcher(directory, "hall");
+    const device = devices.get(hall);
+    if (device === undefined) throw new Error("nobody watches");
+    await device.request("device", { action: "settings", capabilities: { kinds: [], home: true } } as never, "settings");
+    await waitFor(() => hall.length > 0);
+    await delay(500);
+    // Until somebody asks, nothing of it is on the glass.
+    expect(hall.every(({ rooms }) => rooms.length === 0)).toBe(true);
+    const say = async (id: string, text: string): Promise<void> => {
+      const answer = await device.request("device", { action: "utterance", utteranceId: id, text } as never, id);
+      expect(answer.ok, JSON.stringify(answer)).toBe(true);
+    };
+    await say("u1", "How is the pantry?");
+    await waitFor(() => pages.get(hall)?.length === 1);
+    expect(pages.get(hall)).toEqual([{ page: "room", room: "Pantry" }]);
+    expect(hall.at(-1)?.rooms).toMatchObject([{ name: "Pantry", temperature: 21.5 }]);
+    await waitFor(() => requests.length === 2);
+    // Up front, with no search for it first.
+    expect(JSON.stringify(requests[0]?.tools)).toContain("home_sensors");
+    const told = JSON.stringify(requests[1]?.messages);
+    expect(told).toContain("21.5");
+    expect(told).toContain("onScreenNow");
+    await waitFor(() => spoken.get(hall)?.some((kind) => kind === "task.completed") === true);
+    await say("u2", "Who is in?");
+    await waitFor(() => requests.length === 4);
+    expect(JSON.stringify(requests[3]?.messages)).toContain("this device may not say anything of presence");
+    expect(pages.get(hall)).toHaveLength(1);
+    expect(logged.join("\n")).not.toMatch(/Pantry|21\.5/u);
   });
 });

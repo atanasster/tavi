@@ -28,6 +28,7 @@ import {
   DeviceWakeResultSchema,
   DeviceWatchResultSchema,
   SPEECH_SOURCE_MESSAGE,
+  FIGURES_MESSAGE,
 } from "./device-ipc.js";
 import { DISPLAY_APPROVAL_ARM_MS, DisplayCapabilitiesSchema, DisplayFrameSchema, DisplayInputSchema } from "./display.js";
 import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, SpeechTrackSchema } from "./embodiment.js";
@@ -110,6 +111,11 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
   },
   { rule: "device.manifests.unique", text: "No two manifests are of one board.", message: "a board has one manifest" },
   { rule: "link.home.kept", text: "A home names each kind of reading that is kept once.", message: HOME_KEPT_MESSAGE },
+  {
+    rule: "device.figures.some",
+    text: "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing.",
+    message: FIGURES_MESSAGE,
+  },
   { rule: "link.home.comfortable", text: "What is comfortable begins under where it ends.", message: HOME_COMFORTABLE_MESSAGE },
   { rule: "device.cameras.unique", text: "No two cameras share an id.", message: "camera ids are unique" },
   {

@@ -38,6 +38,8 @@ export interface SensorState {
   hintsTaken: boolean | undefined;
   /** Whether the sidecar said it has a screen for cards (`settings`' `capabilities.cards`). */
   cardsTaken: boolean;
+  /** Whether it said that it has a screen with the pages of a home (`settings`' `capabilities.home`). */
+  homeTaken: boolean;
   /** The last request acted on from a direction, rounded to 5°, on the monotonic clock: what a "stop" or "not you" soon after dismisses. */
   lastVoice: { readonly azimuthDeg: number; readonly atMs: number } | undefined;
   /** Speech not acted on since the owner started, for where it came from: by sector (`formatVoiceSector`), and by beam. */
@@ -62,6 +64,7 @@ function createSensorState(): SensorState {
     lastActed: undefined,
     hintsTaken: undefined,
     cardsTaken: false,
+    homeTaken: false,
     lastVoice: undefined,
     ignoredSpeech: { total: 0, sectors: new Map(), beams: 0 },
   };

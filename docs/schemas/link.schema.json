@@ -3051,6 +3051,222 @@
           "properties": {
             "type": {
               "type": "string",
+              "const": "page"
+            },
+            "page": {
+              "type": "string",
+              "enum": [
+                "house",
+                "rooms",
+                "air",
+                "room",
+                "line",
+                "span",
+                "week",
+                "rank",
+                "doors",
+                "alarms",
+                "who"
+              ]
+            },
+            "room": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+              "maxLength": 64,
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                },
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                }
+              ]
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "temperature",
+                "humidity",
+                "co2",
+                "noise"
+              ]
+            },
+            "ago": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 29
+            },
+            "days": {
+              "type": "number",
+              "enum": [
+                7,
+                30
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "page"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "figures"
+            },
+            "figures": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "bars"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,8}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "days": {
+                      "minItems": 3,
+                      "maxItems": 30,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9999999
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "title",
+                    "days"
+                  ],
+                  "additionalProperties": false,
+                  "x-tavi-rules": [
+                    {
+                      "rule": "device.figures.some",
+                      "text": "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing."
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "parts"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "unit": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,8}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
+                    },
+                    "parts": {
+                      "minItems": 2,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                            "x-tavi-rules": [
+                              {
+                                "rule": "text.whole",
+                                "text": "The string holds no half of a surrogate pair."
+                              }
+                            ]
+                          },
+                          "value": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9999999
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "value"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "title",
+                    "parts"
+                  ],
+                  "additionalProperties": false,
+                  "x-tavi-rules": [
+                    {
+                      "rule": "device.figures.some",
+                      "text": "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing."
+                    }
+                  ]
+                }
+              ]
+            },
+            "private": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "figures"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
               "const": "chart"
             },
             "id": {

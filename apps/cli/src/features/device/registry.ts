@@ -95,8 +95,11 @@ export interface DeviceRegistry {
   readonly tell: (id: string, about: string | null) => Promise<DeviceRecord>;
   /** How it speaks, and the only tools its chat may use: what is given changes, and null is as the household has it. */
   readonly speaks: (id: string, next: DeviceSpeech) => Promise<DeviceRecord>;
-  /** What its screen shows of the home's sensors, and nothing else of them. */
-  readonly show: (id: string, shows: readonly HomeShow[]) => Promise<DeviceRecord>;
+  /** What its screen shows of the home's sensors, always and only when it is asked for, and nothing else of them. */
+  readonly show: (
+    id: string,
+    shows: { readonly always?: readonly HomeShow[] | undefined; readonly asked?: readonly HomeShow[] | undefined },
+  ) => Promise<DeviceRecord>;
   readonly setApprovals: (id: string, on: boolean) => Promise<DeviceRecord>;
   /** Takes it out, and forgets which chat was its own: the chat stays, and a device added under the same id later begins another. */
   readonly remove: (id: string) => Promise<DeviceRecord>;
@@ -202,6 +205,26 @@ function hears<Listener>(listeners: Listener[], listener: Listener): () => void 
 const tokenOfNobody = (): string => sha256Hex(randomBytes(32).toString("hex"));
 
 const same = (left: string, right: string): boolean => deviceKey(left) === deviceKey(right);
+
+/** What a device shows once a person changed some of it: a kind is there always or only when it is asked for, and not in both. */
+function shownOf(
+  device: Pick<DeviceRecord, "shows" | "showsAsked">,
+  said: { readonly always?: readonly HomeShow[] | undefined; readonly asked?: readonly HomeShow[] | undefined },
+): Pick<DeviceRecord, "shows" | "showsAsked"> {
+  // The last day of presence says who is in now as well.
+  const whole = (kinds: readonly HomeShow[]): readonly HomeShow[] => (kinds.includes("presence-day") ? [...kinds, "presence"] : kinds);
+  const asked = said.asked === undefined ? undefined : whole(said.asked);
+  // One list alone takes a kind out of the other, and with who is in now goes when somebody was.
+  const always = whole(
+    said.always ??
+      device.shows.filter((kind) => asked?.includes(kind) !== true && !(kind === "presence-day" && asked?.includes("presence") === true)),
+  );
+  const only = whole(asked ?? device.showsAsked);
+  return {
+    shows: HOME_SHOWS.filter((kind) => always.includes(kind)),
+    showsAsked: HOME_SHOWS.filter((kind) => only.includes(kind) && !always.includes(kind)),
+  };
+}
 
 export async function openDeviceRegistry(options: DeviceRegistryOptions): Promise<DeviceRegistry> {
   const { repository, settings, dataDirectory, now } = options;
@@ -400,11 +423,7 @@ export async function openDeviceRegistry(options: DeviceRegistryOptions): Promis
           voiceCore: tools === undefined || tools === null ? tools : coreOf(tools),
         }),
       ),
-    // The last day of presence says who is in now as well.
-    show: async (id, shows) =>
-      await change(id, () => ({
-        shows: HOME_SHOWS.filter((one) => shows.includes(one) || (one === "presence" && shows.includes("presence-day"))),
-      })),
+    show: async (id, shows) => await change(id, (device) => shownOf(device, shows)),
     setApprovals: async (id, on) => await change(id, () => ({ approves: on })),
     remove: async (id) =>
       await alone(async () => {

@@ -334,6 +334,8 @@ export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
   "web_fetch",
   // Offered once the person has stored a key for it: one step where a search takes several.
   "prices.quote",
+  // Offered once a person named the home's sensors: "how is the bedroom?" is one step.
+  "home.sensors",
   // Offered to a chat that may read a device, or can write to another chat: it is told which in each step's note, which a
   // small model follows at once. Behind the search, it messaged a person instead, or asked the one who was asking.
   // What a device can be set to is not in that note: `reach.list` says it.

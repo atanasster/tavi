@@ -251,15 +251,16 @@ Actions:
                              it speaks with, and the only tools its chat may use,
                              each home for as the rest of your home. With none of
                              them, says how they are and which voices there are
-  shows <id> [--kinds <a,b>|none]
+  shows <id> [--kinds <a,b>|none] [--asked <a,b>|none]
                              What of your home's sensors its screen shows, each
                              kind by itself: temperature, humidity, co2, noise,
                              doors, alarms, presence (who is in now) and
                              presence-day (and when somebody was, over the last
-                             day). Nothing until you say so, since anyone in the
-                             room can read it, and a kind that is not named is
-                             never sent to it. With no --kinds, says which they
-                             are
+                             day). --kinds are there always, and --asked for five
+                             minutes once somebody asks the device about them.
+                             Nothing until you say so, since anyone in the room
+                             can read it, and a kind in neither is never sent to
+                             it. With no flag, says which they are
   button <id> <button> [<question>]
                              Give a button of its boards something to ask in
                              the device's chat, as if you had typed it, once
@@ -508,6 +509,8 @@ export interface DeviceCliOptions {
   readonly speaks?: Omit<Extract<HardwarePayload, { readonly action: "speech" }>, "action" | "id">;
   /** (shows) What its screen shows of the home's sensors; absent, it is only said. */
   readonly shows?: readonly HomeShow[];
+  /** (shows) What it shows of them only when it is asked. */
+  readonly showsAsked?: readonly HomeShow[];
   /** (about, accept) What it is, in the household's words. */
   readonly deviceAbout?: string;
   /** (permit) Whose chats, and what they may be told; none with an empty list. */
@@ -746,7 +749,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
-    shows: ["--kinds", "--format", "--data-dir"],
+    shows: ["--kinds", "--asked", "--format", "--data-dir"],
     permit: ["--to", "--can", "--format", "--data-dir"],
     rule: [...RULE_FLAGS, "--format", "--data-dir"],
     setting: ["--board", "--level", "--format", "--data-dir"],
@@ -1012,6 +1015,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
         speaks: action === "speech" ? speechOf(flags) : undefined,
         shows: action === "shows" ? choicesFlag(flags, "--kinds", HOME_SHOWS, DEVICE_USAGE) : undefined,
+        showsAsked: action === "shows" ? choicesFlag(flags, "--asked", HOME_SHOWS, DEVICE_USAGE) : undefined,
         permitTo: flags.get("--to"),
         permits: permitsOf(flags),
         rule: action === "rule" ? ruleSaid(flags, DEVICE_USAGE) : undefined,

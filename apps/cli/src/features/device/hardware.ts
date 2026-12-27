@@ -324,7 +324,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return await changed(registry.speaks(id, { language, voice, tools }));
       }
       case "shows":
-        return await changed(registry.show(payload.id, payload.shows));
+        return await changed(registry.show(payload.id, { always: payload.shows, asked: payload.asked }));
       case "button": {
         const { id, button, say, lang = null, on = "hold" } = payload;
         return await changed(say === null ? registry.askNothing(id, button) : registry.ask(id, { button, say, lang, on }));

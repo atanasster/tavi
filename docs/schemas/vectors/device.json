@@ -7,6 +7,7 @@
     "device.cameras.unique": "No two cameras share an id.",
     "device.sensor.event-or-kind": "A sensor observation names exactly one of event and kind.",
     "max-keys": "At most the stated number of keys.",
+    "device.figures.some": "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing.",
     "device.hints.bytes": "The recognition hints are at most 4096 bytes as JSON.",
     "device.hints.phrase": "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders.",
     "device.hints.mishearing": "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop.",
@@ -337,6 +338,47 @@
       "definition": "DeviceBriefResult",
       "value": {},
       "valid": true
+    },
+    {
+      "name": "a reply's days, drawn",
+      "definition": "DeviceBriefResult",
+      "value": {
+        "figures": {
+          "kind": "bars",
+          "title": "Energy",
+          "unit": "kWh",
+          "days": [
+            112,
+            null,
+            0,
+            90
+          ]
+        },
+        "private": true
+      },
+      "valid": true
+    },
+    {
+      "name": "a reply's parts, none of which is anything",
+      "definition": "DeviceBriefResult",
+      "value": {
+        "figures": {
+          "kind": "parts",
+          "title": "Energy",
+          "parts": [
+            {
+              "name": "Heating",
+              "value": 0
+            },
+            {
+              "name": "Water",
+              "value": 0
+            }
+          ]
+        }
+      },
+      "valid": false,
+      "rule": "device.figures.some"
     },
     {
       "name": "a weather picture no device draws",

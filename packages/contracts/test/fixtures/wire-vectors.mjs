@@ -230,6 +230,16 @@ export function deviceWireVectors({
         },
       },
     },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: { ...envelope, sequence: 5, kind: "device.page", page: "line", room: "Kitchen", reading: "temperature", ago: 1 },
+      },
+    },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "h1", command: "device", payload: chart } },
     {
       from: "owner",

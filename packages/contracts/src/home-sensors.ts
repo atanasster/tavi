@@ -36,8 +36,11 @@ export type HomeShow = (typeof HOME_SHOWS)[number];
 /** Which of those a kind of sensor goes by. */
 export const homeShowOf = (kind: HomeSensorKind): HomeShow =>
   kind === "door" || kind === "window" ? "doors" : kind === "water" || kind === "smoke" || kind === "co" ? "alarms" : kind;
-/** What one device shows of the home. A kind that is not named is never sent to it. */
+/** So many of them, each by itself: what one device shows of the home always, or only once it is asked for it. A kind that is in neither is never sent to it. */
 export const DeviceShowsSchema = z.array(z.enum(HOME_SHOWS)).max(HOME_SHOWS.length);
+
+/** How long a kind that is shown only when it is asked for stays on a screen after it was. */
+export const HOME_ASKED_FOR_MS = 5 * 60_000;
 
 /** The most of each that a screen is sent, which is what a board keeps room for. */
 export const HOME_ROOMS_MAX = 12;
@@ -217,6 +220,24 @@ export const DeviceHomeSchema = z.strictObject({
     .optional(),
 });
 export type DeviceHome = z.infer<typeof DeviceHomeSchema>;
+
+/** The pages of a home that a device may be told to open: each as `HomePageSchema` says it. */
+export const HOME_PAGES = ["house", "rooms", "air", "room", "line", "span", "week", "rank", "doors", "alarms", "who"] as const;
+/**
+ * The page that answers what a person just asked: `room` one room, `line` a day of one of its readings, `span` its last 7 or
+ * 30 days, `week` its usual week, and `rank` how warm the rooms are beside each other. A device with no room of that name, or
+ * no such reading, leaves up what it shows.
+ */
+export const HomePageSchema = z.strictObject({
+  page: z.enum(HOME_PAGES),
+  room: HomeNameSchema.optional(),
+  reading: z.enum(HOME_READING_KINDS).optional(),
+  /** Of a `line`, the day so many days ago; absent, the last 24 hours. */
+  ago: z.number().int().min(1).max(29).optional(),
+  /** Of a `span`; absent, 7. */
+  days: z.literal([7, 30]).optional(),
+});
+export type HomePage = z.infer<typeof HomePageSchema>;
 
 /** What one sensor of a home says that it is now. An alarm that ended says so, which no observation does: it lapses. */
 export type HomeSensorFact =

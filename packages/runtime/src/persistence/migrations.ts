@@ -1175,6 +1175,13 @@ BEGIN DELETE FROM tavi_chat_permits
 )`);
     },
   },
+  {
+    // What a device's screen shows of the home's sensors only once somebody asks it for that, a JSON list.
+    id: "0059_device_shows_asked",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN shows_asked TEXT NOT NULL DEFAULT '[]'");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1490,6 +1497,7 @@ export const APPLICATION_TABLES = [
   "tavi_chat_permits",
   "tavi_device_rules",
   "tavi_device_settings",
+  "tavi_home_clock",
   "tavi_home_series",
   "tavi_home_stretches",
   "tavi_messaging_inbound_activity",

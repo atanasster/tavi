@@ -4,13 +4,16 @@ import {
   type DeviceBrief,
   DeviceBriefSchema,
   type DeviceBriefResult,
+  type DeviceFigures,
   type InvocationContext,
+  localDateTime,
   type ModelPort,
   type ModelRequest,
   type ScreenGrid,
 } from "@tavi/contracts";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 
+import { type FigureChoice, figureChoices, figuresOf } from "./answer-figures.js";
 import { cutToLength } from "./display-fit.js";
 import { namedNumbers, type NamedNumber, plainDashes } from "./spoken-numbers.js";
 
@@ -196,27 +199,59 @@ const MEANINGS: Readonly<Record<Kind, string>> = {
   choice: "the things the person is asked to choose between.",
 };
 
-/** The JSON form the model's answer is held to. */
-export function briefForm(kinds: readonly Kind[], things = 2, most: BriefLengths = LENGTHS): Record<string, unknown> {
-  const fields = fieldsOf(most, things);
-  const forms = kinds.map((kind) => ({
+/** The numbers of a table that a tool returned, for a screen that draws them: which column, and never a figure. */
+const FIGURE_MEANINGS: Readonly<Record<DeviceFigures["kind"], string>> = {
+  bars: "your reply is about how much of one thing there was over several days, and a tool returned the days: column is the figures it is about, title is what they are of, unit is theirs.",
+  parts:
+    "your reply is about what one whole is made of or spent on, and a tool returned its parts: column is their figures, title is the whole, unit is theirs. Never for things that are only compared.",
+};
+const figureKinds = (choices: readonly FigureChoice[]): readonly DeviceFigures["kind"][] => [
+  ...new Set(choices.map(({ draws }) => draws.kind)),
+];
+const figureForms = (choices: readonly FigureChoice[]): readonly Record<string, unknown>[] =>
+  figureKinds(choices).map((kind) => ({
     type: "object",
     properties: {
       kind: { const: kind },
-      ...fields[kind],
+      column: { enum: choices.filter(({ draws }) => draws.kind === kind).map(({ column }) => column) },
+      title: text(24),
+      unit: text(8),
     },
-    required: ["kind", ...Object.keys(fields[kind])],
+    required: ["kind", "column", "title", "unit"],
     additionalProperties: false,
   }));
+
+/** The JSON form the model's answer is held to. */
+export function briefForm(
+  kinds: readonly Kind[],
+  things = 2,
+  most: BriefLengths = LENGTHS,
+  choices: readonly FigureChoice[] = [],
+): Record<string, unknown> {
+  const fields = fieldsOf(most, things);
+  const forms = [
+    ...figureForms(choices),
+    ...kinds.map((kind) => ({
+      type: "object",
+      properties: {
+        kind: { const: kind },
+        ...fields[kind],
+      },
+      required: ["kind", ...Object.keys(fields[kind])],
+      additionalProperties: false,
+    })),
+  ];
   return forms.length === 1 ? (forms[0] ?? {}) : { anyOf: forms };
 }
 
 const isBulgarian = (words: string): boolean => (words.match(/[а-я]/giu)?.length ?? 0) > (words.match(/[a-z]/giu)?.length ?? 0);
 
 /** What the model is asked, after the reply it wrote. */
-function briefPrompt(kinds: readonly Kind[], reply: string): string {
+function briefPrompt(kinds: readonly Kind[], reply: string, choices: readonly FigureChoice[]): string {
+  const figures = figureKinds(choices);
   return [
-    `Now fill in the small screen that stands beside the voice. It shows the one thing from your reply worth keeping in view. Do not think it over. ${kinds.length > 1 ? "Pick the first kind that fits:" : "Fill in this:"}`,
+    `Now fill in the small screen that stands beside the voice. It shows the one thing from your reply worth keeping in view. Do not think it over. ${kinds.length + figures.length > 1 ? "Pick the first kind that fits:" : "Fill in this:"}`,
+    ...figures.map((kind) => `${kind}: ${FIGURE_MEANINGS[kind]}`),
     ...kinds.map((kind) => `${kind}: ${MEANINGS[kind]}`),
     `Write figures in digits with their unit or currency sign. Use only figures from your reply or from what a tool returned; leave a note or title empty rather than guess. Write in ${isBulgarian(reply) ? "Bulgarian" : "English"}.`,
   ].join("\n");
@@ -415,6 +450,32 @@ export function checkedBrief(answer: string, plan: BriefPlan, source: BriefSourc
   return "value" in checked.data && checked.data.value.length > most.value ? undefined : checked.data;
 }
 
+/** The column of figures that the model's `answer` picked, with its title: undefined when it picked none. */
+export function checkedFigures(answer: string, choices: readonly FigureChoice[], source: BriefSource): DeviceFigures | undefined {
+  let given: Record<string, unknown>;
+  try {
+    given = (JSON.parse(answer) ?? {}) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+  const choice = choices.find(({ column, draws }) => column === given["column"] && draws.kind === given["kind"]);
+  if (choice === undefined) return undefined;
+  const said = `${source.question}\n${source.reply}\n${source.tools}`;
+  const evidence = evidenceOf(said);
+  const title = shown(given["title"]);
+  const unit = shown(given["unit"]);
+  return figuresOf(
+    choice,
+    title !== undefined && figuresHold(title, evidence) && /^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}\p{Zs}]+$/u.test(title)
+      ? title
+      : undefined,
+    // A sign alone, as a currency's is, has no word that could be looked for.
+    unit !== undefined && !/\d/u.test(unit) && (wordsOf(unit).length === 0 ? said.includes(unit) : wordsHold(unit, evidence))
+      ? unit
+      : undefined,
+  );
+}
+
 /** Whether `note` only says `value`'s figures over again ("Arsenal won 3 to 1" under "3-1"). */
 function repeats(note: string | undefined, value: string): boolean {
   const figures = value.match(/\d+/gu) ?? [];
@@ -430,12 +491,14 @@ function rose(change: string, held: readonly NamedNumber[], reply: string): bool
 
 /** The tools whose results are anyone's to see: what any other returned may be the person's own. */
 const PUBLIC_TOOLS: ReadonlySet<string> = new Set(["web_search", "web_fetch"]);
+/** Whether numbers a tool returned are the person's own, as whatever a tool of theirs returned is. */
+const isPrivateFigures = (toolNames: readonly string[]): boolean => toolNames.some((name) => !PUBLIC_TOOLS.has(name));
 const mainWords = (brief: DeviceBrief): string =>
   "value" in brief ? brief.value : "text" in brief ? brief.text : "items" in brief ? brief.items.join(" ") : "";
 
 /** Whether `brief` shows something of the person's own: from a tool that reads it, or from what is remembered of them. */
 export function isPrivateBrief(brief: DeviceBrief, toolNames: readonly string[], remembered: string, source: BriefSource): boolean {
-  if (toolNames.some((name) => !PUBLIC_TOOLS.has(name))) return true;
+  if (isPrivateFigures(toolNames)) return true;
   if (remembered === "") return false;
   const open = evidenceOf(`${source.question}\n${source.tools}`);
   const own = evidenceOf(remembered);
@@ -461,8 +524,8 @@ const CHAT_SITES: ReadonlySet<string | undefined> = new Set(["chat-step1", "chat
 export interface SpokenBriefs {
   /** `models`, with each spoken reply kept as it completes; a chat's next call ends the brief of the one before. */
   recording<Port extends Pick<ModelPort, "stream">>(models: Port): Port;
-  /** The short form of the reply `taskId`'s last turn ended with: none when it has nothing to show, or is over. */
-  make(taskId: string): Promise<DeviceBriefResult>;
+  /** The short form of the reply `taskId`'s last turn ended with, or its numbers with `figures`: none when it has nothing to show, or is over. */
+  make(taskId: string, asked?: { readonly figures?: true | undefined }): Promise<DeviceBriefResult>;
   /** Ends the brief being made for `taskId`: the person is speaking. */
   stop(taskId: string): void;
 }
@@ -473,6 +536,8 @@ export function createSpokenBriefs(deps: {
   /** The owner is shutting down. */
   readonly signal: AbortSignal;
   readonly warn?: (message: string, fields?: Record<string, unknown>) => void;
+  /** The time zone that a workspace's days are of; absent, UTC. */
+  readonly zoneOf?: (workspaceId: string) => Promise<string>;
 }): SpokenBriefs {
   const last = new Map<string, SpokenReply>();
   const making = new Map<string, AbortController>();
@@ -504,7 +569,7 @@ export function createSpokenBriefs(deps: {
         },
       };
     },
-    make: async (taskId) => {
+    make: async (taskId, { figures } = {}) => {
       const reply = last.get(taskId);
       if (reply === undefined || port === undefined) return {};
       stop(taskId);
@@ -514,6 +579,7 @@ export function createSpokenBriefs(deps: {
         return await makeBrief(
           { ...deps, models: port },
           reply,
+          figures === true,
           AbortSignal.any([ended.signal, deps.signal, AbortSignal.timeout(DEVICE_BRIEF_TIMEOUT_MS)]),
         );
       } catch (error) {
@@ -530,6 +596,7 @@ export function createSpokenBriefs(deps: {
 /** What the turn that ended in `reply` was asked, read and remembered. */
 function sourceOf({ request, text: reply }: SpokenReply): {
   readonly source: BriefSource;
+  readonly outputs: readonly unknown[];
   readonly toolNames: readonly string[];
   readonly remembered: string;
 } {
@@ -542,6 +609,7 @@ function sourceOf({ request, text: reply }: SpokenReply): {
       reply,
       tools: results.map((result) => (typeof result.output === "string" ? result.output : JSON.stringify(result.output ?? ""))).join("\n"),
     },
+    outputs: results.filter(({ isError }) => !isError).map(({ output }) => output),
     toolNames: turn.flatMap((message) => (message.toolCalls ?? []).map(({ name }) => name)),
     remembered: turn[0]?.contextText ?? "",
   };
@@ -557,14 +625,26 @@ const BRIEF_ATTEMPT_NUMBER = 1_000_002;
  * machine still does. Nothing to show, a call that failed or was ended by `signal`: no brief.
  */
 async function makeBrief(
-  deps: { readonly models: Pick<ModelPort, "stream">; readonly now: () => string; readonly newId: () => string },
+  deps: {
+    readonly models: Pick<ModelPort, "stream">;
+    readonly now: () => string;
+    readonly newId: () => string;
+    readonly zoneOf?: (workspaceId: string) => Promise<string>;
+  },
   reply: SpokenReply,
+  withFigures: boolean,
   signal: AbortSignal,
 ): Promise<DeviceBriefResult> {
-  const { source, toolNames, remembered } = sourceOf(reply);
+  const { source, outputs, toolNames, remembered } = sourceOf(reply);
   const most = briefLengths(reply.context.turnDevice?.screen);
   const plan = planBrief(source, most);
   if (plan.kinds.every((kind) => kind === "none")) return {};
+  // A yes or a no is the answer, whatever a table says beside it.
+  let choices: readonly FigureChoice[] = [];
+  if (withFigures && outputs.length > 0 && !plan.kinds.includes("yesno") && !plan.kinds.includes("choice")) {
+    const zone = (await deps.zoneOf?.(reply.context.workspaceId)) ?? "UTC";
+    choices = figureChoices(outputs, localDateTime(new Date(deps.now()), zone), zone);
+  }
   const attemptId = `brief-${deps.newId()}`;
   const at = deps.now();
   const { step: _step, ...request } = reply.request;
@@ -576,16 +656,18 @@ async function makeBrief(
       purpose: "summary",
       maxOutputTokens: BRIEF_MAX_OUTPUT_TOKENS,
       toolChoice: "none",
-      answerForm: { name: "screen", schema: briefForm(plan.kinds, plan.things, most) },
+      answerForm: { name: "screen", schema: briefForm(plan.kinds, plan.things, most, choices) },
       messages: [
         ...request.messages,
         { id: `${attemptId}-assistant`, role: "assistant", text: reply.text, createdAt: at },
-        { id: `${attemptId}-user`, role: "user", text: briefPrompt(plan.kinds, reply.text), createdAt: at },
+        { id: `${attemptId}-user`, role: "user", text: briefPrompt(plan.kinds, reply.text, choices), createdAt: at },
       ],
     },
     { signal, onEvent: () => {}, context: reply.context, site: "brief" },
   );
   if (outcome.status !== "completed" || signal.aborted) return {};
+  const figures = checkedFigures(outcome.text, choices, source);
+  if (figures !== undefined) return isPrivateFigures(toolNames) ? { figures, private: true } : { figures };
   const brief = checkedBrief(outcome.text, plan, source, most);
   if (brief === undefined) return {};
   return isPrivateBrief(brief, toolNames, remembered, source) ? { brief, private: true } : { brief };

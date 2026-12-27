@@ -55,6 +55,7 @@ import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
 import { peersOf } from "../features/device/peers.js";
 import { createHomeScreens, type HomeScreens } from "../features/device/home-screens.js";
+import { HOME_TOOL_ID, registerHomeTool } from "../features/device/home-tool.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
@@ -1219,6 +1220,8 @@ export async function serve(
       ...(displayQuestions.has(runtime) ? DISPLAY_TOOL_IDS : []),
       // Offered further only where the chat may read one.
       ...(runtime.devices.list().length > 0 ? [DEVICES_READ_TOOL_ID] : []),
+      // Offered further only where a person named the home's sensors, and lets the device say something of them.
+      ...(runtime.tools.has(HOME_TOOL_ID) ? [HOME_TOOL_ID] : []),
     ]);
   } catch (error) {
     // Unpublish before releasing: a stale discovery record would send clients to
@@ -1713,6 +1716,8 @@ function watchNamedDevice(
   protocolVersion: number,
   /** Whether the device said it has a screen for cards. */
   screen: () => boolean,
+  /** And one with the pages of a home's sensors. */
+  pages: () => boolean,
   camera: DeviceCamera,
   /** The cameras it holds: undefined, the one that has no name of its own (`DEFAULT_CAMERA_ID`). */
   cameras: readonly DeviceWatchedCamera[] | undefined,
@@ -1762,8 +1767,14 @@ function watchNamedDevice(
           ...(protocolVersion < HOME_SINCE
             ? []
             : [
-                homeScreensOf(runtime).watch(deviceId, workspaceId, (home) =>
-                  connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.home", ...home }),
+                homeScreensOf(runtime).watch(
+                  deviceId,
+                  workspaceId,
+                  (home) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.home", ...home }),
+                  {
+                    has: pages,
+                    open: (page) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.page", ...page }),
+                  },
                 ),
               ]),
           ...(protocolVersion < MANIFESTS_SINCE
@@ -2752,6 +2763,15 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
     onNoted: () => presenceChangedOn(runtime, workspaceId),
   });
   homeScreensOf(runtime).named(workspaceId, on ? settings.sensorHome : undefined);
+  if (on && settings.sensorHome !== undefined && !runtime.tools.has(HOME_TOOL_ID))
+    registerHomeTool(runtime.tools, {
+      screens: homeScreensOf(runtime),
+      deviceOf: async (context) => {
+        const chat = await runtime.store.asPort().repositories.tasks.get(context.chatTaskId ?? context.runId);
+        return chat === undefined ? undefined : deviceOfChat(chat);
+      },
+      now: () => Date.parse(runtime.clock.now()),
+    });
   offerSnapshotTool(runtime);
   // The home's cameras go through the same connection: offered, or taken back, with it.
   await offerCameraTool(runtime, state);
@@ -5965,6 +5985,7 @@ async function dispatchCommand(
                   workspaceId,
                   protocolVersion,
                   () => sensorStateOf(named).cardsTaken,
+                  () => sensorStateOf(named).homeTaken,
                   deviceCameraOf(named),
                   withCamera ? cameras : [],
                   async (device) => await watchedNow(runtime, state, device),

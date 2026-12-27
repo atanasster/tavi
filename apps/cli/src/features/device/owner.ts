@@ -420,6 +420,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       deps.sensors.capabilities = input.capabilities.kinds;
       deps.sensors.hintsTaken = input.capabilities.hints === true;
       deps.sensors.cardsTaken = input.capabilities.cards === true;
+      deps.sensors.homeTaken = input.capabilities.home === true;
     }
     const hints = await deps.hintsOf?.();
     const scheduler = deps.schedulerStatus?.();
@@ -464,7 +465,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "brief") {
     // The device's own chat only: another's is nothing it may show, and answers as a reply with nothing to show does.
     const own = await deps.homeOf(workspaceId, principalId);
-    return { ok: true, result: own === input.taskId ? ((await deps.briefs?.make(own)) ?? {}) : {} };
+    return { ok: true, result: own === input.taskId ? ((await deps.briefs?.make(own, { figures: input.figures })) ?? {}) : {} };
   }
   if (input.action === "notice")
     return { ok: true, result: { recorded: (await deps.answerNotice?.(input.noticeId, input.answer)) ?? false } };

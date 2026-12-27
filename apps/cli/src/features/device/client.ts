@@ -316,12 +316,23 @@ export async function deviceCliCommand(
               (device) => `${speechLines(device).join("\n")}\n`,
             );
       case "shows":
-        return options.shows === undefined
+        return options.shows === undefined && options.showsAsked === undefined
           ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
               const { device } = result as HardwareShown;
-              print(io, options, { shows: device.shows }, showsLine(device));
+              print(io, options, { shows: device.shows, asked: device.showsAsked }, showsLine(device));
             })
-          : await changeDevice(options, io, host, { action: "shows", id, shows: [...options.shows] }, showsLine);
+          : await changeDevice(
+              options,
+              io,
+              host,
+              {
+                action: "shows",
+                id,
+                ...(options.shows === undefined ? {} : { shows: [...options.shows] }),
+                ...(options.showsAsked === undefined ? {} : { asked: [...options.showsAsked] }),
+              },
+              showsLine,
+            );
       case "permit":
         return options.permitTo === undefined
           ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
@@ -850,14 +861,18 @@ const speechLines = ({ id, language, voice, voiceCore }: ServedDeviceInfo): read
   `  tools: ${voiceCore === null ? "as the rest of your home" : `only ${voiceCore.join(", ")}`}`,
 ];
 
-const showsLine = ({ id, shows }: ServedDeviceInfo): string =>
-  `${id} shows ${shows.length === 0 ? "nothing of your home's sensors" : `of your home: ${shows.join(", ")}`}\n${
-    shows.includes("presence-day")
-      ? "Everybody who sees its screen learns when somebody was home over the last 24 hours, and when nobody was.\n"
-      : shows.includes("presence")
-        ? "Everybody who sees its screen learns whether somebody is home now.\n"
-        : ""
-  }`;
+const showsLine = ({ id, shows, showsAsked }: ServedDeviceInfo): string => {
+  const alone = showsAsked.length === 0 ? "" : " by itself";
+  const lines = [
+    `${id} shows ${shows.length === 0 ? `nothing of your home's sensors${alone}` : `of your home: ${shows.join(", ")}`}`,
+    ...(showsAsked.length === 0 ? [] : [`once somebody asks it, and for five minutes: ${showsAsked.join(", ")}`]),
+  ];
+  const learns = shows.includes("presence") ? "Everybody who sees its screen learns" : "Everybody who asks it learns";
+  const all = [...shows, ...showsAsked];
+  if (all.includes("presence-day")) lines.push(`${learns} when somebody was home over the last 24 hours, and when nobody was.`);
+  else if (all.includes("presence")) lines.push(`${learns} whether somebody is home now.`);
+  return `${lines.join("\n")}\n`;
+};
 
 const PERMIT_WORDS = {
   see: "knows it is there",
@@ -890,6 +905,7 @@ async function showDevice(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
       `  its folder is ${device.folder}`,
       ...(device.language === null && device.voice === null && device.voiceCore === null ? [] : speechLines(device).slice(1)),
       ...(device.shows.length === 0 ? [] : [`  its screen shows of your home: ${device.shows.join(", ")}`]),
+      ...(device.showsAsked.length === 0 ? [] : [`  and once somebody asks: ${device.showsAsked.join(", ")}`]),
       ...device.parts.flatMap(({ part, seenAt, goneAt, cable, controllers = [] }) => {
         const report = device.reports.find(({ board }) => board === part);
         const now = nowText(report);

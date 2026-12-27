@@ -553,6 +553,29 @@
       "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":5,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.home\",\"rooms\":[{\"name\":\"Kitchen\",\"picture\":\"pot\",\"temperature\":21.4,\"lost\":{\"temperature\":1796544000},\"who\":\"nobody\",\"was\":\"000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000\"}],\"doors\":[{\"name\":\"Front door\",\"open\":true,\"since\":1796544000}],\"alarms\":[{\"name\":\"Under the sink\",\"is\":\"water\",\"state\":\"fine\",\"heard\":1796544000,\"battery\":80}],\"kept\":[\"temperature\"],\"comfortable\":{\"temperature\":[20,23.5]},\"days\":[{\"room\":\"Kitchen\",\"reading\":\"temperature\",\"day\":[null,null,null,null,204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229,230,231,232,233,234,235,236,237,238,239,240,241,242,243,244,245,246,247]}]}}"
     },
     {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 5,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.page",
+          "page": "line",
+          "room": "Kitchen",
+          "reading": "temperature",
+          "ago": 1
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":5,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.page\",\"page\":\"line\",\"room\":\"Kitchen\",\"reading\":\"temperature\",\"ago\":1}}"
+    },
+    {
       "from": "device",
       "definition": "Request",
       "valid": true,

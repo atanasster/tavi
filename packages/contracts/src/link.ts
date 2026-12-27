@@ -9,10 +9,11 @@ import {
   DEVICE_LIVE_STATES,
   DEVICE_NOTICE_ANSWERS,
   deviceBriefForms,
+  deviceFiguresForms,
 } from "./device-ipc.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { HOME_CHART_ASK, HomeChartSchema, type HomeChart } from "./home-charts.js";
-import { DeviceHomeSchema, HomeDaySchema, type DeviceHome } from "./home-sensors.js";
+import { DeviceHomeSchema, HomeDaySchema, HomePageSchema, type DeviceHome } from "./home-sensors.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import {
   AcceptMessageSchema,
@@ -350,6 +351,10 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
     .refine(({ n, of }) => n < of, LINK_HOME_MESSAGE),
   /** The last day of a reading of the home's that is kept, in place of the one before. */
   z.strictObject({ type: z.literal("spark"), ...HomeDaySchema.shape }),
+  /** The page of the home that it is to open now, since a person at its device asked for what is on it. */
+  z.strictObject({ type: z.literal("page"), ...HomePageSchema.shape }),
+  /** The numbers of the answer that is being said, for a board with those pages to draw. `private`: as a brief's. */
+  z.strictObject({ type: z.literal("figures"), figures: deviceFiguresForms(shownText), private: z.boolean().optional() }),
   /** The chart that was asked for as `id` (`open`), in pieces as a home comes: of a part that is in none, nothing is known. */
   z
     .strictObject({

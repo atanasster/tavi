@@ -67,12 +67,18 @@ describe("a person's own decisions", () => {
   it("keeps the host's screen, camera and motors from a member's chats, until they are an admin", async () => {
     const { host, runtime, said } = await home();
     const denied = async (principalId: string) =>
-      (await runtime.toolRulesInForce("default", principalId)).filter((rule) => rule.ruleId.startsWith("profile-member-")).length;
-    expect([await denied(SAM), await denied("operator")]).toEqual([6, 0]);
+      (await runtime.toolRulesInForce("default", principalId))
+        .filter((rule) => rule.ruleId.startsWith("profile-member-") && rule.decision === "deny")
+        .map(({ toolPattern }) => toolPattern);
+    // Who is in, and what of the home is open, are the admins' to ask as well.
+    expect([await denied(SAM), await denied("operator")]).toEqual([
+      ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"],
+      [],
+    ]);
     const shown = await said(SAM, "put it on the countertop");
     expect(shown.outcome).toMatchObject({ status: "completed", finalText: expect.stringContaining("for its admins to use") });
     expect(await host.ask("people", { action: "role", personId: SAM, role: "admin" })).toMatchObject({ ok: true });
-    expect(await denied(SAM)).toBe(0);
+    expect(await denied(SAM)).toEqual([]);
   });
 
   it("opens the host's folders to an admin's chats, and to nobody's who is one no more", async () => {

@@ -18,7 +18,7 @@ const NOON = Date.parse("2026-07-01T09:00:00.000Z");
 function device() {
   const asked: DevicePayload[] = [];
   const log: string[] = [];
-  const changes = { asks: 0 };
+  const changes = { asks: 0, pages: 0 };
   /** `answer`: what a chart it is asked for is, or undefined as it is away. */
   const owner = { away: false, recorded: true, answer: undefined as HomeChart | undefined };
   const wire = { open: true };
@@ -26,6 +26,7 @@ function device() {
   const boards: { shows: (kind: LinkCapabilityKind) => boolean; send: (message: LinkServerMessage) => boolean }[] = [];
   const screens = boardScreens({
     onCard: () => {},
+    onPage: () => void changes.pages++,
     screens: () => boards,
     ask: (async (payload: DevicePayload) => {
       asked.push(payload);
@@ -380,6 +381,25 @@ describe("the home's sensors", () => {
     event("device.home", home);
     expect(got.slice(5)).toEqual([{ type: "home", n: 0, of: 1, ...home }]);
     expect(join("home").got).toHaveLength(1);
+  });
+
+  it("open the page that answers a question on each board that has it, and say so only where one does", () => {
+    const { join, event, changes, wire } = device();
+    const page = { page: "span", room: "Kitchen", reading: "temperature", days: 7 };
+    const lamp = join("live").got;
+    event("device.page", page);
+    expect([lamp, changes.pages]).toEqual([[], 0]);
+    const { got } = join("home");
+    event("device.page", page);
+    expect(got.at(-1)).toEqual({ type: "page", ...page });
+    event("device.page", { page: "house" });
+    expect(got.at(-1)).toEqual({ type: "page", page: "house" });
+    expect(changes.pages).toBe(2);
+    // It answers what was asked then: a board that comes later is not turned to it.
+    expect(join("home").got.some(({ type }) => type === "page")).toBe(false);
+    wire.open = false;
+    event("device.page", page);
+    expect(changes.pages).toBe(2);
   });
 
   it("have a chart, sent to the board whose person opened it, and of two the last", async () => {

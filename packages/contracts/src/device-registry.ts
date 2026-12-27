@@ -110,6 +110,8 @@ export const DeviceRecordSchema = z.strictObject({
   voiceCore: VoiceCoreSchema.nullable(),
   /** What its screen shows of the home's sensors. Nothing until a person says so: anybody in the room can read it. */
   shows: DeviceShowsSchema,
+  /** What it shows of them for five minutes once somebody asks it for that, and not otherwise. No kind is in both. */
+  showsAsked: DeviceShowsSchema,
   addedAt: z.string(),
   parts: z.array(DevicePartSchema).max(DEVICE_PARTS_MAX),
   /** Of its boards, and of itself when it brings its own sidecar. */
@@ -120,7 +122,7 @@ export type DeviceRecord = Readonly<z.infer<typeof DeviceRecordSchema>>;
 
 /** What a person changes of a device. */
 export type DeviceChange = Partial<
-  Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore" | "shows">
+  Pick<DeviceRecord, "handle" | "name" | "area" | "about" | "approves" | "language" | "voice" | "voiceCore" | "shows" | "showsAsked">
 >;
 
 /** A board let in, and what it proves itself with from now on: the token is the board's alone, and its digest is kept. */

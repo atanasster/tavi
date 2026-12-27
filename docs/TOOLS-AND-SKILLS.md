@@ -152,7 +152,7 @@ remote model's chat under `auto` defers.
 ### `tools.profile`: compact and voice
 
 `tools.profile` overrides the above for an attended chat. `compact` lists a
-small everyday core (reminders, to-dos, memory, web search; `devices.read`,
+small everyday core (reminders, to-dos, memory, web search; `home.sensors`, `devices.read`,
 `devices.call`, `devices.set`, `chats.send` and `chats.ask` in a chat that can use them) and puts every
 other tool the chat may use behind `tools.search`, even on a local model.
 `voice` is for a spoken turn: it lists only the tools in `tools.voiceCore`
@@ -401,7 +401,7 @@ installed plugin's are not listed: `tavi plugins show` and `tavi mcp show`
 review them. Nor are the tools an owner composes only once something is set
 up: `web_search` (a search provider), `browser.request_handoff` (when the
 live view is served) and `desktop.*` (with `tavi.desktop` enabled,
-[DESKTOP.md](DESKTOP.md)), `camera.look` and `sensors.snapshot` (on an owner that reads a sensor: a device's, or one with `sensor.os` or `sensor.sources`), `devices.read`, `devices.describe` (which `tavi serve` has, for a chat that [may read a device](DEVICE.md#which-chats-may-read-a-device)), `devices.call` (for one that [can have a device do something](DEVICE.md#having-a-device-say-show-look-or-do-something)), `devices.set` (for one that knows of a device with [a setting it can change](DEVICE.md#what-a-device-is-set-to)), `reach.list` (for one that may, or that [can write to another chat](CONCEPTS.md#chats-that-write-to-each-other)) and `motion.*` (with `--motion-controller`, [DEVICE.md](DEVICE.md#moving)); `video.*` is offered only where FFmpeg is
+[DESKTOP.md](DESKTOP.md)), `camera.look` and `sensors.snapshot` (on an owner that reads a sensor: a device's, or one with `sensor.os` or `sensor.sources`), `devices.read`, `devices.describe` (which `tavi serve` has, for a chat that [may read a device](DEVICE.md#which-chats-may-read-a-device)), `devices.call` (for one that [can have a device do something](DEVICE.md#having-a-device-say-show-look-or-do-something)), `devices.set` (for one that knows of a device with [a setting it can change](DEVICE.md#what-a-device-is-set-to)), `home.sensors` (how the home is and was by [the sensors you placed](DEVICE.md#the-homes-sensors-on-its-screen), once you placed any; a device's chat has it as far as its screen may show them, a group chat never), `reach.list` (for one that may, or that [can write to another chat](CONCEPTS.md#chats-that-write-to-each-other)) and `motion.*` (with `--motion-controller`, [DEVICE.md](DEVICE.md#moving)); `video.*` is offered only where FFmpeg is
 found ([VIDEO.md](VIDEO.md)); `tools.search` is the workflow's own,
 added to a turn that has something waiting behind it. The columns are the registration's own fields:
 

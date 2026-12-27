@@ -427,6 +427,11 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 128
+            },
+            "figures": {
+              "type": "boolean",
+              "const": true,
+              "x-tavi-since": 16
             }
           },
           "required": [
@@ -956,6 +961,10 @@
                 "cards": {
                   "type": "boolean",
                   "x-tavi-since": 13
+                },
+                "home": {
+                  "type": "boolean",
+                  "x-tavi-since": 16
                 },
                 "manifests": {
                   "maxItems": 8,
@@ -2077,6 +2086,115 @@
               "additionalProperties": false
             }
           ]
+        },
+        "figures": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "bars"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8
+                },
+                "days": {
+                  "minItems": 3,
+                  "maxItems": 30,
+                  "type": "array",
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9999999
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "title",
+                "days"
+              ],
+              "additionalProperties": false,
+              "x-tavi-rules": [
+                {
+                  "rule": "device.figures.some",
+                  "text": "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing."
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "const": "parts"
+                },
+                "title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 24
+                },
+                "unit": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 8
+                },
+                "parts": {
+                  "minItems": 2,
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 24
+                      },
+                      "value": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9999999
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "kind",
+                "title",
+                "parts"
+              ],
+              "additionalProperties": false,
+              "x-tavi-rules": [
+                {
+                  "rule": "device.figures.some",
+                  "text": "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing."
+                }
+              ]
+            }
+          ],
+          "x-tavi-since": 16
         },
         "private": {
           "type": "boolean",
@@ -4591,6 +4709,107 @@
             "rooms",
             "doors",
             "alarms"
+          ],
+          "x-tavi-since": 16
+        },
+        {
+          "type": "object",
+          "properties": {
+            "protocolVersion": {
+              "type": "number",
+              "const": 9
+            },
+            "epoch": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "sequence": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "runId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "attemptId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+            },
+            "kind": {
+              "type": "string",
+              "const": "device.page"
+            },
+            "page": {
+              "type": "string",
+              "enum": [
+                "house",
+                "rooms",
+                "air",
+                "room",
+                "line",
+                "span",
+                "week",
+                "rank",
+                "doors",
+                "alarms",
+                "who"
+              ]
+            },
+            "room": {
+              "type": "string",
+              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+              "maxLength": 64,
+              "x-tavi-rules": [
+                {
+                  "rule": "text.whole",
+                  "text": "The string holds no half of a surrogate pair."
+                },
+                {
+                  "rule": "utf8-bytes",
+                  "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                }
+              ]
+            },
+            "reading": {
+              "type": "string",
+              "enum": [
+                "temperature",
+                "humidity",
+                "co2",
+                "noise"
+              ]
+            },
+            "ago": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 29
+            },
+            "days": {
+              "type": "number",
+              "enum": [
+                7,
+                30
+              ]
+            }
+          },
+          "required": [
+            "protocolVersion",
+            "epoch",
+            "sequence",
+            "runId",
+            "attemptId",
+            "at",
+            "kind",
+            "page"
           ],
           "x-tavi-since": 16
         },

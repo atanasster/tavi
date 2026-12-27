@@ -44,6 +44,8 @@ interface DeviceRow {
   readonly voice_core: string | null;
   /** A JSON list of what it shows of the home. */
   readonly shows: string;
+  /** And of what it shows only when it is asked for. */
+  readonly shows_asked: string;
   readonly added_at: string;
 }
 
@@ -151,6 +153,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         voice: row.voice,
         voiceCore: row.voice_core === null ? null : (JSON.parse(row.voice_core) as unknown),
         shows: JSON.parse(row.shows) as unknown,
+        showsAsked: JSON.parse(row.shows_asked) as unknown,
         addedAt: row.added_at,
         parts: parts
           .filter((part) => part.device_id === row.id)
@@ -184,7 +187,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   add({ by, ...device }: NewDevice, now: string): DeviceRecord {
     const made = DeviceRecordSchema.parse({
       ...device,
-      ...{ language: null, voice: null, voiceCore: null, shows: [] },
+      ...{ language: null, voice: null, voiceCore: null, shows: [], showsAsked: [] },
       ...{ addedAt: now, parts: [], manifests: [], buttons: [] },
     });
     return this.#transaction(() => {
@@ -222,11 +225,12 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         this.#db()
           .prepare(
             `UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, about = ?, approves = ?,
-               language = ?, voice = ?, voice_core = ?, shows = ? WHERE id = ?`,
+               language = ?, voice = ?, voice_core = ?, shows = ?, shows_asked = ? WHERE id = ?`,
           )
           .run(
             ...[next.handle, next.name, deviceKey(next.name), next.area, next.about, next.approves ? 1 : 0],
-            ...[next.language, next.voice, next.voiceCore === null ? null : JSON.stringify(next.voiceCore), JSON.stringify(next.shows), id],
+            ...[next.language, next.voice, next.voiceCore === null ? null : JSON.stringify(next.voiceCore)],
+            ...[JSON.stringify(next.shows), JSON.stringify(next.showsAsked), id],
           ),
       );
       return next;

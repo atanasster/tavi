@@ -197,6 +197,52 @@ describe("a checked brief", () => {
     expect(JSON.stringify(asked[1]?.answerForm)).toContain('"value":{"type":"string","maxLength":11}');
   });
 
+  it("draws a tool's table where it was asked for that, held back unless the tool is a public one", async () => {
+    const table = {
+      use: [
+        { name: "Heating", kwh: 12.4 },
+        { name: "Water", kwh: 4 },
+      ],
+    };
+    const said = '{"kind":"parts","column":"kwh","title":"Energy","unit":"kWh"}';
+    const madeOf = async (tool: string, figures?: true) => {
+      const asked: ModelRequest[] = [];
+      const answers = ["Mostly the heating, twelve kWh.", said];
+      const briefs = createSpokenBriefs({ now: () => "2026-12-25T10:00:00.000Z", newId: () => "1", signal: new AbortController().signal });
+      const models = briefs.recording({
+        stream: async (request: ModelRequest) => {
+          asked.push(request);
+          return { status: "completed", text: answers[asked.length - 1] ?? "", toolCalls: [] };
+        },
+      } as unknown as Pick<ModelPort, "stream">);
+      const messages = [
+        { id: "u", role: "user", text: "What uses the energy?" },
+        { id: "a", role: "assistant", text: "", toolCalls: [{ id: "c", name: tool, input: {} }] },
+        { id: "t", role: "tool", text: "", toolResults: [{ toolCallId: "c", toolName: tool, output: table, isError: false }] },
+      ];
+      await models.stream(
+        { spoken: true, messages } as unknown as ModelRequest,
+        { context: { runId: "chat", workspaceId: "default" }, site: "chat-step1" } as unknown as Parameters<ModelPort["stream"]>[1],
+      );
+      return { made: await briefs.make("chat", { figures }), form: JSON.stringify(asked[1]?.answerForm) };
+    };
+    const figures = {
+      kind: "parts",
+      title: "Energy",
+      unit: "kWh",
+      parts: [
+        { name: "Heating", value: 124 },
+        { name: "Water", value: 40 },
+      ],
+    };
+    expect((await madeOf("web_fetch", true)).made).toEqual({ figures });
+    expect((await madeOf("energy.report", true)).made).toEqual({ figures, private: true });
+    // A device that draws none is offered none.
+    const plain = await madeOf("web_fetch");
+    expect(plain.form).not.toContain("column");
+    expect(plain.made.figures).toBeUndefined();
+  });
+
   it("shows no figure that nobody gave", () => {
     expect(briefOf(apple, { kind: "number", title: "Apple", value: "$274", note: "" })).toBeUndefined();
     expect(briefOf(apple, { kind: "change", title: "Apple", value: "273.40", change: "+9.9%" })).toEqual({

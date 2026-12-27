@@ -1,0 +1,146 @@
+import { HOME_SHOWS, type DeviceHome, type HomeChart, type HomeShow, type InvocationContext } from "@tavi/contracts";
+import { ToolRegistry } from "@tavi/runtime";
+import { describe, expect, it } from "vitest";
+
+import type { HomeSubject } from "../../../src/features/device/home-ask.js";
+import { HOME_TOOL_ID, registerHomeTool, type HomeToolDependencies } from "../../../src/features/device/home-tool.js";
+
+/** `home.sensors`: what it says of now and of before, why it says nothing of before, and what is on the screen for it. */
+
+const NOW = Date.parse("2026-12-08T10:03:00.000Z");
+const HOME: DeviceHome = {
+  rooms: [
+    { name: "Bedroom", picture: "bed", temperature: 19.4, who: "nobody" },
+    { name: "Kitchen", picture: "pot", temperature: 23.1, humidity: 41 },
+  ],
+  doors: [],
+  alarms: [],
+};
+const CHART: HomeChart = { day: [194, null, 201], past: [null, [180, 210, 195], [190, 220, 205]], hours: [] } as unknown as HomeChart;
+
+function home({
+  may = HOME_SHOWS,
+  chart = CHART,
+  up,
+  hasScreen = true,
+  deviceId = "hall",
+}: {
+  may?: readonly HomeShow[];
+  chart?: HomeChart | undefined;
+  up?: HomeSubject;
+  hasScreen?: boolean;
+  /** Whose chat asks; "": of no device. */
+  deviceId?: string;
+} = {}) {
+  const asked: unknown[] = [];
+  const opened: unknown[] = [];
+  const screens: HomeToolDependencies["screens"] = {
+    tells: (workspaceId, deviceId) => workspaceId === "default" && (deviceId === undefined || may.length > 0),
+    view: async (workspaceId) =>
+      workspaceId === "default" ? { home: HOME, may, remembered: [{ room: "Bedroom", reading: "temperature" }] } : undefined,
+    remembered: async (_workspaceId, deviceId, ask) => {
+      asked.push({ deviceId, ...ask });
+      return chart;
+    },
+    zoneOf: async () => "Europe/Sofia",
+    subject: () => up,
+    open: (deviceId, _workspaceId, page, kinds, subject) => {
+      opened.push({ deviceId, page, kinds, subject });
+      return hasScreen;
+    },
+  };
+  const tools = new ToolRegistry();
+  registerHomeTool(tools, { screens, deviceOf: async () => deviceId || undefined, now: () => NOW });
+  const tool = tools.get(HOME_TOOL_ID);
+  const context = { workspaceId: "default", principalId: "operator", runId: "chat" } as InvocationContext;
+  return {
+    ...{ asked, opened },
+    ask: async (input: unknown, from: Partial<InvocationContext> = {}) =>
+      (await tool?.handler({ input, context: { ...context, ...from }, signal: new AbortController().signal } as never)) as Record<
+        string,
+        unknown
+      >,
+    offered: async (from: object) => (await tools.listOffered({ workspaceId: "default", ...from })).length === 1,
+  };
+}
+
+describe("home.sensors", () => {
+  it("says how it is, and opens the page of it", async () => {
+    const { ask, opened, asked } = home();
+    const said = await ask({ room: "kitchen" });
+    expect(said).toMatchObject({
+      now: { rooms: [{ room: "Kitchen", temperatureC: 23.1, humidityPct: 41 }] },
+      onScreenNow: "the page of Kitchen",
+    });
+    expect(said).not.toHaveProperty("past");
+    expect(said).not.toHaveProperty("notKnown");
+    expect(opened).toMatchObject([
+      { deviceId: "hall", page: { page: "room", room: "Kitchen" }, subject: { room: "Kitchen", when: "now" } },
+    ]);
+    expect(asked).toEqual([]);
+  });
+
+  it("says how it was yesterday and over a week, out of what is remembered", async () => {
+    const { ask, asked, opened } = home();
+    const yesterday = await ask({ room: "bedroom", what: "temperature", when: "yesterday" });
+    expect(yesterday).toMatchObject({
+      past: { of: "yesterday", lowest: { temperatureC: 19.4, at: "00:00" }, highest: { temperatureC: 20.1 } },
+    });
+    const week = await ask({ room: "bedroom", what: "temperature", when: "week" });
+    expect(week).toMatchObject({
+      past: { of: "the last 7 days", lowest: { temperatureC: 18 }, highest: { temperatureC: 22 }, daysNotKnown: 1 },
+    });
+    const bedroom = { deviceId: "hall", room: "Bedroom", reading: "temperature" };
+    expect(asked).toEqual([
+      { ...bedroom, ago: 1 },
+      { ...bedroom, ago: 0 },
+    ]);
+    expect(opened.at(-1)).toMatchObject({
+      page: { page: "span", days: 7 },
+      kinds: ["temperature"],
+      subject: { reading: "temperature", when: "week" },
+    });
+  });
+
+  it("goes on from what is on the screen", async () => {
+    const { ask, asked } = home({ up: { room: "Bedroom", reading: "temperature", when: "now" } });
+    expect(await ask({ when: "yesterday" })).toMatchObject({ past: { of: "yesterday" } });
+    expect(asked).toMatchObject([{ room: "Bedroom", reading: "temperature", ago: 1 }]);
+    // Out of a chat with no device there is no screen to go on from, and none to open it on.
+    const other = home({ up: { room: "Bedroom", when: "now" }, deviceId: "" });
+    const said = await other.ask({});
+    expect((said["now"] as { rooms: unknown[] }).rooms).toHaveLength(2);
+    expect([said["onScreenNow"], other.opened]).toEqual([undefined, []]);
+  });
+
+  it("says why it knows nothing of before", async () => {
+    const why = async (input: object, options: Parameters<typeof home>[0] = {}) => (await home(options).ask(input))["notKnown"];
+    expect(await why({ what: "temperature", when: "week" })).toMatch(/one room at a time/u);
+    expect(await why({ room: "kitchen", what: "humidity", when: "today" })).toMatch(/humidity is not remembered/u);
+    expect(await why({ room: "bedroom", when: "week" }, { chart: { day: [null] } as unknown as HomeChart })).toMatch(
+      /nothing was read of it/u,
+    );
+  });
+
+  it("does not say that a page is up where there is no screen for it", async () => {
+    expect(await home({ hasScreen: false }).ask({ room: "bedroom" })).not.toHaveProperty("onScreenNow");
+  });
+
+  it("is told what the device may not say, and that no sensors can be read", async () => {
+    await expect(home({ may: ["temperature"] }).ask({ what: "presence" })).rejects.toMatchObject({ code: "NOT_AUTHORIZED" });
+    await expect(home().ask({}, { workspaceId: "other" })).rejects.toMatchObject({ code: "UNAVAILABLE" });
+    await expect(home().ask({ where: "bedroom" })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+  });
+
+  it("is offered in no group, in no other workspace, and to no device that shows nothing", async () => {
+    const { offered } = home();
+    expect(await offered({ deviceId: "hall" })).toBe(true);
+    expect(await offered({})).toBe(true);
+    expect(await offered({ memoryReach: "chat-only" })).toBe(false);
+    expect(await offered({ workspaceId: "other" })).toBe(false);
+    const quiet = home({ may: [] });
+    expect(await quiet.offered({ deviceId: "hall" })).toBe(false);
+    // A worker that a device's chat sent is held to what that device may say.
+    expect(await quiet.offered({ forDeviceId: "hall" })).toBe(false);
+  });
+});

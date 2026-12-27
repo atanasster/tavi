@@ -49,6 +49,11 @@ change behaviour or stored data.
   alarms or presence, and what you turn off is deleted. A device's screen that shows them draws the last
   day, each day before it, and a usual week (`device chart`, and `spark`, `open` and `chart` on the link)
   ([DEVICE.md](docs/DEVICE.md#what-is-remembered-of-the-home)).
+- "How is the bedroom?", "show the air today", "and the kitchen?": any chat of yours answers from the sensors you
+  placed (`home.sensors`), and a device opens the page of it on its screen (`device.page`). `tavi device shows
+  --asked` keeps a kind off the screen until somebody asks for it. An answer that was a table of days or of
+  parts is drawn as one, with the tool's own figures (`figures`)
+  ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
 - A device's own chat is told what the device is: its name, its room, whether it hears,
   speaks, shows and sees, and that sentence. One you approved as answering on a screen is
   asked for plain text that fits it, and is told its size. The cards of any device, and the

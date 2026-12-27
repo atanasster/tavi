@@ -186,7 +186,7 @@ describe("a device made of boards", () => {
     await waitFor(() => sessions.length === 2 && sessions.every(({ asked }) => asked.length === 2));
     expect(sessions.map(({ folder }) => folder)).toEqual(["/devices/hall", "/devices/kitchen"]);
     expect(sessions[0]?.asked).toEqual([
-      { action: "settings", capabilities: { kinds: ["button.pressed"], hints: false, cards: false, manifests: [] } },
+      { action: "settings", capabilities: { kinds: ["button.pressed"], hints: false, cards: false, home: false, manifests: [] } },
       { action: "watch", camera: true, cameras: [{ id: "door", maxEdge: 640, source: "ear" }] },
     ]);
   });
@@ -279,7 +279,10 @@ describe("a device made of boards", () => {
     join([card]);
     await waitFor(() => sessions[1]?.asked.length === 2);
     expect(sessions[0]?.closed).toBe(true);
-    expect(sessions[1]?.asked[0]).toEqual({ action: "settings", capabilities: { kinds: [], hints: false, cards: true, manifests: [] } });
+    expect(sessions[1]?.asked[0]).toEqual({
+      action: "settings",
+      capabilities: { kinds: [], hints: false, cards: true, home: false, manifests: [] },
+    });
     expect(log).toEqual(["door: hall: no settings now"]);
     refusals = 1;
     owner.refuses = ({ action }) => action === "watch" && refusals-- > 0;
@@ -1651,6 +1654,88 @@ describe("a board that speaks", () => {
     plain.push("task.completed", {}, "sub");
     await plain.pass(25);
     expect(plain.asked().some(({ action }) => action === "brief")).toBe(false);
+  });
+
+  it("draws the numbers of an answer where every screen has the pages for them, and nothing over a page that was opened for it", async () => {
+    const screen = [speaker, microphone, talk, { type: "cap", cap: "brief" }] as const;
+    const { clock, owner, board, push, pass, ask, asked } = await speaking([...screen, { type: "cap", cap: "home" }]);
+    const asks = () => asked().filter(({ action }) => action === "brief");
+    const figures = {
+      kind: "parts",
+      title: "Energy",
+      unit: "kWh",
+      parts: [
+        { name: "Heating", value: 124 },
+        { name: "Water", value: 40 },
+      ],
+    };
+    owner.answers = turn;
+    owner.brief = async () => ({ figures, private: true });
+    const answered = async (page?: object): Promise<void> => {
+      clock.ms += 2_000;
+      await ask();
+      if (page !== undefined) push("device.page", page);
+      push("speech.chunk", chunk("Mostly heating.", 0), "sub");
+      push("task.completed", {}, "sub");
+    };
+    await answered();
+    await waitFor(() => board.got.some(({ type }) => type === "figures"));
+    expect(board.got.at(-1)).toEqual({ type: "figures", figures, private: true });
+    expect(asks()).toEqual([{ action: "brief", taskId: "t1", figures: true }]);
+    await answered({ page: "rank" });
+    await pass(25);
+    expect(board.got.at(-1)).toEqual({ type: "page", page: "rank" });
+    expect(asks()).toHaveLength(1);
+    // The next answer has its own again.
+    await answered();
+    await waitFor(() => asks().length === 2);
+
+    const plain = await speaking([...screen]);
+    plain.owner.answers = turn;
+    await plain.ask();
+    plain.push("speech.chunk", chunk("Mostly heating.", 0), "sub");
+    plain.push("task.completed", {}, "sub");
+    await waitFor(() => plain.asked().some(({ action }) => action === "brief"));
+    expect(plain.asked().filter(({ action }) => action === "brief")).toEqual([{ action: "brief", taskId: "t1" }]);
+  });
+
+  it("keeps the short form for the screens that have no pages of a home, whatever is drawn on those that do", async () => {
+    const { clock, owner, board, join, push, pass, ask, asked } = await speaking([
+      ...[speaker, microphone, talk],
+      { type: "cap", cap: "brief" },
+      { type: "cap", cap: "home" },
+    ]);
+    const asks = () => asked().filter(({ action }) => action === "brief");
+    const brief = { kind: "words", text: "Mostly heating" } as const;
+    const figures = { kind: "bars", title: "Energy", days: [10, 20, 30] };
+    owner.answers = turn;
+    const answered = async (page?: object): Promise<void> => {
+      clock.ms += 2_000;
+      await ask();
+      if (page !== undefined) push("device.page", page);
+      push("speech.chunk", chunk("Mostly heating.", 0), "sub");
+      push("task.completed", {}, "sub");
+    };
+    const late: ReturnType<typeof join>[] = [];
+    owner.brief = async () => {
+      // A screen with none of those pages comes while the numbers are being picked.
+      const one = join([{ type: "cap", cap: "brief" }], "hall", "desk");
+      one.welcomed();
+      late.push(one);
+      return { figures };
+    };
+    await answered();
+    await waitFor(() => board.got.some(({ type }) => type === "figures"));
+    const kinds = () => late[0]?.got.map(({ type }) => type) ?? [];
+    expect(kinds()).not.toContain("figures");
+    owner.brief = async () => ({ brief });
+    await answered({ page: "rank" });
+    await waitFor(() => kinds().includes("brief"));
+    expect(late[0]?.got.at(-1)).toEqual({ type: "brief", brief });
+    expect(asks().at(-1)).toEqual({ action: "brief", taskId: "t1" });
+    await pass(25);
+    // The page is the answer there.
+    expect(board.got.at(-1)).toEqual({ type: "page", page: "rank" });
   });
 
   it("covers a silence with a filler, and no sound with one", async () => {

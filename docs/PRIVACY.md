@@ -209,8 +209,10 @@ of them [remembered](DEVICE.md#what-is-remembered-of-the-home)
 (`tavi sensor history`): then the temperature, humidity, CO₂ or noise of the
 sensors you placed is written to tavi's database, every ten minutes of it for 30
 days, and by the hour for a year if you want that. CO₂ over a day also shows when
-somebody was in a room. Doors, alarms and whether somebody is there are never
-written. Turning a kind off, or unplacing its sensor, deletes what was
+somebody was in a room. Of doors, alarms and whether somebody is there nothing is
+remembered. When you ask about the home in a chat, what you are told, who is in
+among it, stays in that chat as every answer does, and goes to the model that
+answers there. Turning a kind off, or unplacing its sensor, deletes what was
 remembered of it.
 
 Small boards reach Tavi over your home network, through a door that is off
