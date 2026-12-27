@@ -62,12 +62,13 @@ overrides:
   '@ai-sdk/provider-utils': 5.0.81
   # Security floors for transitive dependencies whose parents pin older ranges
   # (`pnpm audit`): undici 7 under the AI SDK and 8 under jsdom, node-forge under the sandbox
-  # runtime, KaTeX under remark-math, and the dev toolchain's source-map-js and
-  # fast-uri. zod 4 and jsdom are forced to their catalog pins wherever a tool
-  # (knip, vitest's optional jsdom peer) resolves its own.
+  # runtime, parse5 under rehype-katex and jsdom, KaTeX under remark-math, and the dev
+  # toolchain's source-map-js and fast-uri. zod 4 and jsdom are forced to their catalog pins
+  # wherever a tool (knip, vitest's optional jsdom peer) resolves its own.
   'undici@7': 7.30.2
   'undici@8': 8.12.4
   node-forge: 1.4.5
+  parse5: 8.1.1
   katex: 0.19.0
   source-map-js: 1.2.2
   fast-uri: 3.1.9
