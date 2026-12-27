@@ -457,6 +457,7 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
       [{ action: "place", sensor: "The Sink", is: "water", name: "Sink" }, "is not a sensor"],
       [{ action: "place", sensor: "binary_sensor.sink", is: "water", name: "s".repeat(33) }, "1 to 32 characters"],
       [{ action: "place", sensor: "binary_sensor.sink", is: "water", name: "水".repeat(22) }, "at most 64 bytes"],
+      [{ action: "place", sensor: "4/1", is: "water", name: "Sink", battery: "4/2" }, "no battery is read from a Matter server"],
       [{ action: "unplace", sensor: "sensor.oven" }, "has no place"],
       [{ action: "room", room: "Attic", rename: "Loft" }, "there is no room"],
     ] as const) {

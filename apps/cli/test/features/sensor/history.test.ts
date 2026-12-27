@@ -353,6 +353,9 @@ describe("what an owner remembers of a home's readings", () => {
     }
     await home.wants(HOME);
     expect(ats(await home.of(QUICK, "temperature", HOME_HISTORY_HOUR_S))).toEqual([0, 3_600, 7_200]);
+    // Read as whoever answers a question reads them.
+    const hours = await home.history.stretches("default", { sensor: QUICK, is: "temperature" }, AT + HOUR, HOME_HISTORY_HOUR_S);
+    expect(ats(hours ?? [])).toEqual([3_600, 7_200]);
     await home.wants({ ...HOME, history: { kinds: ["temperature"], keep: "month" } });
     expect(await home.of(QUICK, "temperature", HOME_HISTORY_HOUR_S)).toEqual([]);
     expect(await home.of(QUICK, "temperature")).toHaveLength(13);

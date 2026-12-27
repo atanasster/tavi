@@ -4,6 +4,7 @@ import {
   HOME_CHART_STEPS,
   HOME_DAY_STEPS,
   HOME_HISTORY_STEP_S,
+  HOME_HISTORY_YEAR_DAYS,
   instantForLocalTime,
   localDateTime,
   shiftLocalDate,
@@ -115,6 +116,58 @@ export function homeChartOf(
     hours: hours.drawn((heard) => read(meanOf(heard))),
   };
   return Object.fromEntries(Object.entries(drawn).filter(([, part]) => part !== undefined)) as HomeChart;
+}
+
+/** From when on `homeMonthsOf` wants the hours that are kept for a year. */
+export const homeMonthsFrom = (now: number): number => now - HOME_HISTORY_YEAR_DAYS * DAY_MS;
+
+/** A month of the home's in which its sensor was heard: what it was as a chart has it, and for how many seconds that was known. */
+export interface HomeMonth {
+  readonly year: number;
+  readonly month: number;
+  readonly low: number;
+  readonly high: number;
+  readonly mean: number;
+  readonly covered: number;
+}
+
+/** A year by its months: those in which its sensor was heard, the oldest first, and how many there are with the others. */
+export interface HomeYear {
+  readonly months: readonly HomeMonth[];
+  readonly outOf: number;
+}
+
+/**
+ * The last 365 days by the home's months, of which the first and the last are parts of one. An hour is of the month that it
+ * begins in: where a zone is half an hour off, the one that crosses the end of a month is not split.
+ */
+export function homeMonthsOf(
+  hours: readonly HomeHistoryStretch[],
+  { reading, now, zone }: { readonly reading: HomeReadingKind; readonly now: number; readonly zone: string },
+): HomeYear {
+  const read = numberOf(reading);
+  const { year, month } = localDateTime(new Date(homeMonthsFrom(now)), zone);
+  // The year begins within a month, so that there is a thirteenth.
+  const all = Array.from({ length: 13 }, (_, i) => ({ year: year + Math.floor((month - 1 + i) / 12), month: ((month - 1 + i) % 12) + 1 }));
+  const beginOf = (one: (typeof all)[number]): number => instantForLocalTime({ ...one, day: 1, hour: 0, minute: 0 }, zone).getTime();
+  // At the end of a leap year the thirteenth is still to come.
+  const months = all.filter((one) => beginOf(one) <= now);
+  const begins = months.map(beginOf);
+  const heard = new Places(months.length);
+  let which = 0;
+  for (const stretch of hours) {
+    const at = stretch.at * 1_000;
+    if (at > now) break;
+    if (at < homeMonthsFrom(now)) continue;
+    while (at >= (begins[which + 1] ?? Infinity)) which += 1;
+    heard.put(which, stretch);
+  }
+  const drawn = heard.drawn((one) => ({ low: read(one.low), high: read(one.high), mean: read(meanOf(one)), covered: one.covered })) ?? [];
+  const heardIn = months.flatMap((one, i) => {
+    const there = drawn[i];
+    return there === null || there === undefined ? [] : [{ ...one, ...there }];
+  });
+  return { months: heardIn, outOf: months.length };
 }
 
 /** From when on `homeDayOf` wants it. */

@@ -122,11 +122,10 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
     throw new Refused(
       `${JSON.stringify(room)} has a ${is} sensor already, ${other.sensor}: take it out first with tavi sensor unplace ${other.sensor} --is ${is}`,
     );
-  const placed: NamedSensor = {
-    sensor,
-    is,
-    ...definedOnly({ room, name, battery: edit.battery === undefined ? undefined : homeSensorId(edit.battery, sources) }),
-  };
+  const battery = edit.battery === undefined ? undefined : homeSensorId(edit.battery, sources);
+  if (battery?.startsWith("matter:") === true)
+    throw new Refused("no battery is read from a Matter server yet: leave --battery out, and look at the sensor's battery yourself");
+  const placed: NamedSensor = { sensor, is, ...definedOnly({ room, name, battery }) };
   // A door that is a window after all is the same one: both say whether it is open.
   const at = home.sensors.findIndex((one) => one.sensor === sensor && homeFactOf(one.is) === homeFactOf(is));
   const next = withoutEmpty({

@@ -21,12 +21,14 @@ const CHART: HomeChart = { day: [194, null, 201], past: [null, [180, 210, 195], 
 function home({
   may = HOME_SHOWS,
   chart = CHART,
+  months = { months: [], outOf: 13 },
   up,
   hasScreen = true,
   deviceId = "hall",
 }: {
   may?: readonly HomeShow[];
   chart?: HomeChart | undefined;
+  months?: Awaited<ReturnType<HomeToolDependencies["screens"]["months"]>>;
   up?: HomeSubject;
   hasScreen?: boolean;
   /** Whose chat asks; "": of no device. */
@@ -42,6 +44,7 @@ function home({
       asked.push({ deviceId, ...ask });
       return chart;
     },
+    months: async () => months,
     zoneOf: async () => "Europe/Sofia",
     subject: () => up,
     open: (deviceId, _workspaceId, page, kinds, subject) => {
@@ -100,6 +103,19 @@ describe("home.sensors", () => {
       kinds: ["temperature"],
       subject: { reading: "temperature", when: "week" },
     });
+  });
+
+  it("says how the last year was by its months, and why not where it is kept for a month", async () => {
+    const year = { room: "bedroom", what: "temperature", when: "year" };
+    const months = { months: [{ year: 2026, month: 3, low: 170, high: 230, mean: 200, covered: 86_400 }], outOf: 13 };
+    expect(await home({ months }).ask(year)).toMatchObject({
+      past: { monthsNotKnown: 12, months: [{ month: "2026-03", lowest: 17, highest: 23, average: 20, daysRead: 1 }] },
+      onScreenNow: "a chart of temperature in Bedroom: the last 30 days",
+    });
+    const short = await home({ months: "month" }).ask(year);
+    expect(short).not.toHaveProperty("past");
+    expect(short["notKnown"]).toMatch(/only the last 30 days.*--keep year/u);
+    expect((await home().ask(year))["notKnown"]).toMatch(/nothing is kept of it yet/u);
   });
 
   it("goes on from what is on the screen", async () => {

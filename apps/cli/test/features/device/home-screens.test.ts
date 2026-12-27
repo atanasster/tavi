@@ -395,5 +395,17 @@ describe("what a device's screen shows of the home", () => {
     expect(await screens.remembered("default", "hall", ask)).toBeDefined();
     expect(await screens.remembered("default", "desk", ask)).toBeUndefined();
     expect(await screens.remembered("other", undefined, ask)).toBeUndefined();
+    // Of a year only what is kept for one, and to nobody who may not be told of the reading at all.
+    expect(await screens.months("default", "hall", ask)).toBe("month");
+    expect(await screens.months("default", "hall", { ...ask, reading: "humidity" })).toBeUndefined();
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "year" } });
+    expect(await screens.months("default", "hall", ask)).toEqual({ months: [], outOf: 13 });
+    // Turned back to a month while it is read, and deleted by that.
+    const read = screens.months("default", "hall", ask);
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
+    expect(await read).toBeUndefined();
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "year" } });
+    expect(await screens.months("default", "desk", ask)).toBeUndefined();
+    expect(await screens.months("other", undefined, ask)).toBeUndefined();
   });
 });

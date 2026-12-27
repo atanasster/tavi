@@ -13,6 +13,7 @@ import {
   type HomeRoom,
   type HomeShow,
 } from "@tavi/contracts";
+import type { HomeMonth, HomeYear } from "@tavi/sensors";
 
 /**
  * A question about the home's sensors ("how is the bedroom?", "show the air today", "and the kitchen?"): what it is about,
@@ -22,7 +23,7 @@ import {
 
 export const HOME_ASKED = [...HOME_READING_KINDS, "doors", "alarms", "presence"] as const;
 type Asked = (typeof HOME_ASKED)[number];
-export const HOME_WHENS = ["now", "today", "yesterday", "week", "month", "usual"] as const;
+export const HOME_WHENS = ["now", "today", "yesterday", "week", "month", "year", "usual"] as const;
 export type HomeWhen = (typeof HOME_WHENS)[number];
 /** In place of a room: the whole home, whatever a screen shows. */
 export const EVERY_ROOM = "all";
@@ -125,8 +126,8 @@ export function homeMeant({ home: { rooms }, may, remembered }: HomeView, asked:
     throw new TaviError(
       "NOT_AUTHORIZED",
       may.length === 0
-        ? "nobody has let this device say anything of the home's sensors: a person turns that on for it in Tavi"
-        : `this device may not say anything of ${asked.what}: a person turns that on for it in Tavi. It may say: ${may.join(", ")}`,
+        ? "nobody has let this device say anything of the home's sensors: a person turns that on with `tavi device shows`"
+        : `this device may not say anything of ${asked.what}: a person turns that on with \`tavi device shows\`. It may say: ${may.join(", ")}`,
     );
   const everywhere = asked.room !== undefined && plain(asked.room) === EVERY_ROOM;
   let room: HomeRoom | undefined;
@@ -182,6 +183,8 @@ export function homeMeant({ home: { rooms }, may, remembered }: HomeView, asked:
     yesterday: { page: "line", ...of, ago: 1 },
     week: { page: "span", ...of, days: 7 },
     month: { page: "span", ...of, days: 30 },
+    // The longest that a screen has.
+    year: { page: "span", ...of, days: 30 },
     usual: { page: "week", ...of },
   };
   return { ...is, what: reading, charted, page: pages[when], kinds: [reading] };
@@ -262,6 +265,7 @@ const PERIODS = {
   yesterday: "yesterday",
   week: "the last 7 days",
   month: "the last 30 days",
+  year: "the last 365 days by calendar month, the first and the last of them parts of a month",
   usual: "a usual week",
 } as const satisfies Record<HomeWhen, string>;
 
@@ -312,13 +316,40 @@ export function homePast(
   };
 }
 
+/** What the last year was, month by month: undefined where nothing was read in it. */
+export function homeYear({ months, outOf }: HomeYear, reading: HomeReadingKind): Record<string, unknown> | undefined {
+  const [first] = months;
+  if (first === undefined) return undefined;
+  const say = (value: number): number => rounded(reading, drawn(reading, value));
+  const called = ({ year, month }: HomeMonth): string => `${String(year)}-${two(month)}`;
+  const lowest = months.reduce((least, one) => (one.low < least.low ? one : least), first);
+  const highest = months.reduce((most, one) => (one.high > most.high ? one : most), first);
+  // A month that was read for a day counts for a day.
+  const covered = months.reduce((sum, one) => sum + one.covered, 0);
+  return {
+    of: PERIODS.year,
+    lowest: { [FIELDS[reading]]: say(lowest.low), in: called(lowest) },
+    highest: { [FIELDS[reading]]: say(highest.high), in: called(highest) },
+    average: { [FIELDS[reading]]: say(months.reduce((sum, one) => sum + one.mean * one.covered, 0) / covered) },
+    ...(outOf > months.length ? { monthsNotKnown: outOf - months.length } : {}),
+    // Of a few hours the figures are real, and "0 days" would say that they are not.
+    months: months.map((one) => ({
+      month: called(one),
+      lowest: say(one.low),
+      highest: say(one.high),
+      average: say(one.mean),
+      daysRead: Math.max(0.1, Math.round(one.covered / 8_640) / 10),
+    })),
+  };
+}
+
 /** What is on the glass, for the model to say so. */
 export function pageSaid({ page: { page, room }, what, when }: HomeMeant): string {
   switch (page) {
     case "line":
     case "span":
     case "week":
-      return `a chart of ${what ?? "what"} in ${room ?? "that room"}: ${PERIODS[when]}`;
+      return `a chart of ${what ?? "what"} in ${room ?? "that room"}: ${PERIODS[when === "year" ? "month" : when]}`;
     case "room":
       return `the page of ${room ?? "that room"}`;
     case "rank":

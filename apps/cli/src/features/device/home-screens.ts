@@ -1,11 +1,14 @@
 import {
   type DeviceRecord,
   HOME_ASKED_FOR_MS,
+  HOME_HISTORY_HOUR_S,
   HOME_HISTORY_STEP_S,
   HOME_SHOWS,
   type DeviceHome,
   type HomeChart,
   type HomeChartAsk,
+  type HomeHistoryStep,
+  type HomeHistoryStretch,
   type HomePage,
   type HomeSensors,
   type HomeShow,
@@ -20,6 +23,9 @@ import type {
   homeChartOf,
   homeDayFrom,
   homeDayOf,
+  HomeYear,
+  homeMonthsFrom,
+  homeMonthsOf,
   homeOf,
   homePresenceOf,
   homeRememberedOf,
@@ -71,6 +77,8 @@ interface HomeDraws {
   readonly homeChartFrom: typeof homeChartFrom;
   readonly homeDayOf: typeof homeDayOf;
   readonly homeDayFrom: typeof homeDayFrom;
+  readonly homeMonthsOf: typeof homeMonthsOf;
+  readonly homeMonthsFrom: typeof homeMonthsFrom;
 }
 
 /** The glass of a device that watches. */
@@ -79,6 +87,8 @@ interface HomeGlass {
   readonly has: () => boolean;
   readonly open: (page: HomePage) => void;
 }
+
+type HomeMonthsAsk = Pick<HomeChartAsk, "room" | "reading">;
 
 export interface HomeScreens {
   /** The device watches: it is sent what it shows now, and again as that changes. Answers how to stop. */
@@ -93,6 +103,8 @@ export interface HomeScreens {
   view(workspaceId: string, deviceId: string | undefined): Promise<HomeView | undefined>;
   /** What is remembered of a reading, for a question: undefined where nothing is, and where whoever asks may not be told. */
   remembered(workspaceId: string, deviceId: string | undefined, ask: HomeChartAsk): Promise<HomeChart | undefined>;
+  /** The last year of a reading by its months, as `remembered`: "month" where a person has it kept for thirty days alone. */
+  months(workspaceId: string, deviceId: string | undefined, ask: HomeMonthsAsk): Promise<HomeYear | "month" | undefined>;
   zoneOf(workspaceId: string): Promise<string>;
   /** Shows `kinds` on the device for five minutes, where it does so when it is asked, and opens the page: false where no screen of its has any. */
   open(deviceId: string, workspaceId: string, page: HomePage, kinds: readonly HomeShow[], subject: HomeSubject | undefined): boolean;
@@ -296,11 +308,15 @@ export function createHomeScreens({
     begin();
   });
 
-  const chartOf = async (
+  /** What `makes` has of the stretches of a reading from `from` on, where it is one of `those`. */
+  const madeOf = async <Made>(
     workspaceId: string,
-    { room, reading, ago }: HomeChartAsk,
+    { room, reading }: HomeMonthsAsk,
     those: () => readonly HomeRemembered[],
-  ): Promise<HomeChart | undefined> => {
+    step: HomeHistoryStep,
+    from: (draws: HomeDraws, at: number) => number,
+    makes: (draws: HomeDraws, stretches: readonly HomeHistoryStretch[], at: number, zone: string) => Made,
+  ): Promise<Made | undefined> => {
     const find = (): HomeRemembered | undefined => those().find((one) => one.room === room && one.reading === reading);
     const asked = find();
     if (asked === undefined || loaded === undefined) return undefined;
@@ -308,17 +324,30 @@ export function createHomeScreens({
     const at = now();
     const [zone, stretches] = await Promise.all([
       zoneOf(workspaceId),
-      history.stretches(workspaceId, { sensor: asked.sensor, is: reading }, draws.homeChartFrom(at)),
+      history.stretches(workspaceId, { sensor: asked.sensor, is: reading }, from(draws, at), step),
     ]);
     // It may have been turned off, or deleted, while it was read.
     if (find()?.sensor !== asked.sensor) return undefined;
     // An empty chart would say that nothing is known.
     if (stretches === undefined)
       throw new TaviError("UNAVAILABLE", "what is remembered of the home could not be read; it can be asked for again");
-    return draws.homeChartOf(stretches, { reading, ago, now: at, zone });
+    return makes(draws, stretches, at, zone);
   };
+  const chartOf = async (workspaceId: string, ask: HomeChartAsk, those: () => readonly HomeRemembered[]): Promise<HomeChart | undefined> =>
+    await madeOf(
+      workspaceId,
+      ask,
+      those,
+      HOME_HISTORY_STEP_S,
+      (draws, at) => draws.homeChartFrom(at),
+      (draws, stretches, at, zone) => draws.homeChartOf(stretches, { reading: ask.reading, ago: ask.ago, now: at, zone }),
+    );
   /** What whoever asks may be told: in a device's own chat what is said is heard, and seen, by everybody there. */
   const mayTell = (deviceId: string | undefined): readonly HomeShow[] => (deviceId === undefined ? HOME_SHOWS : mayShow(deviceId));
+
+  /** Those that whoever asks may be told of in this workspace. */
+  const mayRemember = (workspaceId: string, deviceId: string | undefined): readonly HomeRemembered[] =>
+    loaded === undefined || named?.workspaceId !== workspaceId ? [] : loaded.draws.homeRememberedOf(named.home, mayTell(deviceId));
 
   return {
     watch(deviceId, workspaceId, send, glass) {
@@ -361,10 +390,22 @@ export function createHomeScreens({
         remembered: loaded.draws.homeRememberedOf(named.home, may),
       };
     },
-    remembered: async (workspaceId, deviceId, ask) =>
-      await chartOf(workspaceId, ask, () =>
-        loaded === undefined || named?.workspaceId !== workspaceId ? [] : loaded.draws.homeRememberedOf(named.home, mayTell(deviceId)),
-      ),
+    remembered: async (workspaceId, deviceId, ask) => await chartOf(workspaceId, ask, () => mayRemember(workspaceId, deviceId)),
+    async months(workspaceId, deviceId, ask) {
+      const isYear = (): boolean => named?.home.history?.keep === "year";
+      const isIt = ({ room, reading }: HomeRemembered): boolean => room === ask.room && reading === ask.reading;
+      if (!isYear()) return mayRemember(workspaceId, deviceId).some(isIt) ? "month" : undefined;
+      // Also while it is read: what is deleted by then is not told.
+      const those = (): readonly HomeRemembered[] => (isYear() ? mayRemember(workspaceId, deviceId) : []);
+      return await madeOf(
+        workspaceId,
+        ask,
+        those,
+        HOME_HISTORY_HOUR_S,
+        (draws, at) => draws.homeMonthsFrom(at),
+        (draws, stretches, at, zone) => draws.homeMonthsOf(stretches, { reading: ask.reading, now: at, zone }),
+      );
+    },
     zoneOf,
     open(deviceId, workspaceId, page, kinds, subject) {
       const watch = watching.get(deviceId);

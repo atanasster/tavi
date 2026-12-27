@@ -210,17 +210,20 @@ of them [remembered](DEVICE.md#what-is-remembered-of-the-home)
 sensors you placed is written to tavi's database, every ten minutes of it for 30
 days, and by the hour for a year if you want that. CO₂ over a day also shows when
 somebody was in a room. Of doors, alarms and whether somebody is there nothing is
-remembered. When you ask about the home in a chat, what you are told, who is in
-among it, stays in that chat as every answer does, and goes to the model that
-answers there. Turning a kind off, or unplacing its sensor, deletes what was
-remembered of it.
+written down. When somebody was in a room over the last 24 hours is held in memory
+alone, for as long as you let a device show it, always or when asked
+(`presence-day`, a choice of its own). When you ask about the home in a chat, what
+you are told, who is in among it, stays in that chat as every answer does, and goes
+to the model that answers there. Turning a kind off, or unplacing its sensor,
+deletes what was remembered of it.
 
 Small boards reach Tavi over your home network, through a door that is off
 until you turn it on ([`tavi door`](CLI.md#tavi-door)): encrypted, and only
 those you let in with a code. What passes there is what is said above, the
 replies to words typed on a board or said to it, as text and, on one with a
-speaker, as sound that anyone in the room hears, the prices you keep in view, the device's
-name and place, what the board says it is and how it is, and a picture when you
+speaker, as sound that anyone in the room hears, the prices you keep in view, of
+your home's sensors the kinds you let that device show (readings and their charts,
+doors, alarms, who is in), the device's name and place, what the board says it is and how it is, and a picture when you
 ask a board with a camera what it sees. Sound does while you hold a board's
 button to talk and for a fifth of a second after, once you set up speech, and
 at no other time: the door takes none that it did not ask for. It is made into words on the computer the door

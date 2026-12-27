@@ -5,6 +5,7 @@ import {
   homeMeant,
   homeNow,
   homePast,
+  homeYear,
   pageSaid,
   roomSaid,
   type HomeSubject,
@@ -219,5 +220,35 @@ describe("the answer", () => {
     });
     expect(homePast({ day: day.map(() => null) }, "temperature", "today", NOW, "Europe/Sofia")).toBeUndefined();
     expect(homePast({}, "temperature", "month", NOW, "Europe/Sofia")).toBeUndefined();
+  });
+
+  it("is of a year each month that was read, and an average in which a month read for a day counts for a day", () => {
+    const day = 86_400;
+    const months = [
+      { year: 2026, month: 1, low: 160, high: 210, mean: 180, covered: 30 * day },
+      { year: 2026, month: 7, low: 240, high: 312, mean: 270, covered: 10 * day },
+      { year: 2026, month: 8, low: 250, high: 250, mean: 250, covered: 600 },
+    ];
+    expect(homeYear({ months, outOf: 13 }, "temperature")).toEqual({
+      of: expect.stringContaining("365 days"),
+      lowest: { temperatureC: 16, in: "2026-01" },
+      highest: { temperatureC: 31.2, in: "2026-07" },
+      average: { temperatureC: 20.3 },
+      months: [
+        { month: "2026-01", lowest: 16, highest: 21, average: 18, daysRead: 30 },
+        { month: "2026-07", lowest: 24, highest: 31.2, average: 27, daysRead: 10 },
+        { month: "2026-08", lowest: 25, highest: 25, average: 25, daysRead: 0.1 },
+      ],
+      monthsNotKnown: 10,
+    });
+    expect(homeYear({ months: [], outOf: 13 }, "temperature")).toBeUndefined();
+  });
+
+  it("opens for a year the longest chart that a screen has, and calls it what it is", () => {
+    const view = viewOf(["temperature"]);
+    const remembered = [{ room: "Kitchen", reading: "temperature" as const }];
+    const meant = homeMeant({ ...view, remembered }, { room: "kitchen", what: "temperature", when: "year" }, undefined);
+    expect(meant).toMatchObject({ when: "year", page: { page: "span", days: 30 } });
+    expect(pageSaid(meant)).toMatch(/the last 30 days/u);
   });
 });

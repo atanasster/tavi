@@ -1,7 +1,7 @@
 import { HomeChartSchema, instantForLocalTime, localDateTime, type HomeHistoryStretch } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { homeChartOf, homeDayOf } from "../src/index.js";
+import { homeChartOf, homeDayOf, homeMonthsOf } from "../src/index.js";
 
 const ZONE = "Europe/Sofia";
 const MINUTE = 60_000;
@@ -128,5 +128,52 @@ describe("a chart of what was remembered", () => {
     expect(day).toHaveLength(48);
     expect([day[0], day[1], day.at(-1)]).toEqual([190, null, 205]);
     expect(homeDayOf([], "co2", now)).toEqual(Array.from({ length: 48 }, () => null));
+  });
+});
+
+describe("the last year by its months", () => {
+  const hour = (ms: number, mean: number, more: Partial<HomeHistoryStretch> = {}): HomeHistoryStretch => ({
+    ...ten(ms, mean, { covered: 3_600, ...more }),
+    at: Math.floor(ms / HOUR) * 3_600,
+  });
+  const months = (hours: readonly HomeHistoryStretch[], now: number) =>
+    homeMonthsOf(hours, { reading: "temperature", now, zone: ZONE }).months;
+
+  it("puts each hour in the home's own month, across the new year and both changes of the clock", () => {
+    const now = at(12, 8, 12);
+    const hours = [
+      // The last hour of October and the first of November, which are both October in UTC.
+      hour(at(10, 31, 23), 180),
+      hour(at(11, 1, 0), 100),
+      hour(at(12, 8, 11), 210),
+    ];
+    expect(months([hour(at(12, 31, 23, 0, 2025), 190), hour(at(1, 1, 0), 170), ...hours], now)).toEqual([
+      { year: 2025, month: 12, low: 185, high: 195, mean: 190, covered: 3_600 },
+      { year: 2026, month: 1, low: 165, high: 175, mean: 170, covered: 3_600 },
+      { year: 2026, month: 10, low: 175, high: 185, mean: 180, covered: 3_600 },
+      { year: 2026, month: 11, low: 95, high: 105, mean: 100, covered: 3_600 },
+      { year: 2026, month: 12, low: 205, high: 215, mean: 210, covered: 3_600 },
+    ]);
+  });
+
+  it("averages by how long it was heard, and has neither what is older than a year nor what is still to come", () => {
+    const now = at(12, 8, 12);
+    const read = months(
+      [
+        hour(at(12, 8, 10, 0, 2025), 500),
+        hour(at(12, 8, 13, 0, 2025), 200),
+        hour(at(3, 1), 100, { covered: 1_200 }),
+        hour(at(3, 2), 200),
+        hour(at(12, 9), 900),
+      ],
+      now,
+    );
+    expect(read.map(({ year, month, mean, covered }) => [year, month, mean, covered])).toEqual([
+      [2025, 12, 200, 3_600],
+      [2026, 3, 175, 4_800],
+    ]);
+    expect(homeMonthsOf([], { reading: "temperature", now, zone: ZONE })).toEqual({ months: [], outOf: 13 });
+    // 365 days before the end of a leap year is its own first day.
+    expect(homeMonthsOf([], { reading: "temperature", now: at(12, 31, 12, 0, 2028), zone: ZONE }).outOf).toBe(12);
   });
 });

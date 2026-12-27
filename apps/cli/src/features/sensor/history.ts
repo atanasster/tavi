@@ -4,6 +4,7 @@ import {
   type HomeHistoryBatch,
   type HomeHistoryOf,
   type HomeHistoryRepositoryPort,
+  type HomeHistoryStep,
   type HomeHistoryStretch,
   type HomeSensors,
 } from "@tavi/contracts";
@@ -37,9 +38,14 @@ export interface HomeHistory {
   save(): Promise<void>;
   /**
    * The ten minutes of one reading from `from` on, in milliseconds since 1970, to those of now, with what the store has not taken
-   * yet: undefined where they could not be read.
+   * yet: undefined where they could not be read. Its hours, of a home that has them kept, are those of the store alone.
    */
-  stretches(workspaceId: string, of: HomeHistoryOf, from: number): Promise<readonly HomeHistoryStretch[] | undefined>;
+  stretches(
+    workspaceId: string,
+    of: HomeHistoryOf,
+    from: number,
+    step?: HomeHistoryStep,
+  ): Promise<readonly HomeHistoryStretch[] | undefined>;
   stop(): Promise<void>;
 }
 
@@ -109,12 +115,12 @@ export function createHomeHistory({ store, recorder, warn, time = REAL_DEVICE_TI
       await next(followNamed, NOT_READ);
     },
     save,
-    async stretches(workspaceId, of, from) {
+    async stretches(workspaceId, of, from, step = HOME_HISTORY_STEP_S) {
       let read: readonly HomeHistoryStretch[] | undefined;
       await next(async () => {
         const first = Math.floor(from / 1_000);
-        const stored = await store.stretches(workspaceId, of, HOME_HISTORY_STEP_S, first, Math.floor(time.now() / 1_000) + 1);
-        if (workspaceId !== workspace || joined === undefined) {
+        const stored = await store.stretches(workspaceId, of, step, first, Math.floor(time.now() / 1_000) + 1);
+        if (step !== HOME_HISTORY_STEP_S || workspaceId !== workspace || joined === undefined) {
           read = stored;
           return;
         }

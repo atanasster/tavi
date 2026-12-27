@@ -123,7 +123,7 @@ Options:
   --name <name>              (place) What it is called: a door's or an alarm's
                              own name, such as "Front door"
   --battery <sensor>         (place) The sensor that says how full its battery
-                             is
+                             is; none of a Matter server is read
   --picture <picture>        (room) sofa, bed, pot, tub, desk or room
   --rename <name>            (room) Its new name
   --at <n>                   (room) Its place in the list, from 1
