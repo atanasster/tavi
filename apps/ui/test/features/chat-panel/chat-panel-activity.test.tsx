@@ -733,6 +733,8 @@ describe("the chat panel's Activity tab", () => {
   });
 
   it("pages the chat's recorded decisions past the first, keeping older pages over a fresh first one", async () => {
+    // The page heads each day: noon keeps the three in one, whenever the test runs.
+    const noon = new Date(2026, 9, 1, 12).getTime();
     const decision = (n: number) => ({
       kind: "approval",
       approvalId: `a${n}`,
@@ -743,7 +745,7 @@ describe("the chat panel's Activity tab", () => {
       steps: n,
       state: "granted",
       decidedBy: "operator",
-      decidedAt: new Date(Date.now() - n * 60_000).toISOString(),
+      decidedAt: new Date(noon - n * 60_000).toISOString(),
       note: null,
       summary: `query ${n}`,
     });
