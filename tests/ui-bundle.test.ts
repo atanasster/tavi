@@ -28,7 +28,9 @@ import { run } from "./support/process.js";
  * On 2026-12-25 the first load's was raised by 10 KiB and all JavaScript's by 35 KiB for the home's own boards: finding one,
  * proving its code and saying what it is to be, with the reader of its label's QR code, a chunk of its own of 16 KiB that is
  * fetched when a label is scanned (first load then 517 KiB, all JavaScript 1080 KiB). On 2026-12-26 by 5 KiB
- * and 10 KiB, for chats that write to each other and to devices, and what a page says of them (then 525 KiB and 1095 KiB).
+ * and 10 KiB, for chats that write to each other and to devices, and what a page says of them (then 525 KiB and 1095 KiB),
+ * and the same day by 5 KiB and 15 KiB, for bringing a device in from its code to its name in one window, and saying on every
+ * page that one asks to be added (then 532 KiB and 1110 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -47,8 +49,8 @@ if (!built) {
 }
 
 const KIB = 1024;
-const FIRST_LOAD_GZIP_BUDGET = 530 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1105 * KIB;
+const FIRST_LOAD_GZIP_BUDGET = 535 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1120 * KIB;
 
 interface BundleReport {
   readonly entry: string;
