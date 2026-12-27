@@ -6,7 +6,7 @@ describe("the pieces of a chart", () => {
   const read = (pieces: ReturnType<typeof linkChartPieces>) =>
     pieces.map((piece) => {
       expect(LinkServerMessageSchema.parse(piece)).toEqual(piece);
-      expect(Buffer.byteLength(JSON.stringify(piece))).toBeLessThanOrEqual(LINK_HOME_PIECE_BYTES);
+      expect(new TextEncoder().encode(JSON.stringify(piece)).byteLength).toBeLessThanOrEqual(LINK_HOME_PIECE_BYTES);
       return piece;
     });
 
