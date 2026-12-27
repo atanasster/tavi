@@ -260,6 +260,11 @@ describe("the addresses a link can carry", () => {
       { reach: "tailscale", url: serve },
       { reach: "home", url: HOME },
     ]);
+    // A page opened by the computer's name: a phone that cannot look it up opens the address in numbers.
+    const byName = "http://study.local:8790";
+    expect(linkAddresses(byName, [HOME, byName])).toEqual([{ reach: "home", url: HOME }]);
+    expect(linkAddresses(byName, [HOME, TAILNET, byName]).map(({ url }) => url)).toEqual([HOME, TAILNET]);
+    expect(linkAddresses(byName, [byName])).toEqual([{ reach: "home", url: byName }]);
     // The computer's own address is no use to another device, unless there is no other.
     expect(linkAddresses("http://127.0.0.1:8787", [HOME])).toEqual([{ reach: "home", url: HOME }]);
     expect(linkAddresses("http://127.0.0.1:8787", [])).toEqual([{ reach: "here", url: "http://127.0.0.1:8787" }]);

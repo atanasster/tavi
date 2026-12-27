@@ -81,7 +81,7 @@ export const ui = {
   "ui.pairing.copyCommand": "Copy /link command",
   "ui.pairing.copied": "Copied",
   "ui.pairing.copiedSaid": "Copied to clipboard",
-  "ui.pairing.copyRefused": "Clipboard access was refused; the command is selected so you can copy it.",
+  "ui.pairing.copyRefused": "The browser did not allow copying. The text is selected: copy it from there.",
   "ui.days.legend": "Days",
   "ui.days.presets": "Presets",
   "ui.days.everyDay": "Every day",

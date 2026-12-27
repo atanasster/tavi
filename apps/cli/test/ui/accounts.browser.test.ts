@@ -338,6 +338,34 @@ describe("signing in to the web UI in a browser", () => {
     expect(refused).toEqual([]);
   }, 120_000);
 
+  it("makes an invite on a page of plain http, its parts on one edge, and copies its link", async ({ skip: skipTest }) => {
+    if (setup.skip !== undefined) skipTest(setup.skip);
+    const bridge = await homeOfTwo("admin", { network: { addresses: [], names: ["study.local"], urls: [] } });
+    const page = await (await browser()).newPage();
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.goto(`http://study.local:${String(bridge.port)}`);
+    await signIn(page, "Sam");
+    await page.goto(`http://study.local:${String(bridge.port)}/settings/household`);
+    await heading(page, "People");
+    const box = async (selector: string) => {
+      const found = await page.locator(selector).first().boundingBox();
+      if (found === null) throw new Error(`nothing drawn at ${selector}`);
+      return { left: Math.round(found.x), right: Math.round(found.x + found.width) };
+    };
+    // Every part of the page starts and ends with the list of people.
+    expect(await box(".household-about")).toEqual(await box(".settings > .rows"));
+
+    await page.getByRole("button", { name: "Invite someone" }).click();
+    expect(await box("dialog .select-trigger")).toEqual(await box('dialog input[name="person"]'));
+    expect(await box("dialog .actions")).toEqual(await box("dialog .modal-body"));
+    await page.getByLabel("Their name").fill("Nana");
+    await page.keyboard.press("Enter");
+    // No clipboard is given to a page of plain http: the browser's older copy is what works there.
+    expect(await page.evaluate("navigator.clipboard === undefined")).toBe(true);
+    await page.getByRole("button", { name: "Copy link" }).click();
+    await page.getByRole("button", { name: "Copied" }).waitFor();
+  }, 120_000);
+
   it("takes somebody at another computer from its name on the home network to a chat, with no terminal", async ({ skip: skipTest }) => {
     if (setup.skip !== undefined) skipTest(setup.skip);
     const bridge = await homeOfTwo("member", { network: { addresses: [], names: ["study.local"], urls: [] } });

@@ -21,12 +21,19 @@ const reachOf = (url: string): Reach => {
   return protocol === "https:" ? "own" : "home";
 };
 
-/** An https address before a plain one: it opens in more places, with the microphone and the camera. The household's own first. */
-const rankOf = (url: string): number => (url.startsWith("https:") ? (reachOf(url) === "own" ? 0 : 1) : 2);
+/** A name that is looked up by asking the home network itself (mDNS), which many phones and some routers do not do. */
+const ASKED_OF_THE_NETWORK = /\.local$/u;
+
+/**
+ * An https address before a plain one: it opens in more places, with the microphone and the camera. The household's own
+ * first. A `.local` name comes last: it may open where this page is read and nowhere the link is sent.
+ */
+const rankOf = (url: string): number =>
+  url.startsWith("https:") ? (reachOf(url) === "own" ? 0 : 1) : ASKED_OF_THE_NETWORK.test(new URL(url).hostname) ? 3 : 2;
 
 /**
  * The addresses a link can carry, one for each place it opens: https first, then the page's own, since it works for
- * whoever reads it, then the ones the owner gave. This computer's own is one only when there is no other.
+ * whoever reads it, then the ones the owner gave, and a `.local` name only where there is no address in numbers. This computer's own is one only when there is no other.
  */
 export function linkAddresses(origin: string, urls: readonly string[]): readonly LinkAddress[] {
   const found = new Map<Reach, string>();

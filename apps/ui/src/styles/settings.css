@@ -290,6 +290,16 @@
   min-width: 0;
 }
 
+/* What each role may do, under the people: help, at the page's own size and a section's step below them. */
+.settings > .household-about {
+  margin-top: var(--space-6);
+}
+
+.settings > .household-about dd {
+  font-size: var(--text-control);
+  line-height: var(--leading-relaxed);
+}
+
 /* Its parts stand apart, each under its own heading and close to its words. */
 .household-detail > :is(section, .form) {
   margin-top: var(--space-6);
@@ -450,6 +460,11 @@
 .pairing-details > .pairing-command > .ghost {
   margin-inline-start: calc(-1 * var(--space-2));
   align-self: flex-start;
+}
+
+/* Its lines are a gap apart, not a paragraph's margins as well. */
+.pairing-details > p {
+  margin: 0;
 }
 
 /* Read off one screen and typed on another. */

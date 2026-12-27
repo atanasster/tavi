@@ -295,6 +295,9 @@ change behaviour or stored data.
 
 ### Fixed
 
+- An invite, a password link and a new device's code carry this computer's address in numbers, also on
+  a page opened by its `.local` name, which many phones cannot look up. **Copy** works on a home's
+  plain http address too.
 - Forgetting a chat's history also erases the words its tools did things with, such as
   what a device was told to say. Which tool acted and when stays listed
   ([CLI](docs/CLI.md)).

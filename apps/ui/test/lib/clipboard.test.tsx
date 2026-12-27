@@ -25,6 +25,8 @@ afterEach(() => {
   for (const root of roots.splice(0)) act(() => root.unmount());
   writes.length = 0;
   Reflect.deleteProperty(navigator, "clipboard");
+  Reflect.deleteProperty(document, "execCommand");
+  document.body.replaceChildren();
   vi.useRealTimers();
 });
 
@@ -34,6 +36,37 @@ describe("copying", () => {
     expect(await copyText("a")).toBe(true);
     expect(writes).toEqual(["a"]);
     clipboard(false);
+    expect(await copyText("b")).toBe(false);
+  });
+
+  it("copies what it selects where the page is plain http, inside the dialog that is open, and gives the focus back", async () => {
+    const copied: { text: string; inDialog: boolean }[] = [];
+    const copies = (taken: boolean) =>
+      Object.defineProperty(document, "execCommand", {
+        configurable: true,
+        value: () => {
+          const field = document.activeElement as HTMLTextAreaElement;
+          copied.push({
+            text: field.value.slice(field.selectionStart, field.selectionEnd),
+            inDialog: field.closest("dialog") !== null,
+          });
+          return taken;
+        },
+      });
+    copies(true);
+    const press = document.body.appendChild(document.createElement("dialog")).appendChild(document.createElement("button"));
+    press.closest("dialog")?.setAttribute("open", "");
+    press.focus();
+    expect(await copyText("a link")).toBe(true);
+    clipboard(false);
+    expect(await copyText("refused first")).toBe(true);
+    expect(copied).toEqual([
+      { text: "a link", inDialog: true },
+      { text: "refused first", inDialog: true },
+    ]);
+    expect(document.activeElement).toBe(press);
+    expect(document.querySelector("textarea")).toBeNull();
+    copies(false);
     expect(await copyText("b")).toBe(false);
   });
 

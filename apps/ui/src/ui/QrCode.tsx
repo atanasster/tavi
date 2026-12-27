@@ -72,9 +72,9 @@ export function QrCode({
 }
 
 /**
- * Copies a pairing command (such as `/link XXXX-XXXX`), for a reader who will
- * paste it into Telegram on another device. When the browser refuses clipboard
- * access, it selects the command element so keyboard copy takes it, and says so.
+ * Copies a pairing command (such as `/link XXXX-XXXX`) or an invite's link, for a reader who will
+ * paste it on another device. When the browser refuses clipboard
+ * access, it selects the element so keyboard copy takes it, and says so.
  */
 export function CopyCommand({
   text,

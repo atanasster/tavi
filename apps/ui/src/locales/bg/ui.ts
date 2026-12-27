@@ -85,7 +85,7 @@ export const ui = {
   "ui.pairing.copyCommand": "Копирай командата /link",
   "ui.pairing.copied": "Копирано",
   "ui.pairing.copiedSaid": "Копирано в клипборда",
-  "ui.pairing.copyRefused": "Браузърът не даде достъп до клипборда, затова маркирах командата, за да я копираш.",
+  "ui.pairing.copyRefused": "Браузърът не позволи копиране. Текстът е маркиран: копирай го оттам.",
   "ui.days.legend": "Дни",
   "ui.days.presets": "Бърз избор",
   "ui.days.everyDay": "Всеки ден",

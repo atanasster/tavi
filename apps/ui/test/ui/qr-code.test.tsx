@@ -117,8 +117,8 @@ describe("QrCode and pairing helpers", () => {
     });
     expect(window.getSelection()?.toString()).toBe("/link 4KX9-QM2P");
     expect(container.querySelector('[role="status"]')?.textContent).toBe(
-      "Clipboard access was refused; the command is selected so you can copy it.",
+      "The browser did not allow copying. The text is selected: copy it from there.",
     );
-    expect(container.textContent).toContain("Clipboard access was refused; the command is selected so you can copy it.");
+    expect(container.textContent).toContain("The browser did not allow copying. The text is selected: copy it from there.");
   });
 });

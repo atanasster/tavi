@@ -51,8 +51,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* No room kept for a scrollbar: the footer's line stopped short of the dialog's edge by it. */
   padding: var(--space-4) var(--space-6) 0;
-  scrollbar-gutter: stable;
 }
 
 /* Only the dialog's own footer: an actions row inside a card or a list row
@@ -93,6 +93,11 @@
 .form > :is(input, select, textarea, .password) + p,
 .form > label:has(> input[type="checkbox"]) + p {
   margin: 0;
+}
+
+/* A choice in a dialog is as wide as the fields it stands among, not a button in the middle of them. */
+.modal .form > .select-trigger {
+  align-self: stretch;
 }
 
 .form .actions {

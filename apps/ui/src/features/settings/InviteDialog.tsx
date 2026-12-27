@@ -97,6 +97,7 @@ export function InviteDialog({
         <Field
           label={t("settings.household.role")}
           hint={t(role === "admin" ? "settings.household.adminsMay" : "settings.household.membersMay")}
+          hintClassName="settings-description"
         >
           {({ id, "aria-describedby": describedBy }) => (
             <RoleSelect id={id} describedBy={describedBy} role={role} disabled={working} onRole={setRole} />

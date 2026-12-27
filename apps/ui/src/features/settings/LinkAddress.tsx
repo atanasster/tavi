@@ -41,21 +41,23 @@ export function LinkAddressChoice({ link, name }: { readonly link: ChosenAddress
       : t(REACH_WORDS[reach].who, { name: name ?? "", url: link.url });
   if (addresses.length < 2) return <Notice>{who}</Notice>;
   return (
-    <Field label={t("settings.household.reach")} hint={who}>
-      {({ id, "aria-describedby": describedBy }) => (
-        <Select
-          id={id}
-          {...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
-          value={reach}
-          onChange={(event) => choose(event.target.value as Reach)}
-        >
-          {addresses.map((one) => (
-            <option key={one.reach} value={one.reach}>
-              {t(REACH_WORDS[one.reach].name)}
-            </option>
-          ))}
-        </Select>
-      )}
-    </Field>
+    <div className="form">
+      <Field label={t("settings.household.reach")} hint={who} hintClassName="settings-description">
+        {({ id, "aria-describedby": describedBy }) => (
+          <Select
+            id={id}
+            {...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
+            value={reach}
+            onChange={(event) => choose(event.target.value as Reach)}
+          >
+            {addresses.map((one) => (
+              <option key={one.reach} value={one.reach}>
+                {t(REACH_WORDS[one.reach].name)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+    </div>
   );
 }
