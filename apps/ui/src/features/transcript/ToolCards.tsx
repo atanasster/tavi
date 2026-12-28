@@ -19,6 +19,7 @@ import { ConnectCard, connectAskOf, type ConnectAsk } from "../apps/ConnectCard.
 import { FillReview, PdfPage, pdfPagesOf } from "./FillReview.js";
 import { VideoFrames } from "./VideoFrames.js";
 import { formatDuration } from "../../lib/time.js";
+import { reduceModelName } from "../../lib/model-name.js";
 import { taskPath } from "../shell/route.js";
 import { ErrorBoundary } from "../../ui/ViewBoundary.js";
 import { Failure } from "../../ui/Parts.js";
@@ -26,6 +27,15 @@ import { render } from "./Receipts.js";
 import { translateCore, translateNow, useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
 import { saidRecord } from "../shell/said.js";
+
+/** A finished turn's working time in milliseconds, for the step blocks under it; absent while it runs or when it was not measured. */
+export const TurnTimeContext = createContext<number | undefined>(undefined);
+
+/** How much of its turn a step took: half or more is `notable`, three quarters or more `major`. */
+export function durationBand(duration: number | undefined, total: number | undefined): "major" | "notable" | "" {
+  if (duration === undefined || total === undefined || total <= 0) return "";
+  return duration / total >= 0.75 ? "major" : duration / total >= 0.5 ? "notable" : "";
+}
 
 /**
  * What counts a render of each entry, when something installs one — the
@@ -279,14 +289,21 @@ function labelOf(card: ToolCard): string | undefined {
 
 /** The scanned line of one call: what it is, what it touched, how it ended. */
 function ToolLine({ card }: { readonly card: ToolCard }) {
+  const t = useT();
   const headline = headlineOf(card);
   const label = labelOf(card);
+  const band = durationBand(card.durationMs, useContext(TurnTimeContext));
   return (
     <>
       {label === undefined ? <code>{card.toolName}</code> : <span className="tool-label">{label}</span>}
       {headline === undefined ? null : <span className="tool-headline meta-base truncate">{headline}</span>}
       <span className={`badge badge-plain status-tool-${card.status}`}>{STATUS_LABELS[card.status]}</span>
-      {card.durationMs === undefined ? null : <span className="tool-status meta-base">{formatDuration(card.durationMs)}</span>}
+      {card.durationMs === undefined ? null : (
+        <span className={band === "" ? "tool-status meta-base" : `tool-status meta-base tool-slow tool-slow-${band}`}>
+          {formatDuration(card.durationMs)}
+          {band === "" ? null : ` · ${t(band === "major" ? "transcript.tool.slow.major" : "transcript.tool.slow.notable")}`}
+        </span>
+      )}
     </>
   );
 }
@@ -318,6 +335,7 @@ function failureText(message: string): string {
 
 /** One call's payloads: its family's own shape, or the generic one. */
 function ToolBody({ card }: { readonly card: ToolCard }) {
+  const t = useT();
   const masked = maskedSecretsNote(card.redacted);
   let body: ReactNode;
   try {
@@ -332,6 +350,11 @@ function ToolBody({ card }: { readonly card: ToolCard }) {
       {body ?? <Payloads card={card} />}
       {card.message !== undefined ? <Failure alert={false}>{failureText(card.message)}</Failure> : null}
       {masked === undefined ? null : <p className="meta-base">{masked}</p>}
+      {card.model === undefined ? null : (
+        <p className="meta-base" title={card.model}>
+          {t("transcript.tool.askedBy", { model: reduceModelName(card.model) })}
+        </p>
+      )}
     </>
   );
 }

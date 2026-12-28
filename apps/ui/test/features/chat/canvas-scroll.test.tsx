@@ -126,10 +126,10 @@ describe("the chat's other views are read from their top", () => {
   it("opens each at its top, and what grows it moves nothing", async () => {
     const runs = await scroller();
     await scrollTo(runs, 1600);
-    await rerender(view("trajectory"));
+    await rerender(view("changes"));
     expect(runs.scrollTop).toBe(0);
     // A call opened in it adds its details: the end is not what is being read.
-    await rerender(view("trajectory", 3));
+    await rerender(view("changes", 3));
     await act(async () => undefined);
     expect(runs.scrollTop).toBe(0);
     await scrollTo(runs, 300);
@@ -142,9 +142,9 @@ describe("the chat's other views are read from their top", () => {
 
   it("starts another chat's at its top too", async () => {
     const runs = await scroller();
-    await rerender(view("trajectory"));
+    await rerender(view("changes"));
     await scrollTo(runs, 300);
-    await rerender(view("trajectory", 1, "task-2"));
+    await rerender(view("changes", 1, "task-2"));
     expect(runs.scrollTop).toBe(0);
     await rerender(view(undefined, 1, "task-2"));
     expect(runs.scrollTop).toBe(2000);
@@ -154,7 +154,7 @@ describe("the chat's other views are read from their top", () => {
     const runs = await scroller();
     await scrollTo(runs, 1600);
     await scrollTo(runs, 700);
-    await rerender(view("trajectory"));
+    await rerender(view("changes"));
     await scrollTo(runs, 250);
     await rerender(view());
     expect(runs.scrollTop).toBe(700);

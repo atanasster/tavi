@@ -1,6 +1,7 @@
 import type { TaskListRow } from "@tavi/contracts";
 import type { ToolCard } from "@tavi/client/browser";
 import { firstLine } from "../../lib/format.js";
+import { stepIdentity } from "../chat/recorded-steps.js";
 import { listedChat, waitsForOther } from "../chat/shared-chat.js";
 import { isCancelled, without } from "../chat/store/runs.js";
 import type { CanvasRun, CanvasState } from "../chat/store/types.js";
@@ -182,7 +183,7 @@ export interface SessionStats {
 export function sessionToolGroups(session: Session) {
   const groups = session.runs.map((run) => ({ run, cards: [] as ToolCard[] }));
   const saved = new Map<string, { card: ToolCard; group: number }>();
-  const identity = (card: ToolCard) => JSON.stringify([card.attemptId, card.callId]);
+  const identity = stepIdentity;
   for (const [index, run] of session.runs.entries()) {
     for (const card of run.recordedHistory?.tools ?? []) saved.set(identity(card), { card, group: index });
   }

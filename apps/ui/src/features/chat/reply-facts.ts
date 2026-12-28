@@ -20,6 +20,14 @@ export interface ReplyFacts {
   readonly tools?: number;
 }
 
+/** A finished reply's working time in milliseconds, measured or absent: what a slow step is weighed against. */
+export function replyMs(run: CanvasRun): number | undefined {
+  if (!turnEnded(run.run.status)) return undefined;
+  const span = run.startedAt === undefined || run.lastAt === undefined ? Number.NaN : Date.parse(run.lastAt) - Date.parse(run.startedAt);
+  // No reply takes no time: a zero is a replayed turn whose stamps were not kept, not a measurement.
+  return [run.activeMs, span].find((value) => value !== undefined && Number.isFinite(value) && value > 0);
+}
+
 /**
  * The reply's own facts: its working time from the owner's stamps
  * (`activeMs`, else its first-to-last span); the models its execution
@@ -29,9 +37,7 @@ export interface ReplyFacts {
  */
 export function replyFacts(run: CanvasRun): ReplyFacts {
   if (!turnEnded(run.run.status)) return {};
-  const span = run.startedAt === undefined || run.lastAt === undefined ? Number.NaN : Date.parse(run.lastAt) - Date.parse(run.startedAt);
-  // No reply takes no time: a zero is a replayed turn whose stamps were not kept, not a measurement.
-  const ms = [run.activeMs, span].find((value) => value !== undefined && Number.isFinite(value) && value > 0);
+  const ms = replyMs(run);
   // A turn read back from the record holds its calls there rather than in a streamed transcript.
   const streamed = run.run.transcript.flatMap((entry) => (entry.kind === "tool" ? [entry] : []));
   const cards = streamed.length > 0 ? streamed : (run.recordedHistory?.tools ?? []);

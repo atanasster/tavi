@@ -716,8 +716,8 @@ actions show under it on hover. Prompts and responses have copy actions (the
 icon shows a check for a moment once the text is on the clipboard); completed
 responses can be read aloud using browser speech synthesis, with a Stop reading
 control. On the same line, at its far end, a finished answer says quietly how
-long it worked, the model that answered and its tool calls when it made any
-(`2m 05s · gemma4-32k:latest · 3 tool calls`); hovering the model shows the
+long it worked, the model that answered and its steps when it took any
+(`2m 05s · gemma4-32k:latest · 3 steps`; pressing the count opens them); hovering the model shows the
 full `connection/model`. The time is the turn's working time on the owner's own
 timestamps: a round waiting on your approval or answer is not in it, and a
 model reading a long prompt on a local server shows none until it answers. A
@@ -813,18 +813,18 @@ A very long answer keeps its first 20 and its last 200 entries on screen, with
 **Expand N older** for the rest (one bound per prompt; **Collapse** puts it
 back).
 
-### Transcript, Trajectory, Held files and Agents
+### Transcript, Held files and Agents
 
-Beside **Transcript**, the chat has three other views, each opened at its top;
-**Transcript** comes back where you left it. Where the four names do not fit a
-narrow phone, their row scrolls sideways:
+Beside **Transcript**, the chat has two other views, each opened at its top;
+**Transcript** comes back where you left it.
 
-- **Trajectory** restores retained tool inputs, results and model identities
-  from saved checkpoints and accounting records. Older calls may lack
-  durations. Compacted or bounded history is marked partial, and data that was
-  never saved shows as "not recorded".
-
-  ![Trajectory: each turn opened to its model attempt and timed tool call (browser.create_session, 3.9 s, its retained bytes), and the chat's record below](assets/screens/chat-trajectory.png)
+A turn's steps are in the turn itself, folded into one line (**Worked · 3
+steps**); the step count in the answer's footer opens them. Each step says how
+long it took, and one that took half its turn or more says so (**half the
+turn**, **most of the turn**). Opened, a step shows what the tool was given,
+what it answered and the model that asked for it. A chat read back from its
+record shows the same, from what the record kept; older calls may lack
+durations.
 
 - **Held files** shows the files the chat's tools saved (screenshots,
   downloads, outputs) as cards: an approved image (JPEG, PNG or WebP, up to
@@ -1644,7 +1644,7 @@ The chat is part of the canvas's first load; the Command Center, Schedule,
 Ideas, Settings and Welcome pages are each fetched the first time you open
 one, so that first visit shows "Loading…" briefly, and if the fetch fails the
 page offers **Try again**. The same goes, inside a chat, for the side panel's Schedule,
-Details, Memory and Instructions tabs, the Trajectory, Held files and Agents views,
+Details, Memory and Instructions tabs, the Held files and Agents views,
 "Repeat this", the takeover overlay and the connect sheet.
 
 ## Keyboard
@@ -1758,7 +1758,7 @@ page follows it again.
 | **Loopback UI Bridge & Plugin Route** | `apps/cli/src/server/ui-bridge.ts`, `apps/cli/src/server/plugin-ui-route.ts` | Binds `127.0.0.1`, exchanges one-time fragment tokens for a 12-hour session cookie + tab secret, proxies authorized IPC commands and WebSocket event streams to the owner, and serves CSP-isolated plugin UI assets at `/plugin-ui/<plugin-id>/<content-hash>/<path>`. |
 | **Browser Client (`@tavi/client/browser`)** | `packages/client/src/browser.ts`, `packages/client/src/browser/*`, `packages/client/src/reduce-run.ts` | Browser-safe HTTP + WebSocket client (`websocket.ts`), run-event state reducer, and cursor management. |
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
-| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript, Trajectory/Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
+| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
 | **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My account`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 

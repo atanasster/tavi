@@ -2558,7 +2558,7 @@ it("refreshes the workspace inbox while the sidebar is hidden, but pauses in a h
   }
 });
 
-it("loads task context only when a trajectory call is expanded", async () => {
+it("marks a step that took most of its turn, in the turn itself, with what it was given and answered", async () => {
   const tool = {
     kind: "tool" as const,
     key: "tool",
@@ -2569,6 +2569,7 @@ it("loads task context only when a trajectory call is expanded", async () => {
     input: { query: "retained input" },
     output: { result: "retained output" },
     durationMs: 750,
+    model: "openrouter/openai/gpt-4.1-mini",
   };
   const fake = fakeStore({
     connection: "ready",
@@ -2576,42 +2577,37 @@ it("loads task context only when a trajectory call is expanded", async () => {
       run(
         "turn",
         "p",
-        { taskId: "task-1", status: "completed", transcript: [tool] },
+        {
+          taskId: "task-1",
+          status: "completed",
+          transcript: [tool, { kind: "text", key: "t", attemptId: "attempt", blockId: "b", text: "Done" }],
+        },
         { startedAt: "2026-01-01T00:00:00Z", lastAt: "2026-01-01T00:00:01Z" },
       ),
     ],
   });
-  const commands: string[] = [];
-  // The header's taint chip reads the chat's label alone: that is not the task's context.
   const client: SettingsClient = {
-    request: async (command, payload) => {
-      if ((payload as { action?: string } | undefined)?.action === "label")
-        return { ok: true, result: { taskId: "task-1", contextLabel: null } };
-      commands.push(command);
-      if (command === "channels") return { ok: true, result: { channels: [], connections: [] } };
-      return {
-        ok: true,
-        result:
-          command === "tasks"
-            ? { task: { workspaceId: "default", status: "completed" }, admissions: [], executions: [] }
-            : { resolved: [], bindings: [] },
-      };
-    },
+    request: async (command, payload) =>
+      (payload as { action?: string } | undefined)?.action === "label"
+        ? { ok: true, result: { taskId: "task-1", contextLabel: null } }
+        : command === "channels"
+          ? { ok: true, result: { channels: [], connections: [] } }
+          : { ok: true, result: { resolved: [], bindings: [] } },
   };
   const page = await mount(<App store={fake.store} client={client} workspaceId="default" />);
-  await click([...page.querySelectorAll(".subviews button")].find((button) => button.textContent === "Trajectory"));
-  expect(commands.filter((command) => command === "tasks")).toHaveLength(0);
-  expect(page.querySelector(".trajectory pre")).toBeNull();
-  const call = page.querySelector<HTMLDetailsElement>(".trajectory-call")!;
-  expect(call.classList.contains("major")).toBe(true);
-  await act(async () => {
-    call.open = true;
-    call.dispatchEvent(new Event("toggle"));
-  });
-  expect(commands.filter((command) => command === "tasks")).toHaveLength(1);
-  expect(call.textContent).toContain("retained input");
-  expect(call.textContent).toContain("retained output");
-  expect(call.textContent).toContain("The chat's record: completed; messages taken in: 0, runs: 0.");
+  // No view to switch to: the steps are in the turn.
+  expect([...page.querySelectorAll(".subviews button")].map((button) => button.textContent)).not.toContain("Trajectory");
+  const block = page.querySelector<HTMLDetailsElement>("article.run details.tools")!;
+  expect(block.open).toBe(false);
+  expect(block.querySelector(".tool-slow-major")?.textContent).toContain("most of the turn");
+  expect(block.textContent).toContain("retained input");
+  expect(block.textContent).toContain("retained output");
+  expect(block.textContent).toContain("Asked for by gpt-4.1-mini");
+  // The footer's step count opens them.
+  const steps = [...page.querySelectorAll<HTMLButtonElement>(".reply-steps")].find((button) => button.textContent === "1 step")!;
+  block.scrollIntoView = () => undefined;
+  await click(steps);
+  expect(block.open).toBe(true);
 });
 
 it("shows decided artifacts in Held files and opens their metadata in the inspector", async () => {

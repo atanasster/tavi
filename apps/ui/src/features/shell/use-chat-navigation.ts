@@ -14,7 +14,7 @@ import type { Session } from "./shell.js";
 import type { PanelPlace } from "./use-panel-layout.js";
 
 /** The chat views the shell switches between. */
-export type ChatPane = "transcript" | "trajectory" | "changes" | "agents";
+export type ChatPane = "transcript" | "changes" | "agents";
 
 /**
  * The ways the shell goes from one place to another: a new chat, a chat

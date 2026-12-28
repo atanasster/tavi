@@ -273,6 +273,10 @@ change behaviour or stored data.
   `tavi remote connect` follows the owner's socket wherever it is.
 ### Changed
 
+- The chat has no **Trajectory** view any more. A turn's steps are in the turn: the step count in an
+  answer's footer opens them, a step that took half its turn or more says so, and an opened step
+  names the model that asked for it. A chat read back shows what its record kept of each step
+  ([Web UI](docs/WEB-UI.md#transcript-held-files-and-agents)).
 - `tavi device add` and `remove` take effect at once: a running `tavi serve`
   opens the device's folder, or closes it, with no restart. The devices served by
   name are kept in the database now. The list in `devices.json` is read once

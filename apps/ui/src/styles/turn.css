@@ -187,6 +187,21 @@ button.prompt-file-name:hover {
   white-space: nowrap;
 }
 
+/* The step count in a reply's footer: a link in the footer's own quiet type, which opens the turn's steps. */
+.reply-steps {
+  font: inherit;
+  color: inherit;
+}
+
+/* A step that took half its turn or more: its time stands out, more so at three quarters. */
+.tool-slow {
+  color: hsl(var(--foreground));
+}
+
+.tool-slow-major {
+  font-weight: var(--weight-semibold);
+}
+
 .text {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -426,8 +441,7 @@ button.prompt-file-name:hover {
 }
 
 .tool pre,
-.tools pre,
-.trajectory pre {
+.tools pre {
   max-width: 100%;
   overflow-x: auto;
   white-space: pre;

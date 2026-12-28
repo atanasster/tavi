@@ -2850,7 +2850,7 @@ describe("the canvas store", () => {
       expect(cards.filter((card) => card.callId === "done")).toHaveLength(1);
     });
 
-    it("restores saved metrics, timing, and trajectory without replayed events", async () => {
+    it("restores saved metrics, timing, and steps without replayed events", async () => {
       const history = {
         metrics: { models: ["provider/model"], totalTokens: 103054, partial: false },
         startedAt: "2026-09-27T20:29:52Z",

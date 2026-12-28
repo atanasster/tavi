@@ -1,7 +1,7 @@
 import { memo, type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { turnEnded, type TranscriptEntry } from "@tavi/client/browser";
-import { TURN_STOPPED_MESSAGE, turnStoppedMessage, type PlanItem } from "@tavi/contracts";
+import { turnEnded, type ToolCard, type TranscriptEntry } from "@tavi/client/browser";
+import { PLAN_TOOL_ID, TURN_STOPPED_MESSAGE, turnStoppedMessage, type PlanItem } from "@tavi/contracts";
 
 import { useResetOnChange } from "../../hooks/use-reset-on-change.js";
 import { useScrollIntoView } from "../../hooks/scroll.js";
@@ -24,7 +24,9 @@ import { FILES_ONLY_PROMPT, inlinedFilesOf } from "./attachments.js";
 import { MessageActions, type RewindOffer } from "./MessageActions.js";
 import { latestPlan, planStep } from "./plan.js";
 import { workingPhase, type WorkingPhase } from "./working-phase.js";
-import { replyFacts } from "./reply-facts.js";
+import { replyFacts, replyMs } from "./reply-facts.js";
+import { withRecorded } from "./recorded-steps.js";
+import { ToolGroup, TurnTimeContext } from "../transcript/ToolCards.js";
 import { Reviews } from "./Reviews.js";
 import {
   cancelledWords,
@@ -165,6 +167,8 @@ export const RunView = memo(function RunView({
   queuedAfter,
   earlierPlan,
   memoryChip,
+  recorded,
+  unshown = NO_STEPS,
 }: {
   readonly run: CanvasRun;
   readonly timeZone: string | undefined;
@@ -203,6 +207,10 @@ export const RunView = memo(function RunView({
   readonly earlierPlan?: readonly TranscriptEntry[] | undefined;
   /** What the answer used from memory: a chip on the footer's line that opens to the records below it. */
   readonly memoryChip?: ReactNode;
+  /** The session's recorded calls by identity (`sessionSteps`): what the record kept of each joins the line shown for it. */
+  readonly recorded?: ReadonlyMap<string, ToolCard> | undefined;
+  /** The record's calls no turn on the page shows, when this turn carries that record: a block of their own. */
+  readonly unshown?: readonly ToolCard[] | undefined;
 }) {
   const t = useT();
   /** Where focus lands once the divider that held it is gone. */
@@ -224,7 +232,10 @@ export const RunView = memo(function RunView({
       .join("\n\n") || (outcome?.kind === "completed" ? outcome.finalText : "");
   const round = pending[0];
   // A long transcript is bounded: its first entries, its last, and a divider for the rest.
-  const shown = transcriptWindow(run);
+  const window = transcriptWindow(run);
+  // What the record kept of each call (its payloads, its model) joins the line shown for it.
+  const shown = { ...window, head: withRecorded(window.head, recorded), tail: withRecorded(window.tail, recorded) };
+  const turnMs = replyMs(run);
   // Offered only once every call the owner listed for the round has arrived.
   useScrollIntoView(ask, round === undefined ? undefined : `${run.id}:${round.steps}`);
   const rewindOffer = useMemo(
@@ -254,203 +265,214 @@ export const RunView = memo(function RunView({
   const promptId = useId();
   if (run.noTurn === true) return null;
   return (
-    <article className={`run run-${status}`} aria-labelledby={run.prompt === "" ? undefined : promptId}>
-      {/* A later turn of the chat on screen gets no line of its own (the reader is in that chat); where replayed turns
+    <TurnTimeContext.Provider value={turnMs}>
+      <article className={`run run-${status}`} aria-labelledby={run.prompt === "" ? undefined : promptId}>
+        {/* A later turn of the chat on screen gets no line of its own (the reader is in that chat); where replayed turns
           begin is said without naming a task id. No prompt shown says only that: a worker's report wakes a turn nobody
           asked for, and a replay can't tell that from one whose prompt it lost. */}
-      {earlierBegins ? (
-        <p className="continues meta-sm">{t(run.prompt === "" ? "chat.run.earlierNoPrompt" : "chat.run.earlier")}</p>
-      ) : run.restored === true && run.prompt === "" ? (
-        <p className="continues meta-sm">{t("chat.run.noPrompt")}</p>
-      ) : null}
-      {run.recordedPrompts?.length ? (
-        <details>
-          <summary className="disclosure">{t("chat.run.recordedPrompts")}</summary>
-          {run.recordedPrompts.map((prompt, index) => (
-            <p key={index} data-turn={firstTurn + index}>
-              {prompt}
-            </p>
-          ))}
-        </details>
-      ) : null}
-      {run.prompt === "" ? null : (
-        <div className="user-message" data-run={run.id} data-turn={firstTurn + (run.recordedPrompts?.length ?? 0)}>
-          {sender === undefined ? null : (
-            <p className="message-heading" aria-hidden="true">
-              <Avatar name={sender} />
-              {sender}
-            </p>
-          )}
-          <Prompt id={promptId} text={run.prompt} sender={sender} {...(run.fileNames === undefined ? {} : { fileNames: run.fileNames })} />
-          <MessageActions text={run.prompt} kind="prompt" rewind={rewindOffer} onRepeat={repeat} />
-        </div>
-      )}
-      {/* A replayed turn that kept only its prompt (its answer drawn as the next, promptless turn) names no one under it. */}
-      {transcript.length > 0 ||
-      status !== "completed" ||
-      outcome !== undefined ||
-      truncated ||
-      round !== undefined ||
-      waiting !== undefined ||
-      review !== undefined ||
-      run.queued === true ||
-      run.error !== undefined ||
-      run.notice !== undefined ||
-      run.remark !== undefined ? (
-        <div className="message-heading assistant-heading">
-          <TaviMark />
-          Tavi
-        </div>
-      ) : null}
-      {truncated ? <Notice>{t("chat.run.joinedLate")}</Notice> : null}
-      <Transcript
-        entries={shown.head}
-        receipts={run.run.settledWaits}
-        timeZone={timeZone}
-        tainted={run.run.tainted}
-        knownUrls={run.run.knownUrls}
-      />
-      {shown.hidden > 0 ? (
-        <p className="older">
-          <Button
-            onClick={() => {
-              onExpand(run.id, true);
-              // The button is gone; focus and the announcement go where it was.
-              requestAnimationFrame(() => shownHere.current?.focus());
-            }}
-          >
-            {t("chat.run.expand", { count: shown.hidden })}
-          </Button>
-        </p>
-      ) : run.expanded === true && transcript.length > TRANSCRIPT_HEAD + TRANSCRIPT_TAIL ? (
-        // Focus moves here when the divider it replaces is activated, which
-        // reads it: no live region of its own is needed.
-        <p className="older" tabIndex={-1} ref={shownHere}>
-          {t("chat.run.allShown")} <Button onClick={() => onExpand(run.id, false)}>{t("chat.run.collapse")}</Button>
-        </p>
-      ) : null}
-      <Transcript
-        entries={shown.tail}
-        receipts={run.run.settledWaits}
-        timeZone={timeZone}
-        tainted={run.run.tainted}
-        knownUrls={run.run.knownUrls}
-      />
-      {/* A person's holds of the browser the task did not wait for: between turns, so after this one. */}
-      {run.run.browserControls.map((receipt) => (
-        <BrowserControlRow key={`${receipt.sessionId}@${receipt.at}`} receipt={receipt} />
-      ))}
-      {/* Said only when the answer recorded is not what was picked here. */}
-      {droppedShown ? <Notice>{withParts(t(droppedKey), { label: <strong>{dropped.label}</strong> })}</Notice> : null}
-      {status === "running" && round === undefined && waiting === undefined && review === undefined ? (
-        <Working
-          phase={workingPhase(transcript)}
-          plan={latestPlan(transcript) ?? (earlierPlan === undefined ? undefined : latestPlan(earlierPlan))}
-        />
-      ) : null}
-      <div ref={ask} data-waiting={round === undefined || waitsFor !== undefined ? undefined : ""}>
-        {waitsFor === undefined ? (
-          <Approvals run={run} onDecide={onDecide} lastingChat={lastingChat} theirs={theirs} />
-        ) : (
-          <WaitsForThem run={run} name={waitsFor} />
-        )}
-      </div>
-      {waiting === undefined || waitsFor !== undefined ? null : waiting.handoff !== undefined && run.run.taskId !== undefined ? (
-        <div data-waiting="">
-          <HandoffCard taskId={run.run.taskId} handoff={waiting.handoff} deadlineAt={waiting.deadlineAt} />
-        </div>
-      ) : waiting.connect !== undefined && waiting.waitId !== undefined ? (
-        <div data-waiting="">
-          <ConnectCard ask={{ kind: "wait", waitId: waiting.waitId, request: waiting.connect, deadlineAt: waiting.deadlineAt }} />
-        </div>
-      ) : waiting.question === undefined ? (
-        <Notice>{t("chat.run.waitingOn", { on: waiting.on })}</Notice>
-      ) : (
-        <div data-waiting="">
-          <QuestionCard
-            // A new question — or the same one with other options — starts afresh, its boxes unticked.
-            key={`${questionKey(waiting, run.questionId)}\0${JSON.stringify(waiting.choices?.options ?? [])}`}
-            need={{ question: waiting.question, choices: waiting.choices, context: waiting.context, deadlineAt: waiting.deadlineAt }}
-            timeZone={timeZone}
-            answer={run.answer?.key === questionKey(waiting, run.questionId) ? run.answer : undefined}
-            blocked={(() => {
-              const reason = questionBlocker(run, connected, {
-                round: t("chat.run.blocked.round"),
-                review: t("chat.run.blocked.review"),
-              });
-              return reason === undefined
-                ? undefined
-                : {
-                    reason: reason.text,
-                    ...(reason.kind === "round" ? { jump: () => ask.current?.scrollIntoView({ block: "center" }) } : {}),
-                  };
-            })()}
-            onAnswer={(text) => onAnswer(run.id, text)}
-            onDropped={(label) => {
-              if (waiting.waitId !== undefined) setDropped({ waitId: waiting.waitId, label });
-            }}
-          />
-        </div>
-      )}
-      {review !== undefined && waitsFor === undefined ? (
-        <div data-waiting="">
-          <Reviews run={run} connected={connected} onLoad={onLoadArtifacts} onReview={onReview} />
-        </div>
-      ) : null}
-      {outcome?.kind === "failed" && isCancelled(run.run) ? (
-        <Notice>{cancelledWords(outcome.message)}</Notice>
-      ) : outcome?.kind === "failed" ? (
-        <Failure alert={false}>{t("chat.run.failed", { code: outcome.errorCode, message: outcome.message })}</Failure>
-      ) : outcome?.kind === "stopped" ? (
-        // The owner records the English sentence; said in the reader's language here.
-        <Notice>{outcome.message === TURN_STOPPED_MESSAGE ? turnStoppedMessage(translateCore) : outcome.message}</Notice>
-      ) : null}
-      {run.queued === true ? (
-        run.steering !== undefined && run.steering !== "held" ? (
-          <Notice className="queued">{run.steering === "sending" ? t("chat.run.steering.sending") : t("chat.run.steering.sent")}</Notice>
-        ) : (
-          <Notice className="queued">
-            {queuedAfter !== undefined
-              ? t("share.queued", { name: queuedAfter })
-              : t(waitsOnDecision ? "chat.run.queued.decision" : "chat.run.queued.turn")}
-            {onSteerQueued === undefined || run.steering === "held" ? null : (
-              <>
-                {" "}
-                <Button variant="ghost" size="sm" title={t("chat.run.sendNowTip")} onClick={() => onSteerQueued(run.id)}>
-                  {t("chat.run.sendNow")}
-                </Button>
-              </>
+        {earlierBegins ? (
+          <p className="continues meta-sm">{t(run.prompt === "" ? "chat.run.earlierNoPrompt" : "chat.run.earlier")}</p>
+        ) : run.restored === true && run.prompt === "" ? (
+          <p className="continues meta-sm">{t("chat.run.noPrompt")}</p>
+        ) : null}
+        {run.recordedPrompts?.length ? (
+          <details>
+            <summary className="disclosure">{t("chat.run.recordedPrompts")}</summary>
+            {run.recordedPrompts.map((prompt, index) => (
+              <p key={index} data-turn={firstTurn + index}>
+                {prompt}
+              </p>
+            ))}
+          </details>
+        ) : null}
+        {run.prompt === "" ? null : (
+          <div className="user-message" data-run={run.id} data-turn={firstTurn + (run.recordedPrompts?.length ?? 0)}>
+            {sender === undefined ? null : (
+              <p className="message-heading" aria-hidden="true">
+                <Avatar name={sender} />
+                {sender}
+              </p>
             )}
-            {onCancelQueued === undefined || run.steering === "held" ? null : (
-              <>
-                {" "}
-                <Button variant="ghost" size="sm" onClick={() => onCancelQueued(run.id)}>
-                  {t("chat.run.cancel")}
-                </Button>
-              </>
-            )}
-          </Notice>
-        )
-      ) : null}
-      {run.remark !== undefined ? <Notice>{run.remark.map((line) => spoken(line, t)).join(" ")}</Notice> : null}
-      {run.notice !== undefined ? <Notice>{spoken(run.notice, t)}</Notice> : null}
-      {status === "unknown" && run.notice === undefined && run.error === undefined ? (
-        <Notice>{withParts(t("chat.run.unknown"), { command: <Command>tavi tasks</Command> })}</Notice>
-      ) : null}
-      {outcome?.kind === "completed" && transcript.length === 0 ? (
-        outcome.finalText ? (
-          <div className="text">
-            <Markdown text={outcome.finalText} tainted={run.run.tainted} knownUrls={run.run.knownUrls} />
+            <Prompt
+              id={promptId}
+              text={run.prompt}
+              sender={sender}
+              {...(run.fileNames === undefined ? {} : { fileNames: run.fileNames })}
+            />
+            <MessageActions text={run.prompt} kind="prompt" rewind={rewindOffer} onRepeat={repeat} />
           </div>
+        )}
+        {/* A replayed turn that kept only its prompt (its answer drawn as the next, promptless turn) names no one under it. */}
+        {transcript.length > 0 ||
+        status !== "completed" ||
+        outcome !== undefined ||
+        truncated ||
+        round !== undefined ||
+        waiting !== undefined ||
+        review !== undefined ||
+        run.queued === true ||
+        run.error !== undefined ||
+        run.notice !== undefined ||
+        run.remark !== undefined ? (
+          <div className="message-heading assistant-heading">
+            <TaviMark />
+            Tavi
+          </div>
+        ) : null}
+        {truncated ? <Notice>{t("chat.run.joinedLate")}</Notice> : null}
+        {/* Calls the record kept that the page holds no line for: a block of their own, before what is shown. */}
+        {unshown.length === 0 ? null : <ToolGroup cards={unshown} failovers={NO_FAILOVERS} />}
+        <Transcript
+          entries={shown.head}
+          receipts={run.run.settledWaits}
+          timeZone={timeZone}
+          tainted={run.run.tainted}
+          knownUrls={run.run.knownUrls}
+        />
+        {shown.hidden > 0 ? (
+          <p className="older">
+            <Button
+              onClick={() => {
+                onExpand(run.id, true);
+                // The button is gone; focus and the announcement go where it was.
+                requestAnimationFrame(() => shownHere.current?.focus());
+              }}
+            >
+              {t("chat.run.expand", { count: shown.hidden })}
+            </Button>
+          </p>
+        ) : run.expanded === true && transcript.length > TRANSCRIPT_HEAD + TRANSCRIPT_TAIL ? (
+          // Focus moves here when the divider it replaces is activated, which
+          // reads it: no live region of its own is needed.
+          <p className="older" tabIndex={-1} ref={shownHere}>
+            {t("chat.run.allShown")} <Button onClick={() => onExpand(run.id, false)}>{t("chat.run.collapse")}</Button>
+          </p>
+        ) : null}
+        <Transcript
+          entries={shown.tail}
+          receipts={run.run.settledWaits}
+          timeZone={timeZone}
+          tainted={run.run.tainted}
+          knownUrls={run.run.knownUrls}
+        />
+        {/* A person's holds of the browser the task did not wait for: between turns, so after this one. */}
+        {run.run.browserControls.map((receipt) => (
+          <BrowserControlRow key={`${receipt.sessionId}@${receipt.at}`} receipt={receipt} />
+        ))}
+        {/* Said only when the answer recorded is not what was picked here. */}
+        {droppedShown ? <Notice>{withParts(t(droppedKey), { label: <strong>{dropped.label}</strong> })}</Notice> : null}
+        {status === "running" && round === undefined && waiting === undefined && review === undefined ? (
+          <Working
+            phase={workingPhase(transcript)}
+            plan={latestPlan(transcript) ?? (earlierPlan === undefined ? undefined : latestPlan(earlierPlan))}
+          />
+        ) : null}
+        <div ref={ask} data-waiting={round === undefined || waitsFor !== undefined ? undefined : ""}>
+          {waitsFor === undefined ? (
+            <Approvals run={run} onDecide={onDecide} lastingChat={lastingChat} theirs={theirs} />
+          ) : (
+            <WaitsForThem run={run} name={waitsFor} />
+          )}
+        </div>
+        {waiting === undefined || waitsFor !== undefined ? null : waiting.handoff !== undefined && run.run.taskId !== undefined ? (
+          <div data-waiting="">
+            <HandoffCard taskId={run.run.taskId} handoff={waiting.handoff} deadlineAt={waiting.deadlineAt} />
+          </div>
+        ) : waiting.connect !== undefined && waiting.waitId !== undefined ? (
+          <div data-waiting="">
+            <ConnectCard ask={{ kind: "wait", waitId: waiting.waitId, request: waiting.connect, deadlineAt: waiting.deadlineAt }} />
+          </div>
+        ) : waiting.question === undefined ? (
+          <Notice>{t("chat.run.waitingOn", { on: waiting.on })}</Notice>
         ) : (
-          <p className="text">{t("chat.run.noOutput")}</p>
-        )
-      ) : null}
-      {run.error !== undefined ? <Failure alert={false}>{spoken(run.error, t)}</Failure> : null}
-      {/* Stop lives on the composer; the card only says when one is already on its way. */}
-      {run.aborting ? <Notice>{t("chat.run.stopping")}</Notice> : null}
-      {response || memoryChip ? <ReplyFooter run={run} response={response} memoryChip={memoryChip} /> : null}
-    </article>
+          <div data-waiting="">
+            <QuestionCard
+              // A new question — or the same one with other options — starts afresh, its boxes unticked.
+              key={`${questionKey(waiting, run.questionId)}\0${JSON.stringify(waiting.choices?.options ?? [])}`}
+              need={{ question: waiting.question, choices: waiting.choices, context: waiting.context, deadlineAt: waiting.deadlineAt }}
+              timeZone={timeZone}
+              answer={run.answer?.key === questionKey(waiting, run.questionId) ? run.answer : undefined}
+              blocked={(() => {
+                const reason = questionBlocker(run, connected, {
+                  round: t("chat.run.blocked.round"),
+                  review: t("chat.run.blocked.review"),
+                });
+                return reason === undefined
+                  ? undefined
+                  : {
+                      reason: reason.text,
+                      ...(reason.kind === "round" ? { jump: () => ask.current?.scrollIntoView({ block: "center" }) } : {}),
+                    };
+              })()}
+              onAnswer={(text) => onAnswer(run.id, text)}
+              onDropped={(label) => {
+                if (waiting.waitId !== undefined) setDropped({ waitId: waiting.waitId, label });
+              }}
+            />
+          </div>
+        )}
+        {review !== undefined && waitsFor === undefined ? (
+          <div data-waiting="">
+            <Reviews run={run} connected={connected} onLoad={onLoadArtifacts} onReview={onReview} />
+          </div>
+        ) : null}
+        {outcome?.kind === "failed" && isCancelled(run.run) ? (
+          <Notice>{cancelledWords(outcome.message)}</Notice>
+        ) : outcome?.kind === "failed" ? (
+          <Failure alert={false}>{t("chat.run.failed", { code: outcome.errorCode, message: outcome.message })}</Failure>
+        ) : outcome?.kind === "stopped" ? (
+          // The owner records the English sentence; said in the reader's language here.
+          <Notice>{outcome.message === TURN_STOPPED_MESSAGE ? turnStoppedMessage(translateCore) : outcome.message}</Notice>
+        ) : null}
+        {run.queued === true ? (
+          run.steering !== undefined && run.steering !== "held" ? (
+            <Notice className="queued">{run.steering === "sending" ? t("chat.run.steering.sending") : t("chat.run.steering.sent")}</Notice>
+          ) : (
+            <Notice className="queued">
+              {queuedAfter !== undefined
+                ? t("share.queued", { name: queuedAfter })
+                : t(waitsOnDecision ? "chat.run.queued.decision" : "chat.run.queued.turn")}
+              {onSteerQueued === undefined || run.steering === "held" ? null : (
+                <>
+                  {" "}
+                  <Button variant="ghost" size="sm" title={t("chat.run.sendNowTip")} onClick={() => onSteerQueued(run.id)}>
+                    {t("chat.run.sendNow")}
+                  </Button>
+                </>
+              )}
+              {onCancelQueued === undefined || run.steering === "held" ? null : (
+                <>
+                  {" "}
+                  <Button variant="ghost" size="sm" onClick={() => onCancelQueued(run.id)}>
+                    {t("chat.run.cancel")}
+                  </Button>
+                </>
+              )}
+            </Notice>
+          )
+        ) : null}
+        {run.remark !== undefined ? <Notice>{run.remark.map((line) => spoken(line, t)).join(" ")}</Notice> : null}
+        {run.notice !== undefined ? <Notice>{spoken(run.notice, t)}</Notice> : null}
+        {status === "unknown" && run.notice === undefined && run.error === undefined ? (
+          <Notice>{withParts(t("chat.run.unknown"), { command: <Command>tavi tasks</Command> })}</Notice>
+        ) : null}
+        {outcome?.kind === "completed" && transcript.length === 0 ? (
+          outcome.finalText ? (
+            <div className="text">
+              <Markdown text={outcome.finalText} tainted={run.run.tainted} knownUrls={run.run.knownUrls} />
+            </div>
+          ) : (
+            <p className="text">{t("chat.run.noOutput")}</p>
+          )
+        ) : null}
+        {run.error !== undefined ? <Failure alert={false}>{spoken(run.error, t)}</Failure> : null}
+        {/* Stop lives on the composer; the card only says when one is already on its way. */}
+        {run.aborting ? <Notice>{t("chat.run.stopping")}</Notice> : null}
+        {response || memoryChip ? (
+          <ReplyFooter run={run} response={response} memoryChip={memoryChip} steps={stepCount(transcript, unshown)} />
+        ) : null}
+      </article>
+    </TurnTimeContext.Provider>
   );
 });
 /**
@@ -482,6 +504,28 @@ function Working({ phase, plan }: { readonly phase: WorkingPhase; readonly plan:
   );
 }
 
+const NO_FAILOVERS: readonly never[] = [];
+const NO_STEPS: readonly ToolCard[] = [];
+
+/**
+ * The steps a turn's blocks hold, as the blocks count them: every call shown
+ * and every recorded one shown beside them, but not keeping the plan, which is
+ * bookkeeping (`ToolGroup`). The footer's count and the block it opens agree.
+ */
+function stepCount(transcript: readonly TranscriptEntry[], unshown: readonly ToolCard[]): number {
+  const shown = transcript.filter((entry) => entry.kind === "tool" && entry.toolName !== PLAN_TOOL_ID).length;
+  return shown + unshown.filter((card) => card.toolName !== PLAN_TOOL_ID).length;
+}
+
+/** Open the turn's first step block and bring it into view: what the footer's step count is pressed for. */
+function showSteps(from: HTMLElement): void {
+  const block = from.closest("article.run")?.querySelector<HTMLDetailsElement>("details.tools");
+  if (block === null || block === undefined) return;
+  block.open = true;
+  block.scrollIntoView({ block: "nearest" });
+  block.querySelector<HTMLElement>("summary")?.focus();
+}
+
 /**
  * Under a reply: its actions and what it used from memory on the left, and on
  * the right, quietly, how long it worked, the model that answered and its tool
@@ -491,23 +535,33 @@ function ReplyFooter({
   run,
   response,
   memoryChip,
+  steps,
 }: {
   readonly run: CanvasRun;
   readonly response: string;
   readonly memoryChip: ReactNode;
+  /** The steps the turn's blocks hold, as they count them. */
+  readonly steps: number;
 }) {
   const t = useT();
   const facts = replyFacts(run);
-  const said = [facts.time, facts.model, facts.tools === undefined ? undefined : t("chat.run.toolCalls", { count: facts.tools })].filter(
-    (fact): fact is string => fact !== undefined,
-  );
+  const said = [facts.time, facts.model].filter((fact): fact is string => fact !== undefined);
   return (
     <footer className="response-footer">
       {response ? <MessageActions text={response} kind="response" readAloud={turnEnded(run.run.status)} /> : null}
       {memoryChip}
-      {said.length === 0 ? null : (
+      {said.length === 0 && steps === 0 ? null : (
         <p className="reply-facts meta-sm" title={facts.modelIds}>
           {said.join(" · ")}
+          {steps === 0 ? null : (
+            <>
+              {said.length === 0 ? null : " · "}
+              {/* The steps are in the turn above, folded: pressing the count opens them. */}
+              <Button variant="link" className="reply-steps" onClick={(event) => showSteps(event.currentTarget)}>
+                {t("chat.run.steps", { count: steps })}
+              </Button>
+            </>
+          )}
           {/* The title is for a pointer; a screen reader hears the full model id too. */}
           {facts.modelIds === undefined || facts.modelIds === facts.model ? null : (
             <span className="visually-hidden"> ({facts.modelIds})</span>

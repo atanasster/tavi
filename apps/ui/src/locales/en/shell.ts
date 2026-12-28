@@ -76,7 +76,6 @@ export const shell = {
 
   "shell.chat.views": "chat views",
   "shell.chat.transcript": "Transcript",
-  "shell.chat.trajectory": "Trajectory",
   "shell.chat.changes": "Held files",
   "shell.chat.agents": "Agents",
   "shell.chat.openFailed": "Chat {taskId} could not be opened: {reason}. Showing this page's chats instead.",

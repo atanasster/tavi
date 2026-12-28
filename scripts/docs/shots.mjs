@@ -103,7 +103,7 @@ async function ask(page, name, text, until) {
   await pause(page, 800);
 }
 
-/** Opens one of the chat's views (Transcript, Trajectory, Held files, Agents), its nav's buttons. */
+/** Opens one of the chat's views (Transcript, Held files, Agents), its nav's buttons. */
 async function view(page, name, label) {
   const button = page.locator('nav[aria-label="chat views"]').getByRole("button", { name: label, exact: true });
   await button.waitFor({ timeout: 10_000 }).then(
@@ -245,20 +245,6 @@ export const SHOTS = [
     },
   },
   { name: "center-activity", route: "/center/activity", model: true },
-  // The browser chat's trajectory: each turn's model attempts and tool calls, timed.
-  {
-    name: "chat-trajectory",
-    route: "/",
-    model: true,
-    prepare: async (page, name) => {
-      await view(page, name, "Trajectory");
-      // Each turn opened, its model attempts and tool calls shown.
-      await page.locator("main details").evaluateAll((all) => {
-        for (const details of all) details.open = true;
-      });
-      await pause(page, 800);
-    },
-  },
   // A chat that hands work to a sub-agent, named so a model takes it.
   {
     name: "chat-agents",

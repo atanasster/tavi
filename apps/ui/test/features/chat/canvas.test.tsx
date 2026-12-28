@@ -13,7 +13,6 @@ import { SessionDirectory } from "../../../src/features/sessions/SessionDirector
 import { Details } from "../../../src/features/chat-panel/Details.js";
 import { replyFacts } from "../../../src/features/chat/reply-facts.js";
 import { sessionsOf, sessionStats, shellState } from "../../../src/features/shell/shell.js";
-import { Trajectory } from "../../../src/features/chat/Trajectory.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { WorkspaceProvider } from "../../../src/features/shell/Workspace.js";
 import { InWorkspace } from "../../support/workspace.js";
@@ -855,7 +854,7 @@ it("counts a running turn's step in the plan an earlier turn kept, when it has m
   expect(html).toContain("step 1 of 2: Search routes");
 });
 
-it("renders durable task details and trajectory when there are no stream events", () => {
+it("renders durable task details and recorded steps when there are no stream events", () => {
   const saved = run(
     "saved",
     "Search",
@@ -887,36 +886,11 @@ it("renders durable task details and trajectory when there are no stream events"
   expect(sessionStats(session)).toEqual({ elapsedMs: 31000, tools: 1 });
   // Its footer says the same: its time, the model its call named, and the call.
   expect(replyFacts(saved)).toEqual({ time: "31s", model: "gpt-4.1-mini", modelIds: "openrouter/openai/gpt-4.1-mini", tools: 1 });
-  const trajectory = renderToStaticMarkup(
-    <InWorkspace client={{ request: async () => ({ ok: true }) }} workspaceId="default">
-      <Trajectory session={session} />
-    </InWorkspace>,
-  );
-  expect(trajectory).toContain("Recorded chat — 1 step");
-  expect(trajectory).toContain("web_search");
-  expect(trajectory).toContain("openrouter/openai/gpt-4.1-mini");
-  expect(trajectory).toContain("Duration not recorded");
-  expect(trajectory).not.toContain("0 tool calls");
-});
-
-it("counts a running turn's time up from its start in the trajectory, not 0.0s (SER8 UI-16)", () => {
-  const startedAt = new Date(Date.now() - 65_000).toISOString();
-  const live = run(
-    "live",
-    "Plan the trip",
-    { ...initialRunState({ taskId: "task-9" }), status: "running" },
-    { startedAt, lastAt: startedAt },
-  );
-  const session = { ...sessionsOf([live])[0]!, status: "working" as const };
-  const trajectory = renderToStaticMarkup(
-    <InWorkspace client={{ request: async () => ({ ok: true }) }} workspaceId="default">
-      <Trajectory session={session} />
-    </InWorkspace>,
-  );
-  expect(trajectory).not.toContain("This turn took 0.0s");
-  expect(trajectory).toMatch(/This turn took 1m 0[5-9]s/);
-  // Plain words, not "Emphasis marks at least 50% or 75%" (SER8 re-test UI-16).
-  expect(trajectory).not.toMatch(/Emphasis|known tool time/);
+  // The record's call is a step of the turn itself: its name, and the model that asked for it.
+  expect(html).toContain("web_search");
+  expect(html).toContain("Asked for by gpt-4.1-mini");
+  expect(html).toContain("1 step");
+  expect(html).not.toContain("0 steps");
 });
 
 /** The sidebar over a Home, its side chat, an ordinary chat, a run and a worker — or over `only` those rows. */

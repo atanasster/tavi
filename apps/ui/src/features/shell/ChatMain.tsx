@@ -42,16 +42,14 @@ const repeatForms = lazyModule(() => import("../chat/RepeatThis.js").then((modul
 const RepeatForms = repeatForms.Route;
 
 // The views other than the transcript are each their own chunk, fetched the first time one is shown.
-const trajectoryView = lazyModule(() => import("../chat/Trajectory.js").then((module) => module.Trajectory));
 const changesView = lazyModule(() => import("../chat/Changes.js").then((module) => module.Changes));
 const agentsView = lazyModule(() => import("../workers/AgentTree.js").then((module) => module.AgentTree));
-const Trajectory = trajectoryView.Route;
 const Changes = changesView.Route;
 const AgentTree = agentsView.Route;
 // So is setup's checklist, which shows only until setup is done.
 const onboardingChecklist = lazyModule(() => import("../center/OnboardingChecklist.js").then((module) => module.OnboardingChecklist));
 const OnboardingChecklist = onboardingChecklist.Route;
-const parts = [repeatForms, trajectoryView, changesView, agentsView, onboardingChecklist];
+const parts = [repeatForms, changesView, agentsView, onboardingChecklist];
 
 /**
  * Settles once every part the chat fetches on first use ("Repeat this", the
@@ -75,8 +73,7 @@ export interface SentExtra {
 }
 
 /**
- * The chat route's main column: its views' tabs (transcript, trajectory,
- * changes, agents) over the canvas, with the chips, cards and pickers the
+ * The chat route's main column: its views' tabs (transcript, changes, agents) over the canvas, with the chips, cards and pickers the
  * canvas draws in its slots. What it acts on comes from the shell.
  */
 export function ChatMain({
@@ -207,7 +204,6 @@ export function ChatMain({
           className="subviews"
           items={[
             { value: "transcript" as const, label: t("shell.chat.transcript") },
-            { value: "trajectory" as const, label: t("shell.chat.trajectory") },
             { value: "changes" as const, label: t("shell.chat.changes") },
             { value: "agents" as const, label: t("shell.chat.agents") },
           ]}
@@ -278,9 +274,7 @@ export function ChatMain({
           ) : (
             <ViewBoundary resetKey={`${current.key}:${pane}`} what="panel" onRetry={retryChatParts}>
               <Suspense fallback={<Pending />}>
-                {pane === "trajectory" ? (
-                  <Trajectory key={current.key} session={current} />
-                ) : pane === "agents" ? (
+                {pane === "agents" ? (
                   current.taskId ? (
                     <AgentTree
                       key={current.key}

@@ -40,7 +40,7 @@ interface AutoscrollMoments {
   /** What waits on the reader, by id: each new one is brought into view (`ASK_SELECTOR`). */
   readonly asks?: readonly string[] | undefined;
   /**
-   * What the scroller shows in the transcript's place (the chat's trajectory, its held files), by name: read from its
+   * What the scroller shows in the transcript's place (the chat's held files, its agents), by name: read from its
    * top, and not followed. Absent, the transcript, back where the reader left it.
    */
   readonly aside?: string | undefined;

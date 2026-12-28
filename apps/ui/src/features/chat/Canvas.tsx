@@ -20,6 +20,7 @@ import type { UploadAttachment } from "./attachments.js";
 import { Composer } from "./Composer.js";
 import { EpochDivider, NoticeCards, epochDividersByRun, noticeTitle, noticesByRun } from "./Notices.js";
 import { latestPlan } from "./plan.js";
+import { sessionSteps, type SessionSteps } from "./recorded-steps.js";
 import { lastingChatOf, RunView, theirChatOf } from "./RunView.js";
 import { abortableRun, chatPluginStatus } from "./store/runs.js";
 import type { CanvasRun, CanvasState, CanvasStore, WorkerNeeds } from "./store/types.js";
@@ -47,7 +48,7 @@ export interface CanvasProps {
   readonly shareChat?: ReactNode;
   /** The chat's taint chip: what it read that Tavi does not trust, and the remedy. */
   readonly taintChip?: ReactNode;
-  /** What is shown in the transcript's place: the chat's trajectory, held files or agents. */
+  /** What is shown in the transcript's place: the chat's held files or agents. */
   readonly content?: ReactNode;
   /** Which of the chat's views `content` is: each opens at its top. */
   readonly pane?: string | undefined;
@@ -321,6 +322,12 @@ export function Canvas({
     () => [...cards.values(), ...dividers.values()].reduce((count, shown) => count + shown.length, 0),
     [cards, dividers],
   );
+  // What the record kept of the session's calls, set against every turn on the page; steady across a streamed token.
+  const stepsBefore = useRef<SessionSteps | undefined>(undefined);
+  const recorded = useMemo(() => {
+    stepsBefore.current = sessionSteps(runs ?? [], stepsBefore.current);
+    return stepsBefore.current;
+  }, [runs]);
   const turn = useMemo(() => sentTurn(runs ?? []), [runs]);
   const asks = useMemo(
     () => waitingAsks(runs ?? [], notices, workers, session?.waitsFor !== undefined),
@@ -560,6 +567,8 @@ export function Canvas({
                 queuedAfter={run.queued === true && theirTurn !== undefined ? nameOf(theirTurn) : undefined}
                 earlierPlan={facts?.earlierPlan[index]}
                 memoryChip={memoryUsedChip?.(run)}
+                recorded={recorded.steps}
+                unshown={recorded.unshown.get(run.id)}
               />
               {skillOffer?.(run, index, runs)}
             </Fragment>
