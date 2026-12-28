@@ -69,6 +69,10 @@ walkGuide("run-and-maintain/put-small-devices-around-your-home", {
         .click();
       await page.getByText("21.5", { exact: false }).first().waitFor();
       await walk.shot();
+      expect(walk.tavi("device", "pages", "desk")).toBeTruthy();
+      walk.unwalked(
+        "asking a board with a screen for the weather or a price: it needs such a board; what its pages do is held by the server's own tests",
+      );
     },
   },
 });

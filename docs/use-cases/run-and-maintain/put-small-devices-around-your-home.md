@@ -54,6 +54,8 @@ Some things should not wait for a model. `tavi device rule kitchen --when button
 
 Open **Settings → Hardware**. Each device is there by its name, and **Manage** opens the rest: what it last measured and says it is, its name and voice, its settings, who may use it and its rules. Letting a board in, approving, permits, settings and rules are all done there too; only the door is turned on in the terminal.
 
+A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → General → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
+
 <!-- cover -->
 ![Settings, Hardware, the kitchen: what it last measured, what it says it is, and its name](../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/06-see-them-all-in-the-web-ui.webp)
 
