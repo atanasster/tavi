@@ -53,6 +53,24 @@ function device() {
 }
 
 describe("the pages of a device, at the door", () => {
+  it("are as old as they are for a board that comes later: what it is sent once more is not new", async () => {
+    const { at, joins, owns, fills, looks } = device();
+    owns({ pages: [page(1, "Apple"), page(2, "Tesla")] });
+    fills(fill(101));
+    fills({ ...fill(102), state: "closed" as never });
+    const states = (): unknown[] => {
+      const board = joins();
+      looks(board, "lit", 101);
+      return board.got.flatMap((one) => (one.type === "fill" ? [one.state] : []));
+    };
+    at.now = 89_000;
+    expect(states()).toEqual(["live", "closed"]);
+    at.now = 91_000;
+    expect(states()).toEqual(["paused", "closed"]);
+    at.now = 16 * 60_000;
+    expect(states()).toEqual(["paused", "paused"]);
+  });
+
   it("go to a board once it said what it shows, whole, and a page to go to once", async () => {
     const { joins, owns, fills, looks } = device();
     owns({ pages: [page(1, "Apple")], go: 1 });

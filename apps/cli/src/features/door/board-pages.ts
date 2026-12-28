@@ -32,6 +32,8 @@ const REFUSED_MOST = 3;
 const RETRY_MS = 2_000;
 /** A page is gone to for whoever has just asked for it, and not for somebody who may have left: later than this it is only there. */
 const GO_MS = 3_000;
+/** What the owner said so long ago is not new any more, whoever is told of it again: of a price, of one whose market is closed, and of the weather. */
+const OLD_MS = { price: 90_000, closed: 15 * 60_000, weather: 25 * 60_000 } as const;
 const NOTHING_SEEN: DeviceSeen = { things: [], light: "dark" };
 
 export interface BoardPagesOptions {
@@ -62,7 +64,7 @@ export interface BoardPages {
 export function boardPages({ screens, ask, log, nowMs, retryMs = RETRY_MS }: BoardPagesOptions): BoardPages {
   const looking = new WeakMap<Screen, DeviceSeen>();
   let list: DevicePages | undefined;
-  const fills = new Map<number, DeviceFill>();
+  const fills = new Map<number, { readonly fill: DeviceFill; readonly cameMs: number }>();
   /** The page to go to that no board was told of yet, and when it was asked for. */
   let go: { readonly page: number; readonly atMs: number } | undefined;
   /** The owner is there, and watches: before that it would answer that there is no such page. */
@@ -76,7 +78,10 @@ export function boardPages({ screens, ask, log, nowMs, retryMs = RETRY_MS }: Boa
   /** A board lets go of what is on no page it has: the list goes first, always. */
   const sendAll = (screen: Screen, to?: number): void => {
     sendList(screen, to);
-    for (const fill of fills.values()) sendFill(screen, fill);
+    for (const { fill, cameMs } of fills.values()) {
+      const goodMs = fill.weather !== undefined ? OLD_MS.weather : fill.state === "closed" ? OLD_MS.closed : OLD_MS.price;
+      sendFill(screen, nowMs() - cameMs > goodMs ? { ...fill, state: "paused" } : fill);
+    }
   };
   let trying: NodeJS.Timeout | undefined;
   /** The owner answered nothing, and the connection stands: it is asked again in a while, by what is there to be asked then. */
@@ -168,7 +173,7 @@ export function boardPages({ screens, ask, log, nowMs, retryMs = RETRY_MS }: Boa
       for (const screen of withPages()) sendList(screen, to);
     },
     fill: ({ fill }) => {
-      fills.set(fill.id, fill);
+      fills.set(fill.id, { fill, cameMs: nowMs() });
       if (owed.length === 0) for (const screen of withPages()) sendFill(screen, fill);
     },
     seen: (screen, { things, light }) => {

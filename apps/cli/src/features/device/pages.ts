@@ -154,7 +154,7 @@ interface Watching {
   seen: DeviceSeen | undefined;
   /** What it was sent last: the list, and of each thing. */
   sent: string | undefined;
-  readonly filled: Map<number, string>;
+  readonly filled: Map<number, { readonly told: string; readonly readAt: number | undefined }>;
   readonly read: ReturnType<Reads["watch"]>;
 }
 
@@ -213,15 +213,21 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     const things = watch.seen?.things ?? [];
     return thingsOf(listOf(deviceId, watch.workspaceId)).filter(({ id }) => things.includes(id));
   };
+  /** Nobody looked at it for longer than it is good for: a screen that is told of it before it is read again shows it as old. */
+  const isOld = (source: ReadSource<unknown>, { value, readAt }: Reading<unknown>): boolean =>
+    readAt !== undefined && nowMs() - readAt > 1.5 * (source.restsMs?.(value) ?? source.everyMs.dimmed);
   const tellFill = (watch: Watching, thing: PageThing): void => {
     const source = sourceOf(thing);
     const reading = source === undefined ? undefined : deps.reads.last(source);
     const shows = reading === undefined ? undefined : deps.kinds[thing.kind]?.fill(reading);
-    if (shows === undefined) return;
-    const fill: DeviceFill = { id: thing.id, ...shows };
+    if (source === undefined || reading === undefined || shows === undefined) return;
+    const fill: DeviceFill = { id: thing.id, ...shows, ...(isOld(source, reading) ? { state: "paused" as const } : {}) };
     const told = JSON.stringify(fill);
-    if (watch.filled.get(thing.id) === told) return;
-    watch.filled.set(thing.id, told);
+    const { readAt } = reading;
+    const had = watch.filled.get(thing.id);
+    // What was read again and is the same is told too: a screen knows by that alone that it is not old. One that could not be read is not.
+    if (had?.told === told && had.readAt === readAt) return;
+    watch.filled.set(thing.id, { told, readAt });
     watch.glass.fill(fill);
   };
   /** Sends the list where it is another than it has, or where there is a page to go to; and what is on the pages that it was told nothing of. */

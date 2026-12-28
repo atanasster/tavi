@@ -29,6 +29,8 @@ function setUp(directory = directories.create(), holds = 1) {
     allowed: true,
     holds: holds as number | undefined,
     costs: "1",
+    traded: undefined as number | undefined,
+    down: false,
     began: [["reply", `device:${DESK}:said`]],
   };
   const timers = new Set<{ readonly ms: number; readonly act: () => void }>();
@@ -40,10 +42,12 @@ function setUp(directory = directories.create(), holds = 1) {
       everyMs: { lit: 15_000, dimmed: 60_000 },
       read: async () => {
         reads.push(key);
+        if (at.down) throw new Error("the price service is down");
         return at.costs;
       },
     }),
-    fill: ({ value }) => (value === undefined ? undefined : { at: Math.floor(at.now / 1_000), state: "live", price: { value } }),
+    fill: ({ value }) =>
+      value === undefined ? undefined : { at: at.traded ?? Math.floor(at.now / 1_000), state: "live", price: { value } },
   };
   const pages = createDevicePages({
     dataDirectory: directory,
@@ -146,6 +150,51 @@ describe("the pages of a device", () => {
     desk.leave();
     expect(timers.size).toBe(0);
     expect(pages.seen(DESK, { things: [], light: "lit" })).toBe(false);
+  });
+
+  it("are told of a price that was read again, also where it is the same, and of none that could not be read", async () => {
+    const { at, pages, watch, reads, timers } = setUp();
+    const { got, looks } = watch();
+    at.traded = 1_796_544_000;
+    looks("lit");
+    await pages.ask(asking(), price("Apple"), "273");
+    at.costs = "273";
+    looks("lit", "Apple");
+    const again = async (): Promise<number> => {
+      const [before, [timer]] = [reads.length, [...timers]];
+      if (timer === undefined) throw new Error("nothing is due");
+      timers.delete(timer);
+      at.now += timer.ms;
+      timer.act();
+      await waitFor(() => reads.length > before && timers.size === 1);
+      return got.fills.length;
+    };
+    const first = got.fills.length;
+    expect(await again()).toBe(first + 1);
+    expect(got.fills.at(-1)).toEqual(got.fills.at(-2));
+    looks("lit", "Apple");
+    expect(got.fills).toHaveLength(first + 1);
+    at.down = true;
+    expect(await again()).toBe(first + 1);
+  });
+
+  it("show what was read a while ago as old, to whoever is told of it before it is read again", async () => {
+    const { at, pages, watch } = setUp();
+    const first = watch();
+    first.looks("lit");
+    await pages.ask(asking(), price("Apple"), "273");
+    expect(first.got.fills.at(-1)).toMatchObject({ state: "live" });
+    first.leave();
+    at.now += 80_000;
+    const soon = watch();
+    soon.looks("dark");
+    expect(soon.got.fills).toMatchObject([{ state: "live" }]);
+    soon.leave();
+    at.now += 20_000;
+    const late = watch();
+    at.down = true;
+    late.looks("lit", "Apple");
+    expect(late.got.fills).toMatchObject([{ state: "paused", price: { value: "273" } }]);
   });
 
   it("are removed and put back at the device, for ten minutes", async () => {

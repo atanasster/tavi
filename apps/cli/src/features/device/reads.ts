@@ -26,6 +26,8 @@ export interface ReadSource<Value> {
 export interface Reading<Value> {
   readonly value?: Value;
   readonly missed: number;
+  /** When that value was read. */
+  readonly readAt?: number;
 }
 
 /** One screen: what it shows, asked again before each reading, and until when that holds (`Infinity`: for good). */
@@ -68,7 +70,8 @@ const soon = (ms: number, act: () => void): (() => void) => {
 };
 
 interface Kept extends Reading<unknown> {
-  readonly readAt: number;
+  /** When it was read last, or it was tried. */
+  readonly triedAt: number;
 }
 interface Wanted {
   readonly source: ReadSource<unknown>;
@@ -88,7 +91,7 @@ export function createReads(deps: ReadsDependencies): Reads {
     if (last === undefined) return 0;
     // Only a reading that said so makes it slow: one that was missed is tried again soon.
     const rests = last.missed === 0 && last.value !== undefined ? source.restsMs?.(last.value) : undefined;
-    return last.readAt + (rests ?? source.everyMs[light]);
+    return last.triedAt + (rests ?? source.everyMs[light]);
   };
   /** Everything in view, each once, due when the first of its screens wants it; and the first time that a screen's list ends. */
   const inView = (): { readonly wanted: ReadonlyMap<string, Wanted>; readonly untilMs: number } => {
@@ -108,7 +111,7 @@ export function createReads(deps: ReadsDependencies): Reads {
 
   const keep = (key: string, what: Reading<unknown>): void => {
     kept.delete(key);
-    kept.set(key, { ...what, readAt: nowMs() });
+    kept.set(key, { ...what, triedAt: nowMs() });
     const [oldest] = kept.keys();
     if (kept.size > KEPT_MOST && oldest !== undefined) kept.delete(oldest);
   };
@@ -118,10 +121,11 @@ export function createReads(deps: ReadsDependencies): Reads {
     const before = kept.get(source.key);
     let next: Reading<unknown>;
     try {
-      next = { value: await source.read(mine.signal), missed: 0 };
+      const value = await source.read(mine.signal);
+      next = { value, missed: 0, readAt: nowMs() };
     } catch {
       // Why is no concern of a screen: that it is old is, and it says that.
-      next = { ...(before?.value === undefined ? {} : { value: before.value }), missed: (before?.missed ?? 0) + 1 };
+      next = { ...before, missed: (before?.missed ?? 0) + 1 };
     }
     // One that was let go of has another in its place, or none.
     if (reading.get(source.key) !== mine) return;
@@ -178,10 +182,10 @@ export function createReads(deps: ReadsDependencies): Reads {
       };
     },
     last: <Value>(source: ReadSource<Value>) => kept.get(source.key) as Reading<Value> | undefined,
-    knows: ({ key }, value) => keep(key, { value, missed: 0 }),
+    knows: ({ key }, value) => keep(key, { value, missed: 0, readAt: nowMs() }),
     again(key) {
       const last = kept.get(key);
-      if (last !== undefined) kept.set(key, { ...last, readAt: Number.NEGATIVE_INFINITY });
+      if (last !== undefined) kept.set(key, { ...last, triedAt: Number.NEGATIVE_INFINITY });
     },
   };
 }
