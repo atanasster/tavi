@@ -187,15 +187,17 @@ describe("bounded Jev service", () => {
     expect(h.fetch).not.toHaveBeenCalled();
   });
   it("retains a reservation after timeout and exhausts the aggregate turn deadline", async () => {
-    // Start the deadline clock at provider dispatch. Worker scheduling under
-    // load must not turn this post-dispatch reservation test into a preflight timeout.
+    // The clock stands still until the provider is asked, and is past the deadline from then on.
+    // A clock that runs would count only the time since the dispatch, while the guard's timer
+    // runs from before it: on a slow machine the first decision ends with time to spare, and the second asks again.
     const beforeDispatch = Date.now();
-    let dispatchedAt: number | undefined;
+    const deadlineMs = 20;
+    let dispatched = false;
     const f = await fixture({
-      settings: { deadlineMs: 20 },
-      now: () => beforeDispatch + (dispatchedAt === undefined ? 0 : Date.now() - dispatchedAt),
+      settings: { deadlineMs },
+      now: () => beforeDispatch + (dispatched ? deadlineMs : 0),
       fetch: async () => {
-        dispatchedAt = Date.now();
+        dispatched = true;
         return new Promise<Response>(() => {});
       },
     });
