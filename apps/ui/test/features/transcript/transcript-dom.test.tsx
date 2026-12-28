@@ -21,6 +21,19 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("a tool's value as written", () => {
+  it("writes out a direction character, so a file's name cannot show another ending", async () => {
+    const page = await mount(
+      <Transcript entries={[card("c1", { input: "list \u2067here", output: { entries: ["rtl\u202etxt.exe", "plain.txt"] } })]} />,
+    );
+    const [input, output] = [...page.querySelectorAll(".tool-payload")].map((region) => region.textContent ?? "");
+    expect(input).toBe("list \\u{2067}here");
+    expect(output).toContain('"rtl\\u{202e}txt.exe"');
+    expect(output).toContain('"plain.txt"');
+    expect(`${input}${output}`).not.toMatch(/[\u202e\u2067]/);
+  });
+});
+
 describe("an entry that cannot be rendered", () => {
   it("takes its own row and nothing else", async () => {
     // React logs the caught error; the test is about what the reader sees.

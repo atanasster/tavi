@@ -2,8 +2,16 @@ import type { BrowserControlReceipt, SettledWait } from "@tavi/client/browser";
 import { formatControlled } from "../takeover/input.js";
 import { translateNow } from "../../lib/i18n.js";
 
+/** The characters that turn the reading direction of what follows them: embeddings, overrides, isolates and the direction marks. */
+const DIRECTION_CHARACTERS = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/**
+ * A tool's value as text. A direction character in it is written as a `\u{…}`
+ * escape: left as it is, a file named `rtl\u{202e}txt.exe` reads as `rtlexe.txt`.
+ */
 export function render(value: unknown): string {
-  return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  const text = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  return text.replace(DIRECTION_CHARACTERS, (character) => `\\u{${character.charCodeAt(0).toString(16)}}`);
 }
 
 /** How a person's hold of the browser went, in one line: the same words wherever it is said. */
