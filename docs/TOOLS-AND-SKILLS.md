@@ -539,7 +539,7 @@ an `agents:message:<agent-id>` grant for the agent they reach.
 | `schedules.resume` | mutating | persist | trusted | search | Start a paused schedule again, from its next time. |
 | `schedules.run_now` | mutating | message | trusted | search | Run a schedule once now, as it would run at its time, without changing when it next runs. |
 | `schedules.update` | mutating | persist | trusted | search | Change a schedule's prompt, when it runs (times, days, monthly, yearly, once, until), tools, delivery, when it tells the person, its pre-check, or run limit. |
-| `screen.pages` | read-only | none | trusted | listed | Changes the pages on this device's own screen, one for each thing that was asked for: removes one, puts back what was removed, or chooses which stays up. |
+| `screen.pages` | read-only | none | trusted | listed | Changes the pages on this device's own screen, which show the prices and the weather that were asked for: removes one, puts back what was removed, names one,… |
 | `sessions.search` | read-only | none | per result | listed | Search your earlier conversations with this person (their prompts and your final answers) for words. |
 | `skills.propose` | mutating | persist | trusted | listed | Offer a multi-step procedure you just carried out, and that worked, as a skill the person reviews before it is ever used. |
 | `skills.read` | read-only | none | trusted | listed | Load an approved skill's instructions when it applies to the task: the context lists the active skills by id and name. |

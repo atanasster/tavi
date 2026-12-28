@@ -277,11 +277,12 @@ describe("real prompt → model → tool → model result over real HTTP", () =>
         "todos_complete",
         "todos_update",
         "todos_remove",
+        "weather_forecast",
       ])
         expect(offered.map((entry) => entry.function?.name)).toContain(added);
       // Twelve of them are the browser's, offered only while Chromium is installed; audio.transcribe is offered
       // with or without FFmpeg, so a voice message can be answered with what is missing.
-      expect(offered).toHaveLength(87 + (chromium ? 12 : 0) + ("missing" in findFfmpeg() ? 0 : video.length));
+      expect(offered).toHaveLength(88 + (chromium ? 12 : 0) + ("missing" in findFfmpeg() ? 0 : video.length));
     } finally {
       await endpoint.close();
     }
