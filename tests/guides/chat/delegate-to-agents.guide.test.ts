@@ -81,18 +81,18 @@ walkGuide("chat/delegate-to-agents", {
       const page = await walk.page();
       // The picture shows the worker once it has ended, with its answer, as a reader who comes back to it sees it.
       await expect.poll(() => worker(walk.tavi)?.status, { timeout: 180_000, interval: 2_000 }).toBe("completed");
-      await page.getByRole("button", { name: "Agents", exact: true }).click();
-      const row = page.getByRole("button", { name: /^researcher — task-/ });
-      const completed = page.getByRole("button", { name: /^Completed \(\d+\)$/ });
-      await expect.poll(async () => (await row.count()) + (await completed.count()), { timeout: 60_000 }).toBeGreaterThan(0);
-      if ((await row.count()) === 0) await completed.click();
-      await row.first().waitFor();
+      const card = page.locator(".worker-card").filter({ hasText: "researcher" });
+      await card.first().waitFor({ timeout: 60_000 });
+      await expect(card.first()).toContainText("completed", { timeout: 60_000 });
+      await card.first().scrollIntoViewIfNeeded();
       await walk.shot(undefined, { mask: [page.locator("main").getByText(/^Here|^-|^\*|^1\./)] });
     },
     "open-the-worker": async (walk) => {
       const page = await walk.page();
       await page
-        .getByRole("button", { name: /^researcher — task-/ })
+        .locator(".worker-card")
+        .filter({ hasText: "researcher" })
+        .getByRole("button", { name: /^See what it did/ })
         .first()
         .click();
       await page.getByText("Worker researcher — view only").waitFor();
@@ -101,7 +101,6 @@ walkGuide("chat/delegate-to-agents", {
     "read-its-answer": async (walk) => {
       const before = await walk.page();
       await before.getByRole("button", { name: "Close", exact: true }).click();
-      await before.getByRole("button", { name: "Transcript", exact: true }).click();
       // The worker's answer gives the chat a turn of its own: the owner records it, and the open page shows it as it
       // happens, with no reload.
       const home = homeId(walk.tavi);

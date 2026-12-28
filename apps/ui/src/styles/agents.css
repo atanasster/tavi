@@ -1,51 +1,57 @@
 /* ---------- Agents ---------- */
 
-/* The agent tree: its own session view, in the reading column like the turns. */
-.agent-tree {
-  font-size: var(--text-base);
-  color: hsl(var(--muted-foreground));
+/* The agents a turn handed work to, under that turn: each a quiet card in the reading column. */
+.worker-cards {
+  min-width: 0;
+  margin: var(--space-2) 0;
 }
 
-.agent-tree-column {
-  max-width: var(--column);
-  margin-inline: auto;
+.worker-card {
+  min-width: 0;
+  border: var(--border-width) solid var(--line);
+  border-left: var(--stripe-width) solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: hsl(var(--card));
+  padding: var(--space-1-5) var(--space-2-5);
+  margin-block: var(--space-1);
 }
 
-.agent-tree p {
-  margin: var(--space-0-5) 0;
+/* Focused from the header's count: the ring the page's other focus targets take. */
+.worker-card:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
-.agent-tree ul {
-  list-style: none;
-  padding: 0;
-  margin: var(--space-1) 0 0;
+.worker-card-going {
+  border-left-color: hsl(var(--primary));
 }
 
-.agent-tree li {
-  padding: var(--space-0-5) 0;
-}
-
-.agent-tree nav {
+.worker-card-line {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.worker-card-name {
+  min-width: 0;
+  font-weight: var(--weight-semibold);
+}
+
+.worker-card-actions {
+  display: flex;
   gap: var(--space-1);
-  font-family: var(--font-mono);
+  margin-inline-start: auto;
 }
 
-.agent-tree button {
-  min-height: var(--control-height-xs);
-  padding: var(--space-0-5) var(--space-2);
-  font-size: var(--text-sm);
-}
-
-/* A worker's latest activity and final text in its agent-tree row. */
-.agent-tree-activity {
-  margin: var(--space-0-5) 0 0 1em;
+.worker-card-activity {
+  margin: var(--space-0-5) 0 0;
+  color: hsl(var(--muted-foreground));
 }
 
 .worker-final {
-  margin: var(--space-0-5) 0 0 1em;
+  margin: var(--space-0-5) 0 0;
   color: hsl(var(--foreground));
 }
 

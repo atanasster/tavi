@@ -51,7 +51,7 @@ export const center = {
   "center.activity.laterFollowUps": "Later follow-ups are in the chat.",
   "center.activity.delegated": { other: "+{count} delegated" },
   "center.activity.loadingWorkers": "Loading workers…",
-  "center.activity.moreWorkers": "More workers are in the chat's Agents tab.",
+  "center.activity.moreWorkers": "More workers are in the chat, under the turns that started them.",
   "center.inboxModel.scopeButton.once": "Allow once",
   "center.inboxModel.scopeButton.session": "Allow for this chat",
   "center.inboxModel.scopeButton.always": "Always allow",

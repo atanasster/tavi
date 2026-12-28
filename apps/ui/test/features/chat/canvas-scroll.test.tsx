@@ -132,9 +132,6 @@ describe("the chat's other views are read from their top", () => {
     await rerender(view("changes", 3));
     await act(async () => undefined);
     expect(runs.scrollTop).toBe(0);
-    await scrollTo(runs, 300);
-    await rerender(view("agents"));
-    expect(runs.scrollTop).toBe(0);
     // Followed before: at the end again.
     await rerender(view());
     expect(runs.scrollTop).toBe(2000);

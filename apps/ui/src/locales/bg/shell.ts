@@ -82,7 +82,6 @@ export const shell = {
   "shell.chat.views": "изгледи на чата",
   "shell.chat.transcript": "Разговор",
   "shell.chat.changes": "Файлове",
-  "shell.chat.agents": "Помощници",
   "shell.chat.openFailed": "Не успях да отворя чат {taskId}: {reason}. Показвам чатовете на тази страница.",
 
   "shell.session.earlier": "По-ранен чат",

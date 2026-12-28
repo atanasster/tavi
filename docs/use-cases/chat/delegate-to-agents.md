@@ -2,7 +2,7 @@
 
 Give a named agent a piece of work to do in the background while you carry on, then watch it run and read its answer when it comes back to your chat. About five minutes.
 
-> **Uses:** agents (`tavi agents list`) · workers (`agents.spawn`) · the canvas's **Agents** view
+> **Uses:** agents (`tavi agents list`) · workers (`agents.spawn`) · the worker's card in the chat
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Define an agent
@@ -28,20 +28,20 @@ Choose **Allow once**. The worker starts at once and the chat says it has handed
 
 ## 4. Follow its tree
 
-Open **Agents** above the conversation. It lists the workers this chat started, with their status, when each last changed, and **Cancel** for one still running; a finished one shows the start of its answer.
+The worker shows as a card under the turn that started it: its name, how it stands and for how long, what it is doing now, and **Stop** while it is still going. While any worker runs, the chat's header says how many (**1 agent working**); pressing that goes to the first. A finished one shows the start of its answer, with **Show all**. A worker that starts workers of its own has them set in under it.
 
 <!-- cover -->
-![The Agents view: the chat's task and its researcher worker, completed, with the start of its answer and Show all](../../assets/use-cases/chat/delegate-to-agents/04-follow-its-tree.webp)
+![The worker's card under the turn: researcher, completed, with the start of its answer and Show all](../../assets/use-cases/chat/delegate-to-agents/04-follow-its-tree.webp)
 
 ## 5. Open the worker
 
-Choose the worker's name to see what it was asked and what it did, beside the chat: **Worker researcher — view only**. A worker is not a chat, so it takes no messages; **Close** returns to the chat.
+Choose **See what it did** on the card to see what it was asked and what it did, beside the chat: **Worker researcher — view only**. A worker is not a chat, so it takes no messages; **Close** returns to the chat.
 
 ![The worker's transcript open beside the chat, titled Worker researcher — view only, with the task it was asked](../../assets/use-cases/chat/delegate-to-agents/05-open-the-worker.webp)
 
 ## 6. Read its answer
 
-Go back to **Transcript**. When the worker ends, its answer comes back to the chat, and the chat takes a turn to read it and tell you what it found; the page shows that turn as it comes.
+When the worker ends, its answer comes back to the chat, and the chat takes a turn to read it and tell you what it found; the page shows that turn as it comes.
 
 ![The chat's next turn, passing on the researcher's three packing tips for Lisbon in October](../../assets/use-cases/chat/delegate-to-agents/06-read-its-answer.webp)
 

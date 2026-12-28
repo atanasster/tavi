@@ -55,5 +55,5 @@ export const POPOVER_FIT_PX = 16;
 /** The shortest bar in the Activity strip, as a percentage of its column, so a day with any task shows. */
 export const ACTIVITY_BAR_MIN_PERCENT = 4;
 
-/** The deepest indent, in `em`, a worker row in the agent tree takes. */
+/** The deepest indent, in `em`, a worker's card under its turn takes. */
 export const AGENT_TREE_MAX_INDENT_EM = 8;

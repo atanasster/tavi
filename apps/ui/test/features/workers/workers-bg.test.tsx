@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import type { AgentTreeNode, AgentTreeResult, TranscriptEntry } from "@tavi/contracts";
+import type { AgentTreeNode, TranscriptEntry } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { AgentTree } from "../../../src/features/workers/AgentTree.js";
+import { WorkerCards } from "../../../src/features/workers/WorkerCards.js";
 import { WorkerTranscript } from "../../../src/features/workers/WorkerView.js";
 import { mount, settle } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
@@ -10,7 +10,7 @@ import { inBulgarian } from "../../support/bulgarian.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** The agent tree and a worker's view-only transcript in Bulgarian. */
+/** A turn's worker cards and a worker's view-only transcript in Bulgarian. */
 
 inBulgarian();
 
@@ -23,14 +23,11 @@ const node = (taskId: string, status = "completed"): AgentTreeNode => ({
   createdAt: at,
   updatedAt: at,
 });
-const tree: AgentTreeResult = {
-  workspaceId: "default",
-  taskId: "root",
-  nodes: [{ ...node("root", "running"), depth: 0, parentTaskId: undefined }, node("child", "running")],
-  ancestors: ["ancestor"],
-  truncated: false,
-  ancestryUnknown: false,
-};
+const cards = (nodes: readonly AgentTreeNode[]) => (
+  <InWorkspace timeZone="UTC" workspaceId="default" client={{ request: async () => ({ ok: true, result: {} }) as never }}>
+    <WorkerCards nodes={nodes} baseDepth={0} onOpenWorker={() => undefined} onChanged={() => undefined} />
+  </InWorkspace>
+);
 const saved: TranscriptEntry = {
   taskId: "w1",
   seq: 1,
@@ -44,30 +41,18 @@ const saved: TranscriptEntry = {
 };
 
 describe("workers in Bulgarian", () => {
-  it("labels the tree and offers to stop a running child", async () => {
-    const page = await mount(
-      <InWorkspace timeZone="UTC" workspaceId="default" client={{ request: async () => ({ ok: true, result: tree }) as never }}>
-        <AgentTree taskId="root" version="1" onOpen={async () => {}} onOpenWorker={() => undefined} />
-      </InWorkspace>,
-    );
+  it("labels the cards and offers to stop a running agent", async () => {
+    const page = await mount(cards([node("child", "running")]));
     await settle();
     const labels = [...page.querySelectorAll("[aria-label]")].map((element) => element.getAttribute("aria-label"));
-    expect(labels).toContain("йерархия на помощниците");
-    expect(page.textContent).toContain("Спри child");
-    for (const word of ["Cancel child", "agent hierarchy", "Loading tree…", "Completed ("]) expect(page.textContent).not.toContain(word);
-    expect(labels).not.toContain("agent hierarchy");
+    expect(labels).toContain("помощници, на които този ход възложи работа");
+    expect(page.textContent).toContain("Спри (child)");
+    expect(page.textContent).toContain("Виж какво направи");
+    for (const word of ["Stop", "See what it did", "agents this turn"]) expect(page.textContent).not.toContain(word);
   });
 
   it("names a worker's state and what it waits on, not the owner's codes", async () => {
-    const waiting: AgentTreeResult = {
-      ...tree,
-      nodes: [tree.nodes[0] as AgentTreeNode, { ...node("child", "waiting"), needs: ["approval", "handoff"] }],
-    };
-    const page = await mount(
-      <InWorkspace timeZone="UTC" workspaceId="default" client={{ request: async () => ({ ok: true, result: waiting }) as never }}>
-        <AgentTree taskId="root" version="1" onOpen={async () => {}} onOpenWorker={() => undefined} />
-      </InWorkspace>,
-    );
+    const page = await mount(cards([{ ...node("child", "waiting"), needs: ["approval", "handoff"] }]));
     await settle();
     expect([...page.querySelectorAll(".badge")].map((badge) => badge.textContent)).toEqual(["чака"]);
     expect(page.textContent).toMatch(/Чака одобрение и\s+действие в браузъра/);

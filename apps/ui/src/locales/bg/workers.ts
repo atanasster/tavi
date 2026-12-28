@@ -4,24 +4,17 @@ import type { workers as en } from "../en/workers.js";
 
 /** The words of features/workers, in Bulgarian. */
 export const workers = {
-  "workers.tree.cancelRefused": "Спирането беше отказано",
-  "workers.tree.label": "йерархия на помощниците",
-  "workers.tree.ancestry": "произход на задачата",
-  "workers.tree.loading": "Зареждам дървото…",
-  "workers.tree.ancestryUnknown": "Историята на родителските задачи е непълна.",
-  "workers.tree.truncated":
-    "Дървото е съкратено до {tasks} задачи или {ancestors} предшественика. Отвори дъщерна задача, за да видиш нейното поддърво.",
-  "workers.tree.needs":
-    "Този помощник или помощниците под него чакат: {needs}. На въпрос или предаване на браузъра от помощник отговаряш тук и в разговора на чата.",
-  "workers.tree.completed": "Завършени ({count})",
-  "workers.tree.noChildren": "Няма записани дъщерни задачи.",
-  "workers.tree.updated": "обновено {when}",
-  "workers.tree.using": "Използва {tool}",
-  "workers.tree.nodeNeeds": "Чака {needs}",
-  "workers.tree.cancel": "Спри {id}",
-  "workers.tree.cancelReason": "Спряно от дървото с помощници",
-  "workers.tree.dismiss": "Скрий {id}",
-  "workers.tree.under": { one: "{count} помощник под него", other: "{count} помощници под него" },
+  "workers.cards.label": "помощници, на които този ход възложи работа",
+  "workers.cards.open": "Виж какво направи",
+  "workers.cards.stop": "Спри",
+  "workers.cards.going": { one: "{count} помощник работи", other: "{count} помощници работят" },
+  "workers.cards.stopRefused": "Спирането беше отказано",
+  "workers.cards.using": "Използва {tool}",
+  "workers.cards.needs": "Чака {needs}",
+  "workers.cards.numbered": "{label} {number}",
+  "workers.cards.unread": "Помощниците на чата не можаха да се прочетат: {message}",
+  "workers.cards.stopReason": "Спряно от чата",
+  "workers.cards.truncated": "Показани са само първите {tasks} помощници.",
 
   "workers.need.approval": "одобрение",
   "workers.need.review": "преглед",

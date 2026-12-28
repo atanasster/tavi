@@ -813,9 +813,9 @@ A very long answer keeps its first 20 and its last 200 entries on screen, with
 **Expand N older** for the rest (one bound per prompt; **Collapse** puts it
 back).
 
-### Transcript, Held files and Agents
+### Transcript and Held files
 
-Beside **Transcript**, the chat has two other views, each opened at its top;
+Beside **Transcript**, the chat has one other view, opened at its top;
 **Transcript** comes back where you left it.
 
 A turn's steps are in the turn itself, folded into one line (**Worked · 3
@@ -833,14 +833,23 @@ durations.
   rejected. A card opens the file in **Details**, which shows an approved
   image at full width, with **Load more**. A file the chat wrote with `fs.write` or
   `fs.edit` is not listed here: its diff is on the call's approval card.
-- **Agents** shows the session's agent tree: the child tasks it spawned, their
-  status, when each last changed, what a running one did last (its newest tool
-  or a line of its newest text), an ended one's final answer (clipped, with
-  **Show all**), and **Cancel** for one still running. It follows the Command
-  Center's change feed, so it updates as workers move (an owner without the
-  feed is read every 30 s).
 
-  ![Agents: a side chat's tree with one browser worker it delegated to, admitted, with its age and a Cancel button](assets/screens/chat-agents.png)
+### Workers in the conversation
+
+An agent the chat handed work to shows as a card under the turn that started
+it: its name, how it stands and for how long, what a running one did last (its
+newest tool or a line of its newest text), an ended one's final answer
+(clipped, with **Show all**), **Stop** for one still running, and **See what
+it did**. An agent that started agents of its own has them set in under it,
+two of the same agent are numbered, and a turn with more than four cards
+shows its ended ones in one line each. While any is at work (not ended, not
+waiting on you) the chat's header says how many (**2 agents working**), and
+pressing that goes to the first still going. A read of the agents that fails
+says so under the cards. The cards follow the Command Center's
+change feed, so they update as workers move (an owner without the feed is read
+every 30 s); a chat with no workers shows nothing and is read once.
+
+![A worker's card under its turn: one browser worker the chat delegated to, with its age and Stop](assets/screens/chat-agents.png)
 
 Opening a worker shows its transcript beside the chat (**Worker ‹name› — view
 only**), its saved turns and, while it runs, the turn in progress, with no
@@ -866,7 +875,7 @@ page, and the chat's header reads **needs you** while any of these waits.
 Allowing a worker for the chat is allowing the chat: it and its other workers
 aren't asked again. A
 question and
-a handoff are also in the chat panel's **Activity** (and the Agents view). Once answered from the page it
+a handoff are also in the chat panel's **Activity**. Once answered from the page it
 becomes a one-line receipt. The composer says **Answer the question above…**
 when exactly one question is open in the chat (its own or a worker's): what you
 type then answers it. With two or more open, what you type is a message, and
@@ -1644,7 +1653,7 @@ The chat is part of the canvas's first load; the Command Center, Schedule,
 Ideas, Settings and Welcome pages are each fetched the first time you open
 one, so that first visit shows "Loading…" briefly, and if the fetch fails the
 page offers **Try again**. The same goes, inside a chat, for the side panel's Schedule,
-Details, Memory and Instructions tabs, the Held files and Agents views,
+Details, Memory and Instructions tabs, the Held files view,
 "Repeat this", the takeover overlay and the connect sheet.
 
 ## Keyboard
@@ -1758,7 +1767,7 @@ page follows it again.
 | **Loopback UI Bridge & Plugin Route** | `apps/cli/src/server/ui-bridge.ts`, `apps/cli/src/server/plugin-ui-route.ts` | Binds `127.0.0.1`, exchanges one-time fragment tokens for a 12-hour session cookie + tab secret, proxies authorized IPC commands and WebSocket event streams to the owner, and serves CSP-isolated plugin UI assets at `/plugin-ui/<plugin-id>/<content-hash>/<path>`. |
 | **Browser Client (`@tavi/client/browser`)** | `packages/client/src/browser.ts`, `packages/client/src/browser/*`, `packages/client/src/reduce-run.ts` | Browser-safe HTTP + WebSocket client (`websocket.ts`), run-event state reducer, and cursor management. |
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
-| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, Held files/Agents tabs, worker read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
+| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, Held files tab, workers' cards and read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
 | **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My account`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 

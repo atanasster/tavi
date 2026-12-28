@@ -51,7 +51,7 @@ export const center = {
   "center.activity.laterFollowUps": "По-късните съобщения са в чата.",
   "center.activity.delegated": { one: "+{count} възложена", other: "+{count} възложени" },
   "center.activity.loadingWorkers": "Зареждам помощниците…",
-  "center.activity.moreWorkers": "Още помощници има в раздела „Помощници“ на чата.",
+  "center.activity.moreWorkers": "Още помощници има в чата, под ходовете, които са ги стартирали.",
   "center.inboxModel.scopeButton.once": "Разреши веднъж",
   "center.inboxModel.scopeButton.session": "Разреши за този чат",
   "center.inboxModel.scopeButton.always": "Разрешавай винаги",

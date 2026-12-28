@@ -276,7 +276,10 @@ change behaviour or stored data.
 - The chat has no **Trajectory** view any more. A turn's steps are in the turn: the step count in an
   answer's footer opens them, a step that took half its turn or more says so, and an opened step
   names the model that asked for it. A chat read back shows what its record kept of each step
-  ([Web UI](docs/WEB-UI.md#transcript-held-files-and-agents)).
+  ([Web UI](docs/WEB-UI.md#transcript-and-held-files)).
+- The chat has no **Agents** view any more. An agent the chat handed work to is a card under the turn
+  that started it, with what it is doing, its answer, **Stop** and **See what it did**; the header says
+  how many are working ([Web UI](docs/WEB-UI.md#workers-in-the-conversation)).
 - `tavi device add` and `remove` take effect at once: a running `tavi serve`
   opens the device's folder, or closes it, with no restart. The devices served by
   name are kept in the database now. The list in `devices.json` is read once

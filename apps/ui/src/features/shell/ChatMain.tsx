@@ -1,5 +1,5 @@
 import { imageBudgetOf, memorySeenCount, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
-import { Suspense, useCallback, useState } from "react";
+import { Suspense, useCallback, useMemo, useState } from "react";
 
 import { HeartbeatItemCard } from "../center/HeartbeatItem.js";
 import { HeartbeatOffer } from "../center/HeartbeatOffer.js";
@@ -25,9 +25,11 @@ import type { usePageRoute } from "./route.js";
 import type { shellState } from "./shell.js";
 import type { useChatNavigation, ChatPane } from "./use-chat-navigation.js";
 import type { useOwnerFeatures } from "./use-owner-features.js";
-import { WorkerNeedCards, type WorkerRoundDecide } from "../workers/WorkerNeeds.js";
+import type { WorkerRoundDecide } from "../workers/WorkerNeeds.js";
+import { useAgentTree, workerWorking, workersByTurn } from "../workers/use-agent-tree.js";
+import { WorkerCards } from "../workers/WorkerCards.js";
 import { workerLabel } from "../workers/WorkerView.js";
-import { Pending } from "../../ui/Parts.js";
+import { Failure, Pending } from "../../ui/Parts.js";
 import { useT } from "../../lib/i18n.js";
 import { lazyModule } from "../../ui/lazy-module.js";
 import { Tabs } from "../../ui/Tabs.js";
@@ -43,13 +45,11 @@ const RepeatForms = repeatForms.Route;
 
 // The views other than the transcript are each their own chunk, fetched the first time one is shown.
 const changesView = lazyModule(() => import("../chat/Changes.js").then((module) => module.Changes));
-const agentsView = lazyModule(() => import("../workers/AgentTree.js").then((module) => module.AgentTree));
 const Changes = changesView.Route;
-const AgentTree = agentsView.Route;
 // So is setup's checklist, which shows only until setup is done.
 const onboardingChecklist = lazyModule(() => import("../center/OnboardingChecklist.js").then((module) => module.OnboardingChecklist));
 const OnboardingChecklist = onboardingChecklist.Route;
-const parts = [repeatForms, changesView, agentsView, onboardingChecklist];
+const parts = [repeatForms, changesView, onboardingChecklist];
 
 /**
  * Settles once every part the chat fetches on first use ("Repeat this", the
@@ -73,7 +73,7 @@ export interface SentExtra {
 }
 
 /**
- * The chat route's main column: its views' tabs (transcript, changes, agents) over the canvas, with the chips, cards and pickers the
+ * The chat route's main column: its views' tabs (transcript, changes) over the canvas, with the chips, cards and pickers the
  * canvas draws in its slots. What it acts on comes from the shell.
  */
 export function ChatMain({
@@ -190,6 +190,29 @@ export function ChatMain({
     if (sentOk) setDraftFolders([]);
     return sentOk;
   };
+  // The chat's agents, read once for every turn's cards: when the chat opens, when it starts one, and as they move.
+  const agents = useAgentTree(
+    chatTaskId,
+    current?.runs.map((run) => `${run.id}:${run.run.spawned.at(-1)?.sequence ?? ""}`).join("|") ?? "",
+    workerWatch,
+  );
+  const turnStarts = current?.runs.map((run) => `${run.id}@${run.startedAt ?? ""}`).join("|") ?? "";
+  const workersOf = useMemo(
+    () =>
+      agents.tree === undefined || chatTaskId === undefined || current === undefined
+        ? undefined
+        : workersByTurn(
+            agents.tree.nodes,
+            chatTaskId,
+            current.runs.map((run) => ({ id: run.id, startedAt: run.startedAt })),
+          ),
+    // The turns' ids and starts say where a worker goes; a streamed token moves neither.
+    [agents.tree, chatTaskId, turnStarts],
+  );
+  const workersGoing = agents.tree?.nodes.filter((node) => node.taskId !== chatTaskId && workerWorking(node)).length ?? 0;
+  // What is said once for the whole tree goes under the last turn that has cards, or the last turn when none has.
+  const lastRun = current?.runs.at(-1)?.id;
+  const lastWithWorkers = current?.runs.findLast((run) => workersOf?.has(run.id))?.id ?? lastRun;
   const repeat = useCallback(
     (prompt: string, report: (note: string) => void) => {
       if (chatTaskId !== undefined) setRepeating({ taskId: chatTaskId, prompt, report });
@@ -205,7 +228,6 @@ export function ChatMain({
           items={[
             { value: "transcript" as const, label: t("shell.chat.transcript") },
             { value: "changes" as const, label: t("shell.chat.changes") },
-            { value: "agents" as const, label: t("shell.chat.agents") },
           ]}
           current={pane}
           onPick={setPane}
@@ -274,40 +296,7 @@ export function ChatMain({
           ) : (
             <ViewBoundary resetKey={`${current.key}:${pane}`} what="panel" onRetry={retryChatParts}>
               <Suspense fallback={<Pending />}>
-                {pane === "agents" ? (
-                  current.taskId ? (
-                    <AgentTree
-                      key={current.key}
-                      taskId={current.taskId}
-                      needs={
-                        <WorkerNeedCards
-                          needs={currentWorkers}
-                          connected={state.connection === "ready"}
-                          onAnswer={answerWorker}
-                          onDecide={decideWorker}
-                          density="compact"
-                        />
-                      }
-                      version={current.runs.map((run) => `${run.id}:${run.run.spawned.at(-1)?.sequence ?? ""}`).join("|")}
-                      watch={workerWatch}
-                      opened={worker?.chatTaskId === current.taskId ? worker.taskId : undefined}
-                      onOpen={async (taskId) => {
-                        await store.openTask(taskId);
-                        navigate((current) => ({ ...current, taskId, route: "chat" }));
-                        setPane("transcript");
-                      }}
-                      onOpenWorker={(node) =>
-                        current.taskId === undefined
-                          ? undefined
-                          : setWorker({ taskId: node.taskId, label: workerLabel(node), chatTaskId: current.taskId })
-                      }
-                    />
-                  ) : (
-                    <p>{t("ui.parts.chatNotStarted")}</p>
-                  )
-                ) : (
-                  <Changes key={current.key} taskId={current.taskId} onInspect={onInspect} />
-                )}
+                <Changes key={current.key} taskId={current.taskId} onInspect={onInspect} />
               </Suspense>
             </ViewBoundary>
           )
@@ -321,6 +310,30 @@ export function ChatMain({
         onReview={store.reviewArtifacts}
         onAnswer={store.answerQuestion}
         workers={currentWorkers}
+        workersGoing={workersGoing}
+        workerCards={(run) => {
+          const nodes = workersOf?.get(run.id);
+          const taskId = current?.taskId;
+          const unread =
+            agents.error !== undefined && run.id === lastWithWorkers ? (
+              <Failure alert={false}>{t("workers.cards.unread", { message: agents.error })}</Failure>
+            ) : null;
+          return nodes === undefined || taskId === undefined ? (
+            unread
+          ) : (
+            <>
+              <WorkerCards
+                nodes={nodes}
+                baseDepth={agents.tree?.nodes[0]?.depth ?? 0}
+                opened={worker?.chatTaskId === taskId ? worker.taskId : undefined}
+                onOpenWorker={(node) => setWorker({ taskId: node.taskId, label: workerLabel(node), chatTaskId: taskId })}
+                onChanged={agents.reload}
+                truncated={agents.tree?.truncated === true && run.id === lastWithWorkers}
+              />
+              {unread}
+            </>
+          );
+        }}
         onAnswerWorker={answerWorker}
         onDecideWorker={decideWorker}
         notices={current?.taskId === undefined ? undefined : state.notices?.[current.taskId]}

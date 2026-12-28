@@ -1,23 +1,17 @@
 /** The words of features/workers, in English. */
 export const workers = {
-  "workers.tree.cancelRefused": "Cancellation refused",
-  "workers.tree.label": "agent hierarchy",
-  "workers.tree.ancestry": "task ancestry",
-  "workers.tree.loading": "Loading tree…",
-  "workers.tree.ancestryUnknown": "Historical parent/root ancestry is incomplete.",
-  "workers.tree.truncated": "Tree truncated at {tasks} tasks or {ancestors} ancestors. Open a child to inspect its subtree.",
-  "workers.tree.needs":
-    "This agent or the agents under it need: {needs}. A worker's question or browser handoff is answered here and in the chat's transcript.",
-  "workers.tree.completed": "Completed ({count})",
-  "workers.tree.noChildren": "No recorded children.",
-  "workers.tree.updated": "updated {when}",
-  "workers.tree.using": "Using {tool}",
-  "workers.tree.nodeNeeds": "Needs {needs}",
-  "workers.tree.cancel": "Cancel {id}",
-  /** Why the person cancelled a worker, stored with the cancellation in their words. */
-  "workers.tree.cancelReason": "Cancelled from canvas agent tree",
-  "workers.tree.dismiss": "Dismiss {id}",
-  "workers.tree.under": { one: "{count} agent under it", other: "{count} agents under it" },
+  "workers.cards.label": "agents this turn handed work to",
+  "workers.cards.open": "See what it did",
+  "workers.cards.stop": "Stop",
+  "workers.cards.going": { one: "{count} agent working", other: "{count} agents working" },
+  "workers.cards.stopRefused": "Could not stop it",
+  "workers.cards.using": "Using {tool}",
+  "workers.cards.needs": "Needs {needs}",
+  "workers.cards.numbered": "{label} {number}",
+  "workers.cards.unread": "The chat's agents could not be read: {message}",
+  /** Why the person stopped a worker, stored with the cancellation in their words. */
+  "workers.cards.stopReason": "Stopped from the chat",
+  "workers.cards.truncated": "Only the first {tasks} agents are shown.",
 
   "workers.need.approval": "approval",
   "workers.need.review": "review",

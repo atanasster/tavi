@@ -103,16 +103,6 @@ async function ask(page, name, text, until) {
   await pause(page, 800);
 }
 
-/** Opens one of the chat's views (Transcript, Held files, Agents), its nav's buttons. */
-async function view(page, name, label) {
-  const button = page.locator('nav[aria-label="chat views"]').getByRole("button", { name: label, exact: true });
-  await button.waitFor({ timeout: 10_000 }).then(
-    () => button.click(),
-    () => missed(`${name}: no ${label} view`),
-  );
-  await pause(page, 1500);
-}
-
 /** In a new chat, sends a prompt and answers each approval it asks with Allow once, until the turn ends. */
 async function askAllowing(page, name, text) {
   await dismissChecklist(page, name);
@@ -256,7 +246,16 @@ export const SHOTS = [
         name,
         "Call the agents.spawn tool once: ask a sub-agent to list three vegetarian pasta dishes, one line each. Then give me its answer.",
       );
-      await view(page, name, "Agents");
+      await page
+        .locator(".worker-card")
+        .first()
+        .waitFor({ timeout: 30_000 })
+        .catch(() => missed(`${name}: no worker card`));
+      await page
+        .locator(".worker-card")
+        .first()
+        .scrollIntoViewIfNeeded()
+        .catch(() => undefined);
     },
   },
   // A routine, created from Schedule and run once: Run now opens the run's inspector.

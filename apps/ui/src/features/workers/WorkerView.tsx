@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { initialRunState, reduceRun, type RunState, type Subscription, type TaviClient } from "@tavi/client/browser";
-import { AgentTreeResultSchema, type AgentTreeNode, type AgentTreeResult, type TranscriptEntry as SavedTurn } from "@tavi/contracts";
+import {
+  AGENT_TREE_LIMIT,
+  AgentTreeResultSchema,
+  type AgentTreeNode,
+  type AgentTreeResult,
+  type TranscriptEntry as SavedTurn,
+} from "@tavi/contracts";
 import { clip, errorMessage } from "@tavi/contracts/util";
 
 import { mergeBy } from "../../lib/paging.js";
@@ -18,8 +24,8 @@ import { useWorkspace } from "../shell/Workspace.js";
 
 /**
  * Workers are seen, not chatted with.
- * A delegated worker is no chat: the page shows what it did — its row
- * in the Agents tab, its saved turns in a view-only transcript beside the chat
+ * A delegated worker is no chat: the page shows what it did — its card
+ * under the turn that started it, its saved turns in a view-only transcript beside the chat
  * that delegated to it — and never offers a composer, a sidebar row or a chat
  * route for it. What it asks is answered in its root chat.
  */
@@ -60,7 +66,7 @@ export async function loadAgentTree(client: SettingsClient, workspaceId: string,
   const answer = await read(
     client,
     "agents",
-    { action: "tree", workspaceId, taskId, limit: 200, ...(detail ? {} : { detail: false }) },
+    { action: "tree", workspaceId, taskId, limit: AGENT_TREE_LIMIT, ...(detail ? {} : { detail: false }) },
     AgentTreeResultSchema,
     { timeoutMs: null, refused: translateNow("workers.view.treeUnavailable") },
   );

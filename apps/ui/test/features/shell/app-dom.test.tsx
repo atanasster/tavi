@@ -18,7 +18,7 @@ import { Bar } from "../../../src/features/shell/Bar.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { InWorkspace } from "../../support/workspace.js";
-import { click, flush, mount, unmountAll } from "../../support/dom.js";
+import { button, click, flush, mount, unmountAll } from "../../support/dom.js";
 import { taskRow } from "../../support/rows.js";
 
 /**
@@ -2667,10 +2667,9 @@ it("shows decided artifacts in Held files and opens their metadata in the inspec
   expect(page.querySelector('[aria-label="Held files"] li')).toBeNull();
 });
 
-it("opens a worker from the Agents tab as a view-only transcript beside its chat, never as a chat", async () => {
+it("opens a worker from its card under the turn as a view-only transcript beside its chat, never as a chat", async () => {
   const runs = [run("turn", "plan the trip", { taskId: "task-1", status: "completed" })];
   const fake = fakeStore({ connection: "ready", runs, directory: listed(runs) });
-  // Just now: a completed worker folds away only after 30 s.
   const at = new Date().toISOString();
   const tree = {
     taskId: "task-1",
@@ -2718,10 +2717,16 @@ it("opens a worker from the Agents tab as a view-only transcript beside its chat
     },
   };
   const page = await mount(<App store={fake.store} client={client} workspaceId="default" />);
-  await click([...page.querySelectorAll(".subviews button")].find((button) => button.textContent === "Agents"));
-  expect(page.querySelector(".agent-tree")?.textContent).toContain("Three flights found.");
+  // No view to switch to: the worker is a card in the conversation, with its answer.
+  expect([...page.querySelectorAll(".subviews button")].map((button) => button.textContent)).not.toContain("Agents");
+  const card = page.querySelector(".runs .worker-card");
+  expect(card?.textContent).toContain("researcher");
+  expect(card?.textContent).toContain("Three flights found.");
+  // It ended: nothing to stop, and the header counts none working.
+  expect(button(card as HTMLElement, "Stop (researcher)")).toBeUndefined();
+  expect(page.querySelector(".task-workers")).toBeNull();
   const sessions = page.querySelectorAll(".session").length;
-  await click([...page.querySelectorAll(".agent-tree button")].find((button) => button.textContent === "researcher — worker-1"));
+  await click(button(card as HTMLElement, "See what it did (researcher)"));
   const view = page.querySelector('aside[aria-label="Worker researcher — view only"]');
   expect(view?.textContent).toContain("Find flights");
   expect(view?.querySelector("textarea")).toBeNull();
@@ -2729,7 +2734,7 @@ it("opens a worker from the Agents tab as a view-only transcript beside its chat
   expect(fake.opened).toEqual([]);
   expect(page.querySelectorAll(".session")).toHaveLength(sessions);
   expect(page.querySelectorAll("textarea")).toHaveLength(1);
-  expect(page.querySelector(".agent-tree")).not.toBeNull();
+  expect(page.querySelector(".worker-card")).not.toBeNull();
   await click([...(view?.querySelectorAll("button") ?? [])].find((button) => button.textContent === "Close"));
   expect(page.querySelector(".worker-view")).toBeNull();
 });
@@ -2766,8 +2771,13 @@ it("closes a worker's view on Esc without stopping the chat's running turn", asy
           : new Promise<never>(() => undefined),
   };
   const page = await mount(<App store={fake.store} client={client} workspaceId="default" />);
-  await click([...page.querySelectorAll(".subviews button")].find((button) => button.textContent === "Agents"));
-  await click([...page.querySelectorAll(".agent-tree button")].find((button) => button.textContent === "researcher — worker-1"));
+  // One still working: the header says so.
+  expect(page.querySelector(".task-workers")?.textContent).toBe("1 agent working");
+  // Pressing it goes to the worker still going, focus and all (jsdom scrolls nothing).
+  Element.prototype.scrollIntoView ??= () => undefined;
+  await click(page.querySelector(".task-workers"));
+  expect(document.activeElement).toBe(page.querySelector(".worker-card-going"));
+  await click(button(page.querySelector(".worker-card") as HTMLElement, "See what it did (researcher)"));
   const heading = page.querySelector(".worker-view h2");
   expect(heading).not.toBeNull();
   await act(async () => heading!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));

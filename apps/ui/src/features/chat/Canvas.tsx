@@ -88,6 +88,10 @@ export interface CanvasProps {
   readonly memoryUsedChip?: ((run: CanvasRun) => ReactNode) | undefined;
   /** After a turn: the card for a skill the agent offered in it (`SkillOfferCard`), given the session's turns. */
   readonly skillOffer?: ((run: CanvasRun, index: number, runs: readonly CanvasRun[]) => ReactNode) | undefined;
+  /** Under a turn: the agents it handed work to (`WorkerCards`). */
+  readonly workerCards?: ((run: CanvasRun) => ReactNode) | undefined;
+  /** How many of the chat's agents are at work now (not ended, not waiting on a person): said in the header, and pressing it goes to the first still going. */
+  readonly workersGoing?: number | undefined;
   /** The heartbeat's first-run offer, shown at the top of Home. */
   readonly heartbeatOffer?: ReactNode;
   /** Show an epoch's archive. */
@@ -267,6 +271,8 @@ export function Canvas({
   memoryCard,
   memoryUsedChip,
   skillOffer,
+  workerCards,
+  workersGoing = 0,
   heartbeatOffer,
   onOpenArchive,
   onFreshContext,
@@ -475,6 +481,22 @@ export function Canvas({
                 : headerStatusLabel(session.status, session.taskId === state.home, nameAtHome(home, session.waitsFor))}
             </span>
           </span>
+          {/* Only where the cards are drawn: in another view there is nothing to go to. */}
+          {workersGoing > 0 && content === undefined ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="task-workers"
+              onClick={() => {
+                const card = scroller.current?.querySelector<HTMLElement>(".worker-card-going");
+                card?.scrollIntoView({ block: "center" });
+                // Focus goes with the reader, so the next Tab is the card's own buttons.
+                card?.focus({ preventScroll: true });
+              }}
+            >
+              {t("workers.cards.going", { count: workersGoing })}
+            </Button>
+          ) : null}
           {shared && home !== undefined ? (
             <span className="meta-base truncate" title={sharedLine(row, home)}>
               {sharedLine(row, home)}
@@ -570,6 +592,7 @@ export function Canvas({
                 recorded={recorded.steps}
                 unshown={recorded.unshown.get(run.id)}
               />
+              {content === undefined ? workerCards?.(run) : null}
               {skillOffer?.(run, index, runs)}
             </Fragment>
           ))}
