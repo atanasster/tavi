@@ -103,6 +103,13 @@
   flex-shrink: 1;
 }
 
+/* A model's name stays on one line and is cut where the room ends: wrapped, it made the row taller than Send. */
+.model-select > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .model-select:hover:enabled {
   background: hsl(var(--secondary));
   color: hsl(var(--foreground));
@@ -326,14 +333,16 @@
     white-space: nowrap;
   }
 
+  /* The toolbar and its picker give way on a narrow screen, so Send stays on the page. */
   .composer-box > .composer-toolbar {
-    flex: none;
+    flex: 0 1 auto;
     flex-wrap: nowrap;
+    min-width: 0;
   }
 
   .model-picker {
     order: 0;
-    flex: none;
+    flex: 0 1 auto;
     margin-left: 0;
   }
 
