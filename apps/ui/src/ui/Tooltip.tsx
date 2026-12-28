@@ -3,11 +3,15 @@ import { createPortal } from "react-dom";
 
 import { useAnchoredPosition } from "../hooks/use-anchored-position.js";
 import { useDismiss } from "../hooks/use-dismiss.js";
+import { lastInputWasTouch } from "../lib/last-input.js";
 
 /** Shared hover/focus tooltip, portaled so scroll containers cannot clip it.
  *  `placement` is the preferred side; the other is used when it does not fit.
  *  `suppressed` keeps it shut (its control has opened a popover of its own)
  *  without changing the tree, so the control keeps its focus.
+ *
+ *  A finger opens none: it has no hover to end, so the tip would stay over
+ *  the page until the next tap.
  *
  *  It describes its control only when its text adds to the control's name:
  *  a tooltip that repeats the `aria-label` would be read twice. */
@@ -34,6 +38,7 @@ export function Tooltip({
   const open = shown && !suppressed;
   const cancel = () => clearTimeout(timer.current);
   const show = (how: "hover" | "focus") => () => {
+    if (lastInputWasTouch()) return;
     cancel();
     via.current = how;
     setOpen(true);

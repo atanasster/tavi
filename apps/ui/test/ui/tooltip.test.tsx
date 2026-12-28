@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { act } from "react";
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { IconButton } from "../../src/ui/IconButton.js";
 import { mount } from "../support/dom.js";
 
@@ -88,4 +88,39 @@ it("keeps a disabled icon button focusable and named, its presses doing nothing"
   expect(onClick).not.toHaveBeenCalled();
   await act(async () => button.blur());
   expect(document.querySelector('[role="tooltip"]')).toBeNull();
+});
+
+describe("on a touch screen", () => {
+  /** A finger's press, as the page hears it: the browser follows it with the mouse events it makes up. */
+  const touch = (target: Element) => {
+    for (const type of ["pointerover", "pointerdown", "pointerup"]) {
+      const event = new MouseEvent(type, { bubbles: true });
+      Object.defineProperty(event, "pointerType", { value: "touch" });
+      target.dispatchEvent(event);
+    }
+    target.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+  };
+
+  it("stays shut on a tap: nothing would close it, and a shortcut is no use there", async () => {
+    const host = await pin({ tooltip: "Pin (Cmd+P)" });
+    await act(async () => touch(host.querySelector("button")!));
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+  });
+
+  it("stays shut when a tap elsewhere moves the focus to it, and opens again for a keyboard", async () => {
+    const host = await pin({ tooltip: "Pin (Cmd+P)" });
+    const button = host.querySelector("button")!;
+    // The panel's Hide button goes with the panel, and focus is put on the button that shows it.
+    await act(async () => {
+      touch(document.body);
+      button.focus();
+    });
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    await act(async () => {
+      button.blur();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+      button.focus();
+    });
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Pin (Cmd+P)");
+  });
 });
