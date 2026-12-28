@@ -205,7 +205,7 @@ it("accepts triggers alongside or instead of `at`, and shows them when asking to
       .get("routines.create")
       ?.assess?.({ operationKey: "k", setup: { name: "News", objective: "Find news", timezone: "Europe/Berlin", ...setup } }, assessContext)
       .display.detail;
-  expect(detail({})).toMatch(/^Every day at 09:00 \(Europe\/Berlin\); next \w{3} \d{1,2} \w{3} 09:00\. /);
+  expect(detail({})).toMatch(/^Every day at 09:00 \(Europe\/Berlin\); next \w{3} \d{1,2} \w{3}( \d{4})? 09:00\. /);
   expect(
     detail({
       triggers: [

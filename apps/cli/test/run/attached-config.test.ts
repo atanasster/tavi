@@ -445,7 +445,7 @@ describe("tavi schedules under a live owner", ATTACHED, () => {
     const at = ["--data-dir", directory];
 
     const listed = await tavi(["schedules", "list", ...at]);
-    expect(listed.stdout).toMatch(/\tnightly\tevery day at 09:00 \(UTC\)\tenabled\tnext=\w{3} \d{1,2} \w{3} 09:00\tfailures=0\t/);
+    expect(listed.stdout).toMatch(/\tnightly\tevery day at 09:00 \(UTC\)\tenabled\tnext=\w{3} \d{1,2} \w{3}( \d{4})? 09:00\tfailures=0\t/);
     const shown = await tavi(["schedules", "show", "nightly", ...at]);
     expect(shown.stdout).toContain("prompt      say done");
     expect((await tavi(["schedules", "disable", "nightly", ...at])).stdout).toMatch(/\tnightly\tdisabled/);

@@ -893,8 +893,8 @@ describe("tavi schedules", () => {
         now: next,
       });
     });
-    // The next run as the read-back says it, in Europe/Sofia: "Mon 5 Oct 07:00".
-    const local = /next=(Mon|Fri) \d{1,2} \w{3} 07:00\t/;
+    // The next run as the read-back says it, in Europe/Sofia: "Mon 5 Oct 07:00", with its year when that is not this one ("Fri 1 Jan 2027 07:00").
+    const local = /next=(Mon|Fri) \d{1,2} \w{3}( \d{4})? 07:00\t/;
     const listed = capture();
     expect(await main(["schedules", "list", "--data-dir", directory], { io: listed.io })).toBe(EXIT.ok);
     const line = listed.stdout();
@@ -906,7 +906,7 @@ describe("tavi schedules", () => {
     const shown = capture();
     expect(await main(["schedules", "show", id, "--data-dir", directory], { io: shown.io })).toBe(EXIT.ok);
     expect(shown.stdout()).toMatch(/fires {7}every Mon, Fri at 07:00 \(Europe\/Sofia\)\n/);
-    expect(shown.stdout()).toMatch(/next fire {3}(Mon|Fri) \d{1,2} \w{3} 07:00\n/);
+    expect(shown.stdout()).toMatch(/next fire {3}(Mon|Fri) \d{1,2} \w{3}( \d{4})? 07:00\n/);
     expect(shown.stdout()).toMatch(/failures {4}1 consecutive/);
 
     const paused = capture();
@@ -914,7 +914,7 @@ describe("tavi schedules", () => {
     expect(paused.stdout()).toBe(`${id}\tmorning-brief\tdisabled\tnext=-\n`);
     const resumed = capture();
     expect(await main(["schedules", "enable", id, "--data-dir", directory], { io: resumed.io })).toBe(EXIT.ok);
-    expect(resumed.stdout()).toMatch(new RegExp(`^${id}\tmorning-brief\tenabled\tnext=(Mon|Fri) \\d{1,2} \\w{3} 07:00\n$`));
+    expect(resumed.stdout()).toMatch(new RegExp(`^${id}\tmorning-brief\tenabled\tnext=(Mon|Fri) \\d{1,2} \\w{3}( \\d{4})? 07:00\n$`));
   });
 
   it("says a fire being handed to its run as running, never as the scheduler's own mark", async () => {
