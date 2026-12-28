@@ -204,7 +204,7 @@ const SETUP_SECTIONS = { Instructions: "instructions", Memory: "memory", "Other 
  * The chat panel open on `tab`. Shut, the panel is one button ("Show this chat's panel", its name going on with what
  * waits: ", 2 new" or ", changed"); a tab's name goes on the same way, so each is matched by how it begins.
  */
-export async function openChatPanel(page: Page, tab: ChatPanelTabName): Promise<void> {
+async function openChatPanel(page: Page, tab: ChatPanelTabName): Promise<void> {
   const item = page.getByRole("tab", { name: new RegExp(`^${tab}(,|$)`) });
   const show = page.getByRole("button", { name: /^Show this chat's panel/ }).first();
   await item.or(show).first().waitFor();

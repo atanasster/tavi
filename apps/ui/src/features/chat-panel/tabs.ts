@@ -11,7 +11,7 @@ export const CHAT_PANEL_LABELS: Readonly<Record<ChatPanelTab, string>> = saidRec
 });
 
 /** Setup's sections, in the order they are shown. */
-export const SETUP_SECTIONS = ["instructions", "memory", "reach", "details"] as const;
+const SETUP_SECTIONS = ["instructions", "memory", "reach", "details"] as const;
 export type SetupSection = (typeof SETUP_SECTIONS)[number];
 
 export function isSetupSection(value: unknown): value is SetupSection {

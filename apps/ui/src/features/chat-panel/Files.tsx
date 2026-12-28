@@ -18,7 +18,7 @@ import { useWorkspace } from "../shell/Workspace.js";
 import { ChatFolder } from "./Folder.js";
 
 /** How many of the chat's agents have their files listed with the chat's own: the newest ones. */
-export const WORKER_FILES_MAX = 12;
+const WORKER_FILES_MAX = 12;
 
 /** A file with the agent that saved it, when the chat itself did not. */
 interface FileRow {
