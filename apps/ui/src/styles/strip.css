@@ -53,22 +53,11 @@
     border-bottom: var(--border-width) solid var(--line);
   }
 
-  /* The chat panel on a phone: the rail is one button at the right end of the
+  /* The chat panel on a phone: its one button is at the right end of the
      row under the header — the row the chats' own buttons start — clear of the
      composer, and the panel a sheet over the bottom of the page. */
   .body {
     position: relative;
-  }
-
-  .chat-panel-rail {
-    position: absolute;
-    top: var(--space-1);
-    right: var(--space-2);
-    z-index: var(--z-rail);
-    width: auto;
-    padding: 0;
-    border: none;
-    background: transparent;
   }
 
   /* With the chats open, the button lies in their head instead: the head keeps its right end free for it, and the two
@@ -77,18 +66,15 @@
     padding-right: calc(var(--space-2) + var(--size-touch) + var(--space-0-5));
   }
 
+  /* The button is in the row under the header here, not beside it: the header keeps its whole width. */
+  .body:has(> .chat-panel-rail) .task-header {
+    padding-right: var(--gutter);
+  }
+
   .body:has(> .sidebar:not(.center-nav)) > .chat-panel-rail {
     top: 0;
     height: var(--bar-height);
     justify-content: center;
-  }
-
-  .chat-panel-rail-item {
-    display: none;
-  }
-
-  .chat-panel-any {
-    display: block;
   }
 
   .chat-panel {

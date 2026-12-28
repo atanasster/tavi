@@ -5,7 +5,7 @@ import type { ChatNotice } from "@tavi/contracts";
 import { isPhone } from "../../hooks/page.js";
 import { translateNow } from "../../lib/i18n.js";
 import type { HeartbeatItemView } from "../center/HeartbeatItem.js";
-import type { ChatPanelTab } from "../chat-panel/tabs.js";
+import type { PanelSpot } from "../chat-panel/tabs.js";
 import type { CanvasRun, CanvasStore } from "../chat/store/types.js";
 import type { BrowserToolTarget } from "../chat/use-scroll-to-browser-tool.js";
 import type { OpenWorker } from "../workers/WorkerView.js";
@@ -103,10 +103,12 @@ export function useChatNavigation({
   followRef.current = follow;
   const openChat = useCallback((taskId: string): void => void followRef.current(taskId), []);
   /** A task another route names, opened in the chat with its panel on `tab`. */
-  const followWithPanel = async (taskId: string, tab: ChatPanelTab): Promise<void> => {
+  const followWithPanel = async (taskId: string, where: "activity" | "memory"): Promise<void> => {
     await store.openTask(taskId);
-    setPanel({ open: true, tab });
-    navigate((current) => ({ ...current, route: "chat", taskId, panel: tab }));
+    // The chat's memory is a section of its panel's Setup.
+    const spot: PanelSpot = where === "memory" ? { tab: "setup", section: "memory" } : { tab: "activity" };
+    setPanel({ open: true, ...spot });
+    navigate((current) => ({ ...current, route: "chat", taskId, panel: spot.tab }));
   };
   /**
    * A worker's view-only transcript, beside the chat it was opened from: never a

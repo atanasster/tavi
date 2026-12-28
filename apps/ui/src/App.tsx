@@ -13,7 +13,7 @@ import { useChatSummary } from "./features/chat-panel/badges.js";
 import { CHAT_PANEL_BOUNDS, loadChatPanel } from "./features/chat-panel/ChatPanel.js";
 import { downloadFolderFile } from "./features/chat-panel/folder-api.js";
 import { turnVersion } from "./features/chat-panel/load.js";
-import { isChatPanelTab, type ChatPanelTab } from "./features/chat-panel/tabs.js";
+import { isChatPanelTab, setupSectionOf, type ChatPanelTab, type SetupSection } from "./features/chat-panel/tabs.js";
 import { useInstructionsChanged } from "./features/chat-panel/use-instructions-changed.js";
 import { uploadFile, type UploadAttachment } from "./features/chat/attachments.js";
 import type { CanvasStore } from "./features/chat/store/types.js";
@@ -29,7 +29,7 @@ import { ChatMain, type SentExtra } from "./features/shell/ChatMain.js";
 import { ChatPanelView } from "./features/shell/ChatPanelView.js";
 import { PageRoute, retryPageRoutes } from "./features/shell/PageRoute.js";
 import { BROWSE_FEATURE, FOLDER_FEATURE } from "./features/chat-panel/folder-api.js";
-import { chatReachOf, isOwnChat, listedChat } from "./features/chat/shared-chat.js";
+import { chatReachOf, isOwnChat, listedChat, isShared } from "./features/chat/shared-chat.js";
 import { nameAtHome, useAtHomeValue } from "./features/shell/AtHome.js";
 import { Bar } from "./features/shell/Bar.js";
 import { MAIN_ADMIN } from "./features/shell/Workspace.js";
@@ -47,7 +47,7 @@ import { useAddressedTask } from "./features/shell/use-addressed-task.js";
 import { useChatNavigation } from "./features/shell/use-chat-navigation.js";
 import { useAsking } from "./features/shell/use-asking.js";
 import { useOwnerFeatures } from "./features/shell/use-owner-features.js";
-import { usePanelLayout } from "./features/shell/use-panel-layout.js";
+import { usePanelLayout, type PanelPlace } from "./features/shell/use-panel-layout.js";
 import { useTabTitle } from "./features/shell/use-tab-title.js";
 import { ShellOverlays } from "./features/shell/ShellOverlays.js";
 import { ShellSidebar } from "./features/shell/ShellSidebar.js";
@@ -116,7 +116,11 @@ export function App({
   const view = page.view;
   const selected = page.taskId;
   const routeError = useAddressedTask(page, store, navigate, state.takenOut);
-  const [panel, setPanel] = useState(() => (page.panel === undefined ? loadChatPanel() : { open: true, tab: page.panel }));
+  const [panel, setPanel] = useState<PanelPlace>(() =>
+    page.panel === undefined
+      ? loadChatPanel()
+      : { open: true, tab: page.panel, ...(page.panelSection === undefined ? {} : { section: page.panelSection }) },
+  );
   const [panelWidth, setPanelWidth] = useState(() => loadWidth(CHAT_PANEL_BOUNDS));
   // On a phone the sidebar is a strip above the chat that leaves it no room: it starts folded to its rail.
   const [sidebar, setSidebar] = useState(() => !isPhone());
@@ -259,7 +263,11 @@ export function App({
   // The large browser view belongs to the tab it grew from: another chat, tab or page puts it back,
   // as the keyboard sheet does, which must not open under it.
   useResetOnChange([current?.key, panel.open, panel.tab, route, sheet], () => setBrowserExpanded(false));
-  const openPanel = (tab: ChatPanelTab): void => setPanel({ open: true, tab });
+  // Another chat may reach no others: Setup would name a section it does not have, and show them all folded.
+  useResetOnChange([current?.key], () => setPanel((now) => (now.section === "reach" ? { ...now, section: undefined } : now)));
+  /** Opens the panel on a tab; Setup keeps the section it had open unless one is named. */
+  const openPanel = (tab: ChatPanelTab, section?: SetupSection): void =>
+    setPanel((now) => ({ ...now, open: true, tab, ...(section === undefined ? {} : { section }) }));
   /** An epoch divider's archive, shown opened in the chat panel's Files. */
   const openArchive = async (artifactId: string): Promise<void> => {
     if (current?.taskId === undefined) return;
@@ -325,7 +333,12 @@ export function App({
     handoffs: feed.summary?.counts.handoffs,
   });
   const chatTaskId = current?.taskId;
-  const instructionsChanged = useInstructionsChanged(chatTaskId, chatSummary.revision, route, panel.open, panel.tab);
+  const instructionsChanged = useInstructionsChanged(
+    chatTaskId,
+    chatSummary.revision,
+    route,
+    panel.open && panel.tab === "setup" && setupSectionOf(panel.section) === "instructions",
+  );
   /** After a change made in the panel: its badges and the session list's marks are read again. */
   const chatChanged = (): void => {
     chatSummary.refresh();
@@ -352,7 +365,7 @@ export function App({
     // Too long, the owner would refuse the whole run: say so where they are
     // written, and send nothing — the prompt stays in the box.
     if (starting && draftInstructions.length > CHAT_INSTRUCTIONS_MAX) {
-      openPanel("instructions");
+      openPanel("setup", "instructions");
       return false;
     }
     const model = newChat ? newChatModel : undefined;
@@ -680,6 +693,7 @@ export function App({
               folders={features.includes(FOLDER_FEATURE)}
               canBrowse={ownChat && features.includes(BROWSE_FEATURE)}
               principal={principal ?? MAIN_ADMIN}
+              memoryRow={memoryRow !== undefined && !isShared(chatRow) && features.includes(CHAT_CONTEXT_FEATURE) ? memoryRow : undefined}
               memoryProposals={feed.summary?.counts.memoryProposals}
               chatLive={chatLive}
               chatChanged={chatChanged}

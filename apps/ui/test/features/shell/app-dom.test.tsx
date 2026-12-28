@@ -184,14 +184,28 @@ describe("the shell", () => {
     expect(document.activeElement).toBe(page.querySelector(".chat-panel-rail .chat-panel-toggle"));
   });
 
-  it("opens the panel on a rail icon's tab, and moves between tabs with the arrow keys", async () => {
+  it("opens the panel from its one button, shows Setup's sections one at a time, and moves between tabs with the arrow keys", async () => {
     const { store } = fakeStore({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "awaiting_approval" })] });
     const page = await mount(<App store={store} client={silent} workspaceId="default" />);
-    await click(page.querySelector('.chat-panel-rail [aria-label="Details"]'));
+    // Shut, the panel is one button: no icon for each tab.
+    expect(page.querySelectorAll(".chat-panel-rail button")).toHaveLength(1);
+    await click(page.querySelector(".chat-panel-rail .chat-panel-toggle"));
     expect(page.querySelector(".chat-panel-status")?.textContent).toBe("needs you");
     const selected = () => page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label");
-    expect(selected()).toBe("Details");
-    expect(page.querySelector('.chat-panel [role="tabpanel"]')?.textContent).toContain("task-1");
+    // The tabs are named in words.
+    expect([...page.querySelectorAll(".chat-panel-tab-name")].map((name) => name.textContent)).toEqual(["Activity", "Files", "Setup"]);
+    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Setup"]'));
+    expect(selected()).toBe("Setup");
+    const section = (name: string) => [...page.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((one) => one.textContent === name);
+    // Setup opens on its first section, and only the open one is drawn.
+    expect(section("Instructions")?.getAttribute("aria-expanded")).toBe("true");
+    expect(page.querySelectorAll(".chat-setup-body")).toHaveLength(1);
+    await click(section("Details"));
+    expect(section("Instructions")?.getAttribute("aria-expanded")).toBe("false");
+    expect(page.querySelector(".chat-setup-body")?.textContent).toContain("task-1");
+    // Pressed again, it folds, and none is open.
+    await click(section("Details"));
+    expect(page.querySelectorAll(".chat-setup-body")).toHaveLength(0);
     await act(async () =>
       page.querySelector('.chat-panel [role="tablist"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })),
     );
@@ -200,7 +214,7 @@ describe("the shell", () => {
     expect(window.localStorage.getItem("tavi.chatpanel.tab")).toBe("activity");
   });
 
-  it("counts what the chat waits on the reader for on the Activity icon, shut or open", async () => {
+  it("counts what the chat waits on the reader for on the panel's button when shut, and on the Activity tab when open", async () => {
     const { store } = fakeStore({
       connection: "ready",
       runs: [
@@ -218,15 +232,11 @@ describe("the shell", () => {
       ],
     });
     const page = await mount(<App store={store} client={silent} workspaceId="default" />);
-    expect(
-      page
-        .querySelector('.chat-panel-rail [aria-label="Activity, 1 new"]')
-        ?.closest(".chat-panel-rail-item")
-        ?.querySelector(".chat-panel-count")?.textContent,
-    ).toBe("1");
+    expect(page.querySelector(".chat-panel-rail .chat-panel-toggle")?.getAttribute("aria-label")).toBe("Show this chat's panel, 1 new");
+    expect(page.querySelector(".chat-panel-rail-toggle .chat-panel-count")?.textContent).toBe("1");
     await click(page.querySelector(".chat-panel-rail .chat-panel-toggle"));
     expect(page.querySelector('.chat-panel [role="tab"][aria-label="Activity, 1 new"] .chat-panel-count')?.textContent).toBe("1");
-    expect(page.querySelector('.chat-panel [role="tab"][aria-label="Details"] .chat-panel-count')).toBeNull();
+    expect(page.querySelector('.chat-panel [role="tab"][aria-label="Setup"] .chat-panel-count')).toBeNull();
   });
 
   it("folds the sessions sidebar when the docked panel would leave the transcript too narrow", async () => {
@@ -741,7 +751,7 @@ describe("the shell", () => {
     expect(page.querySelector(".chat-panel-rename")).toBeNull();
   });
 
-  it("asks an owner without chat-context nothing new: its Memory and Instructions tabs stay read-only", async () => {
+  it("asks an owner without chat-context nothing new: its Memory and Instructions sections stay read-only", async () => {
     window.localStorage.setItem("tavi.chatpanel.open", "true");
     const { store } = fakeStore({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })] });
     const asked: { command: string; payload: Record<string, unknown> }[] = [];
@@ -753,8 +763,13 @@ describe("the shell", () => {
       },
     } as unknown as SettingsClient;
     const page = await mount(<App store={store} client={client} workspaceId="default" />);
-    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Memory"]'));
-    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Instructions"]'));
+    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Setup"]'));
+    const section = (name: string) => [...page.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((one) => one.textContent === name);
+    expect(section("Instructions")?.getAttribute("aria-expanded")).toBe("true");
+    await click(section("Memory"));
+    expect(section("Memory")?.getAttribute("aria-expanded")).toBe("true");
+    // No switch for the chat's memory either: the owner has no `chat-context` to turn.
+    expect(page.querySelector(".chat-setup-memory-mode")).toBeNull();
     expect(asked.some((entry) => entry.command === "chat-context")).toBe(false);
     expect(asked.some((entry) => entry.payload["taskId"] !== undefined && entry.command === "system-prompt")).toBe(false);
     expect(
@@ -815,12 +830,16 @@ describe("the shell", () => {
     } as unknown as SettingsClient;
     const page = await mount(<App store={store} client={client} workspaceId="default" />);
     for (let index = 0; index < 4; index += 1) await act(async () => undefined);
-    expect(page.querySelector('.chat-panel [aria-label="Instructions, changed"] .chat-panel-dot')).not.toBeNull();
-    expect(page.querySelector('.chat-panel [aria-label="Memory, 1 new"] .chat-panel-count')?.textContent).toBe("1");
-    // Looking at the tab catches up, and the mark goes.
-    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Instructions, changed"]'));
+    // Setup counts the notes waiting; inside it, Memory carries the count and Instructions the mark.
+    const setup = () => page.querySelector('.chat-panel [role="tab"][aria-label^="Setup"]');
+    expect(setup()?.getAttribute("aria-label")).toBe("Setup, 1 new");
+    expect(setup()?.querySelector(".chat-panel-count")?.textContent).toBe("1");
+    await click(setup());
     for (let index = 0; index < 4; index += 1) await act(async () => undefined);
-    expect(page.querySelector('.chat-panel [aria-label="Instructions"] .chat-panel-dot')).toBeNull();
+    expect(page.querySelector('[data-section="memory"] .chat-setup-toggle .chat-panel-count')?.textContent).toBe("1");
+    // Setup opens on Instructions: looking at them catches up, and their mark goes.
+    expect(page.querySelector('[data-section="instructions"] .chat-setup-toggle')?.getAttribute("aria-expanded")).toBe("true");
+    expect(page.querySelector('[data-section="instructions"] .chat-panel-dot')).toBeNull();
     expect(JSON.parse(window.localStorage.getItem("tavi.chatpanel.seen") ?? "{}")).toEqual({ "task-1": 1 });
   });
 
@@ -874,7 +893,7 @@ describe("the shell", () => {
     } as unknown as SettingsClient;
     const page = await mount(<App store={store} client={client} workspaceId="default" />);
     for (let index = 0; index < 4; index += 1) await act(async () => undefined);
-    expect(page.querySelector('.chat-panel [aria-label="Instructions"] .chat-panel-dot')).toBeNull();
+    expect(page.querySelector(".chat-panel .chat-panel-dot")).toBeNull();
     expect(JSON.parse(window.localStorage.getItem("tavi.chatpanel.seen") ?? "{}")).toEqual({ "task-1": 3 });
   });
 
@@ -1183,6 +1202,58 @@ describe("shell regressions", () => {
     await click([...page.querySelectorAll(".bar .view")].find((button) => button.textContent === "Chat"));
     expect(page.querySelector(".model-picker")?.textContent).toContain("new");
   });
+});
+
+it("turns a chat's memory on or off in Setup's Memory, never in the header, and lists Other chats only for a chat that reaches them", async () => {
+  const row = (taskId: string, more: Record<string, unknown> = {}) => ({
+    taskId,
+    workspaceId: "default",
+    status: "completed" as const,
+    origin: "ipc" as const,
+    principalId: "operator",
+    title: taskId,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-09-20T00:00:00Z",
+    needs: [],
+    counts: { admissions: 1, tools: null },
+    ...more,
+  });
+  window.localStorage.setItem("tavi.chatpanel.open", "true");
+  window.localStorage.setItem("tavi.chatpanel.tab", "memory");
+  const client = {
+    features: ["chat-context", "chats"],
+    request: () => new Promise<never>(() => undefined),
+  } as unknown as SettingsClient;
+  const sections = (page: HTMLElement) => [...page.querySelectorAll(".chat-setup-toggle")].map((toggle) => toggle.textContent);
+  const { store } = fakeStore({
+    connection: "ready",
+    runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })],
+    directory: { rows: [row("task-1")], needs: [], needsTruncated: false, loading: false },
+  });
+  const page = await mount(<App store={store} client={client} workspaceId="default" />);
+  // The tab stored before the panel was three opens Setup on Memory, where the switch says its state in words.
+  expect(page.querySelector('.chat-setup-toggle[aria-expanded="true"]')?.textContent).toBe("Memory");
+  expect(page.querySelector(".chat-setup-memory-mode button.memory-mode")?.textContent).toBe("Memory on");
+  expect(page.querySelector(".task-header .memory-mode")).toBeNull();
+  expect(sections(page)).toEqual(["Instructions", "Memory", "Other chats", "Details"]);
+  // Other chats, open: its name is the section's heading alone, not said a second time inside.
+  await click([...page.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((toggle) => toggle.textContent === "Other chats"));
+  expect(page.querySelector('[data-section="reach"] .chat-setup-body')).not.toBeNull();
+  expect(page.querySelector('[data-section="reach"] .chat-setup-body h4')).toBeNull();
+  unmountAll();
+
+  // A private chat: its mark stays in the header, Setup says Private chat in words with no switch, and it reaches no others.
+  const secret = fakeStore({
+    connection: "ready",
+    runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })],
+    directory: { rows: [row("task-1", { memoryMode: "private" })], needs: [], needsTruncated: false, loading: false },
+  });
+  const hidden = await mount(<App store={secret.store} client={client} workspaceId="default" />);
+  expect(hidden.querySelector(".task-header .memory-mode-private")).not.toBeNull();
+  await click([...hidden.querySelectorAll<HTMLElement>(".chat-setup-toggle")].find((toggle) => toggle.textContent === "Memory"));
+  expect(hidden.querySelector(".chat-setup-memory-mode button")).toBeNull();
+  expect(hidden.querySelector(".chat-setup-memory-mode .memory-mode-private span:not(.visually-hidden)")?.textContent).toBe("Private chat");
+  expect(sections(hidden)).toEqual(["Instructions", "Memory", "Details"]);
 });
 
 it("opens history rows, clears unread on view, and archives a chat that needs you out of the list", async () => {
@@ -2645,7 +2716,8 @@ it("lists the chat's saved files in the panel's Files tab, opens one's facts in 
   await click(row("p"));
   // The conversation is the chat's only view: no row of views above it.
   expect(page.querySelector(".subviews")).toBeNull();
-  await click(page.querySelector('.chat-panel-rail [aria-label="Files"]'));
+  await click(page.querySelector(".chat-panel-rail .chat-panel-toggle"));
+  await click(page.querySelector('.chat-panel [role="tab"][aria-label="Files"]'));
   await panelTabsReady();
   await flush();
   const files = () => page.querySelector('.chat-panel [aria-label="Saved by Tavi"]');
@@ -2851,17 +2923,18 @@ describe("UI plugins in the shell", () => {
     const { store } = fakeStore({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })] });
     const without = await mount(<App store={store} client={pluginClient(false)} workspaceId="default" />);
     await settle();
-    expect(without.querySelector('.chat-panel-rail [aria-label="First"]')).toBeNull();
+    await click(without.querySelector(".chat-panel-rail .chat-panel-toggle"));
+    expect(without.querySelectorAll('.chat-panel [role="tab"]')).toHaveLength(3);
     unmountAll();
     // A client that could watch, against an owner that offers no live view: none either.
     const older = await mount(<App store={store} client={pluginClient(true, false)} workspaceId="default" />);
     await settle();
-    expect(older.querySelector('.chat-panel-rail [aria-label="First"]')).toBeNull();
+    expect(older.querySelectorAll('.chat-panel [role="tab"]')).toHaveLength(3);
     unmountAll();
 
     const page = await mount(<App store={store} client={pluginClient(true)} workspaceId="default" />);
     await settle();
-    await click(page.querySelector('.chat-panel-rail [aria-label="Second"]'));
+    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Second"]'));
     await settle();
     const frame = page.querySelector('iframe[data-plugin="acme.two"]') as HTMLIFrameElement;
     expect(frame.getAttribute("src")).toBe(`/plugin-ui/acme.two/${"2".repeat(64)}/second.html`);
@@ -2873,8 +2946,8 @@ describe("UI plugins in the shell", () => {
     };
     await post({ type: "badge", count: 3 });
     expect(page.querySelector('[role="tab"][aria-label="Second, 3 new"] .chat-panel-count')?.textContent).toBe("3");
-    // From the Details tab, the second plugin asks for its tab: its own, never the first plugin's.
-    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Details"]'));
+    // From the Setup tab, the second plugin asks for its tab: its own, never the first plugin's.
+    await click(page.querySelector('.chat-panel [role="tab"][aria-label="Setup"]'));
     await click(page.querySelector('.chat-panel [role="tab"][aria-label^="Second"]'));
     await settle();
     const again = page.querySelector('iframe[data-plugin="acme.two"]') as HTMLIFrameElement;

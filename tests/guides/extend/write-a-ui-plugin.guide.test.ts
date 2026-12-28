@@ -90,7 +90,8 @@ walkGuide("extend/write-a-ui-plugin", {
       await newChat(page);
       await sendPrompt(page, `Use the browser to open ${origin}/ and tell me what the shop sells.`);
       const card = await nextCard(page);
-      await page.getByRole("button", { name: "Show this chat's panel" }).click();
+      // The button's name goes on with what waits ("…, 1 new" while the card does).
+      await page.getByRole("button", { name: /^Show this chat's panel/ }).click();
       await card.getByRole("button", { name: "Allow for this chat" }).click();
       const panel = page.locator('aside[aria-label="this chat"]');
       const view = panel.frameLocator('iframe[title="My browser view"]').first();

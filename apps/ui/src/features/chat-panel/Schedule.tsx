@@ -109,7 +109,7 @@ async function loadChatSchedule(
 const REPEAT_PREVIEW_CHARS = 90;
 
 /**
- * The chat panel's Schedule tab: what started the chat, if a schedule or a
+ * Coming up, at the foot of the chat panel's Activity: what started the chat, if a schedule or a
  * reminder did, and the reminders asked for in it, each opening its page in
  * the Command Center, and *Repeat this…*: a new schedule (or, for research, a
  * routine) filled from the chat. Routines and schedules are not tied to a chat
@@ -203,7 +203,7 @@ function ChatScheduleView({
     <>
       {origin === undefined ? null : (
         <section aria-label={t("chatPanel.schedule.originLabel")}>
-          <h4>{t("chatPanel.schedule.originHeading")}</h4>
+          <h5>{t("chatPanel.schedule.originHeading")}</h5>
           {origin.kind === "schedule" ? (
             <p>
               {withParts(t(origin.routineId === undefined ? "chatPanel.schedule.bySchedule" : "chatPanel.schedule.byRoutine"), {
@@ -233,7 +233,7 @@ function ChatScheduleView({
       )}
       {!repeat ? null : (
         <section aria-label={t("chatPanel.schedule.repeatLabel")}>
-          <h4>{t("chatPanel.schedule.repeatHeading")}</h4>
+          <h5>{t("chatPanel.schedule.repeatHeading")}</h5>
           {/* Says what it repeats: the chat's first message, which the form fills in. Another message repeats from its own button. */}
           {opening === "" ? null : (
             <p className="chat-panel-repeat meta-sm">
@@ -266,7 +266,7 @@ function ChatScheduleView({
       )}
       {!reminders ? null : (
         <section aria-label={t("chatPanel.schedule.remindersLabel")}>
-          <h4>{t("chatPanel.schedule.remindersHeading")}</h4>
+          <h5>{t("chatPanel.schedule.remindersHeading")}</h5>
           {data.reminders.length === 0 ? (
             <Empty>{t("chatPanel.schedule.noReminders")}</Empty>
           ) : (

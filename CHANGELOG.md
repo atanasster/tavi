@@ -285,6 +285,15 @@ change behaviour or stored data.
 - The chat has no **Agents** view any more. An agent the chat handed work to is a card under the turn
   that started it, with what it is doing, its answer, **Stop** and **See what it did**; the header says
   how many are working ([Web UI](docs/WEB-UI.md#workers-in-the-conversation)).
+- A chat's panel has three tabs, named in words: **Activity**, **Files** and **Setup**. What the
+  **Schedule** tab held is **Coming up** at the foot of Activity. **Setup** holds **Instructions**,
+  **Memory**, **Other chats** and **Details** as sections that fold, one open at a time. The switch
+  that turns a chat's memory on or off moved from the chat's header to the top of Setup's
+  **Memory**, where it says **Memory on** or **Memory off**; a private chat keeps its mark in the
+  header. Shut, the panel is one button with a badge, the count of what waits in its tabs or a dot
+  when something changed, in place of the rail of icons. The tabs' shortcuts are `Cmd+Alt+1` to
+  `Cmd+Alt+3`, and an address or a remembered tab from before opens where its content is now
+  ([Web UI](docs/WEB-UI.md#this-chats-panel)).
 - `tavi device add` and `remove` take effect at once: a running `tavi serve`
   opens the device's folder, or closes it, with no restart. The devices served by
   name are kept in the database now. The list in `devices.json` is read once

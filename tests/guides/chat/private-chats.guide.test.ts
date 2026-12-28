@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { chats, composerHint, send, showChats } from "../support/steps.js";
+import { chats, composerHint, openSetup, send, showChats } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const MESSAGE = "I'm planning a surprise party for my friend Sam on 14 November. Suggest three themes, in one line.";
@@ -27,7 +27,7 @@ walkGuide("chat/private-chats", {
     },
     "check-that-nothing-was-learned": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: "Memory", exact: true }).click();
+      await openSetup(page, "Memory");
       const learned = page.getByText("Learned here", { exact: true });
       await learned.waitFor();
       expect(walk.taviJson<unknown[]>("memory", "proposals"), "nothing proposed for memory").toEqual([]);

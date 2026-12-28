@@ -1,7 +1,7 @@
 /**
  * The figures a chat shows, and the ones it does not. Each reply's footer says
  * its own working time, the model that answered and its tool calls; the chat
- * panel's Details tab shows provider usage (token totals), which arrives as
+ * panel's Details (in Setup) shows provider usage (token totals), which arrives as
  * optional metrics on terminal events. Unknown usage stays explicitly partial;
  * old records are not estimated.
  */

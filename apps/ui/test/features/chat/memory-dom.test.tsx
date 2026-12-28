@@ -1830,7 +1830,7 @@ describe("a heartbeat item that used memory", () => {
   });
 });
 
-describe("a chat's memory in its header", () => {
+describe("a chat's memory control", () => {
   const AXE = {
     runOnly: { type: "tag" as const, values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"] },
     rules: { "color-contrast": { enabled: false } },
@@ -1871,6 +1871,18 @@ describe("a chat's memory in its header", () => {
     await settle();
     expect(fixture.saves).toEqual(["off", "on"]);
     expect(button().getAttribute("aria-label")).toBe("Memory on: turn it off for this chat");
+  });
+
+  it("says its state in words in the panel's Setup, where it is a labelled switch, not an icon alone", async () => {
+    const page = await mount(
+      <InWorkspace client={client} workspaceId="default">
+        <MemoryModeToggle taskId="chat-1" mode="off" worded />
+      </InWorkspace>,
+    );
+    const toggle = page.querySelector<HTMLButtonElement>(".memory-mode");
+    expect(toggle?.textContent).toBe("Memory off");
+    expect(toggle?.getAttribute("aria-label")).toBe("Memory off: turn it on for this chat");
+    expect(toggle?.classList.contains("button-icon")).toBe(false);
   });
 
   it("shows a private chat as a label with its words, never a button: private is never lifted", async () => {

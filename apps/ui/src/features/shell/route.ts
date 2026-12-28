@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { isChatPanelTab, isPluginPanelTab, type PanelTab } from "../chat-panel/tabs.js";
+import { formerPanelTab, isChatPanelTab, isPluginPanelTab, type PanelTab, type SetupSection } from "../chat-panel/tabs.js";
 import { said, saidCoreEntry } from "./said.js";
 
 /**
@@ -181,6 +181,10 @@ export interface PageRoute {
   readonly section?: CenterSection | undefined;
   /** The chat panel's tab the URL names, beside the session it names. */
   readonly panel?: PanelTab | undefined;
+  /** Setup's section, when the address named a tab the panel had before (`/tasks/<id>/memory`): never written back. */
+  readonly panelSection?: SetupSection | undefined;
+  /** The address named a tab the panel had before: it is rewritten to the tab it opened. Never written back. */
+  readonly panelFormer?: true | undefined;
   /** In Connected apps: the list or the catalog. */
   readonly appsTab?: "connected" | "discover" | undefined;
   /** The app whose page the URL names. */
@@ -275,6 +279,16 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
   if (first === "tasks" && parts.length === 2 && second !== undefined) return { ...CHAT, taskId: second };
   if (first === "tasks" && parts.length === 3 && second !== undefined && isChatPanelTab(parts[2]))
     return { ...CHAT, taskId: second, panel: parts[2] };
+  // A tab the panel had before it was three: where its content is now.
+  const former = first === "tasks" && parts.length === 3 && second !== undefined ? formerPanelTab(parts[2]) : undefined;
+  if (former !== undefined && second !== undefined)
+    return {
+      ...CHAT,
+      taskId: second,
+      panel: former.tab,
+      panelFormer: true,
+      ...(former.section === undefined ? {} : { panelSection: former.section }),
+    };
   // A plugin's tab: `/tasks/<id>/plugin:<plugin-id>/<contribution-id>`.
   const pluginTab = parts.length === 4 ? `${parts[2]}/${parts[3]}` : undefined;
   if (first === "tasks" && second !== undefined && isPluginPanelTab(pluginTab)) return { ...CHAT, taskId: second, panel: pluginTab };

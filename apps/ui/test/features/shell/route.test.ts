@@ -175,11 +175,25 @@ describe("the page's address", () => {
   });
 
   it("names the chat panel's tab beside its session, and only a tab it knows", () => {
-    expect(parseRoute("/tasks/task-1/memory")).toEqual({ ...chat("task-1"), panel: "memory" });
-    expect(routePath({ ...chat("task-1"), panel: "details" })).toBe("/tasks/task-1/details");
+    expect(parseRoute("/tasks/task-1/files")).toEqual({ ...chat("task-1"), panel: "files" });
+    expect(routePath({ ...chat("task-1"), panel: "setup" })).toBe("/tasks/task-1/setup");
     // With no session there is no address to carry the tab.
-    expect(routePath({ ...chat(undefined), panel: "details" })).toBe("/");
+    expect(routePath({ ...chat(undefined), panel: "setup" })).toBe("/");
     expect(parseRoute("/tasks/task-1/telepathy")).toEqual(chat(undefined));
+  });
+
+  it("opens a tab the panel had before it was three where its content is now", () => {
+    expect(parseRoute("/tasks/task-1/schedule")).toEqual({ ...chat("task-1"), panel: "activity", panelFormer: true });
+    expect(parseRoute("/tasks/task-1/memory")).toEqual({ ...chat("task-1"), panel: "setup", panelFormer: true, panelSection: "memory" });
+    expect(parseRoute("/tasks/task-1/instructions")).toEqual({
+      ...chat("task-1"),
+      panel: "setup",
+      panelFormer: true,
+      panelSection: "instructions",
+    });
+    expect(parseRoute("/tasks/task-1/details")).toEqual({ ...chat("task-1"), panel: "setup", panelFormer: true, panelSection: "details" });
+    // The section is the old address's alone: the address written back names the tab.
+    expect(routePath({ ...chat("task-1"), panel: "setup", panelFormer: true, panelSection: "memory" })).toBe("/tasks/task-1/setup");
   });
 });
 

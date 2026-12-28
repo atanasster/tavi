@@ -2,7 +2,7 @@
 
 Give a long chat a fresh start without losing it: its earlier turns are summarized for the model and archived, and the chat goes on from the summary. About three minutes.
 
-> **Uses:** fresh context in the chat panel's Memory tab (`tavi ui`) · `/compact` in the terminal chat (`tavi chat`) · the chat's saved history (`tavi tasks history <task-id>`)
+> **Uses:** fresh context in the chat panel's **Setup** tab, under **Memory** (`tavi ui`) · `/compact` in the terminal chat (`tavi chat`) · the chat's saved history (`tavi tasks history <task-id>`)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Talk for a while
@@ -13,9 +13,9 @@ Run `tavi ui` and have a conversation on **Home**. A chat never ends for being l
 
 ## 2. Ask for fresh context
 
-Open the chat panel from the right-hand rail, choose **Memory**, and under **Context** choose **Fresh context**. It says **Your next message starts a new epoch.**
+Choose **Show this chat's panel** (top right), then the **Setup** tab, and open **Memory**. Under **History**, choose **Fresh context**. It says **Your next message starts a new epoch.**
 
-![The chat panel open on its Memory tab beside Home: under Context, Fresh context and the note that the next message starts a new epoch](../../assets/use-cases/chat/compact-a-long-chat/02-ask-for-fresh-context.webp)
+![The chat panel open on Setup's Memory section beside Home: under History, Fresh context and the note that the next message starts a new epoch](../../assets/use-cases/chat/compact-a-long-chat/02-ask-for-fresh-context.webp)
 
 ## 3. Send your next message
 
@@ -26,7 +26,7 @@ Send the chat its next message. A divider, **Epoch 1 began**, now sits above it:
 
 ## 4. Read the summary
 
-The chat panel's **Details** tab shows the chat's id under **Technical details**, then **Task**. Run `tavi tasks history <task-id>`: the export starts with **Earlier, in summary**, the requests the summary kept, then every turn, with the epoch notice where it began.
+The chat panel's **Setup** tab, under **Details**, shows the chat's id under **Technical details**, then **Task**. Run `tavi tasks history <task-id>`: the export starts with **Earlier, in summary**, the requests the summary kept, then every turn, with the epoch notice where it began.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/chat/compact-a-long-chat/04-read-the-summary-dark.svg">

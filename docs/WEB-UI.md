@@ -302,7 +302,7 @@ match.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screens/chat-answer-dark.png">
-  <img src="assets/screens/chat-answer.png" alt="The web canvas: the chats list on the left, the conversation in the middle under its tabs, and the chat panel's icons on the right">
+  <img src="assets/screens/chat-answer.png" alt="The web canvas: the chats list on the left, the conversation in the middle under its tabs, and the button that shows the chat's panel on the right">
 </picture>
 
 The page is three zones: the chats down the left, the conversation in the
@@ -423,7 +423,8 @@ over.
   sends after Sam's turn.") and becomes your own turn after it. One with files
   waits in the same way.
 - Tavi leaves everyone's private memory out of a shared chat: it knows only what
-  is said there. The memory toggle is not offered while the chat is shared.
+  is said there. The memory switch, in the panel's **Setup** tab under
+  **Memory**, is not offered while the chat is shared.
 - The name, instructions, notes, folders and saved history of the chat stay its
   owner's to change; so do **Rewind**, **Repeat this** and a fresh context.
 
@@ -437,16 +438,26 @@ with them any more.
 
 ### This chat's panel
 
-Shut, the panel is a rail of icons: **Activity**, **Files**, **Schedule**,
-**Memory**, **Instructions** and **Details**; any of them opens it on that tab.
-Activity's icon counts what the chat is waiting on you for; the Files icon
-counts the files waiting for your review; the Instructions
-icon is marked when the chat's instructions changed since you last looked
-(saved in another tab, from the terminal or by someone else); the Memory icon
-counts the notes proposed for the chat and what it proposed for every chat.
+Shut, the panel is one button at the top right of the chat, **Show this chat's
+panel** (`Cmd+Shift+.`). It carries a badge: the count of what waits in the
+panel's tabs, or a dot when something there changed. Open, the panel has three
+tabs, named in words: **Activity**, **Files** and **Setup**, then any tab a
+plugin adds.
+
+- **Activity** counts what the chat is waiting on you for.
+- **Files** counts the files waiting for your review.
+- **Setup** counts the memory proposals that wait (the notes proposed for the
+  chat and what it proposed for every chat). With none, it shows a dot when the
+  chat's instructions changed since you last looked (saved in another tab, from
+  the terminal or by someone else). Inside Setup, the **Memory** and
+  **Instructions** headings carry the same marks.
+
 Open, the panel is a column you can drag wider or narrower (double-click its
 edge to reset it, drag it below 200px to close it). The page remembers, in this
-browser, whether the panel was open, on which tab, and how wide.
+browser, whether the panel was open, on which tab, and how wide. A tab
+remembered from before the panel had three opens where its content is now:
+Schedule opens **Activity**; Memory, Instructions and Details open **Setup**
+with that section open.
 
 When the panel would leave the conversation narrower than 480px, the chats list
 folds to its rail first. Between 721px and 1279px the panel lies over the
@@ -454,8 +465,8 @@ conversation rather than beside it. On a phone it is a sheet over the bottom of
 the page: drag its grip to make it as tall as you like (from a quarter of the
 page to nearly all of it; dragged lower, it closes), tap the grip to move
 between half and nearly full height, or step it with the arrow keys. The page
-remembers the height in this browser. Shut, it is a
-single button in the corner, marked when any of its tabs has news. A browser
+remembers the height in this browser. Shut, it is the same
+one button, with the same badge. A browser
 handoff opens the panel by itself only beside the conversation: on a phone it
 stays as you left it, so the sheet never covers the card's **Take control**. On a phone
 the chats list starts folded to its rail, since open it leaves the conversation
@@ -479,12 +490,14 @@ instructions changed. A prompt scrolls the conversation to it (opening the
 recorded prompts a reload folds away); a delegated task opens in the chat. The
 task's plan (`plan.update`) shows as a checklist at the top.
 
-**Schedule** names the schedule or reminder that started the chat, if one did
-(**Open** goes to its page: a plain schedule's, or its routine's), and lists the
-reminders asked for in it, each opening its page in the Command Center. **Remind me about this chat…** sets one from there (delivered in the
-app, listed with the chat).
+At the foot of Activity, **Coming up** names the schedule or reminder that
+started the chat, if one did (**Open** goes to its page: a plain schedule's, or
+its routine's), and lists the reminders asked for in it, each opening its page
+in the Command Center. **Remind me about this chat…** sets one from there
+(delivered in the app, listed with the chat). A link goes to the Command
+Center's Schedule.
 
-**Set up a schedule…**, in the Schedule tab's **Repeat on a schedule** (which
+**Set up a schedule…**, in Coming up's **Repeat on a schedule** (which
 quotes the chat's opening message it would run again), and **Repeat this…**
 among a message's actions open the **Create schedule** form filled from the
 chat: its prompt (the chat's opening message, or the message the action is on), a name from the prompt's first line,
@@ -512,7 +525,19 @@ saving (a later edit of its objective or instructions clears it). A prompt longe
 shortened, and the form says so. It is
 offered where the owner offers Schedule.
 
-**Memory** lists the chat's **notes** (remembered for this chat only, for as
+**Setup** is how the chat is set up, in sections that fold: **Instructions**,
+**Memory**, **Other chats** (only in a chat that can reach others) and
+**Details**. One section is open at a time; choosing another's heading opens it
+and folds the one that was open, and choosing the open one's heading folds it.
+Setup opens on **Instructions**, unless a link named another section: a link to
+"this chat's memory", such as a chat's notes in the Command Center's Soul &
+memory, opens it on **Memory**.
+
+Setup's **Memory** section starts with the chat's memory switch, a button that
+says **Memory on** or **Memory off**: off, nothing is recalled into the chat
+and nothing said in it is remembered, until you turn it back on. A private
+chat has no switch: its memory stays off, and the section says **Private
+chat**. A shared chat has none either. Below it the section lists the chat's **notes** (remembered for this chat only, for as
 long as it lasts: add one, or let the model propose one), what the chat
 **learned** for every chat, the memory **used in this chat** (each record its
 answers were given, its scope, and when it was last used, most recent first;
@@ -528,14 +553,14 @@ history](#saved-history-rewind-and-forget)). An agent's task shows the notes of
 the chat it works for, and says it runs under its agent's instructions rather
 than the chat's, with a way to that chat. See [MEMORY.md](MEMORY.md).
 
-**Instructions** is where you tell one chat how to work: tone, language, what to
+Setup's **Instructions** section is where you tell one chat how to work: tone, language, what to
 focus on. They are the top layer of that chat's system prompt, after the base
 and any agent persona. A save applies from the chat's next message (never to a
 turn already running), every save is kept as a revision you can take back from
 **History**, and a save against instructions changed elsewhere is refused with
 your draft kept. **Discard** shows once you have edited them, **Clear** only
 while instructions are saved. In a new chat you can write them before the first message,
-which carries them. Below, the tab shows the prompt the chat's next turn gets
+which carries them. Below, the section shows the prompt the chat's next turn gets
 (the workspace's base as it is now, then its instructions) with about how many
 tokens of the context budget it takes before memory and skills (warned when
 close to it or over, when calls are refused), and sends you to Settings →
@@ -544,7 +569,7 @@ apply wherever the owner runs it: the web canvas, the terminal, Telegram or
 email alike. `tavi tasks instructions <task-id> [show|history|set
 "<text>"|reset]` reads and saves the same instructions from a terminal.
 
-**Details** says how many turns the chat took, the model it is set to and the
+Setup's **Details** section says how many turns the chat took, the model it is set to and the
 models that made its calls (by name; the full id on hover), its token totals,
 any round waiting on a decision (only while one is), and folds the task, its
 workspace and thread, its operation key and the full model target under
@@ -559,7 +584,7 @@ from persisted provider calls. Missing usage is marked partial. A session whose
 task has ended is marked **Ended**: it stays open, its pages and sign-ins kept,
 for the chat's next turn to pick up, until you press **Close browser**.
 
-Under **Other chats**, in a chat you opened yourself, you give it a **Short
+In Setup's **Other chats** section, in a chat you opened yourself, you give it a **Short
 name** that your other chats know it by, and say for each of those what this one
 may do with it without asking you first: leave it a message, have the message
 begin its turn at once, or ask it something. An admin's list has the home's
@@ -569,7 +594,7 @@ no name. From a terminal it is [`tavi chats`](CLI.md#tavi-chats).
 
 ### Plugin contributions
 
-UI plugins add to the chat panel: a contributed tab after the built-in five
+UI plugins add to the chat panel: a contributed tab after the built-in three
 (its address is `/tasks/<taskId>/plugin:<plugin-id>/<contribution-id>`), and a
 strip between the panel's header and its tabs. A contribution placed in the
 strip "while active" shows only while one of the chat's browser sessions (a
@@ -728,7 +753,7 @@ answer that used memory has a memory icon with the count beside its actions
 
 Tokens, cost, context % and tokens per second are deliberately not there.
 Provider-reported tokens, once a turn ends, are in the chat panel's
-**Details** tab; there is no price table to turn tokens into cost, and no model
+**Setup** tab, under **Details**; there is no price table to turn tokens into cost, and no model
 connection reports a context window to be a percentage of.
 
 The message box's placeholder says where a message goes (**Message Home…**,
@@ -753,7 +778,7 @@ Rewind never changes files: its confirmation says the chat's folder was not
 changed.
 
 **Repeat this…** on a sent message opens the schedule form filled from that
-message and the chat's tools, as the chat panel's Schedule tab does; once saved,
+message and the chat's tools, as **Coming up** in the chat panel's Activity tab does; once saved,
 the message's actions say what was created. The form says a schedule or routine
 has no memory only when a chat's saved turn names a memory record it read or
 listed, or called a memory tool on a turn with no such record; a search that
@@ -915,7 +940,7 @@ tavi tasks history <task-id> rewind --turn <n>
   workers sent it before then is marked read, and the owner's live stream no
   longer replays it. Approved memories the chat taught stay, and forget says how
   many, unless you add `--with-memory` (or tick **Also forget the N memories
-  this chat taught** under **Forget history…** in the chat panel's Memory tab,
+  this chat taught** under **Forget history…** in the chat panel's **Setup** tab, under **Memory**,
   which forgets the whole history). Memory is only forgotten on a running owner,
   and only for your own chats.
 - **What forget does not reach:** the chat's newest 20 checkpoints still hold
@@ -1642,7 +1667,7 @@ the main column until the chat or page is ready:
 | :--- | :--- |
 | `/` | The chat, on the session the page holds |
 | `/tasks/<taskId>` | The chat, reading that session |
-| `/tasks/<taskId>/<tab>` | The same, with the chat panel open on `activity`, `schedule`, `memory`, `instructions` or `details` |
+| `/tasks/<taskId>/<tab>` | The same, with the chat panel open on `activity`, `files` or `setup`. An address from before still opens: `schedule` opens Activity, and `memory`, `instructions` and `details` open Setup with that section open; the address bar is corrected to `activity` or `setup` |
 | `/tasks/<taskId>/plugin:<plugin-id>/<contribution-id>` | The same, on a plugin's tab |
 | `/center`, `/center/<section>` | The Command Center at `activity` (the default), `approvals`, `schedule`, `heartbeat`, `identity` (Soul & memory) or `browser` |
 | `/center/schedule/routines/<routineId>` | A routine's page; `/runs/<runId>` beneath it is one of its runs |
@@ -1663,8 +1688,8 @@ panel's open state, tab and width are kept in this browser's local storage.
 The chat is part of the canvas's first load; the Command Center, Schedule,
 Ideas, Settings and Welcome pages are each fetched the first time you open
 one, so that first visit shows "Loading…" briefly, and if the fetch fails the
-page offers **Try again**. The same goes, inside a chat, for the side panel's Schedule,
-Files, Details, Memory and Instructions tabs,
+page offers **Try again**. The same goes, inside a chat, for the side panel's **Files** tab,
+**Coming up** in Activity and the sections of **Setup**,
 "Repeat this", the takeover overlay and the connect sheet.
 
 ## Keyboard
@@ -1681,7 +1706,7 @@ Files, Details, Memory and Instructions tabs,
 | `Cmd+/` | The full sheet: a dialog over the dimmed page with each chord as keycaps (`Esc`, another `Cmd+/` or its **×** dismisses it) |
 | `Cmd+Shift+S` | Hide or show the chats |
 | `Cmd+Shift+.` | Hide or show this chat's panel |
-| `Cmd+Alt+1` … `Cmd+Alt+6` | Open the chat panel on Activity, Files, Schedule, Memory, Instructions or Details |
+| `Cmd+Alt+1` … `Cmd+Alt+3` | Open the chat panel on Activity, Files or Setup |
 
 `Ctrl` stands in for `Cmd` where there is no Cmd key. The approve and deny
 chords are deliberately awkward, and `Enter` alone never allows anything. These
@@ -1778,7 +1803,7 @@ page follows it again.
 | **Loopback UI Bridge & Plugin Route** | `apps/cli/src/server/ui-bridge.ts`, `apps/cli/src/server/plugin-ui-route.ts` | Binds `127.0.0.1`, exchanges one-time fragment tokens for a 12-hour session cookie + tab secret, proxies authorized IPC commands and WebSocket event streams to the owner, and serves CSP-isolated plugin UI assets at `/plugin-ui/<plugin-id>/<content-hash>/<path>`. |
 | **Browser Client (`@tavi/client/browser`)** | `packages/client/src/browser.ts`, `packages/client/src/browser/*`, `packages/client/src/reduce-run.ts` | Browser-safe HTTP + WebSocket client (`websocket.ts`), run-event state reducer, and cursor management. |
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
-| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, workers' cards and read-only view, and the right-hand chat panel (Activity, Files, Schedule, Memory, Instructions, Details) (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
+| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, workers' cards and read-only view, and the right-hand chat panel (Activity with what is coming up, Files, and Setup: instructions, memory, other chats, details) (`Activity`, `Files`, `Setup`, with `Schedule`, `Memory`, `Instructions`, `Reach` and `Details` inside them). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
 | **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My account`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 

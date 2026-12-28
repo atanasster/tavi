@@ -2,7 +2,7 @@ import { expect } from "vitest";
 
 import type { Locator } from "../../../scripts/docs/browser.mjs";
 import { spanning } from "../support/automation.js";
-import { dismissChecklist, homeId, lastAnswer, send } from "../support/steps.js";
+import { dismissChecklist, homeId, lastAnswer, openSetup, send } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const NAME_LINE = "You are Wren, a local-first assistant.";
@@ -68,7 +68,7 @@ walkGuide("memory-and-skills/soul-and-identity", {
     },
     "give-one-chat-its-own-voice": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: "Instructions", exact: true }).click();
+      await openSetup(page, "Instructions");
       const editor = page.getByRole("region", { name: "this chat's instructions" });
       await editor.getByRole("textbox").fill(TUTOR);
       await editor.getByRole("button", { name: "Save", exact: true }).click();

@@ -8,6 +8,10 @@ import type { chatPanel as en } from "../en/chat-panel.js";
 export const chatPanel = {
   "chatPanel.tab.activity": "Дейност",
   "chatPanel.tab.files": "Файлове",
+  "chatPanel.tab.setup": "Настройка",
+  "chatPanel.setup.changed": "има промяна",
+  "chatPanel.setup.waiting": { one: "{count} чака", other: "{count} чакат" },
+  "chatPanel.activity.comingUp": "Предстои",
   "chatPanel.files.keep": "Запази",
   "chatPanel.files.reject": "Отхвърли",
   "chatPanel.files.by": "от {agent}",
@@ -22,7 +26,6 @@ export const chatPanel = {
   "chatPanel.label": "този чат",
   "chatPanel.show": "Покажи панела на чата",
   "chatPanel.showTooltip": "Покажи панела на чата ({chord})",
-  "chatPanel.anyChanged": "тук има промяна",
   "chatPanel.resize": "Преоразмери панела на чата",
   "chatPanel.thisChat": "Този чат",
   "chatPanel.hide": "Скрий панела на чата",

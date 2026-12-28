@@ -355,7 +355,7 @@ async function canvasScene(browser, session) {
     await rec.hold(3_000);
     await allow.click().catch(() => undefined);
     rec.caption("…then you watch it work, live");
-    const panel = page.getByRole("button", { name: "Show this chat's panel", exact: true }).first();
+    const panel = page.getByRole("button", { name: /^Show this chat's panel/ }).first();
     if (await panel.isVisible().catch(() => false)) await panel.click().catch(() => undefined);
     // A few seconds of the live browser at its own speed, before the rest of the turn is sped up.
     await pause(7_000);

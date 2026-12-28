@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { homeId, send, showChatId } from "../support/steps.js";
+import { homeId, openSetup, send, showChatId } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 const FIRST = "Suggest a name for a small bakery, in three words or fewer.";
@@ -59,7 +59,7 @@ walkGuide("chat/rewind-or-forget", {
     },
     "forget-the-history": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("tab", { name: "Memory" }).click();
+      await openSetup(page, "Memory");
       const section = page.getByRole("region", { name: "this chat's history", exact: true });
       await section.getByRole("button", { name: "Forget history…" }).click();
       await section.getByRole("button", { name: "Keep it" }).waitFor();

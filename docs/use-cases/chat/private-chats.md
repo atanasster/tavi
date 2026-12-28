@@ -20,9 +20,9 @@ Send your message. The chat works like any other, and its header carries **Priva
 
 ## 3. Check that nothing was learned
 
-Open **Memory** in the chat's panel (the bookmark on the right). **Learned here** says **Nothing yet.**: the chat proposed nothing for Tavi to remember, and `tavi memory proposals` has nothing from it to review.
+Choose **Show this chat's panel** (top right), then the **Setup** tab, and open **Memory**. **Learned here** says **Nothing yet.**: the chat proposed nothing for Tavi to remember, and `tavi memory proposals` has nothing from it to review.
 
-![The private chat with its Memory tab open: no chat notes, and Learned here showing Nothing yet](../../assets/use-cases/chat/private-chats/03-check-that-nothing-was-learned.webp)
+![The private chat with its panel on Setup's Memory section: no chat notes, and Learned here showing Nothing yet](../../assets/use-cases/chat/private-chats/03-check-that-nothing-was-learned.webp)
 
 ## 4. Start one from the terminal
 

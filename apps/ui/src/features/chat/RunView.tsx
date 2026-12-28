@@ -529,7 +529,7 @@ function showSteps(from: HTMLElement): void {
 /**
  * Under a reply: its actions and what it used from memory on the left, and on
  * the right, quietly, how long it worked, the model that answered and its tool
- * calls when it made any. The chat-wide figures are the Details tab's.
+ * calls when it made any. The chat-wide figures are in the panel's Setup, under Details.
  */
 function ReplyFooter({
   run,

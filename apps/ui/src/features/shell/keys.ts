@@ -16,7 +16,7 @@ import type { UiKey } from "../../locales/en.js";
  *   approves.
  * - **bound** — bound with `preventDefault`, and if the browser wins the reader
  *   still has visible controls: `Cmd+K`, `Cmd+/`, `Cmd+Shift+S`, and the chat
- *   panel's `Cmd+Shift+.` and `Cmd+Alt+1…6`.
+ *   panel's `Cmd+Shift+.` and `Cmd+Alt+1…3`.
  * - **sheet** — never bound at all, offered as a button in the `Cmd+/` sheet,
  *   so it is discoverable without being promised.
  */
@@ -63,10 +63,7 @@ export type KeyAction =
 const PANEL_TAB_KEYS: Readonly<Record<ChatPanelTab, UiKey>> = {
   activity: "shell.keys.panelActivity",
   files: "shell.keys.panelFiles",
-  schedule: "shell.keys.panelSchedule",
-  memory: "shell.keys.panelMemory",
-  instructions: "shell.keys.panelInstructions",
-  details: "shell.keys.panelDetails",
+  setup: "shell.keys.panelSetup",
 };
 
 export const KEY_MAP: readonly KeyBinding[] = [

@@ -194,16 +194,40 @@ export async function sendAndApproveIfAsked(page: Page, text: string): Promise<v
   throw new Error(`Timed out after ${TURN_TIMEOUT_MS}ms waiting for answer to "${text}"`);
 }
 
+/** The chat panel's tabs, by the words on them. */
+type ChatPanelTabName = "Activity" | "Files" | "Setup";
+
+/** Setup's sections, by their headings, and what each is in the page (`data-section`). */
+const SETUP_SECTIONS = { Instructions: "instructions", Memory: "memory", "Other chats": "reach", Details: "details" } as const;
+
 /**
- * The chat's folder, in the chat panel's **Files** tab: opens the panel on that tab (a tab where the panel is open, a
- * button where it is closed) and answers the folder's section.
+ * The chat panel open on `tab`. Shut, the panel is one button ("Show this chat's panel", its name going on with what
+ * waits: ", 2 new" or ", changed"); a tab's name goes on the same way, so each is matched by how it begins.
+ */
+export async function openChatPanel(page: Page, tab: ChatPanelTabName): Promise<void> {
+  const item = page.getByRole("tab", { name: new RegExp(`^${tab}(,|$)`) });
+  const show = page.getByRole("button", { name: /^Show this chat's panel/ }).first();
+  await item.or(show).first().waitFor();
+  if (!(await item.isVisible())) await show.click();
+  await item.click();
+}
+
+/** The chat panel's **Setup** tab with `section` open (one is open at a time, Instructions to begin with): answers the section. */
+export async function openSetup(page: Page, section: keyof typeof SETUP_SECTIONS): Promise<Locator> {
+  await openChatPanel(page, "Setup");
+  const part = page.locator(`section.chat-setup-section[data-section="${SETUP_SECTIONS[section]}"]`);
+  const heading = part.locator("button.chat-setup-toggle");
+  if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
+  await part.locator(".chat-setup-body").waitFor();
+  return part;
+}
+
+/**
+ * The chat's folder, in the chat panel's **Files** tab: opens the panel on that tab (opening the panel first where it
+ * is shut) and answers the folder's section.
  */
 export async function openChatFolder(page: Page): Promise<Locator> {
-  await page
-    .getByRole("tab", { name: /^Files/ })
-    .or(page.getByRole("button", { name: /^Files/ }))
-    .first()
-    .click();
+  await openChatPanel(page, "Files");
   const folder = page.locator(".chat-folder");
   await folder.waitFor();
   return folder;
@@ -278,15 +302,10 @@ export async function send(page: Page, text: string): Promise<void> {
   await expect.poll(async () => (await box.getAttribute("placeholder")) ?? "", { timeout: 30_000 }).not.toMatch(/^Queue/);
 }
 
-/** The chat panel's Details tab, its Technical details opened, until it shows the chat's id `id`. */
+/** The chat panel's Setup tab on Details, its Technical details opened, until it shows the chat's id `id`. */
 export async function showChatId(page: Page, id: string): Promise<void> {
-  // A tab in the chat panel, a button where the panel is closed.
-  await page
-    .getByRole("tab", { name: "Details" })
-    .or(page.getByRole("button", { name: "Details", exact: true }))
-    .first()
-    .click();
-  const technical = page.locator("details.chat-panel-technical");
+  const details = await openSetup(page, "Details");
+  const technical = details.locator("details.chat-panel-technical");
   if ((await technical.getAttribute("open")) === null) await technical.locator("summary").click();
   await page.getByText(id, { exact: true }).first().waitFor();
 }

@@ -1,11 +1,10 @@
 import { useEffect, useState } from "react";
 
 import type { SettingsClient } from "../../lib/ipc.js";
-import type { ChatPanelBadge } from "./ChatPanel.js";
 import { listChatNotes, listLearnedHere, loadChatContext } from "./api.js";
 import type { ChatPanelTab } from "./tabs.js";
 
-/** What the Memory and Instructions icons carry for one chat, and what it is called. */
+/** What Setup's Memory and Instructions carry for one chat, and what it is called. */
 interface ChatBadges {
   /** What waits for the reader from this chat: its proposed notes, and what its cards proposed for every chat. */
   readonly memory: number;
@@ -18,7 +17,8 @@ interface ChatBadges {
 
 /** The open chat's badges and name, and a way to read them again after a change. */
 export interface ChatSummary {
-  readonly badges: Partial<Record<ChatPanelTab, ChatPanelBadge>>;
+  /** What waits for the reader in the chat's memory: Setup's badge, and its Memory section's. */
+  readonly memory: number;
   readonly title: string | undefined;
   readonly renamed: boolean;
   /** The instructions' current revision as last read; undefined before a read. */
@@ -26,7 +26,7 @@ export interface ChatSummary {
   readonly refresh: () => void;
 }
 
-/** The last badges read per chat, so the rail keeps them after the panel is shut. */
+/** The last badges read per chat, so the shut panel's button keeps them. */
 const known = new Map<string, ChatBadges>();
 
 /** Forget what was read (tests). */
@@ -81,6 +81,6 @@ export function useChatSummary(
   // An owner without `chat-context` has no chat notes or instructions to mark.
   const summary = !editable || taskId === undefined ? undefined : known.get(taskId);
   const refresh = () => setAsked((value) => value + 1);
-  if (summary === undefined) return { badges: {}, title: undefined, renamed: false, revision: undefined, refresh };
-  return { badges: { memory: summary.memory }, title: summary.title, renamed: summary.renamed, revision: summary.revision, refresh };
+  if (summary === undefined) return { memory: 0, title: undefined, renamed: false, revision: undefined, refresh };
+  return { memory: summary.memory, title: summary.title, renamed: summary.renamed, revision: summary.revision, refresh };
 }

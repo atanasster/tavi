@@ -83,7 +83,7 @@ walkGuide("chat/delegate-to-agents", {
       await expect.poll(() => worker(walk.tavi)?.status, { timeout: 180_000, interval: 2_000 }).toBe("completed");
       const card = page.locator(".worker-card").filter({ hasText: "researcher" });
       await card.first().waitFor({ timeout: 60_000 });
-      await expect(card.first()).toContainText("completed", { timeout: 60_000 });
+      await expect.poll(() => card.first().textContent(), { timeout: 60_000 }).toContain("completed");
       await card.first().scrollIntoViewIfNeeded();
       await walk.shot(undefined, { mask: [page.locator("main").getByText(/^Here|^-|^\*|^1\./)] });
     },

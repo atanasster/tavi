@@ -5,7 +5,7 @@ import { layerDetail, layerLabel, layerSource } from "./memory-model.js";
 
 /**
  * One layer of a task's instructions, as `system-prompt preview` lists it.
- * Its own module so the chat panel's Instructions tab draws it without
+ * Its own module so the chat panel's Instructions section draws it without
  * loading the Soul & memory page.
  */
 export function LayerRow({ layer }: { readonly layer: SystemPromptLayer }) {

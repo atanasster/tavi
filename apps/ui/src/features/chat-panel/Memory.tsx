@@ -52,7 +52,7 @@ export function usedWhen(usedAt: string | undefined, timeZone: string | undefine
 }
 
 /**
- * The chat panel's Memory tab: the chat's notes
+ * Memory, in the chat panel's Setup: the chat's notes
  * (recalled only in it), what it taught every chat, and the
  * workspace's memory it inherits, folded away. A note can be made memory for
  * every chat and a lesson kept to this chat; a proposal is decided here.
@@ -144,7 +144,7 @@ function ChatMemory({ version, taskId, onChanged }: { readonly version: string; 
       <ChatNotes version={version} chatTaskId={chatTaskId} readOnly={data.delegatedFrom !== undefined} onChanged={onChanged} />
       {data.delegatedFrom === undefined ? (
         <section aria-label={t("chatPanel.memory.historyLabel")}>
-          <h4>{t("chatPanel.memory.history")}</h4>
+          <h5>{t("chatPanel.memory.history")}</h5>
           <p className="chat-panel-note meta-sm">{t("chatPanel.memory.historyNote")}</p>
           <FreshContext taskId={taskId} version={version} />
           <ForgetHistory version={version} taskId={taskId} onChanged={onChanged} />
@@ -383,7 +383,7 @@ function ChatNotes({
   return (
     <>
       <section aria-label={t("chatPanel.memory.notesLabel")}>
-        <h4>{t("chatPanel.memory.notes")}</h4>
+        <h5>{t("chatPanel.memory.notes")}</h5>
         <p className="chat-panel-note meta-sm">{t("chatPanel.memory.notesNote")}</p>
         {data.notes.length === 0 ? (
           <Empty>{t("chatPanel.memory.noNotes")}</Empty>
@@ -427,7 +427,7 @@ function ChatNotes({
         )}
       </section>
       <section aria-label={t("chatPanel.memory.learnedLabel")}>
-        <h4>{t("chatPanel.memory.learned")}</h4>
+        <h5>{t("chatPanel.memory.learned")}</h5>
         <p className="chat-panel-note meta-sm">{t("chatPanel.memory.learnedNote")}</p>
         {data.learned.length === 0 ? (
           <Empty>{t("chatPanel.memory.nothingYet")}</Empty>
@@ -448,7 +448,7 @@ function ChatNotes({
         )}
       </section>
       <section aria-label={t("chatPanel.memory.usedLabel")}>
-        <h4>{t("chatPanel.memory.used")}</h4>
+        <h5>{t("chatPanel.memory.used")}</h5>
         <p className="chat-panel-note meta-sm">{t("chatPanel.memory.usedNote")}</p>
         {data.used.length === 0 ? (
           <Empty>{t("chatPanel.memory.nothingRecalled")}</Empty>

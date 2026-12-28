@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { homeId, showChatId } from "../support/steps.js";
+import { homeId, openSetup, showChatId } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 walkGuide("chat/compact-a-long-chat", {
@@ -25,7 +25,7 @@ walkGuide("chat/compact-a-long-chat", {
     },
     "ask-for-fresh-context": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: "Memory", exact: true }).click();
+      await openSetup(page, "Memory");
       const context = page.getByRole("region", { name: "this chat's history" });
       await context.getByRole("button", { name: "Fresh context" }).click();
       await context.getByText("Your next message starts a new epoch.").waitFor();

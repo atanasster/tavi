@@ -61,7 +61,7 @@ describe("a contributed tab", () => {
     const page = await mount(
       <ChatPanel
         open
-        tab="details"
+        tab="setup"
         title="Chat"
         onOpen={() => undefined}
         onTab={onTab}
@@ -71,7 +71,7 @@ describe("a contributed tab", () => {
     );
     const tabs = [...page.querySelectorAll('[role="tab"]')].map((element) => element.getAttribute("aria-label"));
     // The badge is in the name: a screen reader hears "Browser, changed".
-    expect(tabs).toEqual(["Activity", "Files", "Schedule", "Memory", "Instructions", "Details", "Browser, changed"]);
+    expect(tabs).toEqual(["Activity", "Files", "Setup", "Browser, changed"]);
     const browser = page.querySelector('[role="tab"][aria-label="Browser, changed"]');
     expect(browser?.querySelector("img")?.getAttribute("src")).toBe("/plugin-ui/acme.view/x/icon.svg");
     expect(browser?.querySelector(".chat-panel-dot")).not.toBeNull();
@@ -98,7 +98,7 @@ describe("a contributed tab", () => {
     expect(page.querySelector(".chat-panel-section")?.textContent).toBe("Activity");
   });
 
-  it("is in the rail too, and has its own address", async () => {
+  it("is counted in the shut panel's one button, and has its own address", async () => {
     const page = await mount(
       <ChatPanel
         open={false}
@@ -107,10 +107,13 @@ describe("a contributed tab", () => {
         onOpen={() => undefined}
         onTab={() => undefined}
         render={() => null}
-        pluginTabs={[{ tab: pluginPanelTab("acme.view/live"), label: "Browser" }]}
+        pluginTabs={[{ tab: pluginPanelTab("acme.view/live"), label: "Browser", badge: 2 }]}
       />,
     );
-    expect(page.querySelector('.chat-panel-rail button[aria-label="Browser"]')).not.toBeNull();
+    // Shut, the panel is one button: no tab of its own for the plugin, whose count it carries.
+    expect([...page.querySelectorAll(".chat-panel-rail button")].map((one) => one.getAttribute("aria-label"))).toEqual([
+      "Show this chat's panel, 2 new",
+    ]);
     const route = parseRoute("/tasks/task-1/plugin:acme.view/live");
     expect(route).toMatchObject({ route: "chat", taskId: "task-1", panel: "plugin:acme.view/live" });
     expect(routePath(route)).toBe("/tasks/task-1/plugin:acme.view/live");

@@ -2,7 +2,7 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 
 import { DOCKED_MIN_WIDTH } from "../../lib/breakpoints.js";
 import { saveChatPanel } from "../chat-panel/ChatPanel.js";
-import type { PanelTab } from "../chat-panel/tabs.js";
+import type { PanelTab, SetupSection } from "../chat-panel/tabs.js";
 import type { Navigate, PageRoute, Route } from "./route.js";
 import { loadSidebarWidth } from "./SidebarFrame.js";
 import { TRANSCRIPT_MIN_WIDTH } from "../../lib/layout.js";
@@ -11,6 +11,8 @@ import { TRANSCRIPT_MIN_WIDTH } from "../../lib/layout.js";
 export interface PanelPlace {
   readonly open: boolean;
   readonly tab: PanelTab;
+  /** In Setup, the section open: absent, its first; `null`, none (the reader folded it). */
+  readonly section?: SetupSection | null | undefined;
 }
 
 /** Whether a docked panel this wide leaves the transcript beside the sessions sidebar too narrow. */
@@ -48,10 +50,15 @@ export function usePanelLayout({
   /** A tab the address named and the panel has not shown yet: not to be written over by the panel it replaces. */
   const panelFromAddress = useRef(false);
   useEffect(() => {
-    if (page.panel === undefined || (panel.open && panel.tab === page.panel)) return;
+    if (page.panel === undefined || (panel.open && panel.tab === page.panel && page.panelSection === undefined)) return;
     panelFromAddress.current = true;
-    setPanel({ open: true, tab: page.panel });
-  }, [page.panel]);
+    setPanel({ open: true, tab: page.panel, ...(page.panelSection === undefined ? {} : { section: page.panelSection }) });
+  }, [page.panel, page.panelSection]);
+  // An address that named a tab the panel had before it was three is rewritten to the tab it opened: the section it
+  // named is the panel's to keep from here on.
+  useEffect(() => {
+    if (page.panelFormer) navigate((now) => ({ ...now, panelSection: undefined, panelFormer: undefined }), { replace: true });
+  }, [page.panelFormer, page.panelSection]);
   useEffect(() => {
     if (panelFromAddress.current) {
       panelFromAddress.current = false;

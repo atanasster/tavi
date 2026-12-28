@@ -1,11 +1,15 @@
-import { pluginUiUrl, type ArtifactListRow } from "@tavi/contracts";
+import { pluginUiUrl, type ArtifactListRow, type ChatMemoryMode } from "@tavi/contracts";
 import { Suspense, useState } from "react";
 
 import { Activity, revealTurn, revealWaiting, waitingOf } from "../chat-panel/Activity.js";
 import type { useChatSummary } from "../chat-panel/badges.js";
 import { ChatPanel } from "../chat-panel/ChatPanel.js";
 import { filesBadge, filesWaiting } from "../chat-panel/Files.js";
-import { isPluginPanelTab, pluginPanelTab } from "../chat-panel/tabs.js";
+import { Reach } from "../chat-panel/Reach.js";
+import { Setup } from "../chat-panel/Setup.js";
+import { isPluginPanelTab, pluginPanelTab, setupSectionOf } from "../chat-panel/tabs.js";
+import { MemoryModeToggle } from "../chat/MemoryMode.js";
+import { useT } from "../../lib/i18n.js";
 import type { CanvasStore } from "../chat/store/types.js";
 import type { ChatReach } from "../chat/shared-chat.js";
 import type { useChatModel } from "../chat/use-chat-model.js";
@@ -54,8 +58,8 @@ function retryPanelTabs(): void {
 }
 
 /**
- * The chat's panel beside the chat route: its tabs (activity, files, schedule,
- * details, memory, instructions and the plugins' own), their badges, the
+ * The chat's panel beside the chat route: its tabs (activity with what is
+ * coming up, files, setup and the plugins' own), their badges, the
  * plugins' strip on top, and the chat's name renamed in place.
  */
 export function ChatPanelView({
@@ -85,6 +89,7 @@ export function ChatPanelView({
   folders,
   canBrowse,
   principal,
+  memoryRow,
   memoryProposals,
   chatLive,
   chatChanged,
@@ -124,6 +129,8 @@ export function ChatPanelView({
   readonly canBrowse: boolean;
   /** Who the page acts for: who decides a file kept or rejected in Files. */
   readonly principal: string;
+  /** The chat whose memory can be turned on or off here: absent for a shared chat, or an owner without `chat-context`. */
+  readonly memoryRow: { readonly taskId: string; readonly memoryMode?: ChatMemoryMode | undefined } | undefined;
   readonly memoryProposals: number | undefined;
   /** What changes when a turn of the open chat ends or the workspace's memory changes. */
   readonly chatLive: string;
@@ -134,6 +141,7 @@ export function ChatPanelView({
   readonly offersReminders: boolean;
   readonly navigate: ReturnType<typeof usePageRoute>["navigate"];
 }) {
+  const t = useT();
   const { workspaceId } = useWorkspace();
   const admin = useAdmin();
   const home = useAtHome();
@@ -154,6 +162,8 @@ export function ChatPanelView({
   // badge is that count moved by what the turns have said since, so a file held after the tab was left is counted.
   const [counted, setCounted] = useState<{ readonly key: string | undefined; readonly count: number; readonly turns: number }>();
   const turnsWaiting = filesWaiting(current);
+  /** The chat Setup's Other chats is about. */
+  const reachTask = current?.taskId;
   const waitingFiles = filesBadge(counted !== undefined && counted.key === current?.key ? counted : undefined, turnsWaiting);
   return (
     <ChatPanel
@@ -180,10 +190,10 @@ export function ChatPanelView({
       renamed={chatSummary.renamed}
       titleKey={current?.key}
       badges={{
-        ...chatSummary.badges,
-        ...(instructionsChanged ? { instructions: "dot" as const } : {}),
         activity: current === undefined ? 0 : waitingOf(current, true, currentWorkers).length,
         files: waitingFiles,
+        // What waits in the chat's memory; with none, a mark when its instructions changed.
+        setup: chatSummary.memory > 0 ? chatSummary.memory : instructionsChanged ? "dot" : 0,
       }}
       onOpen={(open) => setPanel((now) => ({ ...now, open }))}
       onTab={(tab) => setPanel((now) => ({ ...now, tab }))}
@@ -246,19 +256,37 @@ export function ChatPanelView({
                 );
               })()
             ) : tab === "activity" ? (
-              <Activity
-                key={current?.key}
-                session={current}
-                workspaceId={workspaceId}
-                onTurn={(turn) => toTranscript(() => revealTurn(document, turn))}
-                onWaiting={() => toTranscript(() => revealWaiting(document))}
-                onOpenTask={(taskId) => void follow(taskId)}
-                onCenter={sections.includes("activity") ? () => openSection("activity") : undefined}
-                onAnswer={store.answerQuestion}
-                workers={currentWorkers}
-                onAnswerWorker={answerWorker}
-                connected={state.connection === "ready"}
-              />
+              <>
+                <Activity
+                  key={current?.key}
+                  session={current}
+                  workspaceId={workspaceId}
+                  onTurn={(turn) => toTranscript(() => revealTurn(document, turn))}
+                  onWaiting={() => toTranscript(() => revealWaiting(document))}
+                  onOpenTask={(taskId) => void follow(taskId)}
+                  onCenter={sections.includes("activity") ? () => openSection("activity") : undefined}
+                  onAnswer={store.answerQuestion}
+                  workers={currentWorkers}
+                  onAnswerWorker={answerWorker}
+                  connected={state.connection === "ready"}
+                />
+                {/* A chat not started yet has nothing coming up, and Activity has said so already. */}
+                {current?.taskId === undefined ? null : (
+                  <section className="chat-coming-up" aria-label={t("chatPanel.activity.comingUp")}>
+                    <h4>{t("chatPanel.activity.comingUp")}</h4>
+                    <ChatSchedule
+                      key={current?.key}
+                      session={current}
+                      reminders={offersReminders}
+                      repeat={sections.includes("schedule")}
+                      onOpenReminder={openReminder}
+                      onOpenRoutine={(routineId) => openRoutine(routineId)}
+                      onOpenSchedule={sections.includes("schedule") ? openSchedule : undefined}
+                      onCenter={sections.includes("schedule") ? () => openSection("schedule") : undefined}
+                    />
+                  </section>
+                )}
+              </>
             ) : tab === "files" ? (
               <Files
                 key={current?.key}
@@ -272,49 +300,83 @@ export function ChatPanelView({
                 onReview={store.reviewArtifacts}
                 onWaiting={(count) => setCounted({ key: current?.key, count, turns: turnsWaiting })}
               />
-            ) : tab === "schedule" ? (
-              <ChatSchedule
-                key={current?.key}
-                session={current}
-                reminders={offersReminders}
-                repeat={sections.includes("schedule")}
-                onOpenReminder={openReminder}
-                onOpenRoutine={(routineId) => openRoutine(routineId)}
-                onOpenSchedule={sections.includes("schedule") ? openSchedule : undefined}
-                onCenter={sections.includes("schedule") ? () => openSection("schedule") : undefined}
-              />
-            ) : tab === "details" ? (
-              <Details
-                key={current?.key}
-                session={current}
-                client={client}
-                modelTarget={shownModel}
-                reach={reach}
-                onFiles={() => setPanel((now) => ({ ...now, tab: "files" }))}
-                onBrowser={sections.includes("browser") ? () => openSection("browser") : undefined}
-              />
-            ) : tab === "memory" ? (
-              <ChatMemory
-                key={current?.key}
-                session={current}
-                editable={chatEditable}
-                proposals={memoryProposals}
-                version={chatLive}
-                onChanged={chatChanged}
-                onCenter={sections.includes("identity") ? () => openSection("identity") : undefined}
-              />
             ) : (
-              <Instructions
+              <Setup
                 key={current?.key}
-                session={current}
-                editable={chatEditable}
-                draft={draftInstructions}
-                onDraft={setDraftInstructions}
-                onSettings={admin ? () => navigate((now) => ({ ...now, route: "settings", view: "system-prompt" })) : undefined}
-                onSoul={sections.includes("identity") ? () => openSection("identity") : undefined}
-                onOpenTask={(taskId) => void follow(taskId)}
-                onSaved={chatChanged}
-                version={chatLive}
+                open={setupSectionOf(panel.section)}
+                onOpen={(section) => setPanel((now) => ({ ...now, section: section ?? null }))}
+                parts={[
+                  {
+                    section: "instructions",
+                    label: t("chatPanel.tab.instructions"),
+                    badge: instructionsChanged ? "dot" : undefined,
+                    render: () => (
+                      <Instructions
+                        key={current?.key}
+                        session={current}
+                        editable={chatEditable}
+                        draft={draftInstructions}
+                        onDraft={setDraftInstructions}
+                        onSettings={admin ? () => navigate((now) => ({ ...now, route: "settings", view: "system-prompt" })) : undefined}
+                        onSoul={sections.includes("identity") ? () => openSection("identity") : undefined}
+                        onOpenTask={(taskId) => void follow(taskId)}
+                        onSaved={chatChanged}
+                        version={chatLive}
+                      />
+                    ),
+                  },
+                  {
+                    section: "memory",
+                    label: t("chatPanel.tab.memory"),
+                    badge: chatSummary.memory,
+                    render: () => (
+                      <>
+                        {memoryRow === undefined ? null : (
+                          <p className="chat-setup-memory-mode">
+                            <MemoryModeToggle
+                              key={`${workspaceId}:${memoryRow.taskId}:memory`}
+                              taskId={memoryRow.taskId}
+                              mode={memoryRow.memoryMode}
+                              worded
+                            />
+                          </p>
+                        )}
+                        <ChatMemory
+                          key={current?.key}
+                          session={current}
+                          editable={chatEditable}
+                          proposals={memoryProposals}
+                          version={chatLive}
+                          onChanged={chatChanged}
+                          onCenter={sections.includes("identity") ? () => openSection("identity") : undefined}
+                        />
+                      </>
+                    ),
+                  },
+                  ...(reach === undefined || reachTask === undefined
+                    ? []
+                    : [
+                        {
+                          section: "reach" as const,
+                          label: t("chatPanel.reach.title"),
+                          render: () => <Reach client={client} taskId={reachTask} reach={reach} />,
+                        },
+                      ]),
+                  {
+                    section: "details",
+                    label: t("chatPanel.tab.details"),
+                    render: () => (
+                      <Details
+                        key={current?.key}
+                        session={current}
+                        client={client}
+                        modelTarget={shownModel}
+                        onFiles={() => setPanel((now) => ({ ...now, tab: "files" }))}
+                        onBrowser={sections.includes("browser") ? () => openSection("browser") : undefined}
+                      />
+                    ),
+                  },
+                ]}
               />
             )}
           </Suspense>

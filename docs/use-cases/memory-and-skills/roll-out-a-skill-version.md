@@ -25,7 +25,7 @@ Run `tavi skills approve release-notes --version 2.0.0`. It prints the version's
 
 ## 3. Hold it to one chat
 
-Stop `tavi serve` first: the rollout commands work on the data directory while Tavi is stopped. Copy the chat's id from the chat panel's **Details** tab (or `tavi tasks`), and run `tavi skills pin-rollout release-notes --version 2.0.0 --task <task-id>`; repeat `--task` for more chats.
+Stop `tavi serve` first: the rollout commands work on the data directory while Tavi is stopped. Copy the chat's id from the chat panel's **Setup** tab, under **Details** then **Technical details** (or `tavi tasks`), and run `tavi skills pin-rollout release-notes --version 2.0.0 --task <task-id>`; repeat `--task` for more chats.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/memory-and-skills/roll-out-a-skill-version/03-hold-it-to-one-chat-dark.svg">

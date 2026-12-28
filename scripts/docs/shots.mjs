@@ -71,7 +71,7 @@ async function dismissChecklist(page, name) {
   );
 }
 
-/** Clicks a button by its name when it shows within a few seconds; for a shot that needs it (`shot`), says when it never did. */
+/** Clicks a button by its name (a string is the whole name, a pattern what it matches) when it shows within a few seconds; for a shot that needs it (`shot`), says when it never did. */
 async function press(page, name, shot) {
   const button = page.getByRole("button", { name, exact: true }).first();
   await button.waitFor({ state: "visible", timeout: 3_000 }).then(
@@ -224,7 +224,8 @@ export const SHOTS = [
         () => allow.click(),
         () => missed(`${name}: no approval to allow`),
       );
-      await press(page, "Show this chat's panel", name);
+      // The button's name goes on with what waits in the panel ("…, 1 new").
+      await press(page, /^Show this chat's panel/, name);
       await page
         .locator('aside[aria-label="this chat"] iframe')
         .first()

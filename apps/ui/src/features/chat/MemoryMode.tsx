@@ -11,8 +11,8 @@ import { useWorkspace } from "../shell/Workspace.js";
 import { Button } from "../../ui/Button.js";
 
 /**
- * The chat header's memory control: a button that turns the chat's memory off and back on, its icon
- * crossed out while off, and for a private chat a ghost icon that says so —
+ * A chat's memory control: in the panel's Setup, a button that turns the chat's memory off and back on, its icon
+ * crossed out while off; and for a private chat a ghost mark that says so, in the chat's header and in Setup —
  * private is set when a chat is created and never lifted, so it is no
  * button. Each says its words as text, never the icon alone. The mode
  * shown is the chat list's (`memoryMode` on its row), so opening a chat asks
@@ -32,11 +32,15 @@ function memoryModeTitle(mode: ChatMemoryMode | undefined): string {
 }
 
 /** A private chat's mark: never a toggle, its memory is off for good. Shown from before its first message. */
-export function PrivateChatMark() {
+export function PrivateChatMark({
+  worded = false,
+}: {
+  /** Its words shown beside the ghost (Setup), not for a screen reader alone (the header). */ readonly worded?: boolean;
+}) {
   return (
     <span className="memory-mode memory-mode-private" title={memoryModeTitle("private")}>
       <Icon name="ghost" size="sm" />
-      <span className="visually-hidden">{memoryModeLabel("private")}</span>
+      <span className={worded ? undefined : "visually-hidden"}>{memoryModeLabel("private")}</span>
     </span>
   );
 }
@@ -45,10 +49,13 @@ export function MemoryModeToggle({
   taskId,
   mode,
   save = setChatMemory,
+  worded = false,
 }: {
   readonly taskId: string;
   /** The chat's mode as the chat list last read it: absent while memory is on. */
   readonly mode: ChatMemoryMode | undefined;
+  /** The control says its state in words beside the icon, as in the panel's Setup; without, it is the icon alone, named. */
+  readonly worded?: boolean;
   readonly save?: (client: SettingsClient, workspaceId: string, taskId: string, mode: "on" | "off") => Promise<Outcome<ChatContextAnswer>>;
 }) {
   const t = useT();
@@ -59,7 +66,7 @@ export function MemoryModeToggle({
   const [failure, setFailure] = useState<string>();
   useResetOnChange([mode, taskId], () => setPressed(undefined));
   const shown = pressed === undefined ? mode : pressed.mode;
-  if (shown === "private") return <PrivateChatMark />;
+  if (shown === "private") return <PrivateChatMark worded={worded} />;
   const off = shown === "off";
   const toggle = async (): Promise<void> => {
     setBusy(true);
@@ -71,10 +78,10 @@ export function MemoryModeToggle({
   };
   return (
     <>
-      {/* An icon in the header's tools: raised while memory is on, crossed out while off; its name says which. */}
+      {/* Raised while memory is on, its icon crossed out while off; its name says which. */}
       <Button
         variant="ghost"
-        size={["icon", "sm"]}
+        size={worded ? "sm" : ["icon", "sm"]}
         className={`memory-mode${off ? " memory-mode-off" : " memory-mode-on"}`}
         aria-label={t(off ? "chat.memoryMode.turnOn" : "chat.memoryMode.turnOff")}
         title={memoryModeTitle(shown)}
@@ -82,6 +89,7 @@ export function MemoryModeToggle({
         onClick={() => void toggle()}
       >
         <Icon name={off ? "memory-off" : "memory"} size="sm" />
+        {worded ? <span aria-hidden="true">{memoryModeLabel(shown)}</span> : null}
       </Button>
       {failure === undefined ? null : (
         <Failure as="span" className="meta-base">

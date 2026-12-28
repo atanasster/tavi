@@ -2,7 +2,7 @@
 
 Choose how much Tavi learns: turn memory off in one chat, stop Tavi suggesting things to remember, or pause memory everywhere for a while. Nothing you kept is deleted by any of these. About three minutes.
 
-> **Uses:** memory settings (Command Center → **Soul & memory**, `tavi memory config`) · `/memory` in a chat · the chat header's **Memory on** button
+> **Uses:** memory settings (Command Center → **Soul & memory**, `tavi memory config`) · `/memory` in a chat · the **Memory on** button in the chat panel's **Setup** tab
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. See what memory is doing
@@ -13,9 +13,9 @@ In any chat, type `/memory`. The answer says whether memory is on, whether Tavi 
 
 ## 2. Turn memory off in one chat
 
-In the chat's header, choose **Memory on**. It turns to **Memory off**: from the next message nothing is recalled into this chat and nothing said in it is remembered. Choose it again to turn memory back on; `/memory off` and `/memory on` do the same.
+Choose **Show this chat's panel** (top right), then the **Setup** tab, and open **Memory**. At its top, choose **Memory on**. It turns to **Memory off**: from the next message nothing is recalled into this chat and nothing said in it is remembered. Choose it again to turn memory back on; `/memory off` and `/memory on` do the same.
 
-![The chat header with its memory button reading Memory off, the bookmark icon crossed out](../../assets/use-cases/memory-and-skills/pause-memory/02-turn-memory-off-in-one-chat.webp)
+![The chat with its panel on Setup's Memory section, the button at its top reading Memory off](../../assets/use-cases/memory-and-skills/pause-memory/02-turn-memory-off-in-one-chat.webp)
 
 ## 3. Stop Tavi suggesting memories
 

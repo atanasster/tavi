@@ -67,7 +67,7 @@ describe("the keyboard map", () => {
       code: "Digit2",
       getModifierState: (key: string) => key === "AltGraph",
     };
-    expect(matches(altGr, find("panel-schedule"))).toBe(false);
+    expect(matches(altGr, find("panel-files"))).toBe(false);
     // An event without a code (a synthetic one) falls back to the character.
     expect(matches(press({ key: ".", metaKey: true, shiftKey: true }), panel)).toBe(true);
   });

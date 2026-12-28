@@ -2,6 +2,10 @@
 export const chatPanel = {
   "chatPanel.tab.activity": "Activity",
   "chatPanel.tab.files": "Files",
+  "chatPanel.tab.setup": "Setup",
+  "chatPanel.setup.changed": "changed",
+  "chatPanel.setup.waiting": { one: "{count} waiting", other: "{count} waiting" },
+  "chatPanel.activity.comingUp": "Coming up",
   "chatPanel.files.keep": "Keep",
   "chatPanel.files.reject": "Reject",
   "chatPanel.files.by": "from {agent}",
@@ -16,7 +20,6 @@ export const chatPanel = {
   "chatPanel.label": "this chat",
   "chatPanel.show": "Show this chat's panel",
   "chatPanel.showTooltip": "Show this chat's panel ({chord})",
-  "chatPanel.anyChanged": "something here changed",
   "chatPanel.resize": "Resize this chat's panel",
   "chatPanel.thisChat": "This chat",
   "chatPanel.hide": "Hide this chat's panel",

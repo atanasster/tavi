@@ -632,9 +632,9 @@ describe("the chat panel in the address", () => {
     await press({ key: ">", code: "Period", metaKey: true, shiftKey: true });
     expect(page.querySelector(".chat-panel")).not.toBeNull();
     expect(nav.path()).toBe("/tasks/task-1/activity");
-    await press({ key: "6", code: "Digit6", metaKey: true, altKey: true });
-    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Details");
-    expect(nav.path()).toBe("/tasks/task-1/details");
+    await press({ key: "3", code: "Digit3", metaKey: true, altKey: true });
+    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Setup");
+    expect(nav.path()).toBe("/tasks/task-1/setup");
     await press({ key: ">", code: "Period", metaKey: true, shiftKey: true });
     expect(page.querySelector(".chat-panel")).toBeNull();
     expect(nav.path()).toBe("/tasks/task-1");
@@ -642,19 +642,36 @@ describe("the chat panel in the address", () => {
 
   it("opens the panel on the tab the address names", async () => {
     const { store } = fakeStore({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })] });
+    const nav = fakeNavigation("/tasks/task-1/files");
+    const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={nav.navigation} />);
+    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Files");
+    expect(nav.path()).toBe("/tasks/task-1/files");
+  });
+
+  it("opens an address from before the panel was three tabs where its content is now, and corrects it", async () => {
+    const { store } = fakeStore({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })] });
     const nav = fakeNavigation("/tasks/task-1/memory");
     const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={nav.navigation} />);
-    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Memory");
-    expect(nav.path()).toBe("/tasks/task-1/memory");
+    const open = () => page.querySelector('.chat-setup-toggle[aria-expanded="true"]')?.textContent;
+    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Setup");
+    expect(open()).toBe("Memory");
+    expect(nav.path()).toBe("/tasks/task-1/setup");
+    await nav.go("/tasks/task-1/details");
+    expect(open()).toBe("Details");
+    expect(nav.path()).toBe("/tasks/task-1/setup");
+    await nav.go("/tasks/task-1/schedule");
+    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Activity");
+    expect(page.querySelector(".chat-coming-up")).not.toBeNull();
+    expect(nav.path()).toBe("/tasks/task-1/activity");
   });
 
   it("opens the panel on the tab Back names, without writing over it", async () => {
     const { store } = fakeStore({ connection: "ready", runs: [run("ui-1", "p", { taskId: "task-1", status: "completed" })] });
     const nav = fakeNavigation("/tasks/task-1");
     const page = await mount(<App store={store} client={silent} workspaceId="default" navigation={nav.navigation} />);
-    await nav.go("/tasks/task-1/schedule");
-    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Schedule");
-    expect(nav.path()).toBe("/tasks/task-1/schedule");
+    await nav.go("/tasks/task-1/setup");
+    expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Setup");
+    expect(nav.path()).toBe("/tasks/task-1/setup");
   });
 
   it("offers Ideas only where the owner does, and Try it puts the prompt in a new chat's composer without sending it", async () => {

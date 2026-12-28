@@ -16,10 +16,10 @@ import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { Button } from "../../ui/Button.js";
 
 /**
- * The chat panel's Instructions tab: the chat's own
+ * Instructions, in the chat panel's Setup: the chat's own
  * instructions, the top layer of its prompt, edited here; the layers it
  * inherits, edited where they live. On an owner without `chat-context` the
- * tab is the read-only view of the inherited layers.
+ * section is the read-only view of the inherited layers.
  *
  * Before the chat's first message the instructions are a draft the page
  * holds and sends with that message; after, each save is a revision
@@ -105,9 +105,9 @@ function DraftInstructions({ draft, onDraft }: { readonly draft: string; readonl
   const id = useId();
   return (
     <section className="chat-panel-editor" aria-label={t("chatPanel.instructions.label")}>
-      <h4>
+      <h5>
         <label htmlFor={id}>{t("chatPanel.instructions.heading")}</label>
-      </h4>
+      </h5>
       <textarea
         id={id}
         rows={6}
@@ -175,7 +175,7 @@ function ChatInstructions({
   if (data.delegatedFrom !== undefined) {
     return (
       <section className="chat-panel-editor" aria-label={t("chatPanel.instructions.label")}>
-        <h4>{t("chatPanel.instructions.heading")}</h4>
+        <h5>{t("chatPanel.instructions.heading")}</h5>
         <p className="chat-panel-note meta-sm">{t("chatPanel.instructions.agentTask")}</p>
         {onOpenTask === undefined ? null : (
           <Button variant="ghost" size="sm" onClick={() => onOpenTask(data.delegatedFrom as string)}>
@@ -209,10 +209,10 @@ function ChatInstructions({
   };
   return (
     <section className="chat-panel-editor" aria-label={t("chatPanel.instructions.label")}>
-      <h4>
+      <h5>
         <label htmlFor={id}>{t("chatPanel.instructions.heading")}</label>{" "}
         {data.revision === 0 ? null : <span className="muted">{t("chatPanel.instructions.revision", { revision: data.revision })}</span>}
-      </h4>
+      </h5>
       <textarea
         id={id}
         rows={8}

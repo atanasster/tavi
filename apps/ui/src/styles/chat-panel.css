@@ -1,26 +1,32 @@
 /* ---------- The chat panel ---------- */
 
-/* This chat's sections: a 44px rail when closed, a
+/* This chat's panel: one button when closed, a
    resizable column when open. Docked at 1280px and wider; narrower, it lies
    over the transcript so the chat keeps its width; at 720px, a bottom sheet. */
 .body {
   position: relative;
 }
 
+/* Closed, the panel is one button at the top right of the chat, over its header's end, marked with what waits in it. */
 .chat-panel-rail {
-  width: var(--size-rail);
-  border-left: var(--border-width) solid var(--line-faint);
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  z-index: var(--z-rail);
+  width: auto;
+  padding: 0;
+  border: none;
+  background: transparent;
 }
 
-.chat-panel-rail-item,
 .chat-panel-rail-toggle,
 .chat-panel-tab {
   position: relative;
 }
 
-/* The rail's items carry their own badges; only the phone's lone button needs this one. */
-.chat-panel-any {
-  display: none;
+/* The chat's header ends short of the button, at any width: the sidebar can take the room that kept them apart. */
+.body:has(> .chat-panel-rail) .task-header {
+  padding-right: calc(var(--space-2) + var(--size-touch) + var(--space-2));
 }
 
 .chat-panel-count,
@@ -158,9 +164,81 @@
   color: hsl(var(--foreground));
 }
 
-.chat-panel-section {
+/* A tab's name, and beside it what it holds: the badge sits in the row, not over a corner. */
+.chat-panel-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1-5);
+  min-width: 0;
+}
+
+.chat-panel-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-panel-tab > :is(.chat-panel-count, .chat-panel-dot),
+.chat-setup-toggle > :is(.chat-panel-count, .chat-panel-dot) {
+  position: static;
   flex: none;
-  margin: var(--space-3-5) var(--space-4) var(--space-1);
+}
+
+/* Activity's foot: what the chat has coming up. */
+.chat-coming-up {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: var(--border-width) solid var(--line-faint);
+}
+
+/* Setup: sections that fold, one open at a time. */
+.chat-setup-section + .chat-setup-section {
+  border-top: var(--border-width) solid var(--line-faint);
+}
+
+.chat-setup-head {
+  margin: 0;
+}
+
+.chat-setup-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--size-touch);
+  padding: 0;
+  border: none;
+  background: none;
+  color: hsl(var(--foreground));
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-setup-toggle > .icon {
+  flex: none;
+  color: hsl(var(--muted-foreground));
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.chat-setup-toggle[aria-expanded="false"] > .icon {
+  transform: rotate(-90deg);
+}
+
+.chat-setup-toggle > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+
+.chat-setup-body {
+  padding-bottom: var(--space-4);
+}
+
+.chat-setup-memory-mode {
+  margin: 0 0 var(--space-3);
 }
 
 .chat-panel-body {
@@ -304,7 +382,8 @@
   height: var(--icon-size-sm);
 }
 
-.chat-panel-body h4 {
+/* A tab's own headings, and those inside one of its sections (Setup's, Coming up), look alike. */
+.chat-panel-body :is(h4, h5) {
   margin: var(--space-4) 0 var(--space-1-5);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);

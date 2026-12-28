@@ -45,7 +45,6 @@ export function Reach({ client, taskId, reach }: { readonly client: SettingsClie
   const handle = typed ?? named?.handle ?? "";
   return (
     <section aria-label={t("chatPanel.reach.label")}>
-      <h4>{t("chatPanel.reach.title")}</h4>
       <LoadState error={error} reload={reload} loading={loading && answer === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>

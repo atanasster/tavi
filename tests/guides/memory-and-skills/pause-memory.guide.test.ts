@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 
 import { memoryPane, newChat, slash } from "../support/memory.js";
-import { chats, send } from "../support/steps.js";
+import { chats, openSetup, send } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 interface Config {
@@ -24,11 +24,13 @@ walkGuide("memory-and-skills/pause-memory", {
     },
     "turn-memory-off-in-one-chat": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: /^Memory on: turn it off/ }).click();
-      const off = page.getByRole("button", { name: /^Memory off: turn it on/ });
+      // The switch is at the top of the panel's Setup tab, under Memory.
+      const memory = await openSetup(page, "Memory");
+      await memory.getByRole("button", { name: /^Memory on: turn it off/ }).click();
+      const off = memory.getByRole("button", { name: /^Memory off: turn it on/ });
       await off.waitFor();
       expect(chats(walk.tavi)[0]?.memoryMode).toBe("off");
-      await walk.shot(page.locator("main .task-header"));
+      await walk.shot(undefined, { mask: [page.locator(".run .markdown")] });
     },
     "stop-tavi-suggesting-memories": async (walk) => {
       const page = await walk.open("/center/identity");

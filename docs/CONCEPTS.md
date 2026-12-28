@@ -188,9 +188,9 @@ flowchart TD
 
 In the web canvas each rollover is a divider between the turns, **Epoch N
 began**, with **Open archive** (the folded turns' artifact, in the chat panel's
-Details) and **Fresh context**, which makes your next message start a new epoch
+Setup tab, under Details) and **Fresh context**, which makes your next message start a new epoch
 now, whatever the chat's length. Fresh context is also in the chat panel's
-Memory tab, and is `/compact` in `tavi chat`. The request is saved with the
+Setup tab, under Memory, and is `/compact` in `tavi chat`. The request is saved with the
 chat, so it survives an owner restart and is taken once, by your next message.
 
 When the model catalog knows the model's context window, compaction follows

@@ -5,10 +5,8 @@ import { Failure, Pending } from "../../ui/Parts.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import type { Session } from "../shell/shell.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
-import type { ChatReach } from "../chat/shared-chat.js";
 import { loadArtifacts } from "../chat/tasks-api.js";
 import { chatVersion } from "./load.js";
-import { Reach } from "./Reach.js";
 import { Empty } from "../../ui/Empty.js";
 import { formatCount } from "../../lib/format.js";
 import { Button } from "../../ui/Button.js";
@@ -48,7 +46,7 @@ export function usage(
 }
 
 /**
- * The chat panel's Details tab: run
+ * Details, in the chat panel's Setup: run
  * facts, the model, the task's artifacts and live browser sessions, and the
  * rounds waiting on a decision. Rendered only while shown, and keyed by session; its reads are made
  * when it is shown and again when `chatVersion` says the chat moved on.
@@ -59,7 +57,6 @@ export function Details({
   modelTarget,
   onFiles,
   onBrowser,
-  reach,
 }: {
   readonly session: Session | undefined;
   /** Absent: the reads are not made, and their sections are not drawn. */
@@ -70,8 +67,6 @@ export function Details({
   readonly onFiles?: (() => void) | undefined;
   /** Open the Command Center's Browser section; absent when the owner does not offer it. */
   readonly onBrowser?: (() => void) | undefined;
-  /** How the chat reaches the reader's others; absent for one that does not. */
-  readonly reach?: ChatReach | undefined;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -105,7 +100,7 @@ export function Details({
       </dl>
       {pending.length === 0 ? null : (
         <>
-          <h4>{t("chatPanel.details.waitingDecision")}</h4>
+          <h5>{t("chatPanel.details.waitingDecision")}</h5>
           <ul>
             {pending.map((round) => (
               <li key={`${round.taskId}:${round.steps}`}>
@@ -119,7 +114,6 @@ export function Details({
         <>
           <Artifacts client={client} taskId={session.taskId} version={chatVersion(session)} onFiles={onFiles} />
           <BrowserSessions client={client} taskId={session.taskId} version={chatVersion(session)} onBrowser={onBrowser} />
-          {reach === undefined ? null : <Reach client={client} taskId={session.taskId} reach={reach} />}
         </>
       )}
       <details className="chat-panel-technical">
@@ -162,7 +156,7 @@ function Artifacts({
   const rows = data?.rows.filter((row) => row.workspaceId === workspaceId && row.runId === taskId);
   return (
     <section aria-label={t("chatPanel.details.artifactsLabel")}>
-      <h4>{t("chatPanel.details.artifacts")}</h4>
+      <h5>{t("chatPanel.details.artifacts")}</h5>
       {error !== undefined || rows === undefined ? (
         <Pending error={error} />
       ) : (
@@ -227,7 +221,7 @@ function BrowserSessions({
   const partial = data?.nextCursor !== undefined;
   return (
     <section aria-label={t("chatPanel.details.browserLabel")}>
-      <h4>{t("chatPanel.details.browser")}</h4>
+      <h5>{t("chatPanel.details.browser")}</h5>
       {error !== undefined || live === undefined ? (
         <Pending error={error} />
       ) : live.length === 0 ? (

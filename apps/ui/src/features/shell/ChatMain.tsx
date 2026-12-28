@@ -13,7 +13,7 @@ import { MemoryCard } from "../chat/MemoryCard.js";
 import { proposesSkill, SkillOfferCard } from "../chat/SkillOffer.js";
 import { isOwnChat, isShared } from "../chat/shared-chat.js";
 import { ShareChat } from "../chat/ShareChat.js";
-import { MemoryModeToggle } from "../chat/MemoryMode.js";
+import { PrivateChatMark } from "../chat/MemoryMode.js";
 import { MemoryUsed } from "../chat/MemoryUsed.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
 import type { CanvasStore } from "../chat/store/types.js";
@@ -234,7 +234,10 @@ export function ChatMain({
         }
         memoryToggle={
           memoryRow !== undefined && !isShared(chatRow) && features.includes(CHAT_CONTEXT_FEATURE) ? (
-            <MemoryModeToggle key={`${workspaceId}:${memoryRow.taskId}:memory`} taskId={memoryRow.taskId} mode={memoryRow.memoryMode} />
+            // A private chat says so in its header; turning memory on or off is in the panel's Setup.
+            memoryRow.memoryMode === "private" ? (
+              <PrivateChatMark key={`${workspaceId}:${memoryRow.taskId}:memory`} />
+            ) : undefined
           ) : undefined
         }
         shareChat={

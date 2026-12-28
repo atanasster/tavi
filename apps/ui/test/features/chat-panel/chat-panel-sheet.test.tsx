@@ -126,7 +126,7 @@ describe("the chat panel shut from elsewhere", () => {
   const view = (open: boolean, badges = {}) => (
     <ChatPanel
       open={open}
-      tab="memory"
+      tab="setup"
       title="Chat"
       badges={badges}
       onOpen={() => undefined}
@@ -155,10 +155,16 @@ describe("the chat panel shut from elsewhere", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("marks the phone's lone button when any tab has news, and not otherwise", async () => {
-    const host = await mount(view(false, { memory: 0 }));
-    expect(host.querySelector(".chat-panel-rail-toggle .chat-panel-any")).toBeNull();
-    await rerender(view(false, { instructions: "dot" }));
-    expect(host.querySelector(".chat-panel-rail-toggle .chat-panel-any")?.getAttribute("aria-label")).toBe("something here changed");
+  it("marks the shut panel's one button with what its tabs hold: their counts together, else a dot, else nothing", async () => {
+    const host = await mount(view(false, { setup: 0 }));
+    const toggle = () => host.querySelector(".chat-panel-rail .chat-panel-toggle");
+    expect(host.querySelector(".chat-panel-rail-toggle :is(.chat-panel-count, .chat-panel-dot)")).toBeNull();
+    expect(toggle()?.getAttribute("aria-label")).toBe("Show this chat's panel");
+    await rerender(view(false, { setup: "dot" }));
+    expect(host.querySelector(".chat-panel-rail-toggle .chat-panel-dot")).not.toBeNull();
+    expect(toggle()?.getAttribute("aria-label")).toBe("Show this chat's panel, changed");
+    await rerender(view(false, { setup: "dot", activity: 2, files: 1 }));
+    expect(host.querySelector(".chat-panel-rail-toggle .chat-panel-count")?.textContent).toBe("3");
+    expect(toggle()?.getAttribute("aria-label")).toBe("Show this chat's panel, 3 new");
   });
 });

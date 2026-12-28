@@ -704,7 +704,7 @@ enabling, disabling or choosing it takes effect at once, without a restart.
     sessions is open and the chat runs, then 30 s more. `always` means at
     any time.
   - `height: { min, default, max }` bounds what the reader can drag it to.
-- `chat.panel.tab`: a tab after the panel's built-in five, at
+- `chat.panel.tab`: a tab after the panel's built-in three, at
   `/tasks/<task>/plugin:<plugin>/<contribution>`.
 - `center.browser`: the Command Center's two newest live browser cards, in
   place of their thumbnails.

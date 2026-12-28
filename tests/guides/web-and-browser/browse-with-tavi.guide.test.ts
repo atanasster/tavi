@@ -55,7 +55,8 @@ walkGuide("web-and-browser/browse-with-tavi", {
     },
     "watch-it-in-the-chat-panel": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: "Show this chat's panel" }).click();
+      // The button's name goes on with what waits ("…, 1 new" while the card does).
+      await page.getByRole("button", { name: /^Show this chat's panel/ }).click();
       const first = page.locator("section.round", { hasText: "Use the browser to open" }).last();
       await first.getByRole("button", { name: "Allow once" }).click();
       const panel = page.locator('aside[aria-label="this chat"]');

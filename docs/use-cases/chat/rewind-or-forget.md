@@ -25,7 +25,7 @@ The message is back in the box. Change it and send it: the chat goes on as if th
 
 ## 4. Export the chat
 
-Open the chat panel's **Details** tab, open **Technical details**, and copy the chat's id under **Task**. Run `tavi tasks history <task-id>` to print the chat as Markdown, oldest turn first, each under its `## Turn n` heading; add `> chat.md` to keep it in a file. A rewound turn's number is not used again, so the message you sent again is **Turn 3**.
+Open the chat panel's **Setup** tab, choose **Details**, open **Technical details**, and copy the chat's id under **Task**. Run `tavi tasks history <task-id>` to print the chat as Markdown, oldest turn first, each under its `## Turn n` heading; add `> chat.md` to keep it in a file. A rewound turn's number is not used again, so the message you sent again is **Turn 3**.
 
 <!-- cover -->
 <picture>
@@ -44,9 +44,9 @@ Open the chat panel's **Details** tab, open **Technical details**, and copy the 
 
 ## 6. Forget the history
 
-In the chat panel's **Memory** tab, choose **Forget history…** under **History**. It asks first, and says what goes for good: the saved turns, the archives of earlier turns and the memory the chat proposed that still waits. Choose **Forget history** to erase them, or **Keep it**. From a terminal, `tavi tasks history <task-id> forget --before 2026-10-01T00:00:00Z` erases only what was saved before that time.
+In the chat panel's **Setup** tab, open **Memory** and choose **Forget history…** under **History**. It asks first, and says what goes for good: the saved turns, the archives of earlier turns and the memory the chat proposed that still waits. Choose **Forget history** to erase them, or **Keep it**. From a terminal, `tavi tasks history <task-id> forget --before 2026-10-01T00:00:00Z` erases only what was saved before that time.
 
-![The Memory tab's History section asking to forget this chat's history, with Forget history and Keep it](../../assets/use-cases/chat/rewind-or-forget/06-forget-the-history.webp)
+![Setup's Memory section, under History, asking to forget this chat's history, with Forget history and Keep it](../../assets/use-cases/chat/rewind-or-forget/06-forget-the-history.webp)
 
 ## What Tavi will and won't do
 
