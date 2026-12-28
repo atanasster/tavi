@@ -14,6 +14,7 @@ import {
   HOME_CHART_STEPS,
   linkChartPieces,
   linkHomePieces,
+  linkPagesPieces,
 } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
 
@@ -603,6 +604,20 @@ export async function checkClient(
           () => linkHomePieces({ rooms: [], doors: [], alarms: [] }).forEach(send),
           "Is all of that gone?",
         );
+      case "pages": {
+        const at = Math.floor(Date.now() / 1_000);
+        await seen(
+          "pages",
+          () => {
+            const one = (id: number, title: string) => ({ id, on: [{ id: id + 10, kind: "price" as const, title, deep: 0 }] });
+            linkPagesPieces({ pages: [one(1, "Apple"), one(2, "Bitcoin")], go: 2 }).forEach(send);
+            send({ type: "fill", id: 11, at, state: "closed", price: { value: "$273.40", change: 12, up: true } });
+            send({ type: "fill", id: 12, at, state: "live", price: { value: "$98,214", change: 14, up: false, coin: true } });
+          },
+          "Does it show a page for Bitcoin at $98,214, and one for Apple beside it?",
+        );
+        return await seen("pages, taken off", () => linkPagesPieces({ pages: [] }).forEach(send), "Are both of these pages gone?");
+      }
       case "clock": {
         const now = new Date();
         return await seen(

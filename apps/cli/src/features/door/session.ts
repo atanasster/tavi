@@ -38,6 +38,8 @@ export interface DeviceSessionOptions {
   readonly onLost: () => void;
   /** What the owner answered as the device said what it can do; `begins` as a connection does, not when that changed. */
   readonly onSettings: (settings: DeviceSettingsResult, begins: boolean) => void;
+  /** Its watch began, or began anew: what the owner knows of this device by its watch alone is said again. */
+  readonly onWatched: () => void;
   readonly log: (line: string) => void;
   readonly retryMs?: number | undefined;
 }
@@ -62,6 +64,7 @@ export function openDeviceSession({
   onEvent,
   onLost,
   onSettings,
+  onWatched,
   log,
   retryMs = RETRY_MS,
 }: DeviceSessionOptions): DeviceSession {
@@ -96,6 +99,7 @@ export function openDeviceSession({
   const watch = async (to: IpcClient): Promise<void> => {
     watched = cameras();
     await askOf(to, { action: "watch", ...(watched.length === 0 ? { camera: false } : { camera: true, cameras: [...watched] }) });
+    if (client === to) onWatched();
   };
 
   const again = (): void => {

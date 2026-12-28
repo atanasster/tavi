@@ -8,6 +8,8 @@
     "device.sensor.event-or-kind": "A sensor observation names exactly one of event and kind.",
     "max-keys": "At most the stated number of keys.",
     "device.figures.some": "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing.",
+    "device.arrange.names": "remove names a page and nothing else; back a page or nothing; take a thing; move a thing, and a page or none for a new one; swap a thing and the one it changes places with.",
+    "device.pages.named": "Each page, and each thing on them, has a number of its own; go and rest name one of the pages.",
     "device.hints.bytes": "The recognition hints are at most 4096 bytes as JSON.",
     "device.hints.phrase": "A hint's phrase is a name, not an instruction: a few words, no marks of a sentence or of code, no words that give orders.",
     "device.hints.mishearing": "A hint's soundsLike is a mishearing, not an everyday word such as yes, no or stop.",
@@ -453,6 +455,47 @@
       "valid": false
     },
     {
+      "name": "what is looked at (device protocol 17; a connection below it that sends it is refused INVALID_INPUT)",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "seen",
+        "things": [
+          4
+        ],
+        "light": "lit"
+      },
+      "valid": true
+    },
+    {
+      "name": "a page put back",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "arrange",
+        "do": "back",
+        "page": 3
+      },
+      "valid": true
+    },
+    {
+      "name": "a thing in the place of none",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "arrange",
+        "do": "swap",
+        "thing": 4
+      },
+      "valid": false,
+      "rule": "device.arrange.names"
+    },
+    {
+      "name": "a page that is there no more",
+      "definition": "DevicePagesResult",
+      "value": {
+        "taken": false
+      },
+      "valid": true
+    },
+    {
       "name": "a card that was over before it was answered",
       "definition": "DeviceCardResult",
       "value": {
@@ -571,6 +614,51 @@
         "seconds": 0.5
       },
       "valid": false
+    },
+    {
+      "name": "a page to go to",
+      "definition": "DeviceEvent",
+      "value": {
+        "protocolVersion": 9,
+        "epoch": "e1",
+        "sequence": 3,
+        "runId": "r1",
+        "attemptId": "a1",
+        "at": "2026-12-06T08:00:00.000Z",
+        "kind": "device.pages",
+        "pages": [
+          {
+            "id": 1,
+            "on": [
+              {
+                "id": 2,
+                "kind": "price",
+                "title": "Apple",
+                "deep": 0
+              }
+            ]
+          }
+        ],
+        "go": 1
+      },
+      "valid": true
+    },
+    {
+      "name": "a page to go to that is not there",
+      "definition": "DeviceEvent",
+      "value": {
+        "protocolVersion": 9,
+        "epoch": "e1",
+        "sequence": 3,
+        "runId": "r1",
+        "attemptId": "a1",
+        "at": "2026-12-06T08:00:00.000Z",
+        "kind": "device.pages",
+        "pages": [],
+        "go": 3
+      },
+      "valid": false,
+      "rule": "device.pages.named"
     },
     {
       "name": "a speech chunk",

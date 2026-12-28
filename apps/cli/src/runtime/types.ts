@@ -1,5 +1,6 @@
 import type { SpokenBriefs } from "../features/device/brief.js";
 import type { LiveNumbers } from "../features/device/live.js";
+import type { PagesOwner } from "../features/device/pages.js";
 import type { DeviceCalls } from "../features/device/calls.js";
 import type { DeviceCards } from "../features/device/cards.js";
 import type { DeviceCatalogs } from "../features/device/catalogs.js";
@@ -755,6 +756,8 @@ export interface TaviRuntime {
   readonly chatChain: (taskId: string, admissionId?: string) => Promise<ReadChain | undefined>;
   /** The numbers a named device keeps on its screen (`device.live`). */
   readonly deviceLive: LiveNumbers;
+  /** The pages a person asked a named device for (`device.pages`). */
+  readonly devicePages: PagesOwner;
   /** Admissions in flight through the decorator, so shutdown can drain them. */
   readonly admissions: AdmissionTracker;
   /**

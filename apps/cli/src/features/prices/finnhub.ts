@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { FetchLike } from "../mcp/client.js";
 import { guardedFetch } from "../mcp/fetch.js";
+import type { ReadSource } from "../device/reads.js";
 
 /**
  * The price of a US share or a large cryptocurrency, from Finnhub (finnhub.io) with the person's own key. Its free plan
@@ -17,8 +18,14 @@ import { guardedFetch } from "../mcp/fetch.js";
 const ORIGIN = "https://finnhub.io";
 const TIMEOUT_MS = 10_000;
 const MAX_BYTES = 1024 * 1024;
-/** Under the time between a screen's readings (`device/live.ts`), so that each is given a new one. */
+/** Under the time between a screen's readings (`EVERY_MS`), so that each is given a new one. */
 const QUOTE_KEPT_MS = 10_000;
+/**
+ * How often a price that a screen shows is read, one on a screen that is dimmed, and one whose market is closed. Four of
+ * them four times a minute, and whether the market is open, are 17 of the 60 calls a minute the free plan allows.
+ */
+const EVERY_MS = { lit: 15_000, dimmed: 60_000 } as const;
+const CLOSED_EVERY_MS = 10 * 60_000;
 const MARKET_KEPT_MS = 60_000;
 /** A last trade this old, with the market open, is a price that comes late. */
 const LATE_AFTER_MS = 5 * 60_000;
@@ -61,7 +68,7 @@ const COINS: ReadonlyMap<string, Priced> = new Map([
   ["eth", ETHEREUM],
 ]);
 /** Traded at all hours. */
-const isCoin = (symbol: string): boolean => symbol.includes(":");
+export const isCoin = (symbol: string): boolean => symbol.includes(":");
 
 /** What of Finnhub's search is a thing a person asks the price of: shares and funds listed in the US, no option or right. */
 const SHARE_TYPES: ReadonlySet<string> = new Set(["Common Stock", "ETP", "ADR", "REIT", "Tracking Stk", "NY Reg Shrs"]);
@@ -207,6 +214,17 @@ export function finnhubReader(options: {
       quotes.set(priced.symbol, { readAt: nowMs(), quote });
       return quote;
     },
+  };
+}
+
+/** A price as a screen shows it, read for as long as one does (`device/reads.ts`). */
+export function priceSource(prices: Pick<PriceReader, "quote">, { symbol, title }: Priced): ReadSource<PriceQuote> {
+  return {
+    key: `price ${symbol}`,
+    kind: "price",
+    everyMs: EVERY_MS,
+    read: async (signal) => await prices.quote({ symbol, title }, signal),
+    restsMs: (quote) => (quote.market === "closed" ? CLOSED_EVERY_MS : undefined),
   };
 }
 

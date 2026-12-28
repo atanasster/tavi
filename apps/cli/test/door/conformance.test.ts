@@ -98,6 +98,7 @@ describe("the link, as a board that knows only what is published speaks it", () 
       { cap: "input", id: "mute", control: "mute" },
       { cap: "motion", id: "base" },
       ...screens,
+      { cap: "pages", holds: 1 },
       { cap: "manifest", digest: "5e".repeat(32), bytes: 900 },
     ]);
     const plain = await joined(home, "plain");
@@ -109,7 +110,7 @@ describe("the link, as a board that knows only what is published speaks it", () 
       // Nor was it asked to do anything, and it shows no home.
       const answers = ["accept", "progress", "result", "open"].includes(message.type);
       expect(await say(board, message), name).toEqual(unasked ? refusal("malformed") : answers ? refusal("unknown") : []);
-      if (["say", "answer", "line", "reading", "catalog", "applied"].includes(message.type))
+      if (["say", "answer", "line", "reading", "catalog", "applied", "seen", "arrange"].includes(message.type))
         expect(await say(plain, message), name).toEqual(refusal("unknown"));
     }
     const later = fromBoards(refuse).filter(({ message }) => message.type !== "hello" && message.type !== "cap");

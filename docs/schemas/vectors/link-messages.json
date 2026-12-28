@@ -2308,6 +2308,430 @@
       }
     },
     {
+      "name": "a page for each thing it was asked for",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "pages",
+        "holds": 1
+      }
+    },
+    {
+      "name": "pages of a weather and a price",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [
+          {
+            "id": 1,
+            "on": [
+              {
+                "id": 2,
+                "kind": "weather",
+                "title": "София",
+                "deep": 0
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "on": [
+              {
+                "id": 4,
+                "kind": "price",
+                "title": "Bitcoin",
+                "deep": 0
+              }
+            ]
+          }
+        ],
+        "go": 3,
+        "rest": 1
+      }
+    },
+    {
+      "name": "no page any more",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": []
+      }
+    },
+    {
+      "name": "a page of three that has a name",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 1,
+        "of": 2,
+        "pages": [
+          {
+            "id": 65279,
+            "name": "Пътуване",
+            "on": [
+              {
+                "id": 7,
+                "kind": "weather",
+                "title": "Sofia",
+                "deep": 1
+              },
+              {
+                "id": 8,
+                "kind": "weather",
+                "title": "London",
+                "deep": 2
+              },
+              {
+                "id": 9,
+                "kind": "price",
+                "title": "Apple",
+                "deep": 2
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "name": "the longest page",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 5,
+        "of": 6,
+        "pages": [
+          {
+            "id": 65279,
+            "name": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+            "on": [
+              {
+                "id": 65270,
+                "kind": "weather",
+                "title": "щщщщщщщщщщщщщщщщ",
+                "deep": 3
+              },
+              {
+                "id": 65271,
+                "kind": "weather",
+                "title": "щщщщщщщщщщщщщщщщ",
+                "deep": 3
+              },
+              {
+                "id": 65272,
+                "kind": "weather",
+                "title": "щщщщщщщщщщщщщщщщ",
+                "deep": 3
+              },
+              {
+                "id": 65273,
+                "kind": "weather",
+                "title": "щщщщщщщщщщщщщщщщ",
+                "deep": 3
+              },
+              {
+                "id": 65274,
+                "kind": "weather",
+                "title": "щщщщщщщщщщщщщщщщ",
+                "deep": 2
+              },
+              {
+                "id": 65275,
+                "kind": "weather",
+                "title": "щщщщщщщщщщщщщщщщ",
+                "deep": 2
+              }
+            ]
+          }
+        ],
+        "go": 65279,
+        "rest": 65279
+      }
+    },
+    {
+      "name": "what a price is",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 4,
+        "at": 1798038000,
+        "state": "live",
+        "price": {
+          "value": "$98,214",
+          "change": 14,
+          "up": true,
+          "coin": true
+        }
+      }
+    },
+    {
+      "name": "a price that is old, with no move known",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 65279,
+        "at": 1798037520,
+        "state": "paused",
+        "price": {
+          "value": "€€€€€€€€€€€€"
+        }
+      }
+    },
+    {
+      "name": "what a weather is",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 2,
+        "at": 1798038000,
+        "state": "live",
+        "weather": {
+          "line": "Дъжд от 15:00 до 22:00",
+          "brief": "Дъжд в 15:00",
+          "unit": "C",
+          "sky": "partly",
+          "day": true,
+          "wet": 0,
+          "wind": 14,
+          "now": 8,
+          "low": -2,
+          "high": 11,
+          "rise": 470,
+          "set": 1015,
+          "hours": {
+            "from": 14,
+            "t": [
+              8,
+              8,
+              7,
+              6,
+              5,
+              5,
+              4,
+              3,
+              2,
+              1,
+              0,
+              -1
+            ],
+            "sky": [
+              "partly",
+              "rain",
+              "rain",
+              "pour",
+              "rain",
+              "rain",
+              "drizzle",
+              "drizzle",
+              "cloud",
+              "cloud",
+              "clear",
+              "clear"
+            ],
+            "day": "111000000000",
+            "wet": [
+              0,
+              12,
+              20,
+              90,
+              30,
+              14,
+              4,
+              2,
+              0,
+              0,
+              0,
+              0
+            ],
+            "chance": [
+              10,
+              80,
+              90,
+              100,
+              90,
+              70,
+              60,
+              50,
+              20,
+              10,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "the longest weather, where the sun does not set",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 65279,
+        "at": 4294967295,
+        "state": "paused",
+        "weather": {
+          "line": "щщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщщ",
+          "brief": "щщщщщщщщщщщщщщщщщщщщщщщщ",
+          "unit": "F",
+          "sky": "drizzle",
+          "day": true,
+          "wet": 255,
+          "wind": 255,
+          "now": 199,
+          "low": -99,
+          "high": 199,
+          "hours": {
+            "from": 23,
+            "t": [
+              -99,
+              -99,
+              -99,
+              -99,
+              -99,
+              -99,
+              -99,
+              -99,
+              -99,
+              -99,
+              -99,
+              -99
+            ],
+            "sky": [
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle",
+              "drizzle"
+            ],
+            "day": "111111111111",
+            "wet": [
+              255,
+              255,
+              255,
+              255,
+              255,
+              255,
+              255,
+              255,
+              255,
+              255,
+              255,
+              255
+            ],
+            "chance": [
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100,
+              100
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "two things looked at",
+      "from": "client",
+      "message": {
+        "type": "seen",
+        "things": [
+          2,
+          65279
+        ],
+        "light": "lit"
+      }
+    },
+    {
+      "name": "a dark screen",
+      "from": "client",
+      "message": {
+        "type": "seen",
+        "things": [],
+        "light": "dark"
+      }
+    },
+    {
+      "name": "a page removed",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "remove",
+        "page": 3
+      }
+    },
+    {
+      "name": "a page put back",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "back",
+        "page": 3
+      }
+    },
+    {
+      "name": "a thing taken off",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "take",
+        "thing": 9
+      }
+    },
+    {
+      "name": "what was taken off is put back",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "back"
+      }
+    },
+    {
+      "name": "a thing on a new page",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "move",
+        "thing": 9
+      }
+    },
+    {
+      "name": "a thing on another page",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "move",
+        "thing": 9,
+        "page": 1
+      }
+    },
+    {
+      "name": "a thing in the place of another",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "swap",
+        "thing": 9,
+        "with": 7
+      }
+    },
+    {
       "name": "cards to show",
       "from": "client",
       "message": {
@@ -4851,6 +5275,493 @@
             "picture": "room"
           }
         ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "pages with room for none",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "pages",
+        "holds": 0
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "pages with room for seven",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "pages",
+        "holds": 7
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a page of nothing",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [
+          {
+            "id": 1,
+            "on": []
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "seven pages",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [
+          {
+            "id": 1,
+            "on": [
+              {
+                "id": 11,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          },
+          {
+            "id": 2,
+            "on": [
+              {
+                "id": 12,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          },
+          {
+            "id": 3,
+            "on": [
+              {
+                "id": 13,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          },
+          {
+            "id": 4,
+            "on": [
+              {
+                "id": 14,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          },
+          {
+            "id": 5,
+            "on": [
+              {
+                "id": 15,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          },
+          {
+            "id": 6,
+            "on": [
+              {
+                "id": 16,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          },
+          {
+            "id": 7,
+            "on": [
+              {
+                "id": 17,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a page numbered as a board's own",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [
+          {
+            "id": 65280,
+            "on": [
+              {
+                "id": 2,
+                "kind": "price",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a page that is not filled",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [
+          {
+            "id": 1,
+            "on": [
+              {
+                "id": 2,
+                "kind": "price",
+                "title": "x",
+                "deep": 1
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a page of three that were halved as two",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [
+          {
+            "id": 1,
+            "on": [
+              {
+                "id": 2,
+                "kind": "price",
+                "title": "x",
+                "deep": 1
+              },
+              {
+                "id": 3,
+                "kind": "price",
+                "title": "x",
+                "deep": 1
+              },
+              {
+                "id": 4,
+                "kind": "price",
+                "title": "x",
+                "deep": 1
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a thing of a kind the link does not name",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [
+          {
+            "id": 1,
+            "on": [
+              {
+                "id": 2,
+                "kind": "camera",
+                "title": "x",
+                "deep": 0
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a list of pages past its last piece",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 1,
+        "of": 1,
+        "pages": []
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "pages that would lift a mute",
+      "from": "hub",
+      "message": {
+        "type": "pages",
+        "n": 0,
+        "of": 1,
+        "pages": [],
+        "listen": true
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a thing that shows nothing",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 2,
+        "at": 1,
+        "state": "live"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a price that moved no way",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 2,
+        "at": 1,
+        "state": "live",
+        "price": {
+          "value": "$1",
+          "change": 3
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a price that would make a sound",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 2,
+        "at": 1,
+        "state": "live",
+        "price": {
+          "value": "$1"
+        },
+        "say": "x"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a weather of eleven hours",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 2,
+        "at": 1,
+        "state": "live",
+        "weather": {
+          "line": "x",
+          "brief": "x",
+          "unit": "C",
+          "sky": "clear",
+          "day": true,
+          "wet": 0,
+          "wind": 0,
+          "now": 1,
+          "low": 0,
+          "high": 2,
+          "hours": {
+            "from": 1,
+            "t": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "sky": [
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear"
+            ],
+            "day": "111111111111",
+            "wet": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "chance": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a sky the link does not name",
+      "from": "hub",
+      "message": {
+        "type": "fill",
+        "id": 2,
+        "at": 1,
+        "state": "live",
+        "weather": {
+          "line": "x",
+          "brief": "x",
+          "unit": "C",
+          "sky": "hail",
+          "day": true,
+          "wet": 0,
+          "wind": 0,
+          "now": 1,
+          "low": 0,
+          "high": 2,
+          "hours": {
+            "from": 1,
+            "t": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ],
+            "sky": [
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear",
+              "clear"
+            ],
+            "day": "111111111111",
+            "wet": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ],
+            "chance": [
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a screen that is half lit",
+      "from": "client",
+      "message": {
+        "type": "seen",
+        "things": [],
+        "light": "half"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a removal of nothing",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "remove"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a thing in the place of none",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "swap",
+        "thing": 9
       },
       "error": "malformed"
     },

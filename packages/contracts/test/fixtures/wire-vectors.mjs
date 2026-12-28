@@ -240,6 +240,52 @@ export function deviceWireVectors({
         event: { ...envelope, sequence: 5, kind: "device.page", page: "line", room: "Kitchen", reading: "temperature", ago: 1 },
       },
     },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: {
+          ...envelope,
+          sequence: 6,
+          kind: "device.pages",
+          pages: [
+            { id: 1, on: [{ id: 2, kind: "weather", title: "Sofia", deep: 0 }] },
+            { id: 3, on: [{ id: 4, kind: "price", title: "Bitcoin", deep: 0 }] },
+          ],
+          go: 3,
+        },
+      },
+    },
+    {
+      from: "owner",
+      definition: "EventFrame",
+      valid: true,
+      frame: {
+        type: "event",
+        subscriptionId: "sub-1",
+        event: {
+          ...envelope,
+          sequence: 7,
+          kind: "device.fill",
+          fill: { id: 4, at: 1796544000, state: "live", price: { value: "$98,214", change: 14, up: true, coin: true } },
+        },
+      },
+    },
+    {
+      from: "device",
+      definition: "Request",
+      valid: true,
+      frame: { type: "request", requestId: "p1", command: "device", payload: { action: "seen", things: [4], light: "lit" } },
+    },
+    {
+      from: "device",
+      definition: "Request",
+      valid: true,
+      frame: { type: "request", requestId: "p2", command: "device", payload: { action: "arrange", do: "remove", page: 3 } },
+    },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "h1", command: "device", payload: chart } },
     {
       from: "owner",

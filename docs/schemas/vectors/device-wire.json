@@ -141,7 +141,7 @@
   "sessionAbout": "session: a whole connection on device.sock (newline-delimited JSON, one frame a line, at most maxFrameBytes a frame before its newline), after the sidecar reads files from the device folder: each frame in order, from the device or the owner, with the definition here it matches (valid) or not. A request for a command outside ready.features is answered NOT_AUTHORIZED. The session also uses what device protocol 10 added: an utterance's source, answered ignored, and a device.hints event. oldestSession: the same opening in the oldest version the owner takes (device.json's minProtocolVersion), answered in that version, its events in the same envelope, and a field a later version added (source, capabilities.hints) refused INVALID_INPUT. screenSession: a screen renderer's connection, whose hello says client display (device protocol 10 and later): a request that is not device display, device input or unsubscribe is answered NOT_AUTHORIZED, before it attaches. refusedHellos: a hello naming a version outside that range, which the owner answers by closing the connection. tooLong: a frame the reader refuses by its size alone, and closes the connection.",
   "files": {
     "device.json": {
-      "protocolVersion": 16,
+      "protocolVersion": 17,
       "minProtocolVersion": 9,
       "sessionId": "dev-session-1",
       "endpoint": "/run/tavi-device/device.sock",
@@ -158,11 +158,11 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 16,
+        "protocolVersion": 17,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":16,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":17,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
     },
     {
       "from": "owner",
@@ -170,14 +170,14 @@
       "valid": true,
       "frame": {
         "type": "ready",
-        "protocolVersion": 16,
+        "protocolVersion": 17,
         "sessionId": "dev-session-1",
         "features": [
           "device",
           "unsubscribe"
         ]
       },
-      "line": "{\"type\":\"ready\",\"protocolVersion\":16,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+      "line": "{\"type\":\"ready\",\"protocolVersion\":17,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
     },
     {
       "from": "device",
@@ -574,6 +574,114 @@
         }
       },
       "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":5,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.page\",\"page\":\"line\",\"room\":\"Kitchen\",\"reading\":\"temperature\",\"ago\":1}}"
+    },
+    {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 6,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.pages",
+          "pages": [
+            {
+              "id": 1,
+              "on": [
+                {
+                  "id": 2,
+                  "kind": "weather",
+                  "title": "Sofia",
+                  "deep": 0
+                }
+              ]
+            },
+            {
+              "id": 3,
+              "on": [
+                {
+                  "id": 4,
+                  "kind": "price",
+                  "title": "Bitcoin",
+                  "deep": 0
+                }
+              ]
+            }
+          ],
+          "go": 3
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":6,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.pages\",\"pages\":[{\"id\":1,\"on\":[{\"id\":2,\"kind\":\"weather\",\"title\":\"Sofia\",\"deep\":0}]},{\"id\":3,\"on\":[{\"id\":4,\"kind\":\"price\",\"title\":\"Bitcoin\",\"deep\":0}]}],\"go\":3}}"
+    },
+    {
+      "from": "owner",
+      "definition": "EventFrame",
+      "valid": true,
+      "frame": {
+        "type": "event",
+        "subscriptionId": "sub-1",
+        "event": {
+          "protocolVersion": 9,
+          "epoch": "e1",
+          "sequence": 7,
+          "runId": "r1",
+          "attemptId": "a1",
+          "at": "2026-12-06T08:00:00.000Z",
+          "kind": "device.fill",
+          "fill": {
+            "id": 4,
+            "at": 1796544000,
+            "state": "live",
+            "price": {
+              "value": "$98,214",
+              "change": 14,
+              "up": true,
+              "coin": true
+            }
+          }
+        }
+      },
+      "line": "{\"type\":\"event\",\"subscriptionId\":\"sub-1\",\"event\":{\"protocolVersion\":9,\"epoch\":\"e1\",\"sequence\":7,\"runId\":\"r1\",\"attemptId\":\"a1\",\"at\":\"2026-12-06T08:00:00.000Z\",\"kind\":\"device.fill\",\"fill\":{\"id\":4,\"at\":1796544000,\"state\":\"live\",\"price\":{\"value\":\"$98,214\",\"change\":14,\"up\":true,\"coin\":true}}}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "p1",
+        "command": "device",
+        "payload": {
+          "action": "seen",
+          "things": [
+            4
+          ],
+          "light": "lit"
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"p1\",\"command\":\"device\",\"payload\":{\"action\":\"seen\",\"things\":[4],\"light\":\"lit\"}}"
+    },
+    {
+      "from": "device",
+      "definition": "Request",
+      "valid": true,
+      "frame": {
+        "type": "request",
+        "requestId": "p2",
+        "command": "device",
+        "payload": {
+          "action": "arrange",
+          "do": "remove",
+          "page": 3
+        }
+      },
+      "line": "{\"type\":\"request\",\"requestId\":\"p2\",\"command\":\"device\",\"payload\":{\"action\":\"arrange\",\"do\":\"remove\",\"page\":3}}"
     },
     {
       "from": "device",
@@ -1611,12 +1719,12 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 16,
+        "protocolVersion": 17,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1",
         "client": "display"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":16,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\",\"client\":\"display\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":17,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\",\"client\":\"display\"}"
     },
     {
       "from": "owner",
@@ -1624,14 +1732,14 @@
       "valid": true,
       "frame": {
         "type": "ready",
-        "protocolVersion": 16,
+        "protocolVersion": 17,
         "sessionId": "dev-session-1",
         "features": [
           "device",
           "unsubscribe"
         ]
       },
-      "line": "{\"type\":\"ready\",\"protocolVersion\":16,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
+      "line": "{\"type\":\"ready\",\"protocolVersion\":17,\"sessionId\":\"dev-session-1\",\"features\":[\"device\",\"unsubscribe\"]}"
     },
     {
       "from": "device",
@@ -1682,11 +1790,11 @@
       "valid": true,
       "frame": {
         "type": "hello",
-        "protocolVersion": 17,
+        "protocolVersion": 18,
         "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "sessionId": "dev-session-1"
       },
-      "line": "{\"type\":\"hello\",\"protocolVersion\":17,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
+      "line": "{\"type\":\"hello\",\"protocolVersion\":18,\"token\":\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\",\"sessionId\":\"dev-session-1\"}"
     }
   ],
   "tooLong": {

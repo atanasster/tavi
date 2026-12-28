@@ -13,6 +13,7 @@ import { boundTurnKnownUrls, TurnKnownUrlsSchema } from "./known-url.js";
 import { clip } from "./util.js";
 import { callAsked, CallRefSchema, deviceSay, deviceShow } from "./device-calls.js";
 import { settingAsked } from "./device-settings.js";
+import { DEVICE_FILL_MESSAGE, DEVICE_PAGES, DEVICE_PAGES_MESSAGE, DeviceFillSchema, fillsOne, pagesAgree } from "./device-pages.js";
 import { DeviceHomeSchema, HomePageSchema } from "./home-sensors.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
 import { LinkNameSchema } from "./link-manifest.js";
@@ -87,6 +88,8 @@ export const CLIENT_EVENT_KINDS = [
   "device.live",
   "device.home",
   "device.page",
+  "device.pages",
+  "device.fill",
   "device.card",
   "device.named",
   "device.peers",
@@ -397,6 +400,20 @@ export const ClientEventSchema = z.discriminatedUnion("kind", [
    * what it shows was sent before (`device.home`). Device protocol 16, on a device's watch subscription only, so no client protocol bump.
    */
   sinceDeviceProtocol(16, z.object({ ...envelope, kind: z.literal("device.page"), ...HomePageSchema.shape })),
+  /**
+   * The pages that a person asked a named device for, whole and in place of any before (`DevicePagesSchema`): sent once the device
+   * said what is looked at (`device seen`), and as they change. Device protocol 17, on a device's watch subscription only, so no
+   * client protocol bump.
+   */
+  sinceDeviceProtocol(
+    17,
+    z.object({ ...envelope, kind: z.literal("device.pages"), ...DEVICE_PAGES }).refine(pagesAgree, DEVICE_PAGES_MESSAGE),
+  ),
+  /** What one thing on those pages shows, and when that was so (`DeviceFillSchema`). Device protocol 17, as `device.pages`. */
+  sinceDeviceProtocol(
+    17,
+    z.object({ ...envelope, kind: z.literal("device.fill"), fill: DeviceFillSchema.refine(fillsOne, DEVICE_FILL_MESSAGE) }),
+  ),
   /**
    * A card for a named device's small screen, in place of any before (`DEVICE_CARDS`): `title` is what it is about,
    * `note` one line under that, and `say` what the device says as it comes. It stays `seconds`; `gone` takes it off
@@ -770,6 +787,8 @@ export const DEVICE_CLIENT_EVENT_KINDS = [
   "device.live",
   "device.home",
   "device.page",
+  "device.pages",
+  "device.fill",
   "device.card",
   "device.named",
   "device.peers",

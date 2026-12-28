@@ -23,6 +23,7 @@ import {
   DeviceCardResultSchema,
   DeviceManifestResultSchema,
   DeviceNoticeResultSchema,
+  DevicePagesResultSchema,
   DeviceTimingResultSchema,
   DeviceUtteranceResultSchema,
   DeviceWakeResultSchema,
@@ -35,6 +36,7 @@ import { EmbodimentCueSchema, EmbodimentGazeSchema, MeasuredSpeechSchema, Speech
 import { DeviceClientEventSchema } from "./events.js";
 import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, InspectWatchResultSchema, IpcInspectSchema } from "./inspect.js";
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
+import { DEVICE_ARRANGE_MESSAGE, DEVICE_FILL_MESSAGE, DEVICE_HALVED_MESSAGE, DEVICE_PAGES_MESSAGE } from "./device-pages.js";
 import { HomeChartSchema } from "./home-charts.js";
 import { HOME_COMFORTABLE_MESSAGE, HOME_KEPT_MESSAGE } from "./home-sensors.js";
 import { LinkClientMessageSchema, LinkServerMessageSchema, LINK_HOME_MESSAGE } from "./link.js";
@@ -111,6 +113,22 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
   },
   { rule: "device.manifests.unique", text: "No two manifests are of one board.", message: "a board has one manifest" },
   { rule: "link.home.kept", text: "A home names each kind of reading that is kept once.", message: HOME_KEPT_MESSAGE },
+  {
+    rule: "device.pages.named",
+    text: "Each page, and each thing on them, has a number of its own; go and rest name one of the pages.",
+    message: DEVICE_PAGES_MESSAGE,
+  },
+  {
+    rule: "device.pages.halved",
+    text: "In reading order the depths of a page's things are those of the leaves of one tree, each part halved whole: 0; or 1 and 1; or 1, 2 and 2.",
+    message: DEVICE_HALVED_MESSAGE,
+  },
+  { rule: "device.fill.one", text: "A thing shows a price or a weather: one of the two, not both.", message: DEVICE_FILL_MESSAGE },
+  {
+    rule: "device.arrange.names",
+    text: "remove names a page and nothing else; back a page or nothing; take a thing; move a thing, and a page or none for a new one; swap a thing and the one it changes places with.",
+    message: DEVICE_ARRANGE_MESSAGE,
+  },
   {
     rule: "device.figures.some",
     text: "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing.",
@@ -281,6 +299,7 @@ const DEVICE_ANSWERS: Readonly<Record<string, z.ZodType>> = {
   DeviceSpokenResult: DeviceSpokenResultSchema,
   DeviceBriefResult: DeviceBriefResultSchema,
   DeviceNoticeResult: DeviceNoticeResultSchema,
+  DevicePagesResult: DevicePagesResultSchema,
   DeviceCardResult: DeviceCardResultSchema,
   HomeChart: HomeChartSchema,
   DeviceCallAnswerResult: DeviceCallAnswerResultSchema,

@@ -823,6 +823,8 @@ export function reduceRun(state: RunState, event: ClientEvent): RunState {
     case "device.live":
     case "device.home":
     case "device.page":
+    case "device.pages":
+    case "device.fill":
     case "device.card":
     case "device.named":
     case "device.peers":

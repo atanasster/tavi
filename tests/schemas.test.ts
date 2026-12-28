@@ -146,6 +146,9 @@ function refusedFor(rule: string | undefined, issues: readonly { readonly code: 
 /** The rules that alone refuse one of the link's vectors, which are in files of their own. */
 const LINK_RULES = [
   "device.figures.some",
+  "device.pages.halved",
+  "device.fill.one",
+  "device.arrange.names",
   "utf8-bytes",
   "link.hello.proof",
   "link.hello.unit",
@@ -492,7 +495,7 @@ describe("the link's vectors", () => {
     validator.addSchema(exported);
     const passes = (from: LinkSide, message: unknown): boolean | undefined =>
       validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
-    expect(accept.length + refuse.length).toBe(310);
+    expect(accept.length + refuse.length).toBe(346);
     for (const { name, from, message } of accept) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
       expect(passes(from, message), `${name} (ajv)`).toBe(true);

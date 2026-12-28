@@ -1685,6 +1685,8 @@ const CARDS_SINCE = 13;
 const CALLS_SINCE = 15;
 /** The one it is told of the home's sensors from (`device.home`). */
 const HOME_SINCE = 16;
+/** The one it is told of the pages that a person asked it for from (`device.pages`, `device.fill`). */
+const PAGES_SINCE = 17;
 
 /** What lets go of all that a named device's watch on a connection holds. */
 const namedWatchOf = new WeakMap<object, () => void>();
@@ -1743,6 +1745,8 @@ function watchNamedDevice(
   screen: () => boolean,
   /** And one with the pages of a home's sensors. */
   pages: () => boolean,
+  /** How many things a page of its screen has room for, where it has pages for what is asked. */
+  holds: () => number | undefined,
   camera: DeviceCamera,
   /** The cameras it holds: undefined, the one that has no name of its own (`DEFAULT_CAMERA_ID`). */
   cameras: readonly DeviceWatchedCamera[] | undefined,
@@ -1801,6 +1805,15 @@ function watchNamedDevice(
                     open: (page) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.page", ...page }),
                   },
                 ),
+              ]),
+          ...(protocolVersion < PAGES_SINCE
+            ? []
+            : [
+                runtime.devicePages.watch(deviceId, workspaceId, {
+                  holds,
+                  pages: (list) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.pages", ...list }),
+                  fill: (fill) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.fill", fill }),
+                }),
               ]),
           ...(protocolVersion < MANIFESTS_SINCE
             ? []
@@ -5992,6 +6005,7 @@ async function dispatchCommand(
                   protocolVersion,
                   () => sensorStateOf(named).cardsTaken,
                   () => sensorStateOf(named).homeTaken,
+                  () => sensorStateOf(named).pagesHold,
                   deviceCameraOf(named),
                   withCamera ? cameras : [],
                   async (device) => await watchedNow(runtime, state, device),
@@ -6018,6 +6032,9 @@ async function dispatchCommand(
                 return isIts && runtime.deviceCatalogs.taken(named.id, part, piece, runtime.clock.now());
               },
               chart: async ({ action: _action, ...chart }) => await homeScreensOf(runtime).chart(named.id, workspaceId, chart),
+              seen: ({ action: _action, ...seen }) => runtime.devicePages.seen(named.id, seen),
+              pagesHoldChanged: () => runtime.devicePages.holdsChanged(named.id),
+              arrange: ({ action: _action, ...arrange }) => runtime.devicePages.arrange(named.id, arrange),
               takeSetting: async ({ action: _action, part = null, ...said }) => await settingsOf(runtime).said(named.id, part, said),
               loudness: async (change) => {
                 const device = named.record();

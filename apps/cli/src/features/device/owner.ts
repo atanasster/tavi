@@ -20,6 +20,7 @@ import {
   type HomeChart,
   type DeviceManifestResult,
   type DeviceNoticeResult,
+  type DevicePagesResult,
   type DeviceClockResult,
   type DeviceWatchedCamera,
   type DisplayCapabilities,
@@ -256,6 +257,11 @@ export interface DeviceCommandDependencies {
   readonly answerCard?: (cardId: string, answer: DeviceCardAnswer) => Promise<boolean>;
   /** The chart of one of the home's readings that a named device's screen shows; absent for a device with no such screen. */
   readonly chart?: (ask: Extract<DevicePayload, { readonly action: "chart" }>) => Promise<HomeChart>;
+  /** What is looked at on its pages, and what the person did with these there: false where it has none such. */
+  readonly seen?: (seen: Extract<DevicePayload, { readonly action: "seen" }>) => boolean;
+  /** And that one has room for another number of things, or that it has pages, or none, from now on. */
+  readonly pagesHoldChanged?: () => void;
+  readonly arrange?: (arrange: Extract<DevicePayload, { readonly action: "arrange" }>) => boolean;
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
   readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
   /**
@@ -395,6 +401,7 @@ export type DeviceAnswer =
         | DeviceBriefResult
         | HomeChart
         | DeviceNoticeResult
+        | DevicePagesResult
         | DeviceManifestResult;
     }
   | DeviceRefusal;
@@ -421,6 +428,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
       deps.sensors.hintsTaken = input.capabilities.hints === true;
       deps.sensors.cardsTaken = input.capabilities.cards === true;
       deps.sensors.homeTaken = input.capabilities.home === true;
+      if (deps.sensors.pagesHold !== input.capabilities.pages) {
+        deps.sensors.pagesHold = input.capabilities.pages;
+        deps.pagesHoldChanged?.();
+      }
     }
     const hints = await deps.hintsOf?.();
     const scheduler = deps.schedulerStatus?.();
@@ -473,6 +484,8 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "accept" || input.action === "progress" || input.action === "result")
     return { ok: true, result: { recorded: deps.answerCall?.(input) ?? false } };
   if (input.action === "chart") return { ok: true, result: (await deps.chart?.(input)) ?? {} };
+  if (input.action === "seen") return { ok: true, result: { taken: deps.seen?.(input) ?? false } };
+  if (input.action === "arrange") return { ok: true, result: { taken: deps.arrange?.(input) ?? false } };
   if (input.action === "catalog") return { ok: true, result: { recorded: deps.takeCatalog?.(input) ?? false } };
   if (input.action === "applied") return { ok: true, result: { recorded: (await deps.takeSetting?.(input)) ?? false } };
   if (input.action === "timing") {

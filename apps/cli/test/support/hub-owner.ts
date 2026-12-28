@@ -3,6 +3,7 @@ import { nodeScheduler, openConnection, openSocket, type Connection } from "@tav
 import { readDiscovery, readToken } from "@tavi/runtime";
 import { capture } from "@tavi/test-support";
 
+import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "./serve-fixture.js";
 
@@ -25,6 +26,7 @@ export async function hubOwner(
   running: (() => unknown)[],
   model?: ModelPort,
   options?: Parameters<typeof fixtureRuntimeOptions>[1],
+  prices?: PriceReader,
 ): Promise<HubOwner> {
   const handle = await serve(
     fixtureRuntimeOptions(directory, options),
@@ -32,6 +34,7 @@ export async function hubOwner(
     capture().io,
     {
       ...(model === undefined ? {} : { modelOverride: model }),
+      ...(prices === undefined ? {} : { pricesOverride: prices }),
     },
   );
   const stop = async (): Promise<unknown> => await handle.shutdown("test");

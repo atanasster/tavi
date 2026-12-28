@@ -238,6 +238,21 @@ export const SCHEMA_VECTORS = {
       valid: true,
     },
     { name: "an answer no card has", schema: "DevicePayload", value: { action: "card", cardId: "card-0001", answer: "always" }, valid: false },
+    {
+      name: "what is looked at (device protocol 17; a connection below it that sends it is refused INVALID_INPUT)",
+      schema: "DevicePayload",
+      value: { action: "seen", things: [4], light: "lit" },
+      valid: true,
+    },
+    { name: "a page put back", schema: "DevicePayload", value: { action: "arrange", do: "back", page: 3 }, valid: true },
+    {
+      name: "a thing in the place of none",
+      schema: "DevicePayload",
+      value: { action: "arrange", do: "swap", thing: 4 },
+      valid: false,
+      rule: "device.arrange.names",
+    },
+    { name: "a page that is there no more", schema: "DevicePagesResult", value: { taken: false }, valid: true },
     { name: "a card that was over before it was answered", schema: "DeviceCardResult", value: { recorded: false }, valid: true },
     {
       name: "words a chat had it say, heard to their end (device protocol 15; a connection below it that sends it is refused INVALID_INPUT)",
@@ -255,6 +270,19 @@ export const SCHEMA_VECTORS = {
     { name: "an effect of no known kind", schema: "DeviceEffect", value: { kind: "teleport" }, valid: false },
     { name: "a timer in whole seconds", schema: "DeviceEffect", value: { kind: "timer.set", seconds: 180 }, valid: true },
     { name: "a timer of half a second", schema: "DeviceEffect", value: { kind: "timer.set", seconds: 0.5 }, valid: false },
+    {
+      name: "a page to go to",
+      schema: "DeviceEvent",
+      value: { ...envelope, kind: "device.pages", pages: [{ id: 1, on: [{ id: 2, kind: "price", title: "Apple", deep: 0 }] }], go: 1 },
+      valid: true,
+    },
+    {
+      name: "a page to go to that is not there",
+      schema: "DeviceEvent",
+      value: { ...envelope, kind: "device.pages", pages: [], go: 3 },
+      valid: false,
+      rule: "device.pages.named",
+    },
     { name: "a speech chunk", schema: "DeviceEvent", value: { ...envelope, kind: "speech.chunk", blockId: "b1", text: "It is sunny.", chunkIndex: 0, lang: "en" }, valid: true },
     {
       name: "a device's recognition hints, at device protocol 10",

@@ -17,6 +17,7 @@ import {
   type SensorKind,
 } from "./sensor-kinds.js";
 import { DisplayCapabilitiesSchema, DisplayInputSchema } from "./display.js";
+import { arranges, DEVICE_ARRANGE, DEVICE_ARRANGE_MESSAGE, DEVICE_PAGE_HOLDS_MAX, DEVICE_SEEN } from "./device-pages.js";
 import { MeasuredSpeechSchema } from "./embodiment.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, manifestClaim, ManifestDigestSchema } from "./link-manifest.js";
 import { MOTION_TELEMETRY_EVENTS } from "./motion-protocol.js";
@@ -54,7 +55,7 @@ export const sinceDeviceProtocol = <Schema extends z.ZodType>(version: number, s
 
 /** The payload fields a later device protocol version added, by action and the version: refused from a connection below it. */
 export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
-  settings: { "capabilities.hints": 10, "capabilities.cards": 13, "capabilities.manifests": 14 },
+  settings: { "capabilities.hints": 10, "capabilities.cards": 13, "capabilities.manifests": 14, "capabilities.pages": 17 },
   wake: { source: 10 },
   utterance: { source: 10, typed: 15 },
   partial: { source: 10 },
@@ -70,6 +71,8 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   card: { cardId: 13 },
   manifest: { text: 14 },
   chart: { reading: 16 },
+  seen: { light: 17 },
+  arrange: { do: 17 },
   watch: { "cameras.source": 14 },
   display: { part: 15 },
 };
@@ -733,6 +736,9 @@ export const DEVICE_NOTICE_LATER_MINUTES = 10;
 /** What `device notice` answers. `recorded: false`: it is no notice of this device's, or it was settled elsewhere. */
 export const DeviceNoticeResultSchema = z.object({ recorded: z.boolean() });
 export type DeviceNoticeResult = z.infer<typeof DeviceNoticeResultSchema>;
+/** What `device seen` and `device arrange` answer. `taken: false`: there is no such page any more, or none at all here. */
+export const DevicePagesResultSchema = z.object({ taken: z.boolean() });
+export type DevicePagesResult = z.infer<typeof DevicePagesResultSchema>;
 
 /**
  * What a card on a small screen is (`device.card`): `ask`, a call that waits for the person's yes; `careful`, one that
@@ -929,6 +935,10 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
   sinceDeviceProtocol(13, z.strictObject({ action: z.literal("card"), cardId: DeviceNoticeIdSchema, answer: z.enum(DEVICE_CARD_ANSWERS) })),
   /** The person at a named device opened the chart of one of the home's readings that its screen shows (device protocol 16). */
   sinceDeviceProtocol(16, z.strictObject({ action: z.literal("chart"), ...HOME_CHART_ASK })),
+  /** What is looked at on the device's screens, and how these are (device protocol 17): only that is read, and it is kept nowhere. */
+  sinceDeviceProtocol(17, z.strictObject({ action: z.literal("seen"), ...DEVICE_SEEN })),
+  /** What the person at the device did with its pages (device protocol 17): answered once the list (`device.pages`) says so. */
+  sinceDeviceProtocol(17, z.strictObject({ action: z.literal("arrange"), ...DEVICE_ARRANGE }).refine(arranges, DEVICE_ARRANGE_MESSAGE)),
   /**
    * What became of something the watch asked it to do (`device.say`, `device.show`, `device.call`, device protocol 15):
    * not taken, and why, or taken; how far it is; and how it ended, once.
@@ -972,6 +982,8 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
         cards: sinceDeviceProtocol(13, z.boolean().optional()),
         /** Device protocol 16: it has a screen with the pages of a home's sensors, which can be told to open one (`device.page`). */
         home: sinceDeviceProtocol(16, z.boolean().optional()),
+        /** Device protocol 17: it has a page for each thing it was asked for, and so many of them on one at the most (`device.pages`). */
+        pages: sinceDeviceProtocol(17, z.number().int().min(1).max(DEVICE_PAGE_HOLDS_MAX).optional()),
         /** Device protocol 14: the manifests it has, one for each board that has one. The answer says which to send (`device manifest`). */
         manifests: sinceDeviceProtocol(
           14,
@@ -1229,6 +1241,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
   notice: DeviceNoticeResultSchema,
   card: DeviceCardResultSchema,
   chart: HomeChartSchema,
+  seen: DevicePagesResultSchema,
+  arrange: DevicePagesResultSchema,
   accept: DeviceCallAnswerResultSchema,
   progress: DeviceCallAnswerResultSchema,
   catalog: DeviceCallAnswerResultSchema,
@@ -1268,10 +1282,13 @@ export const DEVICE_ANSWER_SCHEMAS = {
  * - 16: what a named device's screen shows of the home's sensors, the `device.home` event on its watch, and the chart of one
  *   that is remembered (`device chart`); the page of it that it is to open, the `device.page` event there; and the numbers of
  *   an answer that it draws (`device brief`'s `figures`).
+ * - 17: the pages a person asked a named device for, and what they show: that it has them (`capabilities.pages`), the
+ *   `device.pages` and `device.fill` events on its watch, what is looked at (`device seen`), and what the person did with
+ *   them there (`device arrange`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 16;
+export const DEVICE_PROTOCOL_VERSION = 17;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

@@ -44,6 +44,8 @@ const NAMED_DEVICE_ACTIONS: readonly DevicePayload["action"][] = [
   "notice",
   "card",
   "chart",
+  "seen",
+  "arrange",
   "accept",
   "progress",
   "result",
@@ -258,6 +260,9 @@ export function namedDeviceDependencies(
     | "answerNotice"
     | "answerCard"
     | "chart"
+    | "seen"
+    | "arrange"
+    | "pagesHoldChanged"
     | "answerCall"
     | "happened"
     | "takeCatalog"
@@ -311,6 +316,9 @@ export function namedDeviceDependencies(
       takeCatalog: own.takeCatalog,
       takeSetting: own.takeSetting,
       chart: own.chart,
+      seen: own.seen,
+      arrange: own.arrange,
+      pagesHoldChanged: own.pagesHoldChanged,
       loudness: own.loudness,
       attachDisplay: own.attachDisplay,
       screen: own.screen,

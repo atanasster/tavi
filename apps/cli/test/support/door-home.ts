@@ -5,6 +5,7 @@ import { afterEach } from "vitest";
 import { createDoorSecretStore, HOUSEHOLD_ROOT_REF } from "../../src/features/credentials/store.js";
 import type { HouseholdRoot } from "../../src/features/door/certificates.js";
 import { runDoor, type DoorHooks } from "../../src/features/door/serve.js";
+import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { main } from "../../src/main.js";
 import { hubOwner } from "./hub-owner.js";
 import { dialDoor, listens, type LinkClient } from "./link-client.js";
@@ -47,10 +48,15 @@ export const deviceCommand =
   };
 
 /** An owner with the device `greenhouse`, and its door open. */
-export async function greenhouse(model?: ModelPort, options?: Parameters<typeof hubOwner>[3], hooks?: (directory: string) => DoorHooks) {
+export async function greenhouse(
+  model?: ModelPort,
+  options?: Parameters<typeof hubOwner>[3],
+  hooks?: (directory: string) => DoorHooks,
+  prices?: PriceReader,
+) {
   const directory = directories.create();
   await addDevices(directory, ["greenhouse"]);
-  const { runtime } = await hubOwner(directory, running, model, options);
+  const { runtime } = await hubOwner(directory, running, model, options, prices);
   const port = await freePort();
   await door(directory, "on", "--listen", "127.0.0.1", "--port", String(port));
   serving(directory, hooks?.(directory));

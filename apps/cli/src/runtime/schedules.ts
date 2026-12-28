@@ -15,6 +15,8 @@ import {
 import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/schedule-scheduler";
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
+import { createDevicePages } from "../features/device/pages.js";
+import { createReads } from "../features/device/reads.js";
 import { STOPPED_LATE, createDeviceCalls } from "../features/device/calls.js";
 import { createDeviceCatalogs } from "../features/device/catalogs.js";
 import { createDeviceCards } from "../features/device/cards.js";
@@ -22,6 +24,7 @@ import { cardGridsOf } from "../features/device/declared.js";
 import { noticeWaitingManifests } from "../features/device/manifest-notice.js";
 import { createDeviceNotices } from "../features/device/notices.js";
 import { finnhubReader } from "../features/prices/finnhub.js";
+import { pricePages } from "../features/prices/shown.js";
 import { registerPriceTools } from "../features/prices/tools.js";
 import { registerReminderTools } from "../features/reminders/tools.js";
 import { fireScheduleNow, type ScheduleFireNow } from "../features/schedules/actions.js";
@@ -308,16 +311,27 @@ export function composeSchedules(composed: RoutinesContext) {
   // Prices, with the person's own Finnhub key, and those a named device keeps on its screen.
   const prices =
     overrides.pricesOverride ?? finnhubReader({ secret: async (reference) => await secrets.getSecret(reference), now: () => clock.now() });
+  const reads = createReads({ now: () => clock.now() });
   const deviceLive = createLiveNumbers({
     dataDirectory: options.dataDirectory,
     tasks: persistencePort.repositories.tasks,
     prices,
+    reads,
     now: () => clock.now(),
     zoneOf: reader.zoneOf,
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
   });
-  registerPriceTools(tools, { prices, live: deviceLive });
+  const devicePages = createDevicePages({
+    dataDirectory: options.dataDirectory,
+    tasks: persistencePort.repositories.tasks,
+    kinds: { price: pricePages(prices) },
+    reads,
+    now: () => clock.now(),
+    ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
+    warn: (message, fields) => logger.warn(message, fields),
+  });
+  registerPriceTools(tools, { prices, live: deviceLive, pages: devicePages });
   devices.onChange(({ kind, device }) => {
     if (kind === "changed") {
       void noticeWaitingManifests(
@@ -337,6 +351,7 @@ export function composeSchedules(composed: RoutinesContext) {
     deviceCards.talked(device.id);
     deviceNotices.forget(device.id);
     deviceLive.forget(device.id);
+    devicePages.forget(device.id);
   });
   // When the routine prunes last ran (ms): they reclaim old rows, which needs
   // no 30-second cadence.
@@ -488,6 +503,7 @@ export function composeSchedules(composed: RoutinesContext) {
   return {
     deviceLive,
     deviceNotices,
+    devicePages,
     deviceCalls,
     deviceCatalogs,
     deviceCards,

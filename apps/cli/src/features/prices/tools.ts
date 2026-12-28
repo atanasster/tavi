@@ -3,6 +3,7 @@ import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
 import type { LiveNumbers } from "../device/live.js";
+import type { PagesOwner } from "../device/pages.js";
 import type { PriceReader } from "./finnhub.js";
 
 /** The price tool's id. */
@@ -15,13 +16,14 @@ const InputSchema = z.strictObject({
     .enum(["once", "live", "stop"])
     .optional()
     .describe(
-      '"once": only answer; "live": keep it on this device\'s screen, read again every few seconds until midnight: for keep, show, follow, stream, or anything about the screen or display; "stop": take it off (no name: all)',
+      '"once": only answer; "live": keep it on this device\'s screen and up to date there: for keep, show, follow, stream, or anything about the screen or display; "stop": take it off (no name: all)',
     ),
 });
 
 export interface PriceToolDependencies {
   readonly prices: PriceReader;
   readonly live: Pick<LiveNumbers, "follow" | "stop">;
+  readonly pages: Pick<PagesOwner, "ask" | "remove">;
 }
 
 /**
@@ -57,10 +59,18 @@ async function quoted(deps: PriceToolDependencies, input: z.infer<typeof InputSc
   const found = input.name === undefined ? undefined : await deps.prices.find(input.name, signal);
   if (input.name !== undefined && found === undefined)
     throw new TaviError("NOT_FOUND", `no US share, fund or known cryptocurrency is called "${input.name}"`);
-  if (input.show === "stop") return { stopped: await deps.live.stop(context, found?.symbol) };
+  if (input.show === "stop") {
+    const pages = await deps.pages.remove(context, { kind: "price", ...(found === undefined ? {} : { key: found.symbol }) });
+    // Also one that was followed there before the device had pages, or while only another board of it was on.
+    return { stopped: (pages ?? 0) + (await deps.live.stop(context, found?.symbol)) };
+  }
   if (found === undefined) throw new TaviError("INVALID_INPUT", `${PRICE_TOOL_ID}: name says what to price`);
   const quote = await deps.prices.quote(found, signal);
-  const onScreen = input.show === "live" ? await deps.live.follow(context, found) : undefined;
+  // On a device with pages each question has one; on any other a price stays on the screen where that was asked for.
+  const page = await deps.pages.ask(context, { kind: "price", key: found.symbol, title: quote.title }, quote);
+  // It has a page now, which is read only while somebody looks.
+  if (page !== undefined) await deps.live.stop(context, found.symbol);
+  const onScreen = page ?? (input.show === "live" ? await deps.live.follow(context, found) : undefined);
   return {
     name: quote.title,
     symbol: quote.symbol,

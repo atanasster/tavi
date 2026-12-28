@@ -40,6 +40,8 @@ export interface SensorState {
   cardsTaken: boolean;
   /** Whether it said that it has a screen with the pages of a home (`settings`' `capabilities.home`). */
   homeTaken: boolean;
+  /** How many things a page of its screen has room for, where it said that it has pages for what is asked (`settings`' `capabilities.pages`). */
+  pagesHold: number | undefined;
   /** The last request acted on from a direction, rounded to 5°, on the monotonic clock: what a "stop" or "not you" soon after dismisses. */
   lastVoice: { readonly azimuthDeg: number; readonly atMs: number } | undefined;
   /** Speech not acted on since the owner started, for where it came from: by sector (`formatVoiceSector`), and by beam. */
@@ -65,6 +67,7 @@ function createSensorState(): SensorState {
     hintsTaken: undefined,
     cardsTaken: false,
     homeTaken: false,
+    pagesHold: undefined,
     lastVoice: undefined,
     ignoredSpeech: { total: 0, sectors: new Map(), beams: 0 },
   };

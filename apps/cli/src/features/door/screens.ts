@@ -20,11 +20,12 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 
 import type { Asks } from "./bells.js";
+import { boardPages, type BoardPages } from "./board-pages.js";
 import type { DeviceSession } from "./session.js";
 
 /**
  * What the small screens of a device's boards show: the time, a reminder that is due, the card its person is asked on,
- * the numbers they keep in view and how the home's sensors are. The door decides nothing: it passes on what the owner
+ * the numbers they keep in view, how the home's sensors are, and the pages it was asked for (`board-pages.ts`). The door decides nothing: it passes on what the owner
  * sends its device, to the boards that show it, and what a person answers there back.
  */
 
@@ -83,6 +84,8 @@ export interface BoardScreens {
   readonly answer: (screen: Screen, answer: Answer) => boolean;
   /** A person opened a chart on a board; false when that board shows no home. */
   readonly open: (screen: Screen, open: Open) => boolean;
+  /** The pages a person asked the device for: what a board says of them, and that the owner watches or a board is gone. */
+  readonly pages: Omit<BoardPages, "pages" | "fill">;
   /** A card is up that a press on the confirm button says yes to: never one of what cannot be undone. */
   readonly asks: () => boolean;
   /**
@@ -148,6 +151,8 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
       if (taken?.recorded === false) log("a card was over before it was answered");
     });
   };
+
+  const pages = boardPages({ screens, ask, log, nowMs });
 
   let live: Live | undefined;
   let home: DeviceHome = NO_HOME;
@@ -258,6 +263,10 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
           if (show("home", { type: "page", page, ...definedOnly({ room, reading, ago, days: back }) })) onPage();
           return;
         }
+        case "device.pages":
+          return pages.pages(event);
+        case "device.fill":
+          return pages.fill(event);
         case "device.card": {
           const { cardId: id, card: kind, title, note, seconds } = event;
           if (kind === "gone") return cardOver(id);
@@ -335,6 +344,7 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
       else waits.next = open;
       return true;
     },
+    pages,
     asks: () => asked() !== undefined,
     confirmAt: (atMs) => {
       const id = asked();

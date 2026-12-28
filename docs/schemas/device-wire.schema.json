@@ -1689,6 +1689,444 @@
                 },
                 "kind": {
                   "type": "string",
+                  "const": "device.pages"
+                },
+                "pages": {
+                  "maxItems": 6,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 65279
+                      },
+                      "name": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          }
+                        ]
+                      },
+                      "on": {
+                        "minItems": 1,
+                        "maxItems": 6,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 65279
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "weather",
+                                "price"
+                              ]
+                            },
+                            "title": {
+                              "type": "string",
+                              "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,16}$",
+                              "x-tavi-rules": [
+                                {
+                                  "rule": "text.whole",
+                                  "text": "The string holds no half of a surrogate pair."
+                                }
+                              ]
+                            },
+                            "deep": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 5
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "kind",
+                            "title",
+                            "deep"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "x-tavi-rules": [
+                          {
+                            "rule": "device.pages.halved",
+                            "text": "In reading order the depths of a page's things are those of the leaves of one tree, each part halved whole: 0; or 1 and 1; or 1, 2 and 2."
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "on"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "go": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65279
+                },
+                "rest": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 65279
+                }
+              },
+              "required": [
+                "protocolVersion",
+                "epoch",
+                "sequence",
+                "runId",
+                "attemptId",
+                "at",
+                "kind",
+                "pages"
+              ],
+              "x-tavi-rules": [
+                {
+                  "rule": "device.pages.named",
+                  "text": "Each page, and each thing on them, has a number of its own; go and rest name one of the pages."
+                }
+              ],
+              "x-tavi-since": 17
+            },
+            {
+              "type": "object",
+              "properties": {
+                "protocolVersion": {
+                  "type": "number",
+                  "const": 9
+                },
+                "epoch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "runId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "attemptId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "kind": {
+                  "type": "string",
+                  "const": "device.fill"
+                },
+                "fill": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 65279
+                    },
+                    "at": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 4294967295
+                    },
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "live",
+                        "late",
+                        "closed",
+                        "paused"
+                      ]
+                    },
+                    "price": {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,12}$",
+                          "x-tavi-rules": [
+                            {
+                              "rule": "text.whole",
+                              "text": "The string holds no half of a surrogate pair."
+                            }
+                          ]
+                        },
+                        "change": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 32767
+                        },
+                        "up": {
+                          "type": "boolean"
+                        },
+                        "coin": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "value"
+                      ],
+                      "additionalProperties": false,
+                      "x-tavi-rules": [
+                        {
+                          "rule": "link.live.moved",
+                          "text": "A number's change and up come together, or neither does."
+                        }
+                      ]
+                    },
+                    "weather": {
+                      "type": "object",
+                      "properties": {
+                        "line": {
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,64}$",
+                          "x-tavi-rules": [
+                            {
+                              "rule": "text.whole",
+                              "text": "The string holds no half of a surrogate pair."
+                            }
+                          ]
+                        },
+                        "brief": {
+                          "type": "string",
+                          "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,24}$",
+                          "x-tavi-rules": [
+                            {
+                              "rule": "text.whole",
+                              "text": "The string holds no half of a surrogate pair."
+                            }
+                          ]
+                        },
+                        "unit": {
+                          "type": "string",
+                          "enum": [
+                            "C",
+                            "F"
+                          ]
+                        },
+                        "sky": {
+                          "type": "string",
+                          "enum": [
+                            "clear",
+                            "partly",
+                            "cloud",
+                            "fog",
+                            "drizzle",
+                            "rain",
+                            "pour",
+                            "sleet",
+                            "snow",
+                            "storm",
+                            "wind"
+                          ]
+                        },
+                        "day": {
+                          "type": "boolean"
+                        },
+                        "wet": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        "wind": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 255
+                        },
+                        "now": {
+                          "type": "integer",
+                          "minimum": -99,
+                          "maximum": 199
+                        },
+                        "low": {
+                          "type": "integer",
+                          "minimum": -99,
+                          "maximum": 199
+                        },
+                        "high": {
+                          "type": "integer",
+                          "minimum": -99,
+                          "maximum": 199
+                        },
+                        "rise": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1439
+                        },
+                        "set": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "maximum": 1439
+                        },
+                        "hours": {
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 23
+                            },
+                            "t": {
+                              "minItems": 12,
+                              "maxItems": 12,
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": -99,
+                                "maximum": 199
+                              }
+                            },
+                            "sky": {
+                              "minItems": 12,
+                              "maxItems": 12,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "enum": [
+                                  "clear",
+                                  "partly",
+                                  "cloud",
+                                  "fog",
+                                  "drizzle",
+                                  "rain",
+                                  "pour",
+                                  "sleet",
+                                  "snow",
+                                  "storm",
+                                  "wind"
+                                ]
+                              }
+                            },
+                            "day": {
+                              "type": "string",
+                              "pattern": "^[01]{12}$"
+                            },
+                            "wet": {
+                              "minItems": 12,
+                              "maxItems": 12,
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 255
+                              }
+                            },
+                            "chance": {
+                              "minItems": 12,
+                              "maxItems": 12,
+                              "type": "array",
+                              "items": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 100
+                              }
+                            }
+                          },
+                          "required": [
+                            "from",
+                            "t",
+                            "sky",
+                            "day",
+                            "wet",
+                            "chance"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "line",
+                        "brief",
+                        "unit",
+                        "sky",
+                        "day",
+                        "wet",
+                        "wind",
+                        "now",
+                        "low",
+                        "high",
+                        "hours"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "at",
+                    "state"
+                  ],
+                  "x-tavi-rules": [
+                    {
+                      "rule": "device.fill.one",
+                      "text": "A thing shows a price or a weather: one of the two, not both."
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "protocolVersion",
+                "epoch",
+                "sequence",
+                "runId",
+                "attemptId",
+                "at",
+                "kind",
+                "fill"
+              ],
+              "x-tavi-since": 17
+            },
+            {
+              "type": "object",
+              "properties": {
+                "protocolVersion": {
+                  "type": "number",
+                  "const": 9
+                },
+                "epoch": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "sequence": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                "runId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "attemptId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                },
+                "kind": {
+                  "type": "string",
                   "const": "device.card"
                 },
                 "cardId": {

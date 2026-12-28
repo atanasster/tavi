@@ -11,6 +11,19 @@ import {
   deviceBriefForms,
   deviceFiguresForms,
 } from "./device-ipc.js";
+import {
+  arranges,
+  DEVICE_ARRANGE,
+  DEVICE_ARRANGE_MESSAGE,
+  DEVICE_FILL,
+  DEVICE_FILL_MESSAGE,
+  DEVICE_PAGE_HOLDS_MAX,
+  DEVICE_PAGES,
+  DEVICE_PAGES_MAX,
+  DEVICE_SEEN,
+  fillsOne,
+  type DevicePages,
+} from "./device-pages.js";
 import { EMBODIMENT_LIFECYCLES } from "./embodiment.js";
 import { HOME_CHART_ASK, HomeChartSchema, type HomeChart } from "./home-charts.js";
 import { DeviceHomeSchema, HomeDaySchema, HomePageSchema, type DeviceHome } from "./home-sensors.js";
@@ -155,6 +168,8 @@ export const LinkCapabilitySchema = z.discriminatedUnion("cap", [
   bare("card"),
   /** It has pages for the home's sensors, and is told how those are that a person lets it show. */
   bare("home"),
+  /** It has a page for each thing it was asked for, `holds` of them on one at the most, and says which are looked at (`seen`). */
+  cap("pages", { holds: z.number().int().min(1).max(DEVICE_PAGE_HOLDS_MAX) }),
   /** It has a manifest, which says what it is: declared last. */
   ManifestCapabilitySchema,
 ]);
@@ -241,6 +256,10 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
   }),
   /** The person opened the chart of one of the home's readings: its pieces (`chart`) say `id`. */
   z.strictObject({ type: z.literal("open"), id: u32, ...HOME_CHART_ASK }),
+  /** What is looked at, as that changes and once it is welcomed: only then is it told its pages. A page counts once it has stayed for a moment. */
+  z.strictObject({ type: z.literal("seen"), ...DEVICE_SEEN }),
+  /** What a person did with the pages there. */
+  z.strictObject({ type: z.literal("arrange"), ...DEVICE_ARRANGE }).refine(arranges, DEVICE_ARRANGE_MESSAGE),
 ]);
 export type LinkClientMessage = z.infer<typeof LinkClientMessageSchema>;
 
@@ -353,6 +372,24 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("spark"), ...HomeDaySchema.shape }),
   /** The page of the home that it is to open now, since a person at its device asked for what is on it. */
   z.strictObject({ type: z.literal("page"), ...HomePageSchema.shape }),
+  /**
+   * The pages a person asked the device for, whole and in place of all before: in pieces, as a home's. `go` and `rest` name one of them, and
+   * come with the last. A board shows none of its own instead, and takes off none of what is urgent.
+   */
+  z
+    .strictObject({
+      type: z.literal("pages"),
+      n: z
+        .number()
+        .int()
+        .min(0)
+        .max(DEVICE_PAGES_MAX - 1),
+      of: z.number().int().min(1).max(DEVICE_PAGES_MAX),
+      ...DEVICE_PAGES,
+    })
+    .refine(({ n, of }) => n < of, LINK_HOME_MESSAGE),
+  /** What one thing on a page shows, in place of what it showed. */
+  z.strictObject({ type: z.literal("fill"), ...DEVICE_FILL }).refine(fillsOne, DEVICE_FILL_MESSAGE),
   /** The numbers of the answer that is being said, for a board with those pages to draw. `private`: as a brief's. */
   z.strictObject({ type: z.literal("figures"), figures: deviceFiguresForms(shownText), private: z.boolean().optional() }),
   /** The chart that was asked for as `id` (`open`), in pieces as a home comes: of a part that is in none, nothing is known. */
@@ -392,6 +429,26 @@ export function linkHomePieces(home: DeviceHome): readonly HomePiece[] {
       else pieces.push({ ...none, [list]: [one] });
     }
   return pieces.map((piece, n) => ({ ...piece, n, of: pieces.length }));
+}
+
+type PagesPiece = Extract<LinkServerMessage, { readonly type: "pages" }>;
+/** What a list of pages is sent as: as few messages of `LINK_HOME_PIECE_BYTES` as hold it, each with whole pages. */
+export function linkPagesPieces({ pages, ...which }: DevicePages): readonly PagesPiece[] {
+  // As if each were the last, which says more.
+  const none: PagesPiece = { type: "pages", n: DEVICE_PAGES_MAX - 1, of: DEVICE_PAGES_MAX, pages: [], ...which };
+  const pieces: PagesPiece[] = [none];
+  for (const page of pages) {
+    const last = pieces.at(-1) ?? none;
+    const longer: PagesPiece = { ...last, pages: [...last.pages, page] };
+    if (last.pages.length === 0 || utf8Bytes(JSON.stringify(longer)) <= LINK_HOME_PIECE_BYTES) pieces[pieces.length - 1] = longer;
+    else pieces.push({ ...none, pages: [page] });
+  }
+  return pieces.map(({ go: _go, rest: _rest, ...piece }, n) => ({
+    ...piece,
+    n,
+    of: pieces.length,
+    ...(n === pieces.length - 1 ? definedOnly(which) : {}),
+  }));
 }
 
 type ChartPiece = Extract<LinkServerMessage, { readonly type: "chart" }>;

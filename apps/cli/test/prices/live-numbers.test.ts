@@ -3,6 +3,7 @@ import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { createLiveNumbers } from "../../src/features/device/live.js";
+import { createReads } from "../../src/features/device/reads.js";
 import type { Priced, PriceQuote, PriceReader } from "../../src/features/prices/finnhub.js";
 
 /** The numbers a named device keeps on its screen, on a clock the test moves and prices it sets. */
@@ -57,11 +58,14 @@ function setUp(directory = directories.create()) {
     warn: (message) => {
       throw new Error(message);
     },
-    after: (ms, act) => {
-      const timer = { ms, act };
-      timers.add(timer);
-      return () => timers.delete(timer);
-    },
+    reads: createReads({
+      now: () => new Date(at.now).toISOString(),
+      after: (ms, act) => {
+        const timer = { ms, act };
+        timers.add(timer);
+        return () => timers.delete(timer);
+      },
+    }),
   });
   const sent: (readonly DeviceLiveNumber[])[] = [];
   /** What a watch is told as it opens, when there is nothing to show. */
@@ -246,6 +250,15 @@ describe("the numbers a named device keeps on its screen", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(third.reads).toHaveLength(0);
     expect(third.sent).toHaveLength(0);
+  });
+
+  it("shows the others when one of them cannot be read as the watch opens", async () => {
+    const { at, live, sent, watch } = setUp();
+    at.fails = ["APPLE"];
+    for (const title of ["Apple", "Bitcoin"]) await live.follow(asking("mini"), priced(title));
+    watch();
+    await waitFor(() => sent.length === 1);
+    expect(sent[0]).toMatchObject([{ title: "Bitcoin" }]);
   });
 
   it("is a device's chat's alone", async () => {

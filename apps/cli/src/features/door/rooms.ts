@@ -78,6 +78,9 @@ const SAY_EVERY_MS = 1_000;
 /** The same of what is answered on a board's screen. */
 const ANSWERS_BURST = 10;
 const ANSWER_EVERY_MS = 1_000;
+/** And so many times it may have its pages changed: quicker than a finger does it, since one that was let go would come back there. */
+const ARRANGES_BURST = 32;
+const ARRANGE_EVERY_MS = 200;
 /** How often the time the boards show is looked at. */
 const CLOCK_CHECK_MS = 60_000;
 /** How often the owner is asked again what language and time zone the household keeps, for a board that shows the time. */
@@ -419,9 +422,11 @@ export function openRooms({
           if (begins && muted(room)) room.muting ??= { on: true };
           void mute(room);
         },
+        onWatched: () => screens.pages.again(),
         onLost: () => {
           replies.lost();
           screens.lost();
+          screens.pages.lost();
           for (const { calls } of boards) calls.stop();
         },
         onEvent: (event, subscriptionId) => {
@@ -856,6 +861,7 @@ export function openRooms({
           : openGateway({ place: `${device.deviceId}/${board.part}`, max: carries, send: mine.send, take: onCarried, times });
       const maySay = allowance(SAYS_BURST, SAY_EVERY_MS, nowMs);
       const mayAnswer = allowance(ANSWERS_BURST, ANSWER_EVERY_MS, nowMs);
+      const mayArrange = allowance(ARRANGES_BURST, ARRANGE_EVERY_MS, nowMs);
       let healthAt: number | undefined;
       const refuse = (error: LinkErrorCode): void => void board.connection.send({ type: "error", error, fatal: false });
       room.boards.add(mine);
@@ -911,6 +917,13 @@ export function openRooms({
               case "open":
                 if (!room.screens.open(mine, message)) refuse("unknown");
                 return;
+              case "seen":
+                if (!room.screens.pages.seen(mine, message)) refuse("unknown");
+                return;
+              case "arrange":
+                if (!mayArrange()) room.screens.pages.missed(mine);
+                else if (!room.screens.pages.arrange(mine, message)) refuse("unknown");
+                return;
               case "input":
                 senses.moved(message, halfTripMs());
                 return;
@@ -952,6 +965,7 @@ export function openRooms({
             for (const [name, tunnel] of controllersHere) if ([...movers.values()].includes(tunnel)) controllersHere.delete(name);
             room.boards.delete(mine);
             room.ears.left(mine);
+            room.screens.pages.left();
             // Nobody hears the rest.
             if (!speaks(room)) room.mouth.hush();
             // The card may have been on its screen alone.
@@ -1053,8 +1067,19 @@ function offersOf(boards: ReadonlySet<RoomBoard>): Offered {
     })
     .sort((left, right) => (left.part < right.part ? -1 : 1));
   const kinds = [...new Set([...boards].flatMap(({ slots }) => slots.flatMap(({ capability }) => kindsOf(capability))))].sort();
+  // Of two screens that show the same pages, the one with room for less says how much there is for all.
+  const holds = [...boards].flatMap(({ slots }) =>
+    slots.flatMap(({ capability }) => (capability.cap === "pages" ? [capability.holds] : [])),
+  );
   return {
-    device: { kinds, hints: has(boards, "audio.in"), cards: has(boards, "card"), home: has(boards, "home"), manifests },
+    device: {
+      kinds,
+      hints: has(boards, "audio.in"),
+      cards: has(boards, "card"),
+      home: has(boards, "home"),
+      ...(holds.length === 0 ? {} : { pages: Math.min(...holds) }),
+      manifests,
+    },
     cameras: [...boards].flatMap(camerasOf),
   };
 }
