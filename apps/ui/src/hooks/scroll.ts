@@ -69,7 +69,7 @@ const placeOf = (element: HTMLElement): number => Math.min(Math.max(0, element.s
  * A sent turn (`moments.turn`) takes the view whatever it was doing, and is
  * followed only until its message reaches the top of the view: a long answer
  * is read from its start, with `behind` saying there is more. The reader
- * scrolling, or `jump`, lets go of the message.
+ * scrolling away from there, or `jump`, lets go of the message.
  */
 export function useAutoscroll(
   ref: RefObject<HTMLElement | null>,
@@ -111,18 +111,20 @@ export function useAutoscroll(
     last.current = placeOf(element);
   }, []);
 
+  /** Where the message of the turn held is at the top of the view; `undefined` with none held, or none drawn. */
+  const heldTop = useCallback((element: HTMLElement): number | undefined => {
+    if (held.current === undefined) return undefined;
+    const message = [...element.querySelectorAll<HTMLElement>("[data-run]")].find((each) => each.dataset["run"] === held.current);
+    if (message === undefined) return undefined;
+    return Math.max(0, element.scrollTop + message.getBoundingClientRect().top - element.getBoundingClientRect().top - TURN_GAP);
+  }, []);
+
   /** The end of what there is to read, or the message of the turn held, should that come first. */
   const place = useCallback(
     (element: HTMLElement): void => {
-      if (asideNow.current !== undefined) return;
-      const message = [...element.querySelectorAll<HTMLElement>("[data-run]")].find((each) => each.dataset["run"] === held.current);
-      const top =
-        message === undefined
-          ? element.scrollHeight
-          : Math.max(0, element.scrollTop + message.getBoundingClientRect().top - element.getBoundingClientRect().top - TURN_GAP);
-      scrollTo(element, top);
+      if (asideNow.current === undefined) scrollTo(element, heldTop(element) ?? element.scrollHeight);
     },
-    [scrollTo],
+    [scrollTo, heldTop],
   );
 
   /** Something arrived: gone to by a reader who follows, or counted for one who does not. */
@@ -203,6 +205,10 @@ export function useAutoscroll(
       const top = placeOf(element);
       last.current = top;
       if (own || asideNow.current !== undefined) return;
+      // The browser scrolls too, to keep what is read in its place as the page above it changes. Still where the
+      // message held puts the view, it is no scroll of the reader's.
+      const message = heldTop(element);
+      if (message !== undefined && Math.abs(top - Math.min(message, endOf(element))) <= 1) return;
       held.current = undefined;
       const short = endOf(element) - top;
       // At the end (to a fraction of a pixel) follows, whichever way it was come by: content that shrank moves the view up too.
@@ -217,7 +223,7 @@ export function useAutoscroll(
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     return () => element.removeEventListener("scroll", onScroll);
-  }, [ref, follow]);
+  }, [ref, follow, heldTop]);
 
   // The scroller itself resized (the composer grew with attachments or a long draft, the window shrank): a reader
   // following the end keeps it, rather than its last lines slipping under the composer. Read from a ref, so the

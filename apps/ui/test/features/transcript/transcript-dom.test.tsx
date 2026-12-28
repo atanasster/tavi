@@ -350,6 +350,32 @@ describe("scroll discipline", () => {
       expect(page.querySelector(".state")?.textContent).toBe("following");
     });
 
+    it("holds the message through a scroll of the browser's own, as the page above it grows and shrinks", async () => {
+      const page = await mount(<Turn size={10} />);
+      const runs = page.querySelector<HTMLDivElement>(".runs");
+      if (runs === null) return;
+      measure(runs, { scrollHeight: 1500, clientHeight: 400 });
+      messageAt(runs, 1200);
+      await rerender(<Turn size={10} turn="turn-2" />);
+      // The browser keeps what is read in its place: at the end both times, with the message still short of the top.
+      for (const grown of [400, 30]) {
+        measure(runs, { scrollHeight: 1500 + grown, clientHeight: 400 });
+        messageAt(runs, 1200 + grown);
+        runs.scrollTop = 1100 + grown;
+        await act(async () => runs.dispatchEvent(new Event("scroll")));
+      }
+      measure(runs, { scrollHeight: 3000, clientHeight: 400 });
+      await rerender(<Turn size={500} turn="turn-2" />);
+      expect(runs.scrollTop).toBe(1230 - TURN_GAP);
+      expect(page.querySelector(".behind")?.textContent).toBe("behind");
+      // At the top of the view, what goes from above it moves the view up, and is no scroll up of the reader's.
+      messageAt(runs, 1130);
+      runs.scrollTop = 1130 - TURN_GAP;
+      await act(async () => runs.dispatchEvent(new Event("scroll")));
+      expect(page.querySelector(".state")?.textContent).toBe("following");
+      expect(page.querySelector(".behind")?.textContent).toBe("behind");
+    });
+
     it("lets go of the message once the reader scrolls: the view is theirs", async () => {
       const page = await mount(<Turn size={10} />);
       const runs = page.querySelector<HTMLDivElement>(".runs");

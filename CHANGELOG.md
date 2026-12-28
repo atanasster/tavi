@@ -298,6 +298,8 @@ change behaviour or stored data.
 
 - The web chat no longer jumps under your finger. Scrolling up stops following an answer at once, and
   scrolling back down moves nothing by itself. It used to snap to the end from 96 pixels away.
+- A long answer in the web chat stays at its start while it is written, with **Jump to latest** for the rest.
+  The view used to run along to its end.
 - Trajectory, Held files and Agents open at their top, not at their end, and the transcript comes back where
   you left it.
 - On a phone, **Hide chats** is no longer covered by the button that shows the chat's panel.
