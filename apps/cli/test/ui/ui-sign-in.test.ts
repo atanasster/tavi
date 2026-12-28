@@ -60,8 +60,13 @@ interface Auth {
   readonly secret: string;
 }
 
+/** On a connection of its own: a kept one may be the bridge's that a test just closed, and a POST on it is not sent again. */
 const post = async (bridge: UiBridge, path: string, body: unknown = {}, headers: Record<string, string> = {}): Promise<Response> =>
-  await fetch(`${bridge.origin}${path}`, { method: "POST", headers: { origin: bridge.origin, ...headers }, body: JSON.stringify(body) });
+  await fetch(`${bridge.origin}${path}`, {
+    method: "POST",
+    headers: { origin: bridge.origin, connection: "close", ...headers },
+    body: JSON.stringify(body),
+  });
 
 const tryIn = async (bridge: UiBridge, given: Partial<{ name: string; password: string; keep: boolean }> = {}, headers = {}) =>
   await post(bridge, UI_SIGN_IN_PATH, { name: "Admin", password: PASSWORD, keep: true, ...given }, { "user-agent": IPHONE, ...headers });

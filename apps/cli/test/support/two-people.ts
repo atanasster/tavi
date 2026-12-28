@@ -68,6 +68,8 @@ export async function twoPeople(
       approvalRequiredFor: ["mutating"],
       devFixtureTools: true,
       scheduleSweepEnabled: false,
+      // The video tools are offered where FFmpeg is found: a file every host has stands in for it, and none of these tests runs it.
+      video: { ffmpeg: process.execPath, ffprobe: process.execPath },
       ...runtimeOptions,
     },
     overrides: {

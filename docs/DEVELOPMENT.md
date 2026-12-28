@@ -819,7 +819,7 @@ request (a newer push to a pull request cancels its older run), on
 flowchart LR
   push["a push to main, or a pull request"] --> ci["ci.yml: parallel jobs on ubuntu-24.04 and windows-latest"]
   ci --> typecheck["typecheck: audit, lint, build, typecheck, knip"]
-  ci --> cli["test-cli"]
+  ci --> cli["test-cli: four shards"]
   ci --> packages["test-packages on Node 24.15.0, the newest 24 and 26"]
   ci --> miniweb["browser-miniweb: real Chromium on fixture pages"]
   ci --> profileArm["profile-arm: the owner's profile on ubuntu-24.04-arm, recorded"]
@@ -837,7 +837,7 @@ flowchart LR
 | Job | Runs |
 | --- | --- |
 | `typecheck` | `pnpm audit --prod --audit-level high` (accepted advisories are listed, each with its reason, under `auditConfig` in `pnpm-workspace.yaml`), `pnpm run lint`, `pnpm run build`, then `pnpm run typecheck`, `pnpm run knip`, `knip --production --include dependencies` (a runtime dependency only tests import) and `pnpm run lint:css`. |
-| `test-cli` | Installs the Linux sandbox (bubblewrap, socat, ripgrep, and lifts Ubuntu 24.04's user-namespace restriction), since PDF processing and plugin workers run only confined, then `pnpm exec turbo run test --filter=@tavi/cli`, which builds the CLI (and the canvas) first. |
+| `test-cli` | The CLI's tests, in four shards. Each installs the Linux sandbox (bubblewrap, socat, ripgrep, and lifts Ubuntu 24.04's user-namespace restriction), since PDF processing and plugin workers run only confined, then runs `pnpm exec turbo run test --filter=@tavi/cli -- --shard=N/4`, which builds the CLI (and the canvas) first. |
 | `test-packages` | Every other package's tests, a build of the canvas (for its bundle budget), then the repository-wide tests (`pnpm exec vitest run`), on Node 24.15.0 (the floor), the newest Node 24 and Node 26. |
 | `browser-miniweb` | Installs Chromium, then runs the browser's guards against real Chromium on local fixture pages (`tests/integration/browser-miniweb.real.test.ts` with `TAVI_REAL_TESTS=1`; zero cases run is a failure), then records the per-action timing bench (`evals/browser/timing.ts`), which never fails the run. |
 | `profile-arm` | On `ubuntu-24.04-arm`: `pnpm run build`, then `scripts/profile-serve.mjs` at 3 iterations with `--unit-flags --gc` and the device profile, and `scripts/serve-loads.mjs`, both uploaded as the `profile-arm` artifact (see [Linux arm64](#linux-arm64)). Recorded, not asserted: the job never fails the run, and a hosted runner is not a board, so its figures are for comparing runs. |
