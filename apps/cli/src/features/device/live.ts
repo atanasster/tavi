@@ -21,7 +21,7 @@ import { namedDeviceStateFolder } from "./named.js";
  * The numbers a named device keeps on its screen (`device.live`): prices followed by asking for them there. The model
  * is asked once, to begin; from then on they are read here, every few seconds, for as long as the device watches.
  *
- * Each ends when told to stop, or with the day. A closed market is looked at seldom. One that
+ * Each ends when told to stop, or with the day. One whose market is closed is looked at seldom, whatever the others do. One that
  * cannot be read says so after `PAUSED_AFTER` tries, with the last price it had. They are kept over a restart, and
  * while the device is away nothing is read: nobody is looking.
  */
@@ -32,6 +32,13 @@ import { namedDeviceStateFolder } from "./named.js";
  */
 const EVERY_MS = 15_000;
 const CLOSED_EVERY_MS = 10 * 60_000;
+/**
+ * One that is due this soon after a reading is read with it, so that the device is told of both at once. Its last one is
+ * then older than the reader keeps a price (`QUOTE_KEPT_MS`), so that it is given a new one.
+ */
+const TOGETHER_MS = 5_000;
+/** A timer may fire a moment before its time. */
+const EARLY_MS = 50;
 /** After this many readings missed one after another, it is said to be paused. */
 const PAUSED_AFTER = 4;
 /** They end with the day, but one asked for late in the evening is still seen for an hour. */
@@ -75,6 +82,8 @@ interface Watching {
   readonly send: (numbers: readonly DeviceLiveNumber[]) => void;
   /** What was sent last, so that a reading that changed nothing is not sent; nothing yet as it opens. */
   sent: string | undefined;
+  /** When each symbol is to be read next; one that is not here, now. */
+  readonly due: Map<string, number>;
   callOff: () => void;
   /** Aborted as the watch ends, or as a newer reading begins. */
   reading: AbortController;
@@ -141,8 +150,11 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
     const theirs = before?.workspaceId === watch.workspaceId && deps.ownerAllowed(before.workspaceId, before.principalId);
     const followed = before !== undefined && theirs ? before.followed.filter((one) => Date.parse(one.until) > nowMs()) : [];
     if (before !== undefined && theirs && followed.length !== before.followed.length) keep(deviceId, { ...before, followed });
+    const now = nowMs();
+    const isDue = ({ symbol }: { readonly symbol: string }): boolean => (watch.due.get(symbol) ?? 0) <= now + EARLY_MS;
+    const together = ({ symbol }: { readonly symbol: string }): boolean => (watch.due.get(symbol) ?? 0) <= now + TOGETHER_MS;
     await Promise.all(
-      followed.map(async ({ symbol, title }) => {
+      (followed.some(isDue) ? followed.filter(together) : []).map(async ({ symbol, title }) => {
         try {
           last.set(symbol, { quote: await deps.prices.quote({ symbol, title }, reading.signal), missed: 0 });
         } catch {
@@ -151,6 +163,10 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
           const known = last.get(symbol);
           last.set(symbol, { ...(known?.quote === undefined ? {} : { quote: known.quote }), missed: (known?.missed ?? 0) + 1 });
         }
+        // Only a reading that said so makes it slow: one that was missed is tried again soon.
+        const known = last.get(symbol);
+        const closed = known?.missed === 0 && known.quote?.market === "closed";
+        if (!reading.signal.aborted) watch.due.set(symbol, nowMs() + (closed ? CLOSED_EVERY_MS : EVERY_MS));
       }),
     );
     if (reading.signal.aborted) return;
@@ -161,9 +177,8 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
       watch.send(numbers);
     }
     if (followed.length === 0) return;
-    const closed = numbers.length === followed.length && numbers.every((number) => number.state === "closed");
-    const ends = Math.min(...followed.map((one) => Date.parse(one.until))) - nowMs();
-    watch.callOff = after(Math.max(1_000, Math.min(closed ? CLOSED_EVERY_MS : EVERY_MS, ends)), () => begin(deviceId));
+    const next = Math.min(...followed.map((one) => Math.min(watch.due.get(one.symbol) ?? 0, Date.parse(one.until))));
+    watch.callOff = after(Math.max(1_000, next - nowMs()), () => begin(deviceId));
   };
   const begin = (deviceId: string): void => {
     refresh(deviceId).catch((error: unknown) =>
@@ -190,7 +205,7 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
       const earlier = watching.get(deviceId);
       earlier?.callOff();
       earlier?.reading.abort();
-      const mine: Watching = { workspaceId, send, sent: undefined, callOff: () => {}, reading: new AbortController() };
+      const mine: Watching = { workspaceId, send, sent: undefined, due: new Map(), callOff: () => {}, reading: new AbortController() };
       watching.set(deviceId, mine);
       begin(deviceId);
       return () => {
@@ -211,6 +226,8 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
       const gone = others.length === DEVICE_LIVE_MAX ? others.shift() : undefined;
       const followed = [...others, { symbol: priced.symbol, title: priced.title, until }];
       keep(deviceId, { workspaceId: context.workspaceId, principalId: context.principalId, followed });
+      // Asked for again, it is read again.
+      watching.get(deviceId)?.due.delete(priced.symbol);
       begin(deviceId);
       return { until, ...(gone === undefined ? {} : { instead: gone.title }) };
     },

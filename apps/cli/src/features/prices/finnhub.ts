@@ -1,4 +1,5 @@
 import { FINNHUB_CREDENTIAL_REF, TaviError } from "@tavi/contracts";
+import { withProviderSignal } from "@tavi/runtime";
 import { z } from "zod";
 
 import type { FetchLike } from "../mcp/client.js";
@@ -99,6 +100,7 @@ export function finnhubReader(options: {
   const names = new Map<string, Priced>();
   const quotes = new Map<string, { readonly readAt: number; readonly quote: PriceQuote }>();
   let market: { readonly readAt: number; readonly open: boolean } | undefined;
+  let marketAsked: Promise<boolean | undefined> | undefined;
   const nowMs = (): number => Date.parse(options.now());
 
   const key = async (): Promise<string | undefined> => {
@@ -147,18 +149,24 @@ export function finnhubReader(options: {
     return parsed.data;
   };
 
-  /** Whether the US market is open; `undefined` when Finnhub did not say. */
-  const marketOpen = async (signal: AbortSignal): Promise<boolean | undefined> => {
-    if (market !== undefined && nowMs() - market.readAt < MARKET_KEPT_MS) return market.open;
+  const askMarket = async (): Promise<boolean | undefined> => {
     try {
-      const { isOpen } = await ask("stock/market-status", { exchange: "US" }, MarketSchema, signal);
+      // It is no one caller's: one that gives up must not end it for the others, and `ask` ends it in time.
+      const { isOpen } = await ask("stock/market-status", { exchange: "US" }, MarketSchema, new AbortController().signal);
       market = { readAt: nowMs(), open: isOpen };
       return isOpen;
-    } catch (error) {
-      if (signal.aborted) throw error;
+    } catch {
       // The price is still worth having: its own time tells whether it moves.
       return undefined;
+    } finally {
+      marketAsked = undefined;
     }
+  };
+  /** Whether the US market is open; `undefined` when Finnhub did not say. Shares read at one moment ask it once. */
+  const marketOpen = async (): Promise<boolean | undefined> => {
+    if (market !== undefined && nowMs() - market.readAt < MARKET_KEPT_MS) return market.open;
+    marketAsked ??= askMarket();
+    return marketAsked;
   };
 
   return {
@@ -181,7 +189,7 @@ export function finnhubReader(options: {
       if (kept !== undefined && nowMs() - kept.readAt < QUOTE_KEPT_MS) return kept.quote;
       const [{ c: price, dp, t }, open] = await Promise.all([
         ask("quote", { symbol: priced.symbol }, QuoteSchema, signal),
-        isCoin(priced.symbol) ? true : marketOpen(signal),
+        isCoin(priced.symbol) ? true : withProviderSignal(marketOpen(), signal),
       ]);
       // What it does not price it answers in noughts.
       if (price <= 0 || t <= 0) throw new TaviError("UNAVAILABLE", `Finnhub has no price for ${priced.symbol}`);

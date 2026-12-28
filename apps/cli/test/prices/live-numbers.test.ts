@@ -18,8 +18,18 @@ const CHATS: Readonly<Record<string, Partial<TaskRecord>>> = {
   typed: { creationOperationKey: "ui:1" },
 };
 
+/** Whether something is so of this one: of all, or of those named. */
+const of = (which: boolean | readonly string[], what: Priced): boolean =>
+  typeof which === "boolean" ? which : which.includes(what.symbol);
+
 function setUp(directory = directories.create()) {
-  const at = { now: NOON, price: 273.4, fails: false, closed: false, allowed: true };
+  const at = {
+    now: NOON,
+    price: 273.4,
+    fails: false as boolean | readonly string[],
+    closed: false as boolean | readonly string[],
+    allowed: true,
+  };
   const reads: string[] = [];
   const timers = new Set<{ readonly ms: number; readonly act: () => void }>();
   const prices: PriceReader = {
@@ -27,8 +37,14 @@ function setUp(directory = directories.create()) {
     find: async (name) => priced(name),
     quote: async (what): Promise<PriceQuote> => {
       reads.push(what.symbol);
-      if (at.fails) throw new Error("no network");
-      return { ...what, price: at.price, changePercent: 1.2, at: new Date(at.now).toISOString(), market: at.closed ? "closed" : "open" };
+      if (of(at.fails, what)) throw new Error("no network");
+      return {
+        ...what,
+        price: at.price,
+        changePercent: 1.2,
+        at: new Date(at.now).toISOString(),
+        market: of(at.closed, what) ? "closed" : "open",
+      };
     },
   };
   const live = createLiveNumbers({
@@ -147,6 +163,74 @@ describe("the numbers a named device keeps on its screen", () => {
     await waitFor(() => sent.length === 1);
     expect(sent[0]).toMatchObject([{ state: "closed" }]);
     expect(await next()).toBe(600_000);
+  });
+
+  it("reads a share at the slow pace once its market is closed, also beside a coin that trades all night", async () => {
+    const { at, live, next, reads, sent, watch } = setUp();
+    at.closed = ["APPLE", "NVIDIA"];
+    watch();
+    for (const title of ["Bitcoin", "Apple", "Nvidia"]) await live.follow(asking("mini"), priced(title));
+    await waitFor(() => sent.at(-1)?.length === 3);
+    reads.length = 0;
+    // Nine minutes and three quarters: the coin each time, and the shares not once.
+    for (let i = 0; i < 39; i += 1) expect(await next()).toBe(15_000);
+    expect(new Set(reads)).toEqual(new Set(["BITCOIN"]));
+    await next();
+    expect(reads.slice(-3).sort()).toEqual(["APPLE", "BITCOIN", "NVIDIA"]);
+  });
+
+  it("tries a share whose market is closed again soon when a reading was missed, and says so after a minute", async () => {
+    const { at, live, next, sent, watch } = setUp();
+    at.closed = ["APPLE"];
+    watch();
+    for (const title of ["Bitcoin", "Apple"]) await live.follow(asking("mini"), priced(title));
+    await waitFor(() => sent.at(-1)?.length === 2);
+    at.fails = ["APPLE"];
+    for (let i = 0; i < 40; i += 1) await next();
+    expect(sent.at(-1)?.[1]?.state).toBe("closed");
+    for (let i = 0; i < 3; i += 1) await next();
+    expect(sent.at(-1)?.map((number) => number.state)).toEqual(["live", "paused"]);
+  });
+
+  it("reads a closed share at once when it is asked for again", async () => {
+    const { at, live, sent, watch } = setUp();
+    at.closed = true;
+    watch();
+    await live.follow(asking("mini"), priced("Apple"));
+    await waitFor(() => sent.length === 1);
+    at.now += 60_000;
+    at.price = 280;
+    await live.follow(asking("mini"), priced("Apple"));
+    await waitFor(() => sent.length === 2);
+    expect(sent[1]?.[0]?.value).toBe("$280.00");
+  });
+
+  it("reads one when its timer fires a moment early", async () => {
+    const { at, live, next, reads, sent, watch } = setUp();
+    watch();
+    await live.follow(asking("mini"), priced("Apple"));
+    await waitFor(() => sent.length === 1);
+    at.now -= 1;
+    await next();
+    expect(reads).toHaveLength(2);
+  });
+
+  it("reads one that is asked for between two readings by itself, and from the next on all together", async () => {
+    const { at, live, next, reads, sent, watch } = setUp();
+    watch();
+    await live.follow(asking("mini"), priced("Apple"));
+    await waitFor(() => sent.length === 1);
+    at.now += 5_000;
+    await live.follow(asking("mini"), priced("Tesla"));
+    await waitFor(() => sent.at(-1)?.length === 2);
+    expect(reads).toEqual(["APPLE", "TESLA"]);
+    expect(await next()).toBe(10_000);
+    expect(await next()).toBe(15_000);
+    expect(reads.slice(2)).toEqual(["APPLE", "TESLA", "APPLE", "TESLA"]);
+    // To take one off reads nothing.
+    await live.stop(asking("mini"), "TESLA");
+    await waitFor(() => sent.at(-1)?.length === 1);
+    expect(reads).toHaveLength(6);
   });
 
   it("is still there after a restart, and shows nothing for one who no longer acts here", async () => {

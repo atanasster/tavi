@@ -1,3 +1,4 @@
+import { waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
 import { changeText, finnhubReader, priceText, shareTitle, type PriceReader } from "../../src/features/prices/finnhub.js";
@@ -68,6 +69,42 @@ describe("prices from Finnhub", () => {
     at.now += 6_000;
     await reader.quote(APPLE, signal);
     expect(asked.filter((request) => request.path === "quote")).toHaveLength(2);
+  });
+
+  it("asks once whether the market is open for all shares read at one moment, and again after a minute", async () => {
+    const asked: string[] = [];
+    const at = { now: OPEN };
+    let say: () => void = () => {};
+    const said = new Promise<void>((resolve) => {
+      say = resolve;
+    });
+    // The market's answer is held back, and one who gives up ends what is asked with that signal.
+    const fetch: FetchLike = async (input, init) => {
+      const path = new URL(input).pathname.replace("/api/v1/", "");
+      asked.push(path);
+      if (path !== "quote")
+        await Promise.race([
+          said,
+          new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason))),
+        ]);
+      return new Response(JSON.stringify(path === "quote" ? quote(273.4, 1.2, 5) : { isOpen: true }));
+    };
+    const reader = finnhubReader({ secret: async () => "key-of-mine", now: () => new Date(at.now).toISOString(), fetch });
+    const markets = () => asked.filter((path) => path === "stock/market-status").length;
+    const all = ["AAPL", "MSFT", "NVDA"].map((symbol) => ({ symbol, title: symbol }));
+    const leaves = new AbortController();
+    const first = reader.quote({ symbol: "F", title: "Ford" }, leaves.signal);
+    await waitFor(() => markets() === 1);
+    const others = Promise.all(all.map((one) => reader.quote(one, signal)));
+    // It has its price already, and is not kept waiting for the market.
+    leaves.abort();
+    await expect(first).rejects.toThrow();
+    say();
+    expect((await others).map((one) => one.market)).toEqual(["open", "open", "open"]);
+    expect(markets()).toBe(1);
+    at.now += 61_000;
+    await Promise.all(all.map((one) => reader.quote(one, signal)));
+    expect(markets()).toBe(2);
   });
 
   it("says when the market is closed, and when a price comes late", async () => {
