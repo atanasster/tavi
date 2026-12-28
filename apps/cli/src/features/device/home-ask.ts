@@ -30,7 +30,7 @@ import type { HomeMonth, HomeSpan, HomeYear } from "@tavi/sensors";
  * those are `home-screens.ts`, and nothing here is logged.
  */
 
-export const HOME_ASKED = [...HOME_READING_KINDS, "doors", "alarms", "presence"] as const;
+const HOME_ASKED = [...HOME_READING_KINDS, "doors", "alarms", "presence"] as const;
 /** What it is about: one of those, or what else a device of theirs measures. */
 type Asked = (typeof HOME_ASKED)[number] | HomeOtherKind;
 export const HOME_WHENS = ["now", "today", "night", "yesterday", "week", "month", "year", "usual"] as const;
@@ -181,7 +181,7 @@ function whatSaid({ home }: HomeView, said: string): Asked {
 }
 
 /** What it is called to whoever asked: two that their maker calls the same are told apart by the quantity. */
-export function called({ measures = [] }: Pick<DeviceHome, "measures">, what: Asked): string {
+function called({ measures = [] }: Pick<DeviceHome, "measures">, what: Asked): string {
   if (!isOtherKind(what)) return what;
   const title = measures.find(({ reading }) => reading === what)?.title ?? readingTitle("en", quantityOf(what));
   return measures.filter((one) => one.title === title).length > 1 ? `${title} (${quantityOf(what)})` : title;

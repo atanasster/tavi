@@ -571,7 +571,8 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     }
     await run({ temperature: "usual", humidity: "usual" });
     expect(JSON.parse((await run({ action: "home", format: "json" })).out)).not.toHaveProperty("comfortable");
-  });
+    // Every command opens the store three times, and this runs over a dozen: more than the suite's 30 s on a busy machine.
+  }, 120_000);
 
   it("change a door to a window, and move the last sensor of a room to a new one where there is room for no more", async () => {
     const dataDirectory = directories.create();
@@ -591,5 +592,6 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     expect(home.sensors.filter(({ is }) => is === "door" || is === "window")).toEqual([
       { sensor: "ha:binary_sensor.bath", is: "window", name: "Bath" },
     ]);
-  });
+    // A sensor for each room the home may have, each command opening the store three times: more than the suite's 30 s.
+  }, 120_000);
 });

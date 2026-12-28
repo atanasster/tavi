@@ -29,7 +29,7 @@ const HOURS = 24;
 const DAYS = 7;
 
 /** A place that has weather. `key` is where it is, to about a kilometre, and all that is needed to ask for its weather. */
-export interface Place {
+interface Place {
   readonly key: string;
   /** Short enough for a small screen, in the language it was asked in. */
   readonly title: string;
@@ -37,7 +37,7 @@ export interface Place {
   readonly name: string;
 }
 
-export interface WeatherHour {
+interface WeatherHour {
   /** When it begins, in seconds since 1970. */
   readonly at: number;
   /** In degrees Celsius. */
@@ -48,7 +48,7 @@ export interface WeatherHour {
   readonly wet: number;
   readonly chance?: number;
 }
-export interface WeatherDay {
+interface WeatherDay {
   readonly at: number;
   readonly sky: DeviceSky;
   readonly low: number;

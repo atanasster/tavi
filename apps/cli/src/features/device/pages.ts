@@ -178,7 +178,7 @@ export interface PageSaid {
 }
 
 /** What a model is told of it. */
-export type PageToldModel =
+type PageToldModel =
   | PageSaid
   | { readonly done: "not done"; readonly why: string }
   /** With what there is, by which it may find what was meant. */
