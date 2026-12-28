@@ -9,6 +9,7 @@ export function Confirm({
   title,
   message,
   action,
+  working: workingLabel,
   onConfirm,
   onClose,
   children,
@@ -18,7 +19,10 @@ export function Confirm({
   /** A choice the confirm also asks, under its message. */
   readonly children?: ReactNode;
   readonly action: string;
-  readonly onConfirm: () => Promise<void>;
+  /** What the action's button says while it is on its way, for one that may take a moment. */
+  readonly working?: string;
+  /** False keeps the dialog open: it was refused, and what is under the message says why. */
+  readonly onConfirm: () => Promise<boolean | void>;
   readonly onClose: () => void;
 }) {
   const t = useT();
@@ -37,10 +41,10 @@ export function Confirm({
           disabled={working}
           onClick={() => {
             setWorking(true);
-            void onConfirm().then(onClose);
+            void onConfirm().then((done) => (done === false ? setWorking(false) : onClose()));
           }}
         >
-          {action}
+          {working ? (workingLabel ?? action) : action}
         </Button>
       </div>
     </Modal>

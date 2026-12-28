@@ -565,7 +565,7 @@ describe("the canvas store", () => {
     store.dispose();
     const restored = createCanvasStore(fakeClient().client, {
       ...own,
-      memory: { load: () => ({ taskId: "home-task", conversationId: "home:operator" }), save: () => undefined },
+      memory: { load: () => ({ taskId: "home-task", conversationId: "home:operator" }), save: () => undefined, clear: () => undefined },
     });
     expect(restored.getSnapshot().home).toBe("home-task");
     restored.dispose();
@@ -1379,7 +1379,7 @@ describe("the canvas store", () => {
         ...more,
       });
       /** The page on Sam's chat, whose list holds it until a search leaves it out, and which Sam shares until `shared` is off. */
-      const open = async (signedIn = true) => {
+      const open = async (signedIn = true, whose: Record<string, unknown> = {}) => {
         sequence = 0;
         keys = 0;
         const owner = { shared: true, answers: true };
@@ -1387,7 +1387,7 @@ describe("the canvas store", () => {
           const { action, query, taskIds, needs } = payload as { action?: string; query?: string; taskIds?: string[]; needs?: string[] };
           if (command !== "tasks" || action !== "list") return { ok: true, result: {} };
           if (taskIds !== undefined && !owner.answers) return { ok: false, error: { code: "INVALID_INPUT", message: "an older owner" } };
-          const rows = needs === undefined && query === undefined && owner.shared ? [row("task-1")] : [];
+          const rows = needs === undefined && query === undefined && owner.shared ? [row("task-1", whose)] : [];
           return { ok: true, result: { action: "list", rows, truncated: false } };
         });
         fake.queueRun({ ok: true, result: { taskId: "task-1", subscriptionId: "sub-1", conversationId: "ui-1" } });
@@ -1415,6 +1415,16 @@ describe("the canvas store", () => {
         store.dispose();
       });
 
+      it("is said to be deleted when it was the reader's own, signed in or not", async () => {
+        for (const signedIn of [true, false]) {
+          const { store, owner } = await open(signedIn, { principalId: "operator" });
+          owner.shared = false;
+          await store.loadSessions({ query: "something else" });
+          expect(store.getSnapshot()).toMatchObject({ runs: [], takenOut: { taskId: "task-1", deleted: true } });
+          store.dispose();
+        }
+      });
+
       it("goes from the page once the reader is taken out of it", async () => {
         const { store, owner, chat } = await open();
         owner.shared = false;
@@ -1429,8 +1439,11 @@ describe("the canvas store", () => {
         expect(chat()).toMatchObject({ principalId: "p-sam" });
         expect(chat()).not.toHaveProperty("members");
         expect(chat()).not.toHaveProperty("waitsFor");
+        // One the list leaves out is asked for by its id: its row is still known, and still says nothing of who is in it.
         await store.loadSessions({ query: "something else" });
-        expect(fake.requests.some(({ payload }) => (payload as { taskIds?: unknown }).taskIds !== undefined)).toBe(false);
+        expect(fake.requests.some(({ payload }) => (payload as { taskIds?: unknown }).taskIds !== undefined)).toBe(true);
+        expect(chat()).toMatchObject({ principalId: "p-sam" });
+        expect(chat()).not.toHaveProperty("members");
         store.dispose();
       });
 
@@ -2158,8 +2171,48 @@ describe("the canvas store", () => {
     const remembered = { taskId: "task-1", conversationId: "ui-1" };
     const memoryOf = (initial?: typeof remembered) => {
       const saved: (typeof remembered)[] = [];
-      return { saved, memory: { load: () => initial, save: (task: typeof remembered) => void saved.push(task) } };
+      let kept = initial;
+      const memory = {
+        load: () => kept,
+        save: (task: typeof remembered) => void saved.push((kept = task)),
+        clear: () => {
+          kept = undefined;
+        },
+      };
+      return { saved, memory };
     };
+
+    it("starts afresh when the remembered chat was deleted, and asks for it no more", async () => {
+      const { client, fake } = fakeClient();
+      fake.subscribeResponse = { ok: false, error: { code: "NOT_FOUND", message: "Task task-1 does not exist" } };
+      const { memory } = memoryOf(remembered);
+      const store = createCanvasStore(client, { ...options, memory });
+      await settle();
+      expect(store.getSnapshot().runs).toEqual([]);
+      expect(memory.load()).toBeUndefined();
+    });
+
+    it("begins no side chat from a chat deleted since", async () => {
+      const { client, fake } = fakeClient();
+      fake.queueRun({ ok: true, result: { taskId: "task-2", subscriptionId: "sub-2", conversationId: "ui-2" } });
+      const store = createCanvasStore(client, options);
+      store.newTask("task-1");
+      expect(store.getSnapshot().next).toMatchObject({ kind: "new", side: true });
+      store.forget("task-1");
+      expect(store.getSnapshot().next).not.toHaveProperty("side");
+      store.submit("name a colour");
+      await settle();
+      expect(fake.runs[0]?.payload).not.toHaveProperty("parentChatId");
+    });
+
+    it("keeps the remembered chat when another one is deleted", () => {
+      const { memory } = memoryOf(remembered);
+      const store = createCanvasStore(fakeClient().client, { ...options, memory });
+      store.forget("task-2");
+      expect(memory.load()).toEqual(remembered);
+      store.forget("task-1");
+      expect(memory.load()).toBeUndefined();
+    });
 
     it("remembers the page's last task once its conversation is known, and again as it settles", async () => {
       sequence = 0;
@@ -3204,7 +3257,7 @@ describe("canvas disposal", () => {
     fake.subscribeResponse = { ok: true, result: { replayed: 1 } };
     const store = createCanvasStore(client, {
       ...options,
-      memory: { load: () => ({ taskId: "task-1", conversationId: "c" }), save: () => undefined },
+      memory: { load: () => ({ taskId: "task-1", conversationId: "c" }), save: () => undefined, clear: () => undefined },
     });
     await settle();
     store.dispose();

@@ -180,7 +180,7 @@ by the id the feed showed ([INSPECT.md](INSPECT.md)).
 
 Forgotten means gone from the database file, not only from its tables. The
 database runs SQLite's `secure_delete`, so forgetting a memory, forgetting or
-rewinding a chat, deleting a chat's checkpoints, or no longer having the home's
+rewinding a chat, [deleting one](WEB-UI.md#deleting-a-chat), deleting a chat's checkpoints, or no longer having the home's
 readings remembered overwrites what was deleted with zeros, and about a second later the write-ahead log (`tavi.sqlite-wal`),
 whose older frames could still hold it, is checkpointed and truncated. A
 reader holding an older snapshot (a backup in progress) delays that; it is

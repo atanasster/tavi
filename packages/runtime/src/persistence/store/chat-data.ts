@@ -66,7 +66,7 @@ function chatTree(db: Database, taskId: string): readonly string[] {
 }
 
 /** A memory record a chat is to take with it, and whom it is forgotten as. */
-export interface ChatMemoryRecord {
+interface ChatMemoryRecord {
   readonly recordId: string;
   /** Who wrote it, who alone can have it forgotten: not always the chat's own person. */
   readonly principalId: string;

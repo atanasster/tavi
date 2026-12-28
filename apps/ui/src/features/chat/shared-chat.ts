@@ -39,6 +39,13 @@ export const isShareable = (
   row.status !== "canceled";
 
 /**
+ * Whether the reader may delete a chat: every one of their own but Home, which never ends, and an agent's task, which
+ * goes with the chat it works for.
+ */
+export const isDeletable = (row: Pick<TaskListRow, "principalId" | "members" | "chatKind" | "rootTaskId">, me: string): boolean =>
+  row.chatKind !== "home" && row.chatKind !== "worker" && row.rootTaskId === undefined && isOwnChat(row, me);
+
+/**
  * Who sent a turn's message: `me` for one sent from this page. One read back says who once the owner kept it, and is
  * the chat's own person's otherwise.
  */

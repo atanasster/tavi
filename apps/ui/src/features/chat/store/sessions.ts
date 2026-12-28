@@ -27,12 +27,11 @@ export function installSessions(ctx: StoreContext): void {
   const seen = (row: TaskListRow): TaskListRow => (options.signedIn === true ? row : without(without(row, "members"), "waitsFor"));
   /**
    * The chats on the page that `rows` leaves out, as the owner lists them now; as the page knew them, when it cannot say.
-   * `gone`: the ones somebody else had shared and the reader is not in any more.
+   * `gone`: the ones the owner lists no more, being deleted, or somebody else's that the reader is not in any more.
    */
   const readOpen = async (
     rows: readonly TaskListRow[],
-  ): Promise<{ readonly open: readonly TaskListRow[]; readonly gone: readonly string[] }> => {
-    if (options.signedIn !== true) return { open: [], gone: [] };
+  ): Promise<{ readonly open: readonly TaskListRow[]; readonly gone: readonly { readonly taskId: string; readonly deleted?: true }[] }> => {
     const listed = new Set(rows.map(taskKey));
     const taskIds = [...new Set(ctx.state.runs.flatMap((run) => ctx.chatOf(run) ?? []))]
       .filter((id) => !listed.has(id))
@@ -49,10 +48,12 @@ export function installSessions(ctx: StoreContext): void {
       .catch(() => undefined);
     const read = answer?.ok === true ? TaskListResultSchema.safeParse(answer.result) : undefined;
     if (read?.success !== true) return { open: known, gone: [] };
-    const open = read.data.rows;
+    const open = read.data.rows.map(seen);
     return {
       open,
-      gone: known.filter((row) => !isOwnChat(row, options.principal) && !open.some((one) => one.taskId === row.taskId)).map(taskKey),
+      gone: known
+        .filter((row) => !open.some((one) => one.taskId === row.taskId))
+        .map((row) => ({ taskId: row.taskId, ...(isOwnChat(row, options.principal) ? { deleted: true as const } : {}) })),
     };
   };
   const loadSessions: CanvasStore["loadSessions"] = async (filters, more = false, refresh = false) => {
@@ -149,11 +150,12 @@ export function installSessions(ctx: StoreContext): void {
           ...(nextCursor ? { nextCursor } : {}),
         },
       });
-      for (const taskId of gone) {
+      for (const { taskId, ...how } of gone) {
         // Left meanwhile by the reader's own hand: it is off the page already.
         if (!ctx.state.runs.some((run) => ctx.chatOf(run) === taskId)) continue;
+        // Said first, while it is still the one on screen.
+        ctx.publish({ ...ctx.state, takenOut: { taskId, ...how } });
         ctx.forget(taskId);
-        ctx.publish({ ...ctx.state, takenOut: { taskId } });
       }
       // The chat shown here waits on its person — a channel's turn raised a round — or took a turn this page did not
       // start (Home reading a worker's answer), while the page holds it settled: taken up again, so it shows live.
@@ -248,9 +250,8 @@ export function installSessions(ctx: StoreContext): void {
       promptsOf(record),
     );
     if (!conversationId) conversations.delete(taskId);
-    // Who is in it, for one the chat list leaves out.
-    if (options.signedIn === true && ctx.state.directory !== undefined && listedChat(ctx.state, taskId) === undefined)
-      void loadSessions(undefined, false, true);
+    // Whose it is and who is in it, for one the chat list leaves out.
+    if (ctx.state.directory !== undefined && listedChat(ctx.state, taskId) === undefined) void loadSessions(undefined, false, true);
   };
   const forget: CanvasStore["forget"] = (taskId) => {
     const gone = ctx.state.runs.filter((run) => ctx.chatOf(run) === taskId);
@@ -262,6 +263,14 @@ export function installSessions(ctx: StoreContext): void {
     conversations.delete(taskId);
     settledSince.delete(taskId);
     if (ctx.settled === taskId) ctx.settled = undefined;
+    // A side chat not yet begun has no chat to come from any more.
+    if (ctx.sideParent === taskId) ctx.sideParent = undefined;
+    if (ctx.sideNotice?.taskId === taskId) ctx.sideNotice = undefined;
+    try {
+      if (options.memory?.load()?.taskId === taskId) options.memory.clear();
+    } catch {
+      // Storage refused: nothing was kept.
+    }
     const stays = (row: TaskListRow): boolean => row.taskId !== taskId;
     listedRows = listedRows.filter(stays);
     const { directory } = ctx.state;

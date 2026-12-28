@@ -1,6 +1,8 @@
 import {
   ArtifactsResultSchema,
   ChatContextAnswerSchema,
+  ChatDeleteAnswerSchema,
+  type ChatDeleteAnswer,
   ChatContextCompactAnswerSchema,
   ChatContextForgetAnswerSchema,
   ChatContextHistoryAnswerSchema,
@@ -160,6 +162,30 @@ export async function listEveryChatNote(
 ): Promise<Outcome<{ readonly records: readonly MemoryItem[]; readonly more: boolean }>> {
   const listed = await listMemoryWhere(client, workspaceId, { chatNotes: true });
   return mapOutcome(listed, (value) => ({ records: value.records, more: value.nextCursor !== undefined }));
+}
+
+/** How many approved memories a chat taught, as a forget offers them: one page, and whether there are more. Its notes count only when asked for. */
+export async function loadTaught(
+  client: SettingsClient,
+  workspaceId: string,
+  taskId: string,
+  { notes = false }: { readonly notes?: boolean } = {},
+): Promise<Outcome<{ readonly count: number; readonly more: boolean }>> {
+  return mapOutcome(await listLearnedHere(client, workspaceId, taskId), ({ records, nextCursor }) => ({
+    count: records.filter((record) => record.status === "approved" && (notes || record.target !== `chat:${taskId}`)).length,
+    more: nextCursor !== undefined,
+  }));
+}
+
+/** Delete a chat for good: its turns, files and folder, and what it taught unless `keepMemory`. */
+export function deleteChat(
+  client: SettingsClient,
+  workspaceId: string,
+  taskId: string,
+  keepMemory: boolean,
+): Promise<Outcome<ChatDeleteAnswer>> {
+  // It is stopped first, which may take a while.
+  return read(client, "tasks", { action: "delete", workspaceId, taskId, keepMemory }, ChatDeleteAnswerSchema, { timeoutMs: 60_000 });
 }
 
 /** The memories this chat's turns were given, most recently used first. */

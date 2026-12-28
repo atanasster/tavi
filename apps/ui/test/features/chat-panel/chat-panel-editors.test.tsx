@@ -456,6 +456,21 @@ describe("the chat panel's memory, editable", () => {
     expect(agent.querySelector('[aria-label="this chat\'s history"]')).toBeNull();
   });
 
+  it("offers to delete the chat under its history, for one the reader may delete", async () => {
+    const onDelete = vi.fn();
+    const shown = async (asks?: () => void) => {
+      const page = await mount(
+        <InWorkspace client={memoryOwner().client} workspaceId="default">
+          <Memory session={chatSession} editable onDelete={asks} />
+        </InWorkspace>,
+      );
+      return button(page.querySelector('[aria-label="this chat\'s history"]') as HTMLElement, "Delete chat…");
+    };
+    expect(await shown()).toBeUndefined();
+    await click(await shown(onDelete));
+    expect(onDelete).toHaveBeenCalledOnce();
+  });
+
   it("forgets the chat's history, offering the memories it taught as a labelled box, and says what went", async () => {
     const { client, sent } = memoryOwner();
     const page = await mount(

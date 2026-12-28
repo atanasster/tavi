@@ -609,6 +609,26 @@ describe("the page's address in the shell", () => {
     expect(page.textContent).not.toContain("not shared with you");
   });
 
+  it("says so when the chat on screen was deleted elsewhere", async () => {
+    const at = fakeNavigation("/tasks/trip");
+    const fake = fakeStore({ connection: "ready", runs: [run("ui-1", "Rome?", { taskId: "trip", status: "completed" })] });
+    const page = await mount(<App store={fake.store} client={silent} workspaceId="default" navigation={at.navigation} />);
+    await act(async () => fake.publish({ connection: "ready", runs: [], takenOut: { taskId: "trip", deleted: true } }));
+    expect(at.path()).toBe("/");
+    expect(page.textContent).toContain("This chat was deleted.");
+  });
+
+  it("says so for a chat just started here, which the address does not name yet", async () => {
+    const at = fakeNavigation("/");
+    const earlier = run("ui-0", "Earlier", { taskId: "earlier", status: "completed" });
+    const fake = fakeStore({ connection: "ready", runs: [earlier, run("ui-1", "Rome?", { taskId: "trip", status: "completed" })] });
+    const page = await mount(<App store={fake.store} client={silent} workspaceId="default" navigation={at.navigation} />);
+    await act(async () => fake.publish({ connection: "ready", runs: [earlier], takenOut: { taskId: "trip", deleted: true } }));
+    expect(page.textContent).toContain("This chat was deleted.");
+    await click(tab(page, ".bar .views", "Settings"));
+    expect(page.textContent).not.toContain("This chat was deleted.");
+  });
+
   it("takes a failed deep link's sentence back when the reader moves on, Back included", async () => {
     const gone = fakeNavigation("/tasks/gone");
     const absent = fakeStore({ connection: "ready", runs: [] }, () => Promise.reject(new Error("Chat not found in this workspace")));

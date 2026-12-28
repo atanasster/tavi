@@ -342,7 +342,8 @@ bookmark with a count the notes it keeps.
   Center's Needs queue still lists. A chat's unread dot clears once you have
   looked at it. These marks are the owner's, kept per workspace under the data
   directory (`ui/`), not the browser's, so they survive `tavi ui` restarting on
-  a new port.
+  a new port. Beside them, the bin deletes the chat for good, archived or not
+  ([below](#deleting-a-chat)).
 - The **+** beside the list (**New side chat**, or **New chat** with Home off)
   starts a new chat: the canvas empties and the next prompt starts a chat of
   its own. With a chat open it is a side chat of that one, and the box says
@@ -554,7 +555,7 @@ long as it lasts: add one, or let the model propose one), what the chat
 answers were given, its scope, and when it was last used, most recent first;
 a listing isn't a use, so what the model only looked through stays out),
 its **History** — **Fresh context** (the chat's next message starts a new
-epoch) and **Forget history…** — and the workspace's memory every chat
+epoch), **Forget history…** and **Delete chat…** — and the workspace's memory every chat
 inherits, folded under its count. When proposals wait, the way to the Command
 Center at the foot says **Review N proposals**. A note can be
 made memory for every chat (**Remember everywhere**) and a lesson kept to this
@@ -964,6 +965,24 @@ tavi tasks history <task-id> rewind --turn <n>
   numbers it, `## Turn n`) and every later turn leave the saved history and what
   the model is given from the chat's next message on, and the turn's message is
   printed to send again.
+
+### Deleting a chat
+
+**Delete chat**, the bin beside **Archive** in the chats list and **Delete chat…** under the panel's **Memory**, erases a
+chat for good. It asks first, by the chat's name, and this cannot be undone.
+
+- **What goes:** everything said in it, its approvals and browser history, its notes and what it proposed that still
+  waits, the files its tools saved, the folder Tavi made for it (its copy in the trash too), the rules that let devices
+  write to it, and the tasks of its agents. **Also forget the N memories this chat taught** is ticked: clear it to keep them.
+- **What stays:** reports published from it, its schedules and reminders, a folder of your computer that you attached, and
+  backups made before. So does what others in a shared chat had Tavi remember. Its side chats become chats of their own; one of a private chat stays private.
+- A turn that is running is stopped first. When something of the chat is still finishing after ten seconds, nothing is
+  deleted, but the chat has ended: it takes no more messages, and you can delete it again.
+- **Home** has no such button: [forget its history](#saved-history-rewind-and-forget) instead. Nor has an agent's task,
+  which goes with the chat it works for, or a chat somebody else shared with you. One you shared goes for everybody in it.
+- The chat of a device, or of a messaging conversation, can be deleted too. The next thing said there begins a new one.
+
+A page that has the chat open goes to Home (a new chat with Home off), and one open elsewhere says that the chat was deleted.
 
 ### Files
 

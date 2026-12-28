@@ -23,7 +23,7 @@ import { isPhone } from "./hooks/page.js";
 import { browserLocale, setLocale, storedLocale } from "./lib/i18n.js";
 import { delay } from "./lib/delay.js";
 import { ask } from "./lib/ipc.js";
-import { readStoredJson, writeStoredJson } from "./lib/storage.js";
+import { readStoredJson, removeStored, writeStoredJson } from "./lib/storage.js";
 import { lazyModule } from "./ui/lazy-module.js";
 import { ViewBoundary } from "./ui/ViewBoundary.js";
 import "./styles/index.css";
@@ -54,6 +54,7 @@ const memory: TaskMemory = {
       : undefined;
   },
   save: (task) => writeStoredJson(TASK_KEY, task, "session"),
+  clear: () => removeStored(TASK_KEY, "session"),
 };
 
 /** The address bar, as `route.ts` reads and writes it. */

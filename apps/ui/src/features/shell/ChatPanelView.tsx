@@ -97,6 +97,7 @@ export function ChatPanelView({
   sections,
   offersReminders,
   navigate,
+  onDelete,
 }: {
   readonly state: ReturnType<CanvasStore["getSnapshot"]>;
   readonly store: CanvasStore;
@@ -112,6 +113,8 @@ export function ChatPanelView({
   readonly setBrowserExpanded: (expanded: boolean) => void;
   readonly chatSummary: ReturnType<typeof useChatSummary>;
   readonly chatEditable: boolean;
+  /** Asks whether to delete the open chat; absent for one that is not the reader's to delete. */
+  readonly onDelete: (() => void) | undefined;
   /** How the chat reaches the reader's others; absent for one that does not, or an owner that knows nothing of it. */
   readonly reach: ChatReach | undefined;
   readonly rename: (title: string | null) => Promise<string | undefined>;
@@ -347,6 +350,7 @@ export function ChatPanelView({
                           proposals={memoryProposals}
                           version={chatLive}
                           onChanged={chatChanged}
+                          onDelete={onDelete}
                           onCenter={sections.includes("identity") ? () => openSection("identity") : undefined}
                         />
                       </>

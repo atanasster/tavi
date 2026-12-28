@@ -177,8 +177,8 @@ export interface CanvasState {
   readonly declined?: string;
   /** Per task read back from its saved history: where an older page begins, while one remains. */
   readonly earlier?: Readonly<Record<string, number>>;
-  /** The chat last taken off the page because whoever shared it took the reader out of it. */
-  readonly takenOut?: { readonly taskId: string };
+  /** The chat last taken off the page because whoever shared it took the reader out of it, or, `deleted`, it was deleted elsewhere. */
+  readonly takenOut?: { readonly taskId: string; readonly deleted?: true };
   /** The person's Home, once the page has seen its task. */
   readonly home?: string;
   /** Where the next prompt goes, as `submit` would send it now: what the composer says. */
@@ -296,6 +296,8 @@ export interface RestoredTask extends RememberedTask {
 export interface TaskMemory {
   load(): RememberedTask | undefined;
   save(task: RememberedTask): void;
+  /** The chat is gone: a reload must not ask for it. */
+  clear(): void;
 }
 
 export interface CanvasStore {

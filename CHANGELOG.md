@@ -8,6 +8,9 @@ change behaviour or stored data.
 
 ### Added
 
+- A chat can be deleted for good, not only archived: **Delete chat** beside **Archive** in the web chat's list, and under
+  **Memory** in its panel. It says what goes and what stays, and forgets what the chat taught unless you clear the box
+  ([WEB-UI.md](docs/WEB-UI.md#deleting-a-chat)).
 - "Show me the air sensor", asked of a device with a screen, opens the page of what that sensor measures as well as
   answering, once a person lets the device read it and show it
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).

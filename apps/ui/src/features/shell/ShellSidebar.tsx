@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 
+import type { TaskListRow } from "@tavi/contracts";
+
 import { CenterNav } from "../center/CenterNav.js";
 import type { CanvasStore } from "../chat/store/types.js";
 import { SessionDirectory } from "../sessions/SessionDirectory.js";
@@ -35,6 +37,8 @@ export function ShellSidebar({
   foldOnPhone,
   newSession,
   newLabel,
+  onDelete,
+  deleted,
   newPrivateSession,
   newOwnSession,
   openHome,
@@ -65,6 +69,10 @@ export function ShellSidebar({
   readonly foldOnPhone: () => void;
   readonly newSession: ReturnType<typeof useChatNavigation>["newSession"];
   readonly newLabel: string;
+  /** Asks whether to delete a chat for good. */
+  readonly onDelete: (row: TaskListRow) => void;
+  /** The chat last deleted on this page. */
+  readonly deleted: string | undefined;
   readonly newPrivateSession: ReturnType<typeof useChatNavigation>["newPrivateSession"];
   readonly openHome: ReturnType<typeof useChatNavigation>["openHome"];
   readonly newOwnSession: ReturnType<typeof useChatNavigation>["newOwnSession"];
@@ -110,6 +118,8 @@ export function ShellSidebar({
             select(taskId);
             foldOnPhone();
           }}
+          onDelete={onDelete}
+          deleted={deleted}
           onNew={newSession}
           newLabel={newLabel}
           onNewPrivate={newPrivateSession}

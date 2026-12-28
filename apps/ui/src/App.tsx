@@ -6,7 +6,7 @@ import { CHAT_INSTRUCTIONS_MAX, isPlumbingOrigin, type ArtifactListRow, type Tas
 import { useResetOnChange } from "./hooks/use-reset-on-change.js";
 import { readThumbnail } from "./features/center/browser-api.js";
 import { useCenterFeed } from "./features/center/feed.js";
-import { waitingCount } from "./features/center/model.js";
+import { rowTitle, waitingCount } from "./features/center/model.js";
 import { useFreshReminders, useReminderNotifications, useUnseenReminders } from "./features/center/ReminderNotifications.js";
 import { CHAT_CONTEXT_FEATURE, loadArchive, renameChat, requestFreshContext } from "./features/chat-panel/api.js";
 import { useChatSummary } from "./features/chat-panel/badges.js";
@@ -19,6 +19,8 @@ import { uploadFile, type UploadAttachment } from "./features/chat/attachments.j
 import type { CanvasStore } from "./features/chat/store/types.js";
 import { useChatModel } from "./features/chat/use-chat-model.js";
 import { useHomeChat, useOpenHome } from "./features/chat/use-home-chat.js";
+import { DeleteChat } from "./features/sessions/DeleteChat.js";
+import { useChatDeletion } from "./features/sessions/use-chat-deletion.js";
 import { useScrollToBrowserTool } from "./features/chat/use-scroll-to-browser-tool.js";
 import { NEED_TOAST_ID, useFaviconDot, useNeedNotifications } from "./features/needs/NeedNotify.js";
 import { usePluginSlots } from "./features/plugin-host/use-plugin-slots.js";
@@ -29,7 +31,7 @@ import { ChatMain, type SentExtra } from "./features/shell/ChatMain.js";
 import { ChatPanelView } from "./features/shell/ChatPanelView.js";
 import { PageRoute, retryPageRoutes } from "./features/shell/PageRoute.js";
 import { BROWSE_FEATURE, FOLDER_FEATURE } from "./features/chat-panel/folder-api.js";
-import { chatReachOf, isOwnChat, listedChat, isShared } from "./features/chat/shared-chat.js";
+import { chatReachOf, isDeletable, isOwnChat, listedChat, isShared } from "./features/chat/shared-chat.js";
 import { nameAtHome, useAtHomeValue } from "./features/shell/AtHome.js";
 import { Bar } from "./features/shell/Bar.js";
 import { MAIN_ADMIN } from "./features/shell/Workspace.js";
@@ -115,7 +117,6 @@ export function App({
   const route = page.route;
   const view = page.view;
   const selected = page.taskId;
-  const routeError = useAddressedTask(page, store, navigate, state.takenOut);
   const [panel, setPanel] = useState<PanelPlace>(() =>
     page.panel === undefined
       ? loadChatPanel()
@@ -160,6 +161,7 @@ export function App({
   const [draft, setDraft] = useState<ReadonlySet<string>>();
   const drafting = draft !== undefined && state.runs.every((run) => draft.has(run.id));
   const current = drafting ? undefined : shell.current;
+  const routeError = useAddressedTask(page, store, navigate, state.takenOut, current?.taskId);
   /** Where the next prompt goes, as the store will send it: what the composer names. */
   const next = state.next ?? { kind: "new" as const };
   const toHome = next.kind === "home";
@@ -205,6 +207,16 @@ export function App({
   /** The chat on screen as the chat list reads it, and the people it can be shared with. */
   const chatRow = listedChat(state, current?.taskId);
   const ownChat = isOwnChat(chatRow, principal ?? MAIN_ADMIN);
+  /** Off a chat that is the reader's no more: to their own Home, or a chat of its own, never a side chat of the one they left. */
+  const leaveChat = (taskId: string): void => {
+    store.forget(taskId);
+    const home =
+      state.home ?? state.directory?.rows.find((row) => row.chatKind === "home" && row.principalId === (principal ?? MAIN_ADMIN))?.taskId;
+    if (!homeChat) newOwnSession();
+    else if (home === undefined) openHome();
+    else select(home);
+  };
+  const deletion = useChatDeletion(store, current?.taskId, leaveChat);
   const atHome = useAtHomeValue({
     client,
     me: me === undefined ? undefined : principal,
@@ -552,6 +564,8 @@ export function App({
             foldOnPhone={foldOnPhone}
             newSession={newSession}
             newLabel={newLabel}
+            onDelete={deletion.ask}
+            deleted={deletion.deleted}
             newPrivateSession={newPrivateSession}
             openHome={openHome}
             newOwnSession={newOwnSession}
@@ -590,16 +604,7 @@ export function App({
                   toHome={toHome}
                   memoryRow={memoryRow}
                   chatRow={chatRow}
-                  onLeft={(taskId) => {
-                    store.forget(taskId);
-                    // To the reader's own Home, or a chat of its own: never a side chat of the one they left.
-                    const home =
-                      state.home ??
-                      state.directory?.rows.find((row) => row.chatKind === "home" && row.principalId === (principal ?? MAIN_ADMIN))?.taskId;
-                    if (!homeChat) newOwnSession();
-                    else if (home === undefined) openHome();
-                    else select(home);
-                  }}
+                  onLeft={leaveChat}
                   memoryRevision={feed.revisions.memory ?? 0}
                   skillRevision={feed.revisions.skill ?? 0}
                   currentWorkers={currentWorkers}
@@ -681,6 +686,7 @@ export function App({
               setBrowserExpanded={setBrowserExpanded}
               chatSummary={chatSummary}
               chatEditable={chatEditable}
+              onDelete={chatRow !== undefined && isDeletable(chatRow, principal ?? MAIN_ADMIN) ? () => deletion.ask(chatRow) : undefined}
               reach={features.includes("chats") ? chatReachOf(chatRow, principal ?? MAIN_ADMIN) : undefined}
               rename={rename}
               instructionsChanged={instructionsChanged}
@@ -705,6 +711,15 @@ export function App({
             />
           ) : null}
         </div>
+        {deletion.asked === undefined ? null : (
+          <DeleteChat
+            taskId={deletion.asked.taskId}
+            title={rowTitle(deletion.asked)}
+            shared={isShared(deletion.asked)}
+            onDeleted={deletion.onDeleted}
+            onClose={deletion.close}
+          />
+        )}
         <ShellOverlays
           sheet={sheet}
           setSheet={setSheet}

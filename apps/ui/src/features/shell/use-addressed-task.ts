@@ -9,13 +9,15 @@ import type { Navigate, PageRoute } from "./route.js";
 /**
  * The chat the address names, opened in the store; and, when it cannot be,
  * the sentence saying so, which the next page change takes back. So for one
- * that was open and is the reader's to see no more (`takenOut`).
+ * that was open and is the reader's to see no more, or was deleted elsewhere (`takenOut`).
  */
 export function useAddressedTask(
   page: PageRoute,
   store: CanvasStore,
   navigate: Navigate,
-  takenOut?: { readonly taskId: string },
+  takenOut?: { readonly taskId: string; readonly deleted?: true },
+  /** The chat on screen, which the address does not name while it is one just started. */
+  shownTaskId?: string,
 ): string | undefined {
   /** A deep link this page could not open, in words the pane shows. */
   const [routeError, setRouteError] = useState<string>();
@@ -56,11 +58,18 @@ export function useAddressedTask(
   }, [page.taskId, store, navigate]);
   const addressed = useRef(page.taskId);
   addressed.current = page.taskId;
+  const shown = useRef(shownTaskId);
   useEffect(() => {
-    if (takenOut === undefined || addressed.current !== takenOut.taskId) return;
-    setRouteError(translateNow("share.takenOut"));
+    const named = addressed.current === takenOut?.taskId;
+    if (takenOut === undefined || (!named && shown.current !== takenOut.taskId)) return;
+    setRouteError(translateNow(takenOut.deleted === true ? "sessions.delete.gone" : "share.takenOut"));
+    if (!named) return;
     correcting.current = true;
     navigate((current) => ({ ...current, taskId: undefined }), { replace: true });
   }, [takenOut, navigate]);
+  // After the one above, which asks what was on screen until now.
+  useEffect(() => {
+    shown.current = shownTaskId;
+  }, [shownTaskId]);
   return routeError;
 }

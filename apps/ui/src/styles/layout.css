@@ -555,8 +555,8 @@ body.sidebar-resizing * {
 }
 
 .session-item .session {
-  /* stylelint-disable-next-line declaration-property-value-disallowed-list -- room for .session-actions, placed over the row's right end */
-  padding-right: 54px;
+  /* Room for .session-actions, three buttons placed over the row's right end. */
+  padding-right: calc(3 * var(--control-height-xs) + var(--space-1-5));
 }
 
 .sidebar .failure {

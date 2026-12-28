@@ -2,7 +2,7 @@ import { rowTitle } from "../center/model.js";
 import { IconButton } from "../../ui/IconButton.js";
 import { Icon } from "../../ui/Icon.js";
 import { nameAtHome, useAtHome } from "../shell/AtHome.js";
-import { isShared } from "../chat/shared-chat.js";
+import { isDeletable, isShared } from "../chat/shared-chat.js";
 import { PeopleInitials } from "../chat/ShareChat.js";
 import { SidebarFrame } from "../shell/SidebarFrame.js";
 import { directoryRows, TASK_STATUS_LABELS } from "../shell/shell.js";
@@ -25,7 +25,7 @@ import {
 import type { CanvasState, CanvasStore } from "../chat/store/types.js";
 import { Failure, Pending } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
-import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
+import { MAIN_ADMIN, useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { useChannelNames } from "../shell/ChannelNames.js";
 import { spoken } from "../chat/store/said.js";
 
@@ -36,6 +36,8 @@ export function SessionDirectory({
   principal,
   selected,
   onSelect,
+  onDelete,
+  deleted,
   onNew,
   newLabel,
   onNewOwn,
@@ -51,6 +53,10 @@ export function SessionDirectory({
   readonly principal?: string | undefined;
   readonly selected: string | undefined;
   readonly onSelect: (id: string) => void;
+  /** Asks whether to delete a chat for good. */
+  readonly onDelete?: ((row: TaskListRow) => void) | undefined;
+  /** The chat last deleted on this page: its marks here go with it, as the owner's copy of them did. */
+  readonly deleted?: string | undefined;
   readonly onNew?: (() => void) | undefined;
   readonly newLabel?: string | undefined;
   /** *New chat* of its own, beside *New side chat* while Home is on. */
@@ -97,6 +103,15 @@ export function SessionDirectory({
     touched.current = true;
     setPreferences(update);
   };
+  useEffect(() => {
+    if (deleted === undefined) return;
+    // The owner has dropped its own marks of it: this is no change of the reader's, which would win over the owner's copy.
+    setPreferences(({ pins, archived: away, seen }) => ({
+      pins: pins.filter((id) => id !== deleted),
+      archived: away.filter((id) => id !== deleted),
+      seen: Object.fromEntries(Object.entries(seen).filter(([id]) => id !== deleted)),
+    }));
+  }, [deleted]);
   useEffect(() => {
     try {
       filters.current = sessionFilters(search);
@@ -201,6 +216,16 @@ export function SessionDirectory({
             })}
             onClick={() => toggle("archived", row.taskId)}
           />
+          {onDelete === undefined || !isDeletable(row, principal ?? MAIN_ADMIN) ? null : (
+            <IconButton
+              icon="trash"
+              size="sm"
+              className="button-xs"
+              label={t("sessions.delete.action")}
+              aria-label={t("sessions.delete.label", { title: rowTitle(row) })}
+              onClick={() => onDelete(row)}
+            />
+          )}
         </div>
       </div>
       {(layout.sides.get(row.taskId) ?? []).map((child) => item(child, true))}

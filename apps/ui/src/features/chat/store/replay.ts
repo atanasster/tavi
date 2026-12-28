@@ -189,6 +189,11 @@ export function installReplay(ctx: StoreContext): void {
           return;
         }
         if (!opened.response.ok) {
+          // The chat this tab last had open was deleted since, here or elsewhere: the page starts afresh, with nothing gone wrong.
+          if (!resume && prompts === undefined && opened.response.error?.code === "NOT_FOUND") {
+            ctx.forget(taskId);
+            return;
+          }
           lost(said("chat.store.replayFailed", { taskId, message: refusedAs(opened.response, said("chat.store.refused")) }));
           return;
         }

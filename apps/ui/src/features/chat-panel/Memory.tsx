@@ -18,6 +18,7 @@ import {
   listChatNotes,
   listLearnedHere,
   listUsedHere,
+  loadTaught,
   loadChatContext,
   moveMemory,
   requestFreshContext,
@@ -64,6 +65,7 @@ export function Memory({
   proposals,
   onCenter,
   onChanged,
+  onDelete,
   version = "",
 }: {
   readonly session?: Session | undefined;
@@ -74,6 +76,8 @@ export function Memory({
   readonly onCenter?: (() => void) | undefined;
   /** Told after each change to the chat's memory, so what shows it elsewhere reads it again. */
   readonly onChanged?: (() => void) | undefined;
+  /** Asks whether to delete the chat; absent for one that is never deleted, or is not the reader's to delete. */
+  readonly onDelete?: (() => void) | undefined;
   /** What changes when the chat's or the workspace's memory may have: both are read again then. */
   readonly version?: string | undefined;
 }) {
@@ -89,6 +93,7 @@ export function Memory({
           key={taskId}
           version={version}
           taskId={taskId}
+          onDelete={onDelete}
           onChanged={() => {
             reload();
             onChanged?.();
@@ -132,7 +137,17 @@ export function Memory({
 }
 
 /** The chat's own memory: resolved to the chat a delegated task belongs to, whose notes it reads. */
-function ChatMemory({ version, taskId, onChanged }: { readonly version: string; readonly taskId: string; readonly onChanged: () => void }) {
+function ChatMemory({
+  version,
+  taskId,
+  onChanged,
+  onDelete,
+}: {
+  readonly version: string;
+  readonly taskId: string;
+  readonly onChanged: () => void;
+  readonly onDelete: (() => void) | undefined;
+}) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
   const { data, error } = useLoaded(() => loadChatContext(client, workspaceId, taskId));
@@ -148,27 +163,15 @@ function ChatMemory({ version, taskId, onChanged }: { readonly version: string; 
           <p className="chat-panel-note meta-sm">{t("chatPanel.memory.historyNote")}</p>
           <FreshContext taskId={taskId} version={version} />
           <ForgetHistory version={version} taskId={taskId} onChanged={onChanged} />
+          {onDelete === undefined ? null : (
+            <Button variant="ghost" size="sm" onClick={onDelete}>
+              {t("sessions.delete.more")}
+            </Button>
+          )}
         </section>
       ) : null}
     </>
   );
-}
-
-/** The approved memories a chat taught (its notes included), as the forget offers them: one page, and whether there are more. */
-async function loadTaught(
-  client: SettingsClient,
-  workspaceId: string,
-  taskId: string,
-): Promise<Outcome<{ readonly count: number; readonly more: boolean }>> {
-  const taught = await listLearnedHere(client, workspaceId, taskId);
-  if (!taught.ok) return taught;
-  return {
-    ok: true,
-    value: {
-      count: taught.value.records.filter((record) => record.status === "approved").length,
-      more: taught.value.nextCursor !== undefined,
-    },
-  };
 }
 
 /**
@@ -188,7 +191,7 @@ function ForgetHistory({
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
-  const { data } = useLoaded(() => loadTaught(client, workspaceId, taskId), [version]);
+  const { data } = useLoaded(() => loadTaught(client, workspaceId, taskId, { notes: true }), [version]);
   const [asking, setAsking] = useState(false);
   const [withMemory, setWithMemory] = useState(false);
   const [busy, setBusy] = useState(false);
