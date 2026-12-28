@@ -148,6 +148,7 @@ import { deviceDirectionsLog } from "../features/device/voice-learning.js";
 import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
+import { boardSensors, type BoardSensors } from "../features/sensor/boards.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
@@ -222,6 +223,7 @@ import {
   type ClientEvent,
   type DeviceWatchedCamera,
   type DeviceDisplayResult,
+  type HomeSensors,
   deviceOfChat,
   type DeviceQosLevel,
   DISPLAY_LIVENESS_MS,
@@ -1552,6 +1554,30 @@ function letGoOfSources(device: ServedDevice, here: readonly (string | undefined
   for (const source of replaced) replacedSources.get(device)?.delete(source);
 }
 
+/** The home's sensors as each owner's person named them, while `tavi.sensors` is on: whose readings are the home's too. */
+const namedHomes = new WeakMap<TaviRuntime, HomeSensors>();
+
+/** What each owner's home is told of the boards of its devices. */
+const homeBoards = new WeakMap<TaviRuntime, BoardSensors>();
+function homeBoardsOf(runtime: TaviRuntime): BoardSensors {
+  const made =
+    homeBoards.get(runtime) ??
+    boardSensors({
+      home: () => namedHomes.get(runtime),
+      known: async (id) => {
+        const device = runtime.devices.get(id);
+        if (device === undefined) return undefined;
+        const [approved, settings] = await Promise.all([approvedOf(runtime.devices, device), settingsOf(runtime).standing(device)]);
+        return { approved, settings };
+      },
+      ledger: async () => (await sensorHubOf(runtime)).home,
+      monotonicMs,
+      warn: (message, fields) => runtime.logger.warn(message, fields),
+    });
+  homeBoards.set(runtime, made);
+  return made;
+}
+
 /** Of each device, the sources whose board was taken out or replaced, until that one is let go. */
 const replacedSources = new WeakMap<ServedDevice, Set<string>>();
 
@@ -2729,6 +2755,8 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
   const workspaceId = state.target.workspaceId;
   const { settings } = await runtime.store.asPort().repositories.workspaceSettings.get(workspaceId);
   const on = await sensorsOn(runtime);
+  if (on && settings.sensorHome !== undefined) namedHomes.set(runtime, settings.sensorHome);
+  else namedHomes.delete(runtime);
   // Before anything is read, so that the first reading is written down too.
   await homeHistoryOf(runtime).named(workspaceId, settings.sensorHome, on);
   await startSensorSources(runtime, on ? (settings.sensorSources ?? {}) : {}, {
@@ -5951,7 +5979,9 @@ async function dispatchCommand(
               watchCamera: (withCamera, cameras) => {
                 watchedOn.set(named, connection);
                 connection.onClose(() => {
-                  if (watchedOn.get(named) === connection) letGoOfSources(named, []);
+                  if (watchedOn.get(named) !== connection) return;
+                  letGoOfSources(named, []);
+                  void homeBoardsOf(runtime).connected(named.id, []);
                 });
                 const watch = watchNamedDevice(
                   runtime,
@@ -6043,6 +6073,9 @@ async function dispatchCommand(
             value,
           );
         let answer = await answers();
+        if (value.action === "sensor" && answer.ok && (answer.result as { readonly kind?: string }).kind === "noted")
+          void homeBoardsOf(runtime).reported(named.id, named.record()?.parts.length === 0 ? null : (value.source ?? null), value);
+        if (value.action === "applied" && answer.ok) void homeBoardsOf(runtime).set(named.id, value.part ?? null);
         if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
         let device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
         // Given another language or voice meanwhile: the words and the name are of one and the same moment.
@@ -6052,7 +6085,9 @@ async function dispatchCommand(
           if (!answer.ok) return answer;
           device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);
         }
-        letGoOfSources(named, value.capabilities?.manifests?.map(({ part }) => part) ?? []);
+        const here = value.capabilities?.manifests?.map(({ part }) => part) ?? [];
+        letGoOfSources(named, here);
+        void homeBoardsOf(runtime).connected(named.id, here);
         const settings = answer.result as DeviceSettingsResult;
         if (device === undefined) return { ok: true, result: settings };
         return { ok: true, result: { ...settings, device: { ...device, timezone: await reader.zoneOf(workspaceId) } } };

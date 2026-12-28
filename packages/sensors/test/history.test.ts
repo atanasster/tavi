@@ -106,6 +106,35 @@ describe("the home's readings by the ten minutes", () => {
     expect(quiet.silentAfterMs("quick")).toBe(30 * MINUTE);
   });
 
+  it("gives a sensor that says how often it speaks two of those, and one that is away no more than any other", () => {
+    const { pass, taken, ledger } = home();
+    const says = (value: number): void => ledger.heard({ sensor: "s", fact: { is: "temperature", value }, ageMs: 0, everyMs: HOUR });
+    says(20);
+    pass(HOUR + MINUTE);
+    expect(ledger.now("s", "temperature")?.lost).toBe(false);
+    says(21);
+    // An hour with no word was no gap.
+    expect(taken()).toHaveLength(7);
+    pass(2 * HOUR);
+    expect(ledger.now("s", "temperature")?.lost).toBe(true);
+    says(20);
+    ledger.down(["s"]);
+    pass(READING_SILENT_MS);
+    expect(ledger.now("s", "temperature")?.lost).toBe(true);
+    // Twice a day is as often as it says, and longer than any habit.
+    const saysTwiceADay = (): void => ledger.heard({ sensor: "s", fact: { is: "temperature", value: 22 }, ageMs: 0, everyMs: 12 * HOUR });
+    saysTwiceADay();
+    taken();
+    pass(12 * HOUR);
+    expect(ledger.now("s", "temperature")?.lost).toBe(false);
+    saysTwiceADay();
+    expect(taken().length).toBeGreaterThanOrEqual(72);
+    // It says no more how often.
+    ledger.heard({ sensor: "s", fact: { is: "temperature", value: 22 }, ageMs: 0 });
+    pass(READING_SILENT_MS);
+    expect(ledger.now("s", "temperature")?.lost).toBe(true);
+  });
+
   it("writes until its home system went away, and from where it is back", () => {
     const { says, pass, taken, ledger } = home();
     says(20);

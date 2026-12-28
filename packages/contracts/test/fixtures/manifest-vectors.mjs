@@ -62,6 +62,9 @@ const SPEAKER = {
   ],
 };
 
+/** How often a thing measures, as a person may choose. */
+const every = { id: "measure_every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s", level: "preference" };
+
 const pose = {
   name: "pose",
   title: "Go to a pose",
@@ -180,6 +183,9 @@ export const MANIFEST_VECTORS = [
   { name: "a goal twice", value: { ...LEAST, capabilities: { moves: { kind: "head", goals: ["turn", "turn"] } } }, valid: false, rule: "manifest.unique" },
   { name: "a tool of the device's and of a part's under one name", value: { ...ARM, parts: [{ ...ARM.parts[0], tools: [{ ...ARM.parts[0].tools[0], name: "pose" }] }] }, valid: false, rule: "manifest.unique" },
   { name: "a reading of two parts under one id", value: { ...LEAST, parts: [{ id: "a", readings: ARM.parts[0].readings }, { id: "b", readings: ARM.parts[0].readings }] }, valid: false, rule: "manifest.unique" },
+  { name: "a reading as often as a setting says", value: { ...LEAST, readings: [{ ...COACH.readings[1], everyS: { min: 60, max: 3_600, setting: "measure_every" } }], settings: [every] }, valid: true },
+  { name: "a reading as often as no setting says", value: { ...LEAST, readings: [{ ...COACH.readings[1], everyS: { min: 60, max: 3_600, setting: "measure_every" } }] }, valid: false, rule: "manifest.every" },
+  { name: "a part's reading as often as a setting in minutes says", value: { ...LEAST, parts: [{ id: "a", readings: [{ ...COACH.readings[1], everyS: { min: 60, max: 3_600, setting: "measure_every" } }] }], settings: [{ ...every, unit: "min" }] }, valid: false, rule: "manifest.every" },
   { name: "a move that says it only reads", value: lines({ annotations: { readOnlyHint: true } }), valid: false, rule: "manifest.tool.read-only" },
 ].map((vector) => ({ ...vector, schema: "DeviceManifest" }));
 

@@ -175,6 +175,11 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
   },
   { rule: "manifest.tool.required", text: "A tool requires only properties it has.", message: MANIFEST_RULES.required },
   { rule: "manifest.tool.from", text: "A property's from names one of the manifest's catalogs.", message: MANIFEST_RULES.catalog },
+  {
+    rule: "manifest.every",
+    text: "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s.",
+    message: MANIFEST_RULES.every,
+  },
   { rule: "manifest.tool.read-only", text: "A tool whose readOnlyHint is true is of class read.", message: MANIFEST_RULES.readOnly },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
   { rule: "display.text.sizes-order", text: "Text sizes are smallest first, each once.", message: "sizes are smallest first, each once" },

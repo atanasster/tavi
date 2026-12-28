@@ -439,6 +439,32 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
     expect(home.sensors).toHaveLength(3);
   });
 
+  it("place a reading of a device served by name, by its board or of one that is one thing", async () => {
+    const dataDirectory = directories.create();
+    const run = async (options: Record<string, unknown>) => {
+      const io = capture();
+      const code = await sensorCliCommand({ dataDirectory, ...options } as never, io.io);
+      return { code, out: io.out(), err: io.err() };
+    };
+    const placed = await run({ action: "place", sensor: "greenhouse/coach/air.temp", is: "temperature", room: "Balcony" });
+    // It needs no home system to be read.
+    expect(placed.out).not.toContain("No home system is read yet");
+    await run({ action: "place", sensor: "device:Porch.1/rh", is: "humidity", room: "Balcony" });
+    expect((await run({ action: "home" })).out).toBe(
+      "Balcony\n  temperature: device:greenhouse/coach/air.temp\n  humidity: device:Porch.1/rh\n",
+    );
+    for (const [options, why] of [
+      [{ action: "place", sensor: "greenhouse/coach/air.temp", is: "door", name: "Gate" }, "a reading of a device is a number"],
+      [{ action: "place", sensor: "greenhouse/a/b/c", is: "humidity", room: "Attic" }, "is not a sensor"],
+      [{ action: "place", sensor: "greenhouse/", is: "humidity", room: "Attic" }, "is not a sensor"],
+      [{ action: "place", sensor: "sensor.x", is: "humidity", room: "Attic", battery: "greenhouse/coach/pct" }, "a device's own battery"],
+    ] as const) {
+      const refused = await run(options);
+      expect(refused.code, why).toBe(EXIT.usage);
+      expect(refused.err).toContain(why);
+    }
+  });
+
   it("refuse what has no place, and a second reading of a kind in one room", async () => {
     const dataDirectory = directories.create();
     const run = async (options: Record<string, unknown>) => {

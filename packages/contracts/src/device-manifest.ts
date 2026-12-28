@@ -162,8 +162,8 @@ export const ManifestReadingSchema = z.strictObject({
   max: z.number().optional(),
   /** The least change it reports. */
   step: z.number().positive().optional(),
-  /** The least and the most time between two reports. */
-  everyS: z.strictObject({ min: seconds(MANIFEST_TASK_MAX_S), max: seconds(MANIFEST_TASK_MAX_S) }).optional(),
+  /** The least and the most time between two reports; `setting` names the setting that says how long it is now, in seconds. */
+  everyS: z.strictObject({ min: seconds(MANIFEST_TASK_MAX_S), max: seconds(MANIFEST_TASK_MAX_S), setting: id.optional() }).optional(),
 });
 
 /** Something it reports that happened: a sensor kind's name (`button.pressed`) where one fits. */
@@ -460,6 +460,21 @@ const findBadRange = (manifest: Shape): Path | undefined =>
     firstIn(manifest.questions, (question) => (question.answers.includes(question.default) ? undefined : ["default"])),
   );
 
+/** An `everyS.setting` that is no whole number of seconds among the manifest's settings, which are the whole device's. */
+const findNoEvery = (manifest: Shape): Path | undefined => {
+  const inSeconds = new Set(
+    (manifest.settings ?? []).flatMap((setting) => (setting.type === "integer" && setting.unit === "s" ? [setting.id] : [])),
+  );
+  return inBodies(manifest, ({ readings }) =>
+    under(
+      ["readings"],
+      firstIn(readings, ({ everyS }) =>
+        everyS?.setting === undefined || inSeconds.has(everyS.setting) ? undefined : ["everyS", "setting"],
+      ),
+    ),
+  );
+};
+
 const catalogsOf = (property: ManifestProperty): readonly string[] =>
   property.type === "array" ? [property.items.from] : "from" in property ? [property.from] : [];
 const findNoCatalog = (manifest: Shape): Path | undefined => {
@@ -483,6 +498,7 @@ export const MANIFEST_RULES = {
   required: "a tool requires only what it takes",
   catalog: "from names one of the manifest's catalogs",
   readOnly: "a tool that says it only reads is of class read",
+  every: "everyS names one of the manifest's settings, an integer in s",
 } as const;
 /** Where each rule is broken, for a report to say. */
 const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Path | undefined>> = {
@@ -491,6 +507,7 @@ const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Pa
   required: findNotTaken,
   catalog: findNoCatalog,
   readOnly: findMovingRead,
+  every: findNoEvery,
 };
 
 const ManifestShapeSchema = z.strictObject({
@@ -528,7 +545,8 @@ export const DeviceManifestSchema = ManifestShapeSchema.refine(held("unique"), M
   .refine(held("range"), MANIFEST_RULES.range)
   .refine(held("required"), MANIFEST_RULES.required)
   .refine(held("catalog"), MANIFEST_RULES.catalog)
-  .refine(held("readOnly"), MANIFEST_RULES.readOnly);
+  .refine(held("readOnly"), MANIFEST_RULES.readOnly)
+  .refine(held("every"), MANIFEST_RULES.every);
 export type DeviceManifest = z.infer<typeof DeviceManifestSchema>;
 
 /** Whether a reading's quantity is one the server already keeps for a room. */

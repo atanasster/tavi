@@ -770,6 +770,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 86400
+                  },
+                  "setting": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]{0,23}$"
                   }
                 },
                 "required": [
@@ -1961,6 +1965,10 @@
                           "type": "integer",
                           "minimum": 1,
                           "maximum": 86400
+                        },
+                        "setting": {
+                          "type": "string",
+                          "pattern": "^[a-z][a-z0-9_]{0,23}$"
                         }
                       },
                       "required": [
@@ -2405,6 +2413,10 @@
         {
           "rule": "manifest.tool.read-only",
           "text": "A tool whose readOnlyHint is true is of class read."
+        },
+        {
+          "rule": "manifest.every",
+          "text": "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s."
         }
       ]
     },

@@ -140,7 +140,9 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
   };
 
   return {
-    heard({ sensor, fact, ageMs, sinceMs }) {
+    heard({ sensor, fact, ageMs, sinceMs, everyMs }) {
+      // Before the recorder is told, which judges the silence that ends here by it.
+      if (fact !== undefined || everyMs !== undefined) quiet.expects(sensor, everyMs ?? 0);
       const at = wallMs();
       const heard: Moment | undefined = ageMs === undefined ? undefined : { at: at - ageMs, ms: options.monotonicMs() - ageMs };
       // A state somebody else holds says nothing of whether the sensor is there.

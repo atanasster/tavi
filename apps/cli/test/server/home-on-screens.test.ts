@@ -3,6 +3,7 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 
 import {
+  canonicalJson,
   DEVICE_DISCOVERY_FILE,
   DEVICE_TOKEN_FILE,
   DeviceClientEventSchema,
@@ -24,6 +25,7 @@ import {
   type ModelRequest,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
+import { sha256Hex } from "@tavi/node-kit";
 import { createIpcClient, DatabaseClient, type IpcClient } from "@tavi/runtime";
 import { capture, delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
@@ -33,6 +35,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { EXIT, main } from "../../src/main.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import { serve } from "../../src/server/serve.js";
+import { withDevices } from "../support/named-devices.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 
 /** A real owner, a home system it reads, and the screens of two devices: from the command that names a sensor to the glass. */
@@ -215,6 +218,65 @@ describe("a home's sensors on a device's screen", () => {
     expect(desk).toEqual([nothing]);
     expect(older).toEqual([]);
     expect(logged.join("\n")).not.toMatch(/Pantry|sink|gate|21\.5/u);
+  });
+
+  it("may be a board's of a device of one's own: on another's glass and remembered, once it has a place", async () => {
+    const directory = directories.create();
+    // Made up, and called what nobody has heard of: tavi knows it by its manifest alone.
+    const text = canonicalJson({
+      manifest: 1,
+      device: { model: "made-up" },
+      readings: [
+        { id: "warmth", quantity: "temperatureC", unit: "Cel", everyS: { min: 60, max: 3_600, setting: "every" } },
+        { id: "damp", quantity: "humidityPct", unit: "%" },
+      ],
+      settings: [{ id: "every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s", level: "preference" }],
+    });
+    await withDevices(directory, async (registry) => {
+      await registry.add("porch", "Porch", "operator");
+      await registry.add("hall", "Hall", "operator");
+      await registry.admit("porch", "air", "1".repeat(64));
+      await registry.describe("porch", "air", text);
+      await registry.approve("porch", "air", sha256Hex(text));
+    });
+    const logged: string[] = [];
+    const handle = await serve(
+      fixtureServeOptions(directory, { logger: { level: "debug", sink: (line) => void logged.push(JSON.stringify(line)) } }),
+      { dataDirectory: directory, drainDeadlineMs: 2_000 },
+      { stdout: (said) => void logged.push(said), stderr: (said) => void logged.push(said), isTty: false },
+      { modelOverride: createFixtureModel({ turns: [{ text: "Sure." }] }) },
+    );
+    running.push(() => handle.shutdown("test cleanup"));
+    const tavi = async (...argv: string[]): Promise<void> => {
+      const io = capture();
+      expect(await main([...argv, "--data-dir", directory], { io: io.io }), io.err()).toBe(EXIT.ok);
+    };
+    const hall = await watcher(directory, "hall");
+    const porch = devices.get(await watcher(directory, "porch"));
+    if (porch === undefined) throw new Error("the porch is not connected");
+    let sent = 0;
+    const says = async (reading: string, value: number): Promise<void> => {
+      sent += 1;
+      const report = { action: "sensor", kind: "device.reading", eventId: `r${String(sent)}`, source: "air", data: { reading, value } };
+      expect(await porch.request("device", report as never, `r${String(sent)}`)).toMatchObject({ ok: true });
+    };
+    await tavi("sensor", "place", "porch/air/warmth", "--is", "temperature", "--room", "Balcony");
+    await tavi("sensor", "history", "--kinds", "temperature");
+    await tavi("device", "shows", "hall", "--kinds", "temperature,humidity");
+    await says("warmth", 21.5);
+    // One that has no place is told to no screen.
+    await says("damp", 40);
+    await waitFor(() => hall.at(-1)?.rooms[0]?.temperature === 21.5);
+    expect(hall.at(-1)?.rooms).toEqual([{ name: "Balcony", picture: "room", temperature: 21.5 }]);
+    expect(hall.at(-1)?.kept).toEqual(["temperature"]);
+    await waitFor(async () => (await charts.get(hall)?.({ room: "Balcony", reading: "temperature", ago: 0 }))?.day?.at(-1) === 215);
+
+    await tavi("sensor", "place", "porch/air/damp", "--is", "humidity", "--room", "Balcony");
+    await says("damp", 41);
+    await waitFor(() => hall.at(-1)?.rooms[0]?.humidity === 41);
+    await tavi("sensor", "unplace", "porch/air/warmth");
+    await waitFor(() => hall.at(-1)?.rooms[0]?.temperature === undefined);
+    expect(logged.join("\n")).not.toMatch(/Balcony|21\.5/u);
   });
 
   it("are remembered by an owner that was told to, from the first reading to the last before it stops", async () => {

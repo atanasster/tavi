@@ -7,6 +7,7 @@
     "manifest.range": "A least value is not above its greatest (a pattern's {least,most} included), and a default is one of the values allowed.",
     "manifest.tool.required": "A tool requires only properties it has.",
     "manifest.tool.from": "A property's from names one of the manifest's catalogs.",
+    "manifest.every": "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s.",
     "manifest.tool.read-only": "A tool whose readOnlyHint is true is of class read."
   },
   "cases": [
@@ -3120,6 +3121,113 @@
       },
       "valid": false,
       "rule": "manifest.unique"
+    },
+    {
+      "name": "a reading as often as a setting says",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.rh",
+            "quantity": "humidityPct",
+            "unit": "%",
+            "min": 0,
+            "max": 100,
+            "step": 2,
+            "everyS": {
+              "min": 60,
+              "max": 3600,
+              "setting": "measure_every"
+            }
+          }
+        ],
+        "settings": [
+          {
+            "id": "measure_every",
+            "type": "integer",
+            "min": 60,
+            "max": 3600,
+            "default": 600,
+            "unit": "s",
+            "level": "preference"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a reading as often as no setting says",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.rh",
+            "quantity": "humidityPct",
+            "unit": "%",
+            "min": 0,
+            "max": 100,
+            "step": 2,
+            "everyS": {
+              "min": 60,
+              "max": 3600,
+              "setting": "measure_every"
+            }
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.every"
+    },
+    {
+      "name": "a part's reading as often as a setting in minutes says",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "parts": [
+          {
+            "id": "a",
+            "readings": [
+              {
+                "id": "air.rh",
+                "quantity": "humidityPct",
+                "unit": "%",
+                "min": 0,
+                "max": 100,
+                "step": 2,
+                "everyS": {
+                  "min": 60,
+                  "max": 3600,
+                  "setting": "measure_every"
+                }
+              }
+            ]
+          }
+        ],
+        "settings": [
+          {
+            "id": "measure_every",
+            "type": "integer",
+            "min": 60,
+            "max": 3600,
+            "default": 600,
+            "unit": "min",
+            "level": "preference"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.every"
     },
     {
       "name": "a move that says it only reads",

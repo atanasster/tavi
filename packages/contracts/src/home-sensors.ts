@@ -58,8 +58,24 @@ export const HomeNameSchema = shownText(NAME_MAX).refine((name) => utf8Bytes(nam
 export const HOME_PICTURES = ["sofa", "bed", "pot", "tub", "desk", "room"] as const;
 export type HomePicture = (typeof HOME_PICTURES)[number];
 
-/** A sensor as its home system names it, with the source it is read through: `ha:binary_sensor.front_door`, `mqtt:sensor.hall`, `matter:4/1`. */
-export const HomeSensorIdSchema = z.string().regex(/^(?:(?:ha|mqtt):[a-z][a-z0-9_]{0,63}\.[a-z0-9_]{1,190}|matter:\d{1,10}\/\d{1,5})$/);
+/**
+ * A sensor as its home system names it, with the source it is read through: `ha:binary_sensor.front_door`, `mqtt:sensor.hall`,
+ * `matter:4/1`; or a reading of a device served by name, `device:greenhouse/coach/soil` (`boardSensorId`).
+ */
+export const HomeSensorIdSchema = z
+  .string()
+  .regex(
+    /^(?:(?:ha|mqtt):[a-z][a-z0-9_]{0,63}\.[a-z0-9_]{1,190}|matter:\d{1,10}\/\d{1,5}|device:[A-Za-z0-9](?:[A-Za-z0-9_.-]{0,30}[A-Za-z0-9_-])?(?:\/[A-Za-z0-9_.-]{1,32}){1,2})$/,
+  );
+
+/** What the readings of the devices served by name are placed under. */
+export const BOARD_SENSOR_SOURCE = "device";
+/**
+ * A reading of a device served by name, by the name its manifest gives it. By the device's id, which stays through a rename,
+ * and by the board that measures it; `null` for a device that is one thing.
+ */
+export const boardSensorId = (deviceId: string, board: string | null, reading: string): string =>
+  `${BOARD_SENSOR_SOURCE}:${deviceId}/${board === null ? "" : `${board}/`}${reading}`;
 
 const NamedSensorSchema = z.strictObject({
   sensor: HomeSensorIdSchema,
@@ -259,6 +275,8 @@ export interface HomeSensorSign {
   readonly ageMs?: number;
   /** For how long it has been so, where its home system says. */
   readonly sinceMs?: number;
+  /** The longest it may be before it says so again, where it is known: a silence that is no longer says nothing. */
+  readonly everyMs?: number;
 }
 
 /** The sensors a home names that are read through `source` (`ha`, `mqtt`, `matter`), as that source names them. */

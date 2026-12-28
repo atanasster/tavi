@@ -1,6 +1,8 @@
 import {
+  BOARD_SENSOR_SOURCE,
   HOME_COMFORT_KINDS,
   HOME_COMFORTABLE,
+  HOME_READING_KINDS,
   HOME_SENSORS_MESSAGE,
   HomeNameSchema,
   HomeSensorIdSchema,
@@ -33,16 +35,19 @@ const NOTHING: HomeSensors = { rooms: [], sensors: [] };
 /** Why a command did nothing, for the person: a usage error's exit. */
 class Refused extends Error {}
 
-/** A sensor as it is kept, with the source it is read through: an endpoint is a Matter server's, any other the home system's that is read. */
+/**
+ * A sensor as it is kept, with the source it is read through: an endpoint is a Matter server's, any other path a reading of
+ * a device served by name, and the rest the home system's that is read.
+ */
 function homeSensorId(said: string, sources: SensorSources): string {
   const id = said.includes(":")
     ? said
     : said.includes("/")
-      ? `matter:${said}`
+      ? `${/^\d+\/\d+$/.test(said) ? "matter" : BOARD_SENSOR_SOURCE}:${said}`
       : `${sources["home-assistant"] === undefined && sources.mqtt !== undefined ? "mqtt" : "ha"}:${said}`;
   if (!HomeSensorIdSchema.safeParse(id).success)
     throw new Refused(
-      `${JSON.stringify(said)} is not a sensor: give an entity id, such as binary_sensor.front_door, or a Matter endpoint, such as 4/1`,
+      `${JSON.stringify(said)} is not a sensor: give an entity id, such as binary_sensor.front_door, a Matter endpoint, such as 4/1, or a reading of a device of yours, such as greenhouse/coach/air.temp`,
     );
   return id;
 }
@@ -125,6 +130,10 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
   const battery = edit.battery === undefined ? undefined : homeSensorId(edit.battery, sources);
   if (battery?.startsWith("matter:") === true)
     throw new Refused("no battery is read from a Matter server yet: leave --battery out, and look at the sensor's battery yourself");
+  if (battery?.startsWith(`${BOARD_SENSOR_SOURCE}:`) === true)
+    throw new Refused("a device's own battery is on its page, and is no sensor's here: leave --battery out");
+  if (sensor.startsWith(`${BOARD_SENSOR_SOURCE}:`) && !(HOME_READING_KINDS as readonly string[]).includes(is))
+    throw new Refused(`a reading of a device is a number: place it as one of ${HOME_READING_KINDS.join(", ")}`);
   const placed: NamedSensor = { sensor, is, ...definedOnly({ room, name, battery }) };
   // A door that is a window after all is the same one: both say whether it is open.
   const at = home.sensors.findIndex((one) => one.sensor === sensor && homeFactOf(one.is) === homeFactOf(is));
@@ -219,7 +228,11 @@ export async function homeCommand(options: ResolvedDataDirectory<SensorCliOption
   if (code !== EXIT.ok) return code;
   print(next);
   if (options.action === "place" && options.format !== "json") {
-    if (Object.keys(sources.value ?? {}).length === 0) io.stdout("No home system is read yet: add one with tavi sensor source add.\n");
+    const isBoards = next.sensors.some(
+      ({ sensor }) => sensor === homeSensorId(options.sensor ?? "", sources.value ?? {}) && sensor.startsWith(`${BOARD_SENSOR_SOURCE}:`),
+    );
+    if (!isBoards && Object.keys(sources.value ?? {}).length === 0)
+      io.stdout("No home system is read yet: add one with tavi sensor source add.\n");
     io.stdout("A device shows it once you turn its kind on: tavi device shows <id> --kinds <kinds>\n");
   }
   return EXIT.ok;
