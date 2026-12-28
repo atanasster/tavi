@@ -71,6 +71,18 @@
     background: transparent;
   }
 
+  /* With the chats open, the button lies in their head instead: the head keeps its right end free for it, and the two
+     share a centre line. Free with the panel open too, so that no other button slides under the finger that opened it. */
+  .body:has(> :is(.chat-panel-rail, .chat-panel)) > .sidebar > .sidebar-head {
+    padding-right: calc(var(--space-2) + var(--size-touch) + var(--space-0-5));
+  }
+
+  .body:has(> .sidebar:not(.center-nav)) > .chat-panel-rail {
+    top: 0;
+    height: var(--bar-height);
+    justify-content: center;
+  }
+
   .chat-panel-rail-item {
     display: none;
   }
@@ -99,6 +111,12 @@
      row, its Refresh) up above the sheet, not stop behind it. */
   .body:has(.chat-panel) .runs {
     padding-bottom: calc(var(--chat-panel-sheet-height) + var(--space-4));
+  }
+
+  /* A pull past the top of what is read bounces there: handed on to the page, it is Safari's pull to refresh, and
+     loads the page anew. With the chats open above, the stack is what it scrolls. */
+  .body:not(:has(> .sidebar)) .runs {
+    overscroll-behavior-y: contain;
   }
 
   /* Under a finger, the sheet follows it rather than easing after it. */

@@ -348,7 +348,9 @@ bookmark with a count the notes it keeps.
   workspace's time zone (**Good morning**, **Good afternoon** or **Good
   evening**) above where the first prompt goes.
 - The list folds from its own header: the control at its top-right collapses
-  it to a rail, and the rail's control brings it back. Picking a chat there
+  it to a rail, and the rail's control brings it back. On a phone it stands
+  beside the button that shows the chat's panel. There, pulling the chat down
+  past its top does not reload the page; pulling from the header does. Picking a chat there
   opens it, whichever route you were on.
 - A worker is never listed as a chat, nor as a row of its own under Needs you:
   the chat that delegated to it carries its need: it reads **needs you**, Home
@@ -814,7 +816,8 @@ back).
 ### Transcript, Trajectory, Held files and Agents
 
 Beside **Transcript**, the chat has three other views, each opened at its top;
-**Transcript** comes back where you left it:
+**Transcript** comes back where you left it. Where the four names do not fit a
+narrow phone, their row scrolls sideways:
 
 - **Trajectory** restores retained tool inputs, results and model identities
   from saved checkpoints and accounting records. Older calls may lack

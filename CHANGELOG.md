@@ -300,7 +300,10 @@ change behaviour or stored data.
   scrolling back down moves nothing by itself. It used to snap to the end from 96 pixels away.
 - Trajectory, Held files and Agents open at their top, not at their end, and the transcript comes back where
   you left it.
+- On a phone, **Hide chats** is no longer covered by the button that shows the chat's panel.
 - On a touch screen a tap leaves no tooltip over the page.
+- On a phone, pulling a chat down past its top no longer reloads the page. Pulling from the header still does.
+- On a narrow phone the chat's four views stay on one row, which scrolls sideways.
 - An invite, a password link and a new device's code carry this computer's address in numbers, also on
   a page opened by its `.local` name, which many phones cannot look up. **Copy** works on a home's
   plain http address too.

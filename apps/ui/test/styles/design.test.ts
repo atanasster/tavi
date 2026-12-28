@@ -39,6 +39,22 @@ describe("the canvas keeps ai-finance's design rules", () => {
     expect(bare).toEqual([]);
   });
 
+  it("keeps the panel's button clear of the open chats' own on a phone, and the chat's views on one row", () => {
+    const phone = [...canvasCss().matchAll(/@media \(--phone\) \{([\s\S]*?)\n\}/g)].map((match) => match[1] ?? "").join("\n");
+    // The rail lies over the head's right end: the head keeps that much of itself free, whatever its buttons.
+    expect(/\.body:has\(> :is\(\.chat-panel-rail, \.chat-panel\)\) > \.sidebar > \.sidebar-head \{([^}]*)\}/.exec(phone)?.[1]).toContain(
+      "var(--size-touch)",
+    );
+    const views = /\.views,\s*\.subviews \{([^}]*)\}/.exec(phone)?.[1];
+    expect(views).toContain("flex-wrap: nowrap");
+    expect(views).toContain("overflow-x: auto");
+  });
+
+  it("keeps a pull past the chat's top from reloading the page on a phone, but not from scrolling the open chats back", () => {
+    const phone = [...canvasCss().matchAll(/@media \(--phone\) \{([\s\S]*?)\n\}/g)].map((match) => match[1] ?? "").join("\n");
+    expect(/\n {2}\.body:not\(:has\(> \.sidebar\)\) \.runs \{([^}]*)\}/.exec(phone)?.[1]).toContain("overscroll-behavior-y: contain");
+  });
+
   it("wraps a failed tool call's message rather than scrolling it out of sight in a box no keyboard can reach", () => {
     const rule = /\.tool \.failure,\n\.tools > \.failure \{[^}]*\}/.exec(canvasCss())?.[0];
     expect(rule).toContain("white-space: pre-wrap");
