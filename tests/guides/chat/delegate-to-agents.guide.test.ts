@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 
 import type { Page } from "../../../scripts/docs/browser.mjs";
+import { PATIENCE } from "../../../scripts/docs/session.mjs";
 import { type Chat, chats, homeId, showChats } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
@@ -55,7 +56,8 @@ walkGuide("chat/delegate-to-agents", {
       await box.press("Enter");
       const card = page.getByText("Start a worker as researcher").first();
       // A model now and then answers itself; asked once more, as a reader would, it starts the worker.
-      const asked = await card.waitFor({ timeout: 90_000 }).then(
+      // A local model takes longer to get to the call: asked again only once it has plainly not made it.
+      const asked = await card.waitFor({ timeout: 90_000 * PATIENCE }).then(
         () => true,
         () => false,
       );

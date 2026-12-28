@@ -302,7 +302,7 @@ match.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/screens/chat-answer-dark.png">
-  <img src="assets/screens/chat-answer.png" alt="The web canvas: the chats list on the left, the conversation in the middle under its tabs, and the button that shows the chat's panel on the right">
+  <img src="assets/screens/chat-answer.png" alt="The web canvas: the chats list on the left, the conversation in the middle under the chat's name and state, and the button that shows the chat's panel at the top right">
 </picture>
 
 The page is three zones: the chats down the left, the conversation in the
@@ -626,7 +626,7 @@ its **Browser** tab and strip; it and taking over the browser are described in
 kept.") and still offers **Take control**. On a phone, the page you take is laid
 out at the phone's width, so it shows at its real size.
 
-![A chat using the browser: the panel's strip shows bbcgoodfood.com live, with Take control, Open in transcript and Expand, while the chat asks to open the next page](assets/screens/chat-browser.png)
+![A chat using the browser: the panel's strip shows bbcgoodfood.com live, with Take control, Open in transcript and Expand, while the turn goes on after opening the page](assets/screens/chat-browser.png)
 
 ## The chat
 
@@ -869,7 +869,7 @@ says so under the cards. The cards follow the Command Center's
 change feed, so they update as workers move (an owner without the feed is read
 every 30 s); a chat with no workers shows nothing and is read once.
 
-![A worker's card under its turn: one browser worker the chat delegated to, with its age and Stop](assets/screens/chat-agents.png)
+![A worker's card under its turn: one worker the chat delegated to, with its age and Stop](assets/screens/chat-agents.png)
 
 Opening a worker shows its transcript beside the chat (**Worker ‹name› — view
 only**), its saved turns and, while it runs, the turn in progress, with no
@@ -1719,7 +1719,7 @@ pretends to own.
 
 ## Accessibility and look
 
-<img src="assets/screens/chat-phone.png" alt="The canvas at phone width: the header, the chat tabs, the greeting and the composer with its model picker on a row of its own" width="320">
+<img src="assets/screens/chat-phone.png" alt="The canvas at phone width: the header, a row of buttons for the chats list, a new chat and the chat's panel, the greeting, the suggested prompts, and the composer with its model picker" width="320">
 
 A screen reader hears the events, not the tokens: one region announces
 responding, complete, a question, a permission request, a review, stopped and

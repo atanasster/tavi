@@ -2,6 +2,8 @@ import type { Cell } from "./terminal-svg.mjs";
 import type { Browser, BrowserContext, Page } from "../../packages/builtin/browser/node_modules/playwright/index.js";
 
 export const cli: string;
+/** How much longer a command or a wait may take on a local model server; 1 for a hosted one. */
+export declare const PATIENCE: number;
 export const MODEL: {
   readonly connection: string;
   readonly baseUrl: string;

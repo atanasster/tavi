@@ -30,7 +30,7 @@ Choose **Approve 1.0.0**, then **Enable**. A plugin that only adds to the canvas
 
 Under **Canvas**, set **Browser view** to `my.browserview`. Tavi says what the plugin would see and asks you to confirm: choose **Use my.browserview**. In the terminal, `tavi plugins ui set-role browser-view my.browserview` prints the same and needs `--yes`.
 
-![Canvas: Browser view, and my.browserview would see the agent's browser, receives live images of the pages the agent browses and the address of each page, with Use my.browserview and Cancel](../../assets/use-cases/extend/write-a-ui-plugin/04-choose-it-as-the-browser-view.webp)
+![Browser view, still on Built-in: my.browserview would see the agent's browser, receives live images of the pages the agent browses and the address of each page, with Use my.browserview and Cancel](../../assets/use-cases/extend/write-a-ui-plugin/04-choose-it-as-the-browser-view.webp)
 
 ## 5. Watch a page in it
 

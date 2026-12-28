@@ -34,7 +34,7 @@ Open the **browser.create_session** call in the transcript. `"profile": "ephemer
 
 Open **Settings → General** and choose **Clear browser profile…**, then **Clear profile**. Cookies, consent choices and sign-ins are forgotten, and the workspace's open browser sessions close. `tavi browser clear-profile` does the same.
 
-![Clear the browser profile? Cookies, consent choices and sign-ins are forgotten, and the agent's open browser sessions in this workspace close, with Cancel and Clear profile](../../assets/use-cases/web-and-browser/browse-with-tavi/05-forget-what-the-browser-kept.webp)
+![Clear the browser profile? Cookies, consent choices and sign-ins are forgotten, and the browser sessions the agent has open for you close, with Cancel and Clear profile](../../assets/use-cases/web-and-browser/browse-with-tavi/05-forget-what-the-browser-kept.webp)
 
 ## What Tavi will and won't do
 

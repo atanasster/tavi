@@ -28,7 +28,10 @@ walkGuide("chat/compact-a-long-chat", {
       await openSetup(page, "Memory");
       const context = page.getByRole("region", { name: "this chat's history" });
       await context.getByRole("button", { name: "Fresh context" }).click();
-      await context.getByText("Your next message starts a new epoch.").waitFor();
+      const note = context.getByText("Your next message starts a new epoch.");
+      await note.waitFor();
+      // Setup's Memory section is long: the note is under its fold on a short screen.
+      await note.scrollIntoViewIfNeeded();
       await walk.shot();
     },
     "send-your-next-message": async (walk) => {

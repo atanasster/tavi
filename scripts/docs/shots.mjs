@@ -14,6 +14,7 @@
 import { join } from "node:path";
 
 import { missed, root } from "./browser.mjs";
+import { PATIENCE } from "./session.mjs";
 
 /** What the configured data directory is given before any shot, as tavi commands. */
 export const SEED = [
@@ -96,10 +97,10 @@ async function ask(page, name, text, until) {
     await page
       .getByText(until)
       .first()
-      .waitFor({ timeout: 180_000 })
+      .waitFor({ timeout: 180_000 * PATIENCE })
       .catch(() => missed(`${name}: no ${String(until)} on the page`));
   } else if (!started) missed(`${name}: the turn never started`);
-  else await stop.waitFor({ state: "detached", timeout: 180_000 }).catch(() => missed(`${name}: the turn did not finish`));
+  else await stop.waitFor({ state: "detached", timeout: 180_000 * PATIENCE }).catch(() => missed(`${name}: the turn did not finish`));
   await pause(page, 800);
 }
 
@@ -117,7 +118,7 @@ async function askAllowing(page, name, text) {
   await box.press("Enter");
   const stop = page.getByRole("button", { name: "Stop", exact: true });
   const allow = page.locator("main").getByRole("button", { name: "Allow once", exact: true }).first();
-  const until = Date.now() + 240_000;
+  const until = Date.now() + 240_000 * PATIENCE;
   let started = false;
   while (Date.now() < until) {
     if (await allow.isVisible().catch(() => false)) await allow.click().catch(() => undefined);

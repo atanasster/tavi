@@ -24,6 +24,8 @@ export const cli = join(root, "apps/cli/dist/executable.mjs");
 /** The model every capture uses: OpenRouter by default, or a local server when `TAVI_GUIDE_BASE_URL` is set. */
 const localBaseUrl = process.env["TAVI_GUIDE_BASE_URL"];
 const localMain = process.env["TAVI_GUIDE_MODEL"] ?? "qwen4-35b";
+/** How much longer a command or a wait for the screen may take on a local server, which loads its model first and writes slower. */
+export const PATIENCE = localBaseUrl !== undefined && localBaseUrl !== "" ? 4 : 1;
 export const MODEL =
   localBaseUrl !== undefined && localBaseUrl !== ""
     ? {
@@ -160,7 +162,7 @@ function taviAt(entry, dataDir, ...rest) {
     encoding: "utf8",
     env,
     stdio: ["ignore", "pipe", "pipe"],
-    timeout: 60_000,
+    timeout: 60_000 * PATIENCE,
   });
 }
 
@@ -231,7 +233,7 @@ export async function terminalLines(dataDir, spec, name = "terminal", redact = (
       encoding: "utf8",
       env,
       cwd: root,
-      timeout: 240_000,
+      timeout: 240_000 * PATIENCE,
     });
     if (ran.stdout.trim() === "") miss(`${name}: the recorded run printed nothing`);
     writeFileSync(recording, ran.stdout);
@@ -251,7 +253,7 @@ export async function terminalLines(dataDir, spec, name = "terminal", redact = (
     const scriptArgs = linux ? ["-q", "-f", "-e", "-c", inner, file] : ["-q", "-F", file, "sh", "-c", inner];
     const ttyEnv = { ...env, TERM: "xterm-256color", FORCE_COLOR: "1", ...(linux ? { SHELL: "/bin/sh" } : {}) };
     if (spec.input === undefined) {
-      execFileSync("script", scriptArgs, { env: ttyEnv, cwd: root, stdio: ["ignore", "ignore", "pipe"], timeout: 60_000 });
+      execFileSync("script", scriptArgs, { env: ttyEnv, cwd: root, stdio: ["ignore", "ignore", "pipe"], timeout: 60_000 * PATIENCE });
     } else {
       await typeInto(scriptArgs, ttyEnv, file, spec.input, name, miss);
     }
@@ -301,7 +303,7 @@ async function typeInto(scriptArgs, ttyEnv, file, steps, name, miss) {
     if (step.until === undefined) {
       await pause(Math.max(0, step.wait ?? 1) * 1_000);
     } else {
-      const deadline = Date.now() + (step.wait ?? 60) * 1_000;
+      const deadline = Date.now() + (step.wait ?? 60) * 1_000 * PATIENCE;
       const pattern = new RegExp(step.until);
       while (!pattern.test(shown(file)) && Date.now() < deadline && child.exitCode === null) await pause(500);
       if (!pattern.test(shown(file))) {

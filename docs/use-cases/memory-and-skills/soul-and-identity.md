@@ -28,13 +28,13 @@ The list now shows the shipped default struck through, replaced by **Workspace p
 In **Home**, ask `Who are you? Answer in one sentence.` Tavi answers under its new name, in the voice you described. The canvas still heads its replies **Tavi**: the name lives in the prompt.
 
 <!-- cover -->
-![Home: the question Who are you? Answer in one sentence, and the reply I am Wren, your local-first assistant, under the Tavi label](../../assets/use-cases/memory-and-skills/soul-and-identity/04-meet-the-new-voice.webp)
+![Home: the question Who are you? Answer in one sentence, and the reply I'm Wren, your local-first assistant, under the Tavi label](../../assets/use-cases/memory-and-skills/soul-and-identity/04-meet-the-new-voice.webp)
 
 ## 5. Give one chat its own voice
 
 Open the chat panel's **Setup** tab, which opens on **Instructions**, write how this chat should work, such as `In this chat, answer like a patient tutor: short steps, and one question back at the end.`, and choose **Save**. These instructions are the top layer of this chat's prompt only, from its next message, and **History** keeps every save.
 
-![This chat's instructions, revision 1: the tutor instructions, Applies from your next message, 89 of 8,000 characters, Save, Discard and Clear, and the History fold](../../assets/use-cases/memory-and-skills/soul-and-identity/05-give-one-chat-its-own-voice.webp)
+![This chat's instructions, revision 1: the tutor instructions, Applies from your next message, 89 / 8,000 characters, Save and Clear, and the History fold](../../assets/use-cases/memory-and-skills/soul-and-identity/05-give-one-chat-its-own-voice.webp)
 
 ## 6. See it from a terminal
 

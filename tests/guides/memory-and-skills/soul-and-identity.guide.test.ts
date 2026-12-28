@@ -77,7 +77,7 @@ walkGuide("memory-and-skills/soul-and-identity", {
       // The crop's padding would take half of the fold under History.
       const next = page.locator("details", { hasText: "The prompt this chat's next turn gets" });
       await next.evaluate((fold: HTMLElement) => (fold.style.visibility = "hidden"));
-      const span = await spanning(page, editor.locator("h4"), editor.locator("summary", { hasText: "History" }));
+      const span = await spanning(page, editor.locator("h5").first(), editor.locator("summary", { hasText: "History" }));
       await walk.shot(span.box);
       await span.remove();
     },

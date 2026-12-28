@@ -82,7 +82,8 @@ async function session(browser, configured, list) {
   if (pages.length === 0) return;
   const { context, page, link } = await openUi(browser);
   try {
-    await page.getByText("connected", { exact: true }).first().waitFor({ timeout: 30_000 });
+    // The bar's mark while the canvas is connected to the owner (its word is for a screen reader alone).
+    await page.locator(".brand-ready").first().waitFor({ state: "attached", timeout: 30_000 });
     for (const shot of pages) {
       await page.emulateMedia({ colorScheme: "light" });
       await page.setViewportSize(shot.viewport ?? { width: 1280, height: 800 });

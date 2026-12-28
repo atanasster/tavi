@@ -14,6 +14,7 @@ import {
   keyFileProblem,
   MODEL,
   openSession,
+  PATIENCE,
   type Session,
   settled,
   type TerminalSpec,
@@ -506,6 +507,15 @@ export function walkGuide(path: string, options: WalkOptions): void {
           const image = expectedImage(guide, step);
           expect(image.kind, `${step.title}: the page shows a terminal picture for this step`).toBe("webp");
           const opened = await page();
+          // A local model writes slowly enough for a step's wait to end while an answer is still being written: the
+          // picture waits for the words to finish, as a reader would. A hosted model's answer is whole by then.
+          if (PATIENCE > 1) {
+            await opened
+              .getByText("Writing…", { exact: true })
+              .first()
+              .waitFor({ state: "hidden", timeout: 180_000 })
+              .catch(() => undefined);
+          }
           await opened.mouse.move(1, 1);
           await opened.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined));
           const take = async () => {
