@@ -1,11 +1,13 @@
 import { LOCAL_CHAIN_UNAVAILABLE } from "../features/router/task-routing.js";
 import {
+  deviceOfChat,
   TaviError,
   homeChatOn,
   isTrustedPublic,
   isUntrusted,
   ATTENDED_TASK_POLICY,
   reminderTaskOperationKey,
+  type InvocationContext,
   type RoutinesPayload,
   type ScheduleRecord,
   isLocalConnectionId,
@@ -16,7 +18,7 @@ import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
 import { registerPageTool } from "../features/device/page-tool.js";
-import { createDevicePages } from "../features/device/pages.js";
+import { createDevicePages, type PagePerson } from "../features/device/pages.js";
 import { createReads } from "../features/device/reads.js";
 import { STOPPED_LATE, createDeviceCalls } from "../features/device/calls.js";
 import { createDeviceCatalogs } from "../features/device/catalogs.js";
@@ -27,6 +29,10 @@ import { createDeviceNotices } from "../features/device/notices.js";
 import { finnhubReader } from "../features/prices/finnhub.js";
 import { pricePages } from "../features/prices/shown.js";
 import { registerPriceTools } from "../features/prices/tools.js";
+import { saysFahrenheit } from "../features/weather/degrees.js";
+import { openMeteoReader } from "../features/weather/open-meteo.js";
+import { weatherPages } from "../features/weather/shown.js";
+import { registerWeatherTools } from "../features/weather/tools.js";
 import { registerReminderTools } from "../features/reminders/tools.js";
 import { fireScheduleNow, type ScheduleFireNow } from "../features/schedules/actions.js";
 import type { ScheduleEmailFire, ScheduleWebhookFire } from "@tavi/agent-host/schedule-scheduler";
@@ -323,16 +329,32 @@ export function composeSchedules(composed: RoutinesContext) {
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
   });
+  // The weather, from a service that needs no key.
+  const weather = overrides.weatherOverride ?? openMeteoReader({ now: () => clock.now() });
+  const personOf = async (workspaceId: string, deviceId: string | undefined): Promise<PagePerson> => {
+    const locale = await (deviceId === undefined ? reader.localeOf(workspaceId) : deviceLocaleOf(workspaceId, deviceId));
+    return { locale, fahrenheit: saysFahrenheit(locale, await reader.zoneOf(workspaceId)) };
+  };
   const devicePages = createDevicePages({
     dataDirectory: options.dataDirectory,
     tasks: persistencePort.repositories.tasks,
-    kinds: { price: pricePages(prices) },
+    kinds: { price: pricePages(prices), weather: weatherPages(weather) },
+    personOf,
     reads,
     now: () => clock.now(),
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
   });
   registerPriceTools(tools, { prices, live: deviceLive, pages: devicePages });
+  const deviceAsking = async ({ chatTaskId, runId }: InvocationContext): Promise<string | undefined> => {
+    const chat = await persistencePort.repositories.tasks.get(chatTaskId ?? runId);
+    return chat === undefined ? undefined : deviceOfChat(chat);
+  };
+  registerWeatherTools(tools, {
+    weather,
+    pages: devicePages,
+    personOf: async (context) => await personOf(context.workspaceId, await deviceAsking(context)),
+  });
   registerPageTool(tools, { pages: devicePages });
   devices.onChange(({ kind, device }) => {
     if (kind === "changed") {

@@ -6,6 +6,7 @@ import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
 import type { PriceReader } from "../../src/features/prices/finnhub.js";
+import type { WeatherReader } from "../../src/features/weather/open-meteo.js";
 import { greenhouse, running } from "../support/door-home.js";
 import { dialDoor, type LinkClient } from "../support/link-client.js";
 
@@ -73,6 +74,26 @@ function emulated(path: string) {
 }
 
 const COSTS: Readonly<Record<string, number>> = { Apple: 273.4, Tesla: 412.1 };
+const foretold = (place: string) => [
+  { text: "", toolCalls: [{ id: `ask-${place}`, name: "weather.forecast", input: { place } }] },
+  { text: `${place} is up.` },
+];
+/** London, which is not in the home's zone: its hours are by its own clocks. */
+const WEATHER: WeatherReader = {
+  find: async (name) => ({ key: "51.51,-0.13", title: name, name }),
+  names: () => [],
+  forecast: async () => {
+    const hour = Math.floor(Date.now() / 3_600_000) * 3_600;
+    const each = (i: number) => ({ at: hour + i * 3_600, t: 11 - i, sky: "rain" as const, day: true, wet: 1, chance: 80 });
+    return {
+      at: Math.floor(Date.now() / 1_000),
+      zone: "UTC",
+      now: { t: 10.8, sky: "rain", day: true, wet: 1, wind: 12 },
+      hours: Array.from({ length: 24 }, (_, i) => each(i)),
+      days: Array.from({ length: 7 }, (_, i) => ({ at: hour + i * 86_400, sky: "rain" as const, low: 3, high: 12, chance: 80 })),
+    };
+  },
+};
 const quoted = (name: string) => [
   { text: "", toolCalls: [{ id: `ask-${name}`, name: "prices.quote", input: { name } }] },
   { text: `${name} is up.` },
@@ -166,5 +187,34 @@ describe.skipIf(program === undefined)("a board's own pages, with a real server 
     await waitFor(() => (third.messages.findLast(({ type }) => type === "pages")?.["pages"] as unknown[]).length === 1);
     await board.until("Tesla in cards: Tesla $412.10");
     expect(third.messages.some(({ type }) => type === "error")).toBe(false);
+  });
+
+  it("have the weather of a place somebody asks about, while no price is read", { timeout: 60_000 }, async () => {
+    const reads: string[] = [];
+    const prices: PriceReader = {
+      configured: async () => true,
+      find: async (name) => ({ symbol: name.toUpperCase(), title: name }),
+      quote: async (what) => {
+        reads.push(what.title);
+        return { ...what, price: 273.4, changePercent: 1.2, at: new Date().toISOString(), market: "open" };
+      },
+    };
+    const model = createFixtureModel({ turns: [...quoted("Apple"), ...foretold("London")] });
+    const home = await greenhouse(model, undefined, undefined, prices, WEATHER);
+    const pair = /the code (\d{6})/.exec((await home.device("pair", "greenhouse")).out)?.[1];
+    const board = emulated(program ?? "");
+    const link = await board.joins(home.port, home.root, { pair });
+    await board.until("clock in page:");
+    link.send({ type: "say", id: 1, text: "What does Apple cost?" });
+    await board.until("Apple in page: Apple $273.40");
+    await waitFor(() => link.messages.some((one) => one.type === "said" && one["id"] === 1));
+    link.send({ type: "say", id: 2, text: "And the weather in London?" });
+    await board.until("London in page: Apple $273.40, London 11°");
+    expect(link.messages.findLast(({ type }) => type === "fill")).toMatchObject({
+      state: "live",
+      weather: { line: "Rain for the next 24 hours", brief: "Rain", now: 11, low: 3, high: 12 },
+    });
+    expect(reads).toEqual(["Apple"]);
+    expect(link.messages.some(({ type }) => type === "error")).toBe(false);
   });
 });

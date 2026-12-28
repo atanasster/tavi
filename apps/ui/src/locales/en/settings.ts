@@ -950,6 +950,9 @@ export const settings = {
   "settings.tools.prices.keyStored": "A Finnhub key is stored: prices are read from Finnhub.",
   "settings.tools.prices.keySaved": "Finnhub key stored: ask for the price of a US share.",
   "settings.tools.prices.keyRemoved": "Finnhub key removed: prices are searched for on the web.",
+  "settings.tools.weather.title": "Weather",
+  "settings.tools.weather.body":
+    "Weather data by {openMeteo} ({licence}), and places by {geoNames}. Tavi rounds the degrees and writes what comes next. Open-Meteo is sent the name of the place that is asked about, and where it is. It is free where the use is not commercial.",
   "settings.tools.summaries.title": "Task summaries",
   "settings.tools.summaries.body":
     "When a task finishes, one short model call gives it a title and a one-line summary for Activity. The {fast} role’s model writes it when one is bound, else the model the task itself used; a task that ran on a local model is never summarized by a remote one. Off, tasks keep the first line of their prompt as the title. Or use {command}.",

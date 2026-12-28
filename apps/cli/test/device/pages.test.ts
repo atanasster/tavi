@@ -6,7 +6,7 @@ import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { namedDeviceStateFolder } from "../../src/features/device/named.js";
-import { createDevicePages, type PageKind } from "../../src/features/device/pages.js";
+import { createDevicePages, type PageKind, type PagePerson } from "../../src/features/device/pages.js";
 import type { PageCommand } from "../../src/features/device/page-words.js";
 import { createReads } from "../../src/features/device/reads.js";
 
@@ -33,7 +33,10 @@ function setUp(directory = directories.create(), holds = 1) {
     traded: undefined as number | undefined,
     down: false,
     began: [["reply", `device:${DESK}:said`]],
+    /** Who is told, as it is looked up. */
+    person: async (): Promise<PagePerson> => ({ locale: "en", fahrenheit: false }),
   };
+  const warned: string[] = [];
   const timers = new Set<{ readonly ms: number; readonly act: () => void }>();
   const reads: string[] = [];
   const prices: PageKind<string> = {
@@ -51,13 +54,21 @@ function setUp(directory = directories.create(), holds = 1) {
     fill: ({ value }) =>
       value === undefined ? undefined : { at: at.traded ?? Math.floor(at.now / 1_000), state: "live", price: { value } },
   };
+  /** Told in words, so for somebody. */
+  const weather: PageKind<string> = {
+    source: ({ key }) => ({ key, kind: "weather", everyMs: { lit: 900_000, dimmed: 900_000 }, read: async () => at.costs }),
+    fill: ({ value }, person) =>
+      value === undefined || person === undefined
+        ? undefined
+        : ({ at: Math.floor(at.now / 1_000), state: "live", weather: { line: `${person.locale} ${String(person.fahrenheit)}` } } as never),
+  };
   const pages = createDevicePages({
     dataDirectory: directory,
     tasks: {
       get: async (id) => CHATS[id] as TaskRecord | undefined,
       listAdmissions: async () => at.began.map(([kind, operationKey]) => ({ kind, operationKey })) as unknown as readonly AdmissionRecord[],
     },
-    kinds: { price: prices as PageKind<unknown> },
+    kinds: { price: prices as PageKind<unknown>, weather: weather as PageKind<unknown> },
     reads: createReads({
       now: () => new Date(at.now).toISOString(),
       after: (ms, act) => {
@@ -68,9 +79,8 @@ function setUp(directory = directories.create(), holds = 1) {
     }),
     now: () => new Date(at.now).toISOString(),
     ownerAllowed: () => at.allowed,
-    warn: (message) => {
-      throw new Error(message);
-    },
+    personOf: async () => await at.person(),
+    warn: (message) => void warned.push(message),
   });
   /** The glass of the device: the list it was sent last, each page it was told to go to, and what it was told of each thing. */
   const watch = (workspaceId = "default") => {
@@ -96,7 +106,7 @@ function setUp(directory = directories.create(), holds = 1) {
     return { got, leave, titles, page: (title: string) => page(title)?.id ?? 0, thing, looks, does };
   };
   const settles = async (): Promise<void> => await new Promise((resolve) => setImmediate(resolve));
-  return { at, directory, pages, reads, settles, timers, watch };
+  return { at, directory, pages, reads, settles, timers, warned, watch };
 }
 
 describe("the pages of a device", () => {
@@ -116,6 +126,47 @@ describe("the pages of a device", () => {
     expect(desk.got.went.at(-1)).toBe(desk.page("Apple"));
     // Nobody has said that it is looked at: nothing was read but what they asked.
     expect(reads).toEqual([]);
+  });
+
+  it("are told in the words of whoever has the device, as they are now", async () => {
+    const { at, pages, warned, watch, settles } = setUp();
+    const sofia = { kind: "weather" as const, key: "42.70,23.32", title: "Sofia" };
+    const says = (locale: "en" | "bg", fahrenheit = false) => {
+      at.person = async () => ({ locale, fahrenheit });
+    };
+    const { got, looks } = watch();
+    const last = () => (got.fills.at(-1) as unknown as { weather?: { line: string } } | undefined)?.weather?.line;
+    looks("lit");
+    await pages.ask(asking(), sofia, "4");
+    expect(last()).toBe("en false");
+    // Another language since: with the next look, and with the next question.
+    says("bg");
+    looks("lit", "Sofia");
+    await settles();
+    expect(last()).toBe("bg false");
+    says("en", true);
+    await pages.ask(asking(), sofia, "4");
+    expect(last()).toBe("en true");
+    // Nothing is told twice.
+    const told = got.fills.length;
+    looks("dimmed", "Sofia");
+    await settles();
+    expect(got.fills).toHaveLength(told);
+    // One that connects anew is told in the words of now, and one whose person could not be looked up waits for the next look.
+    says("bg");
+    const next = watch();
+    next.looks("lit");
+    await settles();
+    expect((next.got.fills.at(-1) as unknown as { weather: { line: string } }).weather.line).toBe("bg false");
+    at.person = async () => await Promise.reject(new Error("away"));
+    const third = watch();
+    third.looks("lit");
+    await settles();
+    expect([third.got.fills, new Set(warned)]).toEqual([[], new Set(["whose a device is could not be looked up"])]);
+    says("en");
+    third.looks("lit", "Sofia");
+    await settles();
+    expect(third.got.fills).toHaveLength(1);
   });
 
   it("read what is looked at alone, and nothing for a dark screen or one that is away", async () => {

@@ -133,6 +133,7 @@ const CENSUS: Readonly<Record<string, readonly [z.infer<typeof ToolSinkSchema>, 
   "news.search": ["search"],
   "travel.flights_search": ["search"],
   "prices.quote": ["search"],
+  "weather.forecast": ["search"],
   // message
   "messaging.send_to": ["message"],
   "routines.run": ["message"],
@@ -207,6 +208,7 @@ const OUTPUT_LABELS: Readonly<Record<string, readonly [boolean | undefined, Sour
   "news.search": [true, "search", undefined],
   "travel.flights_search": [true, "search", undefined],
   "prices.quote": [true, "search", undefined],
+  "weather.forecast": [true, "search", undefined],
   // agents, past chats, routine output, artifacts
   // agents.wait: labelled per result by its sender's label, an unlabelled one an agent's
   "agents.wait": [undefined, "agent", undefined],

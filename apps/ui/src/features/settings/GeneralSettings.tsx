@@ -14,6 +14,7 @@ import {
   VideoTools,
   FlightSearch,
   SharePrices,
+  WeatherCredit,
   SkillSuggestions,
   TaskSummaries,
   TasksHomeChoice,
@@ -155,6 +156,7 @@ export function GeneralSettings({
       )}
       {data.effective.travelFlightSearch === undefined || off("tavi.flights") ? null : <FlightSearch answer={data} busy={busy} run={run} />}
       <SharePrices busy={busy} run={run} />
+      <WeatherCredit />
       {data.effective.skillSuggestions === undefined ? null : <SkillSuggestions answer={data} busy={busy} run={run} />}
       {data.effective.toolDeferral === undefined ? null : <ToolDeferralChoice answer={data} busy={busy} run={run} />}
       {data.effective.tasksHome === undefined ? null : <TasksHomeChoice answer={data} busy={busy} run={run} />}

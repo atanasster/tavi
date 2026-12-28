@@ -334,6 +334,7 @@ export const COMPACT_CORE_TOOL_IDS: ReadonlySet<string> = new Set([
   "web_fetch",
   // Offered once the person has stored a key for it: one step where a search takes several.
   "prices.quote",
+  "weather.forecast",
   // Offered once a person named the home's sensors: "how is the bedroom?" is one step.
   "home.sensors",
   // Offered on a device whose screen has pages: "take that Bitcoin thing away" is one step.

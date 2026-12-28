@@ -10,6 +10,7 @@ import type { ReadChain } from "@tavi/contracts";
 import type { DeviceChats, ReachedChat } from "../features/chats/reach.js";
 import type { LeaveInChat } from "../features/chats/leave.js";
 import type { PriceReader } from "../features/prices/finnhub.js";
+import type { WeatherReader } from "../features/weather/open-meteo.js";
 import type { SpokenReplies } from "../features/device/heard.js";
 import type { InvocationContext, OcrLanguage, PresencePort, ToolProfile } from "@tavi/contracts";
 import type { ModelScheduler } from "@tavi/agent-host/models";
@@ -1034,4 +1035,6 @@ export interface TaviRuntimeOverrides {
   readonly memoryOverride?: MemoryOverride;
   /** Where prices are read from in place of Finnhub: a test's, which reaches no network. */
   readonly pricesOverride?: PriceReader;
+  /** And the weather, in place of Open-Meteo. */
+  readonly weatherOverride?: WeatherReader;
 }

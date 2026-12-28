@@ -353,6 +353,17 @@ describe("flight search and site recipes in Settings → General", () => {
     expect(page.querySelector("#serpapi-key")).toBeNull();
   });
 
+  it("names where the weather comes from, with links", async () => {
+    const page = await mount(
+      <InWorkspace client={owner({}).client} workspaceId="default">
+        <GeneralSettings />
+      </InWorkspace>,
+    );
+    await settle();
+    expect(page.textContent).toContain("Weather data by Open-Meteo.com (CC BY 4.0)");
+    expect(page.querySelector('a[href="https://open-meteo.com/"]')?.textContent).toBe("Open-Meteo.com");
+  });
+
   it("stores a Finnhub key for share prices, says it is stored, and removes it", async () => {
     const { client, writes } = owner({});
     const page = await mount(

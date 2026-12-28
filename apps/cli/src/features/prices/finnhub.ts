@@ -2,6 +2,7 @@ import { FINNHUB_CREDENTIAL_REF, TaviError } from "@tavi/contracts";
 import { withProviderSignal } from "@tavi/runtime";
 import { z } from "zod";
 
+import { askService, type Service } from "../../shared/ask-service.js";
 import type { FetchLike } from "../mcp/client.js";
 import { guardedFetch } from "../mcp/fetch.js";
 import type { ReadSource } from "../device/reads.js";
@@ -16,8 +17,6 @@ import type { ReadSource } from "../device/reads.js";
  */
 
 const ORIGIN = "https://finnhub.io";
-const TIMEOUT_MS = 10_000;
-const MAX_BYTES = 1024 * 1024;
 /** Under the time between a screen's readings (`EVERY_MS`), so that each is given a new one. */
 const QUOTE_KEPT_MS = 10_000;
 /**
@@ -114,7 +113,15 @@ export function finnhubReader(options: {
   readonly now: () => string;
   readonly fetch?: FetchLike;
 }): PriceReader {
-  const fetch = options.fetch ?? guardedFetch({ lan: false });
+  const service: Service = {
+    name: "Finnhub",
+    fetch: options.fetch ?? guardedFetch({ lan: false }),
+    refusals: {
+      401: "Finnhub refused the stored key",
+      403: "the stored Finnhub key's plan does not include this price",
+      429: "Finnhub has been asked too often this minute",
+    },
+  };
   const names = new Map<string, Priced>();
   const quotes = new Map<string, { readonly readAt: number; readonly quote: PriceQuote }>();
   let market: { readonly readAt: number; readonly open: boolean } | undefined;
@@ -139,32 +146,8 @@ export function finnhubReader(options: {
     const token = await key();
     if (token === undefined)
       throw new TaviError("UNAVAILABLE", "no Finnhub key is stored (Settings → General → Share prices, or tavi credentials set finnhub)");
-    let response: Response;
-    let raw: string;
-    try {
-      response = await fetch(`${ORIGIN}/api/v1/${path}?${new URLSearchParams(parameters).toString()}`, {
-        headers: { "X-Finnhub-Token": token, accept: "application/json" },
-        signal: AbortSignal.any([signal, AbortSignal.timeout(TIMEOUT_MS)]),
-      });
-      raw = await response.text();
-    } catch (error) {
-      if (signal.aborted) throw error;
-      throw new TaviError("UNAVAILABLE", `Finnhub could not be reached (${error instanceof Error ? error.name : "network error"})`);
-    }
-    if (response.status === 401) throw new TaviError("UNAVAILABLE", "Finnhub refused the stored key");
-    if (response.status === 403) throw new TaviError("UNAVAILABLE", "the stored Finnhub key's plan does not include this price");
-    if (response.status === 429) throw new TaviError("UNAVAILABLE", "Finnhub has been asked too often this minute");
-    if (!response.ok) throw new TaviError("UNAVAILABLE", `Finnhub answered HTTP ${String(response.status)}`);
-    if (raw.length > MAX_BYTES) throw new TaviError("UNAVAILABLE", "Finnhub's answer was too large");
-    let body: unknown;
-    try {
-      body = JSON.parse(raw);
-    } catch {
-      throw new TaviError("UNAVAILABLE", "Finnhub answered without JSON");
-    }
-    const parsed = schema.safeParse(body);
-    if (!parsed.success) throw new TaviError("UNAVAILABLE", "Finnhub's answer was not one Tavi reads");
-    return parsed.data;
+    const url = `${ORIGIN}/api/v1/${path}?${new URLSearchParams(parameters).toString()}`;
+    return await askService(service, url, schema, signal, { "X-Finnhub-Token": token });
   };
 
   const askMarket = async (): Promise<boolean | undefined> => {

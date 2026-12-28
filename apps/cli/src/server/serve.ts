@@ -453,6 +453,7 @@ export { deviceDirectoryOf };
 export interface ServeTestingOverrides {
   readonly modelOverride?: TaviRuntimeOverrides["modelOverride"];
   readonly pricesOverride?: TaviRuntimeOverrides["pricesOverride"];
+  readonly weatherOverride?: TaviRuntimeOverrides["weatherOverride"];
   readonly browserOverride?: TaviRuntimeOverrides["browserOverride"];
   readonly sandboxOverride?: TaviRuntimeOverrides["sandboxOverride"];
   readonly liveOverride?: TaviRuntimeOverrides["liveOverride"];
@@ -557,6 +558,7 @@ export async function serve(
       liveViewServed: true,
       ...(testing?.modelOverride === undefined ? {} : { modelOverride: testing.modelOverride }),
       ...(testing?.pricesOverride === undefined ? {} : { pricesOverride: testing.pricesOverride }),
+      ...(testing?.weatherOverride === undefined ? {} : { weatherOverride: testing.weatherOverride }),
       ...(testing?.browserOverride === undefined ? {} : { browserOverride: testing.browserOverride }),
       ...(testing?.sandboxOverride === undefined ? {} : { sandboxOverride: testing.sandboxOverride }),
       ...(testing?.liveOverride === undefined ? {} : { liveOverride: testing.liveOverride }),

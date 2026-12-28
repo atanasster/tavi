@@ -63,6 +63,7 @@ async function desk(count: number) {
     reads,
     now: time.now,
     ownerAllowed: () => true,
+    personOf: async () => ({ locale: "en", fahrenheit: false }),
     warn: (message) => {
       throw new Error(message);
     },

@@ -556,6 +556,7 @@ an `agents:message:<agent-id>` grant for the agent they reach.
 | `video.pose` | read-only | none | per result | search | Measure a person's movement in a video (at most 60 s, `from`-`to`): joint angles over time, reps, and, for `movement` squat, push-up, lunge or hip-hinge, eac… |
 | `video.transcribe` | read-only | none | per result | search | What is said in a video, with the times it is said (`from`-`to`, seconds; `language` as an ISO 639 code, or detected), and its own subtitles where it has them. |
 | `video.view` | read-only | none | per result | search | Watch a video: its facts, a contact sheet and two stills, and, where the model takes video, the whole clip with its sound (MP4, MOV or WebM, up to 2 minutes… |
+| `weather.forecast` | read-only | search | untrusted | listed | The weather of a town or city: now, each of the next 24 hours, and each day for a week, by the clocks there. |
 | `web_fetch` | read-only | network | untrusted | listed | Retrieve one public HTTPS page by its URL and return its text (to find pages, use web_search) — markdown when the site serves it, else the page's text with e… |
 <!-- tool-catalogue:end -->
 

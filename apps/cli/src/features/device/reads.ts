@@ -58,6 +58,8 @@ export interface ReadsDependencies {
  * then still older than a reader keeps one (`QUOTE_KEPT_MS`), so that it is given a new one.
  */
 const TOGETHER_MS = 5_000;
+/** One that was missed is tried again so soon, however seldom it is read. */
+const MISSED_AGAIN_MS = 60_000;
 /** A timer may fire a moment before its time. */
 const EARLY_MS = 50;
 /** So many values are kept of what is in view no more. */
@@ -91,7 +93,8 @@ export function createReads(deps: ReadsDependencies): Reads {
     if (last === undefined) return 0;
     // Only a reading that said so makes it slow: one that was missed is tried again soon.
     const rests = last.missed === 0 && last.value !== undefined ? source.restsMs?.(last.value) : undefined;
-    return last.triedAt + (rests ?? source.everyMs[light]);
+    const every = rests ?? source.everyMs[light];
+    return last.triedAt + (last.missed === 0 ? every : Math.min(every, MISSED_AGAIN_MS));
   };
   /** Everything in view, each once, due when the first of its screens wants it; and the first time that a screen's list ends. */
   const inView = (): { readonly wanted: ReadonlyMap<string, Wanted>; readonly untilMs: number } => {

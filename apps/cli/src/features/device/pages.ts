@@ -17,6 +17,7 @@ import {
   type InvocationContext,
   type PersistencePort,
 } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import { makePrivateDirectory, writeJsonAtomic } from "@tavi/node-kit";
 import { z } from "zod";
@@ -91,11 +92,17 @@ const KeptSchema = z.strictObject({
     .max(DEVICE_PAGES_MAX),
 });
 
+/** Who is told: their language, and their degrees. */
+export interface PagePerson {
+  readonly locale: Locale;
+  readonly fahrenheit: boolean;
+}
+
 /** How the things of one kind are read, and what of that a screen is told. */
 export interface PageKind<Value> {
   source(subject: PageSubject): ReadSource<Value>;
   /** Undefined where there is nothing to show yet. */
-  fill(reading: Reading<Value>): Omit<DeviceFill, "id"> | undefined;
+  fill(reading: Reading<Value>, person: PagePerson | undefined): Omit<DeviceFill, "id"> | undefined;
   /** What a person calls it besides its title. */
   names?(key: string): readonly string[];
 }
@@ -110,6 +117,7 @@ export interface PagesDependencies {
   readonly now: () => string;
   /** Whether the person still acts in the workspace: nothing is shown or read for one who does not. */
   readonly ownerAllowed: (workspaceId: string, principalId: string) => boolean;
+  readonly personOf: (workspaceId: string, deviceId: string) => Promise<PagePerson>;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
 }
 
@@ -183,6 +191,8 @@ interface Watching {
   seen: DeviceSeen | undefined;
   /** What it was sent last: the list, and of each thing. */
   sent: string | undefined;
+  /** Undefined until it is looked up: what is told in words waits for it. */
+  person: PagePerson | undefined;
   readonly filled: Map<number, { readonly told: string; readonly readAt: number | undefined }>;
   readonly read: ReturnType<Reads["watch"]>;
 }
@@ -285,9 +295,13 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
   const tellFill = (watch: Watching, thing: PageThing): void => {
     const source = sourceOf(thing);
     const reading = source === undefined ? undefined : deps.reads.last(source);
-    const shows = reading === undefined ? undefined : deps.kinds[thing.kind]?.fill(reading);
+    const shows = reading === undefined ? undefined : deps.kinds[thing.kind]?.fill(reading, watch.person);
     if (source === undefined || reading === undefined || shows === undefined) return;
-    const fill: DeviceFill = { id: thing.id, ...shows, ...(isOld(source, reading) ? { state: "paused" as const } : {}) };
+    const fill: DeviceFill = {
+      id: thing.id,
+      ...shows,
+      ...(isOld(source, reading) ? { state: "paused" as const } : {}),
+    };
     const told = JSON.stringify(fill);
     const { readAt } = reading;
     const had = watch.filled.get(thing.id);
@@ -324,6 +338,19 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
   const change = (deviceId: string, whose: Pick<Kept, "workspaceId" | "principalId">, list: PageList, go?: number): void => {
     keep(deviceId, whose, list);
     tellPages(deviceId, go);
+  };
+
+  /** Looks up who is told: they may have chosen another language since. What was told in the one before is told again. */
+  const knowPerson = async (deviceId: string, watch: Watching): Promise<void> => {
+    try {
+      const person = await deps.personOf(watch.workspaceId, deviceId);
+      const same = watch.person?.locale === person.locale && watch.person.fahrenheit === person.fahrenheit;
+      watch.person = person;
+      if (same || watch.seen === undefined || watching.get(deviceId) !== watch || watch.glass.holds() === undefined) return;
+      for (const thing of thingsOf(listOf(deviceId, watch.workspaceId))) tellFill(watch, thing);
+    } catch (error) {
+      deps.warn("whose a device is could not be looked up", { device: deviceId, reason: errorMessage(error) });
+    }
   };
 
   /** The device in whose own chat something is asked, where it has pages. */
@@ -424,9 +451,10 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
           for (const thing of inView(deviceId, mine)) tellFill(mine, thing);
         },
       });
-      const mine: Watching = { workspaceId, glass, seen: undefined, sent: undefined, filled: new Map(), read };
+      const mine: Watching = { workspaceId, glass, seen: undefined, sent: undefined, person: undefined, filled: new Map(), read };
       watching.get(deviceId)?.read.gone();
       watching.set(deviceId, mine);
+      void knowPerson(deviceId, mine);
       return () => {
         read.gone();
         if (watching.get(deviceId) === mine) watching.delete(deviceId);
@@ -442,6 +470,8 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
         watch.read.changed();
         return false;
       }
+      // They may have chosen another language, or another time zone, since it connected.
+      void knowPerson(deviceId, watch);
       fit(deviceId, watch.workspaceId, holds);
       for (const thing of inView(deviceId, watch)) {
         const page = pageOf(listOf(deviceId, watch.workspaceId), thing.id);
@@ -462,6 +492,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       }
       fit(deviceId, watch.workspaceId, holds);
       tellPages(deviceId);
+      void knowPerson(deviceId, watch);
     },
     arrange(deviceId, arrange) {
       const watch = watching.get(deviceId);
@@ -506,6 +537,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       const { workspaceId, principalId } = context;
       const began = await askedThere(deviceId, context);
       if (began === undefined) return { page: "not shown", why: "only what somebody asks at the device itself goes on its screen" };
+      await knowPerson(deviceId, watch);
       const list = listOf(deviceId, workspaceId);
       const [first] = inView(deviceId, watch);
       const asked = askedFor(list, subject, {

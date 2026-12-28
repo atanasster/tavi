@@ -4,6 +4,7 @@ import { readDiscovery, readToken } from "@tavi/runtime";
 import { capture } from "@tavi/test-support";
 
 import type { PriceReader } from "../../src/features/prices/finnhub.js";
+import type { WeatherReader } from "../../src/features/weather/open-meteo.js";
 import { serve, type ServeHandle } from "../../src/server/serve.js";
 import { fixtureRuntimeOptions } from "./serve-fixture.js";
 
@@ -27,6 +28,7 @@ export async function hubOwner(
   model?: ModelPort,
   options?: Parameters<typeof fixtureRuntimeOptions>[1],
   prices?: PriceReader,
+  weather?: WeatherReader,
 ): Promise<HubOwner> {
   const handle = await serve(
     fixtureRuntimeOptions(directory, options),
@@ -35,6 +37,7 @@ export async function hubOwner(
     {
       ...(model === undefined ? {} : { modelOverride: model }),
       ...(prices === undefined ? {} : { pricesOverride: prices }),
+      ...(weather === undefined ? {} : { weatherOverride: weather }),
     },
   );
   const stop = async (): Promise<unknown> => await handle.shutdown("test");

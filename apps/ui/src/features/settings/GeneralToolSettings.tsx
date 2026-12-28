@@ -209,6 +209,28 @@ export function FlightSearch({ answer, busy, run }: SettingSectionProps) {
     </>
   );
 }
+/** Where the weather comes from, which its owners ask to be named for: there is nothing to set. */
+export function WeatherCredit() {
+  const t = useT();
+  const link = (name: string, href: string) => (
+    <a href={href} target="_blank" rel="noreferrer">
+      {name}
+    </a>
+  );
+  return (
+    <>
+      <h2>{t("settings.tools.weather.title")}</h2>
+      <p>
+        {withParts(t("settings.tools.weather.body"), {
+          openMeteo: link("Open-Meteo.com", "https://open-meteo.com/"),
+          licence: link("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"),
+          geoNames: link("GeoNames", "https://www.geonames.org/"),
+        })}
+      </p>
+    </>
+  );
+}
+
 /** Share prices: the person's Finnhub key, with which a price is one quick answer and can be kept on a device's screen. */
 export function SharePrices({ busy, run }: Omit<SettingSectionProps, "answer">) {
   const t = useT();

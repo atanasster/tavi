@@ -554,6 +554,7 @@ const NO_ROW: Readonly<Record<string, readonly string[]>> = {
     "schedules.create",
     "todos.add",
     "travel.flights_search",
+    "weather.forecast",
     "web_fetch",
   ],
   "takes the chat it runs in, and no other": [

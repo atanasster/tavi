@@ -141,6 +141,21 @@ describe("what is read for the screens of a home", () => {
     expect(reads.last(apple)?.missed).toBe(0);
   });
 
+  it("tries again within a minute what is seldom read and was missed", async () => {
+    const { at, counts, pass, screen, source } = setUp();
+    at.fails = true;
+    screen([source("Sofia", "weather")]);
+    await pass(1_000);
+    expect(counts.get("Sofia")).toBe(1);
+    at.fails = false;
+    await pass(MINUTE);
+    expect(counts.get("Sofia")).toBe(2);
+    await pass(14 * MINUTE);
+    expect(counts.get("Sofia")).toBe(2);
+    await pass(MINUTE);
+    expect(counts.get("Sofia")).toBe(3);
+  });
+
   it("does not wait for a slow kind, and gives up on what nobody shows any more", async () => {
     const { at, counts, ended, pass, screen, source } = setUp();
     at.takes = 1;
