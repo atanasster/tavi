@@ -174,7 +174,7 @@ const workersOf = (db: Database, taskId: string): readonly string[] =>
  * A side chat follows its parents' memory live. Before it stops being one, what holds for it now becomes its own: the
  * stricter mode, and the latest moment memory was turned back on, so nothing said while it was off is ever kept.
  */
-function keepMemoryMode(db: Database, taskId: string): void {
+export function keepMemoryMode(db: Database, taskId: string): void {
   db.prepare(
     `WITH RECURSIVE chain(id, parent, mode, on_at, hops) AS (
        SELECT task_id, parent_chat_id, memory_mode, memory_on_at, 0 FROM tavi_tasks WHERE task_id = @taskId

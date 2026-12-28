@@ -10,6 +10,9 @@ export type StoreOperations = {
   "store.eraseArtifacts": { input: Parameters<SqliteStore["eraseArtifacts"]>; output: ReturnType<SqliteStore["eraseArtifacts"]> };
   "store.personBelongings": { input: Parameters<SqliteStore["personBelongings"]>; output: ReturnType<SqliteStore["personBelongings"]> };
   "store.purgePerson": { input: Parameters<SqliteStore["purgePerson"]>; output: ReturnType<SqliteStore["purgePerson"]> };
+  "store.chatBelongings": { input: Parameters<SqliteStore["chatBelongings"]>; output: ReturnType<SqliteStore["chatBelongings"]> };
+  "store.chatGoesOn": { input: Parameters<SqliteStore["chatGoesOn"]>; output: ReturnType<SqliteStore["chatGoesOn"]> };
+  "store.deleteChat": { input: Parameters<SqliteStore["deleteChat"]>; output: ReturnType<SqliteStore["deleteChat"]> };
   "store.pruneVideo": { input: Parameters<SqliteStore["pruneVideo"]>; output: ReturnType<SqliteStore["pruneVideo"]> };
   "store.listPendingReview": { input: Parameters<SqliteStore["listPendingReview"]>; output: ReturnType<SqliteStore["listPendingReview"]> };
   "store.setReviewState": { input: Parameters<SqliteStore["setReviewState"]>; output: ReturnType<SqliteStore["setReviewState"]> };

@@ -96,6 +96,7 @@ import {
   setReviewState,
   type ArtifactPutFields,
 } from "./store/artifacts.js";
+import { chatBelongings, chatGoesOn, deleteChat } from "./store/chat-data.js";
 import { SqliteCancellationRepository } from "./store/cancellations.js";
 import { SqliteCheckpointReceiptRepository } from "./store/checkpoint-receipts.js";
 import { SqliteEffectRepository } from "./store/effects.js";
@@ -423,6 +424,18 @@ export class SqliteStore {
 
   purgePerson(ref: PersonRef, before: string): boolean {
     return purgePerson(this, ref, before);
+  }
+
+  chatBelongings(taskId: string): ReturnType<typeof chatBelongings> {
+    return chatBelongings(this, taskId);
+  }
+
+  chatGoesOn(taskId: string): boolean {
+    return chatGoesOn(this, taskId);
+  }
+
+  deleteChat(taskId: string): ReturnType<typeof deleteChat> {
+    return deleteChat(this, taskId);
   }
 
   listPendingReview(workspaceId: string, limit: number): readonly ArtifactRecord[] {

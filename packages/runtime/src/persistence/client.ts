@@ -131,6 +131,18 @@ export class DatabaseClient {
   purgePerson(...args: StoreOperations["store.purgePerson"]["input"]): Promise<StoreOperations["store.purgePerson"]["output"]> {
     return this.call("store.purgePerson", args);
   }
+  /** A chat with its workers, and the memory of theirs, for what stops and forgets each its own way before `deleteChat`. */
+  chatBelongings(...args: StoreOperations["store.chatBelongings"]["input"]): Promise<StoreOperations["store.chatBelongings"]["output"]> {
+    return this.call("store.chatBelongings", args);
+  }
+  /** Whether a turn of the chat or of a worker of it, or the routine run it is of, is still going. */
+  chatGoesOn(...args: StoreOperations["store.chatGoesOn"]["input"]): Promise<StoreOperations["store.chatGoesOn"]["output"]> {
+    return this.call("store.chatGoesOn", args);
+  }
+  /** Erases a chat for good, its workers with it; nothing while something of it is still going. */
+  deleteChat(...args: StoreOperations["store.deleteChat"]["input"]): Promise<StoreOperations["store.deleteChat"]["output"]> {
+    return this.call("store.deleteChat", args);
+  }
   pruneVideo(...args: StoreOperations["store.pruneVideo"]["input"]): Promise<StoreOperations["store.pruneVideo"]["output"]> {
     return this.call("store.pruneVideo", args);
   }
