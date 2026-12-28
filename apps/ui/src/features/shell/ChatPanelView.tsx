@@ -2,9 +2,8 @@ import { pluginUiUrl, type ArtifactListRow, type ChatMemoryMode } from "@tavi/co
 import { Suspense, useState } from "react";
 
 import { Activity, revealTurn, revealWaiting, waitingOf } from "../chat-panel/Activity.js";
-import type { useChatSummary } from "../chat-panel/badges.js";
+import { filesBadge, filesWaiting, type useChatSummary } from "../chat-panel/badges.js";
 import { ChatPanel } from "../chat-panel/ChatPanel.js";
-import { filesBadge, filesWaiting } from "../chat-panel/Files.js";
 import { Reach } from "../chat-panel/Reach.js";
 import { Setup } from "../chat-panel/Setup.js";
 import { isPluginPanelTab, pluginPanelTab, setupSectionOf } from "../chat-panel/tabs.js";

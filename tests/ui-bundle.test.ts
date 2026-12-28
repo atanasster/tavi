@@ -30,7 +30,9 @@ import { run } from "./support/process.js";
  * fetched when a label is scanned (first load then 517 KiB, all JavaScript 1080 KiB). On 2026-12-26 by 5 KiB
  * and 10 KiB, for chats that write to each other and to devices, and what a page says of them (then 525 KiB and 1095 KiB),
  * and the same day by 5 KiB and 15 KiB, for bringing a device in from its code to its name in one window, and saying on every
- * page that one asks to be added (then 532 KiB and 1110 KiB).
+ * page that one asks to be added (then 532 KiB and 1110 KiB). On 2026-12-28 the first load's by 5 KiB, for a conversation
+ * that draws each turn's steps and the agents it started where they happened, which were views of their own before, and the
+ * chat panel's Setup (then 538 KiB; the panel's Files tab is a chunk of its own).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -49,7 +51,7 @@ if (!built) {
 }
 
 const KIB = 1024;
-const FIRST_LOAD_GZIP_BUDGET = 535 * KIB;
+const FIRST_LOAD_GZIP_BUDGET = 540 * KIB;
 const TOTAL_JS_GZIP_BUDGET = 1120 * KIB;
 
 interface BundleReport {

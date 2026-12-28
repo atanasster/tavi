@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import type { SettingsClient } from "../../lib/ipc.js";
+import type { Session } from "../shell/shell.js";
 import { listChatNotes, listLearnedHere, loadChatContext } from "./api.js";
 import type { ChatPanelTab } from "./tabs.js";
 
@@ -83,4 +84,30 @@ export function useChatSummary(
   const refresh = () => setAsked((value) => value + 1);
   if (summary === undefined) return { memory: 0, title: undefined, renamed: false, revision: undefined, refresh };
   return { memory: summary.memory, title: summary.title, renamed: summary.renamed, revision: summary.revision, refresh };
+}
+
+/** How many files of the chat's turns wait for review, as the turns themselves know: the badge before the tab is read. */
+export function filesWaiting(session: Session | undefined): number {
+  let count = 0;
+  for (const run of session?.runs ?? [])
+    for (const request of run.run.review?.requests ?? []) {
+      const state = run.artifacts?.find((row) => row.artifactId === request.artifactId)?.reviewState;
+      if (state === undefined || state === "pending") count += 1;
+    }
+  return count;
+}
+
+/** What Files counted waiting when it last read the chat's files, and what the chat's turns said waited then. */
+export interface FilesCounted {
+  readonly count: number;
+  readonly turns: number;
+}
+
+/**
+ * The Files badge: the tab's own count, moved by what the chat's turns have
+ * said since it was taken, so a file held after the tab was left is counted and
+ * one decided on the turn's card is not. Before the tab is read, the turns' count.
+ */
+export function filesBadge(counted: FilesCounted | undefined, turnsNow: number): number {
+  return counted === undefined ? turnsNow : Math.max(0, counted.count + turnsNow - counted.turns);
 }

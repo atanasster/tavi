@@ -3,7 +3,8 @@ import { initialRunState } from "@tavi/client/browser";
 import type { ArtifactListRow } from "@tavi/contracts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { Files, filesBadge, filesWaiting } from "../../../src/features/chat-panel/Files.js";
+import { filesBadge, filesWaiting } from "../../../src/features/chat-panel/badges.js";
+import { Files } from "../../../src/features/chat-panel/Files.js";
 import type { CanvasRun } from "../../../src/features/chat/store/types.js";
 import type { Session } from "../../../src/features/shell/shell.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";

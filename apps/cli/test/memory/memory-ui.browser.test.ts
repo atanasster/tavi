@@ -216,7 +216,7 @@ describe("memory through the canvas", () => {
     }
   }, 60_000);
 
-  it("U4: memory turned off in the chat header shows its icon, and the next prompt has no manifest and no memory tools", async (ctx) => {
+  it("U4: memory turned off in the chat panel's Setup says so there, and the next prompt has no manifest and no memory tools", async (ctx) => {
     if (skip !== undefined) return ctx.skip();
     const record = await the().handle.runtime.memory.remember({
       actor: OPERATOR_ACTOR,
@@ -227,12 +227,19 @@ describe("memory through the canvas", () => {
     const page = await canvasAt("/");
     try {
       const chat = await newChat(page, "when does the otter swim?");
-      await page.getByRole("button", { name: "Memory on: turn it off for this chat" }).click();
-      const off = page.getByRole("button", { name: "Memory off: turn it on for this chat" });
+      // The switch is in the chat panel: its Setup tab, under Memory.
+      await page.getByRole("button", { name: /^Show this chat's panel/ }).click();
+      await page.getByRole("tab", { name: /^Setup/ }).click();
+      const memory = page.locator('section.chat-setup-section[data-section="memory"]');
+      const heading = memory.locator("button.chat-setup-toggle");
+      if ((await heading.getAttribute("aria-expanded")) !== "true") await heading.click();
+      await memory.getByRole("button", { name: "Memory on: turn it off for this chat" }).click();
+      const off = memory.getByRole("button", { name: "Memory off: turn it on for this chat" });
       await off.waitFor({ timeout: 20_000 });
-      // An icon only: its name says the state, and it is drawn crossed out.
+      // Its words beside its icon, which is drawn crossed out.
       expect(await off.getAttribute("class")).toContain("memory-mode-off");
       expect(await off.locator("svg").count()).toBe(1);
+      expect(await off.textContent()).toContain("Memory off");
       expect((await the().repositories().tasks.get(chat))?.memoryMode).toBe("off");
       const next = await turn(page, chat, "when does the otter swim?");
       for (const marker of MANIFEST_MARKERS) expect(contextOf(next)).not.toContain(marker);
