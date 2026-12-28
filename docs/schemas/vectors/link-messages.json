@@ -1319,6 +1319,15 @@
       }
     },
     {
+      "name": "pages for sensors of any kind",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "home",
+        "any": true
+      }
+    },
+    {
       "name": "a home in one piece",
       "from": "hub",
       "message": {
@@ -1552,6 +1561,307 @@
             "temperature": 21.4
           }
         ]
+      }
+    },
+    {
+      "name": "readings that only their device's maker has a word for",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 2,
+        "kept": [
+          "temperature",
+          "of:gasResistance"
+        ],
+        "measures": [
+          {
+            "reading": "of:gasResistance",
+            "title": "Gas",
+            "unit": "kΩ"
+          },
+          {
+            "reading": "of:soilMoisture",
+            "title": "Влажност на почвата"
+          }
+        ],
+        "rooms": [
+          {
+            "name": "Балкон",
+            "picture": "room",
+            "temperature": 3.2,
+            "others": [
+              {
+                "reading": "of:gasResistance",
+                "now": 55.12,
+                "digits": 2
+              },
+              {
+                "reading": "of:soilMoisture",
+                "now": null,
+                "digits": 0,
+                "lost": 1798037400
+              }
+            ],
+            "outside": true
+          }
+        ]
+      }
+    },
+    {
+      "name": "a room that is comfortable otherwise than its home",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 19,
+        "of": 20,
+        "rooms": [
+          {
+            "name": "Cellar",
+            "picture": "room",
+            "temperature": 12.5,
+            "others": [
+              {
+                "reading": "of:gasResistance",
+                "now": 129000,
+                "digits": -1
+              }
+            ],
+            "comfortable": {
+              "temperature": [
+                8,
+                14
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "the last day of a reading in hundreds",
+      "from": "hub",
+      "message": {
+        "type": "spark",
+        "room": "Cellar",
+        "reading": "of:gasResistance",
+        "digits": -2,
+        "day": [
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290,
+          1290
+        ]
+      }
+    },
+    {
+      "name": "a day in hundredths",
+      "from": "hub",
+      "message": {
+        "type": "chart",
+        "id": 8,
+        "n": 0,
+        "of": 1,
+        "digits": 2,
+        "day": [
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512,
+          5512
+        ]
+      }
+    },
+    {
+      "name": "a day of what only its maker has a word for is asked for",
+      "from": "hub",
+      "message": {
+        "type": "page",
+        "page": "line",
+        "room": "Балкон",
+        "reading": "of:gasResistance"
       }
     },
     {
@@ -2305,6 +2615,17 @@
         "room": "Hall \"A\"",
         "reading": "co2",
         "ago": 29
+      }
+    },
+    {
+      "name": "a chart opened of what only its maker has a word for",
+      "from": "client",
+      "message": {
+        "type": "open",
+        "id": 8,
+        "room": "Balcony",
+        "reading": "of:soilMoisture",
+        "ago": 1
       }
     },
     {
@@ -4057,6 +4378,156 @@
           "temperature",
           "co2"
         ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home in more pieces than it may have",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 21
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a reading whose name begins with a capital",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "kept": [
+          "of:GasResistance"
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "what a reading is called with no name",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "measures": [
+          {
+            "reading": "of:gasResistance",
+            "unit": "kΩ"
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "another name for a reading that has one",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "measures": [
+          {
+            "reading": "co2",
+            "title": "Air"
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a reading of a maker's with no digits",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Cellar",
+            "picture": "room",
+            "others": [
+              {
+                "reading": "of:gasResistance",
+                "now": 55
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a reading by four digits after the point",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Cellar",
+            "picture": "room",
+            "others": [
+              {
+                "reading": "of:gasResistance",
+                "now": 1,
+                "digits": 4
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a reading in more digits than a board holds",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Cellar",
+            "picture": "room",
+            "others": [
+              {
+                "reading": "of:gasResistance",
+                "now": 129000,
+                "digits": 0
+              }
+            ]
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a room that is not outside",
+      "from": "hub",
+      "message": {
+        "type": "home",
+        "n": 0,
+        "of": 1,
+        "rooms": [
+          {
+            "name": "Cellar",
+            "picture": "room",
+            "outside": false
+          }
+        ]
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "pages for sensors of any kind, or not",
+      "from": "client",
+      "message": {
+        "type": "cap",
+        "cap": "home",
+        "any": false
       },
       "error": "malformed"
     },

@@ -115,6 +115,11 @@ export const BOARD_SENSOR_SOURCE = "device";
  */
 export const boardSensorId = (deviceId: string, board: string | null, reading: string): string =>
   `${BOARD_SENSOR_SOURCE}:${deviceId}/${board === null ? "" : `${board}/`}${reading}`;
+/** The device whose reading that is; undefined for a sensor of a home system. */
+export const deviceOfSensor = (sensor: string): string | undefined => {
+  const [source, path] = sensor.split(":");
+  return source === BOARD_SENSOR_SOURCE ? path?.split("/")[0] : undefined;
+};
 
 /** The most and the fewest digits after the point that a number is kept by: under nothing, it is told in tens, hundreds and so on. */
 const DIGITS_MAX = 3;
@@ -243,6 +248,7 @@ const reading = (kind: HomeKnownReading) => z.number().min(-HOME_READING_MAX[kin
 /** What was read, as a chart draws it: a temperature in tenths of a degree, another kind by its chart's `digits`, the others in whole ones. */
 const HOME_READ_MAX = 30_000;
 export const homeRead = z.number().int().min(-HOME_READ_MAX).max(HOME_READ_MAX);
+export const HOME_OTHER_MESSAGE = `now, by its digits, is at most ${String(HOME_READ_MAX)}`;
 /** The digits after the point that Tavi keeps what it knows by. */
 const KNOWN_DIGITS = { temperature: 1, humidity: 0, co2: 0, noise: 0 } as const satisfies Record<HomeKnownReading, number>;
 /** Five characters of a number at the most, its minus among them, so that a day of them is one message. */
@@ -294,12 +300,18 @@ export const HomeRoomSchema = z.strictObject({
     OTHERS_SINCE,
     z
       .array(
-        z.strictObject({
-          reading: HomeOtherKindSchema,
-          now: z.number().min(-HOME_OTHER_MAX).max(HOME_OTHER_MAX).nullable(),
-          digits: homeDigits,
-          lost: seconds.optional(),
-        }),
+        z
+          .strictObject({
+            reading: HomeOtherKindSchema,
+            now: z.number().min(-HOME_OTHER_MAX).max(HOME_OTHER_MAX).nullable(),
+            digits: homeDigits,
+            lost: seconds.optional(),
+          })
+          // A board that is told a longer number shows nothing of the home at all.
+          .refine(({ now, digits }) => now === null || Math.abs(inDigits(now, digits)) <= HOME_READ_MAX, {
+            message: HOME_OTHER_MESSAGE,
+            path: ["now"],
+          }),
       )
       .max(HOME_OTHERS_SHOWN)
       .optional(),

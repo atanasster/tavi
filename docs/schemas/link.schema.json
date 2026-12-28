@@ -3048,7 +3048,13 @@
                         "now",
                         "digits"
                       ],
-                      "additionalProperties": false
+                      "additionalProperties": false,
+                      "x-tavi-rules": [
+                        {
+                          "rule": "device.home.others",
+                          "text": "What a reading is now, rounded to its digits and as a whole number of them, is at most 30000 either way: 129000 is told by -1 digits, as 12900 tens."
+                        }
+                      ]
                     }
                   },
                   "comfortable": {

@@ -38,7 +38,7 @@ import { InspectEventSchema, InspectPayloadSchema, InspectSnapshotSchema, Inspec
 import { IpcEventSchema, IpcHelloSchema, IpcReadySchema, IpcRequestSchema, IpcResponseSchema } from "./ipc.js";
 import { DEVICE_ARRANGE_MESSAGE, DEVICE_FILL_MESSAGE, DEVICE_HALVED_MESSAGE, DEVICE_PAGES_MESSAGE } from "./device-pages.js";
 import { HomeChartSchema } from "./home-charts.js";
-import { HOME_COMFORTABLE_MESSAGE, HOME_KEPT_MESSAGE } from "./home-sensors.js";
+import { HOME_COMFORTABLE_MESSAGE, HOME_OTHER_MESSAGE, HOME_KEPT_MESSAGE } from "./home-sensors.js";
 import { LinkClientMessageSchema, LinkServerMessageSchema, LINK_HOME_MESSAGE } from "./link.js";
 import {
   DeviceManifestSchema,
@@ -133,6 +133,11 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     rule: "device.figures.some",
     text: "An answer that is drawn has three days or two parts at the least, and not every one of them is nothing.",
     message: FIGURES_MESSAGE,
+  },
+  {
+    rule: "device.home.others",
+    text: "What a reading is now, rounded to its digits and as a whole number of them, is at most 30000 either way: 129000 is told by -1 digits, as 12900 tens.",
+    message: HOME_OTHER_MESSAGE,
   },
   { rule: "link.home.comfortable", text: "What is comfortable begins under where it ends.", message: HOME_COMFORTABLE_MESSAGE },
   { rule: "device.cameras.unique", text: "No two cameras share an id.", message: "camera ids are unique" },

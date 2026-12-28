@@ -671,7 +671,40 @@ describe("Settings → Hardware", () => {
       ]);
       const other = await measures({ readings, otherwise: [{ room: "Garden", outside: true }] });
       expect(other.labelled("Garden is outside").checked).toBe(true);
-      expect(other.section.textContent).not.toContain("Every room");
+      // What is said here is of every other room, and it says so.
+      expect(other.section.textContent).toContain("Every room");
+      expect(other.labelled("Temperature from").value).toBe("20");
+    });
+
+    it("shows which of its readings is in no room, where the others have one", async () => {
+      const readings = POOL.readings.flatMap((one) =>
+        one.is === undefined
+          ? []
+          : [
+              { ...one, room: "Garden" },
+              { ...one, id: "moss", quantity: "moss", title: "Moss", is: "of:moss" as const },
+            ],
+      );
+      const { labelled } = await measures({ readings });
+      const roomOf = (reading: string) => document.getElementById(labelled(reading).id)?.textContent;
+      expect(roomOf("Room of Temperature")).toBe("Garden");
+      expect(roomOf("Room of Moss")).toBe("No room");
+    });
+
+    it("says that a screen has no room for all that only its maker has a word for", async () => {
+      const own = (count: number): HardwareHome["readings"] =>
+        ["Ash", "Dust", "Gas", "Moss", "Salt"].slice(0, count).map((title) => ({
+          board: null,
+          id: title.toLowerCase(),
+          quantity: title.toLowerCase(),
+          unit: "%",
+          title,
+          is: `of:${title.toLowerCase()}` as const,
+        }));
+      expect((await measures({ readings: own(4) })).section.textContent).not.toContain("at most");
+      expect((await measures({ readings: own(5) })).section.textContent).toContain(
+        "A screen shows at most 4 of these: Ash, Dust, Gas, Moss, Salt.",
+      );
     });
 
     it("keeps what was typed where it was refused, and takes none that is not comfortable to anybody", async () => {

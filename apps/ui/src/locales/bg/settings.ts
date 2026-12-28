@@ -509,6 +509,7 @@ export const settings = {
   "settings.device.keep.year": "Една година",
   "settings.device.screens": "Показване на",
   "settings.device.screensHint": "Екранът показва това за всички стаи и всеки до него може да го прочете.",
+  "settings.device.screensMost": "Екранът показва най-много {most} от тези: {readings}.",
   "settings.device.screenSome": "{name} (само {readings})",
   "settings.device.comfortable": "Приятно",
   "settings.device.comfortableHint": "Под или над това екранът казва студено, топло, сухо или влажно.",

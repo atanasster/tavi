@@ -5,7 +5,9 @@ import {
   HOME_COMFORTABLE,
   HOME_COMFORT_KINDS,
   HOME_HISTORY_KEEPS,
+  HOME_OTHERS_SHOWN,
   HomeComfortableSchema,
+  isOtherKind,
   kindsMeasured,
   readingName,
   unitWords,
@@ -283,20 +285,18 @@ function Comfortable({
         </label>
       ))}
       {rooms.length === 0 ? null : <p className="meta-sm">{t("settings.device.outsideHint")}</p>}
-      {inside.length === 0 ? null : (
-        <Field label={t("settings.device.comfortIn")}>
-          {(control) => (
-            <Select {...control} value={room ?? ""} onChange={({ target }) => setChosen(target.value)}>
-              <option value="">{t("settings.device.everyRoom")}</option>
-              {inside.map((one) => (
-                <option key={one} value={one}>
-                  {one}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-      )}
+      <Field label={t("settings.device.comfortIn")}>
+        {(control) => (
+          <Select {...control} value={room ?? ""} onChange={({ target }) => setChosen(target.value)}>
+            <option value="">{t("settings.device.everyRoom")}</option>
+            {inside.map((one) => (
+              <option key={one} value={one}>
+                {one}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
       {kinds.map(({ kind, name }) => (
         <Range
           key={`${kind} ${room ?? ""}`}
@@ -422,9 +422,12 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
     HOME_COMFORT_KINDS.flatMap((one) => (one === kind ? [{ kind: one, name: its }] : [])),
   );
   const isComfort = ({ is }: DeviceReading): boolean => comforts.some(({ kind }) => kind === is);
+  const others = kinds.filter(({ kind }) => isOtherKind(kind));
   const placed = [...new Set(placeable.flatMap(({ room }) => (room === undefined ? [] : [room])))];
   // One room for all that it measures, but where some of it is elsewhere, or there are two of a kind: then each has its own.
-  const isOne = placed.length <= 1 && placeable.length === kinds.length;
+  const isOne =
+    placeable.length === kinds.length &&
+    (placed.length === 0 || (placed.length === 1 && placeable.every(({ room }) => room !== undefined)));
   const remembers = (is: HomeReadingKind | undefined): boolean => is !== undefined && data?.history?.kinds.includes(is) === true;
   const roomChoices = (rooms: readonly string[]): ReactNode =>
     isOne ? (
@@ -464,6 +467,11 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
             <fieldset className="choices">
               <legend>{t("settings.device.screens")}</legend>
               <p className="meta-sm">{t("settings.device.screensHint")}</p>
+              {others.length <= HOME_OTHERS_SHOWN ? null : (
+                <p className="meta-sm">
+                  {t("settings.device.screensMost", { most: HOME_OTHERS_SHOWN, readings: others.map(({ name }) => name).join(", ") })}
+                </p>
+              )}
               {data.screens.map(({ id: screen, name: its, shows }) => {
                 const some = kinds.filter(({ kind }) => shows.includes(kind));
                 const isAll = some.length === kinds.length;

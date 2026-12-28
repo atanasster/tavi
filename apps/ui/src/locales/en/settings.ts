@@ -501,6 +501,7 @@ export const settings = {
   "settings.device.keep.year": "A year",
   "settings.device.screens": "Show it on",
   "settings.device.screensHint": "A screen shows this of every room, and anybody beside it can read it.",
+  "settings.device.screensMost": "A screen shows at most {most} of these: {readings}.",
   "settings.device.screenSome": "{name} (only {readings})",
   "settings.device.comfortable": "Comfortable",
   "settings.device.comfortableHint": "A screen says cold, warm, dry or damp when it is below or above this.",
