@@ -781,6 +781,14 @@
                   "max"
                 ],
                 "additionalProperties": false
+              },
+              "correctedBy": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,23}$"
+              },
+              "refreshedBy": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,31}$"
               }
             },
             "required": [
@@ -1976,6 +1984,14 @@
                         "max"
                       ],
                       "additionalProperties": false
+                    },
+                    "correctedBy": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,23}$"
+                    },
+                    "refreshedBy": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9_]{0,31}$"
                     }
                   },
                   "required": [
@@ -2417,6 +2433,14 @@
         {
           "rule": "manifest.every",
           "text": "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s."
+        },
+        {
+          "rule": "manifest.corrected",
+          "text": "A reading's correctedBy names one of the manifest's settings, an integer or a number whose unit is the reading's."
+        },
+        {
+          "rule": "manifest.refreshed",
+          "text": "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input."
         }
       ]
     },

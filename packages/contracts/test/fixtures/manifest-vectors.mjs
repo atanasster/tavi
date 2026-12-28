@@ -64,6 +64,11 @@ const SPEAKER = {
 
 /** How often a thing measures, as a person may choose. */
 const every = { id: "measure_every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s", level: "preference" };
+/** What puts its thermometer right, and what has it measure now. */
+const offset = { id: "temperature_offset", type: "number", min: -10, max: 10, step: 0.1, default: 0, unit: "Cel", level: "behaviour" };
+const now = { name: "measure_now", description: "Measures the air now.", inputSchema: { type: "object", properties: {} }, exec: { class: "read" } };
+const corrected = { ...COACH.readings[0], correctedBy: "temperature_offset" };
+const refreshed = { ...COACH.readings[0], refreshedBy: "measure_now" };
 
 const pose = {
   name: "pose",
@@ -186,6 +191,14 @@ export const MANIFEST_VECTORS = [
   { name: "a reading as often as a setting says", value: { ...LEAST, readings: [{ ...COACH.readings[1], everyS: { min: 60, max: 3_600, setting: "measure_every" } }], settings: [every] }, valid: true },
   { name: "a reading as often as no setting says", value: { ...LEAST, readings: [{ ...COACH.readings[1], everyS: { min: 60, max: 3_600, setting: "measure_every" } }] }, valid: false, rule: "manifest.every" },
   { name: "a part's reading as often as a setting in minutes says", value: { ...LEAST, parts: [{ id: "a", readings: [{ ...COACH.readings[1], everyS: { min: 60, max: 3_600, setting: "measure_every" } }] }], settings: [{ ...every, unit: "min" }] }, valid: false, rule: "manifest.every" },
+  { name: "a reading that a setting corrects and a tool measures now", value: { ...LEAST, readings: [{ ...corrected, refreshedBy: "measure_now" }], settings: [offset], tools: [now] }, valid: true },
+  { name: "a part's reading that the device's setting corrects", value: { ...LEAST, parts: [{ id: "a", readings: [corrected] }], settings: [{ ...offset, type: "integer", step: 1 }] }, valid: true },
+  { name: "a reading that no setting corrects", value: { ...LEAST, readings: [corrected] }, valid: false, rule: "manifest.corrected" },
+  { name: "a reading corrected in another unit", value: { ...LEAST, readings: [corrected], settings: [{ ...offset, unit: "K" }] }, valid: false, rule: "manifest.corrected" },
+  { name: "a reading corrected by a switch", value: { ...LEAST, readings: [corrected], settings: [{ id: "temperature_offset", type: "boolean", default: false, level: "behaviour" }] }, valid: false, rule: "manifest.corrected" },
+  { name: "a reading that no tool measures now", value: { ...LEAST, readings: [refreshed] }, valid: false, rule: "manifest.refreshed" },
+  { name: "a reading measured now by what writes", value: { ...LEAST, readings: [refreshed], tools: [{ ...now, exec: { class: "write" } }] }, valid: false, rule: "manifest.refreshed" },
+  { name: "a reading measured now by what asks for something", value: { ...LEAST, parts: [{ id: "a", readings: [refreshed], tools: [{ ...now, inputSchema: { type: "object", properties: { times: { type: "integer", minimum: 1, maximum: 9 } }, required: ["times"] } }] }] }, valid: false, rule: "manifest.refreshed" },
   { name: "a move that says it only reads", value: lines({ annotations: { readOnlyHint: true } }), valid: false, rule: "manifest.tool.read-only" },
 ].map((vector) => ({ ...vector, schema: "DeviceManifest" }));
 

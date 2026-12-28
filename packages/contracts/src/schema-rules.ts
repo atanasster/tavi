@@ -198,6 +198,16 @@ export const SCHEMA_RULES: readonly SchemaRule[] = [
     text: "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s.",
     message: MANIFEST_RULES.every,
   },
+  {
+    rule: "manifest.corrected",
+    text: "A reading's correctedBy names one of the manifest's settings, an integer or a number whose unit is the reading's.",
+    message: MANIFEST_RULES.corrected,
+  },
+  {
+    rule: "manifest.refreshed",
+    text: "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input.",
+    message: MANIFEST_RULES.refreshed,
+  },
   { rule: "manifest.tool.read-only", text: "A tool whose readOnlyHint is true is of class read.", message: MANIFEST_RULES.readOnly },
   { rule: "display.catalog.unique", text: "Catalog entries are unique.", message: "catalog entries are unique" },
   { rule: "display.text.sizes-order", text: "Text sizes are smallest first, each once.", message: "sizes are smallest first, each once" },

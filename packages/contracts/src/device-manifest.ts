@@ -164,6 +164,13 @@ export const ManifestReadingSchema = z.strictObject({
   step: z.number().positive().optional(),
   /** The least and the most time between two reports; `setting` names the setting that says how long it is now, in seconds. */
   everyS: z.strictObject({ min: seconds(MANIFEST_TASK_MAX_S), max: seconds(MANIFEST_TASK_MAX_S), setting: id.optional() }).optional(),
+  /**
+   * The setting that is added to what its sensor says, in the reading's unit, before the device sends it: a person who has
+   * something better to go by can put it right.
+   */
+  correctedBy: id.optional(),
+  /** The tool that measures it now, which only reads and needs no input. */
+  refreshedBy: toolName.optional(),
 });
 
 /** Something it reports that happened: a sensor kind's name (`button.pressed`) where one fits. */
@@ -475,6 +482,37 @@ const findNoEvery = (manifest: Shape): Path | undefined => {
   );
 };
 
+/** A `correctedBy` that is no number in the reading's own unit among the manifest's settings. */
+const findNoCorrection = (manifest: Shape): Path | undefined => {
+  const unitOf = new Map(
+    (manifest.settings ?? []).flatMap((setting) =>
+      setting.type === "integer" || setting.type === "number" ? [[setting.id, setting.unit] as const] : [],
+    ),
+  );
+  return inBodies(manifest, ({ readings }) =>
+    under(
+      ["readings"],
+      firstIn(readings, ({ correctedBy, unit: own }) =>
+        correctedBy === undefined || unitOf.get(correctedBy) === own ? undefined : ["correctedBy"],
+      ),
+    ),
+  );
+};
+/** A `refreshedBy` that is no tool of the manifest which can be called with nothing and only reads. */
+const findNoRefresh = (manifest: Shape): Path | undefined => {
+  const refreshes = new Set(
+    [manifest, ...(manifest.parts ?? [])]
+      .flatMap(({ tools = [] }) => tools)
+      .flatMap(({ name, exec, inputSchema }) => (exec.class === "read" && (inputSchema.required ?? []).length === 0 ? [name] : [])),
+  );
+  return inBodies(manifest, ({ readings }) =>
+    under(
+      ["readings"],
+      firstIn(readings, ({ refreshedBy }) => (refreshedBy === undefined || refreshes.has(refreshedBy) ? undefined : ["refreshedBy"])),
+    ),
+  );
+};
+
 const catalogsOf = (property: ManifestProperty): readonly string[] =>
   property.type === "array" ? [property.items.from] : "from" in property ? [property.from] : [];
 const findNoCatalog = (manifest: Shape): Path | undefined => {
@@ -499,6 +537,8 @@ export const MANIFEST_RULES = {
   catalog: "from names one of the manifest's catalogs",
   readOnly: "a tool that says it only reads is of class read",
   every: "everyS names one of the manifest's settings, an integer in s",
+  corrected: "correctedBy names one of the manifest's settings, a number in the reading's unit",
+  refreshed: "refreshedBy names one of the manifest's tools, which only reads and requires nothing",
 } as const;
 /** Where each rule is broken, for a report to say. */
 const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Path | undefined>> = {
@@ -508,6 +548,8 @@ const FIND: Readonly<Record<keyof typeof MANIFEST_RULES, (manifest: Shape) => Pa
   catalog: findNoCatalog,
   readOnly: findMovingRead,
   every: findNoEvery,
+  corrected: findNoCorrection,
+  refreshed: findNoRefresh,
 };
 
 const ManifestShapeSchema = z.strictObject({
@@ -546,7 +588,9 @@ export const DeviceManifestSchema = ManifestShapeSchema.refine(held("unique"), M
   .refine(held("required"), MANIFEST_RULES.required)
   .refine(held("catalog"), MANIFEST_RULES.catalog)
   .refine(held("readOnly"), MANIFEST_RULES.readOnly)
-  .refine(held("every"), MANIFEST_RULES.every);
+  .refine(held("every"), MANIFEST_RULES.every)
+  .refine(held("corrected"), MANIFEST_RULES.corrected)
+  .refine(held("refreshed"), MANIFEST_RULES.refreshed);
 export type DeviceManifest = z.infer<typeof DeviceManifestSchema>;
 
 /** Whether a reading's quantity is one the server already keeps for a room. */

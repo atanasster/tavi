@@ -8,6 +8,8 @@
     "manifest.tool.required": "A tool requires only properties it has.",
     "manifest.tool.from": "A property's from names one of the manifest's catalogs.",
     "manifest.every": "A reading's everyS.setting names one of the manifest's settings, an integer whose unit is s.",
+    "manifest.corrected": "A reading's correctedBy names one of the manifest's settings, an integer or a number whose unit is the reading's.",
+    "manifest.refreshed": "A reading's refreshedBy names one of the manifest's tools, of class read, that requires no input.",
     "manifest.tool.read-only": "A tool whose readOnlyHint is true is of class read."
   },
   "cases": [
@@ -3228,6 +3230,323 @@
       },
       "valid": false,
       "rule": "manifest.every"
+    },
+    {
+      "name": "a reading that a setting corrects and a tool measures now",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            },
+            "correctedBy": "temperature_offset",
+            "refreshedBy": "measure_now"
+          }
+        ],
+        "settings": [
+          {
+            "id": "temperature_offset",
+            "type": "number",
+            "min": -10,
+            "max": 10,
+            "step": 0.1,
+            "default": 0,
+            "unit": "Cel",
+            "level": "behaviour"
+          }
+        ],
+        "tools": [
+          {
+            "name": "measure_now",
+            "description": "Measures the air now.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {}
+            },
+            "exec": {
+              "class": "read"
+            }
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a part's reading that the device's setting corrects",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "parts": [
+          {
+            "id": "a",
+            "readings": [
+              {
+                "id": "air.temp",
+                "quantity": "temperatureC",
+                "unit": "Cel",
+                "min": -10,
+                "max": 60,
+                "step": 0.3,
+                "everyS": {
+                  "min": 5,
+                  "max": 600
+                },
+                "correctedBy": "temperature_offset"
+              }
+            ]
+          }
+        ],
+        "settings": [
+          {
+            "id": "temperature_offset",
+            "type": "integer",
+            "min": -10,
+            "max": 10,
+            "step": 1,
+            "default": 0,
+            "unit": "Cel",
+            "level": "behaviour"
+          }
+        ]
+      },
+      "valid": true
+    },
+    {
+      "name": "a reading that no setting corrects",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            },
+            "correctedBy": "temperature_offset"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.corrected"
+    },
+    {
+      "name": "a reading corrected in another unit",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            },
+            "correctedBy": "temperature_offset"
+          }
+        ],
+        "settings": [
+          {
+            "id": "temperature_offset",
+            "type": "number",
+            "min": -10,
+            "max": 10,
+            "step": 0.1,
+            "default": 0,
+            "unit": "K",
+            "level": "behaviour"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.corrected"
+    },
+    {
+      "name": "a reading corrected by a switch",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            },
+            "correctedBy": "temperature_offset"
+          }
+        ],
+        "settings": [
+          {
+            "id": "temperature_offset",
+            "type": "boolean",
+            "default": false,
+            "level": "behaviour"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.corrected"
+    },
+    {
+      "name": "a reading that no tool measures now",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            },
+            "refreshedBy": "measure_now"
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.refreshed"
+    },
+    {
+      "name": "a reading measured now by what writes",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "readings": [
+          {
+            "id": "air.temp",
+            "quantity": "temperatureC",
+            "unit": "Cel",
+            "min": -10,
+            "max": 60,
+            "step": 0.3,
+            "everyS": {
+              "min": 5,
+              "max": 600
+            },
+            "refreshedBy": "measure_now"
+          }
+        ],
+        "tools": [
+          {
+            "name": "measure_now",
+            "description": "Measures the air now.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {}
+            },
+            "exec": {
+              "class": "write"
+            }
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.refreshed"
+    },
+    {
+      "name": "a reading measured now by what asks for something",
+      "definition": "DeviceManifest",
+      "value": {
+        "manifest": 1,
+        "device": {
+          "model": "x"
+        },
+        "parts": [
+          {
+            "id": "a",
+            "readings": [
+              {
+                "id": "air.temp",
+                "quantity": "temperatureC",
+                "unit": "Cel",
+                "min": -10,
+                "max": 60,
+                "step": 0.3,
+                "everyS": {
+                  "min": 5,
+                  "max": 600
+                },
+                "refreshedBy": "measure_now"
+              }
+            ],
+            "tools": [
+              {
+                "name": "measure_now",
+                "description": "Measures the air now.",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "times": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9
+                    }
+                  },
+                  "required": [
+                    "times"
+                  ]
+                },
+                "exec": {
+                  "class": "read"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "valid": false,
+      "rule": "manifest.refreshed"
     },
     {
       "name": "a move that says it only reads",
