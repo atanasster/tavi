@@ -7,7 +7,7 @@ import { act, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Canvas } from "../../../src/features/chat/Canvas.js";
-import { DraftFolderChip, FolderChip, type DraftFolder } from "../../../src/features/chat-panel/Folder.js";
+import { ChatFolder, DraftFolderChip, type DraftFolder } from "../../../src/features/chat-panel/Folder.js";
 import { readFolderFile } from "../../../src/features/chat-panel/folder-api.js";
 import { NoticeCards } from "../../../src/features/chat/Notices.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
@@ -37,7 +37,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const { settle, click } = settledBy(() => flush(6, 0));
+const { click } = settledBy(() => flush(6, 0));
 const button = (page: HTMLElement, label: string): HTMLButtonElement | undefined =>
   [...page.querySelectorAll("button")].find((node) => node.textContent === label || node.getAttribute("aria-label") === label);
 const phone = (): void => {
@@ -164,40 +164,38 @@ function owner(options: { readonly view?: FolderView; readonly files?: Readonly<
   return { client, sent };
 }
 
-const chip = (page: HTMLElement) => page.querySelector<HTMLButtonElement>(".folder-chip");
+const heading = (page: HTMLElement) => page.querySelector<HTMLElement>(".chat-folder h4");
 
-describe("the folder chip", () => {
+describe("the chat's folder", () => {
   it("says Chat files for the chat's own folder", async () => {
     const { client } = owner();
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    expect(chip(page)?.getAttribute("aria-label")).toBe("Chat files");
-    expect(page.querySelector(".folder-chip-mark")).toBeNull();
+    expect(heading(page)?.textContent).toBe("Chat files");
   });
 
   it("names a host folder as Folder <label>", async () => {
     const { client } = owner({ view: hostView });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    expect(chip(page)?.getAttribute("aria-label")).toBe("Folder project");
-    expect(chip(page)?.title).toContain("/home/me/project");
+    expect(heading(page)?.textContent).toBe("Folder project");
+    expect(heading(page)?.title).toContain("/home/me/project");
   });
 
   it("shows a member the folders and Reset, and leaves changing them to an admin", async () => {
     const { client } = owner({ view: hostView });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default" admin={false}>
-        <FolderChip taskId="t1" canBrowse={false} />
+        <ChatFolder taskId="t1" canBrowse={false} />
       </InWorkspace>,
     );
-    await click(chip(page));
-    const labels = [...page.querySelectorAll(".folder-panel button")].map((node) => node.textContent);
+    const labels = [...page.querySelectorAll(".chat-folder button")].map((node) => node.textContent);
     expect(labels).toContain("docs");
     expect(labels).toContain("Reset…");
     for (const label of ["Attach a folder…", "Detach", "Work in Chat files"]) expect(labels, label).not.toContain(label);
@@ -207,14 +205,14 @@ describe("the folder chip", () => {
     const { client, sent } = owner({ view: goneView });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    expect(chip(page)?.getAttribute("aria-label")).toBe("Folder unavailable");
-    expect(chip(page)?.className).toContain("folder-chip-unavailable");
+    expect(heading(page)?.textContent).toBe("Folder unavailable");
     await click(button(page, "Reset"));
-    expect(sent.at(-1)).toEqual({ command: "folder", payload: { action: "reset", workspaceId: "default", taskId: "t1" } });
-    expect(chip(page)?.getAttribute("aria-label")).toBe("Chat files");
+    // The folder is back, and listed at once: the reset is among what was asked, not the last of it.
+    expect(sent).toContainEqual({ command: "folder", payload: { action: "reset", workspaceId: "default", taskId: "t1" } });
+    expect(heading(page)?.textContent).toBe("Chat files");
   });
 
   it("offers Reset for a folder record that no longer reads, as the owner answers it, which recovers it (decision j)", async () => {
@@ -225,18 +223,17 @@ describe("the folder chip", () => {
     const { client, sent } = owner({ view: tornView });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    expect(chip(page)?.getAttribute("aria-label")).toBe("Folder unavailable");
-    expect(chip(page)?.title).toContain("cannot be read");
-    await click(chip(page));
-    const panel = page.querySelector<HTMLElement>(".folder-panel")!;
+    expect(heading(page)?.textContent).toBe("Folder unavailable");
+    expect(heading(page)?.title).toContain("cannot be read");
+    const panel = page.querySelector<HTMLElement>(".chat-folder")!;
     expect(panel.querySelector(".folder-unavailable")?.textContent).toContain("cannot be read");
     expect(sent.some((one) => one.payload["action"] === "files")).toBe(false);
     await click(button(panel, "Reset"));
     expect(sent).toContainEqual({ command: "folder", payload: { action: "reset", workspaceId: "default", taskId: "t1" } });
-    expect(chip(page)?.getAttribute("aria-label")).toBe("Chat files");
+    expect(heading(page)?.textContent).toBe("Chat files");
   });
 
   it("keeps Reset for a folder that is gone on the phone", async () => {
@@ -244,56 +241,24 @@ describe("the folder chip", () => {
     const { client, sent } = owner({ view: goneView });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    await click(chip(page));
-    const panel = page.querySelector(".folder-panel")!;
+    const panel = page.querySelector(".chat-folder")!;
     await click(button(panel as HTMLElement, "Reset"));
     expect(sent.some((one) => one.payload["action"] === "reset")).toBe(true);
   });
-
-  it("shows in the chat header only when the Canvas is given one", async () => {
-    const run: CanvasRun = {
-      id: "r1",
-      prompt: "go",
-      run: { ...initialRunState({ taskId: "t1" }), status: "completed" },
-      roundCalls: {},
-      deciding: undefined,
-      aborting: false,
-    };
-    const noop = () => {};
-    const session = { key: "t1", taskId: "t1", title: "go", status: "completed" as const, runs: [run] };
-    const { client } = owner();
-    const page = await mount(
-      <Canvas
-        state={{ connection: "ready", runs: [run] }}
-        session={session}
-        onSubmit={noop}
-        onDecide={noop}
-        onAbort={noop}
-        onExpand={noop}
-        folderChip={
-          <InWorkspace client={client} workspaceId="default">
-            <FolderChip taskId="t1" canBrowse />
-          </InWorkspace>
-        }
-      />,
-    );
-    expect(page.querySelector(".task-header .folder-chip")?.getAttribute("aria-label")).toBe("Chat files");
-  });
 });
 
-describe("the folder panel", () => {
+describe("the folder's files", () => {
   it("shows a folder that is gone with Reset, and does not list it", async () => {
     const { client, sent } = owner({ view: goneView });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    await click(chip(page));
-    const panel = page.querySelector<HTMLElement>(".folder-panel")!;
+    const panel = page.querySelector<HTMLElement>(".chat-folder")!;
     expect(panel.querySelector(".folder-unavailable")?.textContent).toContain("The folder /home/me/old is gone.");
     expect(button(panel, "Reset")).toBeDefined();
     expect(sent.some((one) => one.payload["action"] === "files")).toBe(false);
@@ -301,48 +266,14 @@ describe("the folder panel", () => {
     expect(panel.querySelector(".folder-files")).toBeNull();
   });
 
-  it("opens again without the note of a change made the last time it was open", async () => {
-    const { client } = owner();
-    const page = await mount(
-      <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
-      </InWorkspace>,
-    );
-    await click(chip(page));
-    await click(button(page.querySelector<HTMLElement>(".folder-panel")!, "Detach docs"));
-    expect(page.querySelector(".folder-panel")?.textContent).toContain("Detached docs.");
-    await click(button(page.querySelector<HTMLElement>(".folder-panel")!, "Close"));
-    await click(chip(page));
-    expect(page.querySelector(".folder-panel")?.textContent).not.toContain("Detached docs.");
-  });
-
-  it("takes focus as it opens, and gives it back to the chip as it closes", async () => {
-    const { client } = owner();
-    const page = await mount(
-      <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
-      </InWorkspace>,
-    );
-    await click(chip(page));
-    expect(document.activeElement).toBe(page.querySelector(".folder-panel h2"));
-    await act(async () => document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    await settle();
-    expect(page.querySelector(".folder-panel")).toBeNull();
-    expect(document.activeElement).toBe(chip(page));
-    await click(chip(page));
-    await click(button(page.querySelector<HTMLElement>(".folder-panel")!, "Close"));
-    expect(document.activeElement).toBe(chip(page));
-  });
-
   it("lists the folder's roots with their modes and its files, and opens a subfolder", async () => {
     const { client, sent } = owner();
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    await click(chip(page));
-    const panel = page.querySelector<HTMLElement>(".folder-panel")!;
+    const panel = page.querySelector<HTMLElement>(".chat-folder")!;
     expect([...panel.querySelectorAll(".folder-root")].map((row) => row.textContent)).toEqual([
       "Chat filesread-write",
       "docsread-onlyDetach",
@@ -368,27 +299,25 @@ describe("the folder panel", () => {
     const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    await click(chip(page));
     await click(button(page, "Download page.html"));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(blobs).toHaveLength(1);
     expect(blobs[0]!.type).toBe("application/octet-stream");
     expect([...new Uint8Array(await blobs[0]!.arrayBuffer())]).toEqual([...bytes]);
     expect(clicked).toHaveBeenCalled();
-    expect(page.querySelector(".folder-panel .failure")).toBeNull();
+    expect(page.querySelector(".chat-folder .failure")).toBeNull();
   });
 
   it("offers the attach picker by token, and never sends a path or asks for one", async () => {
     const { client, sent } = owner();
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    await click(chip(page));
     await click(button(page, "Attach a folder…"));
     const picker = page.querySelector<HTMLElement>(".folder-picker")!;
     expect(sent.at(-1)).toEqual({ command: "browse", payload: { workspaceId: "default" } });
@@ -423,11 +352,10 @@ describe("the folder panel", () => {
     const { client } = owner({ view: hostView });
     const page = await mount(
       <InWorkspace client={client} workspaceId="default">
-        <FolderChip taskId="t1" canBrowse />
+        <ChatFolder taskId="t1" canBrowse />
       </InWorkspace>,
     );
-    await click(chip(page));
-    const panel = page.querySelector<HTMLElement>(".folder-panel")!;
+    const panel = page.querySelector<HTMLElement>(".chat-folder")!;
     expect(button(panel, "Download page.html")).toBeDefined();
     for (const label of ["Attach a folder…", "Detach docs", "Work in Chat files", "Reset…"])
       expect(button(panel, label), label).toBeUndefined();
@@ -436,6 +364,7 @@ describe("the folder panel", () => {
 });
 
 describe("the folder chip on a chat not started", () => {
+  const chip = (page: HTMLElement) => page.querySelector<HTMLButtonElement>(".folder-chip");
   /** The draft as the page holds it: what the chip changed it to last. */
   function Drafting({ seen }: { readonly seen: (draft: readonly DraftFolder[]) => void }) {
     const [draft, setDraft] = useState<readonly DraftFolder[]>([]);

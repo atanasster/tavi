@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import { initialRunState } from "@tavi/client/browser";
 import type { ChatNotice } from "@tavi/contracts";
-import { act } from "react";
 import { describe, expect, it } from "vitest";
 
 import { Canvas } from "../../../src/features/chat/Canvas.js";
@@ -87,73 +86,5 @@ describe("the chat follows a card posted into it", () => {
     await click(jump);
     expect(runs.scrollTop).toBe(3000);
     expect(button(host, "Jump to latest")).toBeUndefined();
-  });
-});
-
-describe("the chat's other views are read from their top", () => {
-  /** The canvas on the transcript, or on `pane` with `lines` to read. */
-  const view = (pane?: string, lines = 1, taskId = "task-1") => {
-    const shown = run(`saved-${taskId}-1`, "first");
-    const state: CanvasState = { connection: "ready", runs: [{ ...shown, run: { ...shown.run, taskId } }] };
-    return (
-      <InWorkspace>
-        <Canvas
-          state={state}
-          session={sessionsOf(state.runs).at(-1)}
-          pane={pane}
-          content={pane === undefined ? undefined : Array.from({ length: lines }, (_, line) => <p key={line}>{`${pane} ${line}`}</p>)}
-          onSubmit={noop}
-          onDecide={noop}
-          onAbort={noop}
-          onExpand={noop}
-        />
-      </InWorkspace>
-    );
-  };
-  const scroller = async () => {
-    const host = await mount(view());
-    const runs = host.querySelector<HTMLDivElement>(".runs");
-    if (runs === null) throw new Error("no scroller");
-    Object.defineProperty(runs, "scrollHeight", { value: 2000, configurable: true });
-    Object.defineProperty(runs, "clientHeight", { value: 400, configurable: true });
-    return runs;
-  };
-  const scrollTo = async (runs: HTMLElement, top: number) => {
-    runs.scrollTop = top;
-    await act(async () => runs.dispatchEvent(new Event("scroll")));
-  };
-
-  it("opens each at its top, and what grows it moves nothing", async () => {
-    const runs = await scroller();
-    await scrollTo(runs, 1600);
-    await rerender(view("changes"));
-    expect(runs.scrollTop).toBe(0);
-    // A call opened in it adds its details: the end is not what is being read.
-    await rerender(view("changes", 3));
-    await act(async () => undefined);
-    expect(runs.scrollTop).toBe(0);
-    // Followed before: at the end again.
-    await rerender(view());
-    expect(runs.scrollTop).toBe(2000);
-  });
-
-  it("starts another chat's at its top too", async () => {
-    const runs = await scroller();
-    await rerender(view("changes"));
-    await scrollTo(runs, 300);
-    await rerender(view("changes", 1, "task-2"));
-    expect(runs.scrollTop).toBe(0);
-    await rerender(view(undefined, 1, "task-2"));
-    expect(runs.scrollTop).toBe(2000);
-  });
-
-  it("goes back to where the reader was in the transcript", async () => {
-    const runs = await scroller();
-    await scrollTo(runs, 1600);
-    await scrollTo(runs, 700);
-    await rerender(view("changes"));
-    await scrollTo(runs, 250);
-    await rerender(view());
-    expect(runs.scrollTop).toBe(700);
   });
 });

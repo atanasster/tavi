@@ -16,7 +16,7 @@ Choose **New chat** above the chats to open a chat of its own and send the promp
 
 ## 2. Read the plan
 
-Tavi gives you the changeover by date, with how much of each food to give, sets the daily reminders, and starts the symptom log as a file in the chat's folder. Choose the **Chat files** chip to open it. Tavi's dates start from when it plans, here the day after, so check them against when you'll really start, and ask it to move them if not.
+Tavi gives you the changeover by date, with how much of each food to give, sets the daily reminders, and starts the symptom log as a file in the chat's folder. Open the chat panel's **Files** tab to find it under **Chat files**. Tavi's dates start from when it plans, here the day after, so check them against when you'll really start, and ask it to move them if not.
 
 <!-- cover -->
 ![Tavi's answer: a ten-day changeover table with dates, the daily reminder, and the symptom log file](../../../assets/use-cases/everyday/home-family-and-pets/pet-diet/02-read-the-plan.webp)

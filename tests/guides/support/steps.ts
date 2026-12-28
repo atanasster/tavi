@@ -194,16 +194,28 @@ export async function sendAndApproveIfAsked(page: Page, text: string): Promise<v
   throw new Error(`Timed out after ${TURN_TIMEOUT_MS}ms waiting for answer to "${text}"`);
 }
 
-/** Attaches `folder` inside `~/code` as read-write via the canvas's folder panel. */
+/**
+ * The chat's folder, in the chat panel's **Files** tab: opens the panel on that tab (a tab where the panel is open, a
+ * button where it is closed) and answers the folder's section.
+ */
+export async function openChatFolder(page: Page): Promise<Locator> {
+  await page
+    .getByRole("tab", { name: /^Files/ })
+    .or(page.getByRole("button", { name: /^Files/ }))
+    .first()
+    .click();
+  const folder = page.locator(".chat-folder");
+  await folder.waitFor();
+  return folder;
+}
+
+/** Attaches `folder` inside `~/code` as read-write, in the chat's folder (the panel's Files tab). */
 export async function attachReadWrite(page: Page, folder: string): Promise<void> {
-  await page.locator(".folder-chip:visible").last().click();
-  const panel = page.locator(".folder-panel");
-  await panel.waitFor();
+  const panel = await openChatFolder(page);
   await panel.getByRole("button", { name: /^Attach a folder/ }).click();
   await panel.getByRole("button", { name: "Open code" }).click();
   await panel.getByRole("button", { name: `Attach read-write: ${folder}` }).click();
   await panel.getByRole("button", { name: `Detach ${folder}` }).waitFor({ timeout: 15_000 });
-  await page.locator(".folder-chip:visible").last().click();
 }
 
 /**

@@ -395,7 +395,7 @@ may use or attach, not folders every chat reads and writes. A new chat started
 from the terminal or the canvas gets the first root attached read-only; a chat
 from a messaging conversation, a schedule or a reminder gets none. Choose or
 attach folders with `/folder` in `tavi chat`, `tavi tasks folder <task-id>`,
-`tavi run --folder`, or the canvas's folder chip.
+`tavi run --folder`, or the chat panel's **Files** tab on the canvas.
 
 - The model is told its working folder, each attached folder's path and mode,
   and to use `$TMPDIR` for scratch.

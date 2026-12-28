@@ -1245,7 +1245,7 @@ tavi serve [options]
   - A new chat from `tavi`, `tavi chat`, `tavi run` or the canvas gets the first root attached read-only; a messaging, schedule or reminder chat gets none.
   - A chat from before per-chat folders keeps the first root as its folder and every root read-write for `fs.*`; its `sandbox.run` reads them but writes only its own folder; once changed, it keeps every root read-only, and so does a side chat opened from it.
   - A root spelled with `*`, `?`, `[` or `]` is a usage error (exit `2`): the sandbox would read it as a pattern. So is `/`, a system folder (`/usr`, `/bin`, `/sbin`, `/lib*`, `/opt`, `/System`, `/Library`) or a folder holding one, and the `bin`, `lib` or `include` folder of the Node install Tavi runs on (or a folder in or holding one): every confined child is denied each root, and needs those to run.
-  - Choose or attach folders per chat with `/folder` in `tavi chat`, `tavi tasks folder`, `tavi run --folder` or the canvas's folder chip.
+  - Choose or attach folders per chat with `/folder` in `tavi chat`, `tavi tasks folder`, `tavi run --folder` or the chat panel's **Files** tab on the canvas.
   - `tavi reset` erases `chats/`; a host folder is never touched by it.
   - Rule subjects are absolute real paths in a host folder and `chat:<task-id>/<path>` in a chat's own folder; with exactly one root, saved rules with relative subjects are rewritten under it at the first start; started with no root or several, they are left as they were and match no file, and the owner logs a warning naming the deny and ask rules among them.
   - On macOS and Windows a deny or ask rule matches a file subject case-folded and NFC-normalized as well; allow rules match exactly.

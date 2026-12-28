@@ -1,5 +1,3 @@
-import type { ArtifactListRow } from "@tavi/contracts";
-
 import { listBrowserSessions } from "../center/browser-api.js";
 import { useCloseBrowser } from "../center/use-close-browser.js";
 import type { SettingsClient } from "../../lib/ipc.js";
@@ -12,8 +10,7 @@ import { loadArtifacts } from "../chat/tasks-api.js";
 import { chatVersion } from "./load.js";
 import { Reach } from "./Reach.js";
 import { Empty } from "../../ui/Empty.js";
-import { formatBytes, formatCount } from "../../lib/format.js";
-import { fileKind, fileTitle, HeldFilePicture, ReviewBadge, showsImage } from "../chat/held-file.js";
+import { formatCount } from "../../lib/format.js";
 import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { reduceModelName } from "../../lib/model-name.js";
@@ -52,28 +49,25 @@ export function usage(
 
 /**
  * The chat panel's Details tab: run
- * facts, the model, the task's artifacts and live browser sessions, the
- * rounds waiting on a decision, and the metadata of an artifact Changes
- * opened. Rendered only while shown, and keyed by session; its reads are made
+ * facts, the model, the task's artifacts and live browser sessions, and the
+ * rounds waiting on a decision. Rendered only while shown, and keyed by session; its reads are made
  * when it is shown and again when `chatVersion` says the chat moved on.
  */
 export function Details({
-  artifact,
   session,
   client,
   modelTarget,
-  onChanges,
+  onFiles,
   onBrowser,
   reach,
 }: {
-  readonly artifact?: ArtifactListRow | undefined;
   readonly session: Session | undefined;
   /** Absent: the reads are not made, and their sections are not drawn. */
   readonly client?: SettingsClient | undefined;
   /** The workspace's model target, when the owner has named it. */
   readonly modelTarget?: string | undefined;
-  /** Open the chat's Changes view. */
-  readonly onChanges?: (() => void) | undefined;
+  /** Open the panel's Files tab. */
+  readonly onFiles?: (() => void) | undefined;
   /** Open the Command Center's Browser section; absent when the owner does not offer it. */
   readonly onBrowser?: (() => void) | undefined;
   /** How the chat reaches the reader's others; absent for one that does not. */
@@ -90,29 +84,6 @@ export function Details({
   const models = [...new Set([...modelsUsed(session), ...(reported?.models ?? [])])];
   return (
     <>
-      {artifact ? (
-        <section aria-label={t("chatPanel.details.artifactLabel")}>
-          <h4>{fileTitle(artifact)}</h4>
-          {showsImage(artifact) ? <HeldFilePicture row={artifact} alt={fileTitle(artifact)} className="held-file-preview" /> : null}
-          <dl className="facts">
-            <dt>{t("chatPanel.details.type")}</dt>
-            <dd>{fileKind(artifact.contentType)}</dd>
-            <dt>{t("chatPanel.details.size")}</dt>
-            <dd>{formatBytes(artifact.byteSize)}</dd>
-            <dt>{t("chatPanel.details.review")}</dt>
-            <dd>
-              <ReviewBadge state={artifact.reviewState} />
-            </dd>
-            <dt>{t("chatPanel.details.id")}</dt>
-            <dd className="held-file-id">{artifact.artifactId}</dd>
-          </dl>
-          {showsImage(artifact) ? null : (
-            <p className="muted">
-              {t(artifact.reviewState === "approved" ? "chatPanel.details.picturesOnly" : "chatPanel.details.afterApproval")}
-            </p>
-          )}
-        </section>
-      ) : null}
       {/* What the chat ran on and how much, in words; its ids are under Technical details. */}
       <dl className="facts facts-plain">
         <dt>{t("chatPanel.details.turns")}</dt>
@@ -146,7 +117,7 @@ export function Details({
       )}
       {client === undefined || session.taskId === undefined ? null : (
         <>
-          <Artifacts client={client} taskId={session.taskId} version={chatVersion(session)} onChanges={onChanges} />
+          <Artifacts client={client} taskId={session.taskId} version={chatVersion(session)} onFiles={onFiles} />
           <BrowserSessions client={client} taskId={session.taskId} version={chatVersion(session)} onBrowser={onBrowser} />
           {reach === undefined ? null : <Reach client={client} taskId={session.taskId} reach={reach} />}
         </>
@@ -178,12 +149,12 @@ function Artifacts({
   client,
   taskId,
   version,
-  onChanges,
+  onFiles,
 }: {
   readonly client: SettingsClient;
   readonly taskId: string;
   readonly version: string;
-  readonly onChanges?: (() => void) | undefined;
+  readonly onFiles?: (() => void) | undefined;
 }) {
   const t = useT();
   const { workspaceId } = useWorkspace();
@@ -199,10 +170,10 @@ function Artifacts({
           {rows.length === 0
             ? t("chatPanel.details.noneArchived")
             : t(data?.nextCursor === undefined ? "chatPanel.details.archived" : "chatPanel.details.archivedMore", { count: rows.length })}
-          {onChanges === undefined || rows.length === 0 ? null : (
+          {onFiles === undefined || rows.length === 0 ? null : (
             <>
               {" "}
-              <Button variant="ghost" size="sm" onClick={onChanges}>
+              <Button variant="ghost" size="sm" onClick={onFiles}>
                 {t("chatPanel.details.openHeld")}
               </Button>
             </>

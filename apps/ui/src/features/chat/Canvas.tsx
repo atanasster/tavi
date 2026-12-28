@@ -40,7 +40,7 @@ export interface CanvasProps {
   readonly photoLongEdge?: number | undefined;
   /** A photo attached here would go unseen: the composer says so (`ModelPicker`'s `onPhotoUnseen`). */
   readonly photoUnseen?: boolean;
-  /** The chat's working folder chip, in the chat's header; absent on an owner without `folder`. */
+  /** On a chat not started yet, the chip that picks the folders it starts with, in the header; a started chat's folder is in the panel's Files tab. */
   readonly folderChip?: ReactNode;
   /** The chat's memory toggle, or its private-chat label, in the chat's header; absent on an owner without `chat-context`. */
   readonly memoryToggle?: ReactNode;
@@ -48,10 +48,6 @@ export interface CanvasProps {
   readonly shareChat?: ReactNode;
   /** The chat's taint chip: what it read that Tavi does not trust, and the remedy. */
   readonly taintChip?: ReactNode;
-  /** What is shown in the transcript's place: the chat's held files or agents. */
-  readonly content?: ReactNode;
-  /** Which of the chat's views `content` is: each opens at its top. */
-  readonly pane?: string | undefined;
   readonly state: CanvasState;
   /** The session the main pane shows: every turn of one task this page holds. */
   readonly session: Session | undefined;
@@ -251,8 +247,6 @@ export function Canvas({
   memoryToggle,
   shareChat,
   taintChip,
-  content,
-  pane,
   state,
   session,
   acting,
@@ -313,7 +307,7 @@ export function Canvas({
     [runs],
   );
   // Where the chat rolled over, placed among its turns.
-  const placesNotices = content === undefined && runs !== undefined;
+  const placesNotices = runs !== undefined;
   const dividers = useMemo(
     () => (placesNotices ? epochDividersByRun(runs, notices) : new Map<number, readonly ChatNotice[]>()),
     [placesNotices, runs, notices],
@@ -342,7 +336,6 @@ export function Canvas({
   const { behind, jump } = useAutoscroll(scroller, size + placed, entries + placed, session?.key, {
     turn,
     asks,
-    aside: content === undefined ? undefined : (pane ?? "aside"),
   });
   const placedAt = (index: number) => (
     <>
@@ -481,8 +474,7 @@ export function Canvas({
                 : headerStatusLabel(session.status, session.taskId === state.home, nameAtHome(home, session.waitsFor))}
             </span>
           </span>
-          {/* Only where the cards are drawn: in another view there is nothing to go to. */}
-          {workersGoing > 0 && content === undefined ? (
+          {workersGoing > 0 ? (
             <Button
               variant="ghost"
               size="sm"
@@ -556,49 +548,48 @@ export function Canvas({
             </Button>
           </p>
         ) : null}
-        {content ??
-          session?.runs.map((run, index, runs) => (
-            <Fragment key={run.id}>
-              {placedAt(index)}
-              <RunView
-                run={run}
-                timeZone={timeZone}
-                lastingChat={lastingChatOf(run, state)}
-                theirs={theirChatOf(run, state, me)}
-                firstTurn={firstTurnOf(runs, index)}
-                earlierBegins={run.restored === true && runs[index - 1]?.restored !== true}
-                connected={state.connection === "ready"}
-                onLoadArtifacts={onLoadArtifacts}
-                onReview={onReview}
-                onAnswer={onAnswer}
-                onDecide={onDecide}
-                onExpand={onExpand}
-                {...(onCancelQueued === undefined ? {} : { onCancelQueued })}
-                {...(rewindable &&
-                run.prompt !== "" &&
-                run.merged !== true &&
-                run.recordedPrompts === undefined &&
-                (run.run.taskId ?? run.continues) !== undefined
-                  ? { onRewind: rewindRun, rewindLater: facts?.rewindLater[index] ?? 0 }
-                  : {})}
-                {...(onRepeat === undefined || run.queued === true || run.merged === true ? {} : { onRepeat })}
-                {...(onSteerQueued === undefined || facts?.steerable[index] !== true ? {} : { onSteerQueued })}
-                awaitsDecision={facts?.awaitsDecision[index] === true}
-                sender={senderOf(index)}
-                waitsFor={waiterOf(run)}
-                queuedAfter={run.queued === true && theirTurn !== undefined ? nameOf(theirTurn) : undefined}
-                earlierPlan={facts?.earlierPlan[index]}
-                memoryChip={memoryUsedChip?.(run)}
-                recorded={recorded.steps}
-                unshown={recorded.unshown.get(run.id)}
-              />
-              {content === undefined ? workerCards?.(run) : null}
-              {skillOffer?.(run, index, runs)}
-            </Fragment>
-          ))}
-        {content === undefined && session !== undefined ? placedAt(session.runs.length) : null}
+        {session?.runs.map((run, index, runs) => (
+          <Fragment key={run.id}>
+            {placedAt(index)}
+            <RunView
+              run={run}
+              timeZone={timeZone}
+              lastingChat={lastingChatOf(run, state)}
+              theirs={theirChatOf(run, state, me)}
+              firstTurn={firstTurnOf(runs, index)}
+              earlierBegins={run.restored === true && runs[index - 1]?.restored !== true}
+              connected={state.connection === "ready"}
+              onLoadArtifacts={onLoadArtifacts}
+              onReview={onReview}
+              onAnswer={onAnswer}
+              onDecide={onDecide}
+              onExpand={onExpand}
+              {...(onCancelQueued === undefined ? {} : { onCancelQueued })}
+              {...(rewindable &&
+              run.prompt !== "" &&
+              run.merged !== true &&
+              run.recordedPrompts === undefined &&
+              (run.run.taskId ?? run.continues) !== undefined
+                ? { onRewind: rewindRun, rewindLater: facts?.rewindLater[index] ?? 0 }
+                : {})}
+              {...(onRepeat === undefined || run.queued === true || run.merged === true ? {} : { onRepeat })}
+              {...(onSteerQueued === undefined || facts?.steerable[index] !== true ? {} : { onSteerQueued })}
+              awaitsDecision={facts?.awaitsDecision[index] === true}
+              sender={senderOf(index)}
+              waitsFor={waiterOf(run)}
+              queuedAfter={run.queued === true && theirTurn !== undefined ? nameOf(theirTurn) : undefined}
+              earlierPlan={facts?.earlierPlan[index]}
+              memoryChip={memoryUsedChip?.(run)}
+              recorded={recorded.steps}
+              unshown={recorded.unshown.get(run.id)}
+            />
+            {workerCards?.(run)}
+            {skillOffer?.(run, index, runs)}
+          </Fragment>
+        ))}
+        {session !== undefined ? placedAt(session.runs.length) : null}
         {/* What plugins suggest next, from the chat's latest turn: a press sends it as a prompt, even one that reads as a slash command. */}
-        {content === undefined && suggestions.length > 0 ? (
+        {suggestions.length > 0 ? (
           <p className="suggestions" role="group" aria-label={t("chat.suggestions")}>
             {suggestions.map((suggestion, index) => (
               <Button
@@ -616,7 +607,7 @@ export function Canvas({
           </p>
         ) : null}
         {/* A worker's question is asked here, after the chat's latest turn: workers are no chats. */}
-        {content === undefined && session !== undefined ? (
+        {session !== undefined ? (
           <WorkerNeedCards
             needs={workers}
             connected={state.connection === "ready"}
@@ -625,7 +616,7 @@ export function Canvas({
             lastingChat={latest !== undefined && lastingChatOf(latest, state)}
           />
         ) : null}
-        {behind && content === undefined ? (
+        {behind ? (
           <p className="jump-latest">
             <Button
               size="sm"

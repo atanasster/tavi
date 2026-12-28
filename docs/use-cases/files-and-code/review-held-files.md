@@ -2,7 +2,7 @@
 
 When Tavi downloads a file with its browser, the file is kept but held back: nothing in the chat reads it until you look and keep it. Find what is waiting, keep or reject it, and pick the file up from the chat's folder. About five minutes.
 
-> **Uses:** held files (`tavi artifacts list`, `tavi artifacts approve <artifact-id>`, `tavi artifacts reject <artifact-id>`) · the browser (`browser.act` downloads) · the chat's review card on the canvas and in `tavi chat` · the **Chat folder** panel
+> **Uses:** held files (`tavi artifacts list`, `tavi artifacts approve <artifact-id>`, `tavi artifacts reject <artifact-id>`) · the browser (`browser.act` downloads) · the chat's review card on the canvas and in `tavi chat` · the chat panel's **Files** tab
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md))
 
 ## 1. Ask for a download
@@ -38,9 +38,9 @@ Choose **Approve artifact** (or `y` in `tavi chat`, or `tavi artifacts approve <
 
 ## 5. Pick up the file
 
-A kept download is copied into `downloads/` in the chat's own folder. Choose the folder chip (**Chat files**), open **downloads/**, and choose **Download** beside the file to save it.
+A kept download is copied into `downloads/` in the chat's own folder. Open the chat panel's **Files** tab: under the saved files is the chat's folder (**Chat files**). Open **downloads/**, and choose **Download** beside the file to save it. The same tab lists the held file itself under **Saved by Tavi**, with **Keep** and **Reject** while it waits.
 
-![The Chat folder panel opened on downloads, listing sales-q1.csv, 50 bytes, with its Download button](../../assets/use-cases/files-and-code/review-held-files/05-pick-up-the-file.webp)
+![The chat's folder opened on downloads, listing sales-q1.csv, 50 bytes, with its Download button](../../assets/use-cases/files-and-code/review-held-files/05-pick-up-the-file.webp)
 
 ## What Tavi will and won't do
 

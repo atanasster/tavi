@@ -563,7 +563,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
   if (toHome && chosenFolder !== undefined) {
     return refuse(
       "INVALID_INPUT",
-      "a message to Home cannot choose its folder; change Home's folder with /folder in `tavi chat` or the canvas's folder chip",
+      "a message to Home cannot choose its folder; change Home's folder with /folder in `tavi chat` or the chat panel's Files tab on the canvas",
     );
   }
   if (deps.origin === "web" && chosenFolder !== undefined && "path" in chosenFolder)
@@ -855,7 +855,7 @@ export async function startRun(deps: RunDependencies, request: RunPayload, owner
               const unattached = homeTaskId === undefined ? await attachPicked(deps, routingScope, admitted.taskId, attaching) : undefined;
               const note =
                 homeTaskId !== undefined
-                  ? "Home had begun already, so the folders picked for this message were not attached: attach them from its folder chip."
+                  ? "Home had begun already, so the folders picked for this message were not attached: attach them in its panel's Files tab."
                   : unattached === undefined
                     ? undefined
                     : `Not attached: ${unattached}`.slice(0, 1_000);

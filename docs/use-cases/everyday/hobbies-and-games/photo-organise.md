@@ -10,9 +10,9 @@ Attach a folder of photos, and Tavi works out new names and places from the date
 
 ## 1. Attach the folder
 
-A new chat sees that folder read-only, and sorting needs to write. So in **Home**, choose the **Chat files** chip in the header, then **Attach a folder…**. Open **Pictures** and choose **Attach read-write** on the folder to sort. Try it first on a copy, or a few photos. In a Home with no messages yet, the panel lists only the folders you pick, and your first message brings them along; reloading the page drops them.
+A new chat sees that folder read-only, and sorting needs to write. So in **Home**, open the chat panel's **Files** tab and, under **Chat files**, choose **Attach a folder…**. Open **Pictures** and choose **Attach read-write** on the folder to sort. Try it first on a copy, or a few photos. In a Home with no messages yet, a **Chat files** chip in the header takes the folder's place: it lists only the folders you pick, and your first message brings them along; reloading the page drops them.
 
-![The Chat folder panel: Chat files read-write, holiday read-write with Detach, above the picker opened on Pictures](../../../assets/use-cases/everyday/hobbies-and-games/photo-organise/01-attach-the-folder.webp)
+![The chat's folder in the Files tab: Chat files read-write, holiday read-write with Detach, above the picker opened on Pictures](../../../assets/use-cases/everyday/hobbies-and-games/photo-organise/01-attach-the-folder.webp)
 
 ## 2. Ask for it
 
@@ -34,7 +34,7 @@ If the plan is right, say `Go ahead.`, or name the option you want if it offers 
 
 ## 5. Check the folder
 
-Tavi says what it moved and where. Look in the folder yourself before you delete any copy, and choose **Detach** in the **Chat folder** panel when you're done, so Home stops seeing your photos.
+Tavi says what it moved and where. Look in the folder yourself before you delete any copy, and choose **Detach** in the **Files** tab when you're done, so Home stops seeing your photos.
 
 <!-- cover -->
 ![Tavi's answer: 2025-12_Unknown, 2026-04_Bath and 2026-07_Lisbon, with each photo's new name and the old one](../../../assets/use-cases/everyday/hobbies-and-games/photo-organise/05-check-the-folder.webp)

@@ -1,11 +1,12 @@
 import { saidRecord } from "../shell/said.js";
 
 /** The chat panel's tabs, in the order they are shown. */
-export const CHAT_PANEL_TABS = ["activity", "schedule", "memory", "instructions", "details"] as const;
+export const CHAT_PANEL_TABS = ["activity", "files", "schedule", "memory", "instructions", "details"] as const;
 export type ChatPanelTab = (typeof CHAT_PANEL_TABS)[number];
 
 export const CHAT_PANEL_LABELS: Readonly<Record<ChatPanelTab, string>> = saidRecord({
   activity: "chatPanel.tab.activity",
+  files: "chatPanel.tab.files",
   schedule: "chatPanel.tab.schedule",
   memory: "chatPanel.tab.memory",
   instructions: "chatPanel.tab.instructions",
@@ -18,7 +19,7 @@ export function isChatPanelTab(value: unknown): value is ChatPanelTab {
 
 /**
  * A tab a UI plugin contributes (slot `chat.panel.tab`): `plugin:<plugin-id>/<contribution-id>`, shown after the
- * built-in five while the plugin is enabled and placed there.
+ * built-in ones while the plugin is enabled and placed there.
  */
 export type PluginPanelTab = `plugin:${string}`;
 /** Any tab the panel can show: a built-in, or a contributed one. */

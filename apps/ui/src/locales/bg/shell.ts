@@ -79,9 +79,6 @@ export const shell = {
   "shell.sidebar.newPrivateChatTooltip": "Нов поверителен чат: без памет, не се търси по-късно и се забравя ден след последното съобщение",
   "shell.sidebar.resize": "Преоразмери страничната лента",
 
-  "shell.chat.views": "изгледи на чата",
-  "shell.chat.transcript": "Разговор",
-  "shell.chat.changes": "Файлове",
   "shell.chat.openFailed": "Не успях да отворя чат {taskId}: {reason}. Показвам чатовете на тази страница.",
 
   "shell.session.earlier": "По-ранен чат",
@@ -106,6 +103,7 @@ export const shell = {
   "shell.keys.sidebar": "Покажи или скрий чатовете",
   "shell.keys.panel": "Покажи или скрий панела на чата",
   "shell.keys.panelActivity": "Дейността на чата",
+  "shell.keys.panelFiles": "Файловете на чата",
   "shell.keys.panelSchedule": "Графикът на чата",
   "shell.keys.panelMemory": "Паметта на чата",
   "shell.keys.panelInstructions": "Инструкциите на чата",

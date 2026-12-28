@@ -2,8 +2,7 @@ import { join } from "node:path";
 
 import { expect } from "vitest";
 
-import type { Page } from "../../../scripts/docs/browser.mjs";
-import { chats, projectsFolder, restartOwner, useRealTmpdir } from "../support/steps.js";
+import { chats, openChatFolder, projectsFolder, restartOwner, useRealTmpdir } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 useRealTmpdir();
@@ -15,13 +14,6 @@ let taskId = "";
 
 /** What `tavi tasks folder` prints for the chat, as the guide shows it. */
 const folderOf = (walk: { tavi(...args: string[]): string }): string => walk.tavi("tasks", "folder", taskId);
-
-/** The chat's folder panel, opened from its header's chip: it hangs to the right of the chip, so the window is wide enough to show it whole. */
-async function openPanel(page: Page): Promise<void> {
-  await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.locator(".folder-chip:visible").last().click();
-  await page.locator(".folder-panel").waitFor();
-}
 
 walkGuide("files-and-code/attach-a-folder", {
   configured: true,
@@ -70,8 +62,7 @@ walkGuide("files-and-code/attach-a-folder", {
     },
     "change-folders-on-the-canvas": async (walk) => {
       const page = await walk.open(`/tasks/${taskId}`);
-      await openPanel(page);
-      const panel = page.locator(".folder-panel");
+      const panel = await openChatFolder(page);
       // Read-only becomes read-write: detach the folder, then attach it again read-write.
       await panel.getByRole("button", { name: "Detach reference" }).click();
       await expect.poll(() => folderOf(walk), { timeout: 15_000 }).not.toMatch(/reference \(/);
@@ -84,14 +75,13 @@ walkGuide("files-and-code/attach-a-folder", {
     },
     "go-back-to-chat-files": async (walk) => {
       const page = await walk.page();
-      const panel = page.locator(".folder-panel");
+      const panel = page.locator(".chat-folder");
       await panel.getByRole("button", { name: "Reset…" }).click();
       await panel.getByText("No file is deleted").waitFor();
       // The picture is the question, before it is answered.
       await walk.shot(panel);
       await panel.getByRole("button", { name: "Reset", exact: true }).click();
       await expect.poll(() => folderOf(walk), { timeout: 15_000 }).toMatch(/works in its own folder/);
-      await page.setViewportSize({ width: 1280, height: 800 });
     },
   },
 });

@@ -32,7 +32,7 @@ Each file is held until you approve it: **Review held files** lists it by its na
 
 ## 5. Find the bills in Chat files
 
-When both are in, Tavi says what it downloaded. Choose **Chat files** above the chat: the bills are in `downloads/`, kept with the chat.
+When both are in, Tavi says what it downloaded. Open the chat panel's **Files** tab and, under **Chat files**, open `downloads/`: the bills are there, kept with the chat.
 
 ![Chat files: the downloads folder with the two bills, bill-2026-10.pdf and bill-2026-09.pdf](../../assets/use-cases/web-and-browser/download-bills/05-find-the-bills-in-chat-files.webp)
 

@@ -5,7 +5,16 @@ import { dirname, join } from "node:path";
 import { expect } from "vitest";
 
 import type { Page } from "../../../scripts/docs/browser.mjs";
-import { chats, homeId, projectsFolder, restartOwner, showChats, useRealTmpdir, dismissChecklist } from "../support/steps.js";
+import {
+  chats,
+  homeId,
+  openChatFolder,
+  projectsFolder,
+  restartOwner,
+  showChats,
+  useRealTmpdir,
+  dismissChecklist,
+} from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 useRealTmpdir();
@@ -164,14 +173,10 @@ walkGuide("files-and-code/clone-a-repo", {
     },
     "find-the-files": async (walk) => {
       const page = await walk.open(`/tasks/${taskId}`);
-      // The panel hangs to the right of the chip: the window is wide enough to show it whole.
-      await page.setViewportSize({ width: 1920, height: 1000 });
-      await page.locator(".folder-chip:visible").last().click();
-      const panel = page.locator(".folder-panel");
+      const panel = await openChatFolder(page);
       await panel.getByRole("button", { name: "Open recipes" }).click();
       await panel.getByRole("button", { name: "Download eggs.md" }).waitFor();
       await walk.shot(panel);
-      await page.setViewportSize({ width: 1280, height: 800 });
     },
   },
 });

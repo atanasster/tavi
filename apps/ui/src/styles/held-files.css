@@ -1,4 +1,5 @@
-/* A chat's Held files: a grid of cards, each a picture (an approved image) or a tile with the file's type. */
+/* The files a chat saved, in the panel's Files tab: a list of rows, each a small picture (an approved image) or a tile
+   with the file's type, its name and state; a row opens to the file's facts under it. */
 .held-files {
   display: grid;
   gap: var(--space-3);
@@ -10,27 +11,39 @@
   font-size: var(--text-sm);
 }
 
-.held-files-grid {
+.held-files-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--card-min-xs)), 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--space-2);
+}
+
+.held-file-row {
+  display: grid;
+  gap: var(--space-1-5);
+}
+
+/* Keep and Reject, under the file they decide. */
+.held-file-decide {
+  gap: var(--space-2);
+}
+
+/* The opened file's facts, and its picture when it is one. */
+.held-file-open {
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--line-faint);
+  border-radius: var(--radius);
 }
 
 .held-file.button-bare {
   display: grid;
-  grid-template-rows: auto 1fr;
+  grid-template-columns: var(--size-avatar-lg) minmax(0, 1fr);
   width: 100%;
-  height: 100%;
   padding: 0;
   overflow: hidden;
   text-align: left;
   color: inherit;
   background: hsl(var(--card));
   border: var(--border-width) solid var(--line-soft);
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius);
   box-shadow: var(--shadow-faint);
   cursor: pointer;
 }
@@ -54,8 +67,8 @@
 }
 
 .held-file-picture {
-  aspect-ratio: 4 / 3;
-  border-bottom: var(--border-width) solid var(--line-faint);
+  aspect-ratio: 1;
+  border-right: var(--border-width) solid var(--line-faint);
 }
 
 .held-file-picture img {
@@ -124,4 +137,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+/* The chat's folder, under its saved files. */
+.chat-folder {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
 }

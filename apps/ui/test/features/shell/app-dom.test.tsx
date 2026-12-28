@@ -2610,7 +2610,7 @@ it("marks a step that took most of its turn, in the turn itself, with what it wa
   expect(block.open).toBe(true);
 });
 
-it("shows decided artifacts in Held files and opens their metadata in the inspector", async () => {
+it("lists the chat's saved files in the panel's Files tab, opens one's facts in place, and has no view row", async () => {
   const first = [run("turn", "p", { taskId: "task-1", status: "completed" })];
   const fake = fakeStore({ connection: "ready", runs: first, directory: listed(first) });
   const payloads: unknown[] = [];
@@ -2618,6 +2618,7 @@ it("shows decided artifacts in Held files and opens their metadata in the inspec
     request: async (command, payload) => {
       if (command === "artifacts") payloads.push(payload);
       if (command === "channels") return { ok: true, result: { channels: [], connections: [] } };
+      if (command === "agents") return { ok: false, error: { code: "UNAVAILABLE", message: "no tree" } };
       return {
         ok: true,
         result:
@@ -2642,29 +2643,33 @@ it("shows decided artifacts in Held files and opens their metadata in the inspec
   const row = (title: string) => [...page.querySelectorAll(".session")].find((button) => button.textContent?.includes(title));
   // The reader picks "p", so a newer chat arriving does not move the view: only the sidebar click below does.
   await click(row("p"));
-  await click([...page.querySelectorAll(".subviews button")].find((button) => button.textContent === "Held files"));
+  // The conversation is the chat's only view: no row of views above it.
+  expect(page.querySelector(".subviews")).toBeNull();
+  await click(page.querySelector('.chat-panel-rail [aria-label="Files"]'));
+  await panelTabsReady();
+  await flush();
+  const files = () => page.querySelector('.chat-panel [aria-label="Saved by Tavi"]');
   expect(payloads[0]).toMatchObject({ taskId: "task-1", workspaceId: "default", includeDecided: true, limit: 100 });
   // Named for what it lists, and claiming no record of written files it does not keep.
-  expect(page.querySelector('[aria-label="Held files"]')?.textContent).toContain("Files this chat's tools saved");
-  // A card says what the file is, how big, and whether it was approved — never its raw id and MIME type.
-  const card = page.querySelector('[aria-label="Held files"] li button')?.textContent ?? "";
+  expect(files()?.textContent).toContain("Files this chat's tools saved");
+  // A row says what the file is, how big, and whether it was approved — never its raw id and MIME type.
+  const card = files()?.querySelector("li button")?.textContent ?? "";
   expect(card).toContain("PNG image");
   expect(card).toContain("42 bytes");
   expect(card).toContain("Approved");
   expect(card).not.toContain("image/png");
-  expect(page.querySelector('[aria-label="Held files"]')?.textContent).not.toContain("not recorded");
-  await click(page.querySelector('[aria-label="Held files"] li button'));
-  expect(page.querySelector('[aria-label="artifact details"]')?.textContent).toContain("Approved");
+  // Decided already: nothing to keep or reject.
+  expect(button(files() as HTMLElement, "Keep (PNG image)")).toBeUndefined();
+  await click(files()?.querySelector("li button"));
+  expect(files()?.querySelector(".held-file-open")?.textContent).toContain("artifact");
   const both = [...first, run("other", "another task", { taskId: "task-2", status: "completed" })];
   await act(async () => fake.publish({ connection: "ready", runs: both, directory: listed(both) }));
-  // The picked chat holds, and so does its inspector, until the reader switches chats.
+  // The picked chat holds, and so does its opened file, until the reader switches chats.
   expect(page.querySelector(".session.current")?.textContent).toContain("p");
-  expect(page.querySelector('[aria-label="artifact details"]')?.textContent).toContain("Approved");
-  expect(row("another task")).toBeDefined();
+  expect(files()?.querySelector(".held-file-open")).not.toBeNull();
   await click(row("another task"));
   expect(page.querySelector(".session.current")?.textContent).toContain("another task");
-  expect(page.querySelector('[aria-label="artifact details"]')).toBeNull();
-  expect(page.querySelector('[aria-label="Held files"] li')).toBeNull();
+  expect(files()?.querySelector(".held-file-open") ?? null).toBeNull();
 });
 
 it("opens a worker from its card under the turn as a view-only transcript beside its chat, never as a chat", async () => {

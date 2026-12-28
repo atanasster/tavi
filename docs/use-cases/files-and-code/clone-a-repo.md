@@ -35,9 +35,9 @@ In `tavi chat`, ask `Start a new git repository in a folder called notes.` and p
 
 ## 5. Find the files
 
-On the canvas, choose the chat's **Chat files** chip. The **Chat folder** panel lists the repository's folder; open it to see its files, each with **Download**.
+On the canvas, open the chat panel's **Files** tab. Under **Chat files** it lists the repository's folder; open it to see its files, each with **Download**.
 
-![The Chat folder panel opened on recipes: README.md, eggs.md and pancakes.md, each with Download](../../assets/use-cases/files-and-code/clone-a-repo/05-find-the-files.webp)
+![The chat's folder opened on recipes: README.md, eggs.md and pancakes.md, each with Download](../../assets/use-cases/files-and-code/clone-a-repo/05-find-the-files.webp)
 
 ## What Tavi will and won't do
 

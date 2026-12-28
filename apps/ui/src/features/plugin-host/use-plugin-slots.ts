@@ -35,7 +35,6 @@ export function usePluginSlots({
   sections,
   openSection,
   setToolTarget,
-  setPane,
 }: {
   readonly client: SettingsClient & Partial<Pick<TaviClient, "liveWatch">>;
   readonly workspaceId: string;
@@ -49,7 +48,6 @@ export function usePluginSlots({
   readonly sections: readonly CenterSection[];
   readonly openSection: (section: CenterSection) => void;
   readonly setToolTarget: (target: BrowserToolTarget | undefined) => void;
-  readonly setPane: (pane: "transcript") => void;
 }) {
   /**
    * UI plugins: the contributions this
@@ -104,7 +102,6 @@ export function usePluginSlots({
   const pluginNavigate = (pluginId: string, target: PluginUiNavigation): void => {
     if (target.to === "tool-call") {
       if (current?.taskId !== undefined) setToolTarget({ taskId: current.taskId, callId: target.callId, since: Date.now() });
-      setPane("transcript");
     } else if (target.to === "center.browser" || target.slot === "center.browser") {
       if (sections.includes("browser")) openSection("browser");
     } else if (target.slot === "chat.panel.tab") {

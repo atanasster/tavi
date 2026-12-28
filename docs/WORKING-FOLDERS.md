@@ -549,9 +549,10 @@ longer reads, prints why and exits `4`; `reset` recovers it.
 
 ### The canvas
 
-The chat header has a **folder chip**. It reads **Chat files** for the chat's
-own folder or `<folder>/…` for a host folder. When the folder is gone, the chip reads **Folder unavailable** and offers
-**Reset**. The chip opens the **Chat folder** panel, which:
+The chat panel's **Files** tab shows the chat's folder under its saved files.
+It reads **Chat files** for the chat's
+own folder or `<folder>/…` for a host folder. When the folder is gone, it reads **Folder unavailable** and offers
+**Reset**. The folder's section:
 
 - lists the chat's folders (the primary, Chat files when the primary is a host
   folder, and each attachment with its mode) and their files, each with
@@ -687,7 +688,7 @@ Recover with any of these:
 
 - `/folder reset` in `tavi chat`;
 - `tavi tasks folder <task-id> reset`;
-- **Reset** on the canvas's folder chip.
+- **Reset** in the chat panel's **Files** tab.
 
 Or point the chat at another folder with `set` or `attach`. A missing managed
 folder needs nothing: it is recreated empty.

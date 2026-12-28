@@ -39,13 +39,13 @@ describe("the canvas keeps ai-finance's design rules", () => {
     expect(bare).toEqual([]);
   });
 
-  it("keeps the panel's button clear of the open chats' own on a phone, and the chat's views on one row", () => {
+  it("keeps the panel's button clear of the open chats' own on a phone, and the routes' names on one row", () => {
     const phone = [...canvasCss().matchAll(/@media \(--phone\) \{([\s\S]*?)\n\}/g)].map((match) => match[1] ?? "").join("\n");
     // The rail lies over the head's right end: the head keeps that much of itself free, whatever its buttons.
     expect(/\.body:has\(> :is\(\.chat-panel-rail, \.chat-panel\)\) > \.sidebar > \.sidebar-head \{([^}]*)\}/.exec(phone)?.[1]).toContain(
       "var(--size-touch)",
     );
-    const views = /\.views,\s*\.subviews \{([^}]*)\}/.exec(phone)?.[1];
+    const views = /\n {2}\.views \{([^}]*)\}/.exec(phone)?.[1];
     expect(views).toContain("flex-wrap: nowrap");
     expect(views).toContain("overflow-x: auto");
   });

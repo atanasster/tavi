@@ -862,7 +862,7 @@ describe("announcing a review a channel's turn waits on", () => {
       await channels.announceReview(review("telegram"));
       await channels.announceReview({ ...review("telegram"), steps: 5 });
       expect(sentTo.map((entry) => entry.text)).toEqual([
-        "📎 The screenshot I took is waiting for your review before I can use it. Review it in the Tavi app (the chat's Held files), or send a new message and I'll go on without it.",
+        "📎 The screenshot I took is waiting for your review before I can use it. Review it in the Tavi app (the chat's Files), or send a new message and I'll go on without it.",
         expect.any(String),
       ]);
       // The outbox sends one effect once: a node that re-enters on the same review sends nothing new.

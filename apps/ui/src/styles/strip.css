@@ -132,7 +132,6 @@
     --gutter: var(--space-3);
   }
 
-  .main-head,
   .settings {
     padding-inline: var(--space-3);
   }
@@ -160,11 +159,6 @@
 @media (--short) {
   .bar {
     height: var(--bar-height);
-  }
-
-  .main-head {
-    min-height: 0;
-    padding-block: var(--space-0-5);
   }
 
   .task-header {

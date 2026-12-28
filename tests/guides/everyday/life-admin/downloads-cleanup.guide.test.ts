@@ -7,7 +7,7 @@ import { expect } from "vitest";
 import type { Page } from "../../../../scripts/docs/browser.mjs";
 import { allowUntilAnswered, sendPrompt } from "../../support/browser-site.js";
 import { askForIt, recipePrompt, shotAlone, wholeAnswer } from "../../support/recipes.js";
-import { chats, projectsFolder, restartOwner, useRealTmpdir } from "../../support/steps.js";
+import { chats, openChatFolder, projectsFolder, restartOwner, useRealTmpdir } from "../../support/steps.js";
 import { walkGuide } from "../../support/walk.js";
 
 useRealTmpdir();
@@ -48,14 +48,8 @@ const PROMPT = recipePrompt("productivity.downloads-cleanup", {});
 
 let page: Page;
 
-/** The chat's folder panel, wide enough for it to show whole. */
-async function openPanel(): Promise<ReturnType<Page["locator"]>> {
-  await page.setViewportSize({ width: 1920, height: 1000 });
-  await page.locator(".folder-chip:visible").last().click();
-  const panel = page.locator(".folder-panel");
-  await panel.waitFor();
-  return panel;
-}
+/** The chat's folder, in the panel's Files tab. */
+const openPanel = (): Promise<ReturnType<Page["locator"]>> => openChatFolder(page);
 
 walkGuide("everyday/life-admin/downloads-cleanup", {
   configured: true,
@@ -88,8 +82,6 @@ walkGuide("everyday/life-admin/downloads-cleanup", {
       await panel.getByRole("button", { name: "practice-downloads", exact: true }).click();
       await panel.getByText("banana-bread-recipe.txt").waitFor();
       await shotAlone(walk, panel);
-      await page.getByRole("button", { name: "Close", exact: true }).click();
-      await page.setViewportSize({ width: 1280, height: 800 });
     },
     "approve-the-moves": async (walk) => {
       const answers = await sendPrompt(page, "OK, go ahead. Don't delete anything.");
@@ -120,7 +112,6 @@ walkGuide("everyday/life-admin/downloads-cleanup", {
       await panel.getByRole("button", { name: "practice-downloads", exact: true }).first().click();
       await panel.getByRole("list", { name: "Files" }).getByRole("button").first().waitFor();
       await shotAlone(walk, panel);
-      await page.setViewportSize({ width: 1280, height: 800 });
     },
   },
 });

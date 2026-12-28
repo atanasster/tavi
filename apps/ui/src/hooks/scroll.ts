@@ -39,11 +39,6 @@ interface AutoscrollMoments {
   readonly turn?: string | undefined;
   /** What waits on the reader, by id: each new one is brought into view (`ASK_SELECTOR`). */
   readonly asks?: readonly string[] | undefined;
-  /**
-   * What the scroller shows in the transcript's place (the chat's held files, its agents), by name: read from its
-   * top, and not followed. Absent, the transcript, back where the reader left it.
-   */
-  readonly aside?: string | undefined;
 }
 
 /** How far down `element` can be scrolled. */
@@ -76,7 +71,7 @@ export function useAutoscroll(
   size: number,
   entries: number,
   of?: string,
-  { turn, asks = [], aside }: AutoscrollMoments = {},
+  { turn, asks = [] }: AutoscrollMoments = {},
 ): Autoscroll {
   const [following, setFollowing] = useState(true);
   const [missed, setMissed] = useState(0);
@@ -93,9 +88,6 @@ export function useAutoscroll(
   const last = useRef(0);
   /** `following` as of now, for an observer or a scroll that comes before the next render. */
   const followingNow = useRef(true);
-  const asideNow = useRef(aside);
-  /** Where the reader left the transcript for a view beside it. */
-  const left = useRef(0);
 
   const follow = useCallback((now: boolean): void => {
     followingNow.current = now;
@@ -122,7 +114,7 @@ export function useAutoscroll(
   /** The end of what there is to read, or the message of the turn held, should that come first. */
   const place = useCallback(
     (element: HTMLElement): void => {
-      if (asideNow.current === undefined) scrollTo(element, heldTop(element) ?? element.scrollHeight);
+      scrollTo(element, heldTop(element) ?? element.scrollHeight);
     },
     [scrollTo, heldTop],
   );
@@ -132,7 +124,6 @@ export function useAutoscroll(
     (element: HTMLElement): void => {
       const { entries, size } = latest.current;
       if (followingNow.current) {
-        if (asideNow.current !== undefined) return;
         place(element);
         if (atBottom(element)) {
           seen.current = { entries, size };
@@ -161,25 +152,10 @@ export function useAutoscroll(
     // A new chat's first turn is keyed by its operation until the task is named: the same chat, the same turn.
     if (held.current !== turn) held.current = undefined;
     const element = ref.current;
-    if (element !== null) {
-      if (asideNow.current === undefined) place(element);
-      else scrollTo(element, 0);
-    }
+    if (element !== null) place(element);
     // Deliberately keyed on `of` alone: this is a reset, not a per-entry effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [of]);
-
-  // Another view in the transcript's place starts at its top; the transcript comes back where it was, or at its end.
-  useLayoutEffect(() => {
-    const before = asideNow.current;
-    asideNow.current = aside;
-    const element = ref.current;
-    if (element === null || before === aside) return;
-    if (before === undefined) left.current = last.current;
-    if (aside !== undefined) scrollTo(element, 0);
-    else if (followingNow.current) settle(element);
-    else scrollTo(element, left.current);
-  }, [ref, scrollTo, settle, aside]);
 
   // A turn was sent: the reader asked for this, wherever they were. A chat opened with a turn going is opened, not sent to.
   const lastTurn = useRef({ turn, of });
@@ -204,7 +180,7 @@ export function useAutoscroll(
       const before = last.current;
       const top = placeOf(element);
       last.current = top;
-      if (own || asideNow.current !== undefined) return;
+      if (own) return;
       // The browser scrolls too, to keep what is read in its place as the page above it changes. Still where the
       // message held puts the view, it is no scroll of the reader's.
       const message = heldTop(element);

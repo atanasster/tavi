@@ -13,9 +13,6 @@ import { NO_SCHEDULE_PAGE, type CenterSection, type Navigate, type Route, type S
 import type { Session } from "./shell.js";
 import type { PanelPlace } from "./use-panel-layout.js";
 
-/** The chat views the shell switches between. */
-export type ChatPane = "transcript" | "changes";
-
 /**
  * The ways the shell goes from one place to another: a new chat, a chat
  * another route names, a worker beside its chat, a Center section, and an
@@ -30,7 +27,6 @@ export function useChatNavigation({
   homeChat,
   navigate,
   setDraft,
-  setPane,
   setPanel,
   setSeededIdea,
 }: {
@@ -42,7 +38,6 @@ export function useChatNavigation({
   readonly homeChat: boolean;
   readonly navigate: Navigate;
   readonly setDraft: Dispatch<SetStateAction<ReadonlySet<string> | undefined>>;
-  readonly setPane: Dispatch<SetStateAction<ChatPane>>;
   readonly setPanel: Dispatch<SetStateAction<PanelPlace>>;
   readonly setSeededIdea: Dispatch<SetStateAction<string | undefined>>;
 }) {
@@ -51,7 +46,6 @@ export function useChatNavigation({
     setSeededIdea(undefined);
     store.newTask(parent, options);
     setDraft(new Set(runs.map((run) => run.id)));
-    setPane("transcript");
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   /**
@@ -74,14 +68,12 @@ export function useChatNavigation({
     setSeededIdea(undefined);
     store.openHome();
     setDraft(new Set(runs.map((run) => run.id)));
-    setPane("transcript");
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   /** Reply to a notice: a side chat of the chat it was posted into, seeded with its run's output. */
   const replyToNotice = (notice: ChatNotice): void => {
     store.replyToNotice(notice);
     setDraft(new Set(runs.map((run) => run.id)));
-    setPane("transcript");
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   const select = (taskId: string) => {
@@ -95,7 +87,6 @@ export function useChatNavigation({
   const heartbeatTurn = (input: { readonly prompt: string; readonly itemId: string; readonly action: "do" | "chat" }): void => {
     store.heartbeatTurn({ ...input, toHome: homeChat });
     setDraft(new Set(runs.map((run) => run.id)));
-    setPane("transcript");
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));
   };
   const doHeartbeatItem = (item: HeartbeatItemView): void =>
@@ -106,7 +97,6 @@ export function useChatNavigation({
   const follow = async (taskId: string): Promise<void> => {
     await store.openTask(taskId);
     navigate((current) => ({ ...current, route: "chat", taskId }));
-    setPane("transcript");
   };
   /** A chat a transcript card links to (a past-chat search's), opened in place; stable, so a card does not re-render for it. */
   const followRef = useRef(follow);
@@ -117,7 +107,6 @@ export function useChatNavigation({
     await store.openTask(taskId);
     setPanel({ open: true, tab });
     navigate((current) => ({ ...current, route: "chat", taskId, panel: tab }));
-    setPane("transcript");
   };
   /**
    * A worker's view-only transcript, beside the chat it was opened from: never a
@@ -160,7 +149,6 @@ export function useChatNavigation({
     // A chat of its own: not a side chat of a draft left open with +, nor a reply to a notice.
     store.newTask(undefined, { own: true });
     setDraft(new Set(runs.map((run) => run.id)));
-    setPane("transcript");
     // On a phone the panel is a sheet over the chat: it would hide the composer the prompt was put in.
     if (isPhone()) setPanel((now) => (now.open ? { ...now, open: false } : now));
     navigate((page) => ({ ...page, route: "chat", taskId: undefined }));

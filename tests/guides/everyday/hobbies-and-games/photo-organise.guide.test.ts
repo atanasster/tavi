@@ -7,7 +7,7 @@ import { afterAll, expect } from "vitest";
 import { root } from "../../../../scripts/docs/browser.mjs";
 import type { Locator, Page } from "../../../../scripts/docs/browser.mjs";
 import { allowUntilEnded, recipePrompt, sendThroughCards, shotAlone, wholeAnswer } from "../../support/recipes.js";
-import { dismissChecklist, homeId, lastAnswer, restartOwner, useRealTmpdir } from "../../support/steps.js";
+import { dismissChecklist, homeId, lastAnswer, openChatFolder, restartOwner, useRealTmpdir } from "../../support/steps.js";
 import { walkGuide } from "../../support/walk.js";
 
 useRealTmpdir();
@@ -48,19 +48,13 @@ walkGuide("everyday/hobbies-and-games/photo-organise", {
       walk.tavi("run", "--home", "Say hello in two words.");
       page = await walk.open(`/tasks/${homeId(walk.tavi)}`);
       await dismissChecklist(page);
-      // The panel hangs to the right of the chip: a wide window shows it whole.
-      await page.setViewportSize({ width: 1920, height: 1000 });
-      const chip = page.locator(".folder-chip:visible").last();
-      await chip.click();
-      const panel = page.locator(".folder-panel");
+      const panel = await openChatFolder(page);
       await panel.getByRole("button", { name: /^Attach a folder/ }).click();
       await panel.getByRole("button", { name: "Open Pictures" }).click();
       await panel.getByRole("button", { name: "Attach read-write: holiday" }).click();
       await panel.getByRole("button", { name: "Detach holiday" }).waitFor();
       expect(walk.tavi("tasks", "folder", homeId(walk.tavi))).toMatch(/holiday \(read-write\)/);
       await shotAlone(walk, panel);
-      await chip.click();
-      await page.setViewportSize({ width: 1280, height: 800 });
     },
     "ask-for-it": async (walk) => {
       const box = page.locator(".composer-box");

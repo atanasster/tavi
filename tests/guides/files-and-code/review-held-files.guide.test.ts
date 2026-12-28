@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { expect, onTestFinished } from "vitest";
 
-import { homeId, restartOwner, useRealTmpdir } from "../support/steps.js";
+import { homeId, openChatFolder, restartOwner, useRealTmpdir } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
 useRealTmpdir();
@@ -88,14 +88,10 @@ walkGuide("files-and-code/review-held-files", {
     },
     "pick-up-the-file": async (walk) => {
       const page = await walk.page();
-      // The panel hangs to the right of its chip: a wide window shows it whole.
-      await page.setViewportSize({ width: 1920, height: 1000 });
-      await page.locator(".folder-chip:visible").last().click();
-      const panel = page.locator(".folder-panel");
+      const panel = await openChatFolder(page);
       await panel.getByRole("button", { name: "Open downloads" }).click();
       await panel.getByRole("button", { name: "Download sales-q1.csv" }).waitFor();
       await walk.shot(panel);
-      await page.setViewportSize({ width: 1280, height: 800 });
     },
   },
 });

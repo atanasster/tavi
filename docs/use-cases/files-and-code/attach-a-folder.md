@@ -2,7 +2,7 @@
 
 Let a chat work in a project folder on your computer instead of its own, attach other folders read-only or read-write, and go back when you're done. About five minutes.
 
-> **Uses:** working folders (the owner's `--fs-root` folders, `/folder`, `tavi tasks folder <task-id>`, `tavi run --folder <folder> <prompt>`) · the canvas's **Chat folder** panel · the file tools (`fs.list`, `fs.read`, `fs.write`)
+> **Uses:** working folders (the owner's `--fs-root` folders, `/folder`, `tavi tasks folder <task-id>`, `tavi run --folder <folder> <prompt>`) · the chat panel's **Files** tab on the canvas · the file tools (`fs.list`, `fs.read`, `fs.write`)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · a folder of projects, such as `~/code`
 
 ## 1. Name the folders Tavi may use
@@ -44,15 +44,15 @@ Give the chat another folder to read: `tavi tasks folder <task-id> attach ~/code
 
 ## 5. Change folders on the canvas
 
-Open the chat in `tavi ui` and choose the folder chip in its header (**site/…** here; **Chat files** for a chat's own folder). The **Chat folder** panel lists the folders with their modes and files. **Detach** a folder, or choose **Attach a folder…**, open one of your folders and pick **Attach read-only**, **Attach read-write** or **Work in this folder**. On a new chat, before its first message, the chip offers the attach part only: the folders you pick go with that message, and the chat starts with them (a reload drops them).
+Open the chat in `tavi ui` and open the chat panel's **Files** tab. Under the saved files it names the chat's folder (**site/…** here; **Chat files** for a chat's own folder) and lists the folders with their modes and files. **Detach** a folder, or choose **Attach a folder…**, open one of your folders and pick **Attach read-only**, **Attach read-write** or **Work in this folder**. On a new chat, before its first message, a **Chat files** chip in the header offers the attach part only: the folders you pick go with that message, and the chat starts with them (a reload drops them).
 
-![The Chat folder panel: site as the working folder, Chat files, and reference attached read-write, above the picker opened on code with its folders](../../assets/use-cases/files-and-code/attach-a-folder/05-change-folders-on-the-canvas.webp)
+![The chat's folder in the Files tab: site as the working folder, Chat files, and reference attached read-write, above the picker opened on code with its folders](../../assets/use-cases/files-and-code/attach-a-folder/05-change-folders-on-the-canvas.webp)
 
 ## 6. Go back to Chat files
 
 When you're done, choose **Reset…** in the panel and confirm, or type `/folder reset` in `tavi chat`. The chat goes back to its own folder and default attachments; no file is deleted.
 
-![The Chat folder panel asking: back to this chat's defaults, its own Chat files and the default attachments, with Reset and Cancel](../../assets/use-cases/files-and-code/attach-a-folder/06-go-back-to-chat-files.webp)
+![The chat's folder asking: back to this chat's defaults, its own Chat files and the default attachments, with Reset and Cancel](../../assets/use-cases/files-and-code/attach-a-folder/06-go-back-to-chat-files.webp)
 
 ## What Tavi will and won't do
 

@@ -15,7 +15,7 @@ import { mount, rerender, unmountAll } from "../../support/dom.js";
 
 /**
  * UI plugins in the chat panel: a
- * contributed tab after the built-in five, and the `chat.panel.top` slot.
+ * contributed tab after the built-in ones, and the `chat.panel.top` slot.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -55,7 +55,7 @@ const top = contributionsForSlot(contributions, "chat.panel.top");
 const live: PluginFrameClient = { liveWatch: async () => ({ response: { ok: true } }) };
 
 describe("a contributed tab", () => {
-  it("is shown after the built-in five, by its title and icon, with its badge, and reached by the arrow keys", async () => {
+  it("is shown after the built-in ones, by its title and icon, with its badge, and reached by the arrow keys", async () => {
     const onTab = vi.fn();
     const tab = pluginPanelTab("acme.view/live");
     const page = await mount(
@@ -71,7 +71,7 @@ describe("a contributed tab", () => {
     );
     const tabs = [...page.querySelectorAll('[role="tab"]')].map((element) => element.getAttribute("aria-label"));
     // The badge is in the name: a screen reader hears "Browser, changed".
-    expect(tabs).toEqual(["Activity", "Schedule", "Memory", "Instructions", "Details", "Browser, changed"]);
+    expect(tabs).toEqual(["Activity", "Files", "Schedule", "Memory", "Instructions", "Details", "Browser, changed"]);
     const browser = page.querySelector('[role="tab"][aria-label="Browser, changed"]');
     expect(browser?.querySelector("img")?.getAttribute("src")).toBe("/plugin-ui/acme.view/x/icon.svg");
     expect(browser?.querySelector(".chat-panel-dot")).not.toBeNull();

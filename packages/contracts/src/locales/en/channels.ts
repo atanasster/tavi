@@ -145,13 +145,13 @@ export const channels = {
   "channel.approval.applied.mixed": " ({scopes}; {scope} was not offered for every call)",
   "channel.approval.applied.and": " and ",
   "channel.review.screenshot":
-    "The screenshot I took is waiting for your review before I can use it. Review it in the Tavi app (the chat's Held files), or send a new message and I'll go on without it.",
+    "The screenshot I took is waiting for your review before I can use it. Review it in the Tavi app (the chat's Files), or send a new message and I'll go on without it.",
   "channel.review.file":
-    "A file I made is waiting for your review before I can use it. Review it in the Tavi app (the chat's Held files), or send a new message and I'll go on without it.",
+    "A file I made is waiting for your review before I can use it. Review it in the Tavi app (the chat's Files), or send a new message and I'll go on without it.",
   "channel.review.screenshots":
-    "{n} screenshots I made are waiting for your review before I can use them. Review it in the Tavi app (the chat's Held files), or send a new message and I'll go on without it.",
+    "{n} screenshots I made are waiting for your review before I can use them. Review it in the Tavi app (the chat's Files), or send a new message and I'll go on without it.",
   "channel.review.files":
-    "{n} files I made are waiting for your review before I can use them. Review it in the Tavi app (the chat's Held files), or send a new message and I'll go on without it.",
+    "{n} files I made are waiting for your review before I can use them. Review it in the Tavi app (the chat's Files), or send a new message and I'll go on without it.",
 
   // A question the agent asks in a chat app, its buttons and receipts.
   "channel.question.asks": "⏸ {origin} asks:",

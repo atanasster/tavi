@@ -7,7 +7,7 @@ import type { UiKey } from "../../locales/en.js";
 import { readThumbnail } from "../center/browser-api.js";
 import { useWorkspace } from "../shell/Workspace.js";
 
-/** The images the owner serves for a chat's Held files: approved JPEG, PNG and WebP, up to 4 MiB. */
+/** The images the owner serves for a chat's Files: approved JPEG, PNG and WebP, up to 4 MiB. */
 const SHOWN_IMAGE = /^image\/(jpeg|png|webp)$/;
 const SHOWN_IMAGE_MAX_BYTES = 4 * 1024 * 1024;
 

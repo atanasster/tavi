@@ -1,4 +1,4 @@
-import { imageBudgetOf, memorySeenCount, type ArtifactListRow, type TaskListRow } from "@tavi/contracts";
+import { imageBudgetOf, memorySeenCount, type TaskListRow } from "@tavi/contracts";
 import { Suspense, useCallback, useMemo, useState } from "react";
 
 import { HeartbeatItemCard } from "../center/HeartbeatItem.js";
@@ -6,7 +6,7 @@ import { HeartbeatOffer } from "../center/HeartbeatOffer.js";
 import type { waitingOf } from "../chat-panel/Activity.js";
 import { CHAT_CONTEXT_FEATURE } from "../chat-panel/api.js";
 import { BROWSE_FEATURE, FOLDER_FEATURE } from "../chat-panel/folder-api.js";
-import { DraftFolderChip, FolderChip, draftAttachments, type DraftFolder } from "../chat-panel/Folder.js";
+import { DraftFolderChip, draftAttachments, type DraftFolder } from "../chat-panel/Folder.js";
 import type { uploadFile, UploadAttachment } from "../chat/attachments.js";
 import { Canvas } from "../chat/Canvas.js";
 import { MemoryCard } from "../chat/MemoryCard.js";
@@ -23,16 +23,15 @@ import { IdeaChips } from "../ideas/IdeaChips.js";
 import { targetNotice } from "../settings/models-api.js";
 import type { usePageRoute } from "./route.js";
 import type { shellState } from "./shell.js";
-import type { useChatNavigation, ChatPane } from "./use-chat-navigation.js";
+import type { useChatNavigation } from "./use-chat-navigation.js";
 import type { useOwnerFeatures } from "./use-owner-features.js";
 import type { WorkerRoundDecide } from "../workers/WorkerNeeds.js";
 import { useAgentTree, workerWorking, workersByTurn } from "../workers/use-agent-tree.js";
 import { WorkerCards } from "../workers/WorkerCards.js";
 import { workerLabel } from "../workers/WorkerView.js";
-import { Failure, Pending } from "../../ui/Parts.js";
+import { Failure } from "../../ui/Parts.js";
 import { useT } from "../../lib/i18n.js";
 import { lazyModule } from "../../ui/lazy-module.js";
-import { Tabs } from "../../ui/Tabs.js";
 import { usePhone } from "../../hooks/page.js";
 import { useResetOnChange } from "../../hooks/use-reset-on-change.js";
 import { ViewBoundary } from "../../ui/ViewBoundary.js";
@@ -43,17 +42,14 @@ import { useAdmin, usePerson, useTimeZone, useWorkspace } from "./Workspace.js";
 const repeatForms = lazyModule(() => import("../chat/RepeatThis.js").then((module) => module.RepeatForms));
 const RepeatForms = repeatForms.Route;
 
-// The views other than the transcript are each their own chunk, fetched the first time one is shown.
-const changesView = lazyModule(() => import("../chat/Changes.js").then((module) => module.Changes));
-const Changes = changesView.Route;
-// So is setup's checklist, which shows only until setup is done.
+// Setup's checklist, which shows only until setup is done, is its own chunk, fetched the first time it is shown.
 const onboardingChecklist = lazyModule(() => import("../center/OnboardingChecklist.js").then((module) => module.OnboardingChecklist));
 const OnboardingChecklist = onboardingChecklist.Route;
-const parts = [repeatForms, changesView, onboardingChecklist];
+const parts = [repeatForms, onboardingChecklist];
 
 /**
- * Settles once every part the chat fetches on first use ("Repeat this", the
- * views other than the transcript, setup's checklist) is in, so a test reads it synchronously.
+ * Settles once every part the chat fetches on first use ("Repeat this",
+ * setup's checklist) is in, so a test reads it synchronously.
  */
 export function chatPartsReady(): Promise<void> {
   return Promise.all(parts.map((part) => part.ready())).then(() => undefined);
@@ -73,7 +69,7 @@ export interface SentExtra {
 }
 
 /**
- * The chat route's main column: its views' tabs (transcript, changes) over the canvas, with the chips, cards and pickers the
+ * The chat route's main column: the conversation over the canvas, with the chips, cards and pickers the
  * canvas draws in its slots. What it acts on comes from the shell.
  */
 export function ChatMain({
@@ -83,8 +79,6 @@ export function ChatMain({
   acting,
   nav,
   model,
-  pane,
-  setPane,
   features,
   sections,
   offersIdeas,
@@ -105,7 +99,6 @@ export function ChatMain({
   openArchive,
   freshContext,
   setSeededIdea,
-  onInspect,
   navigate,
 }: {
   readonly state: ReturnType<CanvasStore["getSnapshot"]>;
@@ -114,8 +107,6 @@ export function ChatMain({
   readonly acting: ReturnType<typeof shellState>["acting"];
   readonly nav: ReturnType<typeof useChatNavigation>;
   readonly model: ReturnType<typeof useChatModel>;
-  readonly pane: ChatPane;
-  readonly setPane: (pane: ChatPane) => void;
   readonly features: readonly string[];
   readonly sections: ReturnType<typeof useOwnerFeatures>["sections"];
   readonly offersIdeas: boolean;
@@ -141,8 +132,6 @@ export function ChatMain({
   readonly openArchive: (artifactId: string) => Promise<void>;
   readonly freshContext: (taskId: string) => Promise<string | undefined>;
   readonly setSeededIdea: (ideaId: string | undefined) => void;
-  /** An artifact row picked in Changes: shown in the chat panel's Details. */
-  readonly onInspect: (row: ArtifactListRow) => void;
   readonly navigate: ReturnType<typeof usePageRoute>["navigate"];
 }) {
   const t = useT();
@@ -221,18 +210,6 @@ export function ChatMain({
   );
   return (
     <>
-      <div className="main-head">
-        <Tabs
-          label={t("shell.chat.views")}
-          className="subviews"
-          items={[
-            { value: "transcript" as const, label: t("shell.chat.transcript") },
-            { value: "changes" as const, label: t("shell.chat.changes") },
-          ]}
-          current={pane}
-          onPick={setPane}
-        />
-      </div>
       <Canvas
         modelTarget={shownModel}
         photoLongEdge={imageBudgetOf(localModel).longEdge}
@@ -243,14 +220,6 @@ export function ChatMain({
         folderChip={
           unstarted && !phone && features.includes(FOLDER_FEATURE) && features.includes(BROWSE_FEATURE) ? (
             <DraftFolderChip key={`${workspaceId}:draft:folder`} draft={draftFolders} onChange={setDraftFolders} />
-          ) : current?.taskId !== undefined && features.includes(FOLDER_FEATURE) ? (
-            <FolderChip
-              // Canvas renders folderChip, memoryToggle and taintChip as siblings of one header: each slot's key ends in its own suffix.
-              key={`${workspaceId}:${current.taskId}:folder`}
-              taskId={current.taskId}
-              canBrowse={mine && features.includes(BROWSE_FEATURE)}
-              version={`${current.runs.length}:${current.runs.at(-1)?.run.status ?? ""}`}
-            />
           ) : undefined
         }
         taintChip={
@@ -288,18 +257,6 @@ export function ChatMain({
             onLocal={setLocalModel}
             onPhotoUnseen={setPhotoUnseen}
           />
-        }
-        pane={pane}
-        content={
-          pane === "transcript" ? undefined : current === undefined ? (
-            <p>{t("ui.parts.noChatSelected")}</p>
-          ) : (
-            <ViewBoundary resetKey={`${current.key}:${pane}`} what="panel" onRetry={retryChatParts}>
-              <Suspense fallback={<Pending />}>
-                <Changes key={current.key} taskId={current.taskId} onInspect={onInspect} />
-              </Suspense>
-            </ViewBoundary>
-          )
         }
         state={state}
         session={current}

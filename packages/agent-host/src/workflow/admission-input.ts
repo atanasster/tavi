@@ -339,7 +339,7 @@ export function supersededCallResults(previous: unknown): WorkflowMessage[] {
       isError: true,
     }));
   // A result held for a person's review (a screenshot) is replaced, by its id, with one saying it was not reviewed: its
-  // content never reaches the model, the file stays waiting in Held files, and the review node no longer stops each
+  // content never reaches the model, the file stays waiting in the chat's Files, and the review node no longer stops each
   // later turn on it — before, every message after it came back waiting on the same review.
   const unreviewed = conversation
     .filter((message) => message.role === "tool" && (message.pendingReviewArtifactIds?.length ?? 0) > 0)
@@ -355,5 +355,5 @@ export function supersededCallResults(previous: unknown): WorkflowMessage[] {
 /** What the model reads of a result still waiting for review when the person sends a new message instead. */
 export const UNREVIEWED_RESULT_OUTPUT = {
   error: "NOT_REVIEWED",
-  reason: `not delivered: this result was waiting for the person to review it, and they sent a new message instead; it is still in the chat's Held files for them to review. ${ANSWER_ONLY_THE_NEW_MESSAGE}`,
+  reason: `not delivered: this result was waiting for the person to review it, and they sent a new message instead; it is still in the chat's Files for them to review. ${ANSWER_ONLY_THE_NEW_MESSAGE}`,
 } as const;

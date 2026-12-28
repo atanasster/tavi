@@ -588,21 +588,6 @@ body.sidebar-resizing * {
   border-bottom: var(--border-width) solid var(--line-faintest);
 }
 
-.main-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--bar-height);
-  padding: var(--space-1-5) var(--space-4) var(--space-1-5) var(--space-6);
-}
-
-.subviews {
-  display: flex;
-  flex-wrap: wrap;
-}
-
 .suggestions {
   display: flex;
   flex-wrap: wrap;
@@ -775,9 +760,8 @@ body.sidebar-resizing * {
   background: hsl(var(--muted));
 }
 
-/* The chat's working folder: a chip in the
-   header, and the panel it opens below it — files to download and, off the
-   phone, the attach picker. */
+/* A chat not started yet picks its folders from a chip in the header, and the panel it opens below it; a started
+   chat's folder is in the panel's Files tab (`.chat-folder`), which shares the rows below. */
 .folder-chip-wrap {
   position: relative;
   display: inline-flex;
@@ -790,11 +774,7 @@ body.sidebar-resizing * {
   color: hsl(var(--muted-foreground));
 }
 
-.folder-chip-unavailable {
-  color: hsl(var(--warning));
-}
-
-/* Hung from the chip's right edge: the chip is the header's last item, so a panel from its left ran off the window. */
+/* Hung from the draft chip's right edge: the chip is the header's last item, so a panel from its left ran off the window. */
 .folder-panel {
   position: absolute;
   /* It opens from a header chip, whose row keeps its words whole (`.task-header > :not(h1)`): its own sentences and rows wrap. */
@@ -883,28 +863,17 @@ body.sidebar-resizing * {
   border-top: var(--border-width) solid hsl(var(--border));
 }
 
-/* On a phone the chip sits mid-header: the panel spans the viewport instead of hanging off the chip. */
 @media (--phone) {
-  /* Where the names of the routes, or of a chat's views, do not fit one row, the control scrolls inside itself, never
+  /* Where the names of the routes do not fit one row, the control scrolls inside itself, never
      the page; its focus ring is drawn inside the segment, which the scroll would otherwise clip. */
-  .views,
-  .subviews {
+  .views {
     flex-wrap: nowrap;
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
   }
 
-  .views > .view:focus-visible,
-  .subviews > .view:focus-visible {
+  .views > .view:focus-visible {
     outline-offset: calc(-1 * var(--focus-offset));
-  }
-
-  .folder-panel {
-    position: fixed;
-    top: auto;
-    left: var(--gutter);
-    right: var(--gutter);
-    width: auto;
   }
 }

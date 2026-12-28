@@ -300,7 +300,7 @@ describe("browser on a live owner", () => {
       expect(refused.ok, artifactId).toBe(false);
       expect(refused.error?.code).toBe("NOT_FOUND");
     }
-    // An image you approved (a screenshot) is shown in the chat's Held files; one still held, as above, is not.
+    // An image you approved (a screenshot) is shown in the chat's Files; one still held, as above, is not.
     const screenshot = await handle.runtime.store.asPort().repositories.artifacts.putArtifact({
       workspaceId: "default",
       runId: "task-a",
@@ -414,7 +414,7 @@ describe("the browser command over a repository", () => {
       artifactId: "art-big",
     });
     expect(damaged.ok || damaged.error.code).toBe("UNAVAILABLE");
-    // An image still held for review is not served (an approved one is, as a chat's Held files shows it).
+    // An image still held for review is not served (an approved one is, as a chat's Files shows it).
     const { purpose: _purpose, ...approved } = record;
     const plain = { ...approved, reviewState: "pending" } as ArtifactRecord;
     const ordinary = await artifactsReadCommand(deps({ record: plain, body }), {

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { expect } from "vitest";
 
 import type { Locator, Page } from "../../../scripts/docs/browser.mjs";
-import { chats, restartOwner } from "../support/steps.js";
+import { chats, openChatFolder, restartOwner } from "../support/steps.js";
 import { type TestSite, testSite } from "../support/test-site.js";
 import { newChat, typeSignIn } from "../support/browser-site.js";
 import { walkGuide } from "../support/walk.js";
@@ -171,12 +171,7 @@ walkGuide("web-and-browser/download-bills", {
         true,
       );
       expect(site.requests.filter((request) => /^GET \/bills\/bill-.*\.pdf$/.test(request)).length).toBeGreaterThanOrEqual(2);
-      await page
-        .locator("main")
-        .getByRole("button", { name: /^Chat files/ })
-        .first()
-        .click();
-      const panel = page.locator("section.folder-panel");
+      const panel = await openChatFolder(page);
       await panel.getByRole("button", { name: "Open downloads" }).click();
       await expect.poll(() => panel.locator(".folder-entry").count()).toBeGreaterThanOrEqual(2);
       await walk.shot(panel);

@@ -566,37 +566,6 @@ describe("the page's address in the shell", () => {
     expect(held.opened).toEqual(["task-1"]);
   });
 
-  it("keeps one folder chip in the chat header however often the chats switch", async () => {
-    const here = fakeNavigation("/");
-    const directory = listed(["task-1", "Home talk"], ["task-2", "side talk"]);
-    const held = fakeStore({
-      connection: "ready",
-      runs: [
-        run("ui-1", "Home talk", { taskId: "task-1", status: "completed" }),
-        run("ui-2", "side talk", { taskId: "task-2", status: "completed" }),
-      ],
-      directory: { ...directory, rows: directory.rows.map((row) => ({ ...row, memoryMode: "off" as const })) },
-    });
-    const folders: SettingsClient = {
-      features: ["folder", "chat-context"],
-      request: async (command, payload) => {
-        const taskId = String((payload as Record<string, unknown>)["taskId"] ?? "");
-        if (command !== "folder") return new Promise<never>(() => undefined);
-        const path = `/data/chats/default/${taskId}`;
-        return {
-          ok: true,
-          result: { taskId, revision: 1, managed: path, primary: { kind: "managed", path, label: "Chat files" }, attachments: [] },
-        };
-      },
-    } as SettingsClient;
-    const page = await mount(<App store={held.store} client={folders} workspaceId="default" navigation={here.navigation} />);
-    for (const title of ["side talk", "Home talk", "side talk", "Home talk"]) {
-      await click(sessionButton(page, title));
-      await flush();
-      expect(page.querySelectorAll(".task-header .folder-chip"), title).toHaveLength(1);
-    }
-  });
-
   it("corrects an address it does not know", async () => {
     const unknown = fakeNavigation("/old-link");
     const { store } = fakeStore({ connection: "ready", runs: [] });
@@ -663,7 +632,7 @@ describe("the chat panel in the address", () => {
     await press({ key: ">", code: "Period", metaKey: true, shiftKey: true });
     expect(page.querySelector(".chat-panel")).not.toBeNull();
     expect(nav.path()).toBe("/tasks/task-1/activity");
-    await press({ key: "5", code: "Digit5", metaKey: true, altKey: true });
+    await press({ key: "6", code: "Digit6", metaKey: true, altKey: true });
     expect(page.querySelector('.chat-panel [role="tab"][aria-selected="true"]')?.getAttribute("aria-label")).toBe("Details");
     expect(nav.path()).toBe("/tasks/task-1/details");
     await press({ key: ">", code: "Period", metaKey: true, shiftKey: true });

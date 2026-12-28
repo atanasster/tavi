@@ -28,6 +28,7 @@ import { AppProviders } from "./features/shell/AppProviders.js";
 import { ChatMain, type SentExtra } from "./features/shell/ChatMain.js";
 import { ChatPanelView } from "./features/shell/ChatPanelView.js";
 import { PageRoute, retryPageRoutes } from "./features/shell/PageRoute.js";
+import { BROWSE_FEATURE, FOLDER_FEATURE } from "./features/chat-panel/folder-api.js";
 import { chatReachOf, isOwnChat, listedChat } from "./features/chat/shared-chat.js";
 import { nameAtHome, useAtHomeValue } from "./features/shell/AtHome.js";
 import { Bar } from "./features/shell/Bar.js";
@@ -43,7 +44,7 @@ import {
 } from "./features/shell/route.js";
 import { shellState } from "./features/shell/shell.js";
 import { useAddressedTask } from "./features/shell/use-addressed-task.js";
-import { useChatNavigation, type ChatPane } from "./features/shell/use-chat-navigation.js";
+import { useChatNavigation } from "./features/shell/use-chat-navigation.js";
 import { useAsking } from "./features/shell/use-asking.js";
 import { useOwnerFeatures } from "./features/shell/use-owner-features.js";
 import { usePanelLayout } from "./features/shell/use-panel-layout.js";
@@ -137,7 +138,6 @@ export function App({
   const [addingDevice, setAddingDevice] = useState(false);
   /** The browser tab shown large, over the page, instead of in the narrow panel. */
   const [browserExpanded, setBrowserExpanded] = useState(false);
-  const [pane, setPane] = useState<ChatPane>("transcript");
   const [artifact, setArtifact] = useState<ArtifactListRow>();
   // Every view drawn again in a new language, its dates and counts included: the views are
   // remounted under a key, while the shell's own state (the store, the route) stays.
@@ -170,7 +170,6 @@ export function App({
     homeChat,
     navigate,
     setDraft,
-    setPane,
     setPanel,
     setSeededIdea,
   });
@@ -261,12 +260,12 @@ export function App({
   // as the keyboard sheet does, which must not open under it.
   useResetOnChange([current?.key, panel.open, panel.tab, route, sheet], () => setBrowserExpanded(false));
   const openPanel = (tab: ChatPanelTab): void => setPanel({ open: true, tab });
-  /** An epoch divider's archive, shown in the chat panel's Details as the Changes view's rows are. */
+  /** An epoch divider's archive, shown opened in the chat panel's Files. */
   const openArchive = async (artifactId: string): Promise<void> => {
     if (current?.taskId === undefined) return;
     const row = await loadArchive(client, workspaceId, current.taskId, artifactId);
     if (row.ok) setArtifact(row.value);
-    openPanel("details");
+    openPanel("files");
   };
   /** Fresh context: answers why it was not set, or nothing when it was. */
   const freshContext = async (taskId: string): Promise<string | undefined> => {
@@ -303,7 +302,6 @@ export function App({
     sections,
     openSection,
     setToolTarget,
-    setPane,
   });
   const { liveClient, centerBrowser, onboardingFrames, centerHeartbeat, openSession } = plugins;
   /** What the open chat's turn waits on the reader for: a question, or a hand in the browser. */
@@ -376,9 +374,8 @@ export function App({
     if (model !== undefined) setNewChatModel(undefined);
     return true;
   };
-  /** Show the transcript, then act on it once it is drawn. */
+  /** Act on the transcript once the page has drawn what was just asked of it. */
   const toTranscript = (then: () => void): void => {
-    setPane("transcript");
     requestAnimationFrame(then);
   };
   usePanelLayout({ page, route, panel, setPanel, panelWidth, sidebar, setSidebar, navigate });
@@ -572,8 +569,6 @@ export function App({
                   acting={drafting ? undefined : shell.acting}
                   nav={nav}
                   model={chatModel}
-                  pane={pane}
-                  setPane={setPane}
                   features={features}
                   sections={sections}
                   offersIdeas={offersIdeas}
@@ -603,10 +598,6 @@ export function App({
                   openArchive={openArchive}
                   freshContext={freshContext}
                   setSeededIdea={setSeededIdea}
-                  onInspect={(row) => {
-                    setArtifact(row);
-                    openPanel("details");
-                  }}
                   navigate={navigate}
                 />
               ) : (
@@ -686,7 +677,9 @@ export function App({
               artifact={artifact}
               client={client}
               shownModel={shownModel}
-              setPane={setPane}
+              folders={features.includes(FOLDER_FEATURE)}
+              canBrowse={ownChat && features.includes(BROWSE_FEATURE)}
+              principal={principal ?? MAIN_ADMIN}
               memoryProposals={feed.summary?.counts.memoryProposals}
               chatLive={chatLive}
               chatChanged={chatChanged}

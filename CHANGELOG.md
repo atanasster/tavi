@@ -276,7 +276,12 @@ change behaviour or stored data.
 - The chat has no **Trajectory** view any more. A turn's steps are in the turn: the step count in an
   answer's footer opens them, a step that took half its turn or more says so, and an opened step
   names the model that asked for it. A chat read back shows what its record kept of each step
-  ([Web UI](docs/WEB-UI.md#transcript-and-held-files)).
+  ([Web UI](docs/WEB-UI.md#a-turns-steps)).
+- The conversation is the chat's only view: the row of views above it is gone. The files a chat saved
+  and the folder it works in are in the panel's new **Files** tab, which replaces the **Held files**
+  view and the header's folder icon. A file waiting for review has **Keep** and **Reject** there, also
+  after a new message left it behind, and the tab's badge counts the ones waiting
+  ([Web UI](docs/WEB-UI.md#files)).
 - The chat has no **Agents** view any more. An agent the chat handed work to is a card under the turn
   that started it, with what it is doing, its answer, **Stop** and **See what it did**; the header says
   how many are working ([Web UI](docs/WEB-UI.md#workers-in-the-conversation)).

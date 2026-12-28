@@ -137,7 +137,7 @@ describe("the chat panel's Details tab", () => {
 
   it("gives the chat's own artifacts and live browser sessions, and nothing of another chat's", async () => {
     const client = owner();
-    const onChanges = vi.fn();
+    const onFiles = vi.fn();
     const onBrowser = vi.fn();
     const page = await mount(
       <InWorkspace workspaceId="default">
@@ -145,7 +145,7 @@ describe("the chat panel's Details tab", () => {
           session={session([tool("c1", "gpt-5")])}
           client={client}
           modelTarget="openrouter/gpt-5"
-          onChanges={onChanges}
+          onFiles={onFiles}
           onBrowser={onBrowser}
         />
       </InWorkspace>,
@@ -158,7 +158,7 @@ describe("the chat panel's Details tab", () => {
     expect(browser?.textContent).toContain("Pricing");
     expect(browser?.textContent).not.toContain("Elsewhere");
     await act(async () => (artifacts?.querySelector("button") as HTMLButtonElement).click());
-    expect(onChanges).toHaveBeenCalledOnce();
+    expect(onFiles).toHaveBeenCalledOnce();
     await act(async () => (browser?.querySelector("button") as HTMLButtonElement).click());
     expect(onBrowser).toHaveBeenCalledOnce();
   });

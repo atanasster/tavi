@@ -294,7 +294,7 @@ export async function browserCommand(
   }
 }
 
-/** An approved image the canvas shows in a chat's Held files: a screenshot, a picture a tool saved. */
+/** An approved image the canvas shows in a chat's Files: a screenshot, a picture a tool saved. */
 const SHOWN_IMAGE_TYPES = /^image\/(?:jpeg|png|webp)$/;
 /** The largest approved image served: what the canvas reads in its 16 chunks. */
 const SHOWN_IMAGE_MAX_BYTES = 4 * 1024 * 1024;

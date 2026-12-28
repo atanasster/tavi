@@ -1,9 +1,10 @@
 import { pluginUiUrl, type ArtifactListRow } from "@tavi/contracts";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 
 import { Activity, revealTurn, revealWaiting, waitingOf } from "../chat-panel/Activity.js";
 import type { useChatSummary } from "../chat-panel/badges.js";
 import { ChatPanel } from "../chat-panel/ChatPanel.js";
+import { filesBadge, filesWaiting } from "../chat-panel/Files.js";
 import { isPluginPanelTab, pluginPanelTab } from "../chat-panel/tabs.js";
 import type { CanvasStore } from "../chat/store/types.js";
 import type { ChatReach } from "../chat/shared-chat.js";
@@ -16,7 +17,7 @@ import type { usePageRoute } from "./route.js";
 import { nameAtHome, useAtHome } from "./AtHome.js";
 import { headerStatusLabel, TASK_STATUS_LABELS, type shellState } from "./shell.js";
 import { workersWait } from "../workers/WorkerNeeds.js";
-import type { useChatNavigation, ChatPane } from "./use-chat-navigation.js";
+import type { useChatNavigation } from "./use-chat-navigation.js";
 import type { useOwnerFeatures } from "./use-owner-features.js";
 import type { useTakeoverState } from "../takeover/use-takeover-state.js";
 import type { SettingsClient } from "../../lib/ipc.js";
@@ -31,11 +32,13 @@ const scheduleTab = lazyModule(() => import("../chat-panel/Schedule.js").then((m
 const detailsTab = lazyModule(() => import("../chat-panel/Details.js").then((module) => module.Details));
 const memoryTab = lazyModule(() => import("../chat-panel/Memory.js").then((module) => module.Memory));
 const instructionsTab = lazyModule(() => import("../chat-panel/Instructions.js").then((module) => module.Instructions));
+const filesTab = lazyModule(() => import("../chat-panel/Files.js").then((module) => module.Files));
 const ChatSchedule = scheduleTab.Route;
 const Details = detailsTab.Route;
 const ChatMemory = memoryTab.Route;
 const Instructions = instructionsTab.Route;
-const tabs = [scheduleTab, detailsTab, memoryTab, instructionsTab];
+const Files = filesTab.Route;
+const tabs = [scheduleTab, detailsTab, memoryTab, instructionsTab, filesTab];
 
 /**
  * Settles once every panel tab the chat fetches on first view is in, so a
@@ -51,7 +54,7 @@ function retryPanelTabs(): void {
 }
 
 /**
- * The chat's panel beside the chat route: its tabs (activity, schedule,
+ * The chat's panel beside the chat route: its tabs (activity, files, schedule,
  * details, memory, instructions and the plugins' own), their badges, the
  * plugins' strip on top, and the chat's name renamed in place.
  */
@@ -79,7 +82,9 @@ export function ChatPanelView({
   artifact,
   client,
   shownModel,
-  setPane,
+  folders,
+  canBrowse,
+  principal,
   memoryProposals,
   chatLive,
   chatChanged,
@@ -109,12 +114,16 @@ export function ChatPanelView({
   readonly instructionsChanged: boolean;
   readonly currentWorkers: Parameters<typeof waitingOf>[2];
   readonly answerWorker: (waitId: string, text: string) => void;
-  /** Show the transcript, then act on it once it is drawn. */
+  /** Act on the transcript once the page has drawn. */
   readonly toTranscript: (then: () => void) => void;
   readonly artifact: ArtifactListRow | undefined;
   readonly client: SettingsClient;
   readonly shownModel: ReturnType<typeof useChatModel>["shownModel"];
-  readonly setPane: (pane: ChatPane) => void;
+  /** Whether the owner offers chat folders, and whether the reader may attach one here. */
+  readonly folders: boolean;
+  readonly canBrowse: boolean;
+  /** Who the page acts for: who decides a file kept or rejected in Files. */
+  readonly principal: string;
   readonly memoryProposals: number | undefined;
   /** What changes when a turn of the open chat ends or the workspace's memory changes. */
   readonly chatLive: string;
@@ -141,6 +150,11 @@ export function ChatPanelView({
     pluginContext,
     modStates,
   } = plugins;
+  // What Files counted waiting when it last read the chat's files, and what the chat's turns said waited then: the
+  // badge is that count moved by what the turns have said since, so a file held after the tab was left is counted.
+  const [counted, setCounted] = useState<{ readonly key: string | undefined; readonly count: number; readonly turns: number }>();
+  const turnsWaiting = filesWaiting(current);
+  const waitingFiles = filesBadge(counted !== undefined && counted.key === current?.key ? counted : undefined, turnsWaiting);
   return (
     <ChatPanel
       open={panel.open}
@@ -169,6 +183,7 @@ export function ChatPanelView({
         ...chatSummary.badges,
         ...(instructionsChanged ? { instructions: "dot" as const } : {}),
         activity: current === undefined ? 0 : waitingOf(current, true, currentWorkers).length,
+        files: waitingFiles,
       }}
       onOpen={(open) => setPanel((now) => ({ ...now, open }))}
       onTab={(tab) => setPanel((now) => ({ ...now, tab }))}
@@ -244,6 +259,19 @@ export function ChatPanelView({
                 onAnswerWorker={answerWorker}
                 connected={state.connection === "ready"}
               />
+            ) : tab === "files" ? (
+              <Files
+                key={current?.key}
+                session={current}
+                folder={folders}
+                canBrowse={canBrowse}
+                version={chatLive}
+                shown={artifact?.runId === current?.taskId && artifact?.workspaceId === workspaceId ? artifact : undefined}
+                connected={state.connection === "ready"}
+                principal={principal}
+                onReview={store.reviewArtifacts}
+                onWaiting={(count) => setCounted({ key: current?.key, count, turns: turnsWaiting })}
+              />
             ) : tab === "schedule" ? (
               <ChatSchedule
                 key={current?.key}
@@ -258,12 +286,11 @@ export function ChatPanelView({
             ) : tab === "details" ? (
               <Details
                 key={current?.key}
-                artifact={artifact?.runId === current?.taskId && artifact?.workspaceId === workspaceId ? artifact : undefined}
                 session={current}
                 client={client}
                 modelTarget={shownModel}
                 reach={reach}
-                onChanges={() => setPane("changes")}
+                onFiles={() => setPanel((now) => ({ ...now, tab: "files" }))}
                 onBrowser={sections.includes("browser") ? () => openSection("browser") : undefined}
               />
             ) : tab === "memory" ? (

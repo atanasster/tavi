@@ -74,9 +74,6 @@ export const shell = {
   "shell.sidebar.newPrivateChatTooltip": "New private chat: memory off, not searched later, forgotten a day after its last message",
   "shell.sidebar.resize": "Resize sidebar",
 
-  "shell.chat.views": "chat views",
-  "shell.chat.transcript": "Transcript",
-  "shell.chat.changes": "Held files",
   "shell.chat.openFailed": "Chat {taskId} could not be opened: {reason}. Showing this page's chats instead.",
 
   "shell.session.earlier": "Earlier chat",
@@ -101,6 +98,7 @@ export const shell = {
   "shell.keys.sidebar": "Show or hide the chats",
   "shell.keys.panel": "Show or hide this chat's panel",
   "shell.keys.panelActivity": "This chat's activity",
+  "shell.keys.panelFiles": "This chat's files",
   "shell.keys.panelSchedule": "This chat's schedule",
   "shell.keys.panelMemory": "This chat's memory",
   "shell.keys.panelInstructions": "This chat's instructions",

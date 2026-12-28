@@ -41,6 +41,7 @@ import {
  */
 const CHAT_PANEL_ICONS: Readonly<Record<ChatPanelTab, IconName>> = {
   activity: "center-activity",
+  files: "folder",
   schedule: "center-schedule",
   memory: "center-soul",
   instructions: "instructions",
@@ -123,7 +124,7 @@ function TabGlyph({ tab, pluginTabs }: { readonly tab: PanelTab; readonly plugin
  * rendered only while shown so a closed panel asks the owner for nothing.
  *
  * UI plugins add to it: `pluginTabs` after
- * the built-in five, and `top`, shown between the header and the tab strip
+ * the built-in ones, and `top`, shown between the header and the tab strip
  * (the `chat.panel.top` slot), told how high the phone sheet stands.
  */
 export function ChatPanel({

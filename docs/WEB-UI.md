@@ -437,9 +437,10 @@ with them any more.
 
 ### This chat's panel
 
-Shut, the panel is a rail of icons: **Activity**, **Schedule**, **Memory**,
-**Instructions** and **Details**; any of them opens it on that tab.
-Activity's icon counts what the chat is waiting on you for; the Instructions
+Shut, the panel is a rail of icons: **Activity**, **Files**, **Schedule**,
+**Memory**, **Instructions** and **Details**; any of them opens it on that tab.
+Activity's icon counts what the chat is waiting on you for; the Files icon
+counts the files waiting for your review; the Instructions
 icon is marked when the chat's instructions changed since you last looked
 (saved in another tab, from the terminal or by someone else); the Memory icon
 counts the notes proposed for the chat and what it proposed for every chat.
@@ -548,7 +549,7 @@ models that made its calls (by name; the full id on hover), its token totals,
 any round waiting on a decision (only while one is), and folds the task, its
 workspace and thread, its operation key and the full model target under
 **Technical details**. It also shows how many artifacts the chat archived (with a way into
-**Held files**), and its open browser sessions (earlier ones are in the Command
+**Files**), and its open browser sessions (earlier ones are in the Command
 Center's **Browser**). It shows the actual model identities and
 provider-reported token totals once an execution reports them, covering the
 latest execution's tool steps and fallback attempts; a running turn keeps the
@@ -813,12 +814,10 @@ A very long answer keeps its first 20 and its last 200 entries on screen, with
 **Expand N older** for the rest (one bound per prompt; **Collapse** puts it
 back).
 
-### Transcript and Held files
+### A turn's steps
 
-Beside **Transcript**, the chat has one other view, opened at its top;
-**Transcript** comes back where you left it.
-
-A turn's steps are in the turn itself, folded into one line (**Worked · 3
+The conversation is the chat's only view. A turn's steps are in the turn
+itself, folded into one line (**Worked · 3
 steps**); the step count in the answer's footer opens them. Each step says how
 long it took, and one that took half its turn or more says so (**half the
 turn**, **most of the turn**). Opened, a step shows what the tool was given,
@@ -826,13 +825,8 @@ what it answered and the model that asked for it. A chat read back from its
 record shows the same, from what the record kept; older calls may lack
 durations.
 
-- **Held files** shows the files the chat's tools saved (screenshots,
-  downloads, outputs) as cards: an approved image (JPEG, PNG or WebP, up to
-  4 MiB) as its picture, any other file as a tile with its type, each with its
-  name or type, its size and whether it is approved, waiting for review or
-  rejected. A card opens the file in **Details**, which shows an approved
-  image at full width, with **Load more**. A file the chat wrote with `fs.write` or
-  `fs.edit` is not listed here: its diff is on the call's approval card.
+The files a chat saved, and the folder it works in, are in the panel's
+[**Files**](#files) tab.
 
 ### Workers in the conversation
 
@@ -934,15 +928,32 @@ tavi tasks history <task-id> rewind --turn <n>
   the model is given from the chat's next message on, and the turn's message is
   printed to send again.
 
+### Files
+
+The panel's **Files** tab holds what the chat has, in two parts.
+
+**Saved by Tavi** lists the files the chat's tools saved (screenshots,
+downloads, outputs) and the ones its agents saved (the newest twelve agents',
+each marked **from** its agent): an approved image (JPEG, PNG or WebP, up to
+4 MiB) as its picture, any other file as a tile with its type, each with its
+name or type, its size and whether it is approved, waiting for review or
+rejected. A row opens to the file's facts under it (an approved image at full
+width). A file still waiting has **Keep** and **Reject** beside it. One the
+turn is waiting on is decided through the turn's own review, so deciding the
+last one lets the turn go on, as the card in the conversation does; one left
+behind by a new message is decided by itself, so it is never stuck waiting.
+The tab's badge counts the files waiting. A file the chat wrote with
+`fs.write` or `fs.edit` is not listed here: its diff is on the call's approval
+card.
+
 ### Working folders
 
-The chat header's folder icon names where the open chat works, in its tooltip
-and name: **Chat files** for its own folder, the host folder's path otherwise.
-When the chat's folder is gone or no longer under a root, the icon turns amber
-and **Reset** shows beside it, so a chat
-never needs a terminal to recover.
+Under the saved files, the **Files** tab names where the open chat works:
+**Chat files** for its own folder, the host folder's name otherwise (its path
+is the tooltip). When the chat's folder is gone or no longer under a root, it
+says so with **Reset** beside it, so a chat never needs a terminal to recover.
 
-The chip opens a panel listing the chat's folders (its own folder, a host folder
+It lists the chat's folders (its own folder, a host folder
 it works in, each attached folder with its mode) and their files, each with a
 download. Files are read in chunks, checked against the hash the first chunk
 named (a file that changed while it downloaded fails rather than arriving
@@ -951,11 +962,11 @@ a folder's HTML file never opens on the canvas. **Attach a folder…** browses
 the `--fs-root` folders (directories only; never the data directory, a
 credential folder, a dev plugin's folder or a hidden folder) to attach one
 read-only or read-write, or to work in it. There is no path to type: the canvas
-sends only a token the owner issued for the folder it showed. On a phone the
-panel only lists and downloads. See [WORKING-FOLDERS.md](WORKING-FOLDERS.md).
+sends only a token the owner issued for the folder it showed. On a phone it
+only lists and downloads. See [WORKING-FOLDERS.md](WORKING-FOLDERS.md).
 
 A chat that hasn't started (a new chat, or Home before its first message) shows
-the chip too, as **Chat files** (**Chat files +2** once two are picked). Its
+a chip in its header instead, as **Chat files** (**Chat files +2** once two are picked). Its
 panel has the same **Attach a folder…** picker, read-only or read-write (not
 **Work in this folder**), and a **Detach** beside each folder picked. Nothing
 is attached yet: the page holds the picks, and the first message carries them,
@@ -1653,7 +1664,7 @@ The chat is part of the canvas's first load; the Command Center, Schedule,
 Ideas, Settings and Welcome pages are each fetched the first time you open
 one, so that first visit shows "Loading…" briefly, and if the fetch fails the
 page offers **Try again**. The same goes, inside a chat, for the side panel's Schedule,
-Details, Memory and Instructions tabs, the Held files view,
+Files, Details, Memory and Instructions tabs,
 "Repeat this", the takeover overlay and the connect sheet.
 
 ## Keyboard
@@ -1670,7 +1681,7 @@ Details, Memory and Instructions tabs, the Held files view,
 | `Cmd+/` | The full sheet: a dialog over the dimmed page with each chord as keycaps (`Esc`, another `Cmd+/` or its **×** dismisses it) |
 | `Cmd+Shift+S` | Hide or show the chats |
 | `Cmd+Shift+.` | Hide or show this chat's panel |
-| `Cmd+Alt+1` … `Cmd+Alt+5` | Open the chat panel on Activity, Schedule, Memory, Instructions or Details |
+| `Cmd+Alt+1` … `Cmd+Alt+6` | Open the chat panel on Activity, Files, Schedule, Memory, Instructions or Details |
 
 `Ctrl` stands in for `Cmd` where there is no Cmd key. The approve and deny
 chords are deliberately awkward, and `Enter` alone never allows anything. These
@@ -1767,7 +1778,7 @@ page follows it again.
 | **Loopback UI Bridge & Plugin Route** | `apps/cli/src/server/ui-bridge.ts`, `apps/cli/src/server/plugin-ui-route.ts` | Binds `127.0.0.1`, exchanges one-time fragment tokens for a 12-hour session cookie + tab secret, proxies authorized IPC commands and WebSocket event streams to the owner, and serves CSP-isolated plugin UI assets at `/plugin-ui/<plugin-id>/<content-hash>/<path>`. |
 | **Browser Client (`@tavi/client/browser`)** | `packages/client/src/browser.ts`, `packages/client/src/browser/*`, `packages/client/src/reduce-run.ts` | Browser-safe HTTP + WebSocket client (`websocket.ts`), run-event state reducer, and cursor management. |
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
-| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, Held files tab, workers' cards and read-only view, and the 5-tab right-hand chat panel (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
+| **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, workers' cards and read-only view, and the right-hand chat panel (Activity, Files, Schedule, Memory, Instructions, Details) (`Activity`, `Schedule`, `Memory`, `Instructions`, `Details`). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
 | **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings views (`General`, `Connected apps`, `Models`, `Web search`, `System prompt`, `Credentials`, `Channels`, `Plugins`, `Permissions`, `Ideas`, `People`, `My account`, `My devices`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
 

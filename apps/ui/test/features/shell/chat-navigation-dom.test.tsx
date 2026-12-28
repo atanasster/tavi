@@ -26,7 +26,6 @@ async function navigation() {
       homeChat: false,
       navigate: () => undefined,
       setDraft: () => undefined,
-      setPane: () => undefined,
       setPanel: () => undefined,
       setSeededIdea: () => undefined,
     });

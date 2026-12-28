@@ -25,9 +25,9 @@ Tavi lists the folder with `fs.list`, opens a file with `fs.read` where a name d
 
 ## 3. Open the folder for writing
 
-Happy with the plan? Choose the folder chip in the chat's header (**Chat files**) to open the **Chat folder** panel. Choose **Detach** beside your folder, then **Attach a folder…** and **Attach read-write** beside it. The change applies from the chat's next message.
+Happy with the plan? Open the chat panel's **Files** tab; the chat's folder is under the saved files. Choose **Detach** beside your folder, then **Attach a folder…** and **Attach read-write** beside it. The change applies from the chat's next message.
 
-![The Chat folder panel with practice-downloads attached read-write and its files listed](../../../assets/use-cases/everyday/life-admin/downloads-cleanup/03-open-the-folder-for-writing.webp)
+![The chat's folder with practice-downloads attached read-write and its files listed](../../../assets/use-cases/everyday/life-admin/downloads-cleanup/03-open-the-folder-for-writing.webp)
 
 ## 4. Approve the moves
 
@@ -37,9 +37,9 @@ Send `OK, go ahead. Don't delete anything.` Tavi moves the files with `sandbox.r
 
 ## 5. Check the folder
 
-Open the **Chat folder** panel again and choose your folder: the new folders are there, and you can open each one. Tavi moved every file here and deleted none, the two copies of the notes included. A command that deletes would stop on a card like any other, so read each one before you allow it.
+Open the **Files** tab again and choose your folder: the new folders are there, and you can open each one. Tavi moved every file here and deleted none, the two copies of the notes included. A command that deletes would stop on a card like any other, so read each one before you allow it.
 
-![The Chat folder panel on practice-downloads, now holding the new folders](../../../assets/use-cases/everyday/life-admin/downloads-cleanup/05-check-the-folder.webp)
+![The chat's folder on practice-downloads, now holding the new folders](../../../assets/use-cases/everyday/life-admin/downloads-cleanup/05-check-the-folder.webp)
 
 When you're done, choose **Reset…** in the panel so the chat goes back to its own folder. To put a file back, ask Tavi or move it yourself. Tavi reads your files' names and any it opens, so leave out a folder holding what you wouldn't send to your model.
 
