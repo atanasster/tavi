@@ -113,7 +113,7 @@ export function ChatMain({
   readonly offersOnboarding: boolean;
   readonly homeChat: boolean;
   readonly toHome: boolean;
-  /** The chat on screen as the chat list reads it, for its memory toggle. */
+  /** The chat on screen as the chat list reads it, for a private chat's mark in the header. */
   readonly memoryRow: NonNullable<ReturnType<CanvasStore["getSnapshot"]>["directory"]>["rows"][number] | undefined;
   /** The chat on screen as the chat list reads it: whose it is, and who else is in it. */
   readonly chatRow: TaskListRow | undefined;

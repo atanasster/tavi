@@ -32,10 +32,12 @@ export function Setup({
   readonly onOpen: (section: SetupSection | undefined) => void;
 }) {
   const t = useT();
+  // A section named that this chat does not have (Other chats, remembered from a chat that reaches some): its first.
+  const shown = open !== undefined && !parts.some((part) => part.section === open) ? parts[0]?.section : open;
   return (
     <div className="chat-setup">
       {parts.map((part) => {
-        const opened = open === part.section;
+        const opened = shown === part.section;
         const badge = part.badge;
         return (
           <section key={part.section} className="chat-setup-section" data-section={part.section}>

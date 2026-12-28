@@ -14,6 +14,10 @@ export const CHAT_PANEL_LABELS: Readonly<Record<ChatPanelTab, string>> = saidRec
 export const SETUP_SECTIONS = ["instructions", "memory", "reach", "details"] as const;
 export type SetupSection = (typeof SETUP_SECTIONS)[number];
 
+export function isSetupSection(value: unknown): value is SetupSection {
+  return typeof value === "string" && (SETUP_SECTIONS as readonly string[]).includes(value);
+}
+
 /** The section Setup shows open: the one the panel names, its first when it names none, none when the reader folded it. */
 export function setupSectionOf(section: SetupSection | null | undefined): SetupSection | undefined {
   return section === null ? undefined : (section ?? SETUP_SECTIONS[0]);

@@ -454,7 +454,8 @@ plugin adds.
 
 Open, the panel is a column you can drag wider or narrower (double-click its
 edge to reset it, drag it below 200px to close it). The page remembers, in this
-browser, whether the panel was open, on which tab, and how wide. A tab
+browser, whether the panel was open, on which tab, with which of Setup's sections
+open, and how wide. A tab
 remembered from before the panel had three opens where its content is now:
 Schedule opens **Activity**; Memory, Instructions and Details open **Setup**
 with that section open.

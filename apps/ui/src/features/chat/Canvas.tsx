@@ -42,7 +42,7 @@ export interface CanvasProps {
   readonly photoUnseen?: boolean;
   /** On a chat not started yet, the chip that picks the folders it starts with, in the header; a started chat's folder is in the panel's Files tab. */
   readonly folderChip?: ReactNode;
-  /** The chat's memory toggle, or its private-chat label, in the chat's header; absent on an owner without `chat-context`. */
+  /** A private chat's mark, in the chat's header; absent for any other chat, and on an owner without `chat-context`. */
   readonly memoryToggle?: ReactNode;
   /** *Share*, or who else is in the chat, at the header's far end. */
   readonly shareChat?: ReactNode;

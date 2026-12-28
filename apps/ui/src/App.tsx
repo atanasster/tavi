@@ -192,7 +192,7 @@ export function App({
     openSection,
   } = nav;
   /**
-   * The chat on screen as the chat list reads it, for its memory toggle: a chat's own — a worker's
+   * The chat on screen as the chat list reads it, for its memory switch in the panel's Setup and its private mark: a chat's own — a worker's
    * memory follows its chat, so it has none — and only once the list holds it, so the mode shown is never a guess.
    * A standalone run and plumbing — a heartbeat check, an idea's prepared step — have no mode, so they have no toggle.
    */

@@ -25,7 +25,7 @@ import { read, type Outcome, type SettingsClient } from "../../lib/ipc.js";
  * connection only, and a chat's own folder by `{ managed: true }`.
  */
 
-/** The owner commands the folder chip and its panel need; each is feature-detected on `ready.features`. */
+/** The owner commands the chat's folder (the Files tab's section, and a new chat's chip) needs; each is feature-detected on `ready.features`. */
 export const FOLDER_FEATURE = "folder";
 export const BROWSE_FEATURE = "browse";
 

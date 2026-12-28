@@ -21,6 +21,7 @@ import {
   type PluginPanelTab,
   type SetupSection,
   formerPanelTab,
+  isSetupSection,
 } from "./tabs.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
@@ -54,20 +55,35 @@ export const CHAT_PANEL_BOUNDS: PanelBounds = {
   snapCollapse: CHAT_PANEL_SNAP_COLLAPSE_WIDTH,
 };
 
-/** Whether the reader left the panel open, and on which tab; optional storage, read once. A tab the panel no longer has opens where its content went. */
+/** Setup's section the reader left open; `none` when they folded it. */
+const CHAT_PANEL_SECTION_KEY = "tavi.chatpanel.section";
+const SECTION_FOLDED = "none";
+
+/**
+ * Whether the reader left the panel open, on which tab, and with which of
+ * Setup's sections open; optional storage, read once. A tab the panel no
+ * longer has opens where its content went.
+ */
 export function loadChatPanel(storage?: Pick<Storage, "getItem">): {
   readonly open: boolean;
   readonly tab: PanelTab;
-  readonly section?: SetupSection;
+  readonly section?: SetupSection | null;
 } {
   const tab = readStored(CHAT_PANEL_TAB_KEY, storage);
   const open = readStored(CHAT_PANEL_OPEN_KEY, storage) === "true";
-  return isPanelTab(tab) ? { open, tab } : { open, ...(formerPanelTab(tab) ?? { tab: "activity" }) };
+  if (!isPanelTab(tab)) return { open, ...(formerPanelTab(tab) ?? { tab: "activity" }) };
+  const section = readStored(CHAT_PANEL_SECTION_KEY, storage);
+  return { open, tab, ...(section === SECTION_FOLDED ? { section: null } : isSetupSection(section) ? { section } : {}) };
 }
 
-export function saveChatPanel(state: { readonly open: boolean; readonly tab: PanelTab }, storage?: Pick<Storage, "setItem">): void {
+export function saveChatPanel(
+  state: { readonly open: boolean; readonly tab: PanelTab; readonly section?: SetupSection | null | undefined },
+  storage?: Pick<Storage, "setItem">,
+): void {
   writeStored(CHAT_PANEL_OPEN_KEY, String(state.open), storage);
   writeStored(CHAT_PANEL_TAB_KEY, state.tab, storage);
+  // Absent, Setup has not been touched: what was stored stands.
+  if (state.section !== undefined) writeStored(CHAT_PANEL_SECTION_KEY, state.section ?? SECTION_FOLDED, storage);
 }
 
 /** What a tab carries: a count, or a dot for "something changed". */

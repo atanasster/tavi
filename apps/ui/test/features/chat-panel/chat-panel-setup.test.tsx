@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { loadChatPanel } from "../../../src/features/chat-panel/ChatPanel.js";
+import { loadChatPanel, saveChatPanel } from "../../../src/features/chat-panel/ChatPanel.js";
 import { Setup, type SetupPart } from "../../../src/features/chat-panel/Setup.js";
 import { CHAT_PANEL_TABS, formerPanelTab, setupSectionOf } from "../../../src/features/chat-panel/tabs.js";
 import { click, mount, rerender, unmountAll } from "../../support/dom.js";
@@ -30,6 +30,20 @@ describe("the panel's three tabs", () => {
     expect(loadChatPanel(stored("schedule"))).toEqual({ open: true, tab: "activity" });
     expect(loadChatPanel(stored("setup"))).toEqual({ open: true, tab: "setup" });
     expect(loadChatPanel(stored("nonsense"))).toEqual({ open: true, tab: "activity" });
+  });
+
+  it("remembers which of Setup's sections the reader left open, or that they folded it", () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value) };
+    saveChatPanel({ open: true, tab: "setup", section: "details" }, storage);
+    expect(loadChatPanel(storage)).toEqual({ open: true, tab: "setup", section: "details" });
+    // Another tab picked, Setup untouched: its section stands.
+    saveChatPanel({ open: true, tab: "files" }, storage);
+    expect(loadChatPanel(storage)).toEqual({ open: true, tab: "files", section: "details" });
+    saveChatPanel({ open: false, tab: "setup", section: null }, storage);
+    expect(loadChatPanel(storage)).toEqual({ open: false, tab: "setup", section: null });
+    kept.set("tavi.chatpanel.section", "telepathy");
+    expect(loadChatPanel(storage)).toEqual({ open: false, tab: "setup" });
   });
 
   it("opens Setup on its first section unless one is named, and on none once the reader folded it", () => {
@@ -87,5 +101,8 @@ describe("Setup", () => {
     expect(onOpen).toHaveBeenLastCalledWith(undefined);
     await rerender(<Setup parts={parts(drawn)} open={undefined} onOpen={onOpen} />);
     expect(page.querySelectorAll(".chat-setup-body")).toHaveLength(0);
+    // A section this chat does not have, remembered from one that does: the first is open, never all folded.
+    await rerender(<Setup parts={parts(drawn)} open="reach" onOpen={onOpen} />);
+    expect(page.querySelector('.chat-setup-toggle[aria-expanded="true"] span')?.textContent).toBe("Instructions");
   });
 });
