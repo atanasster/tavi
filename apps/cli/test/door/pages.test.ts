@@ -5,9 +5,9 @@ import { describe, expect, it } from "vitest";
 
 import { boardPages } from "../../src/features/door/board-pages.js";
 import type { Screen } from "../../src/features/door/screens.js";
-import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { greenhouse, joined } from "../support/door-home.js";
 import { dialDoor, type LinkClient } from "../support/link-client.js";
+import { quoted, quotedPrices } from "../support/quoted-prices.js";
 
 /** The pages a person asked a device for, between its boards and its owner. */
 
@@ -261,24 +261,6 @@ describe("what is on the pages of a device, at the door", () => {
   });
 });
 
-const COSTS: Readonly<Record<string, number>> = { Apple: 273.4, Tesla: 412.1 };
-function prices() {
-  const reads: string[] = [];
-  const reader: PriceReader = {
-    configured: async () => true,
-    find: async (name) => ({ symbol: name.toUpperCase(), title: name }),
-    quote: async (what) => {
-      reads.push(what.title);
-      return { ...what, price: COSTS[what.title] ?? 1, changePercent: 1.2, at: new Date().toISOString(), market: "open" };
-    },
-  };
-  return { reads, reader };
-}
-const quoted = (name: string) => [
-  { text: "", toolCalls: [{ id: `ask-${name}`, name: "prices.quote", input: { name } }] },
-  { text: `${name} is up.` },
-];
-
 /** What a board shows: the pages it was told last, and what they show. */
 const listOn = (
   board: LinkClient,
@@ -298,7 +280,7 @@ describe("the pages of a board, with a real server and its door", () => {
   const caps = [{ cap: "text" }, { cap: "pages", holds: 1 }];
 
   it("are asked for, turned, removed and put back, also over a lost connection, and read only in view", { timeout: 60_000 }, async () => {
-    const { reads, reader } = prices();
+    const { reads, reader } = quotedPrices();
     const model = createFixtureModel({ turns: [...quoted("Apple"), ...quoted("Tesla")] });
     const home = await greenhouse(model, undefined, undefined, reader);
     let board = await joined(home, "glass", caps);

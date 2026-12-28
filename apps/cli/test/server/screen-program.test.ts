@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
 import { createFixtureModel } from "@tavi/test-support/fakes";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { delay, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
@@ -177,11 +177,11 @@ describe.skipIf(PROGRAM === undefined)("tavi-display with its owner", () => {
     reads.length = 0;
     for (const line of ["down 1100 300", "move 900 300", "move 600 300", "move 200 300", "up"]) {
       again.says(line);
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await delay(40);
     }
     await waitFor(async () => (await again.pages()).up === 1);
     await waitFor(() => reads.length >= 2);
-    await new Promise((resolve) => setTimeout(resolve, 17_000));
+    await delay(17_000);
     expect([...new Set(reads)].sort()).toEqual(["London", "Sofia"]);
     // Nothing of what is on the pages is in what the program says of itself.
     expect([...screen.noise, ...again.noise].join("")).not.toMatch(/Sofia|Bitcoin|Money/u);

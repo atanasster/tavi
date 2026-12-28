@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -22,10 +21,10 @@ import {
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly, errorMessage } from "@tavi/contracts/util";
-import { makePrivateDirectory, writeJsonAtomic } from "@tavi/node-kit";
 import { z } from "zod";
 
 import { cutToLength } from "./display-fit.js";
+import { keptFiles } from "./kept-file.js";
 import { namedDeviceStateFolder } from "./named.js";
 import {
   askedFor,
@@ -283,7 +282,6 @@ interface RemovedStep {
 }
 
 export function createDevicePages(deps: PagesDependencies): PagesOwner {
-  const kept = new Map<string, Kept | undefined>();
   /** Each device's screens, the last to come at the end. */
   const watching = new Map<string, readonly Watching[]>();
   const fresh = new Map<string, Fresh>();
@@ -313,18 +311,13 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
 
   const folderOf = (deviceId: string): string =>
     deviceId === OWN_DEVICE ? join(deps.dataDirectory, DEVICE_STATE_DIRECTORY) : namedDeviceStateFolder(deps.dataDirectory, deviceId);
-  const fileOf = (deviceId: string): string => join(folderOf(deviceId), PAGES_FILE);
-  const keptOn = (deviceId: string): Kept | undefined => {
-    if (kept.has(deviceId)) return kept.get(deviceId);
-    let read: Kept | undefined;
-    try {
-      read = KeptSchema.parse(JSON.parse(readFileSync(fileOf(deviceId), "utf8")));
-    } catch {
-      // None yet, or one cut short: the person asks again.
-    }
-    kept.set(deviceId, read);
-    return read;
-  };
+  const kept = keptFiles<Kept>({
+    fileOf: (deviceId) => join(folderOf(deviceId), PAGES_FILE),
+    parse: (value) => KeptSchema.parse(value),
+    what: "the pages of a device",
+    warn: deps.warn,
+  });
+  const keptOn = kept.of;
   /** The device's list in this workspace: an empty one where it is another's, or of one who no longer acts there. */
   const listOf = (deviceId: string, workspaceId: string): PageList => {
     const theirs = keptOn(deviceId);
@@ -332,13 +325,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
   };
   const keep = (deviceId: string, whose: Pick<Kept, "workspaceId" | "principalId">, { pages, rest, last }: PageList): void => {
     const next: Kept = { workspaceId: whose.workspaceId, principalId: whose.principalId, last, ...definedOnly({ rest }), pages };
-    kept.set(deviceId, next);
-    try {
-      makePrivateDirectory(folderOf(deviceId));
-      writeJsonAtomic(fileOf(deviceId), next, { mode: 0o600 });
-    } catch (error) {
-      deps.warn("the pages of a device could not be kept", { device: deviceId, reason: errorMessage(error) });
-    }
+    kept.keep(deviceId, next);
   };
   const lastOf = (steps: Map<string, RemovedStep>, deviceId: string): readonly Removed[] => {
     const last = steps.get(deviceId);
@@ -814,7 +801,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     forget(deviceId) {
       keeps.delete(deviceId);
       fresh.delete(deviceId);
-      kept.delete(deviceId);
+      kept.forget(deviceId);
       removed.delete(deviceId);
       waits.delete(deviceId);
       heard.delete(deviceId);

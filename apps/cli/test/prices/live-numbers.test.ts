@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createLiveNumbers } from "../../src/features/device/live.js";
 import { createReads } from "../../src/features/device/reads.js";
 import type { Priced, PriceQuote, PriceReader } from "../../src/features/prices/finnhub.js";
+import { nextDue } from "../support/due-timer.js";
 
 /** The numbers a named device keeps on its screen, on a clock the test moves and prices it sets. */
 
@@ -72,16 +73,7 @@ function setUp(directory = directories.create()) {
   const nothing: (readonly DeviceLiveNumber[])[] = [];
   const watch = () => live.watch("mini-tavi", "default", (numbers) => (sent.length + numbers.length === 0 ? nothing : sent).push(numbers));
   /** Lets the time to the next reading pass, and the reading be made; answers how long it was. */
-  const next = async (): Promise<number> => {
-    await waitFor(() => timers.size === 1);
-    const [timer] = [...timers];
-    if (timer === undefined) throw new Error("nothing is due");
-    timers.delete(timer);
-    at.now += timer.ms;
-    timer.act();
-    await new Promise((resolve) => setImmediate(resolve));
-    return timer.ms;
-  };
+  const next = async (): Promise<number> => await nextDue(at, timers);
   return { at, directory, live, next, nothing, reads, sent, timers, watch };
 }
 

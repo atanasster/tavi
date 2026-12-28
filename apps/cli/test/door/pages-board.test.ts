@@ -5,10 +5,10 @@ import { waitFor } from "@tavi/test-support";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { describe, expect, it } from "vitest";
 
-import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import type { WeatherReader } from "../../src/features/weather/open-meteo.js";
 import { greenhouse, running } from "../support/door-home.js";
 import { dialDoor, type LinkClient } from "../support/link-client.js";
+import { quoted, quotedPrices } from "../support/quoted-prices.js";
 
 /**
  * A board's own code for its pages, against a real server and its door: only in tavi-device's `scripts/pages-lane.sh`, which builds that
@@ -73,7 +73,6 @@ function emulated(path: string) {
   };
 }
 
-const COSTS: Readonly<Record<string, number>> = { Apple: 273.4, Tesla: 412.1 };
 const foretold = (place: string) => [
   { text: "", toolCalls: [{ id: `ask-${place}`, name: "weather.forecast", input: { place } }] },
   { text: `${place} is up.` },
@@ -94,28 +93,22 @@ const WEATHER: WeatherReader = {
     };
   },
 };
-const quoted = (name: string) => [
-  { text: "", toolCalls: [{ id: `ask-${name}`, name: "prices.quote", input: { name } }] },
-  { text: `${name} is up.` },
-];
+
+/** A board that was let in, with its clock up. */
+async function boardOf(home: Awaited<ReturnType<typeof greenhouse>>) {
+  const pair = /the code (\d{6})/.exec((await home.device("pair", "greenhouse")).out)?.[1];
+  const board = emulated(program ?? "");
+  const link = await board.joins(home.port, home.root, { pair });
+  await board.until("clock in page:");
+  return { board, link };
+}
 
 describe.skipIf(program === undefined)("a board's own pages, with a real server and its door", () => {
   it("are added, turned, removed and put back, also over a lost connection", { timeout: 60_000 }, async () => {
-    const reads: string[] = [];
-    const prices: PriceReader = {
-      configured: async () => true,
-      find: async (name) => ({ symbol: name.toUpperCase(), title: name }),
-      quote: async (what) => {
-        reads.push(what.title);
-        return { ...what, price: COSTS[what.title] ?? 1, changePercent: 1.2, at: new Date().toISOString(), market: "open" };
-      },
-    };
+    const { reads, reader: prices } = quotedPrices();
     const model = createFixtureModel({ turns: [...quoted("Apple"), ...quoted("Tesla")] });
     const home = await greenhouse(model, undefined, undefined, prices);
-    const pair = /the code (\d{6})/.exec((await home.device("pair", "greenhouse")).out)?.[1];
-    const board = emulated(program ?? "");
-    const link = await board.joins(home.port, home.root, { pair });
-    await board.until("clock in page:");
+    const { board, link } = await boardOf(home);
 
     // Added, each as somebody asks for it, and up with its price.
     link.send({ type: "say", id: 1, text: "What does Apple cost?" });
@@ -190,21 +183,10 @@ describe.skipIf(program === undefined)("a board's own pages, with a real server 
   });
 
   it("have the weather of a place somebody asks about, while no price is read", { timeout: 60_000 }, async () => {
-    const reads: string[] = [];
-    const prices: PriceReader = {
-      configured: async () => true,
-      find: async (name) => ({ symbol: name.toUpperCase(), title: name }),
-      quote: async (what) => {
-        reads.push(what.title);
-        return { ...what, price: 273.4, changePercent: 1.2, at: new Date().toISOString(), market: "open" };
-      },
-    };
+    const { reads, reader: prices } = quotedPrices();
     const model = createFixtureModel({ turns: [...quoted("Apple"), ...foretold("London")] });
     const home = await greenhouse(model, undefined, undefined, prices, WEATHER);
-    const pair = /the code (\d{6})/.exec((await home.device("pair", "greenhouse")).out)?.[1];
-    const board = emulated(program ?? "");
-    const link = await board.joins(home.port, home.root, { pair });
-    await board.until("clock in page:");
+    const { board, link } = await boardOf(home);
     link.send({ type: "say", id: 1, text: "What does Apple cost?" });
     await board.until("Apple in page: Apple $273.40");
     await waitFor(() => link.messages.some((one) => one.type === "said" && one["id"] === 1));

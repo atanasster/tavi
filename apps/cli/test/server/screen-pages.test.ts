@@ -7,10 +7,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { deviceDirectoryOf } from "../../src/features/device/folder.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
-import type { PriceReader } from "../../src/features/prices/finnhub.js";
 import { EXIT, main } from "../../src/main.js";
 import { hubOwner } from "../support/hub-owner.js";
 import { addDevices } from "../support/named-devices.js";
+import { quoted, quotedPrices } from "../support/quoted-prices.js";
 
 /** A screen on its device's own socket (`device display`) has the pages that are asked for there, with a real owner: they are told to it, and it says what is looked at and what was done with them. */
 
@@ -33,23 +33,6 @@ const SCREEN = {
   buttons: 0,
   text: { scripts: ["latin"], lines: 3, columns: 60 },
 } satisfies DisplayCapabilities;
-
-const quoted = (name: string) => [
-  { text: "", toolCalls: [{ id: `ask-${name}`, name: "prices.quote", input: { name } }] },
-  { text: `${name} is up.` },
-];
-function prices() {
-  const reads: string[] = [];
-  const reader: PriceReader = {
-    configured: async () => true,
-    find: async (name) => ({ symbol: name.toUpperCase(), title: name }),
-    quote: async (what) => {
-      reads.push(what.title);
-      return { ...what, price: 273.4, changePercent: 1.2, at: new Date().toISOString(), market: "open" };
-    },
-  };
-  return { reads, reader };
-}
 
 /** A renderer's connection to the device of `folder`, and what its glass has. */
 async function screenOf(folder: string) {
@@ -94,7 +77,7 @@ describe("the pages of a screen on its device's own socket", () => {
     timeout: 60_000,
   }, async () => {
     const directory = directories.create();
-    const { reads, reader } = prices();
+    const { reads, reader } = quotedPrices();
     const model = () => createFixtureModel({ turns: [...quoted("Apple"), ...quoted("Tesla"), ...quoted("Oracle")] });
     const owner = await hubOwner(directory, running, model(), { deviceProfile: true }, reader);
     const folder = deviceDirectoryOf({ dataDirectory: directory });
@@ -143,7 +126,7 @@ describe("the pages of a screen on its device's own socket", () => {
   }, async () => {
     const directory = directories.create();
     await addDevices(directory, ["hall"]);
-    const { reader } = prices();
+    const { reader } = quotedPrices();
     const { runtime } = await hubOwner(
       directory,
       running,

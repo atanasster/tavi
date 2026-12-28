@@ -59,7 +59,7 @@ export const device = {
   "weather.storm": "Буря",
   "weather.fog": "Мъгла",
   "weather.wind": "Силен вятър",
-  "weather.goesOn": "{what} през следващите 24 часа",
+  "weather.goesOn": "{what} през следващото денонощие",
   "weather.until": "{what} до {until}",
   "weather.from": "{what} от {from}",
   "weather.at": "{what} в {from}",

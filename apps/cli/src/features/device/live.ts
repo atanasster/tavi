@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
@@ -9,12 +8,11 @@ import {
   type InvocationContext,
   type PersistencePort,
 } from "@tavi/contracts";
-import { errorMessage } from "@tavi/contracts/util";
-import { makePrivateDirectory, writeJsonAtomic } from "@tavi/node-kit";
 import { z } from "zod";
 
 import { changeText, priceSource, priceText, type Priced, type PriceReader } from "../prices/finnhub.js";
 import { priceState } from "../prices/shown.js";
+import { keptFiles } from "./kept-file.js";
 import { namedDeviceStateFolder } from "./named.js";
 import type { Reads } from "./reads.js";
 
@@ -64,31 +62,19 @@ export interface LiveNumbers {
 }
 
 export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
-  const kept = new Map<string, Kept | undefined>();
   const watching = new Map<string, ReturnType<Reads["watch"]>>();
   const nowMs = (): number => Date.parse(deps.now());
 
-  const fileOf = (deviceId: string): string => join(namedDeviceStateFolder(deps.dataDirectory, deviceId), LIVE_FILE);
-  const keptOn = (deviceId: string): Kept | undefined => {
-    if (kept.has(deviceId)) return kept.get(deviceId);
-    let read: Kept | undefined;
-    try {
-      read = KeptSchema.parse(JSON.parse(readFileSync(fileOf(deviceId), "utf8")));
-    } catch {
-      // None yet, or one cut short: the person asks again.
-    }
-    kept.set(deviceId, read);
-    return read;
-  };
-  const keep = (deviceId: string, next: Kept): void => {
-    kept.set(deviceId, next);
-    try {
-      makePrivateDirectory(namedDeviceStateFolder(deps.dataDirectory, deviceId));
-      writeJsonAtomic(fileOf(deviceId), next, { mode: 0o600 });
-    } catch (error) {
-      deps.warn("what a device shows could not be kept", { device: deviceId, reason: errorMessage(error) });
-    }
-  };
+  const {
+    of: keptOn,
+    keep,
+    forget,
+  } = keptFiles<Kept>({
+    fileOf: (deviceId) => join(namedDeviceStateFolder(deps.dataDirectory, deviceId), LIVE_FILE),
+    parse: (value) => KeptSchema.parse(value),
+    what: "what a device shows",
+    warn: deps.warn,
+  });
 
   const numberOf = (title: string, symbol: string): DeviceLiveNumber | undefined => {
     const known = deps.reads.last(priceSource(deps.prices, { symbol, title }));
@@ -189,6 +175,6 @@ export function createLiveNumbers(deps: LiveNumbersDependencies): LiveNumbers {
       watching.get(deviceId)?.changed();
       return before.followed.length - followed.length;
     },
-    forget: (deviceId) => void kept.delete(deviceId),
+    forget,
   };
 }

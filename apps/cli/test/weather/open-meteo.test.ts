@@ -226,7 +226,7 @@ describe("what comes next, in words", () => {
     expect(await says("en", { codes: [45, 45, 0] })).toEqual(["Fog until 16:00", "Fog until 16:00"]);
     expect(await says("en", { codes: [51, 53, 3] })).toEqual(["Light rain until 16:00", "Light rain until 16:00"]);
     expect(await says("en", { codes: [3, 3, 61] })).toEqual(["Rain from 16:00", "Rain at 16:00"]);
-    expect(await says("bg", { codes: [61] })).toEqual(["Дъжд през следващите 24 часа", "Дъжд"]);
+    expect(await says("bg", { codes: [61] })).toEqual(["Дъжд през следващото денонощие", "Дъжд"]);
     expect(await says("en", { wind: 50 })).toEqual(["Strong wind for the next 24 hours", "Strong wind"]);
   });
 

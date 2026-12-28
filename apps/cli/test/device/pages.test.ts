@@ -18,6 +18,7 @@ import { namedDeviceStateFolder } from "../../src/features/device/named.js";
 import { createDevicePages, OWN_DEVICE, type PageKind, type PagePerson } from "../../src/features/device/pages.js";
 import { matchPageCommand, type PageCommand } from "../../src/features/device/page-words.js";
 import { createReads } from "../../src/features/device/reads.js";
+import { nextDue } from "../support/due-timer.js";
 
 /** The pages that a person asked a device for, and what of them is read, on a clock the test moves. */
 
@@ -183,22 +184,13 @@ describe("the pages of a device", () => {
   });
 
   it("read what is looked at alone, and nothing for a dark screen or one that is away", async () => {
-    const { at, pages, watch, reads, timers, settles } = setUp();
+    const { at, pages, watch, reads, timers } = setUp();
     const desk = watch();
     desk.looks("lit");
     await pages.ask(asking(), price("Apple"), "273");
     await pages.ask(asking(), price("Bitcoin"), "98");
     desk.looks("lit", "Apple");
-    const next = async (): Promise<number> => {
-      await waitFor(() => timers.size === 1);
-      const [timer] = [...timers];
-      if (timer === undefined) throw new Error("nothing is due");
-      timers.delete(timer);
-      at.now += timer.ms;
-      timer.act();
-      await settles();
-      return timer.ms;
-    };
+    const next = async (): Promise<number> => await nextDue(at, timers);
     at.costs = "275";
     expect(await next()).toBe(15_000);
     expect(reads).toEqual(["APPLE"]);
