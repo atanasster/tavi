@@ -1,5 +1,6 @@
 import {
   CHAT_FOLDER_ATTACHMENTS_MAX,
+  lineSafe,
   managedFolderLabel,
   type BrowseEntry,
   type ChatFolderMode,
@@ -173,7 +174,7 @@ export function DraftFolderChip({
   };
   const attach = (entry: BrowseEntry, mode: ChatFolderMode): void => {
     if (draft.some((folder) => folder.path === entry.path)) {
-      setNote(t("chatPanel.folder.attachedAlready", { name: entry.name }));
+      setNote(t("chatPanel.folder.attachedAlready", { name: lineSafe(entry.name) }));
       return;
     }
     if (draft.length >= CHAT_FOLDER_ATTACHMENTS_MAX) {
@@ -181,7 +182,7 @@ export function DraftFolderChip({
       return;
     }
     onChange([...draft, { token: entry.token, name: entry.name, path: entry.path, mode }]);
-    setNote(t("chatPanel.folder.attachedDraft", { name: entry.name, mode: MODE_LABELS[mode] }));
+    setNote(t("chatPanel.folder.attachedDraft", { name: lineSafe(entry.name), mode: MODE_LABELS[mode] }));
   };
   return (
     <span className="folder-chip-wrap">
@@ -220,8 +221,8 @@ export function DraftFolderChip({
             <ul className="folder-roots" aria-label={t("chatPanel.folder.folders")}>
               {draft.map((folder) => (
                 <li key={folder.token} className="folder-root">
-                  <span className="truncate" title={folder.path}>
-                    {folder.name}
+                  <span className="truncate" title={lineSafe(folder.path)}>
+                    {lineSafe(folder.name)}
                   </span>
                   <span className="meta-sm">{MODE_LABELS[folder.mode]}</span>
                   <Button
@@ -341,14 +342,14 @@ function FolderBody({
             void onChange(
               `attach:${entry.token}`,
               () => attachFolder(client, workspaceId, taskId, entry.token, mode),
-              t("chatPanel.folder.attached", { name: entry.name, mode: MODE_LABELS[mode] }),
+              t("chatPanel.folder.attached", { name: lineSafe(entry.name), mode: MODE_LABELS[mode] }),
             )
           }
           onWorkIn={(entry) =>
             void onChange(
               `set:${entry.token}`,
               () => setFolder(client, workspaceId, taskId, { pick: entry.token } satisfies FolderPick),
-              t("chatPanel.folder.nowIn", { name: entry.name }),
+              t("chatPanel.folder.nowIn", { name: lineSafe(entry.name) }),
             )
           }
         />
@@ -400,10 +401,10 @@ function FolderListing({
                   variant="ghost"
                   size="sm"
                   aria-current={candidate.id === shown.root.id ? "true" : undefined}
-                  title={candidate.path}
+                  title={lineSafe(candidate.path)}
                   onClick={() => open(candidate.id)}
                 >
-                  {candidate.label}
+                  {lineSafe(candidate.label)}
                 </Button>
                 <span className="meta-sm">{MODE_LABELS[candidate.mode]}</span>
                 {label === undefined || phone || !admin ? null : (
@@ -460,9 +461,9 @@ function FileList({
   const within = (name: string): string => (dir === "" ? name : `${dir}/${name}`);
   return (
     <div className="folder-files">
-      <p className="folder-where meta-sm" title={listing.root.path}>
-        {listing.root.path}
-        {dir === "" ? "" : `/${dir}`}
+      <p className="folder-where meta-sm" title={lineSafe(listing.root.path)}>
+        {lineSafe(listing.root.path)}
+        {dir === "" ? "" : lineSafe(`/${dir}`)}
       </p>
       {dir === "" ? null : (
         <Button variant="ghost" size="sm" onClick={() => onOpen(dir.split("/").slice(0, -1).join("/"))}>
@@ -479,20 +480,20 @@ function FileList({
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={t("chatPanel.folder.openLabel", { name: entry.name })}
+                  aria-label={t("chatPanel.folder.openLabel", { name: lineSafe(entry.name) })}
                   onClick={() => onOpen(within(entry.name))}
                 >
-                  {entry.name}/
+                  {lineSafe(entry.name)}/
                 </Button>
               ) : (
                 <>
-                  <span className="truncate">{entry.name}</span>
+                  <span className="truncate">{lineSafe(entry.name)}</span>
                   <span className="meta-sm">{formatBytes(entry.size)}</span>
                   {entry.kind === "file" ? (
                     <Button
                       variant="ghost"
                       size="sm"
-                      aria-label={t("chatPanel.folder.downloadLabel", { name: entry.name })}
+                      aria-label={t("chatPanel.folder.downloadLabel", { name: lineSafe(entry.name) })}
                       disabled={downloading !== undefined}
                       onClick={() => onDownload(within(entry.name))}
                     >
@@ -532,7 +533,7 @@ function FolderPicker({
   const { data, error, loading, reload } = useLoaded(() => browseFolders(client, workspaceId, under), [under ?? ""]);
   return (
     <section className="folder-picker" aria-label={t("chatPanel.folder.pickerLabel")}>
-      <p className="folder-where meta-sm">{data?.at?.path ?? t("chatPanel.folder.pickerTop")}</p>
+      <p className="folder-where meta-sm">{data?.at?.path === undefined ? t("chatPanel.folder.pickerTop") : lineSafe(data.at.path)}</p>
       {under === undefined ? null : (
         <p>
           <Button variant="ghost" size="sm" onClick={() => setUnder(data?.parent?.token)}>
@@ -553,15 +554,15 @@ function FolderPicker({
                 <Button
                   variant="ghost"
                   size="sm"
-                  title={entry.path}
-                  aria-label={t("chatPanel.folder.openLabel", { name: entry.name })}
+                  title={lineSafe(entry.path)}
+                  aria-label={t("chatPanel.folder.openLabel", { name: lineSafe(entry.name) })}
                   onClick={() => setUnder(entry.token)}
                 >
-                  {entry.name}/
+                  {lineSafe(entry.name)}/
                 </Button>
               ) : (
-                <span className="truncate" title={entry.path}>
-                  {entry.name}/
+                <span className="truncate" title={lineSafe(entry.path)}>
+                  {lineSafe(entry.name)}/
                 </span>
               )}
               <span className="folder-entry-actions">
@@ -569,7 +570,7 @@ function FolderPicker({
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  aria-label={t("chatPanel.folder.attachRoLabel", { name: entry.name })}
+                  aria-label={t("chatPanel.folder.attachRoLabel", { name: lineSafe(entry.name) })}
                   onClick={() => onAttach(entry, "ro")}
                 >
                   {t("chatPanel.folder.attachRo")}
@@ -578,7 +579,7 @@ function FolderPicker({
                   variant="ghost"
                   size="sm"
                   disabled={busy}
-                  aria-label={t("chatPanel.folder.attachRwLabel", { name: entry.name })}
+                  aria-label={t("chatPanel.folder.attachRwLabel", { name: lineSafe(entry.name) })}
                   onClick={() => onAttach(entry, "rw")}
                 >
                   {t("chatPanel.folder.attachRw")}
@@ -588,7 +589,7 @@ function FolderPicker({
                     variant="ghost"
                     size="sm"
                     disabled={busy}
-                    aria-label={t("chatPanel.folder.workInLabel", { name: entry.name })}
+                    aria-label={t("chatPanel.folder.workInLabel", { name: lineSafe(entry.name) })}
                     onClick={() => onWorkIn(entry)}
                   >
                     {t("chatPanel.folder.workIn")}

@@ -822,6 +822,26 @@ body.sidebar-resizing * {
   min-width: 0;
 }
 
+/* A folder's name is a button, cut where the row ends: a long one wrapped over the row, squeezed
+   its mode into a column of letters and pushed Detach out of the panel. */
+.folder-root > button:first-child,
+.folder-entry > button:first-child {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* What follows the name (its mode, Detach) keeps its words whole. */
+.folder-root > :not(:first-child) {
+  flex: none;
+  white-space: nowrap;
+}
+
 .folder-root.current > button {
   font-weight: var(--weight-semibold);
 }

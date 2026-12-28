@@ -80,7 +80,14 @@ interface Served {
 }
 
 /** An owner holding one chat's folder and answering `folder` and `browse`. */
-function owner(options: { readonly view?: FolderView; readonly files?: Readonly<Record<string, Served>> } = {}) {
+function owner(
+  options: {
+    readonly view?: FolderView;
+    readonly files?: Readonly<Record<string, Served>>;
+    /** What the folder's top lists, in place of `out` and `page.html`. */
+    readonly listing?: readonly { readonly name: string; readonly kind: string; readonly size: number; readonly modifiedAt: string }[];
+  } = {},
+) {
   const sent: { command: string; payload: Record<string, unknown> }[] = [];
   let view = options.view ?? managedView;
   const client: SettingsClient = {
@@ -127,12 +134,14 @@ function owner(options: { readonly view?: FolderView; readonly files?: Readonly<
         case "files": {
           const dir = (input["dir"] as string | undefined) ?? "";
           const entries =
-            dir === ""
-              ? [
-                  { name: "out", kind: "directory", size: 0, modifiedAt: at },
-                  { name: "page.html", kind: "file", size: 12, modifiedAt: at },
-                ]
-              : [{ name: "report.txt", kind: "file", size: 5, modifiedAt: at }];
+            dir === "" && options.listing !== undefined
+              ? options.listing
+              : dir === ""
+                ? [
+                    { name: "out", kind: "directory", size: 0, modifiedAt: at },
+                    { name: "page.html", kind: "file", size: 12, modifiedAt: at },
+                  ]
+                : [{ name: "report.txt", kind: "file", size: 5, modifiedAt: at }];
           return { ok: true, result: { taskId: "t1", root: roots[0], roots, dir, entries, truncated: false } };
         }
         case "read": {
@@ -285,6 +294,25 @@ describe("the folder's files", () => {
     expect(button(panel, "Download report.txt")).toBeDefined();
     await click(button(panel, "Detach docs"));
     expect(sent.some((one) => one.payload["action"] === "detach" && one.payload["label"] === "docs")).toBe(true);
+  });
+
+  it("writes out a right-to-left override in a file's name, so the name cannot show another ending", async () => {
+    const { client } = owner({
+      listing: [
+        { name: "rtl\u202etxt.exe", kind: "file", size: 1, modifiedAt: at },
+        { name: "in\u200bside", kind: "directory", size: 0, modifiedAt: at },
+      ],
+    });
+    const page = await mount(
+      <InWorkspace client={client} workspaceId="default">
+        <ChatFolder taskId="t1" canBrowse />
+      </InWorkspace>,
+    );
+    const panel = page.querySelector<HTMLElement>(".chat-folder")!;
+    expect(panel.textContent).not.toMatch(/[\u202e\u200b]/);
+    expect(panel.querySelector(".folder-entry .truncate")?.textContent).toBe("rtl\\u{202e}txt.exe");
+    expect(button(panel, "Download rtl\\u{202e}txt.exe")).toBeDefined();
+    expect(button(panel, "Open in\\u{200b}side")).toBeDefined();
   });
 
   it("saves a folder's HTML file as application/octet-stream, never as HTML", async () => {
