@@ -29,6 +29,11 @@
   padding-right: calc(var(--space-2) + var(--size-touch) + var(--space-2));
 }
 
+/* A worker's view beside the chat is then what the button is over: its Close ends short of it too. */
+.body:has(> .chat-panel-rail) .worker-view-head {
+  padding-right: calc(var(--size-touch) + var(--space-1));
+}
+
 .chat-panel-count,
 .chat-panel-dot {
   position: absolute;
@@ -149,9 +154,8 @@
 
 .chat-panel-tabs {
   flex: none;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(0, 1fr);
+  /* Each tab as wide as its name asks, the row's spare room shared out: a fourth tab (a plugin's) cuts no name short. */
+  display: flex;
   margin: var(--space-1) var(--space-3) 0;
   background: hsl(var(--muted));
 }
@@ -169,8 +173,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--space-1-5);
+  gap: var(--space-1);
+  flex: 1 1 auto;
   min-width: 0;
+  /* Closer than a page's tabs: four names and a count share the panel's narrowest width. */
+  padding-inline: var(--space-1-5);
+}
+
+/* The panel's own three keep their names whole; a plugin's tab, whose name is its author's, gives way first. */
+.chat-panel-tab:not(:has(.chat-panel-tab-plugin)) {
+  flex-shrink: 0;
 }
 
 .chat-panel-tab-name {

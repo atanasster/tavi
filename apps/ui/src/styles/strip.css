@@ -71,6 +71,11 @@
     padding-right: var(--gutter);
   }
 
+  /* A worker's view covers the page here, the button with it. */
+  .body:has(> .chat-panel-rail) .worker-view-head {
+    padding-right: 0;
+  }
+
   .body:has(> .sidebar:not(.center-nav)) > .chat-panel-rail {
     top: 0;
     height: var(--bar-height);

@@ -669,7 +669,10 @@ body.sidebar-resizing * {
 .memory-mode-private {
   display: inline-flex;
   align-items: center;
+  gap: var(--space-1);
   padding: var(--space-1);
+  font-size: var(--text-sm);
+  white-space: nowrap;
 }
 
 /* Who else is in a shared chat: their initials, overlapping a little, in its row and on its header's button. */

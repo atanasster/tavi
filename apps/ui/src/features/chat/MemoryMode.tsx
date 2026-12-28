@@ -35,7 +35,7 @@ function memoryModeTitle(mode: ChatMemoryMode | undefined): string {
 export function PrivateChatMark({
   worded = false,
 }: {
-  /** Its words shown beside the ghost (Setup), not for a screen reader alone (the header). */ readonly worded?: boolean;
+  /** Its words shown beside the ghost, as the header and Setup have it; without, they are for a screen reader alone. */ readonly worded?: boolean;
 }) {
   return (
     <span className="memory-mode memory-mode-private" title={memoryModeTitle("private")}>

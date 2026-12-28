@@ -1,9 +1,10 @@
 /* ---------- Agents ---------- */
 
 /* The agents a turn handed work to, under that turn: each a quiet card in the reading column. */
+/* Block margins alone: the conversation centres its children in the column (`.runs > *`), these cards among them. */
 .worker-cards {
   min-width: 0;
-  margin: var(--space-2) 0;
+  margin-block: var(--space-2);
 }
 
 .worker-card {

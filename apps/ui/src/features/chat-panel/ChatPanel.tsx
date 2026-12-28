@@ -15,6 +15,7 @@ import {
   CHAT_PANEL_LABELS,
   CHAT_PANEL_TABS,
   isChatPanelTab,
+  isPluginPanelTab,
   isPanelTab,
   type ChatPanelTab,
   type PanelTab,
@@ -333,7 +334,9 @@ export function ChatPanel({
               {iconOf(value) === undefined ? null : (
                 <img className="chat-panel-plugin-icon" src={iconOf(value)} alt="" width={16} height={16} />
               )}
-              <span className="chat-panel-tab-name">{labelOf(value)}</span>
+              <span className={isPluginPanelTab(value) ? "chat-panel-tab-name chat-panel-tab-plugin" : "chat-panel-tab-name"}>
+                {labelOf(value)}
+              </span>
               <Badge badge={badgeOf(value)} />
             </>
           ),

@@ -519,7 +519,7 @@ export function Canvas({
         <header className="task-header">
           <h1 className="truncate">{t("chat.header.newPrivate")}</h1>
           <span className="task-tools">
-            <PrivateChatMark />
+            <PrivateChatMark worded />
             {folderChip}
           </span>
         </header>

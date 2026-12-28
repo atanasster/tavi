@@ -236,7 +236,7 @@ export function ChatMain({
           memoryRow !== undefined && !isShared(chatRow) && features.includes(CHAT_CONTEXT_FEATURE) ? (
             // A private chat says so in its header; turning memory on or off is in the panel's Setup.
             memoryRow.memoryMode === "private" ? (
-              <PrivateChatMark key={`${workspaceId}:${memoryRow.taskId}:memory`} />
+              <PrivateChatMark worded key={`${workspaceId}:${memoryRow.taskId}:memory`} />
             ) : undefined
           ) : undefined
         }
