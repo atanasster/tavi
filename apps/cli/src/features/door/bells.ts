@@ -63,6 +63,8 @@ export interface BoardBellsOptions {
   /** What is said when a timer runs out. */
   readonly timerWords: () => { readonly text: string; readonly lang: Locale } | undefined;
   readonly said: (noticeId: string) => void;
+  /** A timer rings from now on, also between two chimes; or no longer. */
+  readonly rings?: ((on: boolean) => void) | undefined;
   /** The timers that ran when the door ended, and what is told of each change of them. All on `nowMs`'s clock. */
   readonly kept?: { readonly dueMs: readonly number[]; readonly changed: (dueMs: readonly number[]) => void } | undefined;
   readonly log: (line: string) => void;
@@ -113,7 +115,19 @@ interface Ring {
   drops: (() => void)[];
 }
 
-export function boardBells({ mouth, speaks, says, talking, answering, timerWords, said, kept, log, nowMs }: BoardBellsOptions): BoardBells {
+export function boardBells({
+  mouth,
+  speaks,
+  says,
+  talking,
+  answering,
+  timerWords,
+  said,
+  rings,
+  kept,
+  log,
+  nowMs,
+}: BoardBellsOptions): BoardBells {
   /** When each runs out, in the order they were set. */
   let timers: number[] = kept?.dueMs.slice(-KEPT_MAX) ?? [];
   let told = [...timers];
@@ -238,11 +252,20 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
     };
     return now + LOOK_EVERY_MS;
   };
+  /** Whether it was last told to ring. */
+  let rang = false;
+  const tellRings = (): void => {
+    const on = ring?.sounded === true;
+    if (on === rang) return;
+    rang = on;
+    rings?.(on);
+  };
   const look = (): void => {
     clearTimeout(looks);
     if (closed) return;
     const now = nowMs();
     const next = Math.min(askNext(now), ringOut(now), remindNext(now), announceNext(now));
+    tellRings();
     if (timers.length !== told.length || timers.some((dueMs, at) => dueMs !== told[at])) kept?.changed((told = [...timers]));
     if (next === Number.POSITIVE_INFINITY) return;
     looks = setTimeout(look, Math.min(SLEEP_MAX_MS, Math.max(1, next - nowMs())));
@@ -298,15 +321,15 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
       };
     },
     hush: () => {
-      const rang = ring?.sounded === true ? ring : undefined;
-      if (rang === undefined && dropReminder === undefined && announcing === undefined) return false;
+      const heard = ring?.sounded === true ? ring : undefined;
+      if (heard === undefined && dropReminder === undefined && announcing === undefined) return false;
       dropReminder?.();
       announcing?.drop();
-      if (rang !== undefined) {
+      if (heard !== undefined) {
         const now = nowMs();
         timers = timers.filter((dueMs) => dueMs > now);
         ring = undefined;
-        for (const drop of rang.drops) drop();
+        for (const drop of heard.drops) drop();
       }
       look();
       return true;
@@ -315,6 +338,7 @@ export function boardBells({ mouth, speaks, says, talking, answering, timerWords
     forget: () => {
       timers = [];
       ring = undefined;
+      tellRings();
       kept?.changed([]);
     },
     close: () => {

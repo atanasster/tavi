@@ -12,6 +12,7 @@ function bells(dueMs: readonly number[] = []) {
   const said: string[] = [];
   const told: string[] = [];
   const log: string[] = [];
+  const rung: string[] = [];
   const state = { speaks: true, says: true, talking: false, answering: false };
   let queue: ToSay[] = [];
   let silentSinceMs = Number.NEGATIVE_INFINITY;
@@ -56,6 +57,7 @@ function bells(dueMs: readonly number[] = []) {
     answering: () => state.answering,
     timerWords: () => ({ text: "Time is up.", lang: "en" }),
     said: (noticeId) => told.push(noticeId),
+    rings: (on) => rung.push(`${on ? "rings" : "quiet"} ${String((Date.now() - beganMs) / 1_000)}`),
     kept: { dueMs, changed: (now) => kept.push(now) },
     log: (line) => log.push(line),
     nowMs: () => Date.now(),
@@ -65,7 +67,7 @@ function bells(dueMs: readonly number[] = []) {
   /** Has it say `text` for a chat, and keeps how that ended. */
   const ends: string[] = [];
   const announce = (text: string, ttlMs = 30_000) => mine.announce({ say: text, lang: "en" }, ttlMs, (how) => ends.push(`${text} ${how}`));
-  return { mine, mouth, said, told, kept, log, state, timer, remind, ends, announce };
+  return { mine, mouth, said, told, rung, kept, log, state, timer, remind, ends, announce };
 }
 
 const seconds = async (count: number): Promise<void> => void (await vi.advanceTimersByTimeAsync(count * 1_000));
@@ -84,6 +86,27 @@ describe("a timer", () => {
     expect(said).toEqual(["chime 17920 10", "Time is up. 11", "chime 17920 14", "chime 17920 18", "chime 17920 22", "chime 17920 26"]);
     await seconds(200);
     expect([said.length, said.at(-1), mine.waits()]).toEqual([18, "chime 17920 66", false]);
+  });
+
+  it("says that it rings from its first chime until a press, or until nobody came", async () => {
+    const { mine, rung, timer, state } = bells();
+    state.talking = true;
+    timer(1);
+    timer(100);
+    await seconds(2);
+    // Not before it is heard: somebody talks.
+    expect(rung).toEqual([]);
+    state.talking = false;
+    await seconds(8);
+    expect(rung.length).toBe(1);
+    mine.hush();
+    expect(rung.at(-1)).toBe("quiet 10");
+    await seconds(170);
+    expect(rung.slice(2)).toEqual(["rings 100", "quiet 160"]);
+    timer(1);
+    await seconds(2);
+    mine.forget();
+    expect(rung.slice(4)).toEqual(["rings 181", "quiet 182"]);
   });
 
   it("is stopped by a press, which does no more then, and by no other", async () => {

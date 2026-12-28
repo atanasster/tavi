@@ -27,6 +27,8 @@ export interface BoardLights {
   readonly hears: (turn: object, seen: EarsSeen) => void;
   /** Whether its speakers say something. */
   readonly sounds: (on: boolean) => void;
+  /** Whether a timer rings. It is shown between its chimes too: a press then is meant to stop it, and a board that shows its pages has presses of its own. */
+  readonly rings: (on: boolean) => void;
   readonly now: () => EmbodimentLifecycle;
   readonly close: () => void;
 }
@@ -38,6 +40,7 @@ export function boardLights(show: (cue: EmbodimentLifecycle) => void): BoardLigh
   /** Each turn that is listened to, or whose words are made out. */
   const turns = new Map<object, "listens" | "makes-out">();
   let speaks = false;
+  let ringing = false;
   /** What is shown for a while, whatever is open. */
   let passing: EmbodimentLifecycle | undefined;
   let passes: NodeJS.Timeout | undefined;
@@ -49,7 +52,7 @@ export function boardLights(show: (cue: EmbodimentLifecycle) => void): BoardLigh
     // Whoever holds a button down is to see that it hears.
     if (heard.includes("listens")) return "listening";
     if (passing !== undefined) return passing;
-    if (speaks) return "speaking";
+    if (speaks || ringing) return "speaking";
     const replies = [...open.values()].map(({ at }) => at);
     if (replies.includes("comes")) return "speaking";
     // A turn that waits for the person thinks about nothing.
@@ -107,6 +110,11 @@ export function boardLights(show: (cue: EmbodimentLifecycle) => void): BoardLigh
     sounds: (on) => {
       if (closed) return;
       speaks = on;
+      change();
+    },
+    rings: (on) => {
+      if (closed) return;
+      ringing = on;
       change();
     },
     now,

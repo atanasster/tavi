@@ -124,4 +124,14 @@ describe("a device's lights", () => {
     room.sounds(true);
     expect(shown.length).toBe(5);
   });
+
+  it("show that it speaks between the chimes of a timer too, until it rings no more", () => {
+    const { room, shown } = lights();
+    room.sounds(true);
+    room.rings(true);
+    room.sounds(false);
+    expect(shown).toEqual(["speaking"]);
+    room.rings(false);
+    expect(shown).toEqual(["speaking", "idle"]);
+  });
 });

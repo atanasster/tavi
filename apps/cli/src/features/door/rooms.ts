@@ -372,6 +372,7 @@ export function openRooms({
         says: () => speaking() !== undefined,
         talking: ears.listens,
         answering: replies.answering,
+        rings: lights.rings,
         timerWords: () => (room.spokenTo === undefined ? undefined : timerWords(room.spokenTo)),
         said: screens.said,
         kept: keptTimers(folder),
