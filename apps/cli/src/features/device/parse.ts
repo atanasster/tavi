@@ -17,6 +17,8 @@ import {
   gatewayOf,
   HOME_SHOWS,
   type HomeShow,
+  DEVICE_PAGE_ID_MAX,
+  isPageName,
 } from "@tavi/contracts";
 import { isLocale, SUPPORTED_LOCALES, type Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
@@ -55,6 +57,7 @@ const DEVICE_ACTIONS = [
   "about",
   "speech",
   "shows",
+  "pages",
   "button",
   "permit",
   "rule",
@@ -93,6 +96,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   about: ["the device's id"],
   speech: ["the device's id"],
   shows: ["the device's id"],
+  pages: ["the device's id"],
   permit: ["the device's id"],
   rule: ["the device's id"],
   setting: ["the device's id"],
@@ -261,6 +265,12 @@ Actions:
                              Nothing until you say so, since anyone in the room
                              can read it, and a kind in neither is never sent to
                              it. With no flag, says which they are
+  pages <id> [--page <number> --name <name>|none | --remove <number>]
+                             The pages on its screen of what somebody asked it
+                             for, each with its number and what is on it. With
+                             --name, call one something, or nothing again; with
+                             --remove, take it off: "put it back", said to the
+                             device within ten minutes, brings it back
   button <id> <button> [<question>]
                              Give a button of its boards something to ask in
                              the device's chat, as if you had typed it, once
@@ -519,6 +529,8 @@ export interface DeviceCliOptions {
   /** (rule) The rule to make, or the id of the one to take away. */
   readonly rule?: DeviceRuleAsked;
   readonly removesRule?: string;
+  /** What changes of one of its pages, by its number. */
+  readonly pageChange?: PageChange;
   /** (setting) The one to show, or to change. */
   readonly setting?: {
     readonly setting: string;
@@ -662,6 +674,25 @@ function speechOf(flags: ReadonlyMap<string, string>): DeviceCliOptions["speaks"
   });
 }
 
+interface PageChange {
+  readonly page: number;
+  readonly to: { readonly name: string | null } | "remove";
+}
+/** What `device pages` changes: undefined where it only shows them. */
+function pageChangeOf(flags: ReadonlyMap<string, string>): PageChange | undefined {
+  const [page, name, remove] = [flags.get("--page"), flags.get("--name")?.trim(), flags.get("--remove")];
+  if (page === undefined && name === undefined && remove === undefined) return undefined;
+  if (remove === undefined ? page === undefined || name === undefined || !isPageName(name) : page !== undefined || name !== undefined)
+    throw new UsageError("device pages takes --page <number> with --name <name>, or --remove <number>", DEVICE_USAGE);
+  const numbered = integerFlag(
+    remove ?? page ?? "",
+    { min: 1, max: DEVICE_PAGE_ID_MAX },
+    `${remove === undefined ? "--page" : "--remove"} takes the number that tavi device pages <id> shows`,
+    DEVICE_USAGE,
+  );
+  return { page: numbered, to: remove === undefined ? { name: name === "none" ? null : (name ?? null) } : "remove" };
+}
+
 /** What `device setting` changes: undefined where it only shows them. */
 function settingSaid(
   [setting, value]: readonly string[],
@@ -750,6 +781,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     about: ["--format", "--data-dir"],
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
     shows: ["--kinds", "--asked", "--format", "--data-dir"],
+    pages: ["--page", "--name", "--remove", "--format", "--data-dir"],
     permit: ["--to", "--can", "--format", "--data-dir"],
     rule: [...RULE_FLAGS, "--format", "--data-dir"],
     setting: ["--board", "--level", "--format", "--data-dir"],
@@ -1020,6 +1052,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         permits: permitsOf(flags),
         rule: action === "rule" ? ruleSaid(flags, DEVICE_USAGE) : undefined,
         removesRule: flags.get("--remove"),
+        pageChange: action === "pages" ? pageChangeOf(flags) : undefined,
         setting: action === "setting" ? settingSaid(positionals.slice(1), flags, switches) : undefined,
         deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
         deviceButton: action === "button" ? positionals[1] : undefined,

@@ -31,6 +31,7 @@ import type { UnitJoiner } from "../join/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
+import type { PagesOwner } from "./pages.js";
 import { permitsOf, setPermit, type PermitRepositories } from "./permits.js";
 import type { DeviceRegistry } from "./registry.js";
 import type { DeviceRules } from "./rules.js";
@@ -75,6 +76,8 @@ export interface HardwareDependencies {
   readonly rules: Pick<DeviceRules, "shown" | "offers" | "add" | "remove"> | undefined;
   /** What the devices are set to; undefined as `pair` is. */
   readonly settings: Pick<DeviceSettings, "shown" | "change"> | undefined;
+  /** The pages of what somebody asked a device for; undefined as `pair` is. */
+  readonly pages: Pick<PagesOwner, "shown" | "change"> | undefined;
   readonly now: () => string;
   /** The person who asks: a device they let in may be asked about in their chats. */
   readonly by: string | undefined;
@@ -280,6 +283,20 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (deps.settings === undefined) return refuseKeyed("UNAVAILABLE", "error.settings.needOwner");
         if (payload.action === "set") await deps.settings.change(device, payload);
         return { ok: true, result: { device: await shown(device), ...(await deps.settings.shown(device)) } };
+      }
+      case "pages":
+      case "page":
+      case "remove-page": {
+        const { id } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        if (deps.pages === undefined) return refuseKeyed("UNAVAILABLE", "error.pages.needOwner");
+        if (payload.action !== "pages") {
+          const { page } = payload;
+          const to = payload.action === "page" ? { name: payload.name } : ("remove" as const);
+          if (!deps.pages.change(id, page, to)) return refuseKeyed("NOT_FOUND", "error.pages.unknown", { id, page });
+        }
+        return { ok: true, result: { device: await shown(device), ...deps.pages.shown(id) } };
       }
       case "rules":
       case "add-rule":

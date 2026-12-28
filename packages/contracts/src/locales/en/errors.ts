@@ -41,6 +41,8 @@ export const errors = {
   "error.settings.atTheDevice": "{setting} of {id} is changed at the device itself",
   "error.settings.held": "The new firmware of {id} makes something else of {setting}. Look at what it says of itself and approve it first",
   "error.settings.needOwner": "What devices are set to is changed while Tavi runs: start it with tavi serve",
+  "error.pages.needOwner": "Pages are shown and changed while Tavi runs: start it with tavi serve",
+  "error.pages.unknown": "{id} has no page {page}",
   "error.chats.home": "Each person's Home is called home: choose another name",
   "error.chats.taken": "Another of your chats is called {handle}",
   "error.chats.device": "A device is called {handle}: choose another name",

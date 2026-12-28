@@ -15,6 +15,7 @@ import {
   type DevicePages,
   type DeviceSeen,
   type DeviceThingKind,
+  type HardwarePages,
   DevicePageNameSchema,
   type InvocationContext,
   type PersistencePort,
@@ -69,6 +70,8 @@ const NEW_PAGE_MS = 2 * 60_000;
 const CAME_UP_MS = 10_000;
 /** A page's name (`device.pages`). */
 const NAME_MOST = 24;
+/** What somebody calls a page, as a screen can be told it. A model may write anything, and a line break is no letter of a name. */
+const nameOf = (said: string): string => cutToLength(said.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), NAME_MOST).trim();
 
 /** The device that the owner itself is (`tavi serve --profile device`), whose chat is Home: no name can be this one. */
 export const OWN_DEVICE = ":own";
@@ -203,6 +206,10 @@ export interface PagesOwner {
   said(deviceId: string, workspaceId: string, command: PageCommand, asks?: string): PageSaid | undefined;
   /** The same for a model that read it in what a person said: what puts a page up is for whoever is at the device alone, as in `ask`. Undefined for a chat that is no device's with pages. */
   saidIn(context: InvocationContext, command: PageCommand): Promise<PageToldModel | undefined>;
+  /** Its pages for whoever looks after the device, somewhere else than at it. */
+  shown(deviceId: string): Omit<HardwarePages, "device">;
+  /** What they change of one: its name, or none, or that it is there. False where there is no such page any more. */
+  change(deviceId: string, page: number, to: { readonly name: string | null } | "remove"): boolean;
   /** Something else was said there, which a turn began on. */
   spokeOf(deviceId: string): void;
   /** The device was taken out, or another added under its id: what it showed is nobody's. */
@@ -267,13 +274,23 @@ function allBack(
   return there === undefined ? undefined : { ...there, back, left };
 }
 
+/** What one step removed. `spokeSince`: something else was spoken of; `noRoom`: it was asked for back, and all pages were taken. */
+interface RemovedStep {
+  readonly what: readonly Removed[];
+  readonly untilMs: number;
+  readonly spokeSince?: true;
+  readonly noRoom?: true;
+}
+
 export function createDevicePages(deps: PagesDependencies): PagesOwner {
   const kept = new Map<string, Kept | undefined>();
   /** Each device's screens, the last to come at the end. */
   const watching = new Map<string, readonly Watching[]>();
   const fresh = new Map<string, Fresh>();
   /** What one step removed, the first of it first. */
-  const removed = new Map<string, { readonly what: readonly Removed[]; readonly untilMs: number; readonly spokeSince?: true }>();
+  const removed = new Map<string, RemovedStep>();
+  /** The step that had no room when somebody asked for it back, once they removed something else to make some. */
+  const waits = new Map<string, RemovedStep>();
   /** What was said last and did something, so that a retry does it no second time. */
   const heard = new Map<string, { readonly key: string; readonly said: PageSaid }>();
   /** What somebody said to keep that is on no page yet: it is once the turn they began has asked for it. */
@@ -323,20 +340,24 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       deps.warn("the pages of a device could not be kept", { device: deviceId, reason: errorMessage(error) });
     }
   };
-  /** What can still be put back there. */
-  const removedOn = (deviceId: string): readonly Removed[] => {
-    const last = removed.get(deviceId);
+  const lastOf = (steps: Map<string, RemovedStep>, deviceId: string): readonly Removed[] => {
+    const last = steps.get(deviceId);
     if (last !== undefined && last.untilMs > nowMs()) return last.what;
-    removed.delete(deviceId);
+    steps.delete(deviceId);
     return [];
   };
+  /** What can still be put back there. */
+  const removedOn = (deviceId: string): readonly Removed[] => lastOf(removed, deviceId);
   /** And what somebody means by it: "it" is something else once something else was spoken of. */
   const canBeBack = (deviceId: string, { it }: { readonly it?: true }): readonly Removed[] => {
     const could = removedOn(deviceId);
     return it === true && removed.get(deviceId)?.spokeSince === true ? [] : could;
   };
   const wasRemoved = (deviceId: string, what: readonly Removed[]): void => {
-    if (what.length > 0) removed.set(deviceId, { what, untilMs: nowMs() + PUT_BACK_MS });
+    if (what.length === 0) return;
+    const before = removed.get(deviceId);
+    if (before?.noRoom === true) waits.set(deviceId, before);
+    removed.set(deviceId, { what, untilMs: nowMs() + PUT_BACK_MS });
   };
 
   const sourceOf = (thing: PageThing): ReadSource<unknown> | undefined => deps.kinds[thing.kind]?.source(thing);
@@ -450,6 +471,11 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     const there = deviceId === OWN_DEVICE ? SAID_TO_OWN.test(began ?? "") : began?.startsWith(deviceOperationKey("", deviceId)) === true;
     return there ? began : undefined;
   };
+  /** What is kept for it, of one who may still act there. */
+  const theirsOn = (deviceId: string): { readonly kept: Kept; readonly list: PageList } | undefined => {
+    const theirs = keptOn(deviceId);
+    return theirs !== undefined && theirs === listOf(deviceId, theirs.workspaceId) ? { kept: theirs, list: theirs } : undefined;
+  };
   /** A device whose pages somebody speaks of: its list, where whose it is may act there. */
   const saidOn = (deviceId: string, workspaceId: string) => {
     const holds = holdsOf(deviceId);
@@ -497,8 +523,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     }
     if (command.do === "name") {
       if (up === undefined || theirs === undefined) return { done: "no name" };
-      // A model may write anything, and a line break is no letter of a name.
-      const name = cutToLength(command.name.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), NAME_MOST).trim();
+      const name = nameOf(command.name);
       if (name === "") return { done: "no name" };
       change(deviceId, theirs, named(list, up.id, name) ?? list);
       return { done: "called", page: name };
@@ -510,13 +535,23 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     }
     if (command.do === "back") {
       const could = canBeBack(deviceId, command);
-      const [first] = could;
-      if (theirs === undefined || first === undefined) return undefined;
-      const put = allBack(list, could, holds);
+      const last = could.at(-1);
+      if (theirs === undefined || last === undefined) return undefined;
+      // Another page was removed to make room for what had none: that is what is meant, and what was removed for it is the next.
+      const waited = lastOf(waits, deviceId).filter((one) => thereAgain(list, one) === undefined);
+      const forIt = list.pages.length < DEVICE_PAGES_MAX ? allBack(list, waited, holds) : undefined;
+      const put = forIt ?? allBack(list, could, holds);
       // What has no room stays to be put back: somebody may remove another page first.
-      if (put === undefined) return { done: "no room", page: titleOfRemoved(first) };
-      removed.delete(deviceId);
-      wasRemoved(deviceId, put.left);
+      if (put === undefined) {
+        const step = removed.get(deviceId);
+        if (step !== undefined) removed.set(deviceId, { ...step, noRoom: true });
+        return { done: "no room", page: titleOfRemoved(last) };
+      }
+      if (forIt === undefined) {
+        removed.delete(deviceId);
+        wasRemoved(deviceId, put.left);
+      } else if (put.left.length === 0) waits.delete(deviceId);
+      else waits.set(deviceId, { what: put.left, untilMs: nowMs() + PUT_BACK_MS });
       change(deviceId, theirs, put.list, put.page.id);
       return { done: "back", page: put.back.map(titleOfRemoved).join(", ") };
     }
@@ -671,7 +706,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
         up: pageUp(deviceId, workspaceId)?.id,
         used: (page) => used.get(deviceId)?.get(page),
         fresh: isFresh(deviceId),
-        removed: removedOn(deviceId),
+        removed: [...removedOn(deviceId), ...lastOf(waits, deviceId)],
       });
       fresh.delete(deviceId);
       if (asked.how === "no-room") return { page: "no room", why: "every page on this device is full: something has to be removed first" };
@@ -686,6 +721,9 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       else if (stays) keeps.set(deviceId, { ...wanted, used: true });
       const next = (stays ? restOn(asked.list, asked.page.id) : undefined) ?? asked.list;
       cameUp.set(deviceId, { page: asked.page.id, at: (looks += 1), untilMs: nowMs() + CAME_UP_MS });
+      // Who hears that it made room and says "put it back" means this one: it has room again once another is removed.
+      const gone = asked.instead && removePage(list, asked.instead.id)?.removed;
+      if (gone !== undefined) wasRemoved(deviceId, [gone]);
       change(deviceId, { workspaceId, principalId }, next, asked.page.id);
       const how = {
         there: "shown",
@@ -744,6 +782,31 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
         (command.do === "back" ? { done: "nothing to put back", pages: pages() } : { done: "nothing by that name", pages: pages() })
       );
     },
+    shown(deviceId) {
+      const { pages, rest } = theirsOn(deviceId)?.list ?? NO_PAGES;
+      return {
+        pages: pages.map(({ id, name, on }) => ({
+          id,
+          ...definedOnly({ name }),
+          on: on.map(({ kind, title }) => ({ kind, title })),
+          ...(id === rest ? { rests: true as const } : {}),
+        })),
+        connected: holdsOf(deviceId) !== undefined,
+      };
+    },
+    change(deviceId, page, to) {
+      const theirs = theirsOn(deviceId);
+      if (theirs === undefined) return false;
+      const { kept: whose, list } = theirs;
+      const off = to === "remove" ? removePage(list, page) : undefined;
+      const name = to === "remove" || to.name === null ? undefined : nameOf(to.name);
+      if (name === "") return false;
+      const next = to === "remove" ? off?.list : named(list, page, name);
+      if (next === undefined) return false;
+      if (off?.removed !== undefined) wasRemoved(deviceId, [off.removed]);
+      change(deviceId, whose, next);
+      return true;
+    },
     spokeOf(deviceId) {
       const last = removed.get(deviceId);
       if (last !== undefined) removed.set(deviceId, { ...last, spokeSince: true });
@@ -753,6 +816,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       fresh.delete(deviceId);
       kept.delete(deviceId);
       removed.delete(deviceId);
+      waits.delete(deviceId);
       heard.delete(deviceId);
       used.delete(deviceId);
       cameUp.delete(deviceId);

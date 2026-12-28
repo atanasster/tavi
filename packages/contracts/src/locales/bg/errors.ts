@@ -37,6 +37,8 @@ export const errors = {
   "error.settings.atTheDevice": "{setting} на {id} се променя само на самото устройство",
   "error.settings.held": "Новият фърмуер на {id} променя {setting}. Първо прегледай и одобри описанието му",
   "error.settings.needOwner": "Настройките на устройствата се променят само докато работи `tavi serve`: пусни го",
+  "error.pages.needOwner": "Страниците се показват и променят само докато работи `tavi serve`: пусни го",
+  "error.pages.unknown": "{id} няма страница {page}",
   "error.chats.home": "„home“ е името на „Начало“ на всеки: избери друго",
   "error.chats.taken": "Друг твой чат вече се казва {handle}",
   "error.chats.device": "Устройство вече се казва {handle}: избери друго име",

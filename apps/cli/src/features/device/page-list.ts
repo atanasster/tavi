@@ -153,8 +153,9 @@ export function askedFor(list: PageList, subject: PageSubject, where: AskedWhere
   };
   const id = nextId(list, removed);
   const thing: PageThing = { ...subject, id, deep: 0 };
+  // Its number is none that any page had until now, nor that of the one that makes room, which can be put back.
   const onNew = (from: PageList, how: "new" | "full"): Extract<Asked, { list: PageList }> => {
-    const page = { id: nextId({ ...from, last: id }, removed), on: [thing] };
+    const page = { id: nextId({ ...list, last: id }, removed), on: [thing] };
     return { list: { ...put(from, page), last: page.id }, page, how };
   };
   const joins = (page: ListedPage): Asked => {

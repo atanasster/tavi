@@ -1,13 +1,14 @@
 import { canonicalJson, type ClientEvent, type DisplayCapabilities } from "@tavi/contracts";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { sha256Hex } from "@tavi/node-kit";
-import { temporaryDirectories, waitFor } from "@tavi/test-support";
+import { capture, temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
 import { deviceDirectoryOf } from "../../src/features/device/folder.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import type { PriceReader } from "../../src/features/prices/finnhub.js";
+import { EXIT, main } from "../../src/main.js";
 import { hubOwner } from "../support/hub-owner.js";
 import { addDevices } from "../support/named-devices.js";
 
@@ -172,5 +173,37 @@ describe("the pages of a screen on its device's own socket", () => {
     await says("And Tesla?");
     await waitFor(() => wall.titles() === "Apple Tesla");
     expect(desk.lists()).toEqual([]);
+
+    // Whoever looks after the device does the same from a terminal, and it goes nowhere on the glass.
+    const tavi = async (...argv: string[]) => {
+      const io = capture();
+      const code = await main(["device", "pages", ...argv, "--data-dir", directory], { io: io.io });
+      return { code, out: io.out(), err: io.err() };
+    };
+    const [apple, tesla] = wall.listed().map(({ id }) => String(id));
+    if (apple === undefined || tesla === undefined) throw new Error("there are two pages");
+    expect(await tavi("hall")).toMatchObject({ code: EXIT.ok, out: `${apple}  Apple\n${tesla}  Tesla\n` });
+    expect(await tavi("hall", "--page", tesla, "--name", "Cars")).toMatchObject({
+      code: EXIT.ok,
+      out: `${apple}  Apple\n${tesla}  Cars: Tesla\n`,
+    });
+    await waitFor(() => wall.listed()[1]?.name === "Cars");
+    expect(JSON.parse((await tavi("hall", "--remove", apple, "--format", "json")).out)).toEqual({
+      pages: [{ id: Number(tesla), name: "Cars", on: [{ kind: "price", title: "Tesla" }] }],
+      connected: true,
+    });
+    await waitFor(() => wall.titles() === "Tesla");
+    expect(wall.lists().at(-1)?.go).toBeUndefined();
+    expect(await tavi("hall", "--remove", apple)).toMatchObject({
+      code: EXIT.unavailable,
+      err: expect.stringContaining(`hall has no page ${apple}`) as string,
+    });
+    expect(await tavi("hall", "--page", tesla)).toMatchObject({ code: EXIT.usage });
+    expect(await tavi("hall", "--remove", "Tesla")).toMatchObject({ code: EXIT.usage });
+    expect(await tavi("hall", "--page", tesla, "--name", "none")).toMatchObject({ out: `${tesla}  Tesla\n` });
+    expect(await says("Put it back")).toMatchObject({ ok: true });
+    await waitFor(() => wall.titles().includes("Apple"));
+    wall.close();
+    await waitFor(async () => (await tavi("hall")).out.includes("no screen with pages connected"));
   });
 });

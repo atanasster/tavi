@@ -63,6 +63,10 @@ describe("the pages of a small screen, one thing on each", () => {
     const asked = askedFor(list, price("G"), where({ used }));
     expect(asked).toMatchObject({ how: "new", instead: { on: [{ title: "A" }] } });
     expect("list" in asked && shown(asked.list)).toBe("B C D E F G");
+    // Its number is not given to another, also once they begin again: it can be put back.
+    const wrapped = askedFor({ ...list, last: 0xefff - 2 }, price("G"), where());
+    if (!("list" in wrapped) || wrapped.instead === undefined) throw new Error("one made room");
+    expect([...wrapped.list.pages.map(({ id }) => id), wrapped.page.on[0]?.id]).not.toContain(wrapped.instead.id);
     // Nobody saw any since the server began: the first goes.
     expect(askedFor(list, price("G"), where())).toMatchObject({ instead: { on: [{ title: "A" }] } });
   });

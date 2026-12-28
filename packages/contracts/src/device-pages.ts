@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { shownText } from "./shown-text.js";
+import { isWholeText, shownText } from "./shown-text.js";
 
 /**
  * The pages that a person asked a device for, as its boards and its owner speak of them (`docs/LINK.md`, `docs/DEVICE.md`):
@@ -13,10 +13,10 @@ import { shownText } from "./shown-text.js";
 export const DEVICE_PAGES_MAX = 6;
 /** The most things on one page, however large the glass is: one is still found at a glance. */
 export const DEVICE_PAGE_HOLDS_MAX = 6;
-/** The highest number of a page or a thing: a board has those above for its own. */
+/** The highest number of a page or a thing: a board has those above for its own. A screen that arranges pages itself numbers new ones from 0xf000, and refuses a list with those, so an owner counts from 1 and starts again long before. */
 export const DEVICE_PAGE_ID_MAX = 0xfeff;
 
-const DevicePageIdSchema = z.number().int().min(1).max(DEVICE_PAGE_ID_MAX);
+export const DevicePageIdSchema = z.number().int().min(1).max(DEVICE_PAGE_ID_MAX);
 const u32 = z.number().int().min(0).max(4_294_967_295);
 const wholeFrom = (least: number, most: number) => z.number().int().min(least).max(most);
 /** A minute of the day. */
@@ -50,6 +50,8 @@ export function fillsPage(deeps: readonly number[]): boolean {
 
 /** What a person called a page. */
 export const DevicePageNameSchema = shownText(24);
+/** Whether a person who writes this calls a page something: no blank, and no half of a character, which no screen can be told. */
+export const isPageName = (name: string): boolean => isWholeText(name) && /[^\s\p{Cc}]/u.test(name);
 
 export const DEVICE_PAGES_MESSAGE = "each page and each thing has a number of its own, and go and rest name one of the pages";
 const DevicePageSchema = z.strictObject({

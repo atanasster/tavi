@@ -45,7 +45,16 @@ async function served(
       registry,
       async (payload) =>
         await hardwareCommand(
-          { ...deps, server: undefined, pair: undefined, ticket: undefined, joiner: undefined, rules: undefined, settings: undefined },
+          {
+            ...deps,
+            server: undefined,
+            pair: undefined,
+            ticket: undefined,
+            joiner: undefined,
+            rules: undefined,
+            settings: undefined,
+            pages: undefined,
+          },
           payload,
           hostCaller(false),
         ),

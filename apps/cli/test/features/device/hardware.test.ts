@@ -56,11 +56,20 @@ describe("the devices of a home, from a page", () => {
         joiner: undefined,
         rules: undefined,
         settings: undefined,
+        pages: undefined,
         repositories,
         now: nowTimestamp,
         by: "operator",
       };
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
+      // The pages on its screen are known to an owner that runs, and to no other.
+      const ofPages = (id: string): readonly HardwarePayload[] => [
+        { action: "pages", id },
+        { action: "page", id, page: 1, name: null },
+        { action: "remove-page", id, page: 1 },
+      ];
+      for (const payload of ofPages("hall")) expect(await ask(payload)).toMatchObject(refusedWith("pages.needOwner", "UNAVAILABLE"));
+      for (const payload of ofPages("attic")) expect(await ask(payload)).toMatchObject(refusedWith("hardware.unknown", "NOT_FOUND"));
       const asked: readonly HardwarePayload[] = [
         { action: "pair", id: "hall" },
         { action: "approve", id: "hall", board: "ear", digest },
@@ -108,6 +117,7 @@ describe("the devices of a home, from a page", () => {
             joiner: undefined,
             rules: undefined,
             settings: undefined,
+            pages: undefined,
             repositories,
             now: nowTimestamp,
             by: "operator",
@@ -150,6 +160,7 @@ describe("the devices of a home, from a page", () => {
         by: "operator",
         rules: undefined,
         settings: undefined,
+        pages: undefined,
         joiner: {
           nearby: async () => [{ at, says }],
           asks: async () => undefined,
@@ -309,6 +320,7 @@ describe("the devices of a home, from a page", () => {
         joiner: undefined,
         rules: undefined,
         settings: undefined,
+        pages: undefined,
         repositories,
         now: nowTimestamp,
         by: "ada",
@@ -371,6 +383,7 @@ describe("the devices of a home, from a page", () => {
         joiner: undefined,
         rules: undefined,
         settings: undefined,
+        pages: undefined,
         repositories,
         now: nowTimestamp,
         by: "operator",
@@ -419,6 +432,7 @@ describe("the devices of a home, from a page", () => {
         joiner: undefined,
         rules: undefined,
         settings: undefined,
+        pages: undefined,
         repositories,
         now: nowTimestamp,
         by: "operator",
@@ -576,6 +590,7 @@ describe("the devices of a home, from a page", () => {
         joiner: undefined,
         rules: undefined,
         settings: undefined,
+        pages: undefined,
         repositories,
         now: nowTimestamp,
         by: "operator",

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { DEVICE_BUTTON_GESTURES, DEVICE_MANIFEST_STATES } from "./device-ipc.js";
 import { ManifestDeviceSchema } from "./device-manifest.js";
+import { DEVICE_THING_KINDS, DevicePageIdSchema, isPageName } from "./device-pages.js";
 import { DeviceRuleAskedSchema, DeviceRuleOffersSchema, ShownDeviceRuleSchema } from "./device-rules.js";
 import { SETTING_LEVELS, SettingValueSchema, ShownDeviceSettingSchema } from "./device-settings.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
@@ -83,6 +84,16 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     pinned: z.boolean().optional(),
     level: z.enum(SETTING_LEVELS).optional(),
   }),
+  /** The pages on its screen of what somebody asked it for, which only an owner that runs can say: no more than that, or once one is changed. */
+  z.strictObject({ action: z.literal("pages"), id: said }),
+  /** One of them gets a name, or with null none, or is taken off: it can be put back at the device for ten minutes. */
+  z.strictObject({
+    action: z.literal("page"),
+    id: said,
+    page: DevicePageIdSchema,
+    name: said.refine(isPageName, "a name has a letter in it").nullable(),
+  }),
+  z.strictObject({ action: z.literal("remove-page"), id: said, page: DevicePageIdSchema }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
   z.strictObject({ action: z.literal("remove"), id: said, password: AskedAgainSchema }),
@@ -326,6 +337,24 @@ export const HardwareSettingsSchema = HardwareChangeSchema.extend({
   connected: z.boolean(),
 });
 export type HardwareSettings = z.infer<typeof HardwareSettingsSchema>;
+/** What `pages`, `page` and `remove-page` answer: nothing of when any was looked at. */
+export const HardwarePagesSchema = HardwareChangeSchema.extend({
+  pages: z
+    .array(
+      z.strictObject({
+        id: DevicePageIdSchema,
+        /** What somebody called it. */
+        name: z.string().optional(),
+        on: z.array(z.strictObject({ kind: z.enum(DEVICE_THING_KINDS), title: z.string() })).readonly(),
+        /** It is there when nobody is, in place of the clock. */
+        rests: z.literal(true).optional(),
+      }),
+    )
+    .readonly(),
+  /** A screen that has such pages is connected. */
+  connected: z.boolean(),
+});
+export type HardwarePages = z.infer<typeof HardwarePagesSchema>;
 /** What `permit` answers: `permits` as `show` has it. */
 export const HardwarePermittedSchema = HardwareChangeSchema.extend({ permits: HardwareShownSchema.shape.permits });
 export type HardwarePermitted = z.infer<typeof HardwarePermittedSchema>;

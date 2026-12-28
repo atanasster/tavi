@@ -5429,6 +5429,7 @@ async function dispatchCommand(
           repositories,
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
+          pages: runtime.devicePages,
           now: () => runtime.clock.now(),
           by: principalOf(DEFAULT_WORKSPACE_ID),
         },

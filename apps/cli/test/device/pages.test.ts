@@ -300,6 +300,17 @@ describe("the pages of a device", () => {
     desk.looks("lit", "A");
     expect(await pages.ask(asking(), price("G"), "1")).toEqual({ page: "added", removedToMakeRoom: "B" });
     expect(desk.titles()).toBe("A C D E F G");
+    // "Put it back" means that one. Another is removed to make room for it, and is the next to be put back.
+    const says = (command: PageCommand) => pages.said(DESK, "default", command);
+    expect(says({ do: "back" })).toEqual({ done: "no room", page: "B" });
+    expect(says({ do: "remove", called: "c" })).toEqual({ done: "removed", page: "C" });
+    expect(says({ do: "back" })).toEqual({ done: "back", page: "B" });
+    expect(desk.titles().split(" ").toSorted()).toEqual(["A", "B", "D", "E", "F", "G"]);
+    expect(says({ do: "back" })).toEqual({ done: "no room", page: "C" });
+    // One that was asked for again meanwhile waits for nothing.
+    await pages.ask(asking(), price("C"), "1");
+    says({ do: "remove", called: "c" });
+    expect(says({ do: "back" })).toEqual({ done: "back", page: "C" });
   });
 
   it("are there after a restart, in a file of the person's own that has nothing of what was removed", async () => {
@@ -515,9 +526,9 @@ describe("the pages of a device", () => {
     await asksFor("G", "H", "I", "J");
     expect(says({ do: "back" })).toEqual({ done: "back", page: "E, F" });
     expect(titles().split(" ")).toHaveLength(6);
-    expect(says({ do: "back" })).toEqual({ done: "no room", page: "Apple" });
+    expect(says({ do: "back" })).toEqual({ done: "no room", page: "D" });
     says({ do: "remove", called: "j" });
-    expect(says({ do: "back" })).toEqual({ done: "back", page: "J" });
+    expect(says({ do: "back" })).toEqual({ done: "back", page: "D" });
   });
 
   it("are changed once by what is said once", async () => {
@@ -870,6 +881,50 @@ describe("the pages of a device", () => {
     wall.looks("lit", "Apple");
     await passes();
     expect(await passes()).toEqual(["APPLE", "NVIDIA"]);
+  });
+
+  it("are listed, named and removed by whoever looks after the device, which lights nothing", async () => {
+    const { at, pages, watch } = setUp(undefined, 4);
+    const desk = watch();
+    expect(pages.shown(DESK)).toEqual({ pages: [], connected: true });
+    expect(pages.change(DESK, 1, "remove")).toBe(false);
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    pages.said(DESK, "default", { do: "new" });
+    await pages.ask(asking(), price("Bitcoin"), "1");
+    pages.said(DESK, "default", { do: "keep", called: "bitcoin" });
+    const [first, second] = pages.shown(DESK).pages.map(({ id }) => id);
+    if (first === undefined || second === undefined) throw new Error("there are two pages");
+    desk.looks("dark");
+    expect(pages.change(DESK, first, { name: " My\nmoney " })).toBe(true);
+    expect(pages.shown(DESK)).toEqual({
+      pages: [
+        { id: first, name: "My money", on: [{ kind: "price", title: "Apple" }] },
+        { id: second, on: [{ kind: "price", title: "Bitcoin" }], rests: true },
+      ],
+      connected: true,
+    });
+    expect(desk.got.list?.pages[0]?.name).toBe("My money");
+    expect(desk.got.list?.go).toBeUndefined();
+    expect(pages.change(DESK, first, { name: null })).toBe(true);
+    expect(pages.shown(DESK).pages[0]).toEqual({ id: first, on: [{ kind: "price", title: "Apple" }] });
+    expect(pages.change(DESK, second, "remove")).toBe(true);
+    expect(desk.titles()).toBe("Apple");
+    expect([desk.got.list?.go, desk.got.list?.rest]).toEqual([undefined, undefined]);
+    // A name of nothing is none, and takes none away.
+    expect(pages.change(DESK, first, { name: " \u0001 " })).toBe(false);
+    expect(pages.change(DESK, second, "remove")).toBe(false);
+    expect(pages.change(DESK, second, { name: "Gone" })).toBe(false);
+    // Whoever is at the device can have it back.
+    expect(pages.said(DESK, "default", { do: "back" })).toMatchObject({ done: "back" });
+    expect(desk.got.list?.rest).toBe(second);
+    desk.leave();
+    expect(pages.shown(DESK)).toMatchObject({ pages: [{}, {}], connected: false });
+    // Of one who may not act there any more nothing is said, and nothing changed.
+    at.allowed = false;
+    expect(pages.shown(DESK).pages).toEqual([]);
+    expect(pages.change(DESK, first, "remove")).toBe(false);
   });
 
   it("are those of the owner's own device in Home, for what is said to it alone", async () => {

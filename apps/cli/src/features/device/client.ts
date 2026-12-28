@@ -19,6 +19,7 @@ import {
   type HardwareAccepted,
   type HardwarePairing,
   type HardwarePermit,
+  type HardwarePages,
   type HardwareRules,
   type HardwareSettings,
   keyedError,
@@ -315,6 +316,19 @@ export async function deviceCliCommand(
               { action: "speech", id, ...options.speaks },
               (device) => `${speechLines(device).join("\n")}\n`,
             );
+      case "pages": {
+        const { pageChange } = options;
+        const payload: HardwarePayload =
+          pageChange === undefined
+            ? { action: "pages", id }
+            : pageChange.to === "remove"
+              ? { action: "remove-page", id, page: pageChange.page }
+              : { action: "page", id, page: pageChange.page, name: pageChange.to.name };
+        return await changeHardware(options, io, host, payload, (result) => {
+          const { pages, connected } = result as HardwarePages;
+          print(io, options, { pages, connected }, pagesText(id, { pages, connected }));
+        });
+      }
       case "shows":
         return options.shows === undefined && options.showsAsked === undefined
           ? await changeHardware(options, io, host, { action: "show", id }, (result) => {
@@ -374,8 +388,19 @@ export async function deviceCliCommand(
 const print = (io: CliIo, options: DeviceCliOptions, json: unknown, text: string): void =>
   io.stdout(options.format === "json" ? `${JSON.stringify(json, null, 2)}\n` : text);
 
+/** The pages of a device, one a line, by the numbers they are changed by. */
+const pagesText = (id: string, { pages, connected }: Pick<HardwarePages, "pages" | "connected">): string =>
+  `${[
+    ...(pages.length === 0 ? [`${id} has no pages: what somebody asks it for gets one, where its screen has room for them`] : []),
+    ...pages.map(({ id: number, name, on, rests }) => {
+      const titles = on.map(({ title }) => title).join(", ");
+      return `${number}  ${name === undefined ? titles : `${name}: ${titles}`}${rests === undefined ? "" : " (stays on the screen)"}`;
+    }),
+    ...(pages.length === 0 || connected ? [] : [`${id} has no screen with pages connected: it shows them once it has`]),
+  ].join("\n")}\n`;
+
 /** What changes nothing. */
-const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby", "asking", "ports"]);
+const LOOKS: ReadonlySet<HardwarePayload["action"]> = new Set(["list", "show", "units", "nearby", "asking", "ports", "pages"]);
 
 /** `tavi device add`, `list` and the rest of what is kept of the devices served by name: at the owner, or on its database. */
 async function changeHardware(
@@ -431,6 +456,7 @@ async function changeHardware(
           server: undefined,
           rules: undefined,
           settings: undefined,
+          pages: undefined,
           repositories,
           now: nowTimestamp,
           by: (await repositories.people.list(DEFAULT_WORKSPACE_ID)).find(({ primary }) => primary)?.principalId,
