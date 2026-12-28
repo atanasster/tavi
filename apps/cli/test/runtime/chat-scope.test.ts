@@ -1,4 +1,4 @@
-import { reminderTaskOperationKey, type PersistencePort, type Reminder, type TaskRecord } from "@tavi/contracts";
+import { deviceOperationKey, reminderTaskOperationKey, type PersistencePort, type Reminder, type TaskRecord } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { lastingChat, toolPolicyOrigin } from "../../src/runtime/chat-scope.js";
@@ -45,5 +45,17 @@ describe("a reminder's task origin", () => {
     await expect(toolPolicyOrigin(broken, "fired-1")).rejects.toThrow("database is locked");
     // A grant's lifetime is judged from the same origin: a failed read never makes it last a day.
     await expect(lastingChat(broken, "fired-1")).rejects.toThrow("database is locked");
+  });
+});
+
+describe("a chat that never ends", () => {
+  it("is a device's one chat too, so what is allowed there lasts a day at most", async () => {
+    const chatOf = (creationOperationKey: string): Repositories =>
+      ({
+        tasks: { get: async () => ({ taskId: "chat-1", creationOperationKey }) as TaskRecord },
+        agentDelegations: { getByWorkerTaskId: async () => undefined },
+      }) as unknown as Repositories;
+    expect(await lastingChat(chatOf(deviceOperationKey("u1", "kitchen")), "chat-1")).toBe(true);
+    expect(await lastingChat(chatOf("ui:1"), "chat-1")).toBe(false);
   });
 });

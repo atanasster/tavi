@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { isDeviceChat, TaviError, type DevicePayload, type DeviceRecord, type PersistencePort, type RunPayload } from "@tavi/contracts";
+import { isDeviceChat, TaviError, type DevicePayload, type DeviceRecord, type PersistencePort } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { errorMessage } from "@tavi/contracts/util";
 import { makePrivateDirectory, writeFileAtomicAsync } from "@tavi/node-kit";
@@ -105,19 +105,14 @@ function readDeviceChat(device: ServedDevice): DeviceChat | undefined {
   }
 }
 
-/** The person's own settings of a chat: whether it uses their memory, the model they chose for it, and its instructions. */
-export type CarriedSettings = Pick<RunPayload, "memory" | "model" | "chatInstructions">;
-
 /** What finding, titling and keeping a device's chat needs of the owner. */
 export interface DeviceChatDependencies {
   readonly tasks: Pick<PersistencePort["repositories"]["tasks"], "get" | "getAdmission">;
   readonly rename: (input: { readonly taskId: string; readonly title: string }) => Promise<unknown>;
-  /** When the chat's last turn was over, once that is long enough ago for the next thing said to begin another (`voice.sessionIdleMs`). */
-  readonly quietSince: (taskId: string) => Promise<string | undefined>;
-  /** What a chat is set to, for the one that follows it; undefined where that cannot be kept, as when its model is gone. */
-  readonly carried: (taskId: string) => Promise<CarriedSettings | undefined>;
-  /** The title of a chat left at `since`, which is still called `title`; undefined once the person gave it another. */
-  readonly leftTitle: (left: { readonly taskId: string; readonly title: string; readonly since: string }) => Promise<string | undefined>;
+  /** The chat's last admission, once it was over long enough ago for the next thing said to begin afresh (`voice.sessionIdleMs`). */
+  readonly quietAfter: (taskId: string) => Promise<string | undefined>;
+  /** Has the chat, last admitted `after`, go on with nothing before given to the model; the chat itself keeps it all. */
+  readonly beginAfresh: (taskId: string, after: string) => Promise<unknown>;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
 }
 
@@ -164,20 +159,27 @@ export async function deviceChatOf(
   return kept.taskId;
 }
 
-/** Dates the chat a device left, so its name alone is the title of the one it speaks in now. A failure leaves both as they are. */
-async function dateLeftChat(deps: DeviceChatDependencies, device: ServedDevice, left: DeviceChat, since: string): Promise<void> {
+/**
+ * Has the device's chat begin afresh after a quiet spell: what was read hours ago neither lengthens what the model reads
+ * now, nor makes it ask before it does things. It stays the one chat of the device. One that could not goes on as it was.
+ */
+async function afreshOnceQuiet(deps: DeviceChatDependencies, device: ServedDevice, taskId: string): Promise<void> {
   try {
-    const title = await deps.leftTitle({ taskId: left.taskId, title: left.titled, since });
-    if (title !== undefined) await deps.rename({ taskId: left.taskId, title });
+    const after = await deps.quietAfter(taskId);
+    if (after !== undefined) await deps.beginAfresh(taskId, after);
   } catch (error) {
-    deps.warn("the chat a device left could not be dated", { device: device.id, taskId: left.taskId, reason: errorMessage(error) });
+    deps.warn("a device's chat could not begin afresh, and goes on as it was", {
+      device: device.id,
+      taskId,
+      reason: errorMessage(error),
+    });
   }
 }
 
 /**
  * The chat `device` speaks in, for what another chat has to say to it: begun with no turn in it where it has none, and
- * again after a quiet spell, as `startDeviceTurn` does it. One that was set to a model, a memory or instructions of its
- * own goes on, as only a turn carries those over. `alone` as there, so that what is said to it meanwhile begins no second one.
+ * afresh after a quiet spell, as `startDeviceTurn` does it. `alone` as there, so that what is said to it meanwhile
+ * begins no second one.
  */
 export async function openDeviceChat(
   deps: DeviceChatDependencies,
@@ -189,13 +191,12 @@ export async function openDeviceChat(
   return await alone(async () => {
     if (device.record() === undefined) throw new TaviError("NOT_FOUND", `${device.id} is not a device of this home any more`);
     const there = await deviceChatOf(deps, device, who.workspaceId, who.principalId);
-    const since = there === undefined ? undefined : await deps.quietSince(there);
-    if (there !== undefined && (since === undefined || Object.keys((await deps.carried(there)) ?? { model: undefined }).length > 0))
+    if (there !== undefined) {
+      await afreshOnceQuiet(deps, device, there);
       return there;
-    const left = there === undefined ? undefined : readDeviceChat(device);
+    }
     const taskId = await begin();
     await titleDeviceChat(deps, device, taskId);
-    if (left !== undefined && since !== undefined) await dateLeftChat(deps, device, left, since);
     return taskId;
   });
 }
@@ -204,41 +205,36 @@ type StartTurn = DeviceCommandDependencies["startTurn"];
 type TurnAnswer = Awaited<ReturnType<StartTurn>>;
 
 /**
- * Starts a turn in the device's chat, which the first one begins, and the first after a quiet spell begins again: what
- * was read hours ago neither lengthens what the model reads now, nor makes it ask before it does things. `alone` runs the search and the beginning one at a
- * time, so two things said close together begin one chat; `start` names the chat a turn goes into, or none for a new
- * one, which begins with what the one it follows is set to.
+ * Starts a turn in the device's one chat, which the first thing said begins, and which begins afresh after a quiet spell
+ * (`afreshOnceQuiet`). `alone` runs the search and the beginning one at a time, so two things said close together begin
+ * one chat; `start` names the chat a turn goes into, or none for a new one.
  */
 export async function startDeviceTurn(
   deps: DeviceChatDependencies,
   device: ServedDevice,
   who: { readonly workspaceId: string; readonly principalId: string; readonly operationKey: string },
-  start: (intoChat?: string, begin?: CarriedSettings) => Promise<TurnAnswer>,
+  start: (intoChat?: string) => Promise<TurnAnswer>,
   alone: (work: () => Promise<TurnAnswer>) => Promise<TurnAnswer>,
 ): Promise<TurnAnswer> {
-  const admit: typeof start = async (intoChat, begin) => (device.record() === undefined ? takenOut(device) : await start(intoChat, begin));
-  const current = async () => {
+  const admit: typeof start = async (intoChat) => (device.record() === undefined ? takenOut(device) : await start(intoChat));
+  /** Into the chat there is; undefined where there is none. */
+  const goOn = async (): Promise<TurnAnswer | undefined> => {
     const taskId = await deviceChatOf(deps, device, who.workspaceId, who.principalId);
-    return taskId === undefined ? undefined : { taskId, since: await deps.quietSince(taskId) };
+    if (taskId === undefined) return undefined;
+    // A retry is the turn it was, and begins nothing.
+    if ((await deps.tasks.getAdmission(taskId, who.operationKey)) === undefined) await afreshOnceQuiet(deps, device, taskId);
+    return await admit(taskId);
   };
-  const chat = await current();
-  if (chat !== undefined && chat.since === undefined) return await admit(chat.taskId);
-  return await alone(async () => {
-    const begun = await current();
-    if (begun !== undefined && begun.since === undefined) return await admit(begun.taskId);
-    // A retry finds the turn it has, in the chat it was in.
-    if (begun !== undefined && (await deps.tasks.getAdmission(begun.taskId, who.operationKey)) !== undefined)
-      return await admit(begun.taskId);
-    const left = begun === undefined ? undefined : readDeviceChat(device);
-    const settings = begun === undefined ? {} : await deps.carried(begun.taskId);
-    // A chat put on a local model never goes on, unasked, on the default: that may not be on this computer.
-    if (settings === undefined) return await admit(begun?.taskId);
-    const answer = await admit(undefined, settings);
-    if (!answer.ok || answer.result.taskId === left?.taskId) return answer;
-    await titleDeviceChat(deps, device, answer.result.taskId);
-    if (left !== undefined && begun?.since !== undefined) await dateLeftChat(deps, device, left, begun.since);
-    return answer;
-  });
+  return (
+    (await goOn()) ??
+    (await alone(async () => {
+      const begun = await goOn();
+      if (begun !== undefined) return begun;
+      const answer = await admit();
+      if (answer.ok) await titleDeviceChat(deps, device, answer.result.taskId);
+      return answer;
+    }))
+  );
 }
 
 /**

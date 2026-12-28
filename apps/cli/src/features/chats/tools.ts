@@ -158,7 +158,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
     return target !== undefined && isLetBy(toolId, target) ? base : { ...base, effect: "external" };
   };
 
-  /** The chat a device speaks in: a new one where nothing was said to it yet, or not for a while. */
+  /** The chat a device speaks in: a new one where nothing was said to it yet. */
   const chatOf = async (deviceId: string): Promise<TaskRecord | undefined> => {
     const devices = deps.devices();
     if (devices === undefined) return undefined;

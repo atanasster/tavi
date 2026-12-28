@@ -235,10 +235,11 @@ change behaviour or stored data.
   and sensor tools. The reply is written to be read aloud, and the device approves
   nothing until you let it (`tavi device approvals`, below). `tools.voiceCore`,
   once set, limits what every device may use.
-- A named device begins a new chat once its last one was quiet for
-  `voice.sessionIdleMs` (10 minutes; `0` never). The new one keeps the memory
-  setting, model and instructions of the last, which gets its date in the title
-  unless you gave it one of your own.
+- A named device has one chat, for good. Once it was quiet for
+  `voice.sessionIdleMs` (10 minutes; `0` never), the next thing said begins it
+  afresh: what was said stays there to read and to search, the model starts
+  without it, and approvals given for the chat end. It began a new chat each
+  time before; those are still in the list, with their dates.
 - A reminder set by speaking to a named device is said there when it is due, and
   shown in the app as before (`device.notice`, in device protocol 12). Done on
   the device takes it off the app's list, and later brings it back in 10

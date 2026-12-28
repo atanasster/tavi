@@ -19,6 +19,7 @@ import {
   TaskPromptsFiltersSchema,
   TaskPromptsResultSchema,
   TaviError,
+  isDeviceChat,
   type TaskChannel,
   type TaskListFilters,
   type TaskListResult,
@@ -301,6 +302,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
     summary: string | null;
     summary_state: string | null;
     chat_kind: string | null;
+    operation_key: string | null;
     parent_chat_id: string | null;
     memory_mode: string | null;
     own_needs: string | null;
@@ -364,6 +366,7 @@ export function queryTaskList(db: Database, input: TaskListFilters, reader?: str
       followUps: row.follow_ups,
       ...(row.chat_instructions === 1 ? { chatInstructions: true } : {}),
       ...(row.chat_kind === null ? {} : { chatKind: row.chat_kind }),
+      ...(row.chat_kind === null && isDeviceChat({ creationOperationKey: row.operation_key }) ? { deviceChat: true } : {}),
       ...(row.parent_chat_id === null ? {} : { parentChatId: row.parent_chat_id }),
       ...(row.memory_mode === null ? {} : { memoryMode: row.memory_mode }),
       ...optional("conversationHome", conversationHomeOf(row.conversation_home)),

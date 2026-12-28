@@ -349,12 +349,13 @@ function memory(): MemoryServicePort {
 function setup(extra: Partial<Parameters<typeof createWorkflowAdapter>[0]> = {}) {
   const model = namingModel();
   const { saver } = createInMemorySaver();
+  const tasks = createInMemoryTaskRepository();
   let counter = 0;
   const adapter = createWorkflowAdapter({
     checkpointSaver: saver,
     models: model,
     tools: registry(),
-    tasks: createInMemoryTaskRepository(),
+    tasks,
     executions: createInMemoryExecutionRepository(),
     effects: createInMemoryEffectRepository(),
     receipts: createInMemoryReceiptRepository(),
@@ -379,7 +380,9 @@ function setup(extra: Partial<Parameters<typeof createWorkflowAdapter>[0]> = {})
   };
   const conversation = async (threadId: string): Promise<readonly WorkflowMessage[]> =>
     (await channel(threadId, "conversation")) as WorkflowMessage[];
-  return { adapter, model, saver, channel, label, contextTainted, conversation };
+  /** The chat's last admission. */
+  const lastOf = async (taskId: string): Promise<string> => (await tasks.latestAdmission(taskId))?.admissionId ?? "";
+  return { adapter, model, saver, channel, label, contextTainted, conversation, lastOf };
 }
 
 /** The verdict a waiting round's one request carries. */
@@ -458,6 +461,49 @@ describe("the context label", () => {
     expect(hit?.output).not.toHaveProperty(TOOL_LABEL_KEY);
     expect(hit?.label).toMatchObject({ integrity: "untrusted", sources: ["past-chat"], confidentiality: "personal" });
     expect(hit?.label?.refs.map((ref) => ref.ref).sort()).toEqual([hit?.toolCallId, "chat-a", "chat-b"].sort());
+  });
+
+  it("goes with the conversation it was of when a chat begins afresh, and the count of its steps goes on", async () => {
+    const order: string[] = [];
+    let refuses = true;
+    const { adapter, model, label, channel, conversation, contextTainted, lastOf } = setup({
+      onBeginAfresh: async (taskId: string, at: string) => {
+        order.push(`${taskId} ${at}`);
+        if (refuses) throw new Error("the approvals could not be taken back");
+      },
+    });
+    const first = await adapter.admit({ context, operationKey: "a-1", kind: "start", prompt: "lighthouses call:web_fetch" }, {});
+    const { taskId, threadId } = first;
+    const last = async () => (await adapter.checkpoints.latest(threadId))?.checkpointId;
+    expect(await contextTainted(threadId)).toBe(true);
+    const steps = (await channel(threadId, "steps")) as number;
+    expect(steps).toBeGreaterThan(0);
+    const after = await lastOf(taskId);
+
+    // Not for a turn that is no longer the last, nor where what it allowed could not be ended: it goes on as it was.
+    const before = await last();
+    expect(await adapter.beginAfresh({ taskId, after: "admission-of-old" })).toBe(false);
+    expect(await adapter.beginAfresh({ taskId: "no-such-chat", after })).toBe(false);
+    await expect(adapter.beginAfresh({ taskId, after })).rejects.toThrow("could not be taken back");
+    expect(await last()).toBe(before);
+    expect(await contextTainted(threadId)).toBe(true);
+
+    refuses = false;
+    expect(await adapter.beginAfresh({ taskId, after })).toBe(true);
+    expect(order).toHaveLength(2);
+    expect(await conversation(threadId)).toEqual([]);
+    expect(await label(threadId)).toEqual(TRUSTED_PUBLIC);
+    expect(await channel(threadId, "knownUrls")).toEqual([]);
+    expect(await channel(threadId, "steps")).toBe(steps);
+
+    const next = await adapter.admit({ context, taskId, operationKey: "a-2", kind: "reply", prompt: "call:fixture.write" }, {});
+    expect([next.taskId, next.threadId]).toEqual([taskId, threadId]);
+    expect(JSON.stringify(model.requests.at(-1)?.messages)).not.toContain("lighthouses");
+    // What it does now is no longer held to what the page may have said.
+    expect(riskOf(next.outcome)?.tainted).toBe(false);
+    expect(await channel(threadId, "steps")).toBeGreaterThan(steps);
+    // It waits for a person now, however long that takes.
+    expect(await adapter.beginAfresh({ taskId, after: await lastOf(taskId) })).toBe(false);
   });
 
   it("is monotone across Fresh context and rollovers, and an epoch summary carries the span it folds", async () => {

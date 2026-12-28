@@ -236,7 +236,6 @@ import {
   type PairedScreen,
   type DisplayFrame,
   type DisplaySink,
-  formatReminderTime,
   isVoiceApprovableCall,
   voiceSessionIdleMsOf,
   speculativePrefillOn,
@@ -1857,40 +1856,17 @@ const sensorChatOpening = new Map<string, Promise<unknown>>();
 /** What finding, titling and keeping the chat of a device served by name needs of the owner. */
 function deviceChatDependencies(runtime: TaviRuntime, workspaceId: string): DeviceChatDependencies {
   const { repositories } = runtime.store.asPort();
-  const reader = deviceReader(runtime);
   return {
     tasks: repositories.tasks,
     rename: async (input) => await repositories.taskSummaries.rename(input),
-    quietSince: async (taskId) => {
+    quietAfter: async (taskId) => {
       const idleMs = voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings);
       const last = idleMs <= 0 ? undefined : await repositories.tasks.latestAdmission(taskId);
       // A turn that runs, is being stopped or waits for the person: the chat is in use, however long that takes.
       if (last === undefined || last.result === null || last.result.status === "waiting") return undefined;
-      return Date.parse(runtime.clock.now()) - Date.parse(last.updatedAt) >= idleMs ? last.updatedAt : undefined;
+      return Date.parse(runtime.clock.now()) - Date.parse(last.updatedAt) >= idleMs ? last.admissionId : undefined;
     },
-    carried: async (taskId) => {
-      const chat = await repositories.tasks.get(taskId);
-      if (chat === undefined) return {};
-      const scope = { workspaceId: chat.workspaceId, principalId: chat.principalId };
-      try {
-        return definedOnly({
-          memory: chat.memoryMode,
-          // Only one the person chose: a chat on the default follows the default.
-          model: await runtime.taskRouting.chosen?.(scope, taskId),
-          chatInstructions: (await repositories.chatInstructions.current(taskId))?.text,
-        });
-      } catch (error) {
-        if (TaviError.from(error).code === "NOT_CONFIGURED") return undefined;
-        throw error;
-      }
-    },
-    leftTitle: async ({ taskId, title, since }) => {
-      if ((await repositories.tasks.get(taskId))?.title !== title) return undefined;
-      const locale = await reader.localeOf(workspaceId);
-      const zone = await reader.zoneOf(workspaceId);
-      const now = new Date(runtime.clock.now());
-      return `${title} · ${formatReminderTime(new Date(since), zone, now, coreIn(locale))}`;
-    },
+    beginAfresh: async (taskId, after) => await runtime.workflow?.beginAfresh?.({ taskId, after }),
     warn: (message, fields) => runtime.logger.warn(message, fields),
   };
 }
@@ -5630,7 +5606,7 @@ async function dispatchCommand(
               deviceChats,
               named,
               turn,
-              async (intoChat, begin = {}) => await admit(begin, intoChat),
+              async (intoChat) => await admit({}, intoChat),
               async (work) => await oneAtATime(`device\u0000${named.stateFolder}`, work),
             );
           const chat = turn.chat;

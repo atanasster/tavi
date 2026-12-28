@@ -255,6 +255,11 @@ export type ChatNoticeKind = (typeof CHAT_NOTICE_KINDS)[number];
  */
 export const MEMORY_MARK_KINDS = ["review", "flush", "digest", "consolidate", "fresh"] as const;
 export type MemoryMarkKind = (typeof MEMORY_MARK_KINDS)[number];
+/**
+ * The mark of a chat that began afresh (`WorkflowPort.beginAfresh`), at the end of the last turn the model reads no
+ * more: past-chat search finds what the chat itself said up to then.
+ */
+export const BEGUN_AFRESH_MARK = { kind: "fresh", mark: "afresh" } as const satisfies { kind: MemoryMarkKind; mark: string };
 
 /** Digits of a saved turn's `seq` in a review mark, zero-padded so marks sort by it. */
 const MEMORY_REVIEW_SEQ_DIGITS = 10;

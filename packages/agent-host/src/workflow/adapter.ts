@@ -1,5 +1,6 @@
 import { type ContentLabel, type CheckpointDescriptor, type InvocationContext, TaviError, type WorkflowMessage } from "@tavi/contracts";
 import { createAdmit, createOpenChats } from "./admission.js";
+import { createBeginAfresh } from "./afresh.js";
 import { isEpochSummaryMessage } from "./epoch.js";
 import { latestCheckpointOf, listCheckpoints, buildWorkflowGraph, type CompiledWorkflowGraph } from "./graph.js";
 import { createIdleFolds } from "./idle-fold.js";
@@ -48,7 +49,8 @@ export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
   const idleFolds = createIdleFolds({ ...scope, compiled });
   const run = { ...scope, compiled, takePreparedFold: idleFolds.takePrepared };
   const runInvocation = createRunInvocation(run);
-  const admit = createAdmit({ ...run, ...createTurnSupport(run), runInvocation });
+  const turns = createTurnSupport(run);
+  const admit = createAdmit({ ...run, ...turns, runInvocation });
   const { saver, contextLabelOf, previousLabelState, originOf } = scope;
 
   return {
@@ -59,6 +61,8 @@ export function createWorkflowAdapter(options: WorkflowAdapterOptions) {
     ...createOpenChats(scope),
 
     prepareIdleFold: idleFolds.prepareIdleFold,
+
+    beginAfresh: createBeginAfresh({ ...run, ...turns }),
 
     checkpoints: {
       listCheckpoints(threadId: string, limit: number): Promise<readonly CheckpointDescriptor[]> {

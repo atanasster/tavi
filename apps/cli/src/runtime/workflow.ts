@@ -11,6 +11,7 @@ import type { PersonPurgeDependencies } from "../features/people/purge.js";
 import { removeSessionPreferences } from "../features/ui/preferences.js";
 import { cancelOpenedPurges, rememberAccounts, type ChannelPurgeDependencies } from "../features/channels/purge.js";
 import {
+  BEGUN_AFRESH_MARK,
   CHECKPOINTS_KEPT,
   SHIPPED_TOOL_RULES,
   moodTagOn,
@@ -141,6 +142,23 @@ export function composeWorkflow(composed: AskingContext) {
     inspectShown,
     readMemos,
   } = composed;
+  /** What a chat's turns made in scratch goes as the model reads them no more: a chat's own `.tmp/`, never a worker's root's. */
+  const emptyScratchOf = async (taskId: string): Promise<void> => {
+    const chat = await persistencePort.repositories.tasks.get(taskId);
+    if (chat === undefined || chat.chatKind === "worker" || chat.origin === "agent") return;
+    await folderSpace
+      .emptyScratch(chatFolders.managedPath(chat.workspaceId, taskId))
+      .catch((error: unknown) => logger.warn("a chat's scratch could not be emptied", { taskId, error: errorMessage(error) }));
+  };
+  /** Marks where a chat began afresh, and lets go of the marks its next epochs, counted from one again, would meet. */
+  const noteBegunAfresh = async (taskId: string, at: string): Promise<void> => {
+    const { transcripts } = persistencePort.repositories;
+    await transcripts.takeMemoryMark({ taskId, ...BEGUN_AFRESH_MARK });
+    await transcripts.claimMemoryMark({ taskId, ...BEGUN_AFRESH_MARK, at });
+    // The fresh context a person asked for is this one.
+    await transcripts.takeMemoryMark({ taskId, ...FRESH_CONTEXT_MARK });
+    for (let epoch = 1; await transcripts.takeMemoryMark({ taskId, kind: "flush", mark: `e${String(epoch)}` }); epoch += 1);
+  };
   const rawWorkflow = hasModelTransport
     ? createWorkflowAdapter({
         taskRouting,
@@ -190,17 +208,15 @@ export function composeWorkflow(composed: AskingContext) {
         // what a chat that never ends keeps grows no further than its epoch.
         onEpochRollover: async (taskId, rollover) => {
           await chatGrants.onEpochRollover(taskId);
-          // What the folded span made in scratch goes with it: a chat's own `.tmp/`, never a worker's root's.
-          const rolled = await persistencePort.repositories.tasks.get(taskId);
-          if (rolled !== undefined && rolled.chatKind !== "worker" && rolled.origin !== "agent") {
-            await folderSpace
-              .emptyScratch(chatFolders.managedPath(rolled.workspaceId, taskId))
-              .catch((error: unknown) =>
-                logger.warn("a chat's scratch could not be emptied at its epoch rollover", { taskId, error: errorMessage(error) }),
-              );
-          }
+          await emptyScratchOf(taskId);
           // The divider the canvas draws where the chat rolled over, linking its archive.
           await chatNotices.postEpoch(taskId, rollover);
+        },
+        // The same for a device's chat that was quiet: it goes on as a new one would, and is the same chat.
+        onBeginAfresh: async (taskId, at) => {
+          await chatGrants.onEpochRollover(taskId);
+          await emptyScratchOf(taskId);
+          await noteBegunAfresh(taskId, at);
         },
         // Every turn leaves its thread the newest CHECKPOINTS_KEPT checkpoints:
         // a resume reads only the newest, so a chat's rows are

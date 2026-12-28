@@ -8,7 +8,7 @@ import { permittedOn, reachesDevices } from "./permits.js";
 import type { DeviceRegistry } from "./registry.js";
 
 /**
- * The devices served by name among the chats: each is known by its handle, whatever chat it speaks in now. What it
+ * The devices served by name among the chats: each is known by its handle, not by the chat it speaks in. What it
  * answers another chat is said aloud where it stands, since nobody there began that turn and nobody hears it otherwise.
  */
 
@@ -68,7 +68,7 @@ export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
     // That turn's own answer: somebody may have spoken to the device meanwhile, and wait for theirs.
     const result = admissions[at]?.result;
     const said = result?.status === "completed" ? withoutMoodTag(result.finalText).trim() : "";
-    // Another chat of its own from before, which it speaks in no more.
+    // A chat of its own from before it kept to one, or that an erased one replaced: it speaks there no more.
     if (said === "" || (await deps.chatOf(deviceId)) !== taskId) return;
     void tell(deviceId, chat.workspaceId, said, `answer:${admissionId}`).catch(failed(taskId));
   };

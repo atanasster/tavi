@@ -230,6 +230,12 @@ export type WorkflowPort = {
    */
   prepareIdleFold?(input: { readonly threadId: string; readonly signal: AbortSignal }): Promise<boolean>;
   /**
+   * Has chat `taskId` go on as a new chat would: its next turn is given nothing of the conversation before, nor held to
+   * what that had read from outside. Its saved turns stay. Only while `after` is its last admission and has ended, and
+   * nothing waits there; false when it is left as it is.
+   */
+  beginAfresh?(input: { readonly taskId: string; readonly after: string }): Promise<boolean>;
+  /**
    * The single admission path is `admit`.
    *
    * There is deliberately no separate "invoke this thread" operation: a caller

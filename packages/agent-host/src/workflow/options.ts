@@ -189,6 +189,12 @@ export interface WorkflowAdapterOptions {
    */
   readonly onEpochRollover?: (taskId: string, rollover: EpochRollover) => Promise<void> | void;
   /**
+   * A chat is about to begin afresh (`beginAfresh`), its last turn over at `at`: what was allowed or kept for the
+   * conversation it leaves ends here. It runs first, so that a chat which then goes on as it was only asks more often;
+   * a failure leaves the chat as it is.
+   */
+  readonly onBeginAfresh?: (taskId: string, at: string) => Promise<void>;
+  /**
    * Called with the task's thread once a turn is committed, while the turn
    * still holds the task's execution lease, to delete all but its newest
    * checkpoints: a resume reads only the newest, and the receipt

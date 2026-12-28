@@ -664,8 +664,9 @@ export const SessionGrantSchema = z.strictObject({
   createdBy: z.string().min(1).max(128),
   createdAt: z.string().min(1).max(64),
   /**
-   * When it lapses: a grant in a Home or a conversation's chat ends
-   * after 24 hours, or at the chat's next epoch, whichever comes first.
+   * When it lapses: a grant in a Home, a conversation's chat or a
+   * named device's ends after 24 hours, or at the chat's next epoch or
+   * fresh start, whichever comes first.
    * Absent: it lasts the chat's life, as in a side chat or a run.
    */
   expiresAt: z.string().min(1).max(64).optional(),

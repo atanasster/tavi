@@ -1,5 +1,5 @@
 import { saidToSql } from "./said-to.js";
-import { PLUMBING_ORIGINS_SQL, type MemoryReach, type PastChatHit, TOPIC_CONVERSATION_SEPARATOR } from "@tavi/contracts";
+import { BEGUN_AFRESH_MARK, PLUMBING_ORIGINS_SQL, type MemoryReach, type PastChatHit, TOPIC_CONVERSATION_SEPARATOR } from "@tavi/contracts";
 import { TASK_PROMPT_SQL, listedTitleOf } from "../task-list.js";
 import type { StoreContext } from "./context.js";
 
@@ -34,7 +34,8 @@ const FTS_FOLDED = /[\u0370-\u03f2\u03f4-\u0527]/u;
  * Left out: a heartbeat tick, a `run` task, and a chat begun in a
  * messaging conversation — whose words may be anyone's — unless the caller
  * (`excludeTaskId`) is a chat of that same conversation, an earlier epoch's
- * included. With `reach: "chat-only"` (a group conversation)
+ * included. Of that chat itself, only what it said before it last began afresh
+ * (`BEGUN_AFRESH_MARK`), which its model reads no more. With `reach: "chat-only"` (a group conversation)
  * only chats of the caller's own conversation are searched — its epochs and
  * its forum topics' side chats — never the person's Home or other chats.
  * A delegated worker is judged by its delegation root's origin and
@@ -145,7 +146,9 @@ export function searchTaskHistory(
        FROM tavi_admissions a JOIN tavi_tasks t ON t.task_id = a.task_id
        LEFT JOIN tavi_agent_delegation_admissions d ON d.worker_task_id = t.task_id
        LEFT JOIN tavi_tasks r ON r.task_id = COALESCE(d.root_task_id, d.parent_task_id)
-      WHERE t.workspace_id = ? AND t.principal_id = ? AND a.task_id != ?
+      WHERE t.workspace_id = ? AND t.principal_id = ?
+        AND (a.task_id != ? OR a.created_at <= (SELECT m.at FROM tavi_memory_marks m
+              WHERE m.task_id = a.task_id AND m.kind = '${BEGUN_AFRESH_MARK.kind}' AND m.mark = '${BEGUN_AFRESH_MARK.mark}'))
         AND COALESCE(r.origin, t.origin, '') NOT IN (${PLUMBING_ORIGINS_SQL})
         AND COALESCE(r.chat_kind, t.chat_kind) IS NOT 'run'
         AND t.memory_mode IS NULL AND (t.memory_on_at IS NULL OR a.created_at >= t.memory_on_at)

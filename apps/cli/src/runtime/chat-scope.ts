@@ -8,6 +8,7 @@ import {
   type MessagingIdentityBinding,
   type InvocationContext,
   isChatMember,
+  isDeviceChat,
   isLocalConnectionId,
   type ChatPeople,
 } from "@tavi/contracts";
@@ -149,7 +150,7 @@ export function createOwnerChatGrants(repositories: PersistencePort["repositorie
 }
 
 /**
- * Whether a task's chat never ends: a Home — its delegation root's —
+ * Whether a task's chat never ends: a Home or a named device's one chat — its delegation root's —
  * or a chat a messaging conversation started. A grant made there lasts a day,
  * and every surface that offers one says so ("Allow until tomorrow").
  */
@@ -157,9 +158,9 @@ export async function lastingChat(
   repositories: Pick<PersistencePort["repositories"], "tasks" | "agentDelegations" | "reminders">,
   taskId: string,
 ): Promise<boolean> {
-  return (
-    (await delegationRoot(repositories, taskId)).task?.chatKind === "home" || (await toolPolicyOrigin(repositories, taskId)) === "messaging"
-  );
+  const root = (await delegationRoot(repositories, taskId)).task;
+  if (root !== undefined && (root.chatKind === "home" || isDeviceChat(root))) return true;
+  return (await toolPolicyOrigin(repositories, taskId)) === "messaging";
 }
 
 /**

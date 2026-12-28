@@ -36,8 +36,8 @@ export function roundGroupName(
 }
 
 /**
- * `lastingChat`: the run is a turn of a chat that never ends — a Home, or a
- * messaging conversation's chat — where "Allow for this chat" lasts a day or
+ * `lastingChat`: the run is a turn of a chat that never ends — a Home, a
+ * messaging conversation's chat or a named device's — where "Allow for this chat" lasts a day or
  * until the chat rolls over, and says so: "Allow until tomorrow". `theirs`: the chat is another person's, whose chats
  * an "Always allow" is for.
  */

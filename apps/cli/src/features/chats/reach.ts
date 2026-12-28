@@ -15,7 +15,7 @@ import { clip, definedOnly } from "@tavi/contracts/util";
 
 import { isPrivate, mayWrite, namedChats, type ChatNameRepositories } from "./names.js";
 
-/** A device served by name that answers in a chat of its own, which may be another tomorrow. */
+/** A device served by name that answers in a chat of its own. */
 export interface ChatDevice {
   readonly id: string;
   readonly handle: string;
@@ -29,7 +29,7 @@ export interface ChatDevice {
 export interface DeviceChats {
   /** Those that `task` might write to: for a chat of the main admin's those they may use, for a device's own every other one. */
   readonly reached: (task: TaskRecord) => Promise<readonly ChatDevice[]>;
-  /** The chat a device speaks in, begun where it has none, or was quiet for a while. */
+  /** The chat a device speaks in, begun where it has none, and begun afresh where it was quiet for a while. */
   readonly open: (deviceId: string) => Promise<string>;
   /** What a device is called now, while it is there. */
   readonly handleOf: (deviceId: string) => string | undefined;

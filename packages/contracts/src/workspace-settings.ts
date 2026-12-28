@@ -515,7 +515,7 @@ export const WorkspaceSettingsSchema = z.strictObject({
   /**
    * `voice.sessionIdleMs`: once a spoken device's chat has been idle this long, in milliseconds, the next thing
    * said starts on a short context: under `--profile device` Home is folded in the background, and a device served
-   * by name begins a new chat. `0` never. Absent: `DEVICE_VOICE_SESSION_IDLE_MS`.
+   * by name begins its one chat afresh. `0` never. Absent: `DEVICE_VOICE_SESSION_IDLE_MS`.
    */
   voiceSessionIdleMs: z.number().int().min(0).max(MAX_VOICE_SESSION_IDLE_MS).optional(),
   /**

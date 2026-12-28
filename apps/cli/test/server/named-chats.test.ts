@@ -167,8 +167,8 @@ describe("the chat of a device served by name", () => {
     expect(all.filter((task) => isDeviceChat(task)).map(({ taskId }) => taskId)).toEqual([kitchens]);
   });
 
-  it("begins afresh for a message too, once it was quiet for long enough", async () => {
-    const { runtime, repositories, asks, tells, lets, sentTo } = await home();
+  it("begins afresh for a message too, in the chat it has, once it was quiet for long enough", async () => {
+    const { requests, runtime, repositories, asks, tells, lets, sentTo } = await home();
     const { revision } = await repositories.workspaceSettings.get("default");
     await repositories.workspaceSettings.set({
       workspaceId: "default",
@@ -177,15 +177,19 @@ describe("the chat of a device served by name", () => {
       actor: "operator",
       now: runtime.clock.now(),
     });
-    const old = await tells("kitchen", "hello");
+    const kitchens = await tells("kitchen", "about lighthouses");
     const chat = await asks("one", undefined, "hello");
     await lets({ kind: "chat", id: chat }, device("kitchen"), ["send"]);
     await sleep(1_100);
     await asks("two", chat, "route:kitchen");
-    const fresh = (await runtime.writableChats(chat)).find(({ handle }) => handle === "kitchen")?.task?.taskId ?? "";
-    expect(fresh).not.toBe(old);
-    expect([await sentTo(old, chat), await sentTo(fresh, chat)]).toMatchObject([[], [{ kind: "message" }]]);
-    expect((await repositories.tasks.get(old))?.title).toMatch(/^Kitchen · /u);
+    await waitFor(() => requests.filter(({ runId }) => runId === kitchens).length === 2);
+    const heard = JSON.stringify(requests.findLast(({ runId }) => runId === kitchens)?.messages);
+    expect(heard).toContain("the beans want water");
+    expect(heard).not.toContain("lighthouses");
+    expect(await sentTo(kitchens, chat)).toMatchObject([{ kind: "message" }]);
+    expect((await repositories.tasks.list(50)).filter((task) => isDeviceChat(task))).toMatchObject([
+      { taskId: kitchens, title: "Kitchen" },
+    ]);
   });
 
   it("is asked about again where another device was put in its place since", async () => {

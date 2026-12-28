@@ -149,15 +149,6 @@ export async function createTaskRouting(options: TaskRoutingOptions): Promise<Ta
       if (!(await offered(target, scope))) throw notOffered(target);
       return options.repository.chooseRoute(scope, taskId, target, options.now());
     },
-    async chosen(scope, taskId) {
-      const route = await options.repository.route(scope, taskId);
-      if (route === undefined) return undefined;
-      // A chat on the default is read too: one kept on a local model that is gone is not to begin again elsewhere.
-      const { target } = await saved.chain(route, scope);
-      if (route.origin !== "explicit") return undefined;
-      if (!(await offered(target, scope))) throw notOffered(target);
-      return target;
-    },
     async prepare(input) {
       const prior = await saved.replay({
         scope: input.scope,

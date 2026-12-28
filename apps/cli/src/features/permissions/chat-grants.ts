@@ -2,8 +2,8 @@ import { isAutomaticDecider, LASTING_CHAT_GRANT_MS, type PersistencePort, type S
 
 /**
  * "Approve for this chat" grants: in a chat that never ends — a Home,
- * or a messaging conversation's chat — a grant lasts a day or the chat's
- * epoch, whichever ends first; anywhere else it lasts the chat's life.
+ * a messaging conversation's chat or a named device's — a grant lasts a day or
+ * the chat's epoch (a device's: until it begins afresh), whichever ends first; anywhere else it lasts the chat's life.
  */
 export interface ChatGrants {
   /**

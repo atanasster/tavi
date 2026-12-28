@@ -445,8 +445,8 @@ model:
 question, "This chat wants to use the browser", naming the site it asked for:
 
 - **Allow for this chat**: the browser may open any http(s) site for the rest
-  of this chat. In Home or a messaging chat this is **Allow until tomorrow**: a
-  day, or until the chat rolls over.
+  of this chat. In Home, a messaging chat or a named device's chat this is
+  **Allow until tomorrow**: a day, or until the chat rolls over or begins afresh.
 - **Always allow**: a rule for `browser.*` in your chats; the browser never asks
   again (remove it in Settings → Permissions). Not offered once the task has
   read web or document content.

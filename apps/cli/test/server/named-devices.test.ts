@@ -157,10 +157,11 @@ async function saysInHome(handle: ServeHandle, operationKey: string, prompt: str
   await settled(handle, chat);
   return chat;
 }
-const titled = async (handle: ServeHandle, taskId: string) => {
+const listed = async (handle: ServeHandle, taskId: string) => {
   const page = await handle.runtime.store.listTaskSessions({ workspaceId: "default", principalId: "operator", limit: 50 });
-  return page.rows.find((row) => row.taskId === taskId)?.title;
+  return page.rows.find((row) => row.taskId === taskId);
 };
+const titled = async (handle: ServeHandle, taskId: string) => (await listed(handle, taskId))?.title;
 
 describe("devices served by name", () => {
   it("gives each device an ordinary chat of its own, titled with its name, and nothing in Home", async () => {
@@ -179,6 +180,8 @@ describe("devices served by name", () => {
     const { tasks } = handle.runtime.store.asPort().repositories;
     expect([await titled(handle, first), await titled(handle, other)]).toEqual(["mini-tavi", "Кухня"]);
     expect((await tasks.get(first))?.chatKind).toBeUndefined();
+    // The list says whose it is, so that an approval in it reads as lasting a day.
+    expect((await listed(handle, first))?.deviceChat).toBe(true);
     expect(await tasks.homeOf("default", "operator")).toBeUndefined();
   });
 
@@ -391,47 +394,87 @@ describe("devices served by name", () => {
       });
     };
 
-    it("begins afresh, and dates the chat it left", async () => {
+    /** The chats there are, whatever began them. */
+    const chats = async (handle: ServeHandle) =>
+      (await handle.runtime.store.asPort().repositories.tasks.list(50)).map(({ taskId, title }) => [taskId, title]);
+
+    it("begins afresh in the one chat it has", async () => {
       const directory = directories.create();
       await addDevices(directory, ["mini-tavi"]);
       const { model, requests } = recording();
       const handle = await start(directory, model);
       const device = await named(directory, "mini-tavi");
-      const first = turnOf(await device.say("Tell me about lighthouses", "u1"));
-      await settled(handle, first);
+      const { tasks, transcripts, toolPolicy, taskSummaries } = handle.runtime.store.asPort().repositories;
+      const chat = turnOf(await device.say("Tell me about lighthouses", "u1"));
+      await settled(handle, chat);
+      const now = handle.runtime.clock.now();
+      await toolPolicy.addSessionGrant({
+        grantId: "grant-1",
+        taskId: chat,
+        workspaceId: "default",
+        toolId: "web.fetch",
+        approvalId: "approval-1",
+        createdBy: "operator",
+        createdAt: now,
+      });
       await quietAfter(handle);
       await quiet();
-      // Said together, they begin one chat, which knows nothing of the one before.
-      const [second, too] = await Promise.all([device.say("Something new", "u2"), device.say("And more", "u3")]);
-      const fresh = turnOf(second);
-      expect(fresh).not.toBe(first);
-      expect(turnOf(too)).toBe(fresh);
-      await settled(handle, fresh);
-      expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain("lighthouses");
-      expect(await titled(handle, fresh)).toBe("mini-tavi");
-      expect(await titled(handle, first)).toMatch(/^mini-tavi · .*\d\d:\d\d$/);
+      // Said together after a quiet spell, both go into the chat there is, and the model is given nothing of before.
+      const said = await Promise.all([device.say("Something new", "u2"), device.say("And more", "u3")]);
+      expect(said.map(turnOf)).toEqual([chat, chat]);
+      await waitFor(async () => (await tasks.listAdmissions(chat)).filter(({ result }) => result !== null).length === 3);
+      expect(JSON.stringify(requests.at(-1)?.messages)).toContain("Something new");
+      expect(JSON.stringify(requests.slice(1))).not.toContain("lighthouses");
+      expect(await chats(handle)).toEqual([[chat, "mini-tavi"]]);
+      // Nothing of it is gone for a person who reads it; what they had allowed for the conversation before is.
+      await waitFor(async () => (await transcripts.page(chat, { limit: 10 })).entries.length === 3);
+      expect(JSON.stringify(await transcripts.page(chat, { limit: 10 }))).toContain("lighthouses");
+      expect(await toolPolicy.listSessionGrants(chat)).toEqual([]);
 
       await quiet();
-      // A retry of something said in it is that turn again, in that chat, and asks no model.
+      // A retry of something said in it is that turn again, and asks no model.
       const before = requests.length;
-      expect(turnOf(await device.say("And more", "u3"))).toBe(fresh);
+      expect(turnOf(await device.say("And more", "u3"))).toBe(chat);
       expect(requests).toHaveLength(before);
-      // A title the person gave the one it leaves stays, whatever the device is called since.
-      await handle.runtime.store.asPort().repositories.taskSummaries.rename({ taskId: fresh, title: "Mine" });
+      // A title the person gave it stays, whatever the device is called since.
+      await taskSummaries.rename({ taskId: chat, title: "Mine" });
       await handle.runtime.devices.rename("mini-tavi", "Desk");
-      const third = turnOf(await device.say("Something else", "u4"));
-      expect(third).not.toBe(fresh);
-      await settled(handle, third);
-      expect(await titled(handle, fresh)).toBe("Mine");
-      expect(await titled(handle, third)).toBe("Desk");
+      expect(turnOf(await device.say("Something else", "u4"))).toBe(chat);
+      await settled(handle, chat);
+      expect(await chats(handle)).toEqual([[chat, "Mine"]]);
 
-      // 0 keeps one chat for good.
+      // 0 keeps the conversation too.
       await quietAfter(handle, 0);
       await quiet();
-      expect(turnOf(await device.say("And again", "u5"))).toBe(third);
+      expect(turnOf(await device.say("And again", "u5"))).toBe(chat);
+      await settled(handle, chat);
+      expect(JSON.stringify(requests.at(-1)?.messages)).toContain("Something else");
     });
 
-    it("keeps what the person set in the chat it left, memory turned off above all", async () => {
+    it("finds what was said in it before, which the model is no longer given, and not what it is", async () => {
+      const directory = directories.create();
+      await addDevices(directory, ["mini-tavi"]);
+      const handle = await start(directory);
+      const device = await named(directory, "mini-tavi");
+      const found = async (chat: string, word: string) => {
+        const { matches } = (await handle.runtime.tools.get("sessions.search")?.handler({
+          input: { query: word },
+          context: { workspaceId: "default", principalId: "operator", runId: chat, caller: "test" },
+        } as never)) as { matches: { taskId: string }[] };
+        return matches.map(({ taskId }) => taskId);
+      };
+      const chat = turnOf(await device.say("Tell me about lighthouses", "u1"));
+      await settled(handle, chat);
+      expect(await found(chat, "lighthouses")).toEqual([]);
+      await quietAfter(handle);
+      await quiet();
+      await device.say("What about windmills?", "u2");
+      await settled(handle, chat);
+      expect(await found(chat, "lighthouses")).toEqual([chat]);
+      expect(await found(chat, "windmills")).toEqual([]);
+    });
+
+    it("keeps what the person set in it, memory turned off above all", async () => {
       const directory = directories.create();
       await addDevices(directory, ["mini-tavi"]);
       const { model, requests } = recording();
@@ -447,12 +490,12 @@ describe("devices served by name", () => {
       });
       const device = await named(directory, "mini-tavi");
       const { tasks, chatInstructions } = handle.runtime.store.asPort().repositories;
-      const first = turnOf(await device.say("Tell me something", "u1"));
-      await settled(handle, first);
-      await handle.runtime.taskRouting.choose?.({ workspaceId: "default", principalId: "operator" }, first, chosen);
-      await tasks.setMemoryMode({ taskId: first, mode: "off", now: new Date().toISOString() });
+      const chat = turnOf(await device.say("Tell me something", "u1"));
+      await settled(handle, chat);
+      await handle.runtime.taskRouting.choose?.({ workspaceId: "default", principalId: "operator" }, chat, chosen);
+      await tasks.setMemoryMode({ taskId: chat, mode: "off", now: new Date().toISOString() });
       await chatInstructions.record({
-        taskId: first,
+        taskId: chat,
         text: "Answer in one sentence.",
         author: "operator:ui",
         expectedRevision: 0,
@@ -460,18 +503,20 @@ describe("devices served by name", () => {
       });
       await quietAfter(handle);
       await quiet();
-      const second = turnOf(await device.say("Something new", "u2"));
-      expect(second).not.toBe(first);
-      expect((await tasks.get(second))?.memoryMode).toBe("off");
-      expect((await chatInstructions.current(second))?.text).toBe("Answer in one sentence.");
-      await settled(handle, second);
-      expect(requests.at(-1)).toMatchObject({ runId: second, ...chosen });
+      expect(turnOf(await device.say("Something new", "u2"))).toBe(chat);
+      await waitFor(() => requests.length === 2);
+      await settled(handle, chat);
+      expect((await tasks.get(chat))?.memoryMode).toBe("off");
+      expect(requests.at(-1)).toMatchObject({ runId: chat, ...chosen });
+      expect(JSON.stringify(requests.at(-1))).toContain("Answer in one sentence.");
+      expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain("Tell me something");
     });
 
-    it("is not left while a turn is being stopped, nor kept by the time of day", async () => {
+    it("goes on as it was while a turn is being stopped, and is not kept so by the time of day", async () => {
       const directory = directories.create();
       await addDevices(directory, ["mini-tavi"]);
-      const handle = await start(directory, speaksOn);
+      const { model, requests } = recording(speaksOn);
+      const handle = await start(directory, model);
       const device = await named(directory, "mini-tavi");
       await quietAfter(handle);
       const first = turnOf(await device.say("Tell me something long", "u1"));
@@ -487,7 +532,10 @@ describe("devices served by name", () => {
       await quiet();
       // Answered with no model, it is said in the chat there is and does not make it a fresh one.
       expect((await device.say("What time is it?", "u3")).kind).toBe("intent");
-      expect(turnOf(await device.say("Something new", "u4"))).not.toBe(first);
+      expect(JSON.stringify(requests.at(-1)?.messages)).toContain("something long");
+      expect(turnOf(await device.say("Something new", "u4"))).toBe(first);
+      await waitFor(() => JSON.stringify(requests.at(-1)?.messages).includes("Something new"));
+      expect(JSON.stringify(requests.at(-1)?.messages)).not.toContain("something long");
     });
   });
 

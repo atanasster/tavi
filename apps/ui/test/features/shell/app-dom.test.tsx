@@ -19,6 +19,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import type { CanvasRun, CanvasState, CanvasStore } from "../../../src/features/chat/store/types.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { click, flush, mount, unmountAll } from "../../support/dom.js";
+import { taskRow } from "../../support/rows.js";
 
 /**
  * The shell, composed. Every part of it is asserted on its
@@ -1974,6 +1975,32 @@ describe("approval decisions", () => {
       "Deny…",
     ]);
     expect(page.textContent).toContain("in this chat for a day, or until it rolls over");
+  });
+  it("says a grant in a named device's chat lasts until tomorrow, and one in an ordinary chat lasts the chat", async () => {
+    const assessed = {
+      ...request("c1", "mutating"),
+      risk: { level: "medium" as const, reasons: [], tainted: false },
+      allowedScopes: ["once", "session"] as const,
+    };
+    const runs = [
+      run(
+        "ui-1",
+        "p",
+        { taskId: "task-1", status: "awaiting_approval", pending: [{ taskId: "task-1", steps: 1, requests: [assessed] }] },
+        { roundCalls: { 1: ["c1"] } },
+      ),
+    ];
+    const buttons = async (extra: Partial<TaskListRow>): Promise<(string | null)[]> => {
+      const fake = fakeStore({
+        connection: "ready",
+        runs,
+        directory: { rows: [taskRow("task-1", "Kitchen", extra)], needs: [], needsTruncated: false, loading: false },
+      });
+      const page = await mount(<App store={fake.store} client={silent} workspaceId="default" />);
+      return [...page.querySelectorAll(".round button")].map((button) => button.textContent);
+    };
+    expect(await buttons({ deviceChat: true })).toContain("Allow until tomorrow");
+    expect(await buttons({})).toContain("Allow for this chat");
   });
   it("applies a scoped approval to the checked calls only", async () => {
     const decided: unknown[] = [];

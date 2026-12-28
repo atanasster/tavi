@@ -197,8 +197,9 @@ names (`git push`, `rm -r`, `curl`), a shell, an interpreter, a wrapper, one
 that runs a downloaded package (`npm exec`) or changes standing config (`go
 env -w`), or a line with a redirect — is granted exactly. `always` always
 stores the exact line. In a
-Home, or a chat that came from Telegram or email, a grant lasts a day or until
-the chat rolls over into its next epoch, whichever comes first — so a click
+Home, a chat that came from Telegram or email, or the chat of a device served
+by name, a grant lasts a day or until the chat rolls over into its next epoch
+(a device's: until it begins afresh after a quiet spell), whichever comes first — so a click
 never becomes a standing rule there; the rollover ends its workers' grants
 too, and `/new` ends them as well. Anywhere else it lasts the chat. Settings →
 Permissions and `tavi permissions grants` show when one ends, and `tavi serve`
@@ -213,11 +214,12 @@ and removes your allow rules. It adds nothing and removes no deny or ask rule �
 either would widen what runs unasked; use `tavi permissions rm`. A standing
 rule from the canvas comes only from approving a call with *Always allow*,
 which stores an operator rule matching exactly what the round showed;
-`session` grants exactly that for the rest of this chat (in Home or a
-messaging chat: a day, or until it rolls over). The chat's card says **Allow
-for this chat**, and in Home **Allow until tomorrow**; the Command Center's
-inbox says the same — **Allow until tomorrow** on a card from a Home or a
-messaging chat (the owner marks those rounds `lastingChat` in
+`session` grants exactly that for the rest of this chat (in Home, a
+messaging chat or a named device's chat: a day, or until it rolls over or
+begins afresh). The chat's card says **Allow
+for this chat**, and in those chats **Allow until tomorrow**; the Command Center's
+inbox says the same — **Allow until tomorrow** on a card from one of those
+chats (the owner marks those rounds `lastingChat` in
 `tavi approvals list`), **Allow for this chat** elsewhere.
 A rule made for every workspace is labelled *All workspaces*, here and in
 `tavi permissions`.
@@ -402,8 +404,9 @@ read-only tools run side by side in one step.
 
 A round of gated calls waits for a decision. It can be decided:
 
-- in `tavi chat`, with keys: `y` once, `s` for the rest of this chat (in Home
-  or a messaging chat: a day, or until it rolls over), `a` always, `n` reject,
+- in `tavi chat`, with keys: `y` once, `s` for the rest of this chat (in Home,
+  a messaging chat or a named device's: a day, or until it rolls over), `a`
+  always, `n` reject,
   `N` reject with a reason — `s` and `a` only where every call offers them;
 - in the canvas, whose buttons also show each call's risk and exactly what it
   runs;

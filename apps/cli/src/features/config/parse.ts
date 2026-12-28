@@ -229,9 +229,9 @@ Keys:
                              asked a question. Default: 600
   voice.sessionIdleMs        0-86400000: once a spoken device's chat has been
                              idle this long, in ms, the next turn starts short;
-                             0 never. A device served by name begins a new chat;
-                             under tavi serve --profile device, Home is folded
-                             in the background. Default: 600000
+                             0 never. A device served by name begins its one
+                             chat afresh; under tavi serve --profile device,
+                             Home is folded in the background. Default: 600000
   voice.speculativePrefill   on or off: a spoken device's partial transcript
                              starts the model reading the prompt before you
                              have finished speaking, so the reply starts

@@ -43,14 +43,15 @@ import { Command } from "../../ui/Command.js";
 import { withParts } from "../../ui/with-parts.js";
 
 /**
- * Whether a run is a turn of a chat that never ends — the person's Home, or a
- * messaging conversation's chat — where a `session` grant lasts a day or until
- * the chat rolls over, so its button says "until tomorrow".
+ * Whether a run is a turn of a chat that never ends — the person's Home, a
+ * messaging conversation's chat or a named device's — where a `session` grant
+ * lasts a day or until the chat rolls over, so its button says "until tomorrow".
  */
 export function lastingChatOf(run: CanvasRun, state: Pick<CanvasState, "home" | "directory">): boolean {
   const taskId = run.run.taskId ?? run.continues;
   if (run.toHome === true || (taskId !== undefined && taskId === state.home)) return true;
-  return taskId !== undefined && state.directory?.rows.find((row) => row.taskId === taskId)?.origin === "messaging";
+  const row = taskId === undefined ? undefined : state.directory?.rows.find((listed) => listed.taskId === taskId);
+  return row?.origin === "messaging" || row?.deviceChat === true;
 }
 /** Whether a run's chat is another person's: what is allowed there for good is allowed in their chats, not the reader's. */
 export function theirChatOf(run: CanvasRun, state: Pick<CanvasState, "directory">, me: string): boolean {
@@ -167,7 +168,7 @@ export const RunView = memo(function RunView({
 }: {
   readonly run: CanvasRun;
   readonly timeZone: string | undefined;
-  /** A turn of a Home or a messaging conversation's chat, where "Allow for this chat" lasts a day. */
+  /** A turn of a Home, a messaging conversation's chat or a named device's, where "Allow for this chat" lasts a day. */
   readonly lastingChat?: boolean;
   /** The chat is another person's. */
   readonly theirs?: boolean;

@@ -196,7 +196,7 @@ browser on example.com", naming the site it asked for. A decision allows the
 browser **on that site only**:
 
 - **Allow for this chat**: the browser on that site, for the rest of this chat
-  (in Home or a messaging chat it says **Allow until tomorrow**: a day, or
+  (in Home, a messaging chat or a named device's it says **Allow until tomorrow**: a day, or
   until the chat rolls over). Opening another site asks again, and so does the
   next click, typing or screenshot on a page a link or a redirect took the
   browser to on another site: a browser call is held to the host its page is

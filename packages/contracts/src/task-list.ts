@@ -154,6 +154,8 @@ export const TaskListRowSchema = z
     chatNotes: z.number().int().positive().optional(),
     /** What chat the task is; absent for an ordinary chat recorded before kinds. */
     chatKind: z.enum(CHAT_KINDS).optional(),
+    /** The chat of a device served by name (`isDeviceChat`), where a chat grant lasts a day. Absent: not one, or an older owner. */
+    deviceChat: z.literal(true).optional(),
     parentChatId: IdSchema.optional(),
     /** The chat's own memory mode: absent while memory is on, or from an older owner. */
     memoryMode: z.enum(CHAT_MEMORY_MODES).optional(),
