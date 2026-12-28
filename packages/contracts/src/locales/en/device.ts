@@ -47,6 +47,13 @@ export const device = {
   "card.say.app": "That needs your OK in the Tavi app.",
   "intent.volumeUp": "Louder.",
   "intent.volumeDown": "Quieter.",
+  /** What is said of the pages on a screen, as one is removed or kept up (`page-words.ts`). */
+  "page.removed": "{page} was removed.",
+  "page.back": "{page} is back.",
+  "page.stays": "{page} stays on the screen.",
+  "page.clock": "The clock comes back when nobody is here.",
+  "page.noneIsUp": "This page always stays. Only pages you asked for can be removed or kept up.",
+  "page.noRoom": "There is no room for {page}. Remove another page first.",
   /** What a command read with no model says as the device does it (`commands.ts`). */
   "command.volumeSet": "Volume {level}.",
   "command.alreadyListening": "My microphone is already on.",

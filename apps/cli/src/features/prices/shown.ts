@@ -2,7 +2,7 @@ import type { DeviceLiveNumber } from "@tavi/contracts";
 
 import type { PageKind } from "../device/pages.js";
 import type { Reading } from "../device/reads.js";
-import { isCoin, priceSource, priceText, type PriceQuote, type PriceReader } from "./finnhub.js";
+import { isCoin, otherNames, priceSource, priceText, type PriceQuote, type PriceReader } from "./finnhub.js";
 
 /** How a price stands on a screen, and as a page of its own there (`device/pages.ts`). */
 
@@ -17,6 +17,7 @@ export function priceState({ missed }: Reading<PriceQuote>, quote: PriceQuote): 
 
 export const pricePages = (prices: Pick<PriceReader, "quote">): PageKind<PriceQuote> => ({
   source: ({ key, title }) => priceSource(prices, { symbol: key, title }),
+  names: otherNames,
   fill: (reading) => {
     const quote = reading.value;
     if (quote === undefined) return undefined;

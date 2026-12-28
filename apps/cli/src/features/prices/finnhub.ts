@@ -66,7 +66,18 @@ const COINS: ReadonlyMap<string, Priced> = new Map([
   ["ethereum", ETHEREUM],
   ["ether", ETHEREUM],
   ["eth", ETHEREUM],
+  ["биткойн", BITCOIN],
+  ["биткойна", BITCOIN],
+  ["биткоин", BITCOIN],
+  ["биткоина", BITCOIN],
+  ["етериум", ETHEREUM],
+  ["етериума", ETHEREUM],
 ]);
+/** What else a person calls what stands under this symbol. */
+export const otherNames = (symbol: string): readonly string[] => [
+  symbol,
+  ...[...COINS].filter(([, coin]) => coin.symbol === symbol).map(([name]) => name),
+];
 /** Traded at all hours. */
 export const isCoin = (symbol: string): boolean => symbol.includes(":");
 

@@ -6035,6 +6035,11 @@ async function dispatchCommand(
               seen: ({ action: _action, ...seen }) => runtime.devicePages.seen(named.id, seen),
               pagesHoldChanged: () => runtime.devicePages.holdsChanged(named.id),
               arrange: ({ action: _action, ...arrange }) => runtime.devicePages.arrange(named.id, arrange),
+              pageSaid: {
+                means: (command) => runtime.devicePages.means(named.id, workspaceId, command),
+                do: (command, key) => runtime.devicePages.said(named.id, workspaceId, command, key),
+                other: () => runtime.devicePages.spokeOf(named.id),
+              },
               takeSetting: async ({ action: _action, part = null, ...said }) => await settingsOf(runtime).said(named.id, part, said),
               loudness: async (change) => {
                 const device = named.record();

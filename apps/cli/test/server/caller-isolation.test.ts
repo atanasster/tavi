@@ -577,6 +577,7 @@ const NO_ROW: Readonly<Record<string, readonly string[]>> = {
     "messaging.recent",
     "messaging.send",
     "reminders.spoken",
+    "screen.pages",
   ],
   "reads or does what is the household's": [
     "display.ask",

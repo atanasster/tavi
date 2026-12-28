@@ -262,6 +262,7 @@ export function namedDeviceDependencies(
     | "chart"
     | "seen"
     | "arrange"
+    | "pageSaid"
     | "pagesHoldChanged"
     | "answerCall"
     | "happened"
@@ -318,6 +319,7 @@ export function namedDeviceDependencies(
       chart: own.chart,
       seen: own.seen,
       arrange: own.arrange,
+      pageSaid: own.pageSaid,
       pagesHoldChanged: own.pagesHoldChanged,
       loudness: own.loudness,
       attachDisplay: own.attachDisplay,

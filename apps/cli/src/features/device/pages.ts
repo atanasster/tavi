@@ -30,6 +30,7 @@ import {
   pageOf,
   putBack,
   removePage,
+  restOn,
   shownWith,
   swapped,
   takeOff,
@@ -40,6 +41,7 @@ import {
   type PageThing,
   type Removed,
 } from "./page-list.js";
+import { isCalled, type PageCommand } from "./page-words.js";
 import type { Reading, Reads, ReadSource } from "./reads.js";
 
 /**
@@ -94,6 +96,8 @@ export interface PageKind<Value> {
   source(subject: PageSubject): ReadSource<Value>;
   /** Undefined where there is nothing to show yet. */
   fill(reading: Reading<Value>): Omit<DeviceFill, "id"> | undefined;
+  /** What a person calls it besides its title. */
+  names?(key: string): readonly string[];
 }
 /** Of whichever value: only the kind itself looks into it. */
 type PageKinds = Partial<Readonly<Record<DeviceThingKind, PageKind<unknown>>>>;
@@ -122,8 +126,23 @@ type PageAnswer =
   | {
       readonly page: "shown" | "added" | "added to this page" | "added on a new page, since that one is full";
       readonly removedToMakeRoom?: string;
+      /** It is up again whenever nobody is there. */
+      readonly staysOnScreen?: true;
     }
   | { readonly page: "no room" | "not shown"; readonly why: string };
+
+/** What came of what was said of a page, and what is on it. */
+export interface PageSaid {
+  readonly done: "removed" | "back" | "stays" | "clock" | "none is up" | "no room";
+  readonly page?: string;
+}
+
+/** What a model is told of it. */
+export type PageToldModel =
+  | PageSaid
+  | { readonly done: "not done"; readonly why: string }
+  /** With what there is, by which it may find what was meant. */
+  | { readonly done: "nothing by that name" | "nothing to put back"; readonly pages: readonly string[] };
 
 export interface PagesOwner {
   /** The device watches: it is sent its pages once it says what is looked at. Answers how to stop. */
@@ -138,6 +157,16 @@ export interface PagesOwner {
   ask(context: InvocationContext, subject: PageSubject, just: unknown): Promise<PageAnswer | undefined>;
   /** Takes these off the pages of the device whose chat asks, one of them by its key or all of the kind: how many went. Undefined as for `ask`. */
   remove(context: InvocationContext, what: { readonly kind: DeviceThingKind; readonly key?: string }): Promise<number | undefined>;
+  /** Whether the device has such pages: none without a name. */
+  has(deviceId: string | undefined): boolean;
+  /** Whether it is of something there: "remove milk" is of the shopping, and "put it back" of nothing where nothing was removed, or where something else was spoken of since. */
+  means(deviceId: string, workspaceId: string, command: PageCommand): boolean;
+  /** Does what somebody said of the pages there. `asks`: the key of what they said, by which a page that comes of it is known. Undefined where it means nothing there. */
+  said(deviceId: string, workspaceId: string, command: PageCommand, asks?: string): PageSaid | undefined;
+  /** The same for a model that read it in what a person said: what puts a page up is for whoever is at the device alone, as in `ask`. Undefined for a chat that is no device's with pages. */
+  saidIn(context: InvocationContext, command: PageCommand): Promise<PageToldModel | undefined>;
+  /** Something else was said there, which a turn began on. */
+  spokeOf(deviceId: string): void;
   /** The device was taken out, or another added under its id: what it showed is nobody's. */
   forget(deviceId: string): void;
 }
@@ -160,11 +189,43 @@ interface Watching {
 
 const titlesOf = (page: ListedPage): string => page.name ?? page.on.map(({ title }) => title).join(", ");
 
+const titleOfRemoved = (one: Removed): string => ("thing" in one ? one.thing.title : titlesOf(one.page));
+/** Where all that was removed stands again, since somebody asked for it anew. */
+function thereAgain(list: PageList, one: Removed): ListedPage | undefined {
+  const things = "thing" in one ? [one.thing] : one.page.on;
+  const pages = things.map((thing) => list.pages.find(({ on }) => on.some(({ kind, key }) => kind === thing.kind && key === thing.key)));
+  return pages.includes(undefined) ? undefined : pages[0];
+}
+/** As many of these as may be are back, and the page of the first of them: the last goes first, since each stood where it did once those after it were gone. `left`: there is no room for them. */
+function allBack(
+  list: PageList,
+  removed: readonly Removed[],
+  holds: number,
+):
+  | { readonly list: PageList; readonly page: ListedPage; readonly back: readonly Removed[]; readonly left: readonly Removed[] }
+  | undefined {
+  let there: { readonly list: PageList; readonly page: ListedPage } | undefined;
+  const back: Removed[] = [];
+  const left: Removed[] = [];
+  for (const one of removed.toReversed()) {
+    const now = there?.list ?? list;
+    const again = thereAgain(now, one);
+    const put = again === undefined ? putBack(now, one, holds) : { list: now, page: again };
+    if (put !== undefined) there = put;
+    (put === undefined ? left : back).unshift(one);
+  }
+  return there === undefined ? undefined : { ...there, back, left };
+}
+
 export function createDevicePages(deps: PagesDependencies): PagesOwner {
   const kept = new Map<string, Kept | undefined>();
   const watching = new Map<string, Watching>();
   /** What one step removed, the first of it first. */
-  const removed = new Map<string, { readonly what: readonly Removed[]; readonly untilMs: number }>();
+  const removed = new Map<string, { readonly what: readonly Removed[]; readonly untilMs: number; readonly spokeSince?: true }>();
+  /** What was said last and did something, so that a retry does it no second time. */
+  const heard = new Map<string, { readonly key: string; readonly said: PageSaid }>();
+  /** What somebody said to keep that is on no page yet: it is once the turn they began has asked for it. */
+  const keeps = new Map<string, { readonly key: string; readonly called: string; readonly used?: true }>();
   /** When each page was looked at last, by a count of its own: a clock may be set back. */
   const used = new Map<string, Map<number, number>>();
   let looks = 0;
@@ -203,6 +264,11 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     if (last !== undefined && last.untilMs > nowMs()) return last.what;
     removed.delete(deviceId);
     return [];
+  };
+  /** And what somebody means by it: "it" is something else once something else was spoken of. */
+  const canBeBack = (deviceId: string, { it }: { readonly it?: true }): readonly Removed[] => {
+    const could = removedOn(deviceId);
+    return it === true && removed.get(deviceId)?.spokeSince === true ? [] : could;
   };
   const wasRemoved = (deviceId: string, what: readonly Removed[]): void => {
     if (what.length > 0) removed.set(deviceId, { what, untilMs: nowMs() + PUT_BACK_MS });
@@ -270,11 +336,30 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     return { deviceId, watch, holds };
   };
 
-  /** Whether whoever is at the device asked for this themself: not a rule or another chat that has it do something, nor what goes on by itself for minutes after. */
-  const askedThere = async (deviceId: string, { runId, chatTaskId }: InvocationContext): Promise<boolean> => {
-    if (chatTaskId !== undefined && chatTaskId !== runId) return false;
+  /** The key of what whoever is at the device asked for themself: not of a rule or another chat that has it do something, nor what goes on by itself for minutes after. */
+  const askedThere = async (deviceId: string, { runId, chatTaskId }: InvocationContext): Promise<string | undefined> => {
+    if (chatTaskId !== undefined && chatTaskId !== runId) return undefined;
     const began = (await deps.tasks.listAdmissions(runId)).findLast(({ kind }) => kind === "start" || kind === "reply");
-    return began?.operationKey.startsWith(deviceOperationKey("", deviceId)) === true;
+    return began?.operationKey.startsWith(deviceOperationKey("", deviceId)) === true ? began.operationKey : undefined;
+  };
+  /** A device whose pages somebody speaks of: its list, where whose it is may act there. */
+  const saidOn = (deviceId: string, workspaceId: string) => {
+    const watch = watching.get(deviceId);
+    const holds = watch?.glass.holds();
+    if (watch === undefined || holds === undefined || watch.workspaceId !== workspaceId) return undefined;
+    const kept = keptOn(deviceId);
+    const list = listOf(deviceId, workspaceId);
+    return { watch, holds, list, theirs: kept === list ? kept : undefined };
+  };
+  /** What somebody calls so, on the page that is up before any other. */
+  const calledOn = (list: PageList, called: string, up?: ListedPage): PageThing | undefined =>
+    [...(up?.on ?? []), ...thingsOf(list)].find(({ kind, key, title }) =>
+      isCalled(called, [title, ...(deps.kinds[kind]?.names?.(key) ?? [])]),
+    );
+  /** Whether what somebody calls so is on the page that is there when nobody is. */
+  const isKept = (list: PageList, called: string): boolean => {
+    const rest = list.pages.find(({ id }) => id === list.rest);
+    return rest !== undefined && calledOn({ ...list, pages: [rest] }, called) !== undefined;
   };
   /** Glass that has room for less than a page has: what is over has pages of its own from now on, as far as there may be so many. */
   const fit = (deviceId: string, workspaceId: string, holds: number): void => {
@@ -283,6 +368,47 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     if (theirs !== list) return;
     const fits = fitted(list, holds);
     if (fits !== list) keep(deviceId, theirs, fits);
+  };
+  const done = (deviceId: string, workspaceId: string, command: PageCommand, key?: string): PageSaid | undefined => {
+    const asks = saidOn(deviceId, workspaceId);
+    if (asks === undefined) return undefined;
+    const { theirs, list, watch, holds } = asks;
+    const [seen] = inView(deviceId, watch);
+    const up = seen === undefined ? undefined : pageOf(list, seen.id);
+    if (command.do === "clock") {
+      if (command.called !== undefined && !isKept(list, command.called)) return undefined;
+      if (theirs !== undefined) change(deviceId, theirs, { ...list, rest: undefined });
+      return { done: "clock" };
+    }
+    if (command.do === "back") {
+      const could = canBeBack(deviceId, command);
+      const [first] = could;
+      if (theirs === undefined || first === undefined) return undefined;
+      const put = allBack(list, could, holds);
+      // What has no room stays to be put back: somebody may remove another page first.
+      if (put === undefined) return { done: "no room", page: titleOfRemoved(first) };
+      removed.delete(deviceId);
+      wasRemoved(deviceId, put.left);
+      change(deviceId, theirs, put.list, put.page.id);
+      return { done: "back", page: put.back.map(titleOfRemoved).join(", ") };
+    }
+    const thing = command.called === undefined ? undefined : calledOn(list, command.called, up);
+    const page = thing === undefined ? (command.called === undefined ? up : undefined) : pageOf(list, thing.id);
+    if (page === undefined || theirs === undefined) {
+      if (command.called === undefined) return { done: "none is up" };
+      if (command.do === "keep" && key !== undefined) keeps.set(deviceId, { key, called: command.called });
+      return undefined;
+    }
+    if (command.do === "keep") {
+      const next = restOn(list, page.id);
+      if (next !== undefined) change(deviceId, theirs, next, page.id);
+      return { done: "stays", page: titlesOf(page) };
+    }
+    const off = thing === undefined ? removePage(list, page.id) : takeOff(list, thing.id);
+    if (off?.removed === undefined) return undefined;
+    wasRemoved(deviceId, [off.removed]);
+    change(deviceId, theirs, off.list);
+    return { done: "removed", page: titleOfRemoved(off.removed) };
   };
 
   return {
@@ -355,11 +481,12 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
         const could = removedOn(deviceId);
         const back = arrange.page === undefined ? could : could.filter((one) => one.page.id === arrange.page);
         const rest = could.filter((one) => !back.includes(one));
-        // The last first: each stood where it did once those after it were gone.
-        for (const one of back.toReversed()) next = putBack(next ?? list, one, holds)?.list ?? next;
+        const put = allBack(list, back, holds);
+        // Where it is there again already, under another number, the board that put it back is told so.
+        next = put?.list === list ? undefined : put?.list;
         if (next !== undefined && theirs === list) {
           removed.delete(deviceId);
-          wasRemoved(deviceId, rest);
+          wasRemoved(deviceId, [...rest, ...(put?.left ?? [])]);
         }
       } else next = what === "move" ? moveTo(list, thing, arrange.page, holds) : swapped(list, thing, arrange.with ?? 0);
       // Of one who may not act there now nothing is shown, and nothing is changed.
@@ -377,8 +504,8 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       if (asks === undefined) return undefined;
       const { deviceId, watch, holds } = asks;
       const { workspaceId, principalId } = context;
-      if (!(await askedThere(deviceId, context)))
-        return { page: "not shown", why: "only what somebody asks at the device itself goes on its screen" };
+      const began = await askedThere(deviceId, context);
+      if (began === undefined) return { page: "not shown", why: "only what somebody asks at the device itself goes on its screen" };
       const list = listOf(deviceId, workspaceId);
       const [first] = inView(deviceId, watch);
       const asked = askedFor(list, subject, {
@@ -390,14 +517,26 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       if (asked.how === "no-room") return { page: "no room", why: "every page on this device is full: something has to be removed first" };
       const source = sourceOf({ ...subject, id: 0, deep: 0 });
       if (source !== undefined) deps.reads.knows(source, just);
-      change(deviceId, { workspaceId, principalId }, asked.list, asked.page.id);
+      // It is what they named; else the first that they asked for, which they may have called something else.
+      const wanted = keeps.get(deviceId);
+      const named =
+        wanted?.key === began && isCalled(wanted.called, [subject.title, ...(deps.kinds[subject.kind]?.names?.(subject.key) ?? [])]);
+      const stays = named || (wanted?.key === began && wanted.used !== true);
+      if (named) keeps.delete(deviceId);
+      else if (stays) keeps.set(deviceId, { ...wanted, used: true });
+      const next = (stays ? restOn(asked.list, asked.page.id) : undefined) ?? asked.list;
+      change(deviceId, { workspaceId, principalId }, next, asked.page.id);
       const how = {
         there: "shown",
         new: "added",
         joined: "added to this page",
         full: "added on a new page, since that one is full",
       } as const;
-      return { page: how[asked.how], ...definedOnly({ removedToMakeRoom: asked.instead && titlesOf(asked.instead) }) };
+      return {
+        page: how[asked.how],
+        ...definedOnly({ removedToMakeRoom: asked.instead && titlesOf(asked.instead) }),
+        ...(stays ? { staysOnScreen: true as const } : {}),
+      };
     },
     async remove(context, { kind, key }) {
       const asks = await askingOn(context);
@@ -415,9 +554,43 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       if (gone.length > 0) change(deviceId, context, list);
       return gone.length;
     },
+    has: (deviceId) => deviceId !== undefined && watching.get(deviceId)?.glass.holds() !== undefined,
+    means(deviceId, workspaceId, command) {
+      const asks = saidOn(deviceId, workspaceId);
+      if (asks === undefined) return false;
+      if (command.do === "back") return canBeBack(deviceId, command).length > 0;
+      if (command.do === "clock") return command.called === undefined || isKept(asks.list, command.called);
+      return command.called === undefined || calledOn(asks.list, command.called) !== undefined;
+    },
+    said(deviceId, workspaceId, command, key) {
+      const before = heard.get(deviceId);
+      if (key !== undefined && before?.key === key) return before.said;
+      const said = done(deviceId, workspaceId, command, key);
+      if (said !== undefined && key !== undefined) heard.set(deviceId, { key, said });
+      return said;
+    },
+    async saidIn(context, command) {
+      const asks = await askingOn(context);
+      if (asks === undefined) return undefined;
+      const { deviceId } = asks;
+      const puts = command.do === "back" || command.do === "keep";
+      if (puts && (await askedThere(deviceId, context)) === undefined)
+        return { done: "not done", why: "only what somebody asks at the device itself goes on its screen" };
+      const pages = (): readonly string[] => listOf(deviceId, context.workspaceId).pages.map(titlesOf);
+      return (
+        done(deviceId, context.workspaceId, command) ??
+        (command.do === "back" ? { done: "nothing to put back", pages: pages() } : { done: "nothing by that name", pages: pages() })
+      );
+    },
+    spokeOf(deviceId) {
+      const last = removed.get(deviceId);
+      if (last !== undefined) removed.set(deviceId, { ...last, spokeSince: true });
+    },
     forget(deviceId) {
+      keeps.delete(deviceId);
       kept.delete(deviceId);
       removed.delete(deviceId);
+      heard.delete(deviceId);
       used.delete(deviceId);
     },
   };

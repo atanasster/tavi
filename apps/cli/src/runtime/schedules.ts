@@ -15,6 +15,7 @@ import {
 import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/schedule-scheduler";
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
+import { registerPageTool } from "../features/device/page-tool.js";
 import { createDevicePages } from "../features/device/pages.js";
 import { createReads } from "../features/device/reads.js";
 import { STOPPED_LATE, createDeviceCalls } from "../features/device/calls.js";
@@ -332,6 +333,7 @@ export function composeSchedules(composed: RoutinesContext) {
     warn: (message, fields) => logger.warn(message, fields),
   });
   registerPriceTools(tools, { prices, live: deviceLive, pages: devicePages });
+  registerPageTool(tools, { pages: devicePages });
   devices.onChange(({ kind, device }) => {
     if (kind === "changed") {
       void noticeWaitingManifests(

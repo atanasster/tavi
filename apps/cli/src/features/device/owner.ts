@@ -84,6 +84,8 @@ import type { SpokenPosition, SpokenReplies } from "./heard.js";
 import { type IgnoredSpeechCounts, sensorEffectOf, sensorOperationKey, type DeviceSwitches, type SensorState } from "./sensors.js";
 import type { SensorDecisionLine, SensorOutcome } from "./decisions.js";
 import type { SensorDecision, SensorEffect, SensorHub, SensorRule, SensorWeights, WorldSnapshot } from "@tavi/sensors";
+import { matchPageCommand, type PageCommand } from "./page-words.js";
+import type { PageSaid, PagesOwner } from "./pages.js";
 import { answerFastIntent, matchFastIntent, recordFastIntentTurn, type FastIntent } from "./intents.js";
 import { matchDeviceCommand, type DeviceCommand } from "./commands.js";
 import { type deviceDirectionsLog, roundedAzimuth, sectorToLearn, VOICE_DISMISS_WINDOW_MS } from "./voice-learning.js";
@@ -262,6 +264,13 @@ export interface DeviceCommandDependencies {
   /** And that one has room for another number of things, or that it has pages, or none, from now on. */
   readonly pagesHoldChanged?: () => void;
   readonly arrange?: (arrange: Extract<DevicePayload, { readonly action: "arrange" }>) => boolean;
+  /** What somebody says of the pages there. */
+  readonly pageSaid?: {
+    readonly means: (command: PageCommand) => boolean;
+    readonly do: (command: PageCommand, operationKey: string) => ReturnType<PagesOwner["said"]>;
+    /** What was said is of something else: a turn begins on it. */
+    readonly other: () => void;
+  };
   /** Marks Home's saved turn that `operationKey` admitted as heard to `chars` (`TranscriptTurn.heard`), once it is saved. */
   readonly markHeard: (home: string, operationKey: string, chars: number) => Promise<void>;
   /**
@@ -611,8 +620,10 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     };
   if (before === undefined) deps.spokenTo?.();
   const fast = matchedIntent(input.text, heardIn, locale);
+  // Of the pages on its screen, where it has any: what names a thing that is on none of them is the model's.
+  const paged = fast === undefined ? matchedPage(deps, input.text, heardIn, locale) : undefined;
   // Not a fast intent: perhaps a command said another way, read with no model (`commands.ts`).
-  const command = fast === undefined ? await matchedCommand(deps, input.text, heardIn, locale) : undefined;
+  const command = fast === undefined && paged?.means !== true ? await matchedCommand(deps, input.text, heardIn, locale) : undefined;
   // A retry after a dropped connection: answered as the first time, and nothing moves again.
   const answered = deps.sensors.commands.get(operationKey);
   if (answered !== undefined) return answered;
@@ -653,11 +664,25 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
     deps.embody?.({ kind: "utterance", atMs: deps.monotonicMs() });
     await noteVoiceActed(deps, heardFrom);
   }
+  if (paged !== undefined) {
+    const said = deps.pageSaid?.do(paged.command, operationKey);
+    if (said !== undefined)
+      return await answeredAtOnce(
+        deps,
+        principalId,
+        operationKey,
+        input.text,
+        "page",
+        { text: pageWords(said, paged.locale), effects: [] },
+        paged.locale,
+      );
+  }
   if (command !== undefined && command.command.kind !== "intent" && command.command.kind !== "camera.look") {
     const done = await commandOnDevice(deps, principalId, operationKey, input.text, command.command, command.locale);
     if (done !== undefined) return done;
   }
   if (matched === undefined) {
+    deps.pageSaid?.other();
     await yieldSensorTurn(deps);
     // "What do you see?", said and finished: the turn starts with the look, so the model is asked once, with the
     // picture. Only with a camera attached, the mute switch off and Home on a local model that reads images; else
@@ -798,7 +823,6 @@ async function commandOnDevice(
   command: Exclude<DeviceCommand, { kind: "intent" | "camera.look" }>,
   locale: Locale,
 ): Promise<DeviceAnswer | undefined> {
-  const asked = deps.now();
   const t = coreIn(locale);
   let answer: { readonly text: string; readonly effects: readonly DeviceEffect[] };
   switch (command.kind) {
@@ -849,6 +873,39 @@ async function commandOnDevice(
       answer = { text: t(motionWords(command)), effects: [] };
     }
   }
+  return await answeredAtOnce(deps, principalId, operationKey, prompt, command.kind, answer, locale);
+}
+
+/** What was said of a page, in words. */
+function pageWords({ done, page = "" }: PageSaid, locale: Locale): string {
+  const t = coreIn(locale);
+  switch (done) {
+    case "removed":
+      return t("page.removed", { page });
+    case "back":
+      return t("page.back", { page });
+    case "stays":
+      return t("page.stays", { page });
+    case "clock":
+      return t("page.clock");
+    case "none is up":
+      return t("page.noneIsUp");
+    case "no room":
+      return t("page.noRoom", { page });
+  }
+}
+
+/** Something was done with no model: its answer is saved in Home's history, and a retry is told the same. */
+async function answeredAtOnce(
+  deps: DeviceCommandDependencies,
+  principalId: string,
+  operationKey: string,
+  prompt: string,
+  intent: string,
+  answer: { readonly text: string; readonly effects: readonly DeviceEffect[] },
+  locale: Locale,
+): Promise<DeviceAnswer> {
+  const asked = deps.now();
   const home = await deps.homeOf(deps.workspaceId, principalId);
   if (home !== undefined)
     await recordFastIntentTurn(deps.transcripts, {
@@ -867,7 +924,7 @@ async function commandOnDevice(
   });
   const done: DeviceAnswer = {
     ok: true,
-    result: { kind: "intent", intent: command.kind, text: answer.text, lang: locale, effects: answer.effects },
+    result: { kind: "intent", intent, text: answer.text, lang: locale, effects: answer.effects },
   };
   remember(deps.sensors.commands, operationKey, done);
   deps.embody?.({ kind: "spoken" });
@@ -1016,6 +1073,21 @@ function matchedIntent(text: string, first: Locale, then: Locale): { readonly in
   return undefined;
 }
 
+/** What `text` says of the pages on the device's screen, in `first`, else in `then`; and whether it means something there. */
+function matchedPage(
+  { pageSaid }: Pick<DeviceCommandDependencies, "pageSaid">,
+  text: string,
+  first: Locale,
+  then: Locale,
+): { readonly command: PageCommand; readonly locale: Locale; readonly means: boolean } | undefined {
+  if (pageSaid === undefined) return undefined;
+  for (const locale of first === then ? [first] : [first, then]) {
+    const command = matchPageCommand(text, locale);
+    if (command !== undefined) return { command, locale, means: pageSaid.means(command) };
+  }
+  return undefined;
+}
+
 /**
  * Words heard so far of an utterance: whether they are only a backchannel, and on stable ones, a prefill of the
  * prompt they would make. Not for a backchannel or a fast intent, which never reach the model, nor while Home's
@@ -1032,6 +1104,7 @@ async function partialOnDevice(
   const backchannel = isBackchannel(text, heardIn) || (heardIn !== locale && isBackchannel(text, locale));
   if (deps.sensors.muted || !input.stable || text === "" || backchannel || matchedIntent(text, heardIn, locale) !== undefined)
     return { backchannel, prefilling: false };
+  if (matchedPage(deps, text, heardIn, locale)?.means === true) return { backchannel, prefilling: false };
   // A command the device may do itself is not read ahead either; "what do you see" is a turn, and is.
   const command = await matchedCommand(deps, text, heardIn, locale);
   if (command !== undefined && command.command.kind !== "camera.look") return { backchannel, prefilling: false };

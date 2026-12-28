@@ -104,6 +104,30 @@ describe.skipIf(program === undefined)("a board's own pages, with a real server 
     const both = "Apple $273.40, Tesla $412.10";
     await board.until(`Tesla in page: ${both}`);
 
+    // By voice, with no model asked: the page that is up goes, is back, and one is there when nobody is.
+    const said = async (id: number, text: string): Promise<string> => {
+      link.send({ type: "say", id, text });
+      const parts = () => link.messages.filter((one) => one.type === "reply" && one["id"] === id);
+      await waitFor(() => parts().some((one) => one["last"] === true));
+      const answer = parts()
+        .map((one) => one["text"])
+        .join("");
+      return answer;
+    };
+    await board.does("pass 500");
+    // Its face is over the pages while somebody talks, and it is still the page of before that they mean.
+    await board.does("talk 1");
+    await board.does("pass 500");
+    expect(await said(3, "Remove this page")).toBe("Tesla was removed.");
+    await board.does("talk 0");
+    await board.until("Apple in page: Apple $273.40");
+    expect(await said(4, "Put it back")).toBe("Tesla is back.");
+    await board.until(`Tesla in page: ${both}`);
+    expect(await said(5, "Keep Apple on the screen")).toBe("Apple stays on the screen.");
+    await board.until(`Apple in page: ${both}`);
+    await board.does("turn 1");
+    await board.until(`Tesla in page: ${both}`);
+
     // Turned to: the server is told, and what was just read is not read again.
     const before = reads.length;
     expect(await board.does("turn -1")).toBe(`Apple in page: ${both}`);

@@ -157,6 +157,8 @@ const CENSUS: Readonly<Record<string, readonly [z.infer<typeof ToolSinkSchema>, 
   "todos.remove": ["persist"],
   "schedules.create": ["persist"],
   "schedules.update": ["persist"],
+  // the pages of the device that asks: only things that are on them already, by their number
+  "screen.pages": ["none"],
   "schedules.pause": ["persist"],
   "schedules.resume": ["persist"],
   "schedules.cancel": ["persist"],

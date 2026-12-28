@@ -163,7 +163,7 @@ const PATTERNS: Readonly<Record<Locale, LocalePatterns>> = {
 };
 
 /** An utterance as the patterns read it: lower case, no punctuation, one space between words, curly quotes straight. */
-function normalised(text: string, locale: Locale): string {
+export function plainWords(text: string, locale: Locale): string {
   const patterns = PATTERNS[locale];
   let words = text
     .toLocaleLowerCase(INTL_LOCALE[locale])
@@ -186,7 +186,7 @@ function amountOf(raw: string, locale: Locale): number | undefined {
  */
 export function matchFastIntent(text: string, locale: Locale): FastIntent | undefined {
   if (text.length > 80) return undefined;
-  const words = normalised(text, locale);
+  const words = plainWords(text, locale);
   if (words.length === 0) return undefined;
   const patterns = PATTERNS[locale];
   // A timer first: "stop the timer" is not "stop".

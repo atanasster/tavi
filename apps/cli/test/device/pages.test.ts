@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { namedDeviceStateFolder } from "../../src/features/device/named.js";
 import { createDevicePages, type PageKind } from "../../src/features/device/pages.js";
+import type { PageCommand } from "../../src/features/device/page-words.js";
 import { createReads } from "../../src/features/device/reads.js";
 
 /** The pages that a person asked a device for, and what of them is read, on a clock the test moves. */
@@ -46,6 +47,7 @@ function setUp(directory = directories.create(), holds = 1) {
         return at.costs;
       },
     }),
+    names: (key) => (key === "BITCOIN" ? ["биткойн"] : []),
     fill: ({ value }) =>
       value === undefined ? undefined : { at: at.traded ?? Math.floor(at.now / 1_000), state: "live", price: { value } },
   };
@@ -382,6 +384,162 @@ describe("the pages of a device", () => {
     // One sentence took them off, and one puts them back.
     expect(desk.does({ do: "back" })).toBe(true);
     expect(desk.titles()).toBe("Apple Tesla");
+  });
+
+  it("are removed, put back and kept up as somebody says it, by whatever they call them", async () => {
+    const { at, pages, watch } = setUp();
+    const { got, looks, titles, page } = watch();
+    const says = (command: PageCommand, key?: string) => pages.said(DESK, "default", command, key);
+    looks("lit");
+    // With no page up that was asked for there is none to remove; and what is on none is the model's to understand.
+    expect(says({ do: "remove" })).toEqual({ done: "none is up" });
+    await pages.ask(asking(), price("Bitcoin"), "9");
+    await pages.ask(asking(), price("Apple"), "9");
+    expect(pages.means(DESK, "default", { do: "remove", called: "milk" })).toBe(false);
+    expect(says({ do: "remove", called: "milk" })).toBeUndefined();
+    expect(pages.means(DESK, "default", { do: "back" })).toBe(false);
+    // The one that is up, and one by another of its names.
+    looks("lit", "Apple");
+    expect(says({ do: "remove" })).toEqual({ done: "removed", page: "Apple" });
+    expect(titles()).toBe("Bitcoin");
+    expect(pages.means(DESK, "default", { do: "back" })).toBe(true);
+    expect(says({ do: "back" })).toEqual({ done: "back", page: "Apple" });
+    expect(got.went.at(-1)).toBe(page("Apple"));
+    expect(says({ do: "remove", called: "биткойн" })).toEqual({ done: "removed", page: "Bitcoin" });
+    expect(says({ do: "back" })).toMatchObject({ done: "back" });
+    expect(titles()).toBe("Bitcoin Apple");
+    // Kept up, until the clock is again.
+    expect(says({ do: "keep", called: "bitcoin" })).toEqual({ done: "stays", page: "Bitcoin" });
+    expect(got.list?.rest).toBe(page("Bitcoin"));
+    expect(says({ do: "clock" })).toEqual({ done: "clock" });
+    expect(got.list).not.toHaveProperty("rest");
+    // What is on no page yet is kept up as the same request brings it, and no other does.
+    at.began = [["reply", `device:${DESK}:keep`]];
+    expect(says({ do: "keep", called: "tesla" }, `device:${DESK}:keep`)).toBeUndefined();
+    expect(await pages.ask(asking(), price("Tesla"), "9")).toEqual({ page: "added", staysOnScreen: true });
+    expect(got.list?.rest).toBe(page("Tesla"));
+    at.began = [["reply", `device:${DESK}:next`]];
+    expect(await pages.ask(asking(), price("Nvidia"), "9")).toEqual({ page: "added" });
+    expect(got.list?.rest).toBe(page("Tesla"));
+    // Of a person who may not act there nothing is changed, and a device without pages has none to speak of.
+    at.allowed = false;
+    expect(says({ do: "remove", called: "tesla" })).toBeUndefined();
+    at.allowed = true;
+    expect(pages.has(DESK)).toBe(true);
+    at.holds = undefined;
+    expect([pages.has(DESK), pages.has(undefined), says({ do: "remove" })]).toEqual([false, false, undefined]);
+  });
+
+  it("are put back as far as there is room, and the answer names those alone", async () => {
+    const { pages, watch } = setUp();
+    const { looks, titles, page, got } = watch();
+    const says = (command: PageCommand) => pages.said(DESK, "default", command);
+    const asksFor = async (...what: readonly string[]) => {
+      for (const one of what) await pages.ask(asking(), price(one), "9");
+    };
+    looks("lit");
+    // Asked for again meanwhile, it is back already, and nothing waits for it any more.
+    await asksFor("Bitcoin", "Apple");
+    says({ do: "remove", called: "bitcoin" });
+    await asksFor("Bitcoin", "Apple");
+    expect(says({ do: "back" })).toEqual({ done: "back", page: "Bitcoin" });
+    expect([titles(), got.went.at(-1)]).toEqual(["Apple Bitcoin", page("Bitcoin")]);
+    expect(says({ do: "back" })).toBeUndefined();
+    // All of them removed at once, and four others there since: two have room, and four wait.
+    await asksFor("C", "D", "E", "F");
+    expect(await pages.remove(asking(), { kind: "price" })).toBe(6);
+    await asksFor("G", "H", "I", "J");
+    expect(says({ do: "back" })).toEqual({ done: "back", page: "E, F" });
+    expect(titles().split(" ")).toHaveLength(6);
+    expect(says({ do: "back" })).toEqual({ done: "no room", page: "Apple" });
+    says({ do: "remove", called: "j" });
+    expect(says({ do: "back" })).toEqual({ done: "back", page: "J" });
+  });
+
+  it("are changed once by what is said once", async () => {
+    const { pages, watch } = setUp();
+    const { looks, titles } = watch();
+    looks("lit");
+    await pages.ask(asking(), price("Bitcoin"), "9");
+    await pages.ask(asking(), price("Apple"), "9");
+    looks("lit", "Apple");
+    const twice = () => pages.said(DESK, "default", { do: "remove" }, "one");
+    expect(twice()).toEqual({ done: "removed", page: "Apple" });
+    looks("lit", "Bitcoin");
+    expect(twice()).toEqual({ done: "removed", page: "Apple" });
+    expect(titles()).toBe("Bitcoin");
+    // Another device by that name has heard nothing of it.
+    pages.forget(DESK);
+    expect(twice()).toEqual({ done: "removed", page: "Bitcoin" });
+  });
+
+  it("are put up by a model for whoever is at the device alone", async () => {
+    const { at, pages, watch } = setUp();
+    const { got, looks, titles } = watch();
+    looks("lit");
+    await pages.ask(asking(), price("Bitcoin"), "9");
+    await pages.ask(asking(), price("Apple"), "9");
+    expect(await pages.saidIn(asking(), { do: "remove", called: "apple" })).toEqual({ done: "removed", page: "Apple" });
+    const went = got.went.length;
+    at.began = [["start", "rule:morning"]];
+    expect(await pages.saidIn(asking(), { do: "back" })).toMatchObject({ done: "not done" });
+    expect(await pages.saidIn(asking(), { do: "keep", called: "bitcoin" })).toMatchObject({ done: "not done" });
+    expect([got.went.length, got.list?.rest, titles()]).toEqual([went, undefined, "Bitcoin"]);
+    at.began = [["reply", `device:${DESK}:said`]];
+    expect(await pages.saidIn(asking(), { do: "remove", called: "milk" })).toEqual({ done: "nothing by that name", pages: ["Bitcoin"] });
+    expect(await pages.saidIn(asking(), { do: "back" })).toEqual({ done: "back", page: "Apple" });
+    expect(await pages.saidIn(asking(), { do: "back" })).toEqual({ done: "nothing to put back", pages: ["Bitcoin", "Apple"] });
+    expect(await pages.saidIn(asking("typed"), { do: "remove" })).toBeUndefined();
+  });
+
+  it("are meant by what is said of them, and not by what is said of something else", async () => {
+    const { at, pages, watch } = setUp(undefined, 4);
+    const { got, looks, page, does, thing, titles } = watch();
+    const says = (command: PageCommand, key?: string) => pages.said(DESK, "default", command, key);
+    const means = (command: PageCommand, workspaceId = "default") => pages.means(DESK, workspaceId, command);
+    looks("lit");
+    await pages.ask(asking(), price("Bitcoin"), "9");
+    await pages.ask(asking(), price("Tesla"), "9");
+    does({ do: "move", thing: thing("Tesla") });
+    expect(titles()).toBe("Bitcoin Tesla");
+    says({ do: "keep", called: "bitcoin" });
+    expect(got.went.at(-1)).toBe(page("Bitcoin"));
+    // Only what is kept is no longer kept.
+    expect(means({ do: "clock", called: "tesla" })).toBe(false);
+    expect(says({ do: "clock", called: "tesla" })).toBeUndefined();
+    expect(got.list?.rest).toBe(page("Bitcoin"));
+    expect(means({ do: "clock", called: "bitcoin" })).toBe(true);
+    expect(says({ do: "clock", called: "bitcoin" })).toEqual({ done: "clock" });
+    expect(got.list).not.toHaveProperty("rest");
+    // The same thing on two pages: the one that is up is meant.
+    looks("lit", "Tesla");
+    await pages.ask(asking(), price("Bitcoin"), "9");
+    expect(titles()).toBe("Bitcoin Tesla+Bitcoin");
+    const second = got.list?.pages[1]?.on[1]?.id ?? 0;
+    pages.seen(DESK, { light: "lit", things: [thing("Tesla"), second] });
+    says({ do: "remove", called: "bitcoin" });
+    expect(titles()).toBe("Bitcoin Tesla");
+    // "It" is the page until something else was spoken of; "the page" still is.
+    expect(means({ do: "back", it: true })).toBe(true);
+    pages.spokeOf(DESK);
+    expect([means({ do: "back", it: true }), means({ do: "back" })]).toEqual([false, true]);
+    expect(says({ do: "back", it: true })).toBeUndefined();
+    expect(does({ do: "remove", page: page("Tesla") })).toBe(true);
+    expect(means({ do: "back", it: true })).toBe(true);
+    // Another workspace speaks of its own.
+    expect([means({ do: "remove" }, "other"), pages.said(DESK, "other", { do: "remove", called: "bitcoin" })]).toEqual([false, undefined]);
+    // Kept is what they named, whatever else the same turn asks for first; and not what the next one does.
+    at.began = [["reply", `device:${DESK}:keep`]];
+    says({ do: "keep", called: "nvidia" }, `device:${DESK}:keep`);
+    await pages.ask(asking(), price("Apple"), "9");
+    expect(got.list?.rest).toBe(page("Apple"));
+    expect(await pages.ask(asking(), price("Nvidia"), "9")).toMatchObject({ staysOnScreen: true });
+    expect(got.list?.rest).toBe(page("Nvidia"));
+    looks("lit");
+    expect(await pages.ask(asking(), price("Tesla"), "9")).not.toHaveProperty("staysOnScreen");
+    says({ do: "keep", called: "oracle" }, `device:${DESK}:keep`);
+    pages.forget(DESK);
+    expect(await pages.ask(asking(), price("Oracle"), "9")).not.toHaveProperty("staysOnScreen");
   });
 
   it("have several things each where there is room, and spread out where there is no more", async () => {
