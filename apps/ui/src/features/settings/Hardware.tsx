@@ -22,7 +22,7 @@ import { useAnnounce } from "../../hooks/use-announce.js";
 import { useAction, useFormSubmit } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { LIVE_POLL_MS, useNow, usePoll } from "../../hooks/use-poll.js";
-import { translateNow, useT } from "../../lib/i18n.js";
+import { translateNow, useLocale, useT } from "../../lib/i18n.js";
 import { ask, mapOutcome, type AskOptions, type Outcome } from "../../lib/ipc.js";
 import { localTime, when } from "../../lib/time.js";
 import { Button } from "../../ui/Button.js";
@@ -70,6 +70,7 @@ const waits = ({ manifests }: ServedDeviceInfo): boolean => manifests.some(({ st
 /** Settings → Hardware: the home's own small devices, for an admin to let in, name, place, approve and take out. */
 export function Hardware() {
   const t = useT();
+  const locale = useLocale();
   const { client } = useWorkspace();
   const timeZone = useTimeZone();
   const { data, error, loading, reload } = useLoaded(() => ask<HardwareList>(client, "hardware", { action: "list" }), [], { serial: true });
@@ -85,6 +86,8 @@ export function Hardware() {
   const { askProven, dialog } = useProven();
   const [open, setOpen] = useState<Open>();
   const [unfolded, setUnfolded] = useState<string>();
+  /** The one that was let in last, whose readings are offered a room by where it is, or else by its name. */
+  const [justIn, setJustIn] = useState<{ readonly id: string; readonly room: string }>();
   const close = (): void => setOpen(undefined);
   const askHardware = async <T,>(payload: HardwarePayload, options?: AskOptions): Promise<Outcome<T>> =>
     await askProven((password) => ask<T>(client, "hardware", password === undefined ? payload : { ...payload, password }, options));
@@ -114,6 +117,11 @@ export function Hardware() {
     // One that joined again meanwhile is shown as it is now.
     units.reload();
     if (!taken.ok) return taken.message;
+    if (placing.as === "device") {
+      const { id: now, name: its } = taken.value.device;
+      setUnfolded(now);
+      setJustIn({ id: now, room: area === "" ? its : area });
+    }
     reload();
     say(translateNow("settings.hardware.unit.isIn", { name: taken.value.device.name }));
     return undefined;
@@ -224,10 +232,10 @@ export function Hardware() {
               {shown ? (
                 <div className="household-detail" id={`hardware-${id}`}>
                   {reports
-                    .filter((report) => report.board === null && nowWords(t, timeZone, report).length > 0)
+                    .filter((report) => report.board === null && nowWords(t, locale, timeZone, report).length > 0)
                     .map((report) => (
                       <p key="itself" className="muted">
-                        {nowWords(t, timeZone, report).join(" · ")}
+                        {nowWords(t, locale, timeZone, report).join(" · ")}
                       </p>
                     ))}
                   <Reviews
@@ -279,7 +287,7 @@ export function Hardware() {
                       return undefined;
                     }}
                   />
-                  <DeviceHome device={device} />
+                  <DeviceHome device={device} suggested={justIn?.id === device.id ? justIn.room : undefined} />
                   <DeviceSettings device={device} />
                   <DevicePermits device={device} save={async (permit) => await askHardware<HardwarePermitted>(permit)} />
                   <DeviceChats device={device} />
@@ -302,7 +310,7 @@ export function Hardware() {
                                         ? t("settings.hardware.neverSeen")
                                         : t("settings.hardware.seen", { when: when(seenAt, timeZone) }),
                                   ...(cable === null ? [] : [pluggedWords(t, cable.port)]),
-                                  ...(report === undefined ? [] : nowWords(t, timeZone, report)),
+                                  ...(report === undefined ? [] : nowWords(t, locale, timeZone, report)),
                                   ...(report?.names === undefined ? [] : [t("settings.hardware.undescribed")]),
                                 ].join(" · ")}
                               </span>

@@ -1,0 +1,35 @@
+import type { DeviceManifest, DeviceRecord } from "@tavi/contracts";
+import { describe, expect, it } from "vitest";
+
+import { deviceReports } from "../../../src/features/device/reports.js";
+
+/** What a person is shown of what a device last measured. */
+
+const NOW = "2026-12-25T12:00:00.000Z";
+const device = { id: "fern", handle: "fern", name: "Fern", parts: [] } as unknown as DeviceRecord;
+const manifest = {
+  manifest: 1,
+  device: { model: "fern" },
+  readings: [{ id: "deep", quantity: "rootThirst", unit: "mT", title: "Root thirst" }],
+} as unknown as DeviceManifest;
+
+describe("what a device last measured", () => {
+  it("is told with what its maker calls it, when it was taken, and when it was said again since", () => {
+    const last = [
+      { source: "device:fern", kind: "device.reading", data: { reading: "deep", value: 12 }, ageMs: 14_000, saidMs: 0, holds: true },
+    ];
+    const [report] = deviceReports({ device, last, approved: new Map([[null, manifest]]) }, [], [], NOW);
+    expect(report?.readings).toEqual([
+      {
+        id: "deep",
+        quantity: "rootThirst",
+        unit: "mT",
+        title: "Root thirst",
+        value: 12,
+        at: "2026-12-25T11:59:46.000Z",
+        saidAt: NOW,
+        stale: false,
+      },
+    ]);
+  });
+});

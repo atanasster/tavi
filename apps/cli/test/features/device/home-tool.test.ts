@@ -3,7 +3,7 @@ import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
 import type { HomeSubject } from "../../../src/features/device/home-ask.js";
-import { HOME_TOOL_ID, registerHomeTool, type HomeToolDependencies } from "../../../src/features/device/home-tool.js";
+import { HOME_TOOL_ID, opensPageOf, registerHomeTool, type HomeToolDependencies } from "../../../src/features/device/home-tool.js";
 
 /** `home.sensors`: what it says of now and of before, why it says nothing of before, and what is on the screen for it. */
 
@@ -94,6 +94,66 @@ function home({
     offered: async (from: object) => (await tools.listOffered({ workspaceId: "default", ...from })).length === 1,
   };
 }
+
+describe("the page of a device that was asked about by its name", () => {
+  const nursery = {
+    name: "Nursery",
+    picture: "bed",
+    temperature: 20.5,
+    others: [{ reading: "of:rootThirst", now: 12, digits: 0 }],
+  } as const;
+  const shows = (
+    may: readonly HomeShow[] = ["temperature", "of:rootThirst"],
+    devices = [{ name: "Fern", room: "Nursery" }],
+    remembered: readonly { readonly room: string; readonly reading: "of:rootThirst" }[] = [],
+  ) => {
+    const opened: unknown[] = [];
+    const measures = [{ reading: "of:rootThirst", title: "Root thirst", unit: "mT" }] as const;
+    const view = async (workspaceId: string) =>
+      workspaceId === "default" ? { home: { ...HOME, rooms: [...HOME.rooms, nursery], measures }, may, remembered, devices } : undefined;
+    const screens = { view, open: (...asked: unknown[]) => (opened.push(asked[2]), true) } as unknown as Parameters<typeof opensPageOf>[0];
+    return {
+      opened,
+      open: async (of: object, workspaceId = "default") =>
+        await opensPageOf(screens, { workspaceId }, { deviceId: "hall", name: "Fern", ...of }),
+    };
+  };
+
+  it("is of the room it measures in, for all of it or one reading, whatever that is", async () => {
+    const { opened, open } = shows();
+    for (const quantity of [undefined, "temperatureC", "rootThirst"]) expect(await open({ quantity })).toBe("the page of Nursery");
+    expect(opened).toEqual(Array.from({ length: 3 }, () => ({ page: "room", room: "Nursery" })));
+  });
+
+  it("is of its own room alone, whatever else is called like it, and of none where it measures in two", async () => {
+    const beside = [
+      { name: "Bedroom", room: "Nursery" },
+      { name: "All", room: "Nursery" },
+      { name: "Twin", room: "Nursery" },
+      { name: "Twin", room: "Kitchen" },
+    ];
+    const { opened, open } = shows(undefined, beside);
+    expect(await open({ name: "Bedroom" })).toBe("the page of Nursery");
+    expect(await open({ name: "All" })).toBe("the page of Nursery");
+    expect(opened).toHaveLength(2);
+    for (const name of ["Kitchen sensor", "Twin"]) expect(await open({ name })).toBeUndefined();
+    expect(opened).toHaveLength(2);
+  });
+
+  it("is told of without what its maker calls the reading", async () => {
+    const { open } = shows(undefined, undefined, [{ room: "Nursery", reading: "of:rootThirst" }]);
+    expect(await open({ quantity: "rootThirst" })).toBe("the chart of it in Nursery");
+  });
+
+  it("is none where it may not be shown, it is in no room, or it is another workspace's", async () => {
+    const { opened, open } = shows(["humidity"]);
+    expect(await open({ quantity: "rootThirst" })).toBeUndefined();
+    expect(await open({ name: "Cactus" })).toBeUndefined();
+    expect(await open({}, "other")).toBeUndefined();
+    expect(await shows([]).open({ quantity: "temperatureC" })).toBeUndefined();
+    expect(opened).toEqual([]);
+  });
+});
 
 describe("home.sensors", () => {
   it("opens nothing for somebody who stopped asking while it was measured", async () => {

@@ -92,7 +92,7 @@ interface Declared {
   readonly last: LastReading | undefined;
 }
 
-function declaredBy(watched: WatchedDevice): readonly Declared[] {
+export function declaredBy(watched: WatchedDevice): readonly Declared[] {
   const lasts = lastOfBoards(watched);
   return boardsOf(watched).flatMap((board) => {
     const manifest = watched.approved.get(board);
@@ -145,6 +145,10 @@ export function readable(reached: ReachedDevice): readonly string[] {
 
 const same = (one: string, other: string): boolean => one.toLowerCase() === other.toLowerCase();
 
+/** Whether `only` names that reading, or none is named. */
+export const isAsked = ({ quantity, ids }: { readonly quantity: string; readonly ids: readonly string[] }, only?: string): boolean =>
+  only === undefined || [quantity, ...ids].some((name) => same(name, only));
+
 /** What a device last said, for a model: what is too old to go by has no figure, so that none is told as if it held now. */
 export function readDevice(reached: ReachedDevice, only?: string): Record<string, unknown> | undefined {
   const { device, can, approved } = reached;
@@ -155,7 +159,7 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
   const wants = (...names: readonly string[]): boolean => only === undefined || names.some((name) => same(name, only));
 
   const readings = (can.includes("read") ? declaredBy(reached) : [])
-    .filter(({ quantity, ids }) => wants(quantity, ...ids))
+    .filter((one) => isAsked(one, only))
     .map(({ board, quantity, ids, last }) => {
       const what = { ...onBoard(board), reading: ids.join(", "), quantity };
       if (last === undefined) return { ...what, status: "unavailable" };
@@ -274,14 +278,14 @@ export function findReached(reached: readonly ReachedDevice[], said: string): Re
   );
 }
 
-/** The same, or a refusal that names those there are. */
-export function reachedAs(reached: readonly ReachedDevice[], said: string): ReachedDevice {
+/** The same, or a refusal that names those there are, with what `more` says of it. */
+export function reachedAs(reached: readonly ReachedDevice[], said: string, more = ""): ReachedDevice {
   const found = findReached(reached, said);
   if (found !== undefined) return found;
   const others = reached.map(({ device }) => device.handle);
   throw new TaviError(
     "NOT_FOUND",
-    `no device ${JSON.stringify(said)} can be reached from this chat${others.length === 0 ? "" : `; these can: ${others.join(", ")}`}`,
+    `no device ${JSON.stringify(said)} can be reached from this chat${others.length === 0 ? "" : `; these can: ${others.join(", ")}`}${more}`,
   );
 }
 

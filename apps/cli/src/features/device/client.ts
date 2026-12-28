@@ -44,6 +44,7 @@ import {
   DoorControllerResultSchema,
   gatewayOf,
   type BoardCable,
+  unitWords,
 } from "@tavi/contracts";
 import { settingText } from "./setting-words.js";
 import { ruleText, suggestionText } from "./rule-words.js";
@@ -844,7 +845,8 @@ function noticedText({ kind, distanceMm, edge, upright }: NonNullable<HardwareRe
 }
 
 const figureText = (value: number, declared: string | undefined): string => {
-  const { value: figure, unit } = makersFigure(value, declared);
+  const { value: figure, unit: scaled } = makersFigure(value, declared);
+  const unit = unitWords(scaled);
   return `${String(figure)}${unit === undefined ? "" : ` ${unit}`}`;
 };
 

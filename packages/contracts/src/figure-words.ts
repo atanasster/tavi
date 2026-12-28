@@ -94,6 +94,9 @@ export function figureTyped(typed: string): number | undefined {
   return typed.trim() === "" || !Number.isFinite(figure) ? undefined : figure;
 }
 
+/** By how much a reading will show more once it is put right, or with less than nothing less: as fine as anybody reads one. */
+export const correctionToCome = (shows: number, says: number): number => Number((shows - says).toFixed(2)) + 0;
+
 /** Lengths of time that people choose among, in seconds. */
 const LENGTHS = [
   ...[1, 2, 5, 10, 15, 30].map((many) => many * SECOND),

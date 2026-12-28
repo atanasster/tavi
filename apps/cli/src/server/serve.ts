@@ -70,7 +70,7 @@ import { peersOf } from "../features/device/peers.js";
 import { createHomeLive, type HomeLive } from "../features/device/home-live.js";
 import { createReads } from "../features/device/reads.js";
 import { createHomeScreens, type HomeScreens } from "../features/device/home-screens.js";
-import { HOME_TOOL_ID, registerHomeTool } from "../features/device/home-tool.js";
+import { HOME_TOOL_ID, opensPageOf, registerHomeTool } from "../features/device/home-tool.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
 import { namedDeviceFolder } from "../features/device/named.js";
 import { deviceSignalsSource, sourceOf, type AskedDevice, type WatchedDevice } from "../features/device/last-heard.js";
@@ -987,7 +987,9 @@ export async function serve(
     });
     const rate = createCallRate();
     registerDeviceSetTool(runtime.tools, { reach, rate, settings: settingsOf(runtime) });
-    registerReachTools(runtime.tools, reach, runtime.writableChats);
+    registerReachTools(runtime.tools, reach, runtime.writableChats, async (context, of) =>
+      runtime.tools.has(HOME_TOOL_ID) ? await opensPageOf(homeScreensOf(runtime), context, of) : undefined,
+    );
     registerDeviceCallTool(runtime.tools, {
       reach,
       calls: callsWithScreens(runtime),

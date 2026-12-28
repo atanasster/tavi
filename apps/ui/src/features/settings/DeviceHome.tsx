@@ -1,4 +1,5 @@
 import {
+  correctionToCome,
   figureTyped,
   figureWords,
   HOME_COMFORT_RANGE,
@@ -7,6 +8,7 @@ import {
   HOME_HISTORY_KEEPS,
   HOME_OTHERS_SHOWN,
   HomeComfortableSchema,
+  HomeNameSchema,
   isOtherKind,
   kindsMeasured,
   readingName,
@@ -14,18 +16,19 @@ import {
   type DeviceReading,
   type HardwareCorrected,
   type HardwareHome,
+  type HardwareMeasured,
   type HardwarePayload,
   type HomeComfortKind,
   type HomeHistoryKeep,
   type HomeReadingKind,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { useLocale, useT } from "../../lib/i18n.js";
-import { ask, mapOutcome } from "../../lib/ipc.js";
+import { ask, mapOutcome, type Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { Field } from "../../ui/Field.js";
@@ -51,6 +54,7 @@ const ANOTHER = "\u0000another";
 function Room({
   of,
   now,
+  suggested,
   rooms,
   deletes,
   save,
@@ -58,13 +62,15 @@ function Room({
   /** The reading, where those of the device are in several rooms. */
   readonly of?: string;
   readonly now: string | undefined;
+  /** What a room for it may be called, of a device that was only just let in. */
+  readonly suggested?: string | undefined;
   readonly rooms: readonly string[];
   /** What is remembered of it goes as it is in no room any more. */
   readonly deletes: boolean;
   readonly save: (room: string | null) => Promise<boolean>;
 }) {
   const t = useT();
-  const [another, setAnother] = useState<string>();
+  const [another, setAnother] = useState(now === undefined ? HomeNameSchema.safeParse(suggested).data : undefined);
   const [leaves, setLeaves] = useState(false);
   return (
     <>
@@ -321,20 +327,50 @@ function Correct({
   reading,
   all,
   busy,
+  measure,
   save,
 }: {
   readonly reading: DeviceReading;
   /** Every reading of the device, from which its name tells it. */
   readonly all: readonly DeviceReading[];
   readonly busy: boolean;
+  /** What it says now, or why that is not known. */
+  readonly measure: () => Promise<Outcome<HardwareMeasured>>;
   readonly save: (shows: number | null) => Promise<boolean>;
 }) {
   const t = useT();
   const [typed, setTyped] = useState("");
+  const [now, setNow] = useState<Outcome<HardwareMeasured> | "asked">();
+  const looks = useRef(0);
+  /** What it said before it was corrected is no more so, nor what it is still asked for. */
+  const saves = (what: number | null): void =>
+    void save(what).then((done) => {
+      if (!done) return;
+      looks.current += 1;
+      setTyped("");
+      setNow(undefined);
+    });
   const shows = figureTyped(typed);
   const locale = useLocale();
   const name = called(t, locale, reading, all);
   const unit = unitWords(reading.unit);
+  const says = now === undefined || now === "asked" || !now.ok ? undefined : now.value.value;
+  const by = shows === undefined || says === undefined ? 0 : correctionToCome(shows, says);
+  /** Whoever is about to say what another shows sees what this one does. */
+  const look = (): void => {
+    if (now === "asked" || busy) return;
+    setNow("asked");
+    looks.current += 1;
+    const mine = looks.current;
+    void measure().then((said) => mine === looks.current && setNow(said));
+  };
+  const told = (): string | null => {
+    if (now === undefined) return null;
+    if (now === "asked") return t("settings.device.measuring");
+    if (!now.ok) return now.message;
+    return t("settings.device.says", { reading: name, value: figureWords(locale, now.value.value, reading.unit) });
+  };
+  const change = { by: figureWords(locale, Math.abs(by), reading.unit) };
   return (
     <form
       className="form"
@@ -342,12 +378,16 @@ function Correct({
       aria-busy={busy}
       onSubmit={(event) => {
         event.preventDefault();
-        if (shows !== undefined && !busy) void save(shows).then((done) => done && setTyped(""));
+        if (shows !== undefined && !busy) saves(shows);
       }}
     >
       <Field label={t("settings.device.shows", { reading: unit === undefined ? name : `${name}, ${unit}` })}>
-        <input value={typed} onChange={({ target }) => setTyped(target.value)} />
+        {(control) => <input {...control} value={typed} onFocus={look} onChange={({ target }) => setTyped(target.value)} />}
       </Field>
+      <p className="meta-sm">
+        <span role="status">{told()}</span>{" "}
+        {by === 0 ? null : t(by > 0 ? "settings.device.willShowMore" : "settings.device.willShowLess", change)}
+      </p>
       <div className="actions">
         <Button type="submit" aria-label={t("settings.device.correctLabel", { reading: name })} disabled={shows === undefined}>
           {t(busy ? "settings.device.measuring" : "settings.device.correct")}
@@ -355,7 +395,7 @@ function Correct({
         <Button
           aria-label={t("settings.device.uncorrectLabel", { reading: name })}
           aria-disabled={busy}
-          onClick={() => void (busy || save(null))}
+          onClick={() => void (busy || saves(null))}
         >
           {t("settings.device.uncorrect")}
         </Button>
@@ -365,7 +405,14 @@ function Correct({
 }
 
 /** What a device measures: which room that is of, what of it is remembered and shown, and one of its readings put right. */
-export function DeviceHome({ device: { id, name } }: { readonly device: Device }) {
+export function DeviceHome({
+  device: { id, name },
+  suggested,
+}: {
+  readonly device: Device;
+  /** What its room may be called, of one that was only just let in. */
+  readonly suggested?: string | undefined;
+}) {
   const t = useT();
   const locale = useLocale();
   const { client } = useWorkspace();
@@ -386,6 +433,13 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
     });
     return done;
   };
+  const measure = async ({ board, id: reading, measureMs = 0 }: DeviceReading): Promise<Outcome<HardwareMeasured>> =>
+    await ask<HardwareMeasured>(
+      client,
+      "hardware",
+      { ...{ action: "measure", id, reading }, ...(board === null ? {} : { board }) } satisfies HardwarePayload,
+      { timeoutMs: measureMs + CORRECTING_MS },
+    );
   const correct = async (one: DeviceReading, shows: number | null): Promise<boolean> => {
     let done = false;
     await run(`correct ${one.id}`, async () => {
@@ -433,6 +487,7 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
     isOne ? (
       <Room
         now={placed[0]}
+        suggested={suggested}
         rooms={rooms}
         deletes={placeable.some(({ is }) => remembers(is))}
         save={async (room) => await change({ action: "room", id, room })}
@@ -513,6 +568,7 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
               reading={one}
               all={readings}
               busy={busy === `correct ${one.id}`}
+              measure={async () => await measure(one)}
               save={async (shows) => await correct(one, shows)}
             />
           ))}

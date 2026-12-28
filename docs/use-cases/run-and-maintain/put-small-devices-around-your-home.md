@@ -54,6 +54,8 @@ Some things should not wait for a model. `tavi device rule kitchen --when button
 
 Open **Settings → Hardware**. Each device is there by its name, and **Manage** opens the rest: what it last measured and says it is, its name and voice, its settings, who may use it and its rules. Letting a board in, approving, permits, settings and rules are all done there too; only the door is turned on in the terminal.
 
+A device that measures has more there: the room it is in, how often it measures, which of its readings are remembered and for how long, and which of your screens show them, always or only when somebody asks. Does a better thermometer show something else? Type what that one shows, and Tavi says by how much the device will be corrected from then on. To ask one device about another, "show me the balcony sensor", let it read that one under who may use it. For its page to open as well, give the sensor a room and turn that screen on for it.
+
 A board with a screen that has pages keeps what you ask it for: say "What's the weather in Oslo?" to it, and Oslo's weather has a page there from then on, beside the clock. So has a price, once you stored a Finnhub key in **Settings → General → Share prices**. "Remove Oslo" takes one off, and for ten minutes "put it back" brings it back. `tavi device pages desk` lists them ([DEVICE.md](../../DEVICE.md#devices-by-name)).
 
 <!-- cover -->

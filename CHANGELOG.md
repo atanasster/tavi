@@ -4,6 +4,21 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
+## Unreleased
+
+### Added
+
+- "Show me the air sensor", asked of a device with a screen, opens the page of what that sensor measures as well as
+  answering, once a person lets the device read it and show it
+  ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
+- Before you correct a reading by a better instrument, Settings → **Hardware** says what the device shows now, and by how
+  much more or less it will show. A device that was just let in is offered a room by the place you gave it.
+
+### Fixed
+
+- A sensor that rests for some seconds after it warmed itself can be measured and corrected: what it says again is taken.
+- A chat that is asked about a device it may not read says where a person allows that.
+
 ## 0.6.2 — 2026-12-28
 
 Small devices around the home: a door for the home's own boards and

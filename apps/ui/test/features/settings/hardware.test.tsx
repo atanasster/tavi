@@ -217,6 +217,7 @@ async function hardware({
     }
     if (payload.action === "add-rule" || payload.action === "remove-rule") return { ok: true, result: { device: one, ...rules } };
     if (payload.action === "set") return { ok: true, result: { device: one, ...settings } };
+    if (payload.action === "measure") return { ok: true, result: { device: one, value: 21.34 } };
     if (payload.action === "correct")
       return {
         ok: true,
@@ -544,13 +545,27 @@ describe("Settings → Hardware", () => {
     it("is put right by what a better instrument shows, and says by how much", async () => {
       const { section, asked, press, labelled } = await measures();
       expect(section.textContent).toContain("Readings from before stay as they were.");
-      await fill(labelled("What the other one shows (Temperature, °C)"), "18,6");
+      const other = labelled("What the other one shows (Temperature, °C)");
+      await act(async () => other.focus());
+      expect(section.textContent).toContain("Temperature: this device shows 21.34\u00a0°C now.");
+      await fill(other, "18,6");
+      expect(section.textContent).toContain("Once corrected, it will show about 2.74\u00a0°C less.");
+      await fill(other, "22");
+      expect(section.textContent).toContain("Once corrected, it will show about 0.66\u00a0°C more.");
+      await fill(other, "18,6");
       await press("Correct Temperature");
       expect(section.textContent).toContain("Temperature showed 21.34\u00a0°C. From now on it is corrected by -2.7\u00a0°C.");
+      expect(section.textContent).not.toContain("this device shows");
+      await act(async () => other.blur());
+      await act(async () => other.focus());
+      expect(section.textContent).toContain("this device shows");
       await press("Temperature: back to uncorrected");
+      expect(section.textContent).not.toContain("this device shows");
       expect(section.textContent).toContain("Temperature is no longer corrected.");
       expect(asked).toEqual([
+        { action: "measure", id: "hall", reading: "surface" },
         { action: "correct", id: "hall", reading: "surface", shows: 18.6 },
+        { action: "measure", id: "hall", reading: "surface" },
         { action: "correct", id: "hall", reading: "surface", shows: null },
       ]);
     });
@@ -1036,7 +1051,8 @@ describe("Settings → Hardware", () => {
               readings: [
                 { quantity: "temperatureC", value: 21.46, at: AT, stale: false },
                 { quantity: "humidityPct", value: 41, at: "2026-01-02T03:04:00.000Z", stale: true },
-                { quantity: "soilMoisture", id: "soil", unit: "%", value: 31.5, at: AT, stale: false },
+                { quantity: "soilMoisture", id: "soil", unit: "%", title: "Soil of the bed", value: 31.5, at: AT, stale: false },
+                { quantity: "leafOhms", id: "leaf", unit: "kOhm", value: 48.8, at: AT, stale: false },
               ],
               pressed: { button: "top", at: AT },
               lists: [
@@ -1053,14 +1069,14 @@ describe("Settings → Hardware", () => {
     await press("Look at it: Greenhouse");
     const rows = [...view.querySelectorAll(".household-detail .rows > li .credential-name")].map((row) => row.textContent);
     expect(rows[0]).toMatch(
-      /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · soil 31\.5 % · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · Poses: Wave, Rest; new: Rest \(.+\) · Rooms: – · signal -61\u00a0dBm$/u,
+      /^earConnected now · 21\.5\u00a0°C · humidity 41%, too old to go by \(measured (.+)\) · Soil of the bed 31\.5% · Leaf ohms 48\.8\u00a0kΩ · measured (?!\1).+ · battery 80%, charging · button top, pressed .+ · Poses: Wave, Rest; new: Rest \(.+\) · Rooms: – · signal -61\u00a0dBm$/u,
     );
     expect(rows[1]).toMatch(
       /^eyeLast connected .+ · nearest thing 81\u00a0cm away \(.+\) · no floor under it \(.+\) · tipped over \(.+\) · tapped \(.+\) · battery 9% \(.+\)$/u,
     );
     // One on a cable says where, and is replaced by plugging another in.
     // Two of the same say which each is.
-    expect(rows[2]).toContain(" · air.temp 24\u00a0°C · soil.temp 11\u00a0°C · load 31.3 g · ");
+    expect(rows[2]).toContain(" · air.temp 24\u00a0°C · soil.temp 11\u00a0°C · Load g 31.3\u00a0g · ");
     expect(rows[2]).toMatch(/ · On the cable at \/dev\/ttyACM0 · .*nothing near \(.+\) · Its description is not here yet/);
     expect(rows[3]).toContain(" · Plugged into greenhouse/eye, which calls it m1");
     expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();
@@ -1323,6 +1339,23 @@ describe("Settings → Hardware, a new board", () => {
         about: "Tells how the air is.",
       },
     ]);
+  });
+
+  it.each([
+    ["Balcony", "Balcony"],
+    ["", "Hall"],
+    ["A place whose name is longer than a room's", undefined],
+  ])("is offered a room by where it is once it is let in, else by its name: %s", async (area, room) => {
+    const readings = [{ board: null, id: "air", quantity: "temperatureC", unit: "Cel", is: "temperature" }] as const;
+    const home = { readings, rooms: ["Garden"], comfortable: {}, otherwise: [], screens: [], reads: true };
+    const { view, asked, press } = await hardware({ waiting: [{ ...WAITING, review: { ...pending, board: null } }], home });
+    await fill(view.querySelector('input[name="area"]') as HTMLInputElement, area);
+    await press("Let it in");
+    const label = [...view.querySelectorAll("label")].find((one) => one.textContent === "Name of the room");
+    expect((document.getElementById(label?.htmlFor ?? "") as HTMLInputElement | null)?.value).toBe(room);
+    if (room === undefined) return;
+    await press("Add the room");
+    expect(asked.at(-1)).toEqual({ action: "room", id: "hall", room });
   });
 
   it("is not called by a title that reads like an order", async () => {

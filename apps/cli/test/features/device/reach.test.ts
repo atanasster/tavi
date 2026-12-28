@@ -263,11 +263,13 @@ describe("what a chat reads of a device", () => {
 function home(
   held: readonly DevicePermit[] = [{ holder: { kind: "person", id: "operator" }, device: "greenhouse", can: ["see", "read"] }],
   chats: readonly ReachedChat[] = [],
+  /** What is otherwise of the greenhouse's. */
+  more: object = {},
 ) {
   const warm = (handle: string, value: number) => [said(handle, "env.reading", { quantity: "temperatureC", value })];
   const devices = [
     greenhouse(warm("hall", 19), { device: record("hall", "Hall") }),
-    greenhouse(warm("greenhouse", 24), { device: record("greenhouse", "Greenhouse") }),
+    greenhouse(warm("greenhouse", 24), { device: record("greenhouse", "Greenhouse"), ...more }),
   ];
   const person = (principalId: string, role: "admin" | "member", state = "active") => ({ principalId, role, state }) as Person;
   // The one who set the home up has no sign-in while it is not shared.
@@ -299,11 +301,17 @@ function home(
   const reaches = async (more: Partial<InvocationContext>) =>
     (await reach.devices(await reach.asker(context(more)))).map(({ device }) => device.handle);
   const tools = new ToolRegistry();
-  registerReachTools(tools, reach, async (taskId) => (taskId === "chat" ? chats : []));
+  const opened: unknown[] = [];
+  registerReachTools(
+    tools,
+    reach,
+    async (taskId) => (taskId === "chat" ? chats : []),
+    async (_context, of) => (opened.push(of), "the page of Nursery"),
+  );
   const call = async (id: string, input: unknown, more: Partial<InvocationContext> = {}) =>
     await tools.get(id)?.handler({ input, context: context(more), signal: new AbortController().signal } as never);
   const offered = async (more: object) => (await tools.listOffered({ workspaceId: "default", ...more })).map(({ id }) => id);
-  return { reach, context, reaches, call, offered };
+  return { reach, context, reaches, call, offered, opened };
 }
 
 describe("which devices a chat reaches", () => {
@@ -417,10 +425,52 @@ describe("the tools that read devices", () => {
     await expect(call(DEVICES_READ_TOOL_ID, {})).rejects.toThrow("device says which: greenhouse");
   });
 
+  it("tell whoever names one that is not to be read here where a person lets it be, whether or not there is one", async () => {
+    const { call } = home();
+    for (const device of ["hall", "cellar"])
+      await expect(call(DEVICES_READ_TOOL_ID, { device })).rejects.toThrow(
+        `no device "${device}" can be reached from this chat; these can: greenhouse. If there is one of that name, a person has to let this chat read it, in Settings, Hardware`,
+      );
+  });
+
+  it("open the page of another device on the screen of the one whose chat asks, and nothing in any other chat", async () => {
+    const { call, opened } = home([{ holder: { kind: "device", id: "hall" }, device: "greenhouse", can: ["see", "read"] }]);
+    const asks = async (input: object) => await call(DEVICES_READ_TOOL_ID, input, { runId: "hall-chat" });
+    expect(await asks({ device: "greenhouse" })).toMatchObject({ device: "greenhouse", onScreenNow: "the page of Nursery" });
+    expect(await asks({ device: "greenhouse", reading: "soil" })).toHaveProperty("onScreenNow");
+    // Its battery is on no page of a room, and what it measures itself was not asked of another.
+    expect(await asks({ device: "greenhouse", reading: "battery" })).not.toHaveProperty("onScreenNow");
+    expect(await asks({})).not.toHaveProperty("onScreenNow");
+    expect(opened).toEqual([
+      { deviceId: "hall", name: "Greenhouse" },
+      { deviceId: "hall", name: "Greenhouse", quantity: "soilMoisture" },
+    ]);
+    const mine = home();
+    expect(await mine.call(DEVICES_READ_TOOL_ID, { device: "greenhouse" })).not.toHaveProperty("onScreenNow");
+    expect(mine.opened).toEqual([]);
+  });
+
+  it("say of a setting which readings it is added to", async () => {
+    const coach = {
+      ...COACH,
+      readings: (COACH.readings ?? []).map((one) => (one.id === "air.temp" ? { ...one, correctedBy: "trim" } : one)),
+    };
+    const setting = (id: string) => ({
+      ...{ setting: { id, type: "number", min: -10, max: 10, step: 0.1, default: 0, unit: "Cel" }, board: null },
+      ...{ level: "behaviour", leastLevel: "behaviour", held: false, record: undefined },
+    });
+    const { call } = home(undefined, [], { approved: new Map([[null, coach]]), settings: [setting("trim"), setting("pause")] });
+    const { settings } = (await call("devices.describe", { device: "greenhouse" })) as { settings: readonly object[] };
+    expect(settings).toMatchObject([{ setting: "trim", corrects: ["air.temp"] }, { setting: "pause" }]);
+    expect(settings[1]).not.toHaveProperty("corrects");
+  });
+
   it("say so of a device that may be seen and not read", async () => {
     const { call } = home([{ holder: { kind: "person", id: "operator" }, device: "greenhouse", can: ["see"] }]);
     for (const input of [{ device: "greenhouse" }, { device: "greenhouse", reading: "temperatureC" }])
-      await expect(call(DEVICES_READ_TOOL_ID, input)).rejects.toThrow("greenhouse has nothing that this chat may read");
+      await expect(call(DEVICES_READ_TOOL_ID, input)).rejects.toThrow(
+        "greenhouse has nothing that this chat may read: a person has to let it, in Settings, Hardware",
+      );
   });
 
   it("read the device itself in its own chat, when none is named", async () => {

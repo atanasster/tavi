@@ -169,6 +169,8 @@ export interface LastReport {
   readonly kind: string;
   readonly data: Readonly<Record<string, unknown>>;
   readonly ageMs: number;
+  /** How long ago it was said, which is later than it was taken where its source said again what it had. */
+  readonly saidMs?: number;
   /** It is no older than such a thing holds, whether or not its source is still heard from. */
   readonly holds: boolean;
 }
@@ -513,6 +515,7 @@ export function createWorldState(options: { readonly monotonicMs: () => number }
           kind: observation.kind,
           data: observation.data ?? {},
           ageMs,
+          saidMs: Math.max(0, sinceMs),
           holds: untilMs === undefined || observation.observedMs + ageMs < untilMs,
         };
       });

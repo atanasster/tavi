@@ -44,7 +44,7 @@ Run `tavi doctor`. Its Home Assistant line says whether Tavi is connected, how m
 
 Have a device with a screen? Say which sensor is what, in your own names, and turn on what the screen may show: `tavi sensor place binary_sensor.front_door --is door --name "Front door"`, then `tavi device shows kitchen --kinds doors` ([DEVICE.md](../../DEVICE.md#the-homes-sensors-on-its-screen)).
 
-Have a sensor board that you joined to Tavi yourself? It needs no home system: Settings → **Hardware** → **Manage** puts what it measures in a room, or at the terminal `tavi sensor place balcony/temperature --is temperature --room Balcony`, by the device's name and the reading, which `tavi device show balcony` lists. From then on it is a sensor like the others.
+Have a sensor board that you joined to Tavi yourself? It needs no home system: Settings → **Hardware** → **Manage** puts what it measures in a room, or at the terminal `tavi sensor place balcony/temperature --is temperature --room Balcony`, by the device's name and the reading, which `tavi device show balcony` lists. From then on it is a sensor like the others. If it shows too much or too little, type there what a better instrument shows, and it is corrected from then on. Is the room a balcony or a cellar? Say that it is outside, there or with `tavi sensor comfortable --room Balcony --outside yes`, and nothing calls it cold or damp.
 
 Would you rather it showed nothing until you ask? `tavi device shows kitchen --asked temperature,co2`. Then "how is the bedroom?" or "show the air today" opens the page for five minutes.
 

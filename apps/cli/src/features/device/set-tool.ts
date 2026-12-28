@@ -190,7 +190,7 @@ export function registerDeviceSetTool(registry: ToolRegistry, { reach, settings,
     sink: "none",
     version: "1.0.0",
     description:
-      'Change settings of one of the home\'s devices, which it then keeps: how loud it is, how bright, whatever else it has. For "quieter in the kitchen", "make the hall screen dimmer". values gives each setting the value it is to have, as {"volume": 40}: what is in force now is read with devices.read, and which there are and what each takes with reach.list. All are changed, or none. The result says what is in force: give the person that figure. To have a device say, show or do something, use devices.call.',
+      'Change settings of one of the home\'s devices, which it then keeps: how loud it is, how bright, whatever else it has. For "quieter in the kitchen", "make the hall screen dimmer". values gives each setting the value it is to have, as {"volume": 40}: what is in force now is read with devices.read, and which there are and what each takes with reach.list. A setting that corrects a reading (`corrects` in devices.describe) is added to it: when they say the reading shows 3 too much, set what is in force less 3, and 3 more for too little. All are changed, or none. The result says what is in force: give the person that figure. To have a device say, show or do something, use devices.call.',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: SetSchema,

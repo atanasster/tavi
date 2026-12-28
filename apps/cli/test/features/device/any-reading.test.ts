@@ -24,20 +24,43 @@ import { boardSensors } from "../../../src/features/sensor/boards.js";
  * A device with a quantity nobody has heard of, from its own description to a room, a memory, a question and a screen.
  * Nothing in Tavi knows any name in it: where this needs a line of its own, that line is one too many.
  */
-const TEXT = canonicalJson({
-  manifest: 1,
-  device: { model: "root-watcher" },
-  readings: [
-    { id: "roots", quantity: "rootThirst", title: "Root thirst", unit: "mT", min: 0, max: 400, step: 0.5 },
-    { id: "heavy", quantity: "potWeight", unit: "g", min: 0, max: 40_000, step: 1 },
-    { id: "sky", quantity: "pressureHpa", unit: "hPa", step: 0.1 },
-  ],
-});
+const textWith = (more: readonly object[]): string =>
+  canonicalJson({
+    manifest: 1,
+    device: { model: "root-watcher" },
+    readings: [
+      {
+        id: "roots",
+        quantity: "rootThirst",
+        title: "Root thirst",
+        unit: "mT",
+        min: 0,
+        max: 400,
+        step: 0.5,
+        correctedBy: "sip",
+        refreshedBy: "taste",
+      },
+      { id: "heavy", quantity: "potWeight", unit: "g", min: 0, max: 40_000, step: 1 },
+      { id: "sky", quantity: "pressureHpa", unit: "hPa", step: 0.1 },
+      ...more,
+    ],
+    settings: [{ id: "sip", type: "number", min: -50, max: 50, step: 0.5, default: 0, unit: "mT", level: "behaviour" }],
+    tools: [
+      {
+        name: "taste",
+        description: "Tastes the soil now.",
+        inputSchema: { type: "object", properties: {} },
+        annotations: { readOnlyHint: true },
+        exec: { class: "read", maxMs: 4_000 },
+      },
+    ],
+  });
 const AT = Date.parse("2026-12-28T10:00:00.000Z");
 const MINUTE = 60_000;
 
-async function planted() {
-  const read = readDeviceManifest(new TextEncoder().encode(TEXT));
+async function planted(more: readonly object[] = []) {
+  const text = textWith(more);
+  const read = readDeviceManifest(new TextEncoder().encode(text));
   if (!read.ok) throw new Error(JSON.stringify(read));
   const clock = { ms: 0 };
   const wallMs = (): number => AT + clock.ms;
@@ -45,18 +68,40 @@ async function planted() {
   const plant = { id: "plant", name: "Plant", parts: [], shows: [], showsAsked: [] } as unknown as DeviceRecord;
   let panel = { id: "panel", name: "Panel", parts: [], shows: [], showsAsked: [] } as unknown as DeviceRecord;
   let home: HomeSensors = { rooms: [], sensors: [] };
+  const calls: string[] = [];
+  const wants: unknown[] = [];
   const part = homePart({
     registry: {
       get: (id) => (id === "panel" ? panel : plant),
       list: () => [],
       show: async (_id, { always = [] }) => (panel = { ...panel, shows: [...always] }),
-      manifests: async () => [{ part: null, approved: TEXT, waiting: null }] as never,
+      manifests: async () => [{ part: null, approved: text, waiting: null }] as never,
     },
-    settings: { standing: async () => [], want: async () => [] },
+    settings: {
+      standing: async () => [
+        {
+          ...{ board: null, setting: { id: "sip", type: "number", min: -50, max: 50, step: 0.5, default: 0, unit: "mT" } },
+          ...{ leastLevel: "behaviour", level: "behaviour", held: false },
+          record: { said: { value: 0, n: 0, status: "applied", at: new Date(AT).toISOString() } } as never,
+        },
+      ],
+      want: async (_device, changes) => {
+        wants.push(...changes.map(({ id, value }) => [id, value]));
+        return changes.map(({ value }) => ({ how: "said", value, status: "applied" }));
+      },
+    },
     home: async () => ({ home, reads: true }),
     changeHome: async (edit) => void (home = edit(home)),
-    call: async () => ({ how: "away" }) as never,
-    reports: async () => [],
+    call: async (_device, _board, tool) => {
+      calls.push(tool);
+      return { how: "ended", outcome: "done" } as never;
+    },
+    reports: async () => [
+      {
+        board: null,
+        readings: [{ quantity: "rootThirst", id: "roots", unit: "mT", value: 90, at: new Date(wallMs()).toISOString(), stale: false }],
+      },
+    ],
     now: () => new Date(wallMs()).toISOString(),
   });
   await part.home(plant, { action: "room", id: "plant", room: "Balcony" });
@@ -90,7 +135,7 @@ async function planted() {
     warn: (message) => expect.unreachable(message),
     after: () => () => {},
   });
-  return { clock, says, screens, home: () => home, panel: () => panel };
+  return { clock, says, screens, plant, part, calls, wants, home: () => home, panel: () => panel };
 }
 
 /** What a board is sent of a home; `any`: it has pages for what Tavi has no word for. */
@@ -123,6 +168,14 @@ describe("a device that measures what nobody has heard of", () => {
     expect(panel().shows).toEqual(["of:rootThirst", "of:potWeight", "of:pressureHpa"]);
   });
 
+  it("is measured now and put right by names of its own", async () => {
+    const { plant, part, calls, wants } = await planted();
+    const { readings } = await part.home(plant, { action: "home", id: "plant" });
+    expect(readings[0]).toMatchObject({ id: "roots", correctedBy: "sip", measureMs: 4_000 });
+    expect(await part.correct(plant, { reading: "roots", shows: 95.5 })).toEqual({ correction: 5.5, measured: 90 });
+    expect([calls, wants]).toEqual([["taste"], [["sip", 5.5]]]);
+  });
+
   it("is told of in a chat by its name, now and as it was", async () => {
     const { clock, says, screens, home } = await planted();
     screens.named("default", home());
@@ -145,6 +198,17 @@ describe("a device that measures what nobody has heard of", () => {
       ...{ what: "Root thirst", unit: "mT" },
       lowest: { value: 87.5 },
       highest: { value: 120.5 },
+    });
+  });
+
+  it("is asked about in the words its maker has for it, in Bulgarian as in English", async () => {
+    const { clock, says, screens, home } = await planted([{ id: "mould", quantity: "sporeCount", title: "Плесен", unit: "mT" }]);
+    screens.named("default", home());
+    await says("mould", 12);
+    const view = await screens.view("default", undefined);
+    if (view === undefined) throw new Error("nothing is known of the home");
+    expect(homeNow(view, homeMeant(view, { room: "balcony", what: "плесен" }, undefined), clock.ms + AT)).toEqual({
+      rooms: [{ room: "Balcony", others: [{ what: "Плесен", unit: "mT", now: 12 }] }],
     });
   });
 

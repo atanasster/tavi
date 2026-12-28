@@ -292,7 +292,8 @@ export const HardwareReportSchema = z.strictObject({
   board: LinkNameSchema.nullable(),
   /**
    * The last of each reading it was let report, with when it was taken; `stale` once it is too old to go by. One that its
-   * manifest gives a name of its own has that `id` and the `unit` it says.
+   * manifest gives a name of its own has that `id` and the `unit` it says, and what its maker calls it as `title`. `saidAt`
+   * is when the device said it, later than `at` where it said again what it had.
    */
   readings: z
     .array(
@@ -300,8 +301,10 @@ export const HardwareReportSchema = z.strictObject({
         quantity: z.string(),
         id: z.string().optional(),
         unit: z.string().optional(),
+        title: z.string().optional(),
         value: z.number(),
         at: z.string(),
+        saidAt: z.string().optional(),
         stale: z.boolean(),
       }),
     )

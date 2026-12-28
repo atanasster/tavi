@@ -70,6 +70,9 @@ function pool({
   const shows = (id = "deep"): void => {
     shown = [...shown.filter((one) => one.id !== id), { id, quantity: "temperatureC", value: water + inForce, at: now(), stale: false }];
   };
+  const again = (): void => {
+    shown = shown.map((one) => ({ ...one, saidAt: now() }));
+  };
   const set = (value: number): void => {
     ms += 10;
     [inForce, count, saidAt] = [value, count + 1, ms];
@@ -120,7 +123,7 @@ function pool({
     time: { setTimeout: (act: () => void, wait: number) => ((ms += wait), setTimeout(act, 0)) } as never,
   });
   return {
-    ...{ device, calls, set, shows },
+    ...{ device, calls, set, shows, again },
     correct: async (to: number | null, board?: string) =>
       await its.correct(device, { reading: "deep", shows: to, ...(board === undefined ? {} : { board }) }),
     asks: async (asked: object) => await its.home(device, asked as never),
@@ -188,6 +191,19 @@ describe("a reading put right", () => {
     never.passes(1_000);
     never.late(() => {});
     await expect(never.correct(18.6)).rejects.toEqual(refused("error.home.notMeasured"));
+  });
+
+  it("takes what a board that rests says again, and nothing of long ago", async () => {
+    const rests = pool();
+    rests.shows();
+    rests.passes(14_000);
+    rests.late(() => rests.again());
+    expect(await rests.correct(18.6)).toEqual({ correction: -2.7, measured: 21.3 });
+    const old = pool();
+    old.shows();
+    old.passes(60_000);
+    old.late(() => old.again());
+    await expect(old.correct(18.6)).rejects.toEqual(refused("error.home.notMeasured"));
   });
 
   it("measures nothing where its correction may not be set, or its new firmware does another thing by that name", async () => {

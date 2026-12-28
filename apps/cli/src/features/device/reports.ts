@@ -1,4 +1,4 @@
-import type { DeviceManifestClaim, HardwareReport } from "@tavi/contracts";
+import { manifestBodies, type DeviceManifest, type DeviceManifestClaim, type HardwareReport } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { untrustedLine } from "@tavi/runtime";
 
@@ -28,6 +28,13 @@ function listsOf({ approved, catalogs }: AskedDevice, board: string | null): Har
   return lists.length === 0 ? undefined : lists;
 }
 
+/** What the maker of `manifest` calls its reading `id`. */
+function titleOf(manifest: DeviceManifest | undefined, id: string | undefined): string | undefined {
+  const declared = manifest === undefined || id === undefined ? [] : manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
+  const title = declared.find((one) => one.id === id)?.title;
+  return title === undefined ? undefined : untrustedLine(title, TITLE_MAX);
+}
+
 /** What a device last measured and how its boards are, for the person who has it. Who is there is not told: that is no reading. */
 export function deviceReports(
   asked: AskedDevice,
@@ -37,10 +44,8 @@ export function deviceReports(
 ): readonly HardwareReport[] {
   const { parts } = asked.device;
   const lasts = lastOfBoards(asked);
-  const at = <T extends { readonly ageMs: number }>({ ageMs, ...said }: T) => ({
-    ...said,
-    at: new Date(Date.parse(now) - ageMs).toISOString(),
-  });
+  const before = (ms: number): string => new Date(Date.parse(now) - ms).toISOString();
+  const at = <T extends { readonly ageMs: number }>({ ageMs, ...said }: T) => ({ ...said, at: before(ageMs) });
   return (parts.length === 0 ? [null] : parts.map(({ part }) => part)).flatMap((board): HardwareReport[] => {
     const last = lasts.find((one) => one.board === board);
     const well = health.find(({ part }) => part === board)?.health;
@@ -50,7 +55,13 @@ export function deviceReports(
     return [
       {
         board,
-        readings: (last?.readings ?? []).map(at),
+        readings: (last?.readings ?? []).map(({ saidMs, ...one }) => ({
+          ...at(one),
+          ...definedOnly({
+            title: titleOf(asked.approved.get(board), one.id),
+            saidAt: saidMs === undefined ? undefined : before(saidMs),
+          }),
+        })),
         ...definedOnly({
           noticed: last?.noticed?.map(at),
           pressed: last?.pressed === undefined ? undefined : at(last.pressed),

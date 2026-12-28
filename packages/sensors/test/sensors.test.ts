@@ -178,12 +178,21 @@ describe("the world state", () => {
     world.down(["ear"]);
     time.advance(4_000);
     const said = { source: "ear", kind: "env.reading", data: { quantity: "temperatureC", value: 21 } };
-    expect(world.last()).toEqual([{ ...said, ageMs: 4_000, holds: true }]);
+    expect(world.last()).toEqual([{ ...said, ageMs: 4_000, saidMs: 4_000, holds: true }]);
     time.advance(86_400_000);
-    expect(world.last()).toEqual([{ ...said, ageMs: 86_404_000, holds: false }]);
+    expect(world.last()).toEqual([{ ...said, ageMs: 86_404_000, saidMs: 86_404_000, holds: false }]);
     expect(world.snapshot().ambient.readings).toEqual({});
     world.forget(["ear"]);
     expect(world.last()).toEqual([]);
+  });
+
+  it("tells when a thing was said from when it was taken", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    world.observe(stamped(time, "env.reading", { source: "ear", data: { quantity: "temperatureC", value: 20 }, ageMs: 14_000 }));
+    expect(world.last()).toMatchObject([{ ageMs: 14_000, saidMs: 0 }]);
+    time.advance(1_000);
+    expect(world.last()).toMatchObject([{ ageMs: 15_000, saidMs: 1_000 }]);
   });
 
   it("counts the time its computer slept in the age of the last a source said", () => {

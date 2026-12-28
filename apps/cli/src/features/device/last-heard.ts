@@ -46,6 +46,8 @@ export interface LastReading {
   readonly unit?: string;
   readonly value: number;
   readonly ageMs: number;
+  /** How long ago the device said it, where that is known. */
+  readonly saidMs?: number | undefined;
   /** It is older than such a reading holds, and than two of the longest waits its device declared between them. */
   readonly stale: boolean;
 }
@@ -73,7 +75,10 @@ function longestWaitMs(manifest: DeviceManifest | undefined, { id, quantity }: P
 }
 
 /** The reading a report is, if it is one: of a room's quantity, or of the maker's own that is still declared. */
-function readingOf(manifest: DeviceManifest | undefined, { kind, data }: LastReport): Omit<LastReading, "ageMs" | "stale"> | undefined {
+function readingOf(
+  manifest: DeviceManifest | undefined,
+  { kind, data }: LastReport,
+): Omit<LastReading, "ageMs" | "saidMs" | "stale"> | undefined {
   const { value } = data;
   if (typeof value !== "number") return undefined;
   if (kind === "env.reading") return typeof data["quantity"] === "string" ? { quantity: data["quantity"], value } : undefined;
@@ -99,8 +104,10 @@ export function lastOfBoards({ device, last, approved }: AskedDevice): readonly 
     const manifest = approved.get(board);
     const readings = said.flatMap((report): LastReading[] => {
       const reading = readingOf(manifest, report);
-      const { ageMs, holds } = report;
-      return reading === undefined ? [] : [{ ...reading, ageMs, stale: !holds && ageMs > 2 * longestWaitMs(manifest, reading) }];
+      const { ageMs, saidMs, holds } = report;
+      return reading === undefined
+        ? []
+        : [{ ...reading, ageMs, ...definedOnly({ saidMs }), stale: !holds && ageMs > 2 * longestWaitMs(manifest, reading) }];
     });
     const pressed = newest(
       said.flatMap(({ kind, data: { button }, ageMs }) =>

@@ -1,4 +1,5 @@
-import { gatewayOf, makersFigure, type DeviceButton, type HardwareReport } from "@tavi/contracts";
+import { figureWords, gatewayOf, readingName, type DeviceButton, type HardwareReport } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { formatCount } from "../../lib/format.js";
@@ -46,27 +47,41 @@ function noticedWords(t: Translate, { kind, distanceMm, edge, upright }: NonNull
   }
 }
 
+interface NamedReading {
+  readonly id: string;
+  readonly quantity: string;
+  readonly title?: string | undefined;
+}
+/** What tells `one` from another reading of the same quantity: its title, or its id where another has that title too. */
+function toldApart({ id, quantity, title }: NamedReading, all: readonly NamedReading[]): readonly string[] {
+  const alike = all.filter((other) => other.quantity === quantity && other.id !== id);
+  if (alike.length === 0) return [];
+  return [title === undefined || alike.some((other) => other.title === title) ? id : title];
+}
+
 /**
  * What a board last measured and how it is: "21.5 °C · humidity 41% · measured 14:02 · battery 80%". The time is the oldest
  * figure's; one too old to go by, and the battery of a board that is away, say their own.
  */
 export function nowWords(
   t: Translate,
+  locale: Locale,
   timeZone: string | undefined,
   { readings, noticed = [], pressed, battery, lists = [], health }: HardwareReport,
 ): readonly string[] {
-  const shown = readings.map(({ quantity, id, unit, value, at, stale }): { readonly words: string; readonly at?: string } => {
-    const own = makersFigure(value, unit);
-    const words = Object.hasOwn(READINGS, quantity)
-      ? [
-          // Two of the same are told apart by what its manifest calls them.
-          ...(id !== undefined && readings.filter((one) => one.quantity === quantity).length > 1 ? [id] : []),
-          t(READINGS[quantity as keyof typeof READINGS], { value: formatCount(Math.round(value * 10) / 10) }),
-        ].join(" ")
-      : // A maker's own is called what its manifest calls it, in the unit it gives.
-        [id ?? quantity, formatCount(own.value), ...(own.unit === undefined ? [] : [own.unit])].join(" ");
-    return stale ? { words: t("settings.hardware.tooOld", { reading: words, when: when(at, timeZone) }) } : { at, words };
-  });
+  const named = readings.map(({ quantity, id = quantity, title }) => ({ board: null, id, quantity, title }));
+  const shown = readings.map(
+    ({ quantity, id = quantity, unit, title, value, at, stale }): { readonly words: string; readonly at?: string } => {
+      const words = Object.hasOwn(READINGS, quantity)
+        ? [
+            // Two of the same are told apart by what its manifest calls them.
+            ...toldApart({ id, quantity, title }, named),
+            t(READINGS[quantity as keyof typeof READINGS], { value: formatCount(Math.round(value * 10) / 10) }),
+          ].join(" ")
+        : `${readingName(locale, { board: null, id, quantity, title }, named)} ${figureWords(locale, value, unit)}`;
+      return stale ? { words: t("settings.hardware.tooOld", { reading: words, when: when(at, timeZone) }) } : { at, words };
+    },
+  );
   const oldest = shown.flatMap(({ at }) => at ?? []).toSorted()[0];
   const charge = health?.batteryPct === undefined ? battery : { pct: health.batteryPct, ...definedOnly({ charging: health.charging }) };
   const charged = (now: { readonly pct: number; readonly charging?: boolean | undefined; readonly at?: string }): string => {

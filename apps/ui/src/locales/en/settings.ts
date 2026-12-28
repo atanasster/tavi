@@ -518,6 +518,9 @@ export const settings = {
   "settings.device.correctingHint":
     "Put an instrument you trust beside it, wait until both have settled, and enter what it shows. The device measures again first if it can. Readings from before stay as they were.",
   "settings.device.shows": "What the other one shows ({reading})",
+  "settings.device.says": "{reading}: this device shows {value} now.",
+  "settings.device.willShowMore": "Once corrected, it will show about {by} more.",
+  "settings.device.willShowLess": "Once corrected, it will show about {by} less.",
   "settings.device.correct": "Correct",
   "settings.device.correctLabel": "Correct {reading}",
   "settings.device.measuring": "Measuring…",

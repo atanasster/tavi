@@ -526,6 +526,9 @@ export const settings = {
   "settings.device.correctingHint":
     "Сложи до него уред, на който имаш доверие, изчакай двата да се успокоят и въведи какво показва той. Ако устройството може, първо измерва отново. Предишните показания остават, каквито са били.",
   "settings.device.shows": "Какво показва другият ({reading})",
+  "settings.device.says": "{reading}: сега това устройство показва {value}.",
+  "settings.device.willShowMore": "След корекцията ще показва с около {by} повече.",
+  "settings.device.willShowLess": "След корекцията ще показва с около {by} по-малко.",
   "settings.device.correct": "Коригиране",
   "settings.device.correctLabel": "Коригиране: {reading}",
   "settings.device.measuring": "Измерва се…",

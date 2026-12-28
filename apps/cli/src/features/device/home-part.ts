@@ -261,6 +261,14 @@ export interface HomePart {
 /** How long a reading that was measured may take to be here once its board said that it is done, and how often it is looked for. */
 const COMES_MS = 2_000;
 const LOOK_MS = 100;
+/**
+ * How old may be what a board says again once it was asked to measure: a sensor that warmed itself rests for some seconds,
+ * and has what it measured before that.
+ */
+const HELD_MS = 30_000;
+/** Whether it was measured, or said again by a board that rests, since `asked`. */
+const isSince = ({ at, saidAt = at }: HardwareReport["readings"][number], asked: number): boolean =>
+  Date.parse(at) >= asked || (Date.parse(saidAt) >= asked && Date.parse(saidAt) - Date.parse(at) <= HELD_MS);
 /** When a report was taken is told by its age, by two clocks: it may seem so much older than it is. */
 const CLOCKS_DIFFER_MS = 5;
 /** How often it is measured anew where its correction became another meanwhile. */
@@ -314,7 +322,7 @@ export function homePart({
     if (end.how !== "ended" || end.outcome !== "done") throw keyedError("UNAVAILABLE", "error.home.notMeasured", named);
     for (let waited = 0; ; waited += LOOK_MS) {
       const last = await lastOf(device, one);
-      if (last !== undefined && Date.parse(last.at) >= asked - CLOCKS_DIFFER_MS) return last.value;
+      if (last !== undefined && isSince(last, asked - CLOCKS_DIFFER_MS)) return last.value;
       if (waited >= COMES_MS) throw keyedError("UNAVAILABLE", "error.home.notMeasured", named);
       await pause(LOOK_MS);
     }
