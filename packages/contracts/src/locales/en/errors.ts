@@ -77,6 +77,11 @@ export const errors = {
   "error.task.notInWorkspaceUnnamed": "No task (none named) in this workspace",
   "error.task.homeNeverCancelled":
     "Home is never cancelled: stop its current turn instead, or erase its history with `tavi tasks history <id> forget --before <time>`",
+  "error.task.homeNeverDeleted": "Home is never deleted: erase what was said in it with Forget history, in its panel",
+  "error.task.workerNotDeleted": "This is an agent's task: it goes with the chat it works for, {taskId}",
+  "error.task.stillStopping":
+    "The chat is stopped, but something it began is still finishing, so nothing was deleted. Try again in a moment",
+  "error.task.partlyDeleted": "Something in the chat began again while it was being deleted, so part of it is left. Delete it again",
   "error.access.notAllowedInWorkspace": "{principalId} is not allowed in workspace {workspaceId}",
   "error.people.adminOnly": "Only an admin of this Tavi can do that",
   "error.people.inviteNotFound": "That invite was already used or cancelled",

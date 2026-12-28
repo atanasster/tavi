@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 import {
@@ -37,6 +37,39 @@ export function readSessionPreferences(directory: string, workspaceId: string, p
 /** Deletes the preferences of somebody other than the main admin. */
 export const removeSessionPreferences = (directory: string, workspaceId: string, principalId: string): void =>
   rmSync(preferencesPath(directory, workspaceId, principalId), { force: true });
+
+/** Takes chats that are gone out of everybody's pins, archive and seen marks. */
+export function forgetSessionPreferences(directory: string, workspaceId: string, taskIds: readonly string[]): void {
+  const gone = new Set(taskIds);
+  const own = preferencesPath(directory, workspaceId, undefined);
+  const others = own.slice(0, -".json".length);
+  for (const path of [own, ...filesIn(others)]) {
+    let saved: SessionPreferences;
+    try {
+      saved = SessionPreferencesSchema.parse(JSON.parse(readFileSync(path, "utf8")));
+    } catch {
+      // Nothing saved, or nothing that can be read: it names no chat to anybody.
+      continue;
+    }
+    const left: SessionPreferences = {
+      pins: saved.pins.filter((id) => !gone.has(id)),
+      archived: saved.archived.filter((id) => !gone.has(id)),
+      seen: Object.fromEntries(Object.entries(saved.seen).filter(([id]) => !gone.has(id))),
+    };
+    if (JSON.stringify(left) !== JSON.stringify(saved)) writeJsonAtomic(path, left);
+  }
+}
+
+const filesIn = (directory: string): readonly string[] => {
+  try {
+    return readdirSync(directory)
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => join(directory, name));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
+  }
+};
 
 export function uiPreferencesCommand(
   directory: string,

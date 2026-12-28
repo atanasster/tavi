@@ -517,6 +517,14 @@ export const TasksPayloadSchema = z.union([
   z.strictObject({ action: z.literal("unshare"), taskId: IdSchema, workspaceId: IdSchema.optional(), from: SharedWithSchema.optional() }),
   z.strictObject({ action: z.literal("leave"), taskId: IdSchema, workspaceId: IdSchema.optional() }),
   z.strictObject({ action: z.literal("members"), taskId: IdSchema.optional(), workspaceId: IdSchema.optional() }),
+  // Erase a chat for good: its turns, files and folder, its workers, and what it taught unless `keepMemory`. Its own
+  // person's alone. Answers `ChatDeleteAnswer`.
+  z.strictObject({
+    action: z.literal("delete"),
+    taskId: IdSchema,
+    workspaceId: IdSchema.optional(),
+    keepMemory: z.boolean().optional(),
+  }),
 ]);
 export type TasksPayload = z.infer<typeof TasksPayloadSchema>;
 
@@ -528,6 +536,18 @@ export type TasksPayload = z.infer<typeof TasksPayloadSchema>;
  */
 export const TaskLabelAnswerSchema = z.strictObject({ taskId: IdSchema, contextLabel: LabelSummarySchema.nullable() });
 export type TaskLabelAnswer = z.infer<typeof TaskLabelAnswerSchema>;
+
+/** `tasks { action: "delete" }`'s answer: the chat is gone, and what became of the memory it taught. */
+export const ChatDeleteAnswerSchema = z.strictObject({
+  taskId: IdSchema,
+  /** How many of the memories it taught were forgotten with it. */
+  memories: z.number().int().nonnegative(),
+  /** How many it taught are still there: they were to be kept, or are another person's. */
+  memoriesKept: z.number().int().positive().optional(),
+  /** The memory providers that have yet to confirm that theirs are gone. */
+  memoryWaitsFor: z.array(z.string().max(128)).max(16).optional(),
+});
+export type ChatDeleteAnswer = z.infer<typeof ChatDeleteAnswerSchema>;
 
 export const CancelPayloadSchema = z.object({
   taskId: IdSchema,

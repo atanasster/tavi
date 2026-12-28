@@ -46,6 +46,7 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     unshare: "member",
     leave: "member",
     members: "member",
+    delete: "member",
   },
   approve: "member",
   approvals: {

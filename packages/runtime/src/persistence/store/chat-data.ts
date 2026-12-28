@@ -68,6 +68,8 @@ function chatTree(db: Database, taskId: string): readonly string[] {
 /** A memory record a chat is to take with it, and whom it is forgotten as. */
 export interface ChatMemoryRecord {
   readonly recordId: string;
+  /** Who wrote it, who alone can have it forgotten: not always the chat's own person. */
+  readonly principalId: string;
   readonly agentId: string | null;
   readonly runId: string | null;
   /** It was proposed, and waits to be decided. */
@@ -87,7 +89,7 @@ const memoryOfTree = (db: Database, ids: string, where: string): readonly ChatMe
   (
     db
       .prepare(
-        `SELECT record_id AS recordId, agent_id AS agentId, run_id AS runId, status = 'proposed' AS waits FROM tavi_memory_records
+        `SELECT record_id AS recordId, principal_id AS principalId, agent_id AS agentId, run_id AS runId, status = 'proposed' AS waits FROM tavi_memory_records
           WHERE status <> 'deleted' AND ${where} ORDER BY recorded_at, record_id`,
       )
       .all({ ids }) as (Omit<ChatMemoryRecord, "waits"> & { readonly waits: number })[]

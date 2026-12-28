@@ -37,6 +37,8 @@ export const BROWSER_CLOSE_REASON_CLOSED = "closed";
 export const BROWSER_CLOSE_REASON_IDLE = "idle";
 /** The reason recorded for a session closed because its chat was shared with others at home. */
 export const BROWSER_CLOSE_REASON_SHARED = "chat shared";
+/** The reason recorded for a session closed because its chat is being deleted. */
+export const BROWSER_CLOSE_REASON_DELETED = "chat deleted";
 /** The reason an operator's **Close browser** (or `tavi browser close`) records. */
 export const BROWSER_CLOSE_REASON_OPERATOR = "closed by operator";
 /** The reason recorded for a session closed because the operator cleared its workspace's browser profile. */

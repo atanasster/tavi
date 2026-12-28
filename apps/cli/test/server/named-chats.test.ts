@@ -89,6 +89,15 @@ describe("the chat of a device served by name", () => {
     expect(await chats()).toHaveLength(1);
     await asks("three", chat, "query:greenhouse");
     await waitFor(async () => (await chats()).length === 2);
+    // Deleted, the same.
+    const second = (await chats()).find((task) => task.taskId !== taskId)?.taskId ?? "";
+    await statusIs(chat, "completed");
+    expect(await terminal.ask("tasks", { action: "delete", taskId: second })).toMatchObject({ ok: true });
+    await runtime.devices.rename("greenhouse", "Glasshouse");
+    await delay(200);
+    expect((await chats()).map((task) => task.taskId)).toEqual([taskId]);
+    await asks("four", chat, "query:greenhouse");
+    await waitFor(async () => (await chats()).length === 2);
   });
 
   it("is there for one approved before the owner started, and begun once", async () => {

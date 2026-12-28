@@ -80,6 +80,10 @@ export const errors = {
   "error.task.notInWorkspaceUnnamed": "В това работно пространство не е посочен чат",
   "error.task.homeNeverCancelled":
     "„Начало“ не се отменя: спри текущия ход или изтрий историята му с `tavi tasks history <id> forget --before <time>`",
+  "error.task.homeNeverDeleted": "„Начало“ не се изтрива: казаното в него се заличава със „Забрави историята“ в панела му",
+  "error.task.workerNotDeleted": "Това е задача на агент: изтрива се заедно с чата, за който работи, {taskId}",
+  "error.task.stillStopping": "Чатът е спрян, но нещо, което започна, още приключва, затова нищо не е изтрито. Опитай отново след малко",
+  "error.task.partlyDeleted": "Нещо в чата започна отново, докато се изтриваше, затова част от него остана. Изтрий го пак",
   "error.access.notAllowedInWorkspace": "{principalId} няма достъп до работното пространство {workspaceId}",
   "error.people.adminOnly": "Това може да направи само администратор на този Tavi",
   "error.people.inviteNotFound": "Тази покана вече е използвана или отменена",

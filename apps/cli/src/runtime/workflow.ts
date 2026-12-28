@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 
-import { removeTreeSync, trashedChatFolders } from "@tavi/runtime";
+import { removeTreeSync } from "@tavi/runtime";
+import { deleteChatFolders } from "../features/folders/delete.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
 import { effectiveVoiceCore } from "../features/device/voice-tools.js";
 import { chatCaptureProviderOf } from "../features/memory/providers.js";
@@ -740,8 +741,7 @@ export function composeWorkflow(composed: AskingContext) {
     workspaceIds: () => access.workspaceIds(),
     forgetTask: channelPurging.forgetTask,
     deleteFiles: async ({ workspaceId, principalId }, taskIds) => {
-      const folders = taskIds.map((taskId) => chatFolders.managedPath(workspaceId, taskId));
-      for (const folder of [...folders, ...trashedChatFolders(options.dataDirectory, taskIds)]) removeTreeSync(folder);
+      deleteChatFolders(chatFolders, options.dataDirectory, workspaceId, taskIds);
       const profile = browserProfileDirectory(options.dataDirectory, workspaceId, principalId);
       // A browser may still hold it open; one that is not here any more holds nothing.
       if (existsSync(profile)) await browser.clearProfile?.(workspaceId, { principalId }).catch(() => undefined);

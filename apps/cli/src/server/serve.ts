@@ -36,7 +36,7 @@ import { commandsIn } from "../features/plugins/command-words.js";
 import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from "../features/plugins/localized.js";
 import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle } from "../features/models/lifecycle-sync.js";
 import { previewReplace, replaceModel } from "../features/models/replace.js";
-import { uiPreferencesCommand } from "../features/ui/preferences.js";
+import { forgetSessionPreferences, uiPreferencesCommand } from "../features/ui/preferences.js";
 import type { Door } from "../features/door/owner.js";
 import type { UnitJoiner } from "../features/join/owner.js";
 import type { Accounts } from "../features/people/accounts.js";
@@ -51,6 +51,8 @@ import { readAgentTree, workerActivity } from "../features/agents/tree.js";
 import { artifactsReadCommand, browserCommand, type BrowserDependencies } from "../features/browser/owner.js";
 import { SITE_NOTES_DIRECTORY } from "../features/browser/site-notes.js";
 import { chatContextCommand } from "../features/tasks/history-owner.js";
+import { deleteChatCommand } from "../features/tasks/delete-owner.js";
+import { deleteChatFolders } from "../features/folders/delete.js";
 import { FolderPicks, browseCommand, folderCommand } from "../features/folders/owner.js";
 import { AttachmentUploads, artifactsUploadCommand } from "../features/artifacts/upload-owner.js";
 import { createDoorSecretStore, plainCredentialStoreWarning } from "../features/credentials/store.js";
@@ -220,6 +222,7 @@ import {
   NOTICES_LIST_DEFAULT,
   TaviError,
   keyedError,
+  BROWSER_CLOSE_REASON_DELETED,
   BROWSER_CLOSE_REASON_SHARED,
   type ChannelMailboxKit,
   isDeviceOperationKey,
@@ -4831,6 +4834,43 @@ async function dispatchCommand(
       }
       if ("action" in taskInput) {
         const workspaceId = taskInput.workspaceId ?? DEFAULT_WORKSPACE_ID;
+        const closePages = async (taskIds: readonly string[], reason: string): Promise<void> => {
+          const { closeSession } = browserDependencies(runtime, repositories, viewer);
+          for (const { sessionId } of await repositories.browserHistory.sessions({ workspaceId, taskIds, open: true, limit: 100 }))
+            if ((await closeSession?.(sessionId, reason)) !== true)
+              await repositories.browserHistory.close({ sessionId, closedAt: runtime.clock.now(), reason });
+        };
+        if (taskInput.action === "delete") {
+          const operator = deciderOf(caller, undefined) ?? "operator";
+          return await deleteChatCommand(
+            {
+              viewer,
+              repositories,
+              store: runtime.store,
+              memory: runtime.memory,
+              author: actorOf(caller),
+              now: () => runtime.clock.now(),
+              dropRetainedEvents: (taskId, before) => void runtime.runEventBus.dropRetained(taskId, before),
+              stop: async (taskId) => {
+                await recordCancellation(runtime.store, { taskId, reason: "its chat was deleted", operator }, () => runtime.clock.now());
+                runtime.abortRegistry.abort(taskId);
+                // A scheduled run that will not go on now frees its schedule at once, not at its wait's deadline.
+                if (runtime.scheduleDependencies !== undefined) await releaseEndedHolds(runtime.scheduleDependencies, runtime.clock.now());
+              },
+              closePages: async (taskIds) => await closePages(taskIds, BROWSER_CLOSE_REASON_DELETED),
+              deleteFiles: (taskIds) => {
+                deleteChatFolders(runtime.chatFolders, runtime.dataDirectory, workspaceId, taskIds);
+                forgetSessionPreferences(runtime.dataDirectory, workspaceId, taskIds);
+              },
+              onDeleted: async (taskIds) => {
+                for (const taskId of taskIds) runtime.runEventBus.forget(taskId);
+                await state.followers.recheck();
+              },
+            },
+            taskInput,
+            workspaceId,
+          );
+        }
         return await sharingCommand(
           {
             viewer,
@@ -4840,15 +4880,8 @@ async function dispatchCommand(
             now: () => runtime.clock.now(),
             // Its open pages are signed in as its person: nobody else is shown them.
             onShared: async (taskId) => {
-              const { taskTree, closeSession } = browserDependencies(runtime, repositories, viewer);
-              const taskIds = (await taskTree?.(workspaceId, taskId)) ?? [taskId];
-              for (const { sessionId } of await repositories.browserHistory.sessions({ workspaceId, taskIds, open: true, limit: 100 }))
-                if ((await closeSession?.(sessionId, BROWSER_CLOSE_REASON_SHARED)) !== true)
-                  await repositories.browserHistory.close({
-                    sessionId,
-                    closedAt: runtime.clock.now(),
-                    reason: BROWSER_CLOSE_REASON_SHARED,
-                  });
+              const { taskTree } = browserDependencies(runtime, repositories, viewer);
+              await closePages((await taskTree?.(workspaceId, taskId)) ?? [taskId], BROWSER_CLOSE_REASON_SHARED);
             },
             onTakenOut: async () => {
               await state.followers.recheck();

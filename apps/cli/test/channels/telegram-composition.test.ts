@@ -260,6 +260,42 @@ describe("composeTaviRuntime — real Telegram connector wiring", () => {
     expect(model.calls).toHaveLength(1);
   }, 15_000);
 
+  it("begins a new chat with the next message of a conversation whose chat was deleted", async () => {
+    const directory = directories.create();
+    const tokenFile = join(directory, "telegram-token");
+    writeFileSync(tokenFile, "test-bot-token\n", { mode: 0o600 });
+    const from = { chatId: 42, senderId: 8346819670 };
+    const updates = scriptedUpdates([
+      [textUpdate(500, { ...from, text: "plan the picnic" })],
+      [textUpdate(501, { ...from, text: "what now?" })],
+    ]);
+    let deleted = (): void => undefined;
+    const gone = new Promise<void>((resolve) => {
+      deleted = resolve;
+    });
+    // The second message is there only once the first one's chat is gone.
+    const inTurn = fakeFetch(async (url, init) => {
+      if (updates.offsets.length === 1 && url.includes("/getUpdates")) await Promise.race([gone, hangUntilAborted(init?.signal)]);
+      return await updates.fetch(url, init);
+    });
+    const model = createFixtureModel({ turns: [{ text: "noted" }] });
+    const runtime = await composeWithTelegram(directory, tokenFile, inTurn, model);
+    const { messagingConversations, tasks } = runtime.store.asPort().repositories;
+    await bindSender(runtime, "8346819670", "operator");
+    updates.release();
+    const chat = async () => (await messagingConversations.get("telegram-default", "42"))?.taskId ?? "";
+    await vi.waitFor(async () => expect((await tasks.get(await chat()))?.finalText).toBe("noted"), { timeout: 5000 });
+    const first = await chat();
+    await vi.waitFor(async () => expect((await runtime.store.deleteChat(first)).outcome).toBe("deleted"), { timeout: 5000 });
+    expect(await chat()).toBe("");
+    deleted();
+    await vi.waitFor(async () => expect((await tasks.get(await chat()))?.finalText).toBe("noted"), { timeout: 5000 });
+    expect(await chat()).not.toBe(first);
+    const sent = JSON.stringify(model.calls.at(-1)?.messages);
+    expect(sent).toContain("what now?");
+    expect(sent).not.toContain("picnic");
+  }, 15_000);
+
   it("an update whose ingest throws is not acknowledged: the next poll asks for it again, and the redelivery is absorbed as a duplicate", async () => {
     // A sender bound in another workspace, writing in a chat that already maps
     // to this workspace's task, is refused by the task router ("outside this

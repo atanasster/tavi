@@ -139,6 +139,7 @@ const AIMED: Readonly<Record<string, (at: Belongings) => readonly Payload[]>> = 
   "tasks unshare": ({ approving }) => [{ taskId: approving }, { taskId: approving, from: [SAM] }],
   "tasks leave": ({ approving }) => [{ taskId: approving }],
   "tasks members": ({ approving }) => [{}, { taskId: approving }],
+  "tasks delete": ({ approving }) => [{ taskId: approving }, { taskId: approving, keepMemory: true }],
   approve: ({ approving }) => [
     { taskId: approving, expectedSteps: 1, verdict: "approve" },
     { taskId: approving, expectedSteps: 1, verdict: "reject" },
