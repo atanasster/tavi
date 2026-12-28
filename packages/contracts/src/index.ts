@@ -104,6 +104,7 @@ export * from "./join.js";
 export * from "./device-registry.js";
 export * from "./device-voice.js";
 export * from "./pairing.js";
+export * from "./figure-words.js";
 export * from "./hardware-ipc.js";
 export * from "./permits.js";
 export * from "./chat-reach.js";

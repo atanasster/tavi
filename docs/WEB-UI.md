@@ -217,7 +217,15 @@ for you come first.
   kept beside its maker's sentence, the language and the voice it speaks with and the only
   tools its chat may use ([DEVICE.md](DEVICE.md#how-it-speaks)), gives a new board the place
   of an old one (**Replace**), takes a board out, or removes the device. Its chat
-  stays. **How it is set** shows each setting the device has, such as its volume: the value it
+  stays. **What it measures**, for a device that does, puts its readings in a room, one there is
+  or a new one (each reading in its own, where the device has two of one kind), and says which
+  kinds of reading your home remembers and for how long, which screens show them, and from where to
+  where a room is comfortable. What is remembered, shown and comfortable is for every room, and the
+  page asks before anything remembered is deleted. **Correct a reading** takes what an instrument
+  you trust shows beside it, has the device measure once more if it can, and sets its correction to
+  the difference; one that cannot is corrected by its last report, and not twice by the same. What
+  was remembered before is not changed, and **Back to uncorrected** takes the correction away
+  ([DEVICE-MANIFEST.md](DEVICE-MANIFEST.md)). **How it is set** shows each setting the device has, such as its volume: the value it
   says is in force, what was wanted where that is another, and a control to change it, also
   while the device is away. You can pin a value, so that it comes back when it is changed at the
   device, and say who may change it. What keeps somebody safe or unseen is only shown

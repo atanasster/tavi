@@ -3,6 +3,8 @@ import {
   type AskingUnit,
   type ChatsAnswer,
   type ChatsPayload,
+  type DeviceReading,
+  type HardwareHome,
   type HardwareJoin,
   type HardwareList,
   type HardwareManifestReview,
@@ -22,7 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hardware } from "../../../src/features/settings/Hardware.js";
 import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { offered, open, pick, close, selected } from "../../pick.js";
+import { offered, offeredWords, open, pick, close, selected } from "../../pick.js";
 import { button, clickSettled, fill, mountSettled, pageOf, settle } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 
@@ -34,6 +36,7 @@ vi.mock("../../../src/features/settings/scan-label.js", () => ({ scanLabel: scan
 const AT = "2026-03-01T08:00:00.000Z";
 const soon = (): string => new Date(Date.now() + 600_000).toISOString();
 const DIGEST = "5e".repeat(32);
+const HOME_ACTIONS: readonly HardwarePayload["action"][] = ["room", "remember", "screen", "comfortable"];
 const declares = {
   device: { model: "comfort-coach", title: "Comfort coach", maker: "Example Works" },
   capabilities: ["inputs", "lights"],
@@ -110,6 +113,7 @@ async function hardware({
   named = [],
   rules = { rules: [], offers: { when: [], suggested: [], asks: false, devices: [], chats: [] } },
   settings = { settings: [], connected: true },
+  home,
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -136,6 +140,8 @@ async function hardware({
   rules?: Pick<HardwareRules, "rules" | "offers">;
   /** What the devices are set to. */
   settings?: Pick<HardwareSettings, "settings" | "connected">;
+  /** What a device measures, and what that is in the home. */
+  home?: Omit<HardwareHome, "device">;
 } = {}) {
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
@@ -158,6 +164,13 @@ async function hardware({
     if (payload.action === "rules" || payload.action === "settings") state.reads[payload.action] += 1;
     if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };
     if (payload.action === "settings") return { ok: true, result: { device: one, ...settings } };
+    if (payload.action === "home" || (home !== undefined && HOME_ACTIONS.includes(payload.action))) {
+      if (payload.action !== "home") asked.push(payload);
+      const nothing = { readings: [], rooms: [], comfortable: {}, screens: [], reads: true };
+      return refuse[payload.action] === undefined
+        ? { ok: true, result: { device: one, ...(home ?? nothing) } }
+        : { ok: false, error: refuse[payload.action] };
+    }
     if (payload.action === "ports") return { ok: true, result: { ports } };
     if (payload.action === "asking") return { ok: true, result: { units: state.asking } };
     if (payload.action === "server" && payload.name === undefined) return { ok: true, result: state.server };
@@ -204,6 +217,11 @@ async function hardware({
     }
     if (payload.action === "add-rule" || payload.action === "remove-rule") return { ok: true, result: { device: one, ...rules } };
     if (payload.action === "set") return { ok: true, result: { device: one, ...settings } };
+    if (payload.action === "correct")
+      return {
+        ok: true,
+        result: { device: one, ...settings, ...(payload.shows === null ? { correction: 0 } : { correction: -2.7, measured: 21.34 }) },
+      };
     if (payload.action === "listen") return { ok: true, result: { port: payload.cable.port, until: soon() } };
     return { ok: true, result: { device: one } };
   };
@@ -399,7 +417,7 @@ describe("Settings → Hardware", () => {
     expect(section?.textContent).toContain("It is not connected: this is what it said last.");
     expect(groups.map((group) => group.querySelector("legend")?.textContent)).toEqual(["Volume", "Glow, on ear", "greets", "camera_on"]);
     expect(groups.map((group) => group.querySelector("p")?.textContent)).toEqual([
-      "In force: 80\u00a0%. That is the nearest it allows. You wanted 95\u00a0%.",
+      "In force: 80%. That is the nearest it allows. You wanted 95%.",
       "The device has not said yet what is in force.",
       "The device has not said yet what is in force. Off is wanted, once the device takes it.",
       "The device has not said yet what is in force. It is changed at the device alone, for privacy.",
@@ -427,6 +445,192 @@ describe("Settings → Hardware", () => {
       { ...set, setting: "greets", value: true },
       { ...set, setting: "volume", level: "behaviour" },
     ]);
+  });
+
+  it("offers how often in minutes and hours, and not in seconds", async () => {
+    const often = {
+      ...({
+        board: null,
+        restarts: false,
+        pinned: false,
+        waits: false,
+        held: false,
+        level: "preference",
+        leastLevel: "preference",
+      } as const),
+      ...({ id: "rhythm", title: "Measure every", type: "integer", min: 60, max: 3_600, unit: "s", default: 600 } as const),
+      said: { value: 600, status: "applied" as const, at: AT },
+    };
+    const { view, asked, press } = await hardware({ settings: { connected: true, settings: [often] } });
+    await press("Manage Hall");
+    const section = view.querySelector<HTMLElement>('section[aria-label="How Hall is set"]');
+    expect(section?.textContent).toContain("In force: 10 minutes.");
+    const [choice] = section?.querySelectorAll('[role="combobox"]') ?? [];
+    await open(choice);
+    expect(offeredWords()).toEqual([
+      ...["1 minute", "2 minutes", "5 minutes", "10 minutes", "15 minutes", "20 minutes", "30 minutes", "1 hour", "Another…"],
+    ]);
+    const another = offered().at(-1)?.[0] ?? "";
+    await close();
+    await pick(choice, "1800");
+    await pick(choice, another);
+    await fill(section?.querySelector("input[inputmode]"), "420");
+    await press("Set Measure every");
+    const set = { action: "set", id: "hall", setting: "rhythm" };
+    expect(asked).toEqual([
+      { ...set, value: 1_800 },
+      { ...set, value: 420 },
+    ]);
+  });
+
+  describe("what a device measures", () => {
+    const POOL: Omit<HardwareHome, "device"> = {
+      readings: [
+        { board: null, id: "surface", quantity: "temperatureC", unit: "Cel", is: "temperature", measureMs: 5_000, correctedBy: "trim" },
+        { board: null, id: "cloudy", quantity: "turbidity", unit: "[NTU]" },
+      ],
+      rooms: ["Garden", "Bath"],
+      history: { kinds: ["humidity"], keep: "year" },
+      comfortable: { temperature: [20, 28] },
+      screens: [{ id: "panel", name: "Panel", shows: ["alarms"], asked: ["temperature", "noise"] }],
+      reads: true,
+    };
+    const measures = async (over: Partial<typeof POOL> = {}, refuse = {}) => {
+      const page = await hardware({ home: { ...POOL, ...over }, refuse });
+      await page.press("Manage Hall");
+      const section = page.view.querySelector<HTMLElement>('section[aria-label="What Hall measures"]') as HTMLElement;
+      const labelled = (words: string): HTMLInputElement => {
+        const label = [...section.querySelectorAll("label")].find((one) => one.textContent?.startsWith(words) === true);
+        return (label?.querySelector("input") ?? document.getElementById(label?.htmlFor ?? "")) as HTMLInputElement;
+      };
+      return { ...page, section, labelled };
+    };
+
+    it("is of a room there is, or a new one, or of none", async () => {
+      const { section, asked, press, labelled } = await measures();
+      const [room] = section.querySelectorAll('[role="combobox"]');
+      await open(room);
+      expect(offeredWords()).toEqual(["No room", "Garden", "Bath", "A new room…"]);
+      await close();
+      await pick(room, "Bath");
+      await open(room);
+      const another = offered().at(-1)?.[0] ?? "";
+      await close();
+      await pick(room, another);
+      await fill(labelled("Name of the room"), "Terrace");
+      await press("Add the room");
+      expect(asked).toEqual([
+        { action: "room", id: "hall", room: "Bath" },
+        { action: "room", id: "hall", room: "Terrace" },
+      ]);
+    });
+
+    it("is remembered, shown and called comfortable as somebody says, and what others have stays", async () => {
+      const { asked, press, labelled } = await measures();
+      await clickSettled(labelled("Temperature"));
+      await clickSettled(labelled("Panel"));
+      await fill(labelled("Temperature from"), "21,5");
+      await press("Set Temperature");
+      await press("Temperature: back to the usual");
+      expect(asked).toEqual([
+        { action: "remember", id: "hall", on: ["temperature"] },
+        { action: "screen", id: "hall", screen: "panel", on: true },
+        { action: "comfortable", id: "hall", temperature: [21.5, 28] },
+        { action: "comfortable", id: "hall", temperature: null },
+      ]);
+    });
+
+    it("is put right by what a better instrument shows, and says by how much", async () => {
+      const { section, asked, press, labelled } = await measures();
+      expect(section.textContent).toContain("Readings from before stay as they were.");
+      await fill(labelled("What the other one shows (Temperature, °C)"), "18,6");
+      await press("Correct Temperature");
+      expect(section.textContent).toContain("Temperature showed 21.34\u00a0°C. From now on it is corrected by -2.7\u00a0°C.");
+      await press("Temperature: back to uncorrected");
+      expect(section.textContent).toContain("Temperature is no longer corrected.");
+      expect(asked).toEqual([
+        { action: "correct", id: "hall", reading: "surface", shows: 18.6 },
+        { action: "correct", id: "hall", reading: "surface", shows: null },
+      ]);
+    });
+
+    it("asks before it deletes what is remembered, of every room", async () => {
+      const remembered = { history: { kinds: ["temperature"], keep: "year" } } as const;
+      const readings = POOL.readings.map((one) => (one.is === undefined ? one : { ...one, room: "Garden" }));
+      const { section, asked, press, labelled } = await measures({ ...remembered, readings });
+      const [room, keep] = section.querySelectorAll('[role="combobox"]');
+      await clickSettled(labelled("Temperature"));
+      expect(document.body.textContent).toContain("Everything remembered of Temperature is deleted, for every room of the home.");
+      expect(asked).toEqual([]);
+      await press("Delete it");
+      await pick(keep, "month");
+      expect(document.body.textContent).toContain("Everything older than 30 days is deleted");
+      await press("Delete it");
+      await pick(room, "");
+      expect(document.body.textContent).toContain("Take it out of its room?");
+      await press("Delete it");
+      expect(asked).toEqual([
+        { action: "remember", id: "hall", off: ["temperature"] },
+        { action: "remember", id: "hall", keep: "month" },
+        { action: "room", id: "hall", room: null },
+      ]);
+    });
+
+    it("has a room for each of two readings of one kind, and says what a screen shows only some of", async () => {
+      const [surface] = POOL.readings;
+      const { section, asked, labelled } = await measures({
+        readings: [
+          { ...(surface as DeviceReading), room: "Garden" },
+          { ...(surface as DeviceReading), id: "bottom" },
+          { board: null, id: "over_it", quantity: "humidityPct", unit: "%", is: "humidity", room: "Garden" },
+        ],
+        screens: [{ id: "panel", name: "Panel", shows: ["temperature"], asked: [] }],
+      });
+      expect([...section.querySelectorAll("label")].map((one) => one.textContent)).toEqual(
+        expect.arrayContaining([
+          "Room of Temperature (surface)",
+          "Room of Temperature (bottom)",
+          "Room of Humidity",
+          "Panel (only Temperature)",
+        ]),
+      );
+      await pick(section.querySelectorAll('[role="combobox"]')[1], "Bath");
+      await clickSettled(labelled("Panel"));
+      expect(asked).toEqual([
+        { action: "room", id: "hall", reading: "bottom", room: "Bath" },
+        { action: "screen", id: "hall", screen: "panel", on: false },
+      ]);
+    });
+
+    it("keeps what was typed where it was refused, and takes none that is not comfortable to anybody", async () => {
+      const error = { code: "UNAVAILABLE", message: "Not now." };
+      const { section, asked, press, labelled } = await measures({}, { comfortable: error, room: error });
+      await fill(labelled("Temperature from"), "21,3");
+      expect(section.querySelector<HTMLButtonElement>('button[aria-label="Set Temperature"]')?.disabled).toBe(true);
+      expect(section.textContent).toContain("From 5 to 35 °C, by 0.5");
+      await fill(labelled("Temperature from"), "21,5");
+      await press("Set Temperature");
+      expect(labelled("Temperature from").value).toBe("21,5");
+      const [room] = section.querySelectorAll('[role="combobox"]');
+      await open(room);
+      const another = offered().at(-1)?.[0] ?? "";
+      await close();
+      await pick(room, another);
+      await fill(labelled("Name of the room"), "Terrace");
+      await press("Add the room");
+      expect(labelled("Name of the room").value).toBe("Terrace");
+      expect(asked).toHaveLength(2);
+    });
+
+    it("says why nothing came of it, and that the home's sensors are not read", async () => {
+      const refusal = { correct: { code: "UNAVAILABLE", message: "hall is not connected now." } };
+      const { section, press, labelled } = await measures({ reads: false }, refusal);
+      expect(section.textContent).toContain("Your home's sensors are not read here yet");
+      await fill(labelled("What the other one shows"), "18.6");
+      await press("Correct Temperature");
+      expect(section.textContent).toContain("hall is not connected now.");
+      expect(labelled("What the other one shows").value).toBe("18.6");
+    });
   });
 
   it("has a button stop another device, and somebody who arrives be told something there", async () => {

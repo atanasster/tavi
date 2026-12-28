@@ -98,16 +98,24 @@ export const HOME_COMFORTABLE = { temperature: [19, 24], humidity: [30, 60] } as
 >;
 export type HomeComfortKind = keyof typeof HOME_COMFORTABLE;
 export const HOME_COMFORT_KINDS = ["temperature", "humidity"] as const satisfies readonly HomeComfortKind[];
+/** What somebody may say that it is, and by what steps. */
+export const HOME_COMFORT_RANGE = {
+  temperature: { min: 5, max: 35, step: 0.5 },
+  humidity: { min: 0, max: 100, step: 1 },
+} as const satisfies Record<HomeComfortKind, { readonly min: number; readonly max: number; readonly step: number }>;
 export const HOME_COMFORTABLE_MESSAGE = "what is comfortable begins under where it ends";
-const comfortable = (end: z.ZodNumber) =>
-  z
+const comfortable = (kind: HomeComfortKind) => {
+  const { min, max, step } = HOME_COMFORT_RANGE[kind];
+  const end = z.number().min(min).max(max).multipleOf(step);
+  return z
     .tuple([end, end])
     .refine(([low, high]) => low < high, HOME_COMFORTABLE_MESSAGE)
     .optional();
+};
 /** Of each, from where to where it is comfortable, where a person said. */
 export const HomeComfortableSchema = z.strictObject({
-  temperature: comfortable(z.number().min(5).max(35).multipleOf(0.5)),
-  humidity: comfortable(z.number().int().min(0).max(100)),
+  temperature: comfortable("temperature"),
+  humidity: comfortable("humidity"),
 });
 export type HomeComfortable = z.infer<typeof HomeComfortableSchema>;
 

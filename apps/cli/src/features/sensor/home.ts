@@ -59,7 +59,7 @@ const nameOf = (flag: string, said: string | undefined): string | undefined => {
 };
 
 /** Without the rooms that nothing is in any more. */
-const withoutEmpty = ({ rooms, sensors, ...rest }: HomeSensors): HomeSensors => ({
+export const withoutEmpty = ({ rooms, sensors, ...rest }: HomeSensors): HomeSensors => ({
   ...rest,
   rooms: rooms.filter(({ name }) => sensors.some(({ room }) => room === name)),
   sensors,

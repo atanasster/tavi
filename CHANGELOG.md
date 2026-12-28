@@ -37,6 +37,10 @@ change behaviour or stored data.
 - `tavi device speech`, and Settings → **Hardware**, give a device a language, a voice and tools
   of its own; `tavi setup speech --list` adds voices for some devices only
   ([DEVICE.md](docs/DEVICE.md#how-it-speaks)).
+- What a device measures, on its own page: Settings → **Hardware** → **Manage** puts its readings in a
+  room, remembers them, shows them on a screen, says what is comfortable, and corrects one by a
+  thermometer you trust. How often it measures is chosen in minutes and hours
+  ([Web UI](docs/WEB-UI.md#hardware)).
 - The home's sensors on a device's screen: `tavi sensor place` and `room` say which sensor is what and
   where, in your own names, and `tavi device shows` which kinds a device shows, none until you say so.
   `tavi sensor comfortable` says what is neither cool nor warm, dry nor damp in your home.

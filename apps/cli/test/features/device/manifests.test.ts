@@ -53,6 +53,7 @@ async function served(
             joiner: undefined,
             rules: undefined,
             settings: undefined,
+            home: undefined,
             pages: undefined,
           },
           payload,

@@ -29,6 +29,7 @@ import type { Door } from "../door/owner.js";
 import { voicesSetUp } from "../door/speech-files.js";
 import type { UnitJoiner } from "../join/owner.js";
 import { isPage, type Caller } from "../people/caller.js";
+import type { HomePart } from "./home-part.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
 import type { PagesOwner } from "./pages.js";
@@ -76,6 +77,8 @@ export interface HardwareDependencies {
   readonly rules: Pick<DeviceRules, "shown" | "offers" | "add" | "remove"> | undefined;
   /** What the devices are set to; undefined as `pair` is. */
   readonly settings: Pick<DeviceSettings, "shown" | "change"> | undefined;
+  /** The devices among the home's sensors; undefined as `pair` is. */
+  readonly home: HomePart | undefined;
   /** The pages of what somebody asked a device for; undefined as `pair` is. */
   readonly pages: Pick<PagesOwner, "shown" | "change"> | undefined;
   readonly now: () => string;
@@ -283,6 +286,27 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         if (deps.settings === undefined) return refuseKeyed("UNAVAILABLE", "error.settings.needOwner");
         if (payload.action === "set") await deps.settings.change(device, payload);
         return { ok: true, result: { device: await shown(device), ...(await deps.settings.shown(device)) } };
+      }
+      case "home":
+      case "room":
+      case "remember":
+      case "screen":
+      case "comfortable":
+      case "measure":
+      case "correct": {
+        const { id } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        if (deps.home === undefined || deps.settings === undefined) return refuseKeyed("UNAVAILABLE", "error.home.needOwner");
+        if (payload.action === "measure") {
+          const value = await deps.home.measure(device, payload);
+          return { ok: true, result: { device: await shown(device), value } };
+        }
+        if (payload.action === "correct") {
+          const corrected = await deps.home.correct(device, payload);
+          return { ok: true, result: { device: await shown(device), ...(await deps.settings.shown(device)), ...corrected } };
+        }
+        return { ok: true, result: { device: await shown(device), ...(await deps.home.home(device, payload)) } };
       }
       case "pages":
       case "page":

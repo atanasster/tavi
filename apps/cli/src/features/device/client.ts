@@ -456,6 +456,7 @@ async function changeHardware(
           server: undefined,
           rules: undefined,
           settings: undefined,
+          home: undefined,
           pages: undefined,
           repositories,
           now: nowTimestamp,

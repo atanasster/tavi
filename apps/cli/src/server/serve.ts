@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import { emitJson } from "../cli/output.js";
 import { snapshotPluginState } from "../features/inspect/snapshot.js";
 import {
@@ -228,6 +230,7 @@ import {
   type DeviceWatchedCamera,
   type DeviceDisplayResult,
   type HomeSensors,
+  type ServedDeviceInfo,
   deviceOfChat,
   type DeviceQosLevel,
   DISPLAY_LIVENESS_MS,
@@ -2754,6 +2757,31 @@ async function offerCameraTool(runtime: TaviRuntime, state: DispatchState): Prom
     },
   });
   cameraToolWithdrawals.set(runtime, runtime.tools.registerBatch([registration]));
+}
+
+/** How often a change of the home is made anew where somebody else changed a setting meanwhile. */
+const HOME_CHANGE_TRIES = 5;
+/** Keeps what `edit` makes of the home as it is now (`sensor.home`), whatever else is changed of the workspace's settings at that moment. */
+async function changeSensorHome(
+  runtime: TaviRuntime,
+  workspaceId: string,
+  edit: (home: HomeSensors) => HomeSensors,
+  actor: string,
+): Promise<void> {
+  const { workspaceSettings } = runtime.store.asPort().repositories;
+  for (let tries = 1; ; tries += 1) {
+    const { settings, revision } = await workspaceSettings.get(workspaceId);
+    const sensorHome = edit(settings.sensorHome ?? { rooms: [], sensors: [] });
+    try {
+      await workspaceSettings.set({
+        ...{ workspaceId, settings: { ...settings, sensorHome }, expectedRevision: revision },
+        ...{ actor, now: runtime.clock.now() },
+      });
+      return;
+    } catch (error) {
+      if (!(error instanceof TaviError && error.code === "CONFLICT") || tries >= HOME_CHANGE_TRIES) throw error;
+    }
+  }
 }
 
 /** Once any sensor is read, the model may read the whole world state (`sensors.snapshot`); with none, it is not offered. */
@@ -5391,7 +5419,19 @@ async function dispatchCommand(
     hub: async (value) => await (await accountsOf(state)).people.reach(value, caller),
     door: async (value) => await (await doorOf(runtime, state)).command(value, { caller, connection, requestId }),
     hardware: async (value) => {
-      const { hardwareCommand } = await import("../features/device/hardware.js");
+      const [{ hardwareCommand }, { homePart }] = await Promise.all([
+        import("../features/device/hardware.js"),
+        import("../features/device/home-part.js"),
+      ]);
+      const reports = async (device: DeviceRecord): Promise<ServedDeviceInfo["reports"]> => {
+        const { deviceReports } = await import("../features/device/reports.js");
+        return deviceReports(
+          await askedAfter(runtime, device),
+          (await doorOf(runtime, state)).healthOf(device.id),
+          runtime.devices.named(device.id),
+          runtime.clock.now(),
+        );
+      };
       const answer = await hardwareCommand(
         {
           registry: runtime.devices,
@@ -5401,15 +5441,7 @@ async function dispatchCommand(
           hasSidecar: (id) => runtime.deviceCards.watched(id),
           unproven: async (password) =>
             caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined,
-          reports: async (device) => {
-            const { deviceReports } = await import("../features/device/reports.js");
-            return deviceReports(
-              await askedAfter(runtime, device),
-              (await doorOf(runtime, state)).healthOf(device.id),
-              runtime.devices.named(device.id),
-              runtime.clock.now(),
-            );
-          },
+          reports,
           door: async () => (await doorOf(runtime, state)).state(),
           server: async (name) => {
             const said = await (await doorOf(runtime, state)).server(name);
@@ -5430,6 +5462,22 @@ async function dispatchCommand(
           repositories,
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
+          home: homePart({
+            registry: runtime.devices,
+            settings: settingsOf(runtime),
+            reports,
+            now: () => runtime.clock.now(),
+            home: async () => ({
+              home: (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.sensorHome,
+              reads: await sensorsOn(runtime),
+            }),
+            changeHome: async (edit) => {
+              await changeSensorHome(runtime, state.target.workspaceId, edit, actorOf(caller));
+              await refreshSensorSources(runtime, state);
+            },
+            call: async (deviceId, board, tool, maxMs) =>
+              await runtime.deviceCalls.call({ deviceId, board, tool, input: {}, maxMs, key: randomUUID() }),
+          }),
           pages: runtime.devicePages,
           now: () => runtime.clock.now(),
           by: principalOf(DEFAULT_WORKSPACE_ID),

@@ -9,7 +9,7 @@ import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
-import { DeviceShowsSchema } from "./home-sensors.js";
+import { DeviceShowsSchema, HOME_HISTORY_KEEPS, HOME_READING_KINDS, HomeComfortableSchema, HomeNameSchema } from "./home-sensors.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
@@ -84,6 +84,46 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     pinned: z.boolean().optional(),
     level: z.enum(SETTING_LEVELS).optional(),
   }),
+  /** Its readings among the home's sensors, which only an owner that runs can say: no more than that, or once something is changed. */
+  z.strictObject({ action: z.literal("home"), id: said }),
+  /**
+   * Puts `reading` in this room, which is made where it is none yet; null, in none. With no reading, all of them that a room can
+   * have: of several of one kind the first that is in no room, and the others stay where they are.
+   */
+  z.strictObject({
+    action: z.literal("room"),
+    id: said,
+    board: said.optional(),
+    reading: said.optional(),
+    room: said.nullable(),
+  }),
+  /**
+   * What the whole home remembers from now on beside what it does, and no more, and for how long. What changes is said, and not
+   * what comes of it: a page may not know what somebody else turned on since, and what is no more remembered is deleted.
+   */
+  z.strictObject({
+    action: z.literal("remember"),
+    id: said,
+    on: z.array(z.enum(HOME_READING_KINDS)).max(HOME_READING_KINDS.length).optional(),
+    off: z.array(z.enum(HOME_READING_KINDS)).max(HOME_READING_KINDS.length).optional(),
+    keep: z.enum(HOME_HISTORY_KEEPS).optional(),
+  }),
+  /** Has the device `screen` always show the kinds that this one measures, of every room, or show them no more. */
+  z.strictObject({ action: z.literal("screen"), id: said, screen: said, on: z.boolean() }),
+  /** What is comfortable in the whole home; null, as it is until somebody says. */
+  z.strictObject({
+    action: z.literal("comfortable"),
+    id: said,
+    temperature: HomeComfortableSchema.shape.temperature.nullable(),
+    humidity: HomeComfortableSchema.shape.humidity.nullable(),
+  }),
+  /** Has it measure now what one of its readings is of, and waits for that. */
+  z.strictObject({ action: z.literal("measure"), id: said, board: said.optional(), reading: said }),
+  /**
+   * Puts a reading right by one that a person trusts more: what that shows now, in the reading's unit. It is measured first
+   * where it can be, and the setting that corrects it becomes what it was and the difference. Null, as its maker sent it.
+   */
+  z.strictObject({ action: z.literal("correct"), id: said, board: said.optional(), reading: said, shows: z.number().nullable() }),
   /** The pages on its screen of what somebody asked it for, which only an owner that runs can say: no more than that, or once one is changed. */
   z.strictObject({ action: z.literal("pages"), id: said }),
   /** One of them gets a name, or with null none, or is taken off: it can be put back at the device for ten minutes. */
@@ -337,6 +377,51 @@ export const HardwareSettingsSchema = HardwareChangeSchema.extend({
   connected: z.boolean(),
 });
 export type HardwareSettings = z.infer<typeof HardwareSettingsSchema>;
+/** A reading that a device's manifest declares, and what it is among the home's sensors. */
+export const DeviceReadingSchema = z.strictObject({
+  board: LinkNameSchema.nullable(),
+  id: z.string(),
+  quantity: z.string(),
+  unit: z.string(),
+  /** What a room calls it. None: it can be in no room. */
+  is: z.enum(HOME_READING_KINDS).optional(),
+  room: HomeNameSchema.optional(),
+  /** The settings of its board that say how often it comes, and what is added to it. */
+  every: z.string().optional(),
+  /** Only where it may be set from here now. */
+  correctedBy: z.string().optional(),
+  /** It can be measured now, which takes no longer than this. */
+  measureMs: z.number().int().positive().optional(),
+});
+export type DeviceReading = z.infer<typeof DeviceReadingSchema>;
+/** What `home`, `room`, `remember` and `comfortable` answer. */
+export const HardwareHomeSchema = HardwareChangeSchema.extend({
+  readings: z.array(DeviceReadingSchema).readonly(),
+  /** The home's rooms, in the order they are shown. */
+  rooms: z.array(HomeNameSchema).readonly(),
+  /** What the whole home remembers; none, nothing. */
+  history: z.strictObject({ kinds: z.array(z.enum(HOME_READING_KINDS)).readonly(), keep: z.enum(HOME_HISTORY_KEEPS) }).optional(),
+  /** Where somebody said what is comfortable. */
+  comfortable: HomeComfortableSchema,
+  /** The devices that show something, with what each shows of the home, always and once it is asked. */
+  screens: z
+    .array(z.strictObject({ id: NamedDeviceIdSchema, name: z.string(), shows: DeviceShowsSchema, asked: DeviceShowsSchema }))
+    .readonly(),
+  /** False where the home's sensors are not read: it can be told, and nothing comes of it. */
+  reads: z.boolean(),
+});
+export type HardwareHome = z.infer<typeof HardwareHomeSchema>;
+/** What `measure` answers: what the reading is now. */
+export const HardwareMeasuredSchema = HardwareChangeSchema.extend({ value: z.number() });
+export type HardwareMeasured = z.infer<typeof HardwareMeasuredSchema>;
+/** What `correct` answers: what is added to the reading, and what it showed before that, where it was put right by another. */
+export const HardwareCorrectedSchema = HardwareSettingsSchema.extend({
+  correction: z.number(),
+  measured: z.number().optional(),
+  /** The device has not taken it yet: it holds once it has. */
+  waits: z.literal(true).optional(),
+});
+export type HardwareCorrected = z.infer<typeof HardwareCorrectedSchema>;
 /** What `pages`, `page` and `remove-page` answer: nothing of when any was looked at. */
 export const HardwarePagesSchema = HardwareChangeSchema.extend({
   pages: z
