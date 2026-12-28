@@ -4,7 +4,12 @@ All notable changes to Tavi are recorded here. The project follows
 [Semantic Versioning](https://semver.org); before 1.0, a minor version may
 change behaviour or stored data.
 
-## Unreleased
+## 0.6.2 — 2026-12-28
+
+Small devices around the home: a door for the home's own boards and
+sensors, pairing and joining, a device's pages, readings and chat, and the
+air sensor. The web chat's side panel is three tabs, Activity, Files and
+Setup, and a turn's steps are in the turn.
 
 ### Added
 
