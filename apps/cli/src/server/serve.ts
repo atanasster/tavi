@@ -91,6 +91,7 @@ import { letConfigureAlways, registerDeviceSetTool } from "../features/device/se
 import { deviceSettings, type DeviceSettings } from "../features/device/settings.js";
 import {
   deviceChatOf,
+  hadDeviceChat,
   type DeviceChatDependencies,
   namedDeviceDependencies,
   namedDeviceRefusal,
@@ -397,7 +398,7 @@ import {
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
-import { hasChat, turnDeviceOf } from "../features/device/declared.js";
+import { answersThere, turnDeviceOf } from "../features/device/declared.js";
 import { startSystemdNotify } from "./systemd-notify.js";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
 import { freeBytesAt } from "../shared/disk.js";
@@ -1158,6 +1159,10 @@ export async function serve(
       deviceCameraOffered.add(runtime);
       await offerCameraTool(runtime, state);
     }
+    const { settle } = chatsOfDevices(runtime, () => state.target.workspaceId);
+    runtime.devices.onChange(({ kind, device }) => {
+      if (kind !== "removed") void settle(device.id);
+    });
     namedEndpoints = await openNamedDevices(
       runtime,
       options.dataDirectory,
@@ -1166,6 +1171,7 @@ export async function serve(
         return await dispatchCommand(runtime, command, payload, connection, requestId, (reason) => requestShutdown(reason), state);
       },
       ownership,
+      (id) => void settle(id),
     );
     namedOpened(namedEndpoints);
     // A device's motors, through its actuator controller: opened now and kept open, so its telemetry reaches the
@@ -1675,6 +1681,7 @@ async function openNamedDevices(
     request: Parameters<Parameters<typeof openDeviceEndpoint>[0]["onRequest"]>[0],
   ) => ReturnType<Parameters<typeof openDeviceEndpoint>[0]["onRequest"]>,
   ownership: OwnershipProof,
+  onServed: (id: string) => void,
 ): Promise<NamedEndpoints> {
   const { devices, logger } = runtime;
   forgetBoardsGone(runtime);
@@ -1689,6 +1696,7 @@ async function openNamedDevices(
       );
       const served = servedDevices.get(runtime) ?? new Map<string, ServedDevice>();
       servedDevices.set(runtime, served.set(id, device));
+      onServed(id);
       return await openDeviceEndpoint({
         directory: namedDeviceFolder(dataDirectory, id),
         dataDirectory,
@@ -2006,7 +2014,11 @@ function chatsOfDevices(runtime: TaviRuntime, workspaceOf: () => string): Device
     registry: runtime.devices,
     repositories,
     chatOf,
-    openChat: async (deviceId) => {
+    mayBegin: (id) => {
+      const device = servedDevices.get(runtime)?.get(id);
+      return device !== undefined && runtime.workflow !== undefined && !hadDeviceChat(device);
+    },
+    openChat: async (deviceId, first) => {
       const device = servedDevices.get(runtime)?.get(deviceId);
       const begin = runtime.workflow?.openDeviceChat;
       if (device === undefined || begin === undefined)
@@ -2016,7 +2028,7 @@ function chatsOfDevices(runtime: TaviRuntime, workspaceOf: () => string): Device
         deviceChatDependencies(runtime, who.workspaceId),
         device,
         who,
-        async () => await begin({ ...who, deviceId }),
+        async () => await begin({ ...who, deviceId, ...(first === undefined ? {} : { first }) }),
         async (work) => await oneAtATime(`device\u0000${device.stateFolder}`, work),
       );
     },
@@ -3724,7 +3736,8 @@ function heardBy(runtime: TaviRuntime, device = ""): NonNullable<DeviceCommandDe
   const { elsewhere, letGo } = heard;
   return {
     // One that answers in no way leaves the words to another.
-    elsewhere: async (key, text) => (device === "" || hasChat(await turnDeviceOf(runtime.devices, device))) && elsewhere(device, key, text),
+    elsewhere: async (key, text) =>
+      (device === "" || answersThere(await turnDeviceOf(runtime.devices, device))) && elsewhere(device, key, text),
     letGo,
   };
 }

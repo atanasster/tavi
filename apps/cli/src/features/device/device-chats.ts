@@ -1,9 +1,9 @@
-import { DEFAULT_WORKSPACE_ID, deviceOfChat, type AsyncPersistenceRepositories, type ReadChain } from "@tavi/contracts";
+import { DEFAULT_WORKSPACE_ID, deviceOfChat, type AsyncPersistenceRepositories, type DeviceRecord, type ReadChain } from "@tavi/contracts";
 import { clip, errorMessage } from "@tavi/contracts/util";
 
 import type { ChatDevice, DeviceChats } from "../chats/reach.js";
 import { withoutMoodTag, type DeviceCallEnd, type DeviceCalls } from "./calls.js";
-import { hasChat, turnDeviceOf } from "./declared.js";
+import { answersThere, hasChat, hasChatFromTheStart, turnDeviceOf } from "./declared.js";
 import { permittedOn, reachesDevices } from "./permits.js";
 import type { DeviceRegistry } from "./registry.js";
 
@@ -19,13 +19,21 @@ export const RULE_KEY = "rule:";
 /** What a small screen shows of one. */
 const SHOWN_AT_ONCE = 40;
 
+/** What the chat begun for a device before anything was said to it is known by. No colon: that parts an operation key. */
+export const firstChatOf = ({ addedAt }: Pick<DeviceRecord, "addedAt">): string => `first-${String(Date.parse(addedAt))}`;
+
 export interface DeviceChatsDependencies {
   readonly registry: Pick<DeviceRegistry, "list" | "get" | "manifests">;
   readonly repositories: Pick<AsyncPersistenceRepositories, "people" | "permits" | "tasks">;
   /** The chat a device speaks in now, if it has one. */
   readonly chatOf: (deviceId: string) => Promise<string | undefined>;
-  /** The same, begun with no turn in it where it has none. */
-  readonly openChat: (deviceId: string) => Promise<string>;
+  /** Whether one can be begun for a device that never had one: not again for one whose chat was erased. */
+  readonly mayBegin: (deviceId: string) => boolean;
+  /**
+   * The same, begun with no turn in it where it has none. With `first`, the same words for the same device each time, one
+   * that was begun and not kept as the device's is found and not begun again.
+   */
+  readonly openChat: (deviceId: string, first?: string) => Promise<string>;
   readonly calls: Pick<DeviceCalls, "say" | "show">;
   /** The line of messages between chats that the turn which `admissionId` belonged to was part of, if any. */
   readonly chatChain: (taskId: string, admissionId: string) => Promise<ReadChain | undefined>;
@@ -34,12 +42,11 @@ export interface DeviceChatsDependencies {
 
 export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
   const { registry, repositories, calls } = deps;
-  /** One whose approved manifest says that it neither speaks nor shows has no chat to answer in. */
-  const answers = async (id: string): Promise<boolean> => hasChat(await turnDeviceOf(registry, id));
-
   /** Says it there, or shows it, once the room is quiet: nothing waits for that. */
   const tell = async (deviceId: string, workspaceId: string, said: string, key: string): Promise<void> => {
     const device = await turnDeviceOf(registry, deviceId);
+    // Its answer is in its chat, and nobody is told it there.
+    if (!answersThere(device)) return;
     let end: DeviceCallEnd | undefined;
     if (device === undefined || device.speaks) {
       for (const most of SAID_AT_ONCE) {
@@ -73,7 +80,17 @@ export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
     void tell(deviceId, chat.workspaceId, said, `answer:${admissionId}`).catch(failed(taskId));
   };
 
+  const settled = async (id: string): Promise<void> => {
+    const device = registry.get(id);
+    if (device === undefined || (await deps.chatOf(id)) !== undefined || !deps.mayBegin(id)) return;
+    if (await hasChatFromTheStart(registry, device)) await deps.openChat(id, firstChatOf(device));
+  };
+
   return {
+    settle: async (id) =>
+      await settled(id).catch((error: unknown) =>
+        deps.log("a device's chat could not be begun: the first thing said to it does", { device: id, reason: errorMessage(error) }),
+      ),
     reached: async (task) => {
       if (task.workspaceId !== DEFAULT_WORKSPACE_ID) return [];
       const itself = deviceOfChat(task);
@@ -86,15 +103,16 @@ export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
       // A device's own chat reaches those it was let write to, which its permits say; a person's, those they may use.
       const held = itself === undefined ? await repositories.permits.list(holder) : [];
       const found = await Promise.all(
-        devices.map(async ({ id, handle, addedAt }): Promise<readonly ChatDevice[]> => {
+        devices.map(async (device): Promise<readonly ChatDevice[]> => {
+          const { id, handle, addedAt } = device;
           const can = held.find(({ device }) => device === id)?.can ?? [];
-          if ((itself === undefined && permittedOn(holder, id, can).length === 0) || !(await answers(id))) return [];
-          return [{ id, handle, addedAt, taskId: await deps.chatOf(id) }];
+          if ((itself === undefined && permittedOn(holder, id, can).length === 0) || !(await hasChat(registry, device))) return [];
+          return [{ id, handle, addedAt, answersThere: answersThere(await turnDeviceOf(registry, id)), taskId: await deps.chatOf(id) }];
         }),
       );
       return found.flat();
     },
-    open: deps.openChat,
+    open: async (id) => await deps.openChat(id),
     handleOf: (id) => registry.get(id)?.handle,
     ended: async (taskId, admissionId) => await ended(taskId, admissionId).catch(failed(taskId)),
   };

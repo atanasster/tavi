@@ -1328,8 +1328,9 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   Whatever comes from a device's own chat, a message, a
   question or an answer, is read as untrusted, whatever that chat had read:
   anybody in the room may have said it. What your chats ask a device is asked
-  about on a card unless you let it, and always while the chat is tainted, since
-  its answer is said aloud. A device you let write to another is not held up so:
+  about on a card unless you let it. While the chat is tainted it is always asked
+  about where the device says or shows its answer, since whoever is there gets
+  it; one that does neither is written to as any chat of yours. A device you let write to another is not held up so:
   whatever it was answered, nobody is there to say yes. Only the main admin's
   chats write to a device, whose own chat has the main admin's memory
   ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).

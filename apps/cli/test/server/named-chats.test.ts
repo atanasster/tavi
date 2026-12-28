@@ -1,10 +1,20 @@
-import { isDeviceChat } from "@tavi/contracts";
+import { deviceOfChat } from "@tavi/contracts";
 import { sleep } from "@tavi/node-kit";
-import { waitFor } from "@tavi/test-support";
+import { delay, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
+import { firstChatOf } from "../../src/features/device/device-chats.js";
+import { homeWith } from "../support/device-calls.js";
 import { SAM, withSam } from "../support/household.js";
 import { deviceEnd as device, homeOfTwo as home, SPEAKER } from "../support/passing-chats.js";
+
+/** It neither speaks nor shows anything, and says how warm it is. */
+const SENSOR = {
+  manifest: 1,
+  device: { model: "sensor" },
+  style: { channel: "none" },
+  readings: [{ id: "air", quantity: "temperatureC", unit: "Cel" }],
+};
 
 /** Devices served by name among the chats: written to by their handles, and writing where they were let. */
 
@@ -12,12 +22,13 @@ describe("the chat of a device served by name", () => {
   it("is asked by its handle, says its answer aloud, and gives it back to the chat that asked", async () => {
     const { requests, runtime, repositories, programs, asks, statusIs, approves } = await home();
     const chat = await asks("one", undefined, "query:kitchen");
-    // Nothing was said to the kitchen before: it has no chat yet, and gets one once its person said yes.
+    // Nothing was said to the kitchen before, nor is until its person said yes.
     await statusIs(chat, "waiting");
     expect(programs.kitchen.said()).toEqual([]);
     const context = { workspaceId: "default", principalId: "operator", runId: chat, caller: "test" };
     const card = runtime.tools.get("chats.ask")?.assess?.({ to: "kitchen", question: "how many beans?" }, context);
     expect(card?.reasons).toEqual(["the device reads it as said to it, and says or shows its answer where it stands"]);
+    expect(card?.sink).toBe("message");
     await approves(chat, "always");
     await statusIs(chat, "completed");
     expect((await repositories.tasks.get(chat))?.finalText).toContain("Forty beans.");
@@ -29,11 +40,87 @@ describe("the chat of a device served by name", () => {
     expect((await runtime.workflow?.checkpoints?.contextLabel?.(thread))?.integrity).toBe("untrusted");
     const kitchens = requests.find(({ runId }) => runId !== chat)?.runId ?? "";
     const own = await repositories.tasks.get(kitchens);
-    expect([own !== undefined && isDeviceChat(own), own?.title]).toEqual([true, "Kitchen"]);
+    expect([own !== undefined && deviceOfChat(own) === "kitchen", own?.title]).toEqual([true, "Kitchen"]);
     // Always is this chat's, and the device's whatever chat it speaks in later.
     expect(await repositories.chatReach.permits({ kind: "chat", id: chat })).toEqual([
       { from: { kind: "chat", id: chat }, to: device("kitchen"), can: ["ask"] },
     ]);
+  });
+
+  it("is there for one that only measures, and answers in writing", async () => {
+    const { adds, asks, lets, repositories, requests, runtime, statusIs, terminal } = await home();
+    await adds("greenhouse", "Greenhouse", SENSOR);
+    const chats = async () => (await repositories.tasks.list(20)).filter((task) => deviceOfChat(task) === "greenhouse");
+    await waitFor(async () => (await chats()).length === 1);
+    const [own] = await chats();
+    const taskId = own?.taskId ?? "";
+    await waitFor(async () => (await repositories.tasks.get(taskId))?.title === "Greenhouse");
+    expect(requests, "nothing was asked of a model").toEqual([]);
+
+    await asks("typed", taskId, "How are you?");
+    await statusIs(taskId, "completed");
+    expect(requests.at(-1)?.runId).toBe(taskId);
+    expect(JSON.stringify(requests.at(-1))).toContain('This is the chat of the device \\"Greenhouse\\"');
+
+    // Another chat asks it by its handle, and nobody is said to hear the answer.
+    const chat = await asks("one", undefined, "hello");
+    await statusIs(chat, "completed");
+    expect((await runtime.writableChats(chat)).find(({ handle }) => handle === "greenhouse")).toMatchObject({
+      device: { answersThere: false },
+    });
+    await lets({ kind: "chat", id: chat }, device("greenhouse"), ["ask"]);
+    await asks("two", chat, "query:greenhouse");
+    await waitFor(async () => (await repositories.tasks.get(chat))?.finalText?.includes("Forty beans.") === true);
+    const context = { workspaceId: "default", principalId: "operator", runId: chat, caller: "test" } as const;
+    const card = runtime.tools.get("chats.ask")?.assess?.({ to: "greenhouse", question: "how many beans?" }, context);
+    expect(card?.reasons).not.toContain("the device reads it as said to it, and says or shows its answer where it stands");
+    expect(card?.sink).toBeUndefined();
+
+    // A rule asks only a device whose answer somebody there would get.
+    const rules = await terminal.ask("hardware", { action: "rules", id: "greenhouse" });
+    expect(rules).toMatchObject({ ok: true, result: { offers: { asks: false } } });
+
+    await runtime.devices.rename("greenhouse", "Glasshouse");
+    await waitFor(async () => (await repositories.tasks.get(taskId))?.title === "Glasshouse");
+    // Erased, it comes back with the next thing asked, and not by itself.
+    await repositories.tasks.updateStatus(taskId, "cancelled", null);
+    await runtime.devices.rename("greenhouse", "Greenhouse");
+    await delay(200);
+    expect(await chats()).toHaveLength(1);
+    await asks("three", chat, "query:greenhouse");
+    await waitFor(async () => (await chats()).length === 2);
+  });
+
+  it("is there for one approved before the owner started, and begun once", async () => {
+    const { repositories, requests, runtime } = await homeWith("greenhouse", "Greenhouse", SENSOR, () => ({}));
+    const chats = async () => (await repositories.tasks.list(20)).filter((task) => deviceOfChat(task) === "greenhouse");
+    await waitFor(async () => (await chats())[0]?.title === "Greenhouse");
+    const [own] = await chats();
+    // Begun, and the owner stopped before it was kept as the device's: the next start finds it.
+    const first = firstChatOf(runtime.devices.get("greenhouse") ?? { addedAt: "" });
+    const again = { workspaceId: "default", principalId: "operator", deviceId: "greenhouse", first };
+    expect(await runtime.workflow?.openDeviceChat?.(again)).toBe(own?.taskId);
+    expect(await chats()).toHaveLength(1);
+    expect(requests).toEqual([]);
+  });
+
+  it.each([
+    ["senses who is there", { events: [{ id: "here", kind: "presence.entered" }] }],
+    ["only says what it is told to", { capabilities: { speaks: { rateHz: 16_000, duplex: "half" } } }],
+  ])("is there for one that %s", async (_does, says) => {
+    const { adds, repositories } = await home();
+    await adds("porch", "Porch", { manifest: 1, device: { model: "porch" }, style: { channel: "none" }, ...says });
+    await waitFor(async () => (await repositories.tasks.list(20)).some((task) => deviceOfChat(task) === "porch"));
+  });
+
+  it("is not there for one that has nothing to be asked", async () => {
+    const { adds, asks, repositories, runtime, statusIs } = await home();
+    await adds("buttons", "Buttons", { manifest: 1, device: { model: "box" }, style: { channel: "none" } });
+    const chat = await asks("one", undefined, "hello");
+    await statusIs(chat, "completed");
+    expect((await runtime.writableChats(chat)).map(({ handle }) => handle)).not.toContain("buttons");
+    const keys = (await repositories.tasks.list(20)).map(({ creationOperationKey }) => creationOperationKey);
+    expect(keys.filter((key) => key?.startsWith("device:buttons:"))).toEqual([]);
   });
 
   it("reads a message at once, since nobody may speak to it for days, and says what it makes of it", async () => {
@@ -164,7 +251,7 @@ describe("the chat of a device served by name", () => {
     ]);
     for (const id of chats) await waitFor(async () => (await repositories.tasks.get(id))?.finalText?.includes("Forty beans.") === true);
     const all = await repositories.tasks.list(50);
-    expect(all.filter((task) => isDeviceChat(task)).map(({ taskId }) => taskId)).toEqual([kitchens]);
+    expect(all.filter((task) => deviceOfChat(task) === "kitchen").map(({ taskId }) => taskId)).toEqual([kitchens]);
   });
 
   it("begins afresh for a message too, in the chat it has, once it was quiet for long enough", async () => {
@@ -187,7 +274,7 @@ describe("the chat of a device served by name", () => {
     expect(heard).toContain("the beans want water");
     expect(heard).not.toContain("lighthouses");
     expect(await sentTo(kitchens, chat)).toMatchObject([{ kind: "message" }]);
-    expect((await repositories.tasks.list(50)).filter((task) => isDeviceChat(task))).toMatchObject([
+    expect((await repositories.tasks.list(50)).filter((task) => deviceOfChat(task) === "kitchen")).toMatchObject([
       { taskId: kitchens, title: "Kitchen" },
     ]);
   });
@@ -237,5 +324,5 @@ describe("the chat of a device served by name", () => {
 
 /** The chat the kitchen speaker speaks in, once it has one. */
 async function kitchenOf(repositories: Awaited<ReturnType<typeof home>>["repositories"]): Promise<string | undefined> {
-  return (await repositories.tasks.list(50)).find((task) => isDeviceChat(task))?.taskId;
+  return (await repositories.tasks.list(50)).find((task) => deviceOfChat(task) === "kitchen")?.taskId;
 }

@@ -61,9 +61,11 @@ describe("words that two devices hear", () => {
     expect(await hears("hall", "what is next today", "en", "twice")).toEqual(IGNORED);
     // Asked again after a lost connection: told the same.
     expect(await hears("hall", "what is next today", "en", "twice")).toEqual(IGNORED);
-    expect(
-      (await repositories.tasks.list(20)).filter(({ creationOperationKey }) => creationOperationKey?.startsWith("device:hall:")),
-    ).toEqual([]);
+    const halls = (await repositories.tasks.list(20)).filter(({ creationOperationKey }) =>
+      creationOperationKey?.startsWith("device:hall:"),
+    );
+    const turns = await Promise.all(halls.map(async ({ taskId }) => (await repositories.transcripts.page(taskId, { limit: 5 })).entries));
+    expect(turns.flat(), "nothing was said in its chat").toEqual([]);
     // A program that does not know the reason is given nothing to say.
     const old = await programOf(home.directory, "hall", HEARD_ELSEWHERE_SINCE - 1);
     const heardByOld = { action: "utterance", text: "what is next today", utteranceId: "old", lang: "en" } as never;

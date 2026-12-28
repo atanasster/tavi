@@ -55,6 +55,9 @@ change behaviour or stored data.
   screen, in a chart, remembered and answered about as any other: by the name, the unit and the step its manifest gives.
   Nothing in Tavi names a device or its readings ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen),
   [DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)). Device protocol 18.
+- A device that only measures or does something has a chat of its own too, among your chats from when you approve it: write to a
+  sensor there, or have another chat ask it by its name. It answers in writing
+  ([DEVICE.md](docs/DEVICE.md#devices-by-name)).
 - What is comfortable can be said of one room, and a room can be outside: a balcony is no longer called cool
   (`tavi sensor comfortable --room Balcony --outside yes`, or the device's page).
 - A room that is looked at on a lit screen is measured every half a minute, and one you ask about is measured first where its

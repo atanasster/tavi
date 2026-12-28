@@ -198,7 +198,8 @@ for you come first.
 - A board that joined in another way, or whose window you closed, waits here. Look at what it says it is,
   say whether it is **a device by itself** or **a board of** one you have, in another
   board's place if you like, name it, and **Let it in**; or **Turn it away**.
-- **Add a device** asks what the home calls it. It gets a chat of its own.
+- **Add a device** asks what the home calls it. Once you approve what it is, its chat is among yours, a
+  sensor's too, unless it has nothing to be asked, as a box of buttons.
 - **Let a board in** gives a six-digit code for one board, says where the board
   connects and until when the code is good, and tells you when the board has joined.
   The page says so when boards cannot join yet: the door is turned on at Tavi's
@@ -598,7 +599,8 @@ In Setup's **Other chats** section, in a chat you opened yourself, you give it a
 name** that your other chats know it by, and say for each of those what this one
 may do with it without asking you first: leave it a message, have the message
 begin its turn at once, or ask it something. An admin's list has the home's
-devices too, which say their answers aloud. Home is always called `home`. A
+devices too: one that can says or shows its answer where it stands. Home is
+always called `home`. A
 chat that others are in writes to none of yours, and a private one has
 no name. From a terminal it is [`tavi chats`](CLI.md#tavi-chats).
 

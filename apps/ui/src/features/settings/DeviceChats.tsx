@@ -18,7 +18,7 @@ export function DeviceChats({ device: { id, name } }: { readonly device: Pick<Se
   );
   const { busy, note, tone, run } = useAction(() => undefined);
   const alone = data !== undefined && data.chats.length === 0 && data.devices.every((one) => one.id === id);
-  // One that neither speaks nor shows what it answers has no chat.
+  // One that answers nobody, measures nothing and does nothing has no chat.
   if (data !== undefined && !data.devices.some((one) => one.id === id)) return null;
   return (
     <section aria-label={t("settings.hardware.chatsOf", { name })}>

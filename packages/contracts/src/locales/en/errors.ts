@@ -26,7 +26,7 @@ export const errors = {
   "error.rules.approves": "Button {button} approves or declines what is asked on the device, so it sets nothing else off",
   "error.rules.buttonAsks": 'What a button asks is set beside it: tavi device button {id} {button} "…"',
   "error.rules.stopHasNoTest": "A stop is always sent: it takes nothing to be looked at first",
-  "error.rules.noChat": "{id} neither speaks nor shows what it answers, so it has no chat",
+  "error.rules.noChat": "{id} neither speaks nor shows what it answers, so nobody there would get an answer",
   "error.rules.noTool": "{id} does nothing called {tool} that a rule may use, in what was approved of it",
   "error.rules.badInput": "{tool} of {id} does not take that",
   "error.rules.noReading": "{id} measures nothing called {reading} in what was approved of it",
@@ -72,7 +72,7 @@ export const errors = {
     "Only your Home, or a chat you opened that is not private and that nobody else is in, can write to other chats",
   "error.chats.nobodyCalled": "No chat of yours is called {name}",
   "error.chats.notTheDevices": "Only chats of the home's main admin and the devices write to each other, and only the main admin lets them",
-  "error.chats.noChat": "{name} neither speaks nor shows what it answers, so it has no chat to write in",
+  "error.chats.noChat": "{name} measures nothing and does nothing that it can be asked about, so it has no chat to write in",
   "error.task.notInWorkspace": "No task {taskId} in this workspace",
   "error.task.notInWorkspaceUnnamed": "No task (none named) in this workspace",
   "error.task.homeNeverCancelled":

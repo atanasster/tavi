@@ -10,9 +10,10 @@ export const CHATS_USAGE = `tavi chats <action> [options]
 
 Your chats, as they reach each other. A chat you give a short name can be sent
 a message, or asked something, by another of yours. Your Home is always called
-home. Nothing reaches a chat with no name. A device that answers (tavi device
-list) has a chat of its own, reached by the device's handle, and says aloud
-what it answers there.
+home. Nothing reaches a chat with no name. A device that answers or
+measures something (tavi device list) has a chat of its own, reached by the
+device's handle. What it answers there is said or shown at the device too, if
+it can.
 
 Actions:
   list                  The chats that can be reached, and which may write to

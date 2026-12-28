@@ -13,7 +13,7 @@ import { definedOnly } from "@tavi/contracts/util";
 
 import { refusalFrom, refuseKeyed, type IpcAnswer } from "../../shared/ipc-decisions.js";
 import type { ChatViewer } from "../tasks/access.js";
-import { hasChat, turnDeviceIn } from "../device/declared.js";
+import { hasChat } from "../device/declared.js";
 import { reachesDevices } from "../device/permits.js";
 import { isPersonsChat, mayWrite, namedChats, titled } from "./names.js";
 
@@ -36,7 +36,7 @@ export async function chatsCommand(deps: ChatsDependencies, payload: ChatsPayloa
   const devices: ReachableDevice[] = [];
   for (const device of known) {
     const { id, handle, name } = device;
-    if (hasChat(await turnDeviceIn(served, device))) devices.push({ id, handle, name });
+    if (await hasChat(served, device)) devices.push({ id, handle, name });
   }
   /** A chat of the person's own, by its id: another's is no more there than one that never was. */
   const theirs = async (taskId: string): Promise<TaskRecord | undefined> => {

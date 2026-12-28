@@ -15,12 +15,14 @@ import { clip, definedOnly } from "@tavi/contracts/util";
 
 import { isPrivate, mayWrite, namedChats, type ChatNameRepositories } from "./names.js";
 
-/** A device served by name that answers in a chat of its own. */
+/** A device served by name that has a chat of its own. */
 export interface ChatDevice {
   readonly id: string;
   readonly handle: string;
   /** Tells it from one that is added under its id later. */
   readonly addedAt: string;
+  /** It says or shows its answer where it stands: another answers in its chat alone. */
+  readonly answersThere: boolean;
   /** The chat it speaks in now, if anything was said to it yet. */
   readonly taskId: string | undefined;
 }
@@ -31,6 +33,11 @@ export interface DeviceChats {
   readonly reached: (task: TaskRecord) => Promise<readonly ChatDevice[]>;
   /** The chat a device speaks in, begun where it has none, and begun afresh where it was quiet for a while. */
   readonly open: (deviceId: string) => Promise<string>;
+  /**
+   * Has the chat of a device be there, by the name it has now, once a person approved a device that has one: it is among
+   * the chats before anything was said in it. One that was erased is begun by the next thing said, and not by this.
+   */
+  readonly settle: (deviceId: string) => Promise<void>;
   /** What a device is called now, while it is there. */
   readonly handleOf: (deviceId: string) => string | undefined;
   /** The turn of a chat that `admissionId` belonged to ended: what a device answered another chat is said aloud where it stands. */
@@ -107,7 +114,7 @@ export async function writingChat(
     const handle = devices?.handleOf(itself);
     return reaches.length === 0 || handle === undefined ? undefined : { task, end, handle, reaches };
   }
-  // Everybody has a Home: until somebody names a chat or lets one write there, or a device answers, no chat is told of others.
+  // Everybody has a Home: until somebody names a chat or lets one write there, or a device has a chat, no chat is told of others.
   if (served.length === 0 && !named.some((one) => one.handle !== HOME_HANDLE) && !reaches.some((one) => one.can.length > 0))
     return undefined;
   const handle = named.find((chat) => chat.own && chat.task.taskId === taskId)?.handle;
@@ -182,7 +189,8 @@ export const openChats = (turn: WritingTurn | undefined): readonly ReachedChat[]
 export const chatsTold = (reaches: readonly ReachedChat[]): readonly string[] =>
   reaches.map((chat) => {
     if (chat.handle === HOME_HANDLE) return `${chat.handle} (the person's Home)`;
-    if (chat.device !== undefined) return `${chat.handle} (a device, which says or shows its answer there)`;
+    if (chat.device !== undefined)
+      return `${chat.handle} (a device, which ${chat.device.answersThere ? "says or shows its answer there" : "answers in writing"})`;
     return othersRead(chat) ? `${chat.handle} (others read it)` : chat.handle;
   });
 

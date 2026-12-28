@@ -141,14 +141,16 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
       subjects: [called],
       risk: "medium",
       reasons: [
-        t(target?.device !== undefined ? "approval.reason.deviceChat" : "approval.reason.otherChat"),
+        t(target?.device?.answersThere === true ? "approval.reason.deviceChat" : "approval.reason.otherChat"),
         ...(others ? [t("approval.reason.othersRead")] : []),
       ],
       // Whoever is in the other chat reads it: each message there is asked about, and what is private here most of all.
       ...(others ? { sink: "reply", groupDestination: true, onceOnly: true } : {}),
       // Whoever is in that room hears what comes of it. A device that was let reach another is asked about no more: what
       // it is answered counts as from outside each time, and nobody stands there to say yes.
-      ...(target?.device !== undefined && !(turn?.chat.end.kind === "device" && isLetBy(toolId, target)) ? { sink: "message" } : {}),
+      ...(target?.device?.answersThere === true && !(turn?.chat.end.kind === "device" && isLetBy(toolId, target))
+        ? { sink: "message" }
+        : {}),
     };
     // It can only fail, so nobody is asked about it.
     if (reaches !== undefined && target === undefined)
@@ -215,7 +217,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
     sink: "none",
     version: "1.0.0",
     description:
-      'Leave a message in another of the person\'s chats, by its short name, as "home" or "garden", or with a device that answers, by its handle: to hand over what was found or decided here, or when they ask to tell that chat something. The agent there reads it as a note from this chat when that chat next takes a turn. No answer comes back: for one, chats.ask. To message a person, use messaging.send_to; for a task you delegated, agents.send.',
+      'Leave a message in another of the person\'s chats, by its short name, as "home" or "garden", or with a device that has a chat, by its handle: to hand over what was found or decided here, or when they ask to tell that chat something. The agent there reads it as a note from this chat when that chat next takes a turn. No answer comes back: for one, chats.ask. To message a person, use messaging.send_to; for a task you delegated, agents.send.',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: SendSchema,
@@ -266,7 +268,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
     sink: "none",
     version: "1.0.0",
     description:
-      "Ask another of the person's chats a question, by its short name, or a device that answers, by its handle, and get the answer here: for what that chat knows and this one does not, as what was decided there. The agent there takes a turn to answer, which takes a while; it cannot see this chat. To tell it something, chats.send. For what a device measures, devices.read.",
+      "Ask another of the person's chats a question, by its short name, or a device that has a chat, by its handle, and get the answer here: for what that chat knows and this one does not, as what was decided there. The agent there takes a turn to answer, which takes a while; it cannot see this chat. To tell it something, chats.send. For what a device measures, devices.read.",
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: AskSchema,
@@ -342,7 +344,7 @@ export function registerChatTools(registry: ToolRegistry, deps: ChatToolsDepende
 
 /** Which chat is meant, and who reads it: what a person approves a message for. */
 const readersOf = ({ end, device, task }: ReachedChat): string =>
-  sha256Hex(JSON.stringify([end.kind, end.id, device?.addedAt ?? null, task?.members ?? []]));
+  sha256Hex(JSON.stringify([end.kind, end.id, device?.addedAt ?? null, device?.answersThere ?? null, task?.members ?? []]));
 
 /** Nothing was written: the call is over, and not one whose end nobody knows. */
 const refused = (code: TaviErrorCode, message: string): TaviError => new TaviError(code, message, { details: { refused: true } });
@@ -350,7 +352,7 @@ const refused = (code: TaviErrorCode, message: string): TaviError => new TaviErr
 /** The refusal of a chat that cannot be written to from here: there is none, or it is none of this person's. */
 function nobody(said: string, reaches: readonly ReachedChat[]): string {
   const others = reaches.map(({ handle }) => handle).join(", ");
-  return `no chat ${JSON.stringify(said)} can be written to from this one${others === "" ? "" : `; these can: ${others}`}. A device that answers in no chat has devices.read and devices.call`;
+  return `no chat ${JSON.stringify(said)} can be written to from this one${others === "" ? "" : `; these can: ${others}`}. A device with no chat has devices.read and devices.call`;
 }
 
 /** Whether "always" said of `toolId` in a card is a permit of the chat that asked, and no rule for all of a person's. */

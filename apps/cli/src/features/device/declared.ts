@@ -346,8 +346,39 @@ export async function turnDeviceOf(registry: Pick<DeviceRegistry, "get" | "manif
   return device === undefined ? undefined : await turnDeviceIn(registry, device);
 }
 
-/** Whether a device answers in a chat of its own: not one that says it neither speaks nor shows what it answers. */
-export const hasChat = (device: TurnDevice | undefined): boolean => device?.channel !== "none";
+/** Whether a device answers whoever is there: not one that says it neither speaks nor shows what it answers. */
+export const answersThere = (device: Pick<TurnDevice, "channel"> | undefined): boolean => device?.channel !== "none";
+
+/** What a device says of who is there, which `read` alone does not tell. */
+export const PRESENCE_KINDS: readonly string[] = ["presence.entered", "presence.left"];
+
+/** Whether a thing made so has anything to be asked about, or to be had do. A box of buttons has not. */
+const hasSomethingToAsk = (manifest: DeviceManifest): boolean =>
+  (manifest.settings ?? []).length > 0 ||
+  manifestBodies(manifest).some(
+    ({ readings = [], events = [], tools = [], capabilities = {} }) =>
+      readings.length > 0 ||
+      tools.length > 0 ||
+      events.some(({ kind }) => PRESENCE_KINDS.includes(kind)) ||
+      capabilities.speaks !== undefined ||
+      capabilities.shows !== undefined ||
+      capabilities.sees !== undefined ||
+      capabilities.moves !== undefined,
+  );
+
+/**
+ * Whether a device has a chat of its own: one that answers where it stands, and one that answers nobody there but
+ * measures or does something. That one is asked, and answers, in writing.
+ */
+export async function hasChat(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<boolean> {
+  const approved = await approvedOf(registry, device);
+  return answersThere(describedTo(device, approved)) || manifestsInForce(device, approved).manifests.some(hasSomethingToAsk);
+}
+
+/** Whether a person approved what a device that has a chat is: then its chat is there before anything was said in it. */
+export async function hasChatFromTheStart(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<boolean> {
+  return describedTo(device, await approvedOf(registry, device)) !== undefined && (await hasChat(registry, device));
+}
 
 /** How much each screen of the device `id` holds that a card may come up on, by what is in force. */
 export async function cardGridsOf(registry: Pick<DeviceRegistry, "get" | "manifests">, id: string): Promise<readonly CardGrid[]> {

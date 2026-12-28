@@ -15,6 +15,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder } from "@tavi/runtime";
 
 import { isTold } from "./declared-settings.js";
+import { PRESENCE_KINDS } from "./declared.js";
 import { doesForChat } from "./does.js";
 import type { DeviceRegistry } from "./registry.js";
 import {
@@ -74,9 +75,6 @@ export interface DeviceReach {
   /** What the chat of a call reached when its turn's step was last told, and the device whose own chat it is. */
   readonly listed: (context: InvocationContext) => { readonly devices: readonly ReachedDevice[]; readonly itself?: string } | undefined;
 }
-
-/** What a device says of who is there, which `read` alone does not tell. */
-const PRESENCE_KINDS: readonly string[] = ["presence.entered", "presence.left"];
 
 const boardsOf = ({ device: { parts } }: WatchedDevice): readonly (string | null)[] =>
   parts.length === 0 ? [null] : parts.map(({ part }) => part);

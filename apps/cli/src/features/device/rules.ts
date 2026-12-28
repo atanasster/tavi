@@ -22,7 +22,7 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { NamedChat } from "../chats/names.js";
 import { ACTS } from "./call-tool.js";
 import type { DeviceCallEnd, DeviceCalls } from "./calls.js";
-import { hasChat, reportedBy, turnDeviceOf } from "./declared.js";
+import { answersThere, reportedBy, turnDeviceOf } from "./declared.js";
 import { inputOf } from "./declared-tools.js";
 import { doesFor, stopsOf } from "./does.js";
 import type { WatchedDevice } from "./last-heard.js";
@@ -300,7 +300,8 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
     if (end !== undefined && state !== undefined) state.last = { at: deps.now(), end };
   };
 
-  const converses = async (deviceId: string): Promise<boolean> => hasChat(await turnDeviceOf(registry, deviceId));
+  /** Nobody attends what a rule asks: it is asked only of a device that says or shows its answer to whoever is there. */
+  const converses = async (deviceId: string): Promise<boolean> => answersThere(await turnDeviceOf(registry, deviceId));
 
   /** Why the rule could not act as things are approved now. */
   const whyNot = async (rule: DeviceRule): Promise<Parameters<typeof keyedError> | undefined> => {

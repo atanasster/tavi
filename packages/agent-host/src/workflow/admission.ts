@@ -99,12 +99,12 @@ export function createOpenChats({
   return {
     openHome: async ({ workspaceId, principalId }) =>
       await open({ workspaceId, principalId, operationKey: `open-home:${principalId}`, chatKind: "home", prompt: promptPolicy }),
-    openDeviceChat: async ({ workspaceId, principalId, deviceId }) =>
+    openDeviceChat: async ({ workspaceId, principalId, deviceId, first }) =>
       await open({
         workspaceId,
         principalId,
         // As something said to it: that is how a chat is known to be a device's own.
-        operationKey: deviceOperationKey(newId("opened"), deviceId),
+        operationKey: deviceOperationKey(first ?? newId("opened"), deviceId),
         prompt: promptPolicyOf(await options.turnDevice?.(deviceId)),
       }),
   };

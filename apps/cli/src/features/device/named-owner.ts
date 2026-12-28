@@ -107,6 +107,9 @@ function readDeviceChat(device: ServedDevice): DeviceChat | undefined {
   }
 }
 
+/** Whether `device` ever had a chat that was its own, which may have been erased since. */
+export const hadDeviceChat = (device: ServedDevice): boolean => readDeviceChat(device) !== undefined;
+
 /** What finding, titling and keeping a device's chat needs of the owner. */
 export interface DeviceChatDependencies {
   readonly tasks: Pick<PersistencePort["repositories"]["tasks"], "get" | "getAdmission">;

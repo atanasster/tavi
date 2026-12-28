@@ -10,7 +10,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 
 import { nameOf, nobodyIsAsked } from "./call-tool.js";
-import { hasChat, turnDeviceOf } from "./declared.js";
+import { hasChat } from "./declared.js";
 import { doesFor, doesForChat } from "./does.js";
 import type { WatchedDevice } from "./last-heard.js";
 import { readable } from "./reach.js";
@@ -67,7 +67,7 @@ export async function peersOf({ registry, repositories, look }: PeersDependencie
     const canStop = doesForChat(watched, undefined).acts.includes("stop");
     const can = permit?.can ?? [];
     const free = [...acts, ...tools].filter((one) => nobodyIsAsked({ ...watched, can }, deviceId, one));
-    const talks = hasChat(await turnDeviceOf(registry, id));
+    const talks = await hasChat(registry, watched.device);
     // What a rule or a permit says stays when a new manifest leaves the device without it, and is no use until it has it again.
     const has = (name: string): boolean => {
       if (name === "stop") return true;

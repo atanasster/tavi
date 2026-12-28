@@ -220,8 +220,16 @@ export type WorkflowPort = {
    * written in one. Its task, the same one for a repeated call.
    */
   openHome?(input: { readonly workspaceId: string; readonly principalId: string }): Promise<string>;
-  /** A new chat of the device `deviceId`'s own with no turn in it, for what another chat has to say to it. */
-  openDeviceChat?(input: { readonly workspaceId: string; readonly principalId: string; readonly deviceId: string }): Promise<string>;
+  /**
+   * A new chat of the device `deviceId`'s own with no turn in it, for what another chat has to say to it. With `first`,
+   * the same one for a repeated call.
+   */
+  openDeviceChat?(input: {
+    readonly workspaceId: string;
+    readonly principalId: string;
+    readonly deviceId: string;
+    readonly first?: string;
+  }): Promise<string>;
   /**
    * Prepares a fold of the whole of `threadId`'s conversation while it is idle (`voice.sessionIdleMs`), at
    * background priority (its memory flush is an `idle-fold` call), without writing the thread: its next

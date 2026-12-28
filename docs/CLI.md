@@ -3613,9 +3613,9 @@ your home network or a VPN: Tavi is not made to be opened to the whole internet.
 
 Your chats, as they reach each other. A chat you give a short name can be sent
 a message, or asked something, by another of yours. Your Home is always called
-`home`. Nothing reaches a chat with no name. A device that answers has a
-chat of its own, reached by the device's handle, and says or shows what it answers
-there ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
+`home`. Nothing reaches a chat with no name. A device that answers or
+measures something has a chat of its own, reached by the device's handle. What it
+answers there is said or shown at the device too, if it can ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
 
 ```bash
 tavi chats list [--workspace <id>] [--format text|json]
