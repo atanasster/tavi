@@ -2,7 +2,18 @@ import { TaviError, zodIssues, type InvocationContext } from "@tavi/contracts";
 import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
-import { EVERY_ROOM, HOME_ASKED, HOME_WHENS, homeMeant, homeNow, homePast, homeYear, pageSaid, type HomeMeant } from "./home-ask.js";
+import {
+  EVERY_ROOM,
+  HOME_ASKED,
+  HOME_WHENS,
+  homeMeant,
+  homeNight,
+  homeNow,
+  homePast,
+  homeYear,
+  pageSaid,
+  type HomeMeant,
+} from "./home-ask.js";
 import type { HomeScreens } from "./home-screens.js";
 
 /** The tool that answers for the home's sensors. */
@@ -26,12 +37,12 @@ const InputSchema = z.strictObject({
     .enum(HOME_WHENS)
     .optional()
     .describe(
-      '"now", or what it was: "today", "yesterday", "week" the last 7 days, "month" the last 30, "year" the last 365 days month by month, "usual" a usual week by the hour',
+      '"now", or what it was: "today", "night" last night, "yesterday" the whole day before today, "week" the last 7 days, "month" the last 30, "year" the last 365 days month by month, "usual" a usual week by the hour',
     ),
 });
 
 export interface HomeToolDependencies {
-  readonly screens: Pick<HomeScreens, "months" | "open" | "remembered" | "subject" | "tells" | "view" | "zoneOf">;
+  readonly screens: Pick<HomeScreens, "months" | "night" | "open" | "remembered" | "subject" | "tells" | "view" | "zoneOf">;
   /** The device whose own chat, or a worker of it, asks. */
   readonly deviceOf: (context: InvocationContext) => Promise<string | undefined>;
   readonly now: () => number;
@@ -47,7 +58,7 @@ export function registerHomeTool(registry: ToolRegistry, deps: HomeToolDependenc
     sink: "none",
     version: "1.0.0",
     description:
-      'How the person\'s own home is by its sensors: how warm, humid, loud or stuffy each room is now, today, yesterday or over the last week, month or year, which doors and windows are open, leaks and alarms, and who is in. It also opens the page or the chart of it on this device\'s screen. Use it for any question about a room or the home, and to show one, also for a part of a question: "and the kitchen?", "last week".',
+      'How the person\'s own home is by its sensors: how warm, humid, loud or stuffy each room is now, today, last night, yesterday or over the last week, month or year, which doors and windows are open, leaks and alarms, and who is in. It also opens the page or the chart of it on this device\'s screen. Use it for any question about a room or the home, and to show one, also for a part of a question: "and the kitchen?", "last week".',
     effect: "read-only",
     requiredPermissions: ["tools.invoke"],
     inputSchema: InputSchema,
@@ -113,6 +124,13 @@ async function pastOf(
   if (when === "year") {
     const months = await screens.months(workspaceId, deviceId, { room: room.name, reading: what });
     return months === undefined || months === "month" ? months : homeYear(months, what);
+  }
+  if (when === "night") {
+    const [night, zone] = await Promise.all([
+      screens.night(workspaceId, deviceId, { room: room.name, reading: what }),
+      screens.zoneOf(workspaceId),
+    ]);
+    return night === undefined ? undefined : homeNight(night, what, zone);
   }
   const ask = { room: room.name, reading: what, ago: when === "yesterday" ? 1 : 0 };
   const [chart, zone] = await Promise.all([screens.remembered(workspaceId, deviceId, ask), screens.zoneOf(workspaceId)]);

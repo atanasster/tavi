@@ -22,6 +22,7 @@ function home({
   may = HOME_SHOWS,
   chart = CHART,
   months = { months: [], outOf: 13 },
+  night,
   up,
   hasScreen = true,
   deviceId = "hall",
@@ -29,6 +30,7 @@ function home({
   may?: readonly HomeShow[];
   chart?: HomeChart | undefined;
   months?: Awaited<ReturnType<HomeToolDependencies["screens"]["months"]>>;
+  night?: Awaited<ReturnType<HomeToolDependencies["screens"]["night"]>>;
   up?: HomeSubject;
   hasScreen?: boolean;
   /** Whose chat asks; "": of no device. */
@@ -45,6 +47,10 @@ function home({
       return chart;
     },
     months: async () => months,
+    night: async (_workspaceId, deviceId, ask) => {
+      asked.push({ deviceId, ...ask, night: true });
+      return night;
+    },
     zoneOf: async () => "Europe/Sofia",
     subject: () => up,
     open: (deviceId, _workspaceId, page, kinds, subject) => {
@@ -103,6 +109,36 @@ describe("home.sensors", () => {
       kinds: ["temperature"],
       subject: { reading: "temperature", when: "week" },
     });
+  });
+
+  it("says how last night was by the hours it was, and that it goes on", async () => {
+    const at = (iso: string): number => Date.parse(iso);
+    const night = {
+      from: at("2026-12-07T20:00:00Z"),
+      until: at("2026-12-08T06:00:00Z"),
+      goesOn: false,
+      was: { low: -21, lowAt: at("2026-12-08T03:40:00Z"), high: 40, highAt: at("2026-12-07T20:00:00Z"), mean: 5, covered: 36_000 },
+    };
+    const { ask, asked, opened } = home({ night });
+    expect((await ask({ room: "bedroom", when: "night" }))["past"]).toEqual({
+      of: "last night",
+      from: "22:00",
+      until: "08:00",
+      lowest: { temperatureC: -2.1, at: "05:40" },
+      highest: { temperatureC: 4, at: "22:00" },
+      average: { temperatureC: 0.5 },
+    });
+    expect(asked).toEqual([{ deviceId: "hall", room: "Bedroom", reading: "temperature", night: true }]);
+    expect(opened).toMatchObject([{ page: { page: "line", room: "Bedroom" }, subject: { when: "night" } }]);
+    const still = await home({ night: { ...night, goesOn: true } }).ask({ room: "bedroom", when: "night" });
+    expect(still).toMatchObject({
+      past: { goesOnStill: true },
+      onScreenNow: "a chart of temperature in Bedroom: the last 24 hours",
+    });
+    const partly = await home({ night: { ...night, was: { ...night.was, covered: 7_200 } } }).ask({ room: "bedroom", when: "night" });
+    expect(partly).toMatchObject({ past: { notKnownForMinutes: 480 } });
+    const unheard = await home({ night: { ...night, was: undefined } }).ask({ room: "bedroom", when: "night" });
+    expect(unheard["notKnown"]).toMatch(/nothing was read of it/u);
   });
 
   it("says how the last year was by its months, and why not where it is kept for a month", async () => {

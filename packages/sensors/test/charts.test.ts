@@ -1,7 +1,7 @@
 import { HomeChartSchema, instantForLocalTime, localDateTime, type HomeHistoryStretch } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
-import { homeChartOf, homeDayOf, homeMonthsOf } from "../src/index.js";
+import { homeChartOf, homeDayOf, homeMonthsOf, homeSpanOf } from "../src/index.js";
 
 const ZONE = "Europe/Sofia";
 const MINUTE = 60_000;
@@ -128,6 +128,33 @@ describe("a chart of what was remembered", () => {
     expect(day).toHaveLength(48);
     expect([day[0], day[1], day.at(-1)]).toEqual([190, null, 205]);
     expect(homeDayOf([], "co2", now)).toEqual(Array.from({ length: 48 }, () => null));
+  });
+});
+
+describe("a part of a day", () => {
+  const from = at(12, 2, 22);
+  const until = at(12, 3, 8);
+  const span = (stretches: readonly HomeHistoryStretch[], reading: "humidity" | "temperature" = "temperature") =>
+    homeSpanOf(stretches, { reading, from, until });
+
+  it("has its lowest and its highest with when they were, and nothing of before or after it", () => {
+    const coldest = at(12, 3, 5, 40);
+    const night = every(from, until, (ms) => (ms === coldest ? -40 : 20));
+    expect(span([ten(from - 10 * MINUTE, 900), ...night, ten(until, -900)])).toEqual({
+      ...{ low: -45, lowAt: coldest, high: 25, highAt: from },
+      ...{ mean: 19, covered: 36_000 },
+    });
+  });
+
+  it("leaves out the ten minutes that go on after it", () => {
+    const heard = [ten(until - 20 * MINUTE, 200), ten(until - 10 * MINUTE, 900)];
+    expect(homeSpanOf(heard, { reading: "temperature", from, until: until - 5 * MINUTE })).toMatchObject({ high: 205, covered: 600 });
+  });
+
+  it("counts each for the time it was known for, says a humidity whole, and nothing of what nobody heard", () => {
+    const heard = [ten(from, 400, { covered: 600 }), ten(from + HOUR, 600, { covered: 200 })];
+    expect(span(heard, "humidity")).toMatchObject({ low: 40, high: 61, mean: 45 });
+    expect(span([ten(until + HOUR, 200)])).toBeUndefined();
   });
 });
 

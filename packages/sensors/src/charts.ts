@@ -170,6 +170,41 @@ export function homeMonthsOf(
   return { months: heardIn, outOf: months.length };
 }
 
+/** A part of a day, such as a night: its lowest and its highest, each with the ten minutes it was in, and its average. */
+export interface HomeSpan {
+  readonly low: number;
+  readonly lowAt: number;
+  readonly high: number;
+  readonly highAt: number;
+  readonly mean: number;
+  /** For how many seconds of it that was known. */
+  readonly covered: number;
+}
+
+/** What a reading was from `from` until `until`, both in milliseconds since 1970, of the ten minutes that are wholly between them; undefined where nobody heard it then. */
+export function homeSpanOf(
+  stretches: readonly HomeHistoryStretch[],
+  { reading, from, until }: { readonly reading: HomeReadingKind; readonly from: number; readonly until: number },
+): HomeSpan | undefined {
+  const read = numberOf(reading);
+  const within = stretches.filter(({ at }) => at * 1_000 >= from && at * 1_000 + STEP_MS <= until);
+  const [first] = within;
+  if (first === undefined) return undefined;
+  const lowest = within.reduce((least, one) => (one.low < least.low ? one : least), first);
+  const highest = within.reduce((most, one) => (one.high > most.high ? one : most), first);
+  const heard = new Places(1);
+  for (const stretch of within) heard.put(0, stretch);
+  const [mean] = heard.drawn((one) => read(meanOf(one))) ?? [];
+  return {
+    low: read(lowest.low),
+    lowAt: lowest.at * 1_000,
+    high: read(highest.high),
+    highAt: highest.at * 1_000,
+    mean: mean ?? read(first.mean),
+    covered: within.reduce((sum, one) => sum + one.covered, 0),
+  };
+}
+
 /** From when on `homeDayOf` wants it. */
 export const homeDayFrom = (now: number): number => firstOf(now, HOME_CHART_STEPS);
 

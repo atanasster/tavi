@@ -1735,6 +1735,7 @@ function homeScreensOf(runtime: TaviRuntime): HomeScreens {
       },
       history: homeHistoryOf(runtime),
       zoneOf: async (workspaceId) => await deviceReader(runtime).zoneOf(workspaceId),
+      quietHoursOf: async (workspaceId) => await deviceQuietHoursOf(runtime, workspaceId),
       warn: (message, fields) => runtime.logger.warn(message, fields),
     });
   homeScreens.set(runtime, made);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  lastNightOf,
   DEFAULT_SENSOR_QUIET_HOURS,
   SensorDebounceSchema,
   SensorTurnsPerHourSchema,
@@ -69,6 +70,45 @@ describe("sensor quiet hours", () => {
     expect(parseSensorQuietHours("10pm-8am")).toBeUndefined();
     expect(parseSensorQuietHours("25:00-08:00")).toBeUndefined();
     expect(formatSensorQuietHours({ start: "22:00", end: "08:00" })).toBe("22:00-08:00");
+  });
+});
+
+describe("last night", () => {
+  const night = (now: string, hours?: { start: string; end: string }): readonly string[] => {
+    const { from, until } = lastNightOf(hours, Date.parse(now), "Europe/Sofia");
+    return [new Date(from).toISOString().slice(0, 16), new Date(until).toISOString().slice(0, 16)];
+  };
+
+  it("is the one that began yesterday evening, by the usual hours where there are none", () => {
+    const last = ["2026-12-07T20:00", "2026-12-08T06:00"];
+    // In the morning, late in the evening as the next one has begun, and in the middle of it.
+    for (const now of ["2026-12-08T07:00Z", "2026-12-08T21:00Z", "2026-12-08T00:30Z"]) expect(night(now)).toEqual(last);
+    expect(night("2026-12-08T07:00Z", { start: "23:30", end: "06:15" })).toEqual(["2026-12-07T21:30", "2026-12-08T04:15"]);
+  });
+
+  it("is today's once it began, where the hours are after midnight", () => {
+    const hours = { start: "01:00", end: "07:00" };
+    expect(night("2026-12-08T10:00Z", hours)).toEqual(["2026-12-07T23:00", "2026-12-08T05:00"]);
+    expect(night("2026-12-07T22:30Z", hours)).toEqual(["2026-12-06T23:00", "2026-12-07T05:00"]);
+  });
+
+  it("is by the usual hours where the quiet ones are no night", () => {
+    const usual = night("2026-12-08T10:00Z");
+    // An afternoon, all but a morning, all but an evening, a day, and an evening alone.
+    for (const [start, end] of [
+      ["13:00", "15:00"],
+      ["12:00", "09:00"],
+      ["23:00", "20:00"],
+      ["06:00", "22:00"],
+      ["20:00", "23:30"],
+    ] as const)
+      expect(night("2026-12-08T10:00Z", { start, end })).toEqual(usual);
+    expect(night("2026-12-08T10:00Z", { start: "20:00", end: "08:00" })).toEqual(["2026-12-07T18:00", "2026-12-08T06:00"]);
+  });
+
+  it("is by the clock on the wall in a night in which it is changed", () => {
+    expect(night("2026-10-25T10:00Z")).toEqual(["2026-10-24T19:00", "2026-10-25T06:00"]);
+    expect(night("2026-03-29T10:00Z")).toEqual(["2026-03-28T20:00", "2026-03-29T05:00"]);
   });
 });
 

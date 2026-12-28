@@ -12,6 +12,8 @@ import {
   type HomePage,
   type HomeSensors,
   type HomeShow,
+  lastNightOf,
+  type SensorQuietHours,
   TaviError,
 } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -29,13 +31,14 @@ import type {
   homeOf,
   homePresenceOf,
   homeRememberedOf,
+  homeSpanOf,
   PresenceDays,
   PresencePlace,
 } from "@tavi/sensors";
 
 import type { HomeHistory } from "../sensor/history.js";
 import { REAL_DEVICE_TIME } from "./device-time.js";
-import type { HomeSubject, HomeView } from "./home-ask.js";
+import type { HomeNight, HomeSubject, HomeView } from "./home-ask.js";
 import type { DeviceRegistry } from "./registry.js";
 
 /**
@@ -51,6 +54,9 @@ const TOGETHER_MS = 200;
 /** How often it is looked at with nothing said, for a sensor falls silent without a word. */
 const EVERY_MS = 60_000;
 
+/** Last night is within so much, also where the clock was changed. */
+const NIGHT_WITHIN_MS = 50 * 3_600_000;
+
 const NOTHING: DeviceHome = { rooms: [], doors: [], alarms: [] };
 
 export interface HomeScreensDependencies {
@@ -60,6 +66,8 @@ export interface HomeScreensDependencies {
   readonly history: Pick<HomeHistory, "stretches">;
   /** The time zone that a workspace's days are of. */
   readonly zoneOf: (workspaceId: string) => Promise<string>;
+  /** A workspace's quiet hours, which its nights are; undefined where a person turned them off. */
+  readonly quietHoursOf: (workspaceId: string) => Promise<SensorQuietHours | undefined>;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
   /** Runs `act` once after `ms`, and answers how to call it off; absent, a real timer. */
   readonly after?: (ms: number, act: () => void) => () => void;
@@ -79,6 +87,7 @@ interface HomeDraws {
   readonly homeDayFrom: typeof homeDayFrom;
   readonly homeMonthsOf: typeof homeMonthsOf;
   readonly homeMonthsFrom: typeof homeMonthsFrom;
+  readonly homeSpanOf: typeof homeSpanOf;
 }
 
 /** The glass of a device that watches. */
@@ -105,6 +114,8 @@ export interface HomeScreens {
   remembered(workspaceId: string, deviceId: string | undefined, ask: HomeChartAsk): Promise<HomeChart | undefined>;
   /** The last year of a reading by its months, as `remembered`: "month" where a person has it kept for thirty days alone. */
   months(workspaceId: string, deviceId: string | undefined, ask: HomeMonthsAsk): Promise<HomeYear | "month" | undefined>;
+  /** Last night of a reading, as `remembered`, by the home's quiet hours. */
+  night(workspaceId: string, deviceId: string | undefined, ask: HomeMonthsAsk): Promise<HomeNight | undefined>;
   zoneOf(workspaceId: string): Promise<string>;
   /** Shows `kinds` on the device for five minutes, where it does so when it is asked, and opens the page: false where no screen of its has any. */
   open(deviceId: string, workspaceId: string, page: HomePage, kinds: readonly HomeShow[], subject: HomeSubject | undefined): boolean;
@@ -145,6 +156,7 @@ export function createHomeScreens({
   sensors,
   history,
   zoneOf,
+  quietHoursOf,
   warn,
   after = realAfter,
   now = Date.now,
@@ -404,6 +416,25 @@ export function createHomeScreens({
         HOME_HISTORY_HOUR_S,
         (draws, at) => draws.homeMonthsFrom(at),
         (draws, stretches, at, zone) => draws.homeMonthsOf(stretches, { reading: ask.reading, now: at, zone }),
+      );
+    },
+    async night(workspaceId, deviceId, ask) {
+      const hours = await quietHoursOf(workspaceId);
+      return await madeOf(
+        workspaceId,
+        ask,
+        () => mayRemember(workspaceId, deviceId),
+        HOME_HISTORY_STEP_S,
+        (_draws, at) => at - NIGHT_WITHIN_MS,
+        (draws, stretches, at, zone) => {
+          const { from, until } = lastNightOf(hours, at, zone);
+          return {
+            from,
+            until: Math.min(until, at),
+            goesOn: at < until,
+            was: draws.homeSpanOf(stretches, { reading: ask.reading, from, until }),
+          };
+        },
       );
     },
     zoneOf,

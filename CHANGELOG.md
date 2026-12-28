@@ -44,6 +44,14 @@ change behaviour or stored data.
   A sensor that is not heard is never said to be dry or closed (`device.home`, in device protocol 16,
   and `home` on the link). tavi-device's boards that draw their state show it
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen), [CLI](docs/CLI.md#tavi-sensor)).
+- A reading of a device of your own, a sensor board on the balcony, is a sensor of the home as any other, with no
+  home system: `tavi sensor place balcony/temperature --is temperature --room Balcony`
+  ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen), [CLI](docs/CLI.md#tavi-sensor)).
+- "How was the balcony last night?" is answered of your quiet hours: the lowest and the highest, each with when
+  ([DEVICE.md](docs/DEVICE.md#what-is-remembered-of-the-home)).
+- A device's manifest says which of its settings decides how often a reading comes (`everyS.setting`), which one puts it
+  right against a better thermometer (`correctedBy`), and which tool measures it now (`refreshedBy`)
+  ([DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)).
 - `tavi sensor history` has the home's temperature, humidity, CO₂ or noise remembered: every ten minutes
   for 30 days, and by the hour for a year if you want that, which a chat answers from month by month.
   Off until you turn it on, never of doors, alarms or presence, and what you turn off is deleted. A device's screen that shows them draws the last

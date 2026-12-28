@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { SENSOR_DEBOUNCE_MS, SENSOR_TURNS_PER_HOUR } from "./device-ipc.js";
 import { SECRET_KEY_REF_PATTERN } from "./ids.js";
-import { localDateTime, SCHEDULE_TIME_PATTERN } from "./schedule-time.js";
+import { instantForLocalTime, localDateTime, SCHEDULE_TIME_PATTERN, shiftLocalDate } from "./schedule-time.js";
 import { SENSOR_KINDS, isSafetyKind, isSensorKind } from "./sensor-kinds.js";
 
 /**
@@ -56,6 +56,40 @@ export function sensorQuietHoursOf(
 }
 
 const minutesOf = (hhmm: string): number => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+
+/** What a night holds, and how long one is at most, in minutes: somebody's quiet hours may as well be an afternoon, or all but their mornings. */
+const NIGHT_HOLDS = 3 * 60;
+const NIGHT_MAX = 12 * 60;
+const DAY_MINUTES = 24 * 60;
+/** Whether these hours are a night. */
+function isNight({ start, end }: SensorQuietHours): boolean {
+  const from = minutesOf(start);
+  const since = (minutes: number): number => (minutes - from + DAY_MINUTES) % DAY_MINUTES;
+  return since(minutesOf(end)) <= NIGHT_MAX && since(NIGHT_HOLDS) < since(minutesOf(end));
+}
+
+/**
+ * The night that "last night" is at `now`, in milliseconds since 1970: that which ended last, or the one it is now once it is
+ * past midnight. By the `hours` that are quiet, where they are a night, and else by the usual ones.
+ */
+export function lastNightOf(
+  hours: SensorQuietHours | undefined,
+  now: number,
+  timeZone: string,
+): { readonly from: number; readonly until: number } {
+  const { start, end } = hours !== undefined && isNight(hours) ? hours : DEFAULT_SENSOR_QUIET_HOURS;
+  const today = localDateTime(new Date(now), timeZone);
+  const onWall = (daysAgo: number, hhmm: string): number => {
+    const minutes = minutesOf(hhmm);
+    return instantForLocalTime(
+      { ...shiftLocalDate(today, -daysAgo), hour: Math.floor(minutes / 60), minute: minutes % 60 },
+      timeZone,
+    ).getTime();
+  };
+  if (minutesOf(start) >= minutesOf(end)) return { from: onWall(1, start), until: onWall(0, end) };
+  const daysAgo = onWall(0, start) <= now ? 0 : 1;
+  return { from: onWall(daysAgo, start), until: onWall(daysAgo, end) };
+}
 
 /**
  * Whether `at` is within `hours` on the wall clock of `timeZone`: a span that crosses midnight is quiet before its

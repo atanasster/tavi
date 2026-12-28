@@ -13,7 +13,7 @@ import {
   type HomeRoom,
   type HomeShow,
 } from "@tavi/contracts";
-import type { HomeMonth, HomeYear } from "@tavi/sensors";
+import type { HomeMonth, HomeSpan, HomeYear } from "@tavi/sensors";
 
 /**
  * A question about the home's sensors ("how is the bedroom?", "show the air today", "and the kitchen?"): what it is about,
@@ -23,7 +23,7 @@ import type { HomeMonth, HomeYear } from "@tavi/sensors";
 
 export const HOME_ASKED = [...HOME_READING_KINDS, "doors", "alarms", "presence"] as const;
 type Asked = (typeof HOME_ASKED)[number];
-export const HOME_WHENS = ["now", "today", "yesterday", "week", "month", "year", "usual"] as const;
+export const HOME_WHENS = ["now", "today", "night", "yesterday", "week", "month", "year", "usual"] as const;
 export type HomeWhen = (typeof HOME_WHENS)[number];
 /** In place of a room: the whole home, whatever a screen shows. */
 export const EVERY_ROOM = "all";
@@ -180,6 +180,8 @@ export function homeMeant({ home: { rooms }, may, remembered }: HomeView, asked:
   const pages: Readonly<Record<HomeWhen, HomePage>> = {
     now: { page: "line", ...of },
     today: { page: "line", ...of },
+    // No page has a night: in the last 24 hours most of it is seen, or all.
+    night: { page: "line", ...of },
     yesterday: { page: "line", ...of, ago: 1 },
     week: { page: "span", ...of, days: 7 },
     month: { page: "span", ...of, days: 30 },
@@ -262,6 +264,7 @@ const STEP_MINUTES = 10;
 const PERIODS = {
   now: "the last 24 hours",
   today: "the last 24 hours",
+  night: "last night",
   yesterday: "yesterday",
   week: "the last 7 days",
   month: "the last 30 days",
@@ -316,6 +319,42 @@ export function homePast(
   };
 }
 
+/** Last night by the home's quiet hours: from when until when, whether it goes on, and what was read in it. */
+export interface HomeNight {
+  readonly from: number;
+  readonly until: number;
+  readonly goesOn: boolean;
+  readonly was: HomeSpan | undefined;
+}
+
+/** Of a night, so many minutes in which nobody heard the sensor are said: fewer are the ten minutes that go on, or a restart. */
+const MISSING_SAID = 20;
+
+/** What last night was: undefined where nothing was read in it. */
+export function homeNight(
+  { from, until, goesOn, was }: HomeNight,
+  reading: HomeReadingKind,
+  zone: string,
+): Record<string, unknown> | undefined {
+  if (was === undefined) return undefined;
+  const say = (value: number): number => rounded(reading, drawn(reading, value));
+  const missing = Math.round((until - from) / 60_000 - was.covered / 60);
+  const clockOf = (at: number): string => {
+    const { hour, minute } = localDateTime(new Date(at), zone);
+    return `${two(hour)}:${two(minute)}`;
+  };
+  return {
+    of: PERIODS.night,
+    from: clockOf(from),
+    until: clockOf(until),
+    ...(goesOn ? { goesOnStill: true } : {}),
+    ...(missing >= MISSING_SAID ? { notKnownForMinutes: missing } : {}),
+    lowest: { [FIELDS[reading]]: say(was.low), at: clockOf(was.lowAt) },
+    highest: { [FIELDS[reading]]: say(was.high), at: clockOf(was.highAt) },
+    average: { [FIELDS[reading]]: say(was.mean) },
+  };
+}
+
 /** What the last year was, month by month: undefined where nothing was read in it. */
 export function homeYear({ months, outOf }: HomeYear, reading: HomeReadingKind): Record<string, unknown> | undefined {
   const [first] = months;
@@ -349,7 +388,7 @@ export function pageSaid({ page: { page, room }, what, when }: HomeMeant): strin
     case "line":
     case "span":
     case "week":
-      return `a chart of ${what ?? "what"} in ${room ?? "that room"}: ${PERIODS[when === "year" ? "month" : when]}`;
+      return `a chart of ${what ?? "what"} in ${room ?? "that room"}: ${PERIODS[when === "year" ? "month" : when === "night" ? "today" : when]}`;
     case "room":
       return `the page of ${room ?? "that room"}`;
     case "rank":

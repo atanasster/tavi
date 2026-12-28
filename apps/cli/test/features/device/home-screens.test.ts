@@ -40,6 +40,7 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
       },
     },
     zoneOf: async () => "Europe/Sofia",
+    quietHoursOf: async () => ({ start: "23:00", end: "07:00" }),
     now: () => clock.wall,
     devices: {
       get: record,
@@ -95,6 +96,43 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
 }
 
 const wet = (on: boolean) => ({ sensor: "ha:binary_sensor.sink", fact: { is: "water", on }, ageMs: 0 }) as const;
+
+describe("last night, for a question", () => {
+  it("is by the home's own quiet hours, and is told to whoever may be told of the reading", async () => {
+    const { screens, history, clock, loaded } = setUp({ hall: ["temperature"], desk: [] });
+    clock.wall = Date.parse("2026-12-08T08:00:00Z");
+    screens.named("default", { ...HOME, history: { kinds: ["temperature"], keep: "month" } });
+    await screens.view("default", undefined);
+    await loaded();
+    const ten = (iso: string, mean: number): HomeHistoryStretch => ({
+      ...{ at: Date.parse(iso) / 1_000, low: mean, mean, high: mean, covered: 600 },
+    });
+    // 22:30 and 07:30 are outside of 23:00 to 07:00.
+    history.of.set("ha:sensor.kitchen", [
+      ten("2026-12-07T20:30:00Z", 300),
+      ten("2026-12-07T21:00:00Z", 60),
+      ten("2026-12-08T03:00:00Z", 20),
+      ten("2026-12-08T05:30:00Z", 10),
+    ]);
+    const ask = { room: "Kitchen", reading: "temperature" } as const;
+    const night = await screens.night("default", "hall", ask);
+    expect(night).toEqual({
+      ...{ from: Date.parse("2026-12-07T21:00:00Z"), until: Date.parse("2026-12-08T05:00:00Z"), goesOn: false },
+      was: {
+        low: 20,
+        lowAt: Date.parse("2026-12-08T03:00:00Z"),
+        high: 60,
+        highAt: Date.parse("2026-12-07T21:00:00Z"),
+        mean: 40,
+        covered: 1_200,
+      },
+    });
+    clock.wall = Date.parse("2026-12-08T04:00:00Z");
+    expect(await screens.night("default", undefined, ask)).toMatchObject({ until: clock.wall, goesOn: true });
+    expect(await screens.night("default", "desk", ask)).toBeUndefined();
+    expect(await screens.night("other", undefined, ask)).toBeUndefined();
+  });
+});
 
 describe("what a device's screen shows of the home", () => {
   it("is what a person turned on for it, and a wet sensor is there within a second", async () => {
