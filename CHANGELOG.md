@@ -21,6 +21,7 @@ change behaviour or stored data.
 
 - A sensor that rests for some seconds after it warmed itself can be measured and corrected: what it says again is taken.
 - A chat that is asked about a device it may not read says where a person allows that.
+- Asked for the same device again, a chat reads it again and opens its page again: a small model said its last answer over.
 
 ## 0.6.2 — 2026-12-28
 
