@@ -216,8 +216,8 @@ interface Room {
   stopped: SpokenPart | undefined;
   /** The last thing that was asked, spoken or typed. */
   asked: object | undefined;
-  /** The last of them that a page of the home answers on a screen. */
-  paged: object | undefined;
+  /** The last of them that a page answers on a screen, and which boards have it: those with the home's, or with those that were asked for. */
+  paged: { readonly asked: object | undefined; readonly of: "home" | "pages" } | undefined;
   /** In what language, voice and words the household is spoken to. */
   spokenTo: Pick<DeviceSettingsResult, "language" | "voice" | "phrases" | "fillers"> | undefined;
   /** The names the household gave, as they are misheard: the last list the owner sent. */
@@ -325,8 +325,8 @@ export function openRooms({
       onAsks: () => {
         relight(room);
       },
-      onPage: () => {
-        room.paged = room.asked;
+      onPage: (of) => {
+        room.paged = { asked: room.asked, of };
       },
       nowMs,
       wallMs,
@@ -688,10 +688,13 @@ export function openRooms({
   const shorten = async (room: Room, asked: object, taskId: string): Promise<void> => {
     if (!has(room.boards, "brief") || room.asked !== asked) return;
     const presses = room.replies.presses();
-    // On a board with the pages of a home, the page that was opened for it says it already.
-    const showing = (): readonly Member[] =>
-      [...room.boards].filter((board) => board.welcomed && board.shows("brief") && !(room.paged === asked && board.shows("home")));
-    if (room.paged === asked && showing().length === 0) return;
+    // On a board that has the page that was opened for it, that says it already: it is not covered.
+    const paged = (): "home" | "pages" | undefined => (room.paged?.asked === asked ? room.paged.of : undefined);
+    const showing = (): readonly Member[] => {
+      const of = paged();
+      return [...room.boards].filter((board) => board.welcomed && board.shows("brief") && !(of !== undefined && board.shows(of)));
+    };
+    if (paged() !== undefined && showing().length === 0) return;
     // Only where all of them draw it: the others would be left with nothing.
     const draws = showing().length > 0 && showing().every((board) => board.shows("home"));
     const made = await room.session.ask({ action: "brief", taskId, ...(draws ? { figures: true as const } : {}) });

@@ -61,8 +61,8 @@ export interface BoardScreensOptions {
   readonly log: (line: string) => void;
   /** Whether a press on the confirm button would be a yes now is another than it was. */
   readonly onAsks: () => void;
-  /** A page was opened that answers what was just asked. */
-  readonly onPage: () => void;
+  /** A page was opened that answers what was just asked: on the boards that show what it is of. */
+  readonly onPage: (of: "home" | "pages") => void;
   /** What the card that came up says aloud, if anything; undefined as it goes. */
   readonly onCard: (asks: Asks | undefined) => void;
   /** On a clock that never goes back. */
@@ -260,11 +260,13 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
         case "device.page": {
           const { page, room, reading, ago, days: back } = event;
           // Over the answer's short form, which says the same again.
-          if (show("home", { type: "page", page, ...definedOnly({ room, reading, ago, days: back }) })) onPage();
+          if (show("home", { type: "page", page, ...definedOnly({ room, reading, ago, days: back }) })) onPage("home");
           return;
         }
         case "device.pages":
-          return pages.pages(event);
+          pages.pages(event);
+          if (event.go !== undefined) onPage("pages");
+          return;
         case "device.fill":
           return pages.fill(event);
         case "device.card": {

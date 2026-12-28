@@ -1486,7 +1486,8 @@ describe("a board that speaks", () => {
     const mine = door({ ...options, speech: () => speech });
     const board = mine.join(capabilities);
     board.welcomed();
-    await waitFor(() => mine.sessions[0]?.asked.length === 2);
+    // One with pages asks for more.
+    await waitFor(() => (mine.sessions[0]?.asked.length ?? 0) >= 2);
     const asked = () => mine.sessions[0]?.asked.slice(2) ?? [];
     const push = (kind: string, more: object, subscription?: string) => mine.sessions[0]?.push({ kind, ...more }, subscription);
     /** Lets so much of the door's time pass, in steps it is sent ahead of. */
@@ -1697,6 +1698,35 @@ describe("a board that speaks", () => {
     plain.push("task.completed", {}, "sub");
     await waitFor(() => plain.asked().some(({ action }) => action === "brief"));
     expect(plain.asked().filter(({ action }) => action === "brief")).toEqual([{ action: "brief", taskId: "t1" }]);
+  });
+
+  it("puts nothing over the page that somebody just asked for, and the short form where there is no such page", async () => {
+    const screen = [speaker, microphone, talk, { type: "cap", cap: "brief" }] as const;
+    const brief = { kind: "words", text: "Rain" } as const;
+    const pages = [{ id: 2, on: [{ id: 1, kind: "weather", title: "Sofia", deep: 0 }] }];
+    const answered = async (room: Awaited<ReturnType<typeof speaking>>, list: object): Promise<void> => {
+      room.clock.ms += 2_000;
+      await room.ask();
+      room.push("device.pages", list);
+      room.push("speech.chunk", chunk("Rain, until seven.", 0), "sub");
+      room.push("task.completed", {}, "sub");
+    };
+    const asks = (room: Awaited<ReturnType<typeof speaking>>) => room.asked().filter(({ action }) => action === "brief").length;
+    const paged = await speaking([...screen, { type: "cap", cap: "pages", holds: 1 }]);
+    paged.owner.answers = turn;
+    paged.owner.brief = async () => ({ brief });
+    await answered(paged, { pages, go: 2 });
+    await paged.pass(25);
+    expect([asks(paged), paged.board.got.some(({ type }) => type === "brief")]).toEqual([0, false]);
+    // The list came again with nothing to go to: the answer is no page.
+    await answered(paged, { pages });
+    await waitFor(() => paged.board.got.some(({ type }) => type === "brief"));
+    // One with the pages of a home alone has nothing of it to see.
+    const home = await speaking([...screen, { type: "cap", cap: "home" }]);
+    home.owner.answers = turn;
+    home.owner.brief = async () => ({ brief });
+    await answered(home, { pages, go: 2 });
+    await waitFor(() => home.board.got.some(({ type }) => type === "brief"));
   });
 
   it("keeps the short form for the screens that have no pages of a home, whatever is drawn on those that do", async () => {
