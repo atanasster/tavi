@@ -54,6 +54,14 @@ change behaviour or stored data.
   --asked` keeps a kind off the screen until somebody asks for it. An answer that was a table of days or of
   parts is drawn as one, with the tool's own figures (`figures`)
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
+- What you ask a device for stays on its screen: a price, or the weather of a place, has a page of its own beside the
+  clock and the settings, up to six of them, and on a large screen several share one. "Remove this page", "put it back",
+  "keep Bitcoin on the screen" and "call this page Money" are done at once, in English and Bulgarian, with no model asked;
+  `tavi device pages` lists, names and removes them. Only what somebody can see is read, and nothing on a dark screen
+  (`device.pages`, `device.fill`, `seen` and `arrange`, in device protocol 17, and `pages` on the link)
+  ([DEVICE.md](docs/DEVICE.md#devices-by-name), [CLI](docs/CLI.md#tavi-device)).
+- "What is the weather in Sofia?" is answered from [Open-Meteo.com](https://open-meteo.com/) with no key to store:
+  now, the next twelve hours, and what comes next. It is free for use that is not commercial.
 - A device's own chat is told what the device is: its name, its room, whether it hears,
   speaks, shows and sees, and that sentence. One you approved as answering on a screen is
   asked for plain text that fits it, and is told its size. The cards of any device, and the
