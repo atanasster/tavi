@@ -103,7 +103,7 @@ interface HomeGlass {
   readonly open: (page: HomePage) => void;
 }
 
-export interface HomeBehind {
+interface HomeBehind {
   readonly room?: string | undefined;
   readonly kinds: readonly HomeShow[];
 }

@@ -31,7 +31,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { serialLock, type SerialLock } from "@tavi/node-kit";
 
 import { kindOfReading, measureOf } from "../sensor/boards.js";
-import { comfortableIn, withoutEmpty } from "../sensor/home.js";
+import { comfortableIn, withoutEmpty } from "../sensor/home-rooms.js";
 import type { DeviceCallEnd } from "./calls.js";
 import { approvedOf, changedReadingsOf, changedToolsOf, offersOf } from "./declared.js";
 import { nearestOf } from "./declared-settings.js";
