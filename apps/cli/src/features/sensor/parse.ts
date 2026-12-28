@@ -5,9 +5,13 @@ import {
   HOME_READING_KINDS,
   HOME_ROOMS_MAX,
   HOME_SENSOR_KINDS,
+  homeReadingOf,
+  quantityOf,
+  HomeOtherKindSchema,
   SENSOR_SOURCE_ADAPTERS,
   type HomeHistoryKeep,
   type HomePicture,
+  type HomeOtherKind,
   type HomeReadingKind,
   type HomeSensorKind,
   type SensorSourceAdapter,
@@ -73,8 +77,9 @@ Actions:
   home                       The rooms, and the sensors in them
   history [--kinds <a,b>|none] [--keep <month|year>]
                              Which readings are remembered, for the charts on
-                             your devices: temperature, humidity, co2 or
-                             noise; none to begin with. Of each, the lowest,
+                             your devices: temperature, humidity, co2, noise,
+                             or what else a device of yours measures, as
+                             of:soilMoisture; none to begin with. Of each, the lowest,
                              the average and the highest of every ten minutes
                              are kept for 30 days, and with --keep year those
                              of every hour for a year. A kind you leave out,
@@ -82,10 +87,13 @@ Actions:
                              that was remembered of it. Doors, alarms and
                              presence are never remembered. CO₂ over a day
                              also shows when somebody was in a room
-  comfortable [--temperature <from-to|usual>] [--humidity <from-to|usual>]
+  comfortable [--room <name>] [--temperature <from-to|usual>]
+              [--humidity <from-to|usual>] [--outside <yes|no>]
                              What is comfortable in this home, for what your
                              devices call cool, warm, dry or damp: 19 to 24 °C
-                             and 30 to 60% until you say otherwise
+                             and 30 to 60% until you say otherwise. With
+                             --room, in that room alone; with --outside yes, a
+                             balcony or a cellar is called none of them
 
 Options:
   --accept <n|all>           (review) Accept the statement numbered n, or all
@@ -119,8 +127,11 @@ Options:
   --discovery-prefix <p>     (source add mqtt) Where the discovery messages
                              are (default: homeassistant)
   --is <kind>                (place, unplace) temperature, humidity, co2,
-                             noise, presence, door, window, water, smoke or co
-  --room <name>              (place) The room it is in, added if it is new
+                             noise, presence, door, window, water, smoke or co;
+                             to unplace, also what else a device of yours
+                             measures, as of:soilMoisture
+  --room <name>              (place) The room it is in, added if it is new;
+                             (comfortable) the one it is about
   --name <name>              (place) What it is called: a door's or an alarm's
                              own name, such as "Front door"
   --battery <sensor>         (place) The sensor that says how full its battery
@@ -134,6 +145,7 @@ Options:
                              20-23.5, or usual
   --humidity <range>         (comfortable) From and to, in %, such as 35-55, or
                              usual
+  --outside <yes|no>         (comfortable) That room is outside
   --device-dir <path>        The device folder (default: TAVI_DEVICE_DIR, else
                              <data-dir>/device)
   --format <text|json>       Output format (default: text)
@@ -168,7 +180,7 @@ export interface SensorCliOptions {
   readonly is?: HomeSensorKind;
   readonly name?: string;
   readonly battery?: string;
-  /** (place) The room a sensor is in; (room) the one that is changed, and to what. */
+  /** (place) The room a sensor is in; (room) the one that is changed, and to what; (comfortable) the one it is about. */
   readonly room?: string;
   readonly picture?: HomePicture;
   readonly rename?: string;
@@ -179,6 +191,8 @@ export interface SensorCliOptions {
   /** (comfortable) From where to where, or as it is with no word of a person's. */
   readonly temperature?: readonly [number, number] | "usual";
   readonly humidity?: readonly [number, number] | "usual";
+  /** (comfortable) Of one room: nothing is, and it is called neither cool nor damp. */
+  readonly outside?: boolean;
   /** (report) The kind reported, and whether it is on. */
   readonly kind?: SensorReportKind;
   readonly on?: boolean;
@@ -342,8 +356,22 @@ const HOME_ACTIONS = {
   room: { flags: ["--picture", "--rename", "--at"], about: "a room", example: "room Bedroom --picture bed" },
   home: { flags: [], about: undefined, example: "home" },
   history: { flags: ["--kinds", "--keep"], about: undefined, example: "history --kinds temperature,humidity" },
-  comfortable: { flags: ["--temperature", "--humidity"], about: undefined, example: "comfortable --temperature 20-23" },
+  comfortable: {
+    flags: ["--room", "--temperature", "--humidity", "--outside"],
+    about: undefined,
+    example: "comfortable --temperature 20-23",
+  },
 } as const satisfies Partial<Record<SensorAction, { flags: readonly string[]; about: string | undefined; example: string }>>;
+
+/** A kind that only the description of a device of theirs has. */
+export const OTHER_KINDS = {
+  says: "or a device's own such as of:soilMoisture",
+  /** One that Tavi has a word for is said by that word: nothing goes by another. */
+  is: (said: string): said is HomeOtherKind => {
+    const kind = HomeOtherKindSchema.safeParse(said);
+    return kind.success && homeReadingOf(quantityOf(kind.data)) === undefined;
+  },
+} as const;
 
 /** One of `of`, or a usage error naming them. */
 function oneOf<T extends string>(flag: string, value: string | undefined, of: readonly T[]): T | undefined {
@@ -381,12 +409,15 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
   const [subject] = positionals;
   const missing = about !== undefined && subject === undefined;
   if (missing) throw new UsageError(`sensor ${action} needs ${about}, such as: tavi sensor ${example}`, SENSOR_USAGE);
-  const is = oneOf("--is", flags.get("--is"), HOME_SENSOR_KINDS);
+  const kind = flags.get("--is");
+  const is = kind !== undefined && OTHER_KINDS.is(kind) ? kind : oneOf("--is", kind, HOME_SENSOR_KINDS);
   if (action === "place" && is === undefined)
     throw new UsageError(`sensor place needs --is, such as: tavi sensor ${example}`, SENSOR_USAGE);
   const at = flags.get("--at");
   if (action === "room" && valued.every((flag) => !flags.has(flag)))
     throw new UsageError("sensor room needs --picture, --rename or --at", SENSOR_USAGE);
+  const outside = oneOf("--outside", flags.get("--outside"), ["yes", "no"]);
+  if (outside !== undefined && !flags.has("--room")) throw new UsageError("--outside is of one room: say which with --room", SENSOR_USAGE);
   const format = oneOf("--format", flags.get("--format"), ["text", "json"]);
   return {
     command: "sensor",
@@ -400,9 +431,10 @@ function parseHome(action: keyof typeof HOME_ACTIONS, argv: readonly string[]): 
         battery: flags.get("--battery"),
         picture: oneOf("--picture", flags.get("--picture"), HOME_PICTURES),
         rename: flags.get("--rename"),
-        kinds: choicesFlag(flags, "--kinds", HOME_READING_KINDS, SENSOR_USAGE),
+        kinds: choicesFlag(flags, "--kinds", HOME_READING_KINDS, SENSOR_USAGE, OTHER_KINDS),
         temperature: rangeFlag(flags, "--temperature"),
         humidity: rangeFlag(flags, "--humidity"),
+        outside: outside === undefined ? undefined : outside === "yes",
         keep: oneOf("--keep", flags.get("--keep"), HOME_HISTORY_KEEPS),
         at:
           at === undefined

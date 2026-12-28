@@ -75,7 +75,7 @@ export const LINK_DEFAULT_LINE = 512;
 export const LINK_TUNNEL_MAX_BYTES = 64 * 1_024;
 /** One message of a home's sensors, in UTF-8 bytes, and the most that one home takes. */
 export const LINK_HOME_PIECE_BYTES = LINK_MAX_LINE;
-export const LINK_HOME_PIECES_MAX = 16;
+export const LINK_HOME_PIECES_MAX = 20;
 /** The most that one chart takes. */
 export const LINK_CHART_PIECES_MAX = 3;
 export const LINK_HOME_MESSAGE = "n is less than of";
@@ -166,8 +166,8 @@ export const LinkCapabilitySchema = z.discriminatedUnion("cap", [
   bare("remind"),
   bare("live"),
   bare("card"),
-  /** It has pages for the home's sensors, and is told how those are that a person lets it show. */
-  bare("home"),
+  /** It has pages for the home's sensors, and is told how those are that a person lets it show. `any`: also what Tavi has no word for, and what is comfortable in each room. */
+  cap("home", { any: z.literal(true).optional() }),
   /** It has a page for each thing it was asked for, `holds` of them on one at the most, and says which are looked at (`seen`). */
   cap("pages", { holds: z.number().int().min(1).max(DEVICE_PAGE_HOLDS_MAX) }),
   /** It has a manifest, which says what it is: declared last. */
@@ -362,6 +362,7 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
         .max(LINK_HOME_PIECES_MAX - 1),
       of: z.number().int().min(1).max(LINK_HOME_PIECES_MAX),
       kept: DeviceHomeSchema.shape.kept,
+      measures: DeviceHomeSchema.shape.measures,
       comfortable: DeviceHomeSchema.shape.comfortable,
       rooms: DeviceHomeSchema.shape.rooms.optional(),
       doors: DeviceHomeSchema.shape.doors.optional(),
@@ -416,13 +417,13 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
 export type LinkServerMessage = z.infer<typeof LinkServerMessageSchema>;
 
 type HomePiece = Extract<LinkServerMessage, { readonly type: "home" }>;
-/** What a home is sent as: as few messages of `LINK_HOME_PIECE_BYTES` as hold it, each with whole rooms, doors and alarms. */
+/** What a home is sent as: as few messages of `LINK_HOME_PIECE_BYTES` as hold it, each with whole measures, rooms, doors and alarms. */
 export function linkHomePieces(home: DeviceHome): readonly HomePiece[] {
   // The longest numbers there are, so that a piece is no longer once it is known which of how many it is.
   const none: HomePiece = { type: "home", n: LINK_HOME_PIECES_MAX - 1, of: LINK_HOME_PIECES_MAX };
   const pieces: HomePiece[] = [{ ...none, ...definedOnly({ kept: home.kept, comfortable: home.comfortable }) }];
-  for (const list of ["rooms", "doors", "alarms"] as const)
-    for (const one of home[list]) {
+  for (const list of ["measures", "rooms", "doors", "alarms"] as const)
+    for (const one of home[list] ?? []) {
       const last = pieces.at(-1) ?? none;
       const longer: HomePiece = { ...last, [list]: [...(last[list] ?? []), one] };
       if (utf8Bytes(JSON.stringify(longer)) <= LINK_HOME_PIECE_BYTES) pieces[pieces.length - 1] = longer;
@@ -458,15 +459,27 @@ const cutTo = (characters: number, reads: readonly (number | null)[]): (number |
   const least = 1 - 10 ** (characters - 1);
   return reads.map((read) => (read === null ? null : Math.min(most, Math.max(least, read))));
 };
+/** The hours of a week are more than the steps of a day, so that each has four characters: one that Tavi has no word for is told by a digit less, or two, where it has more. */
+function hoursOf(hours: readonly (number | null)[], digits: number | undefined): Pick<HomeChart, "hours" | "digits"> {
+  if (digits === undefined) return { hours: cutTo(4, hours) };
+  let less = 0;
+  let told = hours;
+  while (told.some((read) => read !== null && (read > 9_999 || read < -999))) {
+    less += 1;
+    const by = 10 ** less;
+    told = hours.map((read) => (read === null ? null : Math.round(read / by) + 0));
+  }
+  return { digits: digits - less, hours: [...told] };
+}
 /** What a chart is sent as: each part that is known in a message of its own, none longer than `LINK_HOME_PIECE_BYTES`. */
-export function linkChartPieces(id: number, { day, past, hours }: HomeChart): readonly ChartPiece[] {
+export function linkChartPieces(id: number, { digits, day, past, hours }: HomeChart): readonly ChartPiece[] {
   const parts: readonly HomeChart[] = [
     ...(day === undefined ? [] : [{ day: cutTo(5, day) }]),
     ...(past === undefined ? [] : [{ past }]),
-    ...(hours === undefined ? [] : [{ hours: cutTo(4, hours) }]),
+    ...(hours === undefined ? [] : [hoursOf(hours, digits)]),
   ];
   const all = parts.length === 0 ? [{}] : parts;
-  return all.map((part, n) => ({ type: "chart", id, n, of: all.length, ...part }));
+  return all.map((part, n) => ({ type: "chart", id, n, of: all.length, ...definedOnly({ digits }), ...part }));
 }
 
 /** A message as it was read, or why it was not. */

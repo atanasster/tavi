@@ -9,7 +9,15 @@ import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
 import { NamedDeviceIdSchema } from "./named-device.js";
-import { DeviceShowsSchema, HOME_HISTORY_KEEPS, HOME_READING_KINDS, HomeComfortableSchema, HomeNameSchema } from "./home-sensors.js";
+import {
+  DeviceShowsSchema,
+  HOME_HISTORY_KEEPS,
+  HOME_OTHERS_MAX,
+  HOME_READING_KINDS,
+  HomeComfortableSchema,
+  HomeNameSchema,
+  HomeReadingKindSchema,
+} from "./home-sensors.js";
 import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
@@ -26,6 +34,7 @@ import { ServerNameSchema, UnitIdSchema, WaitingUnitSchema } from "./units.js";
  * An id and a name are read by the owner, which says what is wrong with one: here each is only bounded.
  */
 const said = z.string().max(256);
+const homeKinds = z.array(HomeReadingKindSchema).max(HOME_READING_KINDS.length + HOME_OTHERS_MAX);
 
 export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
@@ -104,16 +113,21 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("remember"),
     id: said,
-    on: z.array(z.enum(HOME_READING_KINDS)).max(HOME_READING_KINDS.length).optional(),
-    off: z.array(z.enum(HOME_READING_KINDS)).max(HOME_READING_KINDS.length).optional(),
+    on: homeKinds.optional(),
+    off: homeKinds.optional(),
     keep: z.enum(HOME_HISTORY_KEEPS).optional(),
   }),
   /** Has the device `screen` always show the kinds that this one measures, of every room, or show them no more. */
   z.strictObject({ action: z.literal("screen"), id: said, screen: said, on: z.boolean() }),
-  /** What is comfortable in the whole home; null, as it is until somebody says. */
+  /**
+   * What is comfortable in the whole home, or in one room of it; null, as it is until somebody says, and of a room as in the
+   * rest of the home. `outside`: in that room nothing is.
+   */
   z.strictObject({
     action: z.literal("comfortable"),
     id: said,
+    room: HomeNameSchema.optional(),
+    outside: z.boolean().optional(),
     temperature: HomeComfortableSchema.shape.temperature.nullable(),
     humidity: HomeComfortableSchema.shape.humidity.nullable(),
   }),
@@ -383,8 +397,10 @@ export const DeviceReadingSchema = z.strictObject({
   id: z.string(),
   quantity: z.string(),
   unit: z.string(),
-  /** What a room calls it. None: it can be in no room. */
-  is: z.enum(HOME_READING_KINDS).optional(),
+  /** What its maker calls it. */
+  title: z.string().optional(),
+  /** The kind a room has it as; absent where a room cannot have it, in a unit that is not the one its quantity is kept in. */
+  is: HomeReadingKindSchema.optional(),
   room: HomeNameSchema.optional(),
   /** The settings of its board that say how often it comes, and what is added to it. */
   every: z.string().optional(),
@@ -400,9 +416,12 @@ export const HardwareHomeSchema = HardwareChangeSchema.extend({
   /** The home's rooms, in the order they are shown. */
   rooms: z.array(HomeNameSchema).readonly(),
   /** What the whole home remembers; none, nothing. */
-  history: z.strictObject({ kinds: z.array(z.enum(HOME_READING_KINDS)).readonly(), keep: z.enum(HOME_HISTORY_KEEPS) }).optional(),
-  /** Where somebody said what is comfortable. */
+  history: z.strictObject({ kinds: z.array(HomeReadingKindSchema).readonly(), keep: z.enum(HOME_HISTORY_KEEPS) }).optional(),
+  /** Where somebody said what is comfortable; and in which rooms it is otherwise, or nothing is. */
   comfortable: HomeComfortableSchema,
+  otherwise: z
+    .array(z.strictObject({ room: HomeNameSchema, comfortable: HomeComfortableSchema.optional(), outside: z.literal(true).optional() }))
+    .readonly(),
   /** The devices that show something, with what each shows of the home, always and once it is asked. */
   screens: z
     .array(z.strictObject({ id: NamedDeviceIdSchema, name: z.string(), shows: DeviceShowsSchema, asked: DeviceShowsSchema }))

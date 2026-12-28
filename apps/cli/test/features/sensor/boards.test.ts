@@ -3,7 +3,7 @@ import { createSensorHub, READING_SILENT_MS } from "@tavi/sensors";
 import { describe, expect, it } from "vitest";
 
 import type { StandingSetting } from "../../../src/features/device/settings.js";
-import { boardSensors, signOfBoard, type KnownBoards } from "../../../src/features/sensor/boards.js";
+import { boardSensors, measureOf, renewed, signOfBoard, type KnownBoards } from "../../../src/features/sensor/boards.js";
 
 /** Which reports of a device served by name are a sensor's of the home, and what they say of it. */
 
@@ -15,6 +15,7 @@ const HOME: HomeSensors = {
     { sensor: "device:porch/other/warmth", is: "temperature", room: "Attic" },
     { sensor: "device:lamp/heat", is: "co2", room: "Attic" },
     { sensor: "ha:sensor.kitchen", is: "noise", room: "Attic" },
+    { sensor: "device:porch/air/soil", is: "of:soilMoisture", room: "Balcony", measure: { unit: "%", digits: 0 } },
   ],
 };
 const MANIFEST: DeviceManifest = {
@@ -72,13 +73,58 @@ describe("a board's reading as a sensor of the home", () => {
     expect(signOfBoard(HOME, of({ board: "new" }), warm)).toBeUndefined();
     expect(signOfBoard(HOME, of({ deviceId: "lamp" }), warm)).toBeUndefined();
     expect(signOfBoard(HOME, of({ approved: new Map() }), warm)).toBeUndefined();
-    expect(signOfBoard(HOME, of(), { kind: "device.reading", data: { reading: "soil", value: 3 } })).toBeUndefined();
+    const soil = { kind: "device.reading", data: { reading: "soil", value: 3 } } as const;
+    expect(signOfBoard(HOME, of(), soil)).toMatchObject({ fact: { is: "of:soilMoisture", value: 3 } });
+    expect(signOfBoard(HOME, of({ board: "other" }), soil)).toBeUndefined();
+    // A hundredth is not a gram, though it is called the same.
+    const inGrams = { ...MANIFEST, readings: [{ id: "soil", quantity: "soilMoisture", unit: "g" }] };
+    expect(signOfBoard(HOME, of({ approved: approvedAs(inGrams) }), soil)).toBeUndefined();
     expect(signOfBoard(HOME, of(), { kind: "button.pressed", data: { button: "warmth" } })).toBeUndefined();
     const inFahrenheit = { ...MANIFEST, readings: [{ id: "warmth", quantity: "temperatureC", unit: "[degF]" }] };
     expect(signOfBoard(HOME, of({ approved: approvedAs(inFahrenheit) }), warm)).toBeUndefined();
     // Newer firmware measures the damp by the name that was placed as a temperature.
     const another = { ...MANIFEST, readings: [{ id: "warmth", quantity: "humidityPct", unit: "%" }] };
     expect(signOfBoard(HOME, of({ approved: approvedAs(another) }), warm)).toBeUndefined();
+  });
+});
+
+describe("what a reading is called in the home", () => {
+  const soil = (more: object): DeviceManifest => ({
+    ...MANIFEST,
+    readings: [{ id: "soil", quantity: "soilMoisture", unit: "%", ...more }],
+  });
+
+  it("is what the description has that a person approved, for that board alone", () => {
+    const home = renewed(HOME, "porch", approvedAs(soil({ title: "Pot", step: 0.1 })));
+    expect(home.sensors.at(-1)?.measure).toEqual({ title: "Pot", unit: "%", digits: 1 });
+    expect(home.sensors.slice(0, -1)).toEqual(HOME.sensors.slice(0, -1));
+    expect(renewed(HOME, "lamp", approvedAs(soil({ title: "Pot" })))).toBe(HOME);
+  });
+
+  it("stays as it was where nothing is another, or where it is another reading now", () => {
+    const home = renewed(HOME, "porch", approvedAs(MANIFEST));
+    expect(renewed(home, "porch", approvedAs(MANIFEST))).toBe(home);
+    for (const other of [
+      { unit: "V", title: "Pot" },
+      { quantity: "soilWetness", title: "Pot" },
+    ])
+      expect(renewed(home, "porch", approvedAs(soil(other)))).toBe(home);
+  });
+});
+
+describe("how fine a reading of its own is", () => {
+  it.each([
+    [{ step: 1 }, 0],
+    [{ step: 5 }, 0],
+    [{ step: 0.5 }, 1],
+    [{ step: 0.25 }, 2],
+    [{ step: 0.001 }, 3],
+    [{ min: 0, max: 40_000 }, 0],
+    [{ min: 0, max: 100 }, 1],
+    [{ min: 0, max: 3 }, 3],
+    [{}, 1],
+  ])("is by its description %j: %i digits", (says, digits) => {
+    expect(measureOf({ id: "one", quantity: "made", unit: "V", ...says }).digits).toBe(digits);
   });
 });
 

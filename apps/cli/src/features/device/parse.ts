@@ -26,6 +26,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 import { UsageError, choicesFlag, dataDirectoryFlag, integerFlag, parseFlags } from "../../cli/argv.js";
 import type { ParsedCommand } from "../../cli/parse.js";
+import { OTHER_KINDS } from "../sensor/parse.js";
 import { DEVICE_UI_IDLE_EXIT_MINUTES } from "../ui/parse.js";
 import { SIMULATED_SCREEN_CAPABILITIES, SIMULATED_SCREENS, type SimulatedScreenName, touchOf } from "./display-sim.js";
 import { RULE_EVENT_WORDS, RULE_FLAGS, ruleSaid } from "./rule-words.js";
@@ -260,7 +261,8 @@ Actions:
                              kind by itself: temperature, humidity, co2, noise,
                              doors, alarms, presence (who is in now) and
                              presence-day (and when somebody was, over the last
-                             day). --kinds are there always, and --asked for five
+                             day), and what else a device of yours measures, as
+                             of:soilMoisture. --kinds are there always, and --asked for five
                              minutes once somebody asks the device about them.
                              Nothing until you say so, since anyone in the room
                              can read it, and a kind in neither is never sent to
@@ -1046,8 +1048,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         replaces: flags.get("--replace"),
         deviceArea: action === "area" ? positionals[1] : flags.get("--area"),
         speaks: action === "speech" ? speechOf(flags) : undefined,
-        shows: action === "shows" ? choicesFlag(flags, "--kinds", HOME_SHOWS, DEVICE_USAGE) : undefined,
-        showsAsked: action === "shows" ? choicesFlag(flags, "--asked", HOME_SHOWS, DEVICE_USAGE) : undefined,
+        shows: action === "shows" ? choicesFlag(flags, "--kinds", HOME_SHOWS, DEVICE_USAGE, OTHER_KINDS) : undefined,
+        showsAsked: action === "shows" ? choicesFlag(flags, "--asked", HOME_SHOWS, DEVICE_USAGE, OTHER_KINDS) : undefined,
         permitTo: flags.get("--to"),
         permits: permitsOf(flags),
         rule: action === "rule" ? ruleSaid(flags, DEVICE_USAGE) : undefined,

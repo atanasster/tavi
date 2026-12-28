@@ -1,4 +1,5 @@
 import {
+  digitsThatFit,
   HOME_CHART_DAYS,
   HOME_CHART_HOURS,
   HOME_CHART_STEPS,
@@ -9,7 +10,11 @@ import {
   localDateTime,
   shiftLocalDate,
   type HomeChart,
+  type HomeDay,
+  inDigits,
+  isOtherKind,
   type HomeHistoryStretch,
+  type HomeMeasure,
   type HomeReadingKind,
 } from "@tavi/contracts";
 
@@ -57,12 +62,27 @@ class Places {
   }
 }
 
-/** Kept in tenths: a temperature is drawn in them, and the others in whole ones. */
-const numberOf =
-  (reading: HomeReadingKind) =>
-  (tenths: number): number =>
-    // Never minus nothing, which is another number to whoever compares them.
-    Math.round(reading === "temperature" ? tenths : tenths / 10) + 0;
+/** Which reading it is, and of a kind that Tavi has no word for how fine it is. */
+interface HomeDrawn {
+  readonly reading: HomeReadingKind;
+  readonly measure?: HomeMeasure | undefined;
+}
+/** Kept in tenths, and drawn by so many digits as fit all of it. */
+interface Drawing {
+  readonly read: (tenths: number) => number;
+  /** Said with the numbers of a kind that Tavi has no word for. */
+  readonly by: { readonly digits?: number };
+}
+function drawingOf({ reading, measure }: HomeDrawn, stretches: readonly HomeHistoryStretch[]): Drawing {
+  let low = 0;
+  let high = 0;
+  for (const stretch of stretches) {
+    low = Math.min(low, stretch.low);
+    high = Math.max(high, stretch.high);
+  }
+  const digits = digitsThatFit(reading, measure, low / 10, high / 10);
+  return { read: (tenths) => inDigits(tenths / 10, digits), by: isOtherKind(reading) ? { digits } : {} };
+}
 const meanOf = ({ sum, covered }: Heard): number => sum / covered;
 
 /** The beginning of each of the home's days from `first` days ago to tomorrow's. */
@@ -81,9 +101,9 @@ const firstOf = (now: number, count: number): number => (Math.floor(now / STEP_M
 
 export function homeChartOf(
   stretches: readonly HomeHistoryStretch[],
-  { reading, ago, now, zone }: { readonly reading: HomeReadingKind; readonly ago: number; readonly now: number; readonly zone: string },
+  { ago, now, zone, ...of }: HomeDrawn & { readonly ago: number; readonly now: number; readonly zone: string },
 ): HomeChart {
-  const read = numberOf(reading);
+  const { read, by } = drawingOf(of, stretches);
   const begins = midnights(now, zone, HOME_CHART_DAYS - 1);
   const first = begins[0] ?? now;
   const day = new Places(HOME_CHART_STEPS);
@@ -115,7 +135,8 @@ export function homeChartOf(
     past: past.drawn((heard): [number, number, number] => [read(heard.low), read(heard.high), read(meanOf(heard))]),
     hours: hours.drawn((heard) => read(meanOf(heard))),
   };
-  return Object.fromEntries(Object.entries(drawn).filter(([, part]) => part !== undefined)) as HomeChart;
+  const known = Object.entries(drawn).filter(([, part]) => part !== undefined);
+  return known.length === 0 ? {} : { ...by, ...(Object.fromEntries(known) as HomeChart) };
 }
 
 /** From when on `homeMonthsOf` wants the hours that are kept for a year. */
@@ -135,6 +156,8 @@ export interface HomeMonth {
 export interface HomeYear {
   readonly months: readonly HomeMonth[];
   readonly outOf: number;
+  /** As a chart says it. */
+  readonly digits?: number;
 }
 
 /**
@@ -143,9 +166,9 @@ export interface HomeYear {
  */
 export function homeMonthsOf(
   hours: readonly HomeHistoryStretch[],
-  { reading, now, zone }: { readonly reading: HomeReadingKind; readonly now: number; readonly zone: string },
+  { now, zone, ...of }: HomeDrawn & { readonly now: number; readonly zone: string },
 ): HomeYear {
-  const read = numberOf(reading);
+  const { read, by } = drawingOf(of, hours);
   const { year, month } = localDateTime(new Date(homeMonthsFrom(now)), zone);
   // The year begins within a month, so that there is a thirteenth.
   const all = Array.from({ length: 13 }, (_, i) => ({ year: year + Math.floor((month - 1 + i) / 12), month: ((month - 1 + i) % 12) + 1 }));
@@ -167,7 +190,7 @@ export function homeMonthsOf(
     const there = drawn[i];
     return there === null || there === undefined ? [] : [{ ...one, ...there }];
   });
-  return { months: heardIn, outOf: months.length };
+  return { months: heardIn, outOf: months.length, ...by };
 }
 
 /** A part of a day, such as a night: its lowest and its highest, each with the ten minutes it was in, and its average. */
@@ -179,17 +202,19 @@ export interface HomeSpan {
   readonly mean: number;
   /** For how many seconds of it that was known. */
   readonly covered: number;
+  /** As a chart says it. */
+  readonly digits?: number;
 }
 
 /** What a reading was from `from` until `until`, both in milliseconds since 1970, of the ten minutes that are wholly between them; undefined where nobody heard it then. */
 export function homeSpanOf(
   stretches: readonly HomeHistoryStretch[],
-  { reading, from, until }: { readonly reading: HomeReadingKind; readonly from: number; readonly until: number },
+  { from, until, ...of }: HomeDrawn & { readonly from: number; readonly until: number },
 ): HomeSpan | undefined {
-  const read = numberOf(reading);
   const within = stretches.filter(({ at }) => at * 1_000 >= from && at * 1_000 + STEP_MS <= until);
   const [first] = within;
   if (first === undefined) return undefined;
+  const { read, by } = drawingOf(of, within);
   const lowest = within.reduce((least, one) => (one.low < least.low ? one : least), first);
   const highest = within.reduce((most, one) => (one.high > most.high ? one : most), first);
   const heard = new Places(1);
@@ -202,6 +227,7 @@ export function homeSpanOf(
     highAt: highest.at * 1_000,
     mean: mean ?? read(first.mean),
     covered: within.reduce((sum, one) => sum + one.covered, 0),
+    ...by,
   };
 }
 
@@ -209,10 +235,10 @@ export function homeSpanOf(
 export const homeDayFrom = (now: number): number => firstOf(now, HOME_CHART_STEPS);
 
 /** The last 24 hours in short (`HomeDay`). */
-export function homeDayOf(stretches: readonly HomeHistoryStretch[], reading: HomeReadingKind, now: number): (number | null)[] {
-  const read = numberOf(reading);
+export function homeDayOf(stretches: readonly HomeHistoryStretch[], of: HomeDrawn, now: number): Pick<HomeDay, "day" | "digits"> {
+  const { read, by } = drawingOf(of, stretches);
   const day = new Places(HOME_DAY_STEPS);
   for (const stretch of stretches)
     day.put(Math.floor((stretch.at * 1_000 - homeDayFrom(now)) / ((STEP_MS * HOME_CHART_STEPS) / HOME_DAY_STEPS)), stretch);
-  return day.drawn((heard) => read(meanOf(heard))) ?? Array.from({ length: HOME_DAY_STEPS }, () => null);
+  return { day: day.drawn((heard) => read(meanOf(heard))) ?? Array.from({ length: HOME_DAY_STEPS }, () => null), ...by };
 }

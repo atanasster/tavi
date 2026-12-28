@@ -492,6 +492,7 @@ describe("Settings → Hardware", () => {
       rooms: ["Garden", "Bath"],
       history: { kinds: ["humidity"], keep: "year" },
       comfortable: { temperature: [20, 28] },
+      otherwise: [],
       screens: [{ id: "panel", name: "Panel", shows: ["alarms"], asked: ["temperature", "noise"] }],
       reads: true,
     };
@@ -531,7 +532,7 @@ describe("Settings → Hardware", () => {
       await clickSettled(labelled("Panel"));
       await fill(labelled("Temperature from"), "21,5");
       await press("Set Temperature");
-      await press("Temperature: back to the usual");
+      await press("Temperature: Back to the usual");
       expect(asked).toEqual([
         { action: "remember", id: "hall", on: ["temperature"] },
         { action: "screen", id: "hall", screen: "panel", on: true },
@@ -600,6 +601,77 @@ describe("Settings → Hardware", () => {
         { action: "room", id: "hall", reading: "bottom", room: "Bath" },
         { action: "screen", id: "hall", screen: "panel", on: false },
       ]);
+    });
+
+    it("is called as its maker calls it where Tavi has no word, and can be all that a device measures", async () => {
+      const { section, asked, labelled } = await measures({
+        readings: [
+          { board: null, id: "cloudy", quantity: "turbidity", unit: "[NTU]", title: "Cloudiness", is: "of:turbidity", room: "Garden" },
+          { board: null, id: "roots", quantity: "rootThirst", unit: "mT", is: "of:rootThirst", room: "Garden", correctedBy: "trim" },
+        ],
+        history: { kinds: ["of:turbidity"], keep: "month" },
+        screens: [{ id: "panel", name: "Panel", shows: ["of:rootThirst"], asked: [] }],
+      });
+      expect(section.textContent).toContain("Panel (only Root thirst)");
+      expect(section.textContent).toContain("What the other one shows (Root thirst, mT)");
+      expect(section.textContent).not.toContain("Comfortable");
+      expect(labelled("Cloudiness").checked).toBe(true);
+      await clickSettled(labelled("Root thirst"));
+      expect(asked).toEqual([{ action: "remember", id: "hall", on: ["of:rootThirst"] }]);
+    });
+
+    it("is told from another that its maker calls the same", async () => {
+      const { section } = await measures({
+        readings: [
+          {
+            board: null,
+            id: "left",
+            quantity: "potMoisture",
+            unit: "%",
+            title: "Moisture",
+            is: "of:potMoisture",
+            room: "Garden",
+            correctedBy: "trim",
+          },
+          {
+            board: null,
+            id: "right",
+            quantity: "soilHumidity",
+            unit: "%",
+            title: "Moisture",
+            is: "of:soilHumidity",
+            room: "Shed",
+            correctedBy: "trim",
+          },
+        ],
+        history: { kinds: [], keep: "month" },
+      });
+      for (const name of ["Moisture (left)", "Moisture (right)", "Moisture (potMoisture)", "Moisture (soilHumidity)"])
+        expect(section.textContent).toContain(name);
+    });
+
+    it("is comfortable otherwise in one room, and in one that is outside nothing is", async () => {
+      const readings = POOL.readings.map((one) => (one.is === undefined ? one : { ...one, room: "Garden" }));
+      const { section, asked, press, labelled } = await measures({
+        readings,
+        otherwise: [{ room: "Garden", comfortable: { temperature: [10, 30] } }],
+      });
+      expect(labelled("Temperature from").value).toBe("20");
+      await pick(section.querySelectorAll('[role="combobox"]')[2], "Garden");
+      expect(labelled("Temperature from").value).toBe("10");
+      await fill(labelled("Temperature from"), "12");
+      await press("Set Temperature");
+      await press("Temperature: As in every room");
+      await clickSettled(labelled("Garden is outside"));
+      const garden = { action: "comfortable", id: "hall", room: "Garden" };
+      expect(asked).toEqual([
+        { ...garden, temperature: [12, 30] },
+        { ...garden, temperature: null },
+        { ...garden, outside: true },
+      ]);
+      const other = await measures({ readings, otherwise: [{ room: "Garden", outside: true }] });
+      expect(other.labelled("Garden is outside").checked).toBe(true);
+      expect(other.section.textContent).not.toContain("Every room");
     });
 
     it("keeps what was typed where it was refused, and takes none that is not comfortable to anybody", async () => {

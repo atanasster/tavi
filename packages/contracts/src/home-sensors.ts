@@ -1,7 +1,9 @@
+import { sinceDeviceProtocol } from "./device-since.js";
 import { z } from "zod";
 
 import { utf8Bytes } from "./content-label.js";
 import { shownText } from "./shown-text.js";
+import { definedOnly } from "./util.js";
 
 /**
  * A home's sensors by name: which sensor is in which room and what it measures, as a person says it
@@ -9,22 +11,46 @@ import { shownText } from "./shown-text.js";
  * sensor, so without this nothing can be said of "the bedroom".
  */
 
-/** What a sensor of a home is there for. */
+/** What a sensor of a home is there for, of what Tavi has a word of its own for. */
 export const HOME_SENSOR_KINDS = ["temperature", "humidity", "co2", "noise", "presence", "door", "window", "water", "smoke", "co"] as const;
-export type HomeSensorKind = (typeof HOME_SENSOR_KINDS)[number];
+type HomeKnownKind = (typeof HOME_SENSOR_KINDS)[number];
 
-/** The kinds that are a number, in the order a room says them, each with what a source calls it (`env.reading`). */
+/**
+ * Any other number that a device measures, by what its manifest calls the quantity: `of:soilMoisture`. The device's own
+ * description says how it is called and its unit; Tavi knows nothing more of it, and says and draws it all the same.
+ */
+export const HomeOtherKindSchema = z.templateLiteral(["of:", z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/)]);
+export type HomeOtherKind = z.infer<typeof HomeOtherKindSchema>;
+export const isOtherKind = (kind: string): kind is HomeOtherKind => kind.startsWith("of:");
+/** What its manifest calls the quantity. */
+export const quantityOf = (kind: HomeOtherKind): string => kind.slice("of:".length);
+export type HomeSensorKind = HomeKnownKind | HomeOtherKind;
+export const HomeSensorKindSchema = z.union([z.enum(HOME_SENSOR_KINDS), HomeOtherKindSchema]);
+
+/** The known kinds that are a number, in the order a room says them, each with what a source calls it (`env.reading`). */
 const HOME_READINGS = {
   temperature: "temperatureC",
   humidity: "humidityPct",
   co2: "co2Ppm",
   noise: "noiseDb",
-} as const satisfies Partial<Record<HomeSensorKind, string>>;
-export type HomeReadingKind = keyof typeof HOME_READINGS;
-export const HOME_READING_KINDS = ["temperature", "humidity", "co2", "noise"] as const satisfies readonly HomeReadingKind[];
-/** Which of them a source's quantity is, if any. */
-export const homeReadingOf = (quantity: unknown): HomeReadingKind | undefined =>
+} as const satisfies Partial<Record<HomeKnownKind, string>>;
+export type HomeKnownReading = keyof typeof HOME_READINGS;
+export type HomeReadingKind = HomeKnownReading | HomeOtherKind;
+export const HOME_READING_KINDS = ["temperature", "humidity", "co2", "noise"] as const satisfies readonly HomeKnownReading[];
+export const HomeReadingKindSchema = z.union([z.enum(HOME_READING_KINDS), HomeOtherKindSchema]);
+/** The device protocol that has the readings Tavi has no word for, and what is comfortable in one room: an earlier one is sent the home `withoutOthers`. */
+export const OTHERS_SINCE = 18;
+/** The same as a device is sent it, or asks for it. */
+export const HomeToldKindSchema = z.union([z.enum(HOME_READING_KINDS), sinceDeviceProtocol(OTHERS_SINCE, HomeOtherKindSchema.clone())]);
+export const isKnownReading = (kind: string): kind is HomeKnownReading => (HOME_READING_KINDS as readonly string[]).includes(kind);
+export const isReadingKind = (kind: string): kind is HomeReadingKind => isKnownReading(kind) || isOtherKind(kind);
+/** Which of the known ones a source's quantity is, if any; and which kind a device's quantity is, whatever it is. */
+export const homeReadingOf = (quantity: unknown): HomeKnownReading | undefined =>
   HOME_READING_KINDS.find((kind) => HOME_READINGS[kind] === quantity);
+export const homeKindOf = (quantity: string): HomeReadingKind => homeReadingOf(quantity) ?? `of:${quantity}`;
+/** So many other kinds a home may name, and so many of them one device shows: a board keeps room for each. */
+export const HOME_OTHERS_MAX = 8;
+export const HOME_OTHERS_SHOWN = 4;
 
 /** The kinds that raise an alarm. */
 export const HOME_ALARM_KINDS = ["water", "smoke", "co"] as const satisfies readonly HomeSensorKind[];
@@ -32,12 +58,25 @@ export type HomeAlarmKind = (typeof HOME_ALARM_KINDS)[number];
 
 /** What a person lets a device's screen show, each by itself: anybody in the room can read it. */
 export const HOME_SHOWS = ["temperature", "humidity", "co2", "noise", "doors", "alarms", "presence", "presence-day"] as const;
-export type HomeShow = (typeof HOME_SHOWS)[number];
+export type HomeShow = (typeof HOME_SHOWS)[number] | HomeOtherKind;
+/** These once each: those that Tavi knows in their order, and after them the others as they came. */
+export const showsInOrder = (kinds: readonly HomeShow[]): HomeShow[] => [
+  ...HOME_SHOWS.filter((kind) => kinds.includes(kind)),
+  ...new Set(kinds.filter(isOtherKind)),
+];
+export const readingsInOrder = (kinds: readonly string[]): readonly HomeReadingKind[] => [
+  ...HOME_READING_KINDS.filter((kind) => kinds.includes(kind)),
+  ...new Set(kinds.filter(isOtherKind)),
+];
 /** Which of those a kind of sensor goes by. */
 export const homeShowOf = (kind: HomeSensorKind): HomeShow =>
   kind === "door" || kind === "window" ? "doors" : kind === "water" || kind === "smoke" || kind === "co" ? "alarms" : kind;
+export const DEVICE_SHOWS_MESSAGE = `at most ${String(HOME_OTHERS_SHOWN)} kinds that only a device's own description names`;
 /** So many of them, each by itself: what one device shows of the home always, or only once it is asked for it. A kind that is in neither is never sent to it. */
-export const DeviceShowsSchema = z.array(z.enum(HOME_SHOWS)).max(HOME_SHOWS.length);
+export const DeviceShowsSchema = z
+  .array(z.union([z.enum(HOME_SHOWS), HomeOtherKindSchema]))
+  .max(HOME_SHOWS.length + HOME_OTHERS_SHOWN)
+  .refine((kinds) => kinds.filter(isOtherKind).length <= HOME_OTHERS_SHOWN, DEVICE_SHOWS_MESSAGE);
 
 /** How long a kind that is shown only when it is asked for stays on a screen after it was. */
 export const HOME_ASKED_FOR_MS = 5 * 60_000;
@@ -47,7 +86,7 @@ export const HOME_ROOMS_MAX = 12;
 export const HOME_DOORS_MAX = 16;
 export const HOME_ALARMS_MAX = 16;
 /** Every reading of every room, whether somebody is there, and the doors and the alarms. */
-export const HOME_SENSORS_MAX = HOME_ROOMS_MAX * (HOME_READING_KINDS.length + 1) + HOME_DOORS_MAX + HOME_ALARMS_MAX;
+export const HOME_SENSORS_MAX = HOME_ROOMS_MAX * (HOME_READING_KINDS.length + HOME_OTHERS_MAX + 1) + HOME_DOORS_MAX + HOME_ALARMS_MAX;
 
 const NAME_MAX = 32;
 const NAME_BYTES = 64;
@@ -77,9 +116,25 @@ export const BOARD_SENSOR_SOURCE = "device";
 export const boardSensorId = (deviceId: string, board: string | null, reading: string): string =>
   `${BOARD_SENSOR_SOURCE}:${deviceId}/${board === null ? "" : `${board}/`}${reading}`;
 
+/** The most and the fewest digits after the point that a number is kept by: under nothing, it is told in tens, hundreds and so on. */
+const DIGITS_MAX = 3;
+const DIGITS_MIN = -12;
+export const homeDigits = z.number().int().min(DIGITS_MIN).max(DIGITS_MAX);
+/** So many characters a title has at the most. */
+export const HOME_TITLE_MAX = 40;
+/** How another kind of reading is said, as the device's description had it once somebody placed it: what its maker calls it, its unit in UCUM, and how fine it is. */
+export const HomeMeasureSchema = z.strictObject({
+  title: shownText(HOME_TITLE_MAX).optional(),
+  unit: z.string().min(1).max(32),
+  digits: homeDigits.min(0),
+});
+export type HomeMeasure = z.infer<typeof HomeMeasureSchema>;
+
 const NamedSensorSchema = z.strictObject({
   sensor: HomeSensorIdSchema,
-  is: z.enum(HOME_SENSOR_KINDS),
+  is: HomeSensorKindSchema,
+  /** Of another kind, and of no known one. */
+  measure: HomeMeasureSchema.optional(),
   room: HomeNameSchema.optional(),
   /** What it is called where it is a door or an alarm: its room's name, when a person gives none. */
   name: HomeNameSchema.optional(),
@@ -94,7 +149,7 @@ export type HomeHistoryKeep = (typeof HOME_HISTORY_KEEPS)[number];
 
 /** What is comfortable until a person says otherwise, in °C and in hundredths: what a device calls cool, warm, dry or damp is outside of it. */
 export const HOME_COMFORTABLE = { temperature: [19, 24], humidity: [30, 60] } as const satisfies Partial<
-  Record<HomeReadingKind, readonly [number, number]>
+  Record<HomeKnownReading, readonly [number, number]>
 >;
 export type HomeComfortKind = keyof typeof HOME_COMFORTABLE;
 export const HOME_COMFORT_KINDS = ["temperature", "humidity"] as const satisfies readonly HomeComfortKind[];
@@ -120,17 +175,27 @@ export const HomeComfortableSchema = z.strictObject({
 export type HomeComfortable = z.infer<typeof HomeComfortableSchema>;
 
 /** Why a home is not one, in the words of its schema. */
-export const HOME_SENSORS_MESSAGE = "each room once, and each sensor once, in a room that is there, as many as a screen has room for";
+export const HOME_SENSORS_MESSAGE =
+  "each room once, and each sensor once, in a room that is there, as many as a screen has room for, and one kind of reading in one unit";
+
+/**
+ * What is comfortable in a room where it is not as in the rest of the home: a kind that is not in it is as there. `outside`:
+ * nothing is, and it is called neither cool nor damp.
+ */
+const ownComfort = { comfortable: HomeComfortableSchema.optional(), outside: z.literal(true).optional() };
 
 /** `sensor.home`: the rooms, in the order they are shown, and which sensor is what. */
 export const HomeSensorsSchema = z
   .strictObject({
-    rooms: z.array(z.strictObject({ name: HomeNameSchema, picture: z.enum(HOME_PICTURES).optional() })).max(HOME_ROOMS_MAX),
+    rooms: z.array(z.strictObject({ name: HomeNameSchema, picture: z.enum(HOME_PICTURES).optional(), ...ownComfort })).max(HOME_ROOMS_MAX),
     sensors: z.array(NamedSensorSchema).max(HOME_SENSORS_MAX),
     /** The kinds of reading that are remembered. Absent: none, for tavi remembers nothing of a home until a person says so. */
     history: z
       .strictObject({
-        kinds: z.array(z.enum(HOME_READING_KINDS)).min(1).max(HOME_READING_KINDS.length),
+        kinds: z
+          .array(HomeReadingKindSchema)
+          .min(1)
+          .max(HOME_READING_KINDS.length + HOME_OTHERS_MAX),
         keep: z.enum(HOME_HISTORY_KEEPS),
       })
       .optional(),
@@ -144,6 +209,10 @@ export const HomeSensorsSchema = z
     const inRoom = sensors.filter(({ is }) => homeShowOf(is) === is);
     const places = new Set(inRoom.map(({ is, room }) => `${is} ${room ?? ""}`));
     const of = (show: HomeShow): number => sensors.filter(({ is }) => homeShowOf(is) === show).length;
+    const others = sensors.filter(({ is }) => isOtherKind(is));
+    const kinds = new Set(others.map(({ is }) => is));
+    /** Two rooms are drawn beside each other: hundredths and grams would be two numbers with nothing between them. */
+    const units = new Set(others.map(({ is, measure }) => `${is} ${measure?.unit ?? ""}`));
     return (
       names.size === rooms.length &&
       once.size === sensors.length &&
@@ -151,7 +220,10 @@ export const HomeSensorsSchema = z
       inRoom.every(({ room }) => room !== undefined) &&
       sensors.every(({ room, name }) => (room === undefined ? name !== undefined : names.has(room))) &&
       of("doors") <= HOME_DOORS_MAX &&
-      of("alarms") <= HOME_ALARMS_MAX
+      of("alarms") <= HOME_ALARMS_MAX &&
+      sensors.every(({ is, measure }) => isOtherKind(is) === (measure !== undefined)) &&
+      kinds.size <= HOME_OTHERS_MAX &&
+      units.size === kinds.size
     );
   }, HOME_SENSORS_MESSAGE);
 export type HomeSensors = z.infer<typeof HomeSensorsSchema>;
@@ -160,19 +232,43 @@ export type HomeSensors = z.infer<typeof HomeSensorsSchema>;
 const seconds = z.number().int().min(0).max(4_294_967_295);
 /** The most a board can hold: each in tenths, but CO₂, of which there is far more, in whole ones. */
 export const HOME_READING_MAX = { temperature: 3_000, humidity: 3_000, co2: 30_000, noise: 3_000 } as const satisfies Record<
-  HomeReadingKind,
+  HomeKnownReading,
   number
 >;
-const reading = (kind: HomeReadingKind) => z.number().min(-HOME_READING_MAX[kind]).max(HOME_READING_MAX[kind]).nullable().optional();
+/** And of another kind, which is told in as many digits as a board can hold (`digitsThatFit`). */
+const HOME_OTHER_MAX = 1e12;
+export const readingMax = (kind: HomeReadingKind): number => (isOtherKind(kind) ? HOME_OTHER_MAX : HOME_READING_MAX[kind]);
+const reading = (kind: HomeKnownReading) => z.number().min(-HOME_READING_MAX[kind]).max(HOME_READING_MAX[kind]).nullable().optional();
 
-/** What was read, as a chart draws it: a temperature in tenths of a degree, the others in whole ones. */
-export const homeRead = z.number().int().min(-30_000).max(30_000);
+/** What was read, as a chart draws it: a temperature in tenths of a degree, another kind by its chart's `digits`, the others in whole ones. */
+const HOME_READ_MAX = 30_000;
+export const homeRead = z.number().int().min(-HOME_READ_MAX).max(HOME_READ_MAX);
+/** The digits after the point that Tavi keeps what it knows by. */
+const KNOWN_DIGITS = { temperature: 1, humidity: 0, co2: 0, noise: 0 } as const satisfies Record<HomeKnownReading, number>;
+/** Five characters of a number at the most, its minus among them, so that a day of them is one message. */
+const HOME_READ_MIN = -9_999;
+/** `value` as a whole number that has so many digits after the point, or stands for so many tens; and what such a number says. */
+export const inDigits = (value: number, by: number): number => Math.round(by < 0 ? value / 10 ** -by : value * 10 ** by) + 0;
+export const fromDigits = (whole: number, by: number): number => (by < 0 ? whole * 10 ** -by : whole / 10 ** by) + 0;
+/** By how many digits what goes from `low` to `high` is told: as fine as it is measured, where a board can hold that. */
+export function digitsThatFit(kind: HomeReadingKind, measure: Pick<HomeMeasure, "digits"> | undefined, low: number, high = low): number {
+  if (!isOtherKind(kind)) return KNOWN_DIGITS[kind];
+  let fits = measure?.digits ?? 1;
+  while (fits > DIGITS_MIN && (inDigits(high, fits) > HOME_READ_MAX || inDigits(low, fits) < HOME_READ_MIN)) fits -= 1;
+  return fits;
+}
 /** So many of them, one after another: `null` where nobody knows. */
 export const homeReads = (count: number) => z.array(homeRead.nullable()).length(count);
 
 /** The last 24 hours of a room's reading, by the half-hour. */
 export const HOME_DAY_STEPS = 48;
-export const HomeDaySchema = z.strictObject({ room: HomeNameSchema, reading: z.enum(HOME_READING_KINDS), day: homeReads(HOME_DAY_STEPS) });
+export const HomeDaySchema = z.strictObject({
+  room: HomeNameSchema,
+  reading: HomeToldKindSchema,
+  day: homeReads(HOME_DAY_STEPS),
+  /** Of another kind, as a chart's: a day that was higher once is told by fewer than the reading is now. */
+  digits: sinceDeviceProtocol(OTHERS_SINCE, homeDigits.optional()),
+});
 export type HomeDay = z.infer<typeof HomeDaySchema>;
 
 /** The last 24 hours of who was in a room, by the quarter of an hour: those of the clock, the one that is now the last. */
@@ -193,11 +289,37 @@ export const HomeRoomSchema = z.strictObject({
   co2: reading("co2"),
   noise: reading("noise"),
   lost: z.partialRecord(z.enum(HOME_READING_KINDS), seconds).optional(),
+  /** What else is measured there (`DeviceHome.measures`), each with the digits after the point that it is told by, and when it was last heard where that is too long. */
+  others: sinceDeviceProtocol(
+    OTHERS_SINCE,
+    z
+      .array(
+        z.strictObject({
+          reading: HomeOtherKindSchema,
+          now: z.number().min(-HOME_OTHER_MAX).max(HOME_OTHER_MAX).nullable(),
+          digits: homeDigits,
+          lost: seconds.optional(),
+        }),
+      )
+      .max(HOME_OTHERS_SHOWN)
+      .optional(),
+  ),
+  comfortable: sinceDeviceProtocol(OTHERS_SINCE, HomeComfortableSchema.optional()),
+  outside: sinceDeviceProtocol(OTHERS_SINCE, z.literal(true).optional()),
   who: z.enum(["nobody", "somebody"]).optional(),
   /** Only where a person has the device show the last day of presence too. */
   was: homeWas.optional(),
 });
 export type HomeRoom = z.infer<typeof HomeRoomSchema>;
+/** One reading of a room: undefined where nothing measures it, and `now` null where nobody has read it. */
+export function roomReading(
+  room: HomeRoom,
+  kind: HomeReadingKind,
+): { readonly now: number | null; readonly digits: number; readonly lost?: number | undefined } | undefined {
+  if (isOtherKind(kind)) return room.others?.find(({ reading }) => reading === kind);
+  const now = room[kind];
+  return now === undefined ? undefined : { now, digits: KNOWN_DIGITS[kind], lost: room.lost?.[kind] };
+}
 
 /** A door or a window. Since when is said of an open one alone: of a closed one it would say when somebody came home. */
 export const HomeDoorSchema = z.strictObject({
@@ -224,15 +346,25 @@ export type HomeAlarm = z.infer<typeof HomeAlarmSchema>;
 
 export const HOME_KEPT_MESSAGE = "each kind of reading is kept once";
 
+/** How another kind of reading is said on a screen: what it is called there, and its unit as people write it. */
+export const HomeShownMeasureSchema = z.strictObject({
+  reading: HomeOtherKindSchema,
+  title: shownText(HOME_TITLE_MAX),
+  unit: shownText(32).optional(),
+});
+export type HomeShownMeasure = z.infer<typeof HomeShownMeasureSchema>;
+
 /** What a device's screen shows of the home, whole. Times are seconds since 1970, UTC. */
 export const DeviceHomeSchema = z.strictObject({
+  /** Of the other kinds that the rooms have. */
+  measures: sinceDeviceProtocol(OTHERS_SINCE, z.array(HomeShownMeasureSchema).max(HOME_OTHERS_SHOWN).optional()),
   rooms: z.array(HomeRoomSchema).max(HOME_ROOMS_MAX),
   doors: z.array(HomeDoorSchema).max(HOME_DOORS_MAX),
   alarms: z.array(HomeAlarmSchema).max(HOME_ALARMS_MAX),
   /** Of which kinds it may ask for a chart: those that are remembered. */
   kept: z
-    .array(z.enum(HOME_READING_KINDS))
-    .max(HOME_READING_KINDS.length)
+    .array(HomeToldKindSchema)
+    .max(HOME_READING_KINDS.length + HOME_OTHERS_SHOWN)
     .refine((kinds) => new Set(kinds).size === kinds.length, HOME_KEPT_MESSAGE)
     .optional(),
   /** Of the kinds it shows, where a person said what is comfortable: else it is as `HOME_COMFORTABLE` has it. */
@@ -240,10 +372,23 @@ export const DeviceHomeSchema = z.strictObject({
   /** The last day of each of those readings in short, once it is known. */
   days: z
     .array(HomeDaySchema)
-    .max(HOME_ROOMS_MAX * HOME_READING_KINDS.length)
+    .max(HOME_ROOMS_MAX * (HOME_READING_KINDS.length + HOME_OTHERS_SHOWN))
     .optional(),
 });
 export type DeviceHome = z.infer<typeof DeviceHomeSchema>;
+
+/** The home for a screen that knows only the readings that Tavi has a word for, from before there were others: none is left with nothing in it. */
+export function withoutOthers({ measures: _measures, rooms, kept, days, ...home }: DeviceHome): DeviceHome {
+  const known = kept?.filter(isKnownReading);
+  return {
+    ...home,
+    rooms: rooms.flatMap(({ others: _others, comfortable: _comfortable, outside: _outside, ...room }) =>
+      HOME_READING_KINDS.some((kind) => room[kind] !== undefined) || room.who !== undefined || room.was !== undefined ? [room] : [],
+    ),
+    ...(known === undefined || known.length === 0 ? {} : { kept: known }),
+    ...(days === undefined ? {} : { days: days.filter(({ reading: kind }) => isKnownReading(kind)) }),
+  };
+}
 
 /** The pages of a home that a device may be told to open: each as `HomePageSchema` says it. */
 export const HOME_PAGES = ["house", "rooms", "air", "room", "line", "span", "week", "rank", "doors", "alarms", "who"] as const;
@@ -255,13 +400,16 @@ export const HOME_PAGES = ["house", "rooms", "air", "room", "line", "span", "wee
 export const HomePageSchema = z.strictObject({
   page: z.enum(HOME_PAGES),
   room: HomeNameSchema.optional(),
-  reading: z.enum(HOME_READING_KINDS).optional(),
+  reading: HomeToldKindSchema.optional(),
   /** Of a `line`, the day so many days ago; absent, the last 24 hours. */
   ago: z.number().int().min(1).max(29).optional(),
   /** Of a `span`; absent, 7. */
   days: z.literal([7, 30]).optional(),
 });
 export type HomePage = z.infer<typeof HomePageSchema>;
+/** The page for such a screen: of a reading that it does not know, that room's is as near as it comes. */
+export const pageWithoutOthers = (page: HomePage): HomePage =>
+  page.reading === undefined || !isOtherKind(page.reading) ? page : { page: "room", ...definedOnly({ room: page.room }) };
 
 /** What one sensor of a home says that it is now. An alarm that ended says so, which no observation does: it lapses. */
 export type HomeSensorFact =

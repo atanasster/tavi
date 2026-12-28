@@ -1,3 +1,4 @@
+import { sinceDeviceProtocol } from "./device-since.js";
 import { DEVICE_PEERS_MAX, DevicePeerSchema } from "./link-manifest.js";
 import { z } from "zod";
 
@@ -42,7 +43,6 @@ import {
   DEVICE_CARD_NOTE_MAX,
   DEVICE_CARD_TITLE_MAX,
   DEVICE_CARDS,
-  sinceDeviceProtocol,
 } from "./device-ipc.js";
 import { RecognitionHintsSchema } from "./recognition-hints.js";
 // Acyclic: mods.ts imports only tool-policy.js, task-origins.js and types.

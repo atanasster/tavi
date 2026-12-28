@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { HOME_READING_KINDS, HomeNameSchema, homeRead, homeReads } from "./home-sensors.js";
+import { sinceDeviceProtocol } from "./device-since.js";
+import { OTHERS_SINCE, homeDigits, HomeNameSchema, homeRead, homeReads, HomeToldKindSchema } from "./home-sensors.js";
 
 /**
  * The chart that a person opens on a screen of a home's reading that is remembered (`tavi sensor history`). Its numbers are as
@@ -13,6 +14,8 @@ export const HOME_CHART_DAYS = 30;
 export const HOME_CHART_HOURS = 7 * 24;
 /** A chart of one reading. A part that is not there is one of which nothing is known. */
 export const HomeChartSchema = z.object({
+  /** Of another kind of reading: its numbers have so many digits after the point, or stand for so many tens where it is under nothing. */
+  digits: sinceDeviceProtocol(OTHERS_SINCE, homeDigits.optional()),
   /** The last 24 hours, or the day that was asked for from midnight to midnight, by the clock on the wall. */
   day: homeReads(HOME_CHART_STEPS).optional(),
   /** Of each day its lowest, its highest and its average. */
@@ -27,7 +30,7 @@ export type HomeChart = z.infer<typeof HomeChartSchema>;
 /** Which chart: a room's reading, and the day that many days ago, or for 0 the last 24 hours. */
 export const HOME_CHART_ASK = {
   room: HomeNameSchema,
-  reading: z.enum(HOME_READING_KINDS),
+  reading: HomeToldKindSchema,
   ago: z
     .number()
     .int()

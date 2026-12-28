@@ -1,14 +1,17 @@
 import {
   canonicalJson,
+  HOME_OTHERS_MAX,
   readDeviceManifest,
   type DeviceRecord,
   type DeviceSettingRecord,
   type HardwareReport,
   type HomeSensors,
+  type HomeShow,
   type SettingLevel,
 } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
+import { shownOf } from "../../../src/features/device/registry.js";
 import { homePart } from "../../../src/features/device/home-part.js";
 import type { SettingEnd } from "../../../src/features/device/settings.js";
 
@@ -34,6 +37,7 @@ function pool({
   boards,
   home: named = { rooms: [], sensors: [] } as HomeSensors,
   level = "behaviour" as SettingLevel,
+  screen,
   makes = (value: number): SettingEnd => ({ how: "said", value, status: "applied" }),
 }: {
   readonly manifest?: object;
@@ -41,6 +45,8 @@ function pool({
   readonly boards?: readonly string[];
   readonly home?: HomeSensors;
   readonly level?: SettingLevel;
+  /** Another device of theirs, with what it shows. */
+  readonly screen?: { readonly shows: readonly HomeShow[]; readonly showsAsked: readonly HomeShow[] };
   readonly makes?: (value: number) => SettingEnd;
 } = {}) {
   const textOf = (one: object): string => {
@@ -49,6 +55,7 @@ function pool({
     return text;
   };
   const device = { id: "pool", parts: (boards ?? []).map((part) => ({ part })) } as unknown as DeviceRecord;
+  let panel = screen === undefined ? undefined : ({ id: "panel", name: "Panel", parts: [], ...screen } as unknown as DeviceRecord);
   const water = 21.3;
   let ms = 0;
   let inForce = 0;
@@ -69,9 +76,12 @@ function pool({
   let comes = true;
   const its = homePart({
     registry: {
-      get: () => undefined,
+      get: () => panel,
       list: () => [],
-      show: async () => device,
+      show: async (_id, { always, asked }) => {
+        if (panel !== undefined) panel = { ...panel, ...shownOf(panel, { always, asked }) };
+        return device;
+      },
       manifests: async () =>
         (boards ?? [null]).map((part) => ({
           part,
@@ -113,6 +123,7 @@ function pool({
       await its.correct(device, { reading: "deep", shows: to, ...(board === undefined ? {} : { board }) }),
     asks: async (asked: object) => await its.home(device, asked as never),
     home: () => home,
+    screen: () => panel,
     inForce: () => inForce,
     passes: (by: number) => void (ms += by),
     during: (act: () => Promise<void>) => void (meanwhile = act),
@@ -233,5 +244,95 @@ describe("a device with two readings of one kind", () => {
     });
     await asks({ action: "room", room: "balcony" });
     expect(home().sensors.at(-1)).toEqual({ sensor: deep, is: "temperature", room: "balcony" });
+  });
+});
+
+describe("a reading that only its device has a word for", () => {
+  const own = (many: number) =>
+    manifestOf({
+      ...{ settings: undefined, tools: undefined },
+      readings: Array.from({ length: many }, (_, which) => ({ id: `r${String(which)}`, quantity: `made${String(which)}`, unit: "mV" })),
+    });
+  const placed = (which: number, unit: string) => ({
+    ...{ sensor: `device:other/r${String(which)}`, is: `of:made${String(which)}` as const, room: "Shed" },
+    measure: { unit, digits: 1 },
+  });
+
+  it("is left out where the home has it in another unit, and says so where it alone is placed", async () => {
+    const { asks, home } = pool({ manifest: own(2), home: { rooms: [{ name: "Shed" }], sensors: [placed(0, "V")] } });
+    await asks({ action: "room", room: "Attic" });
+    expect(home().sensors.map(({ sensor }) => sensor)).toEqual(["device:other/r0", "device:pool/r1"]);
+    await expect(asks({ action: "room", reading: "r0", room: "Attic" })).rejects.toEqual(refused("error.home.otherUnit"));
+  });
+
+  it("is one of as many as a home and a screen have room for", async () => {
+    const { asks, home } = pool({ manifest: own(HOME_OTHERS_MAX + 1) });
+    await asks({ action: "room", room: "Attic" });
+    expect(home().sensors).toHaveLength(HOME_OTHERS_MAX);
+    await expect(asks({ action: "room", reading: `r${String(HOME_OTHERS_MAX)}`, room: "Attic" })).rejects.toEqual(
+      refused("error.home.manyKinds"),
+    );
+  });
+
+  it("keeps the place it has where there is room for no more, whatever comes before it in the description", async () => {
+    const last = HOME_OTHERS_MAX;
+    const { asks, home } = pool({
+      manifest: own(HOME_OTHERS_MAX + 1),
+      home: { rooms: [{ name: "Shed" }], sensors: [{ ...placed(last, "mV"), sensor: `device:pool/r${String(last)}` }] },
+    });
+    await asks({ action: "room", room: "Attic" });
+    expect(home().sensors).toHaveLength(HOME_OTHERS_MAX);
+    expect(home().sensors).toContainEqual(expect.objectContaining({ sensor: `device:pool/r${String(last)}`, room: "Attic" }));
+  });
+
+  it("is said to be in no room where the home has another quantity or unit of that name, and takes its place", async () => {
+    const at: HomeSensors = {
+      rooms: [{ name: "Shed" }],
+      sensors: [
+        { sensor: "device:pool/r0", is: "temperature", room: "Shed" },
+        { ...placed(1, "V"), sensor: "device:pool/r1" },
+      ],
+    };
+    const { asks, home } = pool({ manifest: own(2), home: at });
+    const { readings } = (await asks({ action: "home" })) as { readonly readings: readonly { readonly room?: string }[] };
+    expect(readings.map(({ room }) => room)).toEqual([undefined, undefined]);
+    await asks({ action: "room", room: "Shed" });
+    expect(
+      home()
+        .sensors.map(({ is, measure }) => [is, measure?.unit])
+        .toSorted(),
+    ).toEqual([
+      ["of:made0", "mV"],
+      ["of:made1", "mV"],
+    ]);
+  });
+
+  it("is outside only as one room is, and a range that is said of that room ends it", async () => {
+    const { asks, home } = pool({
+      home: { rooms: [{ name: "Shed" }], sensors: [{ sensor: "device:pool/deep", is: "temperature", room: "Shed" }] },
+    });
+    await expect(asks({ action: "comfortable", outside: true })).rejects.toEqual(refused("error.home.outsideOfRoom"));
+    await asks({ action: "comfortable", room: "Shed", outside: true });
+    await asks({ action: "comfortable", room: "Shed", temperature: null });
+    expect(home().rooms).toEqual([{ name: "Shed", outside: true }]);
+    await asks({ action: "comfortable", room: "Shed", temperature: [5, 12] });
+    expect(home().rooms).toEqual([{ name: "Shed", comfortable: { temperature: [5, 12] } }]);
+  });
+
+  it("is shown where a screen has room for it, in place of what nothing in the home measures any more", async () => {
+    const there = Array.from({ length: 5 }, (_, which) => ({ ...placed(which, "mV"), sensor: `device:pool/r${String(which)}` }));
+    const at: HomeSensors = { rooms: [{ name: "Shed" }], sensors: there };
+    const of = (...which: readonly number[]) => which.map((one): HomeShow => `of:made${String(one)}`);
+    const on = { action: "screen", screen: "panel", on: true };
+    const some = pool({ manifest: own(5), home: at, screen: { shows: ["co2", "of:gone"], showsAsked: ["of:past", ...of(4)] } });
+    await some.asks(on);
+    // Four in all, of which one was shown only as it was asked for.
+    expect(some.screen()).toMatchObject({ shows: ["co2", ...of(0, 1, 2, 4)], showsAsked: [] });
+    const full = pool({
+      manifest: own(1),
+      home: { ...at, sensors: [...there, ...[5, 6, 7].map((which) => placed(which, "mV"))] },
+      screen: { shows: of(4, 5), showsAsked: of(6, 7) },
+    });
+    await expect(full.asks(on)).rejects.toEqual(refused("error.home.screenFull"));
   });
 });

@@ -1184,6 +1184,45 @@
                   "type": "string",
                   "const": "device.home"
                 },
+                "measures": {
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "reading": {
+                        "type": "string",
+                        "pattern": "^of:[a-z][A-Za-z0-9]{0,31}$"
+                      },
+                      "title": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          }
+                        ]
+                      },
+                      "unit": {
+                        "type": "string",
+                        "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+                        "x-tavi-rules": [
+                          {
+                            "rule": "text.whole",
+                            "text": "The string holds no half of a surrogate pair."
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "reading",
+                      "title"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "x-tavi-since": 18
+                },
                 "rooms": {
                   "maxItems": 12,
                   "type": "array",
@@ -1280,6 +1319,112 @@
                           "minimum": 0,
                           "maximum": 4294967295
                         }
+                      },
+                      "others": {
+                        "maxItems": 4,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "reading": {
+                              "type": "string",
+                              "pattern": "^of:[a-z][A-Za-z0-9]{0,31}$"
+                            },
+                            "now": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": -1000000000000,
+                                  "maximum": 1000000000000
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "digits": {
+                              "type": "integer",
+                              "minimum": -12,
+                              "maximum": 3
+                            },
+                            "lost": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 4294967295
+                            }
+                          },
+                          "required": [
+                            "reading",
+                            "now",
+                            "digits"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "x-tavi-since": 18
+                      },
+                      "comfortable": {
+                        "type": "object",
+                        "properties": {
+                          "temperature": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 5,
+                                "maximum": 35,
+                                "multipleOf": 0.5
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 5,
+                                "maximum": 35,
+                                "multipleOf": 0.5
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "x-tavi-rules": [
+                              {
+                                "rule": "link.home.comfortable",
+                                "text": "What is comfortable begins under where it ends."
+                              }
+                            ]
+                          },
+                          "humidity": {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "multipleOf": 1
+                              },
+                              {
+                                "type": "number",
+                                "minimum": 0,
+                                "maximum": 100,
+                                "multipleOf": 1
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 2,
+                            "maxItems": 2,
+                            "x-tavi-rules": [
+                              {
+                                "rule": "link.home.comfortable",
+                                "text": "What is comfortable begins under where it ends."
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false,
+                        "x-tavi-since": 18
+                      },
+                      "outside": {
+                        "type": "boolean",
+                        "const": true,
+                        "x-tavi-since": 18
                       },
                       "who": {
                         "type": "string",
@@ -1409,15 +1554,24 @@
                   }
                 },
                 "kept": {
-                  "maxItems": 4,
+                  "maxItems": 8,
                   "type": "array",
                   "items": {
-                    "type": "string",
-                    "enum": [
-                      "temperature",
-                      "humidity",
-                      "co2",
-                      "noise"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "temperature",
+                          "humidity",
+                          "co2",
+                          "noise"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^of:[a-z][A-Za-z0-9]{0,31}$",
+                        "x-tavi-since": 18
+                      }
                     ]
                   },
                   "x-tavi-rules": [
@@ -1460,14 +1614,16 @@
                       "type": "array",
                       "prefixItems": [
                         {
-                          "type": "integer",
+                          "type": "number",
                           "minimum": 0,
-                          "maximum": 100
+                          "maximum": 100,
+                          "multipleOf": 1
                         },
                         {
-                          "type": "integer",
+                          "type": "number",
                           "minimum": 0,
-                          "maximum": 100
+                          "maximum": 100,
+                          "multipleOf": 1
                         }
                       ],
                       "items": false,
@@ -1484,7 +1640,7 @@
                   "additionalProperties": false
                 },
                 "days": {
-                  "maxItems": 48,
+                  "maxItems": 96,
                   "type": "array",
                   "items": {
                     "type": "object",
@@ -1505,12 +1661,21 @@
                         ]
                       },
                       "reading": {
-                        "type": "string",
-                        "enum": [
-                          "temperature",
-                          "humidity",
-                          "co2",
-                          "noise"
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "temperature",
+                              "humidity",
+                              "co2",
+                              "noise"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "pattern": "^of:[a-z][A-Za-z0-9]{0,31}$",
+                            "x-tavi-since": 18
+                          }
                         ]
                       },
                       "day": {
@@ -1529,6 +1694,12 @@
                             }
                           ]
                         }
+                      },
+                      "digits": {
+                        "type": "integer",
+                        "minimum": -12,
+                        "maximum": 3,
+                        "x-tavi-since": 18
                       }
                     },
                     "required": [
@@ -1622,12 +1793,21 @@
                   ]
                 },
                 "reading": {
-                  "type": "string",
-                  "enum": [
-                    "temperature",
-                    "humidity",
-                    "co2",
-                    "noise"
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "temperature",
+                        "humidity",
+                        "co2",
+                        "noise"
+                      ]
+                    },
+                    {
+                      "type": "string",
+                      "pattern": "^of:[a-z][A-Za-z0-9]{0,31}$",
+                      "x-tavi-since": 18
+                    }
                   ]
                 },
                 "ago": {

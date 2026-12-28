@@ -547,6 +547,19 @@ describe("tavi sensor place, unplace, room, home, history and comfortable", () =
       history: { kinds: ["temperature"] },
       comfortable: { temperature: [20, 23.5], humidity: [35, 55] },
     });
+    // One room by itself, a range at first and then that it is outside.
+    expect((await run({ room: "Kitchen", temperature: [16, 20] })).out).toMatch(/\nKitchen: 16 to 20 °C, and 35 to 55% humidity\.\n$/u);
+    expect((await run({ room: "Kitchen" })).out).toBe("Kitchen: 16 to 20 °C, and 35 to 55% humidity.\n");
+    expect(await run({ room: "Attic" })).toMatchObject({ code: EXIT.usage, err: expect.stringContaining('there is no room "Attic"') });
+    expect(await run({ room: "Kitchen", outside: true, humidity: [30, 40] })).toMatchObject({ code: EXIT.usage });
+    expect((await run({ room: "Kitchen", outside: true })).out).toMatch(/\nKitchen: outside\.\n$/u);
+    expect(JSON.parse((await run({ room: "Kitchen", outside: false, format: "json" })).out)).toEqual({
+      ...{ temperature: [20, 23.5], humidity: [35, 55] },
+      rooms: [{ name: "Kitchen", comfortable: { temperature: [16, 20] } }],
+    });
+    await run({ room: "Kitchen", temperature: "usual" });
+    expect(await run({ room: "Attic", outside: true })).toMatchObject({ err: expect.stringContaining('there is no room "Attic"') });
+    expect(() => parseArgs(["sensor", "comfortable", "--outside", "yes"])).toThrow(/--room/);
     for (const [wrong, what] of [
       [{ temperature: [24, 20] }, "the lower one first"],
       [{ temperature: [19.2, 24] }, "by the half"],

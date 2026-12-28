@@ -9,6 +9,8 @@ import {
   HomeSensorsSchema,
   homeFactOf,
   homeShowOf,
+  isOtherKind,
+  isReadingKind,
   type HomeComfortable,
   HomeComfortableSchema,
   type HomeComfortKind,
@@ -65,9 +67,35 @@ export const withoutEmpty = ({ rooms, sensors, ...rest }: HomeSensors): HomeSens
   sensors,
 });
 
+/** Where nothing of it is said, no word that it was. */
+const comfortSaid = (comfortable: HomeComfortable) => (Object.keys(comfortable).length === 0 ? {} : { comfortable });
+/**
+ * `home` with what is comfortable in it, or in one of its rooms. `isRange`: a range was said just now, by which that room is
+ * from now on, and not outside.
+ */
+export function comfortableIn(
+  home: HomeSensors,
+  room: string | undefined,
+  said: { readonly comfortable: HomeComfortable; readonly outside: boolean | undefined; readonly isRange: boolean },
+): HomeSensors {
+  if (room === undefined) {
+    const { comfortable: _before, ...rest } = home;
+    return { ...rest, ...comfortSaid(said.comfortable) };
+  }
+  return {
+    ...home,
+    rooms: home.rooms.map((one) => {
+      if (one.name !== room) return one;
+      const { comfortable: _before, outside: was, ...rest } = one;
+      const outside = said.outside ?? (said.isRange ? false : was === true);
+      return { ...rest, ...comfortSaid(said.comfortable), ...(outside ? { outside } : {}) };
+    }),
+  };
+}
+
 type HomeEdit = Pick<
   SensorCliOptions,
-  "action" | "sensor" | "is" | "name" | "battery" | "room" | "picture" | "rename" | "at" | "kinds" | "keep" | HomeComfortKind
+  "action" | "sensor" | "is" | "name" | "battery" | "room" | "picture" | "rename" | "at" | "kinds" | "keep" | "outside" | HomeComfortKind
 >;
 
 /** `home` once the command is carried out; throws `Refused`, saying why, where it cannot be. */
@@ -93,8 +121,10 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
     return { ...rest, history: { kinds: [...new Set(kinds)], keep: edit.keep ?? history?.keep ?? "month" } };
   }
   if (edit.action === "comfortable") {
-    const { comfortable: before, ...rest } = home;
-    const comfortable: HomeComfortable = { ...before };
+    const { room } = edit;
+    const its = home.rooms.find(({ name }) => name === room);
+    if (room !== undefined && its === undefined) throw new Refused(`there is no room ${JSON.stringify(room)}; tavi sensor home lists them`);
+    const comfortable: HomeComfortable = { ...(its ?? home).comfortable };
     for (const kind of HOME_COMFORT_KINDS) {
       const range = edit[kind];
       if (range === "usual") delete comfortable[kind];
@@ -104,7 +134,9 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
       throw new Refused(
         "a temperature is from 5 to 35 °C, by the half, and a humidity from 0 to 100%, whole; each with the lower one first",
       );
-    return Object.keys(comfortable).length === 0 ? rest : { ...rest, comfortable };
+    const isRange = [edit.temperature, edit.humidity].some((range) => range !== undefined && range !== "usual");
+    if (edit.outside === true && isRange) throw new Refused("a room that is outside has no range: say one or the other");
+    return comfortableIn(home, room, { comfortable, outside: edit.outside, isRange });
   }
   const sensor = homeSensorId(edit.sensor ?? "", sources);
   const theirs = (one: NamedSensor): boolean => one.sensor === sensor && (edit.is === undefined || one.is === edit.is);
@@ -114,6 +146,9 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
   }
   const { is } = edit;
   if (is === undefined) throw new Refused("say what it is with --is");
+  // Its unit and its name are in the device's own description, which its page reads.
+  if (isOtherKind(is))
+    throw new Refused("what else a device of yours measures is given its room on the device's page, or in the phone app");
   const room = nameOf("--room", edit.room);
   const name = nameOf("--name", edit.name);
   if (room === undefined && (homeShowOf(is) === is || name === undefined))
@@ -132,7 +167,7 @@ function editedHome(home: HomeSensors, edit: HomeEdit, sources: SensorSources): 
     throw new Refused("no battery is read from a Matter server yet: leave --battery out, and look at the sensor's battery yourself");
   if (battery?.startsWith(`${BOARD_SENSOR_SOURCE}:`) === true)
     throw new Refused("a device's own battery is on its page, and is no sensor's here: leave --battery out");
-  if (sensor.startsWith(`${BOARD_SENSOR_SOURCE}:`) && !(HOME_READING_KINDS as readonly string[]).includes(is))
+  if (sensor.startsWith(`${BOARD_SENSOR_SOURCE}:`) && !isReadingKind(is))
     throw new Refused(`a reading of a device is a number: place it as one of ${HOME_READING_KINDS.join(", ")}`);
   const placed: NamedSensor = { sensor, is, ...definedOnly({ room, name, battery }) };
   // A door that is a window after all is the same one: both say whether it is open.
@@ -184,10 +219,31 @@ const comfortableOf = ({ comfortable }: HomeSensors) => ({
   temperature: comfortable?.temperature ?? HOME_COMFORTABLE.temperature,
   humidity: comfortable?.humidity ?? HOME_COMFORTABLE.humidity,
 });
-/** The same as `sensor comfortable` prints it. */
-function comfortableText(home: HomeSensors): string {
-  const { temperature, humidity } = comfortableOf(home);
-  return `Comfortable: ${temperature.join(" to ")} °C, and ${humidity.join(" to ")}% humidity.\n`;
+/** With the rooms where it is otherwise; or of one room alone. */
+function comfortsOf(home: HomeSensors, room?: string) {
+  if (room !== undefined) {
+    const { comfortable, outside } = home.rooms.find(({ name }) => name === room) ?? {};
+    return outside === true ? { outside } : { ...comfortableOf(home), ...definedOnly({ ...comfortable }) };
+  }
+  const rooms = home.rooms.flatMap(({ name, comfortable, outside }) =>
+    comfortable === undefined && outside === undefined ? [] : [{ name, ...definedOnly({ comfortable, outside }) }],
+  );
+  return { ...comfortableOf(home), ...(rooms.length === 0 ? {} : { rooms }) };
+}
+/** The same as `sensor comfortable` prints it, of one room or of all. */
+function comfortableText(home: HomeSensors, room?: string): string {
+  const said = (of: HomeComfortable): string => {
+    const { temperature, humidity } = { ...comfortableOf(home), ...definedOnly(of) };
+    return `${temperature.join(" to ")} °C, and ${humidity.join(" to ")}% humidity`;
+  };
+  return [
+    ...(room === undefined ? [`Comfortable: ${said({})}.\n`] : []),
+    ...home.rooms.flatMap(({ name, comfortable, outside }) =>
+      (room === undefined ? comfortable === undefined && outside === undefined : name !== room)
+        ? []
+        : [outside === true ? `${name}: outside.\n` : `${name}: ${said(comfortable ?? {})}.\n`],
+    ),
+  ].join("");
 }
 
 export async function homeCommand(options: ResolvedDataDirectory<SensorCliOptions>, io: CliIo): Promise<number> {
@@ -195,12 +251,12 @@ export async function homeCommand(options: ResolvedDataDirectory<SensorCliOption
   if (read.code !== EXIT.ok) return read.code;
   const home = read.value ?? NOTHING;
   const { action } = options;
-  const print = (shown: HomeSensors): void => {
+  const print = (shown: HomeSensors, room?: string): void => {
     const [told, text] =
       action === "history"
         ? [shown.history ?? null, historyText]
         : action === "comfortable"
-          ? [comfortableOf(shown), comfortableText]
+          ? [comfortsOf(shown, room), (all: HomeSensors) => comfortableText(all, room)]
           : [shown, homeText];
     io.stdout(options.format === "json" ? `${JSON.stringify(told, null, 2)}\n` : text(shown));
   };
@@ -208,10 +264,15 @@ export async function homeCommand(options: ResolvedDataDirectory<SensorCliOption
     action === "history"
       ? options.kinds !== undefined || options.keep !== undefined
       : action === "comfortable"
-        ? options.temperature !== undefined || options.humidity !== undefined
+        ? options.temperature !== undefined || options.humidity !== undefined || options.outside !== undefined
         : action !== "home";
   if (!changes) {
-    print(home);
+    const { room } = options;
+    if (room !== undefined && !home.rooms.some(({ name }) => name === room)) {
+      io.stderr(`sensor ${action}: there is no room ${JSON.stringify(room)}; tavi sensor home lists them\n`);
+      return EXIT.usage;
+    }
+    print(home, room);
     return EXIT.ok;
   }
   const sources = await readSensorSetting(options.dataDirectory, "sensor.sources", io);

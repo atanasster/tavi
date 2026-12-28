@@ -5,8 +5,9 @@ import {
   HOME_COMFORTABLE,
   HOME_COMFORT_KINDS,
   HOME_HISTORY_KEEPS,
-  HOME_READING_KINDS,
   HomeComfortableSchema,
+  kindsMeasured,
+  readingName,
   unitWords,
   type DeviceReading,
   type HardwareCorrected,
@@ -36,14 +37,11 @@ type Asked = Extract<HardwarePayload, { readonly action: "room" | "remember" | "
 
 /** Beside how long its measuring may take, so long is waited for the reading to come and the device to take its correction. */
 const CORRECTING_MS = 20_000;
-/** What a reading is called: as a room has it, or else as its maker does. */
-const called = (t: Translate, { is, id, board }: DeviceReading): string => {
-  const name = is === undefined ? id : t(`settings.device.reads.${is}`);
-  return board === null ? name : t("settings.device.ofBoard", { name, board });
+/** What a reading is called, and by which board where the device has several. */
+const called = (t: Translate, locale: ReturnType<typeof useLocale>, one: DeviceReading, all: readonly DeviceReading[]): string => {
+  const name = readingName(locale, one, all);
+  return one.board === null ? name : t("settings.device.ofBoard", { name, board: one.board });
 };
-/** The kinds that these readings are, each once. */
-const kindsOf = (readings: readonly DeviceReading[]): readonly HomeReadingKind[] =>
-  HOME_READING_KINDS.filter((kind) => readings.some(({ is }) => is === kind));
 
 const ANOTHER = "\u0000another";
 
@@ -136,24 +134,25 @@ function Remembered({
   readonly save: (asked: Pick<Extract<Asked, { readonly action: "remember" }>, "on" | "off" | "keep">) => Promise<boolean>;
 }) {
   const t = useT();
+  const locale = useLocale();
   /** What is asked about first, for it deletes: a kind that is turned off, or the year. */
   const [deletes, setDeletes] = useState<HomeReadingKind | "year">();
-  const kinds = kindsOf(readings);
+  const kinds = kindsMeasured(locale, readings);
   return (
     <fieldset className="choices">
       <legend>{t("settings.device.remember")}</legend>
       <p className="meta-sm">{t("settings.device.rememberHint")}</p>
-      {kinds.map((kind) => (
+      {kinds.map(({ kind, name }) => (
         <label key={kind}>
           <input
             type="checkbox"
             checked={history?.kinds.includes(kind) === true}
             onChange={({ target }) => (target.checked ? void save({ on: [kind] }) : setDeletes(kind))}
           />
-          {t(`settings.device.reads.${kind}`)}
+          {name}
         </label>
       ))}
-      {kinds.includes("co2") ? <p className="meta-sm">{t("settings.device.co2Tells")}</p> : null}
+      {kinds.some(({ kind }) => kind === "co2") ? <p className="meta-sm">{t("settings.device.co2Tells")}</p> : null}
       {history === undefined ? null : (
         <Field label={t("settings.device.keep")}>
           {(control) => (
@@ -179,7 +178,7 @@ function Remembered({
           message={
             deletes === "year"
               ? t("settings.device.forgetYear")
-              : t("settings.device.forgetKind", { reading: t(`settings.device.reads.${deletes}`) })
+              : t("settings.device.forgetKind", { reading: kinds.find(({ kind }) => kind === deletes)?.name ?? "" })
           }
           action={t("settings.device.delete")}
           onConfirm={async () => {
@@ -193,24 +192,30 @@ function Remembered({
   );
 }
 
-/** From where to where one kind of reading is comfortable. */
-function Comfortable({
+/** From where to where one kind of reading is comfortable, in the whole home or in one room. */
+function Range({
   kind,
+  name,
   range,
+  usual,
+  back,
   save,
 }: {
   readonly kind: HomeComfortKind;
+  readonly name: string;
   readonly range: readonly [number, number] | undefined;
+  /** What it is while nobody says, and what saying that is called. */
+  readonly usual: readonly [number, number];
+  readonly back: string;
   readonly save: (range: readonly [number, number] | null) => Promise<boolean>;
 }) {
   const t = useT();
   const locale = useLocale();
-  const [low, high] = range ?? HOME_COMFORTABLE[kind];
+  const [low, high] = range ?? usual;
   const [typed, setTyped] = useState<readonly [string, string]>();
   const [from, to] = typed ?? [String(low), String(high)];
   const chosen = HomeComfortableSchema.shape[kind].safeParse([figureTyped(from), figureTyped(to)]).data;
   const { min, max, step } = HOME_COMFORT_RANGE[kind];
-  const name = t(`settings.device.reads.${kind}`);
   const unit = kind === "temperature" ? "°C" : "%";
   return (
     <form
@@ -235,11 +240,8 @@ function Comfortable({
           {t("settings.device.set")}
         </Button>
         {range === undefined ? null : (
-          <Button
-            aria-label={t("settings.device.usualLabel", { reading: name })}
-            onClick={() => void save(null).then((done) => done && setTyped(undefined))}
-          >
-            {t("settings.device.usual")}
+          <Button aria-label={`${name}: ${back}`} onClick={() => void save(null).then((done) => done && setTyped(undefined))}>
+            {back}
           </Button>
         )}
       </div>
@@ -247,20 +249,91 @@ function Comfortable({
   );
 }
 
+/** What is comfortable in the home, and in a room of this device by itself; in one that is outside, nothing is. */
+function Comfortable({
+  home: { comfortable, otherwise },
+  kinds,
+  rooms,
+  save,
+}: {
+  readonly home: HardwareHome;
+  readonly kinds: readonly { readonly kind: HomeComfortKind; readonly name: string }[];
+  /** Those that this device measures one of `kinds` in. */
+  readonly rooms: readonly string[];
+  readonly save: (asked: Omit<Extract<Asked, { readonly action: "comfortable" }>, "action" | "id">) => Promise<boolean>;
+}) {
+  const t = useT();
+  const [chosen, setChosen] = useState("");
+  const own = (room: string) => otherwise.find((one) => one.room === room);
+  const inside = rooms.filter((room) => own(room)?.outside !== true);
+  const room = inside.find((one) => one === chosen);
+  const ranges = room === undefined ? comfortable : (own(room)?.comfortable ?? {});
+  return (
+    <fieldset className="choices">
+      <legend>{t("settings.device.comfortable")}</legend>
+      <p className="meta-sm">{t("settings.device.comfortableHint")}</p>
+      {rooms.map((one) => (
+        <label key={one}>
+          <input
+            type="checkbox"
+            checked={own(one)?.outside === true}
+            onChange={({ target }) => void save({ room: one, outside: target.checked })}
+          />
+          {t("settings.device.outside", { room: one })}
+        </label>
+      ))}
+      {rooms.length === 0 ? null : <p className="meta-sm">{t("settings.device.outsideHint")}</p>}
+      {inside.length === 0 ? null : (
+        <Field label={t("settings.device.comfortIn")}>
+          {(control) => (
+            <Select {...control} value={room ?? ""} onChange={({ target }) => setChosen(target.value)}>
+              <option value="">{t("settings.device.everyRoom")}</option>
+              {inside.map((one) => (
+                <option key={one} value={one}>
+                  {one}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+      )}
+      {kinds.map(({ kind, name }) => (
+        <Range
+          key={`${kind} ${room ?? ""}`}
+          kind={kind}
+          name={name}
+          range={ranges[kind]}
+          usual={(room === undefined ? undefined : comfortable[kind]) ?? HOME_COMFORTABLE[kind]}
+          back={t(room === undefined ? "settings.device.usual" : "settings.device.asEveryRoom")}
+          save={async (range) =>
+            await save({ ...(room === undefined ? {} : { room }), [kind]: range === null ? null : [...range] } as Parameters<
+              typeof save
+            >[0])
+          }
+        />
+      ))}
+    </fieldset>
+  );
+}
+
 /** One reading put right by a better instrument beside it. */
 function Correct({
   reading,
+  all,
   busy,
   save,
 }: {
   readonly reading: DeviceReading;
+  /** Every reading of the device, from which its name tells it. */
+  readonly all: readonly DeviceReading[];
   readonly busy: boolean;
   readonly save: (shows: number | null) => Promise<boolean>;
 }) {
   const t = useT();
   const [typed, setTyped] = useState("");
   const shows = figureTyped(typed);
-  const name = called(t, reading);
+  const locale = useLocale();
+  const name = called(t, locale, reading, all);
   const unit = unitWords(reading.unit);
   return (
     <form
@@ -301,7 +374,8 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
     [id],
   );
   const { busy, note, tone, run } = useAction(() => undefined);
-  if (data !== undefined && data.readings.length === 0) return null;
+  const readings = data?.readings ?? [];
+  if (data !== undefined && readings.length === 0) return null;
   const change = async (asked: Asked): Promise<boolean> => {
     let done = false;
     await run("home", async () => {
@@ -330,9 +404,9 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
       return mapOutcome(answer, ({ correction, measured, waits }) => {
         const said =
           measured === undefined
-            ? t("settings.device.uncorrected", { reading: called(t, one) })
+            ? t("settings.device.uncorrected", { reading: called(t, locale, one, readings) })
             : t("settings.device.corrected", {
-                reading: called(t, one),
+                reading: called(t, locale, one, readings),
                 measured: figureWords(locale, measured, unit),
                 correction: figureWords(locale, correction, unit),
               });
@@ -341,9 +415,13 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
     });
     return done;
   };
-  const placeable = data?.readings.filter(({ is }) => is !== undefined) ?? [];
-  const correctable = data?.readings.filter(({ correctedBy }) => correctedBy !== undefined) ?? [];
-  const kinds = kindsOf(placeable);
+  const placeable = readings.filter(({ is }) => is !== undefined);
+  const correctable = readings.filter(({ correctedBy }) => correctedBy !== undefined);
+  const kinds = kindsMeasured(locale, placeable);
+  const comforts = kinds.flatMap(({ kind, name: its }) =>
+    HOME_COMFORT_KINDS.flatMap((one) => (one === kind ? [{ kind: one, name: its }] : [])),
+  );
+  const isComfort = ({ is }: DeviceReading): boolean => comforts.some(({ kind }) => kind === is);
   const placed = [...new Set(placeable.flatMap(({ room }) => (room === undefined ? [] : [room])))];
   // One room for all that it measures, but where some of it is elsewhere, or there are two of a kind: then each has its own.
   const isOne = placed.length <= 1 && placeable.length === kinds.length;
@@ -362,11 +440,7 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
         return (
           <Room
             key={`${board ?? ""}/${reading}`}
-            of={
-              is === undefined || placeable.filter((other) => other.is === is).length === 1
-                ? called(t, one)
-                : `${called(t, one)} (${reading})`
-            }
+            of={called(t, locale, one, readings)}
             now={now}
             rooms={rooms}
             deletes={remembers(is)}
@@ -391,7 +465,7 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
               <legend>{t("settings.device.screens")}</legend>
               <p className="meta-sm">{t("settings.device.screensHint")}</p>
               {data.screens.map(({ id: screen, name: its, shows }) => {
-                const some = kinds.filter((kind) => shows.includes(kind));
+                const some = kinds.filter(({ kind }) => shows.includes(kind));
                 const isAll = some.length === kinds.length;
                 return (
                   <label key={screen}>
@@ -404,32 +478,21 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
                       ? its
                       : t("settings.device.screenSome", {
                           name: its,
-                          readings: some.map((kind) => t(`settings.device.reads.${kind}`)).join(", "),
+                          readings: some.map((one) => one.name).join(", "),
                         })}
                   </label>
                 );
               })}
             </fieldset>
           )}
-          {HOME_COMFORT_KINDS.some((kind) => kinds.includes(kind)) ? (
-            <fieldset className="choices">
-              <legend>{t("settings.device.comfortable")}</legend>
-              <p className="meta-sm">{t("settings.device.comfortableHint")}</p>
-              {HOME_COMFORT_KINDS.filter((kind) => kinds.includes(kind)).map((kind) => (
-                <Comfortable
-                  key={kind}
-                  kind={kind}
-                  range={data.comfortable[kind]}
-                  save={async (range) =>
-                    await change({ action: "comfortable", id, [kind]: range === null ? null : [...range] } as Extract<
-                      Asked,
-                      { action: "comfortable" }
-                    >)
-                  }
-                />
-              ))}
-            </fieldset>
-          ) : null}
+          {comforts.length === 0 ? null : (
+            <Comfortable
+              home={data}
+              kinds={comforts}
+              rooms={[...new Set(placeable.filter(isComfort).flatMap(({ room }) => room ?? []))]}
+              save={async (asked) => await change({ action: "comfortable", id, ...asked })}
+            />
+          )}
         </>
       )}
       {correctable.length === 0 ? null : (
@@ -440,6 +503,7 @@ export function DeviceHome({ device: { id, name } }: { readonly device: Device }
             <Correct
               key={`${one.board ?? ""}/${one.id}`}
               reading={one}
+              all={readings}
               busy={busy === `correct ${one.id}`}
               save={async (shows) => await correct(one, shows)}
             />

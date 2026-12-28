@@ -4,11 +4,11 @@ import {
   deviceKey,
   HOME_ROOMS_MAX,
   HomeNameSchema,
-  homeReadingOf,
   isSetFromAfar,
   HomeSensorsSchema,
-  isRoomQuantity,
-  isRoomUnit,
+  isOtherKind,
+  HOME_OTHERS_MAX,
+  HOME_OTHERS_SHOWN,
   keyedError,
   manifestBodies,
   unitWords,
@@ -19,15 +19,18 @@ import {
   type HardwareHome,
   type HardwarePayload,
   type HardwareReport,
+  type HomeMeasure,
   type HomeReadingKind,
   type HomeSensors,
   type HomeShow,
   type ManifestTool,
+  type TaviError,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import { serialLock, type SerialLock } from "@tavi/node-kit";
 
-import { withoutEmpty } from "../sensor/home.js";
+import { kindOfReading, measureOf } from "../sensor/boards.js";
+import { comfortableIn, withoutEmpty } from "../sensor/home.js";
 import type { DeviceCallEnd } from "./calls.js";
 import { approvedOf, changedReadingsOf, changedToolsOf, offersOf } from "./declared.js";
 import { nearestOf } from "./declared-settings.js";
@@ -87,12 +90,12 @@ async function readingsOf(registry: Pick<DeviceRegistry, "manifests">, device: D
     const tools = bodies.flatMap(({ tools: its = [] }) => its);
     const readings = bodies.flatMap(({ readings: its = [] }) => its);
     return readings.map((reading) => {
-      const { id, quantity, unit, refreshedBy } = reading;
+      const { id, quantity, refreshedBy } = reading;
       const tool = tools.find(({ name }) => name === refreshedBy);
       return {
         board,
         reading,
-        is: isRoomQuantity(quantity) && isRoomUnit(quantity, unit) ? homeReadingOf(quantity) : undefined,
+        is: kindOfReading(reading),
         tool: tool === undefined ? undefined : { name: tool.name, maxMs: callMsOf(tool, manifest) },
         held: changed.get(board)?.has(id) === true || (tool !== undefined && changedTools.get(board)?.has(tool.name) === true),
         alone: readings.filter((other) => other.quantity === quantity).length === 1,
@@ -102,7 +105,12 @@ async function readingsOf(registry: Pick<DeviceRegistry, "manifests">, device: D
 }
 
 /** What in the home is one of its readings, and which kind. */
-type Placed = { readonly sensor: string; readonly is: HomeReadingKind };
+type Placed = { readonly sensor: string; readonly is: HomeReadingKind; readonly measure?: HomeMeasure };
+/** Where in the home a reading is as what it is now: what other firmware measured by that name, or in another unit, is not that. */
+const placeIn = (
+  home: HomeSensors,
+  { sensor, is, unit }: { readonly sensor: string; readonly is: HomeReadingKind; readonly unit: string },
+) => home.sensors.find((other) => other.sensor === sensor && other.is === is && (!isOtherKind(is) || other.measure?.unit === unit));
 
 /** `home` with those readings in `room`, or with null in none; every other sensor stays where it is, the device's own too. */
 function putIn(
@@ -113,9 +121,12 @@ function putIn(
   one: boolean,
 ): HomeSensors {
   const all = readings.flatMap(({ board, reading, is }): Placed[] =>
-    is === undefined ? [] : [{ sensor: boardSensorId(device.id, board, reading.id), is }],
+    is === undefined
+      ? []
+      : [{ sensor: boardSensorId(device.id, board, reading.id), is, ...(isOtherKind(is) ? { measure: measureOf(reading) } : {}) }],
   );
   const placeOf = ({ sensor, is }: Placed) => home.sensors.find((other) => other.sensor === sensor && other.is === is);
+  const reasons: TaviError[] = [];
   if (room === null) {
     const out = new Set(all.map(({ sensor }) => sensor));
     // With all of it goes also what it measured by firmware that is gone.
@@ -129,7 +140,7 @@ function putIn(
   const there = home.rooms.find(({ name }) => name === said) ?? home.rooms.find(({ name }) => deviceKey(name) === deviceKey(said));
   const name = there?.name ?? said;
   // A room has one of each kind: of several, the one that is meant is the first that is in no room yet.
-  const mine = one
+  const meant = one
     ? all
     : [...new Set(all.map(({ is }) => is))].flatMap((is) => {
         const its = all.filter((other) => other.is === is);
@@ -139,7 +150,31 @@ function putIn(
         const free = its.find((other) => placeOf(other) === undefined);
         return free === undefined ? [] : [free];
       });
-  const moved = new Set(mine.map(({ sensor }) => sensor));
+  const isOut = (sensor: string): boolean => !meant.some((placed) => placed.sensor === sensor);
+  // Of the kinds that only its description has the home takes so many, and each in one unit: where the whole device is placed, the others are left out.
+  const taken = new Map(home.sensors.filter(({ sensor }) => isOut(sensor)).map(({ is, measure }) => [is, measure?.unit]));
+  const fits = ({ sensor, is, measure }: Placed): boolean => {
+    if (!isOtherKind(is)) return true;
+    if (taken.has(is) && taken.get(is) !== measure?.unit) {
+      const reading = sensor.slice(sensor.lastIndexOf("/") + 1);
+      reasons.push(keyedError("CONFLICT", "error.home.otherUnit", { id: device.id, reading }));
+      return false;
+    }
+    if (!taken.has(is) && [...taken.keys()].filter(isOtherKind).length >= HOME_OTHERS_MAX) {
+      reasons.push(keyedError("CONFLICT", "error.home.manyKinds", { most: String(HOME_OTHERS_MAX) }));
+      return false;
+    }
+    taken.set(is, measure?.unit);
+    return true;
+  };
+  // What has a place keeps it before anything new takes one.
+  const fitting = new Set(
+    meant.toSorted((left, right) => Number(placeOf(right) !== undefined) - Number(placeOf(left) !== undefined)).filter(fits),
+  );
+  const mine = meant.filter((placed) => fitting.has(placed));
+  const [reason] = reasons;
+  if (reason !== undefined && mine.length === 0) throw reason;
+  const moved = new Map(mine.map((placed) => [placed.sensor, placed]));
   const others = home.sensors.filter(({ sensor }) => !moved.has(sensor));
   if (mine.some(({ is }) => others.some((other) => other.is === is && other.room === name)))
     throw keyedError("CONFLICT", "error.home.roomHas", { room: name });
@@ -148,7 +183,11 @@ function putIn(
     rooms: there === undefined ? [...home.rooms, { name }] : home.rooms,
     // In its place in the list, and with what else a person said of it.
     sensors: [
-      ...home.sensors.map((other) => (moved.has(other.sensor) ? { ...other, room: name } : other)),
+      ...home.sensors.flatMap((other) => {
+        const placed = moved.get(other.sensor);
+        // What it measured by other firmware is not measured any more.
+        return placed === undefined ? [other] : placed.is === other.is ? [{ ...other, ...placed, room: name }] : [];
+      }),
       ...mine.filter((placed) => placeOf(placed) === undefined).map((placed) => ({ ...placed, room: name })),
     ],
   });
@@ -171,14 +210,19 @@ function edited(home: HomeSensors, device: DeviceRecord, readings: readonly Decl
       return kinds.length === 0 ? rest : { ...rest, history: { kinds, keep } };
     }
     case "comfortable": {
-      const { comfortable: before, ...rest } = home;
+      const { room } = asked;
+      const its = room === undefined ? home : home.rooms.find(({ name }) => name === room);
+      if (its === undefined) throw keyedError("NOT_FOUND", "error.home.notInRoom", { room: room ?? "" });
+      const { comfortable: before } = its;
       const of = <Range>(range: Range | null | undefined, was: Range | undefined): Range | undefined =>
         range === undefined ? was : (range ?? undefined);
       const comfortable = definedOnly({
         temperature: of(asked.temperature, before?.temperature),
         humidity: of(asked.humidity, before?.humidity),
       });
-      return Object.keys(comfortable).length === 0 ? rest : { ...rest, comfortable };
+      if (room === undefined && asked.outside !== undefined) throw keyedError("INVALID_INPUT", "error.home.outsideOfRoom");
+      const isRange = [asked.temperature, asked.humidity].some((range) => range !== undefined && range !== null);
+      return comfortableIn(home, room, { comfortable, outside: asked.outside, isRange });
     }
   }
 }
@@ -320,10 +364,27 @@ export function homePart({
       if (asked.action === "screen") {
         const screen = registry.get(asked.screen);
         if (screen === undefined) throw keyedError("NOT_FOUND", "error.hardware.unknown", { id: asked.screen });
-        const kinds: readonly HomeShow[] = readings.flatMap(({ is }) => (is === undefined ? [] : [is]));
-        const others = screen.shows.filter((kind) => !kinds.includes(kind));
+        const kinds = [...new Set(readings.flatMap(({ is }): HomeShow[] => (is === undefined ? [] : [is])))];
+        const { home: now = NOTHING } = await home();
+        // One that nothing in the home measures any more keeps no place from one that something does.
+        const isThere = (kind: HomeShow): boolean => !isOtherKind(kind) || now.sensors.some(({ is }) => is === kind);
+        const others = screen.shows.filter((kind) => !kinds.includes(kind) && isThere(kind));
+        const shownAsked = screen.showsAsked.filter(isThere);
+        // As many of its own as there is room for beside what the screen has already, always or when it is asked.
+        const shown = new Set([...others, ...shownAsked].filter(isOtherKind));
+        const taken = kinds.filter((kind) => {
+          if (!isOtherKind(kind) || shown.has(kind)) return true;
+          if (shown.size >= HOME_OTHERS_SHOWN) return false;
+          shown.add(kind);
+          return true;
+        });
+        if (asked.on && taken.length === 0 && kinds.length > 0)
+          throw keyedError("CONFLICT", "error.home.screenFull", { name: screen.name, most: String(HOME_OTHERS_SHOWN) });
         // Those that it shows only when it is asked stay so where they are turned off.
-        await registry.show(screen.id, { always: asked.on ? [...others, ...kinds] : others });
+        await registry.show(screen.id, {
+          always: asked.on ? [...others, ...taken] : others,
+          ...(shownAsked.length === screen.showsAsked.length ? {} : { asked: shownAsked }),
+        });
       } else if (asked.action !== "home") await changeHome((before) => edited(before, device, meant, asked));
       const standing = (await settings.standing(device)).filter((one) => isCorrecting(one) && !one.held && isSetFromAfar(one.level));
       const { home: its = NOTHING, reads } = await home();
@@ -332,13 +393,14 @@ export function homePart({
       );
       return {
         readings: readings.map(({ board, reading, is, tool, held }): DeviceReading => {
-          const { id, quantity, unit, everyS, correctedBy } = reading;
+          const { id, quantity, title, unit, everyS, correctedBy } = reading;
           const sensor = boardSensorId(device.id, board, id);
           return {
             ...{ board, id, quantity, unit },
             ...definedOnly({
+              title,
               is,
-              room: its.sensors.find((one) => one.sensor === sensor)?.room,
+              room: is === undefined ? undefined : placeIn(its, { sensor, is, unit })?.room,
               every: everyS?.setting,
               correctedBy: !held && standing.some((one) => one.board === board && one.setting.id === correctedBy) ? correctedBy : undefined,
               measureMs: held ? undefined : tool?.maxMs,
@@ -348,6 +410,9 @@ export function homePart({
         rooms: its.rooms.map(({ name }) => name),
         ...definedOnly({ history: its.history }),
         comfortable: its.comfortable ?? {},
+        otherwise: its.rooms.flatMap(({ name, comfortable, outside }) =>
+          comfortable === undefined && outside === undefined ? [] : [{ room: name, ...definedOnly({ comfortable, outside }) }],
+        ),
         screens: shows.flat().map(({ id, name, shows: always, showsAsked }) => ({ id, name, shows: always, asked: showsAsked })),
         reads,
       };

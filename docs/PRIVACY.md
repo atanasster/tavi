@@ -207,8 +207,8 @@ private.
 
 The readings of your home's sensors are kept in memory too, until you have some
 of them [remembered](DEVICE.md#what-is-remembered-of-the-home)
-(`tavi sensor history`): then the temperature, humidity, CO₂ or noise of the
-sensors you placed is written to tavi's database, every ten minutes of it for 30
+(`tavi sensor history`): then the temperature, humidity, CO₂, noise or whatever
+else you choose of what the sensors you placed measure is written to tavi's database, every ten minutes of it for 30
 days, and by the hour for a year if you want that. CO₂ over a day also shows when
 somebody was in a room. Of doors, alarms and whether somebody is there nothing is
 written down. When somebody was in a room over the last 24 hours is held in memory

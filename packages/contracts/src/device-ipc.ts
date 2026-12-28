@@ -1,3 +1,4 @@
+import { sinceDeviceProtocol } from "./device-since.js";
 import { z } from "zod";
 
 import { callAccept, callProgress, callResult, catalogPiece } from "./device-calls.js";
@@ -41,17 +42,6 @@ import { RecognitionHintsSchema } from "./recognition-hints.js";
  * The answers (`…ResultSchema`) are what the owner sends back, so they are plain objects: a sidecar keeps working when
  * a later owner adds a field. What a sidecar sends (`DevicePayloadSchema`) is strict.
  */
-
-/**
- * What a `device.sock` protocol version after 9 added to the schemas, by the version: an answer kind, an answer's or a
- * payload's field. The export writes it as `x-tavi-since` beside the node; the owner sends such an answer only to a
- * connection at that version or later, and refuses such a payload field from one below it.
- */
-export const DEVICE_PROTOCOL_SINCE = new WeakMap<z.ZodType, number>();
-export const sinceDeviceProtocol = <Schema extends z.ZodType>(version: number, schema: Schema): Schema => {
-  DEVICE_PROTOCOL_SINCE.set(schema, version);
-  return schema;
-};
 
 /** The payload fields a later device protocol version added, by action and the version: refused from a connection below it. */
 export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Record<string, number>>>> = {
@@ -1293,10 +1283,12 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   `device.pages` and `device.fill` events on its watch, what is looked at (`device seen`), and what the person did with
  *   them there (`device arrange`). A screen's own connection has them the same way, where the screen said how many things a
  *   page of it holds (`device display`'s `pages`).
+ * - 18: of the home's sensors also those that Tavi has no word for (`device.home`'s `measures`, and a room's `others`), and
+ *   what is comfortable in a room of its own. A connection below it is sent the home without them.
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */
-export const DEVICE_PROTOCOL_VERSION = 17;
+export const DEVICE_PROTOCOL_VERSION = 18;
 export const DEVICE_PROTOCOL_MIN_VERSION = 9;
 
 /** The device endpoint's discovery record: where the socket is and which owner bound it. No credential. */

@@ -1,9 +1,9 @@
+import { DEVICE_PROTOCOL_SINCE } from "./device-since.js";
 import { z } from "zod";
 
 import {
   DEVICE_ANSWER_SCHEMAS,
   DEVICE_COMMANDS,
-  DEVICE_PROTOCOL_SINCE,
   DeviceDecideResultSchema,
   DeviceDiscoverySchema,
   DeviceDisplayResultSchema,
@@ -530,7 +530,8 @@ function fileSchema(file: SchemaFile, unruled: UnruledRefinement[]): Record<stri
       if (rules.length > 0) json["x-tavi-rules"] = rules;
       // A device protocol version after 9 added it: a sidecar sends it, and is sent it, only at that version or later.
       const since = DEVICE_PROTOCOL_SINCE.get(context.zodSchema as unknown as z.ZodType);
-      if (since !== undefined) json["x-tavi-since"] = since;
+      // The link has no such versions: a client says what it takes by its capabilities.
+      if (since !== undefined && file.file !== "link.schema.json") json["x-tavi-since"] = since;
       // `.readonly()` is a TypeScript matter; on the wire it would read as "the client must not change this".
       delete json["readOnly"];
     },

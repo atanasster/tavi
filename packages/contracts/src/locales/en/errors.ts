@@ -46,6 +46,11 @@ export const errors = {
   "error.home.nothingToPlace": "{id} measures nothing that a room can have, by what was approved of it",
   "error.home.roomHas": "{room} has another sensor already that measures the same. Take that one out first, or choose another room",
   "error.home.full": "The home has {most} rooms already, which is as many as a screen has room for",
+  "error.home.otherUnit": "{reading} of {id} is in another unit than what the home has under that name already",
+  "error.home.manyKinds": "The home has {most} kinds of its devices' own readings already, which is as many as it can",
+  "error.home.screenFull": "{name} shows {most} kinds of its devices' own readings already, which is as many as it has room for",
+  "error.home.outsideOfRoom": "Say which room is outside",
+  "error.home.notInRoom": "There is no room {room}",
   "error.home.whichBoard": "Several boards of {id} measure {reading}. Say which one",
   "error.home.notCorrected": "{reading} of {id} cannot be corrected, by what was approved of it",
   "error.home.tooFar":

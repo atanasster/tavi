@@ -1,5 +1,7 @@
 import { makersFigure } from "./device-manifest.js";
+import { HOME_TITLE_MAX, readingsInOrder, type HomeReadingKind } from "./home-sensors.js";
 import { INTL_LOCALE, type Locale } from "./i18n.js";
+import type { ENV_QUANTITIES } from "./sensor-kinds.js";
 
 /**
  * A figure with its unit as a person reads it: a manifest writes `600` and `s`, `-2.7` and `Cel`, and a person is told
@@ -66,6 +68,26 @@ export function figureWords(locale: Locale, value: number, unit: string | undefi
   return said === undefined ? written : `${written}${CLOSE.includes(said) ? "" : "\u00a0"}${said}`;
 }
 
+/** What is measured, as a page and a screen call it, of what Tavi has words for. */
+const QUANTITIES = {
+  temperatureC: { en: "Temperature", bg: "Температура" },
+  humidityPct: { en: "Humidity", bg: "Влажност" },
+  illuminanceLux: { en: "Light", bg: "Светлина" },
+  co2Ppm: { en: "CO₂", bg: "CO₂" },
+  airQualityIndex: { en: "Air quality", bg: "Качество на въздуха" },
+  noiseDb: { en: "Noise", bg: "Шум" },
+  pressureHpa: { en: "Air pressure", bg: "Налягане" },
+} as const satisfies Record<(typeof ENV_QUANTITIES)[number], Record<Locale, string>>;
+
+/** What a reading is called: by Tavi where it knows the quantity, else as its maker has it (`title`), and with neither the quantity in words, "Soil moisture" of `soilMoisture`. */
+export function readingTitle(locale: Locale, quantity: string, title?: string): string {
+  if (Object.hasOwn(QUANTITIES, quantity)) return QUANTITIES[quantity as keyof typeof QUANTITIES][locale];
+  if (title !== undefined) return title;
+  const words = quantity.replaceAll(/(?<=[a-z0-9])(?=[A-Z])/gu, " ").toLowerCase();
+  // Of a long one the spaces are more than a title takes.
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`.slice(0, HOME_TITLE_MAX).trimEnd();
+}
+
 /** What a person typed as a figure: a comma is a point to many. Undefined for none. */
 export function figureTyped(typed: string): number | undefined {
   const figure = Number(typed.trim().replace(",", "."));
@@ -108,4 +130,32 @@ export function lengthsToChoose(
   const lengths = LENGTHS.map((seconds) => seconds / second).filter((value) => value >= min && value <= max && isStep(value));
   if (lengths.length < 2) return undefined;
   return [...new Set([min, ...lengths, max, ...(now === undefined ? [] : [now])])].toSorted((one, other) => one - other);
+}
+
+/** What one of a device's readings is called; where its board has another that is called the same, with its own name beside it. */
+export function readingName(locale: Locale, one: NamedReading, all: readonly NamedReading[]): string {
+  const nameOf = ({ quantity, title }: NamedReading): string => readingTitle(locale, quantity, title);
+  const name = nameOf(one);
+  return all.some((other) => other.id !== one.id && other.board === one.board && nameOf(other) === name) ? `${name} (${one.id})` : name;
+}
+interface NamedReading {
+  readonly board: string | null;
+  readonly id: string;
+  readonly quantity: string;
+  readonly title?: string | undefined;
+}
+
+/** The kinds that a device's readings are to a room, each once and in the order that a room says them, with what each is called: two that their maker calls the same are told apart by the quantity. */
+export function kindsMeasured(
+  locale: Locale,
+  readings: readonly { readonly is?: HomeReadingKind | undefined; readonly quantity: string; readonly title?: string | undefined }[],
+): readonly { readonly kind: HomeReadingKind; readonly name: string }[] {
+  const kinds = readingsInOrder(readings.flatMap(({ is }) => is ?? [])).flatMap((kind) => {
+    const one = readings.find(({ is }) => is === kind);
+    return one === undefined ? [] : [{ kind, quantity: one.quantity, name: readingTitle(locale, one.quantity, one.title) }];
+  });
+  return kinds.map(({ kind, quantity, name }) => ({
+    kind,
+    name: kinds.filter((other) => other.name === name).length === 1 ? name : `${name} (${quantity})`,
+  }));
 }

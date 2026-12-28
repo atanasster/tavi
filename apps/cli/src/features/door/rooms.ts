@@ -819,6 +819,7 @@ export function openRooms({
         pieces,
         senses,
         shows: (kind) => slots.some(({ capability }) => capability.cap === kind),
+        takesAny: () => slots.some(({ capability }) => capability.cap === "home" && capability.any === true),
         send: (message) => board.connection.send(message),
         speakers: slots.flatMap(({ slot, capability }) => (capability.cap === "audio.out" ? [speakerOf(board.connection, slot)] : [])),
         welcomed: false,

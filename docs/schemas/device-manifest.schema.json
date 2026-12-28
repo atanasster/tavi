@@ -744,6 +744,16 @@
                 "type": "string",
                 "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
               },
+              "title": {
+                "type": "string",
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+                "x-tavi-rules": [
+                  {
+                    "rule": "text.whole",
+                    "text": "The string holds no half of a surrogate pair."
+                  }
+                ]
+              },
               "unit": {
                 "type": "string",
                 "pattern": "^[A-Za-z0-9%'\"*+\\-./()[\\]{}^_#]{1,16}$"
@@ -1946,6 +1956,16 @@
                     "quantity": {
                       "type": "string",
                       "pattern": "^[a-z][A-Za-z0-9]{0,31}$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,40}$",
+                      "x-tavi-rules": [
+                        {
+                          "rule": "text.whole",
+                          "text": "The string holds no half of a surrogate pair."
+                        }
+                      ]
                     },
                     "unit": {
                       "type": "string",

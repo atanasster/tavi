@@ -20,7 +20,7 @@ import type {
   DeviceRecord,
   DeviceSettingsResult,
 } from "@tavi/contracts";
-import { DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText, TRUSTED_PUBLIC } from "@tavi/contracts";
+import { BOARD_SENSOR_SOURCE, DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText, TRUSTED_PUBLIC } from "@tavi/contracts";
 import { channelsCommand, newlySpokenFor } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled } from "../features/plugins/catalog.js";
@@ -154,7 +154,7 @@ import { deviceDirectionsLog } from "../features/device/voice-learning.js";
 import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
-import { boardSensors, type BoardSensors } from "../features/sensor/boards.js";
+import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boards.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
@@ -275,6 +275,9 @@ import {
   DEFAULT_MOTION_REFLEXES,
   SENSOR_PROMPT_SETTINGS,
   CLIENT_PROTOCOL_VERSION,
+  OTHERS_SINCE,
+  pageWithoutOthers,
+  withoutOthers,
   type IpcCommand,
   type IpcPayload,
   type RunResult,
@@ -1038,6 +1041,7 @@ export async function serve(
       await refreshOsProbes(runtime, state);
     }
     await refreshSensorSources(runtime, state);
+    renewHomeWithDevices(runtime, state);
     if (!runtime.memoryProfile.deviceProfile && (options.simulate === true || process.env["TAVI_SIMULATE"]?.trim() === "1"))
       runtime.logger.warn("--simulate is ignored: it needs --profile device");
     // The device's sidecar connects here.
@@ -1811,10 +1815,20 @@ function watchNamedDevice(
                 homeScreensOf(runtime).watch(
                   deviceId,
                   workspaceId,
-                  (home) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.home", ...home }),
+                  (home) =>
+                    connection.sendEvent(subscriptionId, {
+                      ...envelope(),
+                      kind: "device.home",
+                      ...(protocolVersion < OTHERS_SINCE ? withoutOthers(home) : home),
+                    }),
                   {
                     has: pages,
-                    open: (page) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.page", ...page }),
+                    open: (page) =>
+                      connection.sendEvent(subscriptionId, {
+                        ...envelope(),
+                        kind: "device.page",
+                        ...(protocolVersion < OTHERS_SINCE ? pageWithoutOthers(page) : page),
+                      }),
                   },
                 ),
               ]),
@@ -2782,6 +2796,30 @@ async function changeSensorHome(
       if (!(error instanceof TaviError && error.code === "CONFLICT") || tries >= HOME_CHANGE_TRIES) throw error;
     }
   }
+}
+
+/** What a device's readings are called in the home follows its description, as a person approves another. */
+function renewHomeWithDevices(runtime: TaviRuntime, state: DispatchState): () => void {
+  return runtime.devices.onChange(({ kind, device }) => {
+    const { id } = device;
+    if (
+      kind === "removed" ||
+      namedHomes
+        .get(runtime)
+        ?.sensors.some(({ sensor, measure }) => measure !== undefined && sensor.startsWith(`${BOARD_SENSOR_SOURCE}:${id}/`)) !== true
+    )
+      return;
+    const renew = async (): Promise<void> => {
+      const approved = await approvedOf(runtime.devices, device);
+      const home = namedHomes.get(runtime);
+      if (home === undefined || renewed(home, id, approved) === home) return;
+      await changeSensorHome(runtime, state.target.workspaceId, (now) => renewed(now, id, approved), "device");
+      await refreshSensorSources(runtime, state);
+    };
+    void renew().catch((error: unknown) =>
+      runtime.logger.warn("what a device calls its readings could not be renewed", { device: id, error: errorMessage(error) }),
+    );
+  });
 }
 
 /** Once any sensor is read, the model may read the whole world state (`sensors.snapshot`); with none, it is not offered. */

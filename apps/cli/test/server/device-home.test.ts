@@ -18,7 +18,8 @@ const POOL = {
       everyS: { min: 60, max: 3_600, setting: "rhythm" },
     },
     { id: "over_it", quantity: "humidityPct", unit: "%" },
-    { id: "cloudy", quantity: "turbidity", unit: "[NTU]" },
+    { id: "cloudy", quantity: "turbidity", title: "Cloudiness", unit: "[NTU]" },
+    { id: "wet", quantity: "temperatureC", unit: "[degF]" },
   ],
   settings: [
     { id: "rhythm", level: "preference", type: "integer", min: 60, max: 3_600, default: 600, unit: "s" },
@@ -122,9 +123,11 @@ describe("a device among the home's sensors, from a page", () => {
         correctedBy: "trim",
       },
       { board: null, id: "over_it", quantity: "humidityPct", unit: "%", is: "humidity" },
-      { board: null, id: "cloudy", quantity: "turbidity", unit: "[NTU]" },
+      { board: null, id: "cloudy", quantity: "turbidity", unit: "[NTU]", title: "Cloudiness", is: "of:turbidity" },
+      { board: null, id: "wet", quantity: "temperatureC", unit: "[degF]" },
     ]);
     expect((await ask({ action: "room", room: " Garden " })).result["readings"]).toMatchObject([
+      { room: "Garden" },
       { room: "Garden" },
       { room: "Garden" },
       {},
@@ -135,6 +138,12 @@ describe("a device among the home's sensors, from a page", () => {
       sensors: [
         { sensor: "device:pool/surface", is: "temperature", room: "Garden" },
         { sensor: "device:pool/over_it", is: "humidity", room: "Garden" },
+        {
+          sensor: "device:pool/cloudy",
+          is: "of:turbidity",
+          room: "Garden",
+          measure: { title: "Cloudiness", unit: "[NTU]", digits: 1 },
+        },
       ],
     });
     await ask({ action: "remember", on: ["temperature", "temperature"], keep: "year" });
@@ -144,6 +153,12 @@ describe("a device among the home's sensors, from a page", () => {
       comfortable: { temperature: [24, 28] },
       rooms: ["Garden"],
     });
+    // One room by itself: a range of its own, and then that it is outside, until it is said not to be.
+    const otherwise = async (asked: object) => (await ask({ action: "comfortable", room: "Garden", ...asked })).result["otherwise"];
+    expect(await otherwise({ humidity: [40, 80] })).toEqual([{ room: "Garden", comfortable: { humidity: [40, 80] } }]);
+    expect(await otherwise({ outside: true })).toEqual([{ room: "Garden", comfortable: { humidity: [40, 80] }, outside: true }]);
+    expect(await otherwise({ outside: false, humidity: null })).toEqual([]);
+    expect(await ask({ action: "comfortable", room: "Shed", outside: true })).toMatchObject(refusal("error.home.notInRoom"));
     // Another name for the room takes the readings along, and one with another case is the one there is.
     expect((await ask({ action: "room", room: "garden" })).result["rooms"]).toEqual(["Garden"]);
     expect((await ask({ action: "room", room: "Terrace" })).result["rooms"]).toEqual(["Terrace"]);
@@ -181,7 +196,9 @@ describe("a device among the home's sensors, from a page", () => {
     await adds("panel", "Panel", PANEL);
     await ask({ id: "panel", action: "shows", shows: ["alarms"], asked: ["temperature", "noise"] });
     const screens = async (on: boolean) => (await ask({ action: "screen", screen: "panel", on })).result["screens"];
-    expect(await screens(true)).toEqual([{ id: "panel", name: "Panel", shows: ["temperature", "humidity", "alarms"], asked: ["noise"] }]);
+    expect(await screens(true)).toEqual([
+      { id: "panel", name: "Panel", shows: ["temperature", "humidity", "alarms", "of:turbidity"], asked: ["noise"] },
+    ]);
     expect(await screens(false)).toEqual([{ id: "panel", name: "Panel", shows: ["alarms"], asked: ["noise"] }]);
     expect(await ask({ action: "screen", screen: "attic", on: true })).toMatchObject(refusal("error.hardware.unknown"));
   });

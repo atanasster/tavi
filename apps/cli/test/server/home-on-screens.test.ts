@@ -34,6 +34,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 
 import { EXIT, main } from "../../src/main.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
+import { readSensorSetting, saveSensorSetting } from "../../src/features/sensor/setting.js";
 import { serve } from "../../src/server/serve.js";
 import { withDevices } from "../support/named-devices.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
@@ -115,8 +116,8 @@ async function watcher(directory: string, id: string, speaks?: number): Promise<
       opened.push(HomePageSchema.parse(definedOnly({ page, room, reading, ago, days })));
     }
     if (kind !== "device.home") return;
-    const { rooms, doors, alarms, kept, days } = rest as unknown as DeviceHome;
-    homes.push({ rooms, doors, alarms, ...(kept === undefined ? {} : { kept }), ...(days === undefined ? {} : { days }) });
+    const { rooms, doors, alarms, kept, days, measures } = rest as unknown as DeviceHome;
+    homes.push({ rooms, doors, alarms, ...definedOnly({ kept, days, measures }) });
   });
   await client.request("device", { action: "watch", camera: false } as never, `watch-${id}`);
   charts.set(homes, async (ask) => {
@@ -229,6 +230,7 @@ describe("a home's sensors on a device's screen", () => {
       readings: [
         { id: "warmth", quantity: "temperatureC", unit: "Cel", everyS: { min: 60, max: 3_600, setting: "every" } },
         { id: "damp", quantity: "humidityPct", unit: "%" },
+        { id: "soil", quantity: "soilMoisture", title: "Pot", unit: "%", step: 0.1 },
       ],
       settings: [{ id: "every", type: "integer", min: 60, max: 3_600, default: 600, unit: "s", level: "preference" }],
     });
@@ -276,7 +278,25 @@ describe("a home's sensors on a device's screen", () => {
     await waitFor(() => hall.at(-1)?.rooms[0]?.humidity === 41);
     await tavi("sensor", "unplace", "porch/air/warmth");
     await waitFor(() => hall.at(-1)?.rooms[0]?.temperature === undefined);
-    expect(logged.join("\n")).not.toMatch(/Balcony|21\.5/u);
+
+    // What only its description has a name for is told to a sidecar that knows of such, and to one from before nothing of it is.
+    await tavi("device", "add", "attic");
+    const before = await watcher(directory, "attic", 17);
+    const { value: named, revision } = await readSensorSetting(directory, "sensor.home", capture().io);
+    if (named === undefined) throw new Error("the home has no names");
+    const measure = { title: "Pot", unit: "%", digits: 1 };
+    const soil = { sensor: "device:porch/air/soil", is: "of:soilMoisture", room: "Balcony", measure };
+    expect(await saveSensorSetting(directory, "sensor.home", { ...named, sensors: [...named.sensors, soil] }, revision, capture().io)).toBe(
+      EXIT.ok,
+    );
+    for (const screen of ["hall", "attic"]) await tavi("device", "shows", screen, "--kinds", "humidity,of:soilMoisture");
+    await says("soil", 31.54);
+    await waitFor(() => hall.at(-1)?.rooms[0]?.others?.[0]?.now === 31.5);
+    expect(hall.at(-1)?.measures).toEqual([{ reading: "of:soilMoisture", title: "Pot", unit: "%" }]);
+    await says("damp", 47);
+    await waitFor(() => before.at(-1)?.rooms[0]?.humidity === 47);
+    expect(JSON.stringify(before)).not.toMatch(/of:|others|measures/u);
+    expect(logged.join("\n")).not.toMatch(/Balcony|21\.5|31\.5/u);
   });
 
   it("are remembered by an owner that was told to, from the first reading to the last before it stops", async () => {

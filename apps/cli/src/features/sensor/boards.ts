@@ -1,13 +1,18 @@
+import { isDeepStrictEqual } from "node:util";
+
 import {
   BOARD_SENSOR_SOURCE,
   boardSensorId,
-  homeReadingOf,
+  homeKindOf,
   homeSensorsOf,
+  isOtherKind,
   isRoomQuantity,
   isRoomUnit,
   manifestBodies,
   type DeviceManifest,
   type DevicePayload,
+  type HomeMeasure,
+  type HomeReadingKind,
   type HomeSensors,
   type HomeSensorSign,
 } from "@tavi/contracts";
@@ -26,6 +31,23 @@ type Reading = NonNullable<DeviceManifest["readings"]>[number];
 type Report = Pick<Extract<DevicePayload, { readonly action: "sensor" }>, "kind" | "data" | "ageMs">;
 
 const readingsOf = (manifest: DeviceManifest): readonly Reading[] => manifestBodies(manifest).flatMap(({ readings = [] }) => readings);
+
+/** Which kind of the home's a reading is, whatever it measures: none where it is in another unit than its quantity is kept in. */
+export const kindOfReading = ({ quantity, unit }: Pick<Reading, "quantity" | "unit">): HomeReadingKind | undefined =>
+  isRoomQuantity(quantity) && !isRoomUnit(quantity, unit) ? undefined : homeKindOf(quantity);
+
+/** Of a range so many parts are told apart, where its maker says nothing of how fine it is. */
+const PARTS = 1_000;
+/** How a reading of a kind that Tavi has no word for is said, by its description. */
+export function measureOf({ title, unit, step, min, max }: Reading): HomeMeasure {
+  const least = step ?? (min === undefined || max === undefined ? 0.1 : Math.max(0, max - min) / PARTS);
+  // Of a step that is no whole power of ten, as fine as it takes to say it: 0.25 is in hundredths.
+  const digits = [0, 1, 2].find((by) => {
+    const whole = least * 10 ** by;
+    return step === undefined ? whole >= 1 : Math.abs(whole - Math.round(whole)) < 1e-6 && whole >= 1;
+  });
+  return { ...definedOnly({ title }), unit, digits: digits ?? 3 };
+}
 
 /** The reading of `manifest` that a report is of: by its name, or, from a board that says only the quantity, the first of that. */
 function reportedReading(manifest: DeviceManifest, { kind, data = {} }: Report): Reading | undefined {
@@ -65,18 +87,34 @@ export function signOfBoard(
   const manifest = approved.get(board);
   const reading = manifest === undefined ? undefined : reportedReading(manifest, report);
   const value = report.data?.["value"];
-  if (
-    reading === undefined ||
-    typeof value !== "number" ||
-    !isRoomQuantity(reading.quantity) ||
-    !isRoomUnit(reading.quantity, reading.unit)
-  )
-    return undefined;
-  const is = homeReadingOf(reading.quantity);
+  if (reading === undefined || typeof value !== "number") return undefined;
+  const is = kindOfReading(reading);
   const sensor = boardSensorId(deviceId, board, reading.id);
-  // Newer firmware may measure something else under the name: then what it was placed as is not heard any more.
-  if (is === undefined || home?.sensors.some((one) => one.sensor === sensor && one.is === is) !== true) return undefined;
+  const placed = home?.sensors.find((one) => one.sensor === sensor && one.is === is);
+  // Newer firmware may measure something else under the name, or in another unit: then what it was placed as is not heard any more.
+  if (is === undefined || placed === undefined || (isOtherKind(is) && placed.measure?.unit !== reading.unit)) return undefined;
   return { sensor, fact: { is, value }, ageMs: report.ageMs ?? 0, ...definedOnly({ everyMs: everyMsOf(reading, board, settings) }) };
+}
+
+/** `home` with what `deviceId`'s readings are called and how fine they are as its description has it now; the same one where nothing is another. */
+export function renewed(home: HomeSensors, deviceId: string, approved: KnownBoards["approved"]): HomeSensors {
+  const now = new Map(
+    [...approved].flatMap(([board, manifest]) =>
+      readingsOf(manifest).map((reading) => [boardSensorId(deviceId, board, reading.id), reading] as const),
+    ),
+  );
+  let isOther = false;
+  const sensors = home.sensors.map((one) => {
+    const reading = now.get(one.sensor);
+    // In another unit it is another reading, and is given its place anew.
+    if (reading === undefined || !isOtherKind(one.is) || kindOfReading(reading) !== one.is || one.measure?.unit !== reading.unit)
+      return one;
+    const measure = measureOf(reading);
+    if (isDeepStrictEqual(measure, one.measure)) return one;
+    isOther = true;
+    return { ...one, measure };
+  });
+  return isOther ? { ...home, sensors } : home;
 }
 
 export interface BoardSensorsDependencies {

@@ -22,6 +22,15 @@ describe("the pieces of a chart", () => {
     expect([cold?.day?.[0], week?.hours?.[0]]).toEqual([-9_999, -999]);
   });
 
+  it("are of a kind that Tavi has no word for by its own digits, with the week by one less where it has more", () => {
+    const [day, week] = read(linkChartPieces(4_294_967_295, { digits: 1, day: Array(144).fill(-9_999), hours: Array(168).fill(10_132) }));
+    expect([day?.digits, day?.day?.[0]]).toEqual([1, -9_999]);
+    expect([week?.digits, week?.hours?.[0]]).toEqual([0, 1_013]);
+    const [low] = read(linkChartPieces(7, { digits: -8, hours: Array(168).fill(-9_999) }));
+    expect([low?.digits, low?.hours?.[0]]).toEqual([-10, -100]);
+    expect(read(linkChartPieces(7, { digits: 2, hours: Array(168).fill(312) }))[0]).toMatchObject({ digits: 2 });
+  });
+
   it("are one with nothing in it where nothing is known, and leave a gap as it is", () => {
     expect(read(linkChartPieces(7, {}))).toEqual([{ type: "chart", id: 7, n: 0, of: 1 }]);
     const hours = Array.from({ length: 168 }, (_, hour) => (hour % 24 === 3 ? null : 200));

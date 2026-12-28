@@ -1,4 +1,4 @@
-import { HOME_READING_KINDS, type HomeHistoryKeep, type HomeReadingKind, type HomeSensors } from "./home-sensors.js";
+import { isReadingKind, type HomeHistoryKeep, type HomeReadingKind, type HomeSensors } from "./home-sensors.js";
 import type { AsyncRepository } from "./persistence-types.js";
 
 /**
@@ -15,7 +15,7 @@ export const HOME_HISTORY_YEAR_DAYS = 365;
 
 export type HomeHistoryStep = typeof HOME_HISTORY_STEP_S | typeof HOME_HISTORY_HOUR_S;
 
-/** Ten minutes or an hour of one reading, in tenths of its unit. One in which nothing was heard is not there. */
+/** Ten minutes or an hour of one reading, in tenths of its unit: whole ones, but of a kind that Tavi has no word for. One in which nothing was heard is not there. */
 export interface HomeHistoryStretch {
   /** Its beginning, in seconds since 1970. */
   readonly at: number;
@@ -67,10 +67,9 @@ export interface HomeHistoryKept extends HomeHistoryOf {
 export const homeHistoryKept = (home: HomeSensors | undefined): readonly HomeHistoryKept[] => {
   const history = home?.history;
   if (home === undefined || history === undefined) return [];
-  return home.sensors.flatMap(({ sensor, is }) => {
-    const kind = HOME_READING_KINDS.find((one) => one === is);
-    return kind === undefined || !history.kinds.includes(kind) ? [] : [{ sensor, is: kind, keep: history.keep }];
-  });
+  return home.sensors.flatMap(({ sensor, is }) =>
+    isReadingKind(is) && history.kinds.includes(is) ? [{ sensor, is, keep: history.keep }] : [],
+  );
 };
 
 interface HomeHistoryRepositoryPortDefinition {

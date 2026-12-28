@@ -12,6 +12,8 @@ import {
   type HomePage,
   type HomeSensors,
   type HomeShow,
+  isOtherKind,
+  showsInOrder,
   lastNightOf,
   type SensorQuietHours,
   TaviError,
@@ -168,7 +170,7 @@ export function createHomeScreens({
   /** Those a person lets the device show, always or only when it is asked. */
   const mayShow = (deviceId: string): readonly HomeShow[] => {
     const { shows = [], showsAsked = [] } = devices.get(deviceId) ?? {};
-    return HOME_SHOWS.filter((kind) => shows.includes(kind) || showsAsked.includes(kind));
+    return showsInOrder([...shows, ...showsAsked]);
   };
   /** And those that it shows now. */
   const showsNow = (deviceId: string): readonly HomeShow[] => {
@@ -223,7 +225,7 @@ export function createHomeScreens({
       : loaded.draws.homeRememberedOf(named.home, showsNow(device.deviceId));
 
   /** The last day of each reading that a screen shows, and what it is of: other ten minutes, or other readings, and it is made again. */
-  let days: ReadonlyMap<string, readonly (number | null)[]> = new Map();
+  let days: ReadonlyMap<string, ReturnType<HomeDraws["homeDayOf"]>> = new Map();
   let daysAre = "";
   const makeDays = async (): Promise<void> => {
     if (loaded === undefined || named === undefined) return;
@@ -234,12 +236,13 @@ export function createHomeScreens({
     const are = JSON.stringify([workspaceId, Math.floor(at / (HOME_HISTORY_STEP_S * 1_000)), [...wanted.keys()].sort()]);
     if (are === daysAre) return;
     daysAre = are;
-    const made = new Map<string, readonly (number | null)[]>();
+    const made = new Map<string, ReturnType<HomeDraws["homeDayOf"]>>();
     let failed = false;
-    for (const [key, { sensor, reading }] of wanted) {
+    for (const [key, one] of wanted) {
+      const { sensor, reading } = one;
       const stretches = await history.stretches(workspaceId, { sensor, is: reading }, draws.homeDayFrom(at));
       failed ||= stretches === undefined;
-      const day = stretches === undefined ? days.get(key) : draws.homeDayOf(stretches, reading, at);
+      const day = stretches === undefined ? days.get(key) : draws.homeDayOf(stretches, one, at);
       if (day !== undefined) made.set(key, day);
     }
     // Something else is wanted by now, and is being made.
@@ -259,7 +262,7 @@ export function createHomeScreens({
       kept: [...new Set(remembered.map(({ reading }) => reading))],
       days: remembered.flatMap((one) => {
         const day = days.get(dayOf(one));
-        return day === undefined ? [] : [{ room: one.room, reading: one.reading, day: [...day] }];
+        return day === undefined ? [] : [{ room: one.room, reading: one.reading, ...day }];
       }),
     };
   };
@@ -327,7 +330,7 @@ export function createHomeScreens({
     those: () => readonly HomeRemembered[],
     step: HomeHistoryStep,
     from: (draws: HomeDraws, at: number) => number,
-    makes: (draws: HomeDraws, stretches: readonly HomeHistoryStretch[], at: number, zone: string) => Made,
+    makes: (draws: HomeDraws, stretches: readonly HomeHistoryStretch[], of: HomeRemembered, at: number, zone: string) => Made,
   ): Promise<Made | undefined> => {
     const find = (): HomeRemembered | undefined => those().find((one) => one.room === room && one.reading === reading);
     const asked = find();
@@ -343,7 +346,7 @@ export function createHomeScreens({
     // An empty chart would say that nothing is known.
     if (stretches === undefined)
       throw new TaviError("UNAVAILABLE", "what is remembered of the home could not be read; it can be asked for again");
-    return makes(draws, stretches, at, zone);
+    return makes(draws, stretches, asked, at, zone);
   };
   const chartOf = async (workspaceId: string, ask: HomeChartAsk, those: () => readonly HomeRemembered[]): Promise<HomeChart | undefined> =>
     await madeOf(
@@ -352,10 +355,13 @@ export function createHomeScreens({
       those,
       HOME_HISTORY_STEP_S,
       (draws, at) => draws.homeChartFrom(at),
-      (draws, stretches, at, zone) => draws.homeChartOf(stretches, { reading: ask.reading, ago: ask.ago, now: at, zone }),
+      (draws, stretches, { reading, measure }, at, zone) => draws.homeChartOf(stretches, { reading, measure, ago: ask.ago, now: at, zone }),
     );
   /** What whoever asks may be told: in a device's own chat what is said is heard, and seen, by everybody there. */
-  const mayTell = (deviceId: string | undefined): readonly HomeShow[] => (deviceId === undefined ? HOME_SHOWS : mayShow(deviceId));
+  const mayTell = (deviceId: string | undefined): readonly HomeShow[] =>
+    deviceId === undefined ? [...HOME_SHOWS, ...ofDevices()] : mayShow(deviceId);
+  /** The kinds in the home that only a device's own description has. */
+  const ofDevices = (): readonly HomeShow[] => showsInOrder((named?.home.sensors ?? []).map(({ is }) => is).filter(isOtherKind));
 
   /** Those that whoever asks may be told of in this workspace. */
   const mayRemember = (workspaceId: string, deviceId: string | undefined): readonly HomeRemembered[] =>
@@ -415,7 +421,7 @@ export function createHomeScreens({
         those,
         HOME_HISTORY_HOUR_S,
         (draws, at) => draws.homeMonthsFrom(at),
-        (draws, stretches, at, zone) => draws.homeMonthsOf(stretches, { reading: ask.reading, now: at, zone }),
+        (draws, stretches, { reading, measure }, at, zone) => draws.homeMonthsOf(stretches, { reading, measure, now: at, zone }),
       );
     },
     async night(workspaceId, deviceId, ask) {
@@ -426,13 +432,13 @@ export function createHomeScreens({
         () => mayRemember(workspaceId, deviceId),
         HOME_HISTORY_STEP_S,
         (_draws, at) => at - NIGHT_WITHIN_MS,
-        (draws, stretches, at, zone) => {
+        (draws, stretches, { reading, measure }, at, zone) => {
           const { from, until } = lastNightOf(hours, at, zone);
           return {
             from,
             until: Math.min(until, at),
             goesOn: at < until,
-            was: draws.homeSpanOf(stretches, { reading: ask.reading, from, until }),
+            was: draws.homeSpanOf(stretches, { reading, measure, from, until }),
           };
         },
       );

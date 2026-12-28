@@ -12,6 +12,12 @@ import {
   type LinkClientMessage,
   type LinkServerMessage,
   HOME_READING_KINDS,
+  isOtherKind,
+  quantityOf,
+  readingTitle,
+  pageWithoutOthers,
+  type HomePage,
+  withoutOthers,
   linkChartPieces,
   linkHomePieces,
   type DeviceHome,
@@ -42,6 +48,8 @@ const CARD_READ_MS = 300;
 /** A board, as far as its screen goes. */
 export interface Screen {
   readonly shows: (kind: LinkCapabilityKind) => boolean;
+  /** Its pages of the home have also what Tavi has no word for, and what is comfortable in each room. */
+  readonly takesAny: () => boolean;
   /** False when it could not be sent. */
   readonly send: (message: LinkServerMessage) => boolean;
 }
@@ -158,11 +166,21 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
   let home: DeviceHome = NO_HOME;
   /** The last day of each reading that is kept, by what it is of: a board drops those of a home that no longer has them. */
   let days = new Map<string, HomeDay>();
-  const sendDay = (screen: Screen, day: HomeDay): boolean => screen.send({ type: "spark", ...day });
+  const sendDay = (screen: Screen, day: HomeDay): boolean =>
+    (!isOtherKind(day.reading) || screen.takesAny()) && screen.send({ type: "spark", ...day });
   const sendHome = (screen: Screen): void => {
     if (!screen.shows("home")) return;
-    for (const piece of linkHomePieces(home)) screen.send(piece);
+    for (const piece of linkHomePieces(screen.takesAny() ? titled(home) : withoutOthers(home))) screen.send(piece);
   };
+  /** What Tavi has a word for after all is called that in the household's language, which the owner does not send with it. */
+  const titled = ({ measures, ...now }: DeviceHome): DeviceHome => ({
+    ...now,
+    ...(measures === undefined
+      ? {}
+      : {
+          measures: measures.map((one) => ({ ...one, title: readingTitle(place?.language ?? "en", quantityOf(one.reading), one.title) })),
+        }),
+  });
   const homeCame = ({ days: came = [], ...now }: DeviceHome): void => {
     const shown = screens().filter((screen) => screen.shows("home"));
     if (!isDeepStrictEqual(now, home)) {
@@ -249,18 +267,27 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
           return;
         }
         case "device.home": {
-          const { rooms, doors, alarms, kept, comfortable, days: last } = event;
+          const { rooms, doors, alarms, kept, measures, comfortable, days: last } = event;
           return homeCame({
             rooms,
             doors,
             alarms,
-            ...definedOnly({ kept, comfortable, days: last }),
+            ...definedOnly({ kept, measures, comfortable, days: last }),
           });
         }
         case "device.page": {
           const { page, room, reading, ago, days: back } = event;
+          const asked: HomePage = { page, ...definedOnly({ room, reading, ago, days: back }) };
+          const near = pageWithoutOthers(asked);
+          const hasNear = near === asked || withoutOthers(home).rooms.some(({ name }) => name === near.room);
+          const sent = screens().filter((screen) => {
+            if (!screen.shows("home")) return false;
+            if (screen.takesAny()) return screen.send({ type: "page", ...asked });
+            // Only with what was asked for on it does it stand in for the answer.
+            return hasNear && screen.send({ type: "page", ...near }) && near === asked;
+          });
           // Over the answer's short form, which says the same again.
-          if (show("home", { type: "page", page, ...definedOnly({ room, reading, ago, days: back }) })) onPage("home");
+          if (sent.length > 0) onPage("home");
           return;
         }
         case "device.pages":
@@ -293,7 +320,10 @@ export function boardScreens({ screens, ask, log, onAsks, onPage, onCard, nowMs,
       }
     },
     settings: ({ language, device }) => {
+      const before = place?.language;
       if (device !== undefined) place = { language, timezone: device.timezone };
+      if (home.measures !== undefined && place?.language !== before)
+        for (const screen of screens()) if (screen.takesAny()) sendHome(screen);
       tellTime();
       void settle();
     },
@@ -381,8 +411,9 @@ const NO_HOME: DeviceHome = { rooms: [], doors: [], alarms: [] };
 /** A home that nobody hears any more: nothing is said to be closed, dry or empty that was so as the owner went. */
 const unheard = ({ rooms, doors, alarms, ...rest }: DeviceHome, now: number): DeviceHome => ({
   ...rest,
-  rooms: rooms.map(({ who: _who, was: _was, ...room }) => ({
+  rooms: rooms.map(({ who: _who, was: _was, others, ...room }) => ({
     ...room,
+    ...(others === undefined ? {} : { others: others.map((one) => (one.now === null ? one : { ...one, lost: one.lost ?? now })) }),
     lost: Object.fromEntries(
       HOME_READING_KINDS.filter((kind) => typeof room[kind] === "number").map((kind) => [kind, room.lost?.[kind] ?? now]),
     ),

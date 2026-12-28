@@ -16,6 +16,8 @@ import {
   deviceKey,
   freeDeviceHandle,
   HOME_HANDLE,
+  HOME_OTHERS_SHOWN,
+  isOtherKind,
   keyedError,
   LinkNameSchema,
   NamedDeviceIdSchema,
@@ -39,7 +41,7 @@ import {
   DeviceVoiceSchema,
   VOICE_CORE_MAX,
   VoiceCoreSchema,
-  HOME_SHOWS,
+  showsInOrder,
   type HomeShow,
 } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
@@ -207,8 +209,8 @@ const tokenOfNobody = (): string => sha256Hex(randomBytes(32).toString("hex"));
 const same = (left: string, right: string): boolean => deviceKey(left) === deviceKey(right);
 
 /** What a device shows once a person changed some of it: a kind is there always or only when it is asked for, and not in both. */
-function shownOf(
-  device: Pick<DeviceRecord, "shows" | "showsAsked">,
+export function shownOf(
+  device: Pick<DeviceRecord, "name" | "shows" | "showsAsked">,
   said: { readonly always?: readonly HomeShow[] | undefined; readonly asked?: readonly HomeShow[] | undefined },
 ): Pick<DeviceRecord, "shows" | "showsAsked"> {
   // The last day of presence says who is in now as well.
@@ -220,9 +222,12 @@ function shownOf(
       device.shows.filter((kind) => asked?.includes(kind) !== true && !(kind === "presence-day" && asked?.includes("presence") === true)),
   );
   const only = whole(asked ?? device.showsAsked);
+  // Once it is asked for one it shows both lists, and so much at once is all that it has room for.
+  if (new Set([...always, ...only].filter(isOtherKind)).size > HOME_OTHERS_SHOWN)
+    throw keyedError("CONFLICT", "error.home.screenFull", { name: device.name, most: String(HOME_OTHERS_SHOWN) });
   return {
-    shows: HOME_SHOWS.filter((kind) => always.includes(kind)),
-    showsAsked: HOME_SHOWS.filter((kind) => only.includes(kind) && !always.includes(kind)),
+    shows: showsInOrder(always),
+    showsAsked: showsInOrder(only.filter((kind) => !always.includes(kind))),
   };
 }
 

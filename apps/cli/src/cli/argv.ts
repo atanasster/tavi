@@ -30,19 +30,23 @@ export function integerFlag(raw: string, bounds: { readonly min: number; readonl
   return value;
 }
 
-/** A flag's list out of `choices`, with commas between, or `none` for an empty one; undefined where the flag was not given. */
-export function choicesFlag<Choice extends string>(
+/** A flag's list out of `choices`, or of what `also` takes beside them, with commas between, or `none` for an empty one; undefined where the flag was not given. */
+export function choicesFlag<Choice extends string, Also extends string = never>(
   flags: ReadonlyMap<string, string>,
   name: string,
   choices: readonly Choice[],
   usage: string,
-): readonly Choice[] | undefined {
+  also?: { readonly says: string; readonly is: (said: string) => said is Also },
+): readonly (Choice | Also)[] | undefined {
   const given = flags.get(name);
   if (given === undefined || given === "none") return given === undefined ? undefined : [];
-  return given.split(",").map((said) => {
-    const choice = choices.find((one) => one === said.trim());
-    if (choice === undefined) throw new UsageError(`${name} takes ${choices.join(", ")} with commas between, or none`, usage);
-    return choice;
+  return given.split(",").map((one) => {
+    const said = one.trim();
+    const choice = choices.find((other) => other === said);
+    if (choice !== undefined) return choice;
+    if (also?.is(said) === true) return said;
+    const all = also === undefined ? choices : [...choices, also.says];
+    throw new UsageError(`${name} takes ${all.join(", ")} with commas between, or none`, usage);
   });
 }
 

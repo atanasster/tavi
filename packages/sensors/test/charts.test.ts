@@ -124,10 +124,47 @@ describe("a chart of what was remembered", () => {
 
   it("has the last day in short, by the half-hour", () => {
     const now = at(12, 3, 14, 27);
-    const day = homeDayOf([ten(now - 23 * HOUR - 50 * MINUTE, 190), ten(now - 10 * MINUTE, 200), ten(now, 210)], "temperature", now);
+    const { day, ...rest } = homeDayOf(
+      [ten(now - 23 * HOUR - 50 * MINUTE, 190), ten(now - 10 * MINUTE, 200), ten(now, 210)],
+      { reading: "temperature" },
+      now,
+    );
+    expect(rest).toEqual({});
     expect(day).toHaveLength(48);
     expect([day[0], day[1], day.at(-1)]).toEqual([190, null, 205]);
-    expect(homeDayOf([], "co2", now)).toEqual(Array.from({ length: 48 }, () => null));
+    expect(homeDayOf([], { reading: "co2" }, now).day).toEqual(Array.from({ length: 48 }, () => null));
+  });
+});
+
+describe("a reading that Tavi has no word for", () => {
+  const now = at(12, 3, 14, 27);
+  const measure = { unit: "kOhm", digits: 1 };
+  const reading = "of:gasResistance" as const;
+  const drawn = (value: number, digits = measure.digits) => {
+    const tenths = value * 10;
+    const stretch = { ...ten(now, tenths), low: tenths, high: tenths };
+    const chart = homeChartOf([stretch], { reading, measure: { ...measure, digits }, ago: 0, now, zone: ZONE });
+    return [chart.digits, ...(chart.past?.at(-1) ?? [])];
+  };
+
+  it("is drawn as fine as it is measured, where a board can hold that, and says how fine that is", () => {
+    expect(drawn(87.42)).toEqual([1, 874, 874, 874]);
+    expect(drawn(0.125, 3)).toEqual([3, 125, 125, 125]);
+    expect(drawn(45_678.9)).toEqual([-1, 4_568, 4_568, 4_568]);
+    expect(drawn(-2_500, 0)).toEqual([0, -2_500, -2_500, -2_500]);
+    expect(homeChartOf([], { reading, measure, ago: 0, now, zone: ZONE })).toEqual({});
+  });
+
+  it("is as fine over a night, a year and a day in short", () => {
+    const from = now - HOUR;
+    expect(homeSpanOf([ten(from + 10 * MINUTE, 874)], { reading, measure, from, until: now })).toMatchObject({ mean: 874, digits: 1 });
+    expect(homeMonthsOf([ten(from, 874)], { reading, measure, now, zone: ZONE })).toMatchObject({ digits: 1, months: [{ mean: 874 }] });
+    expect(homeDayOf([ten(now, 874)], { reading, measure }, now)).toMatchObject({ digits: 1 });
+  });
+
+  it("says by what digits a day is told that was higher than the reading is now", () => {
+    const { day, digits } = homeDayOf([ten(now - 6 * HOUR, 40_000), ten(now, 874)], { reading, measure }, now);
+    expect([digits, day.at(-13), day.at(-1)]).toEqual([0, 4_000, 87]);
   });
 });
 

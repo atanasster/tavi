@@ -157,6 +157,8 @@ export const ManifestReadingSchema = z.strictObject({
   id: LinkNameSchema,
   /** One of `ENV_QUANTITIES` where one fits; else a name in the same form. */
   quantity: z.string().regex(/^[a-z][A-Za-z0-9]{0,31}$/),
+  /** What it is called where Tavi has no word of its own for the quantity: on a page, a screen and in a chat. */
+  title: title.optional(),
   unit,
   min: z.number().optional(),
   max: z.number().optional(),

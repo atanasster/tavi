@@ -51,6 +51,12 @@ change behaviour or stored data.
 - A reading of a device of your own, a sensor board on the balcony, is a sensor of the home as any other, with no
   home system: `tavi sensor place balcony/temperature --is temperature --room Balcony`
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen), [CLI](docs/CLI.md#tavi-sensor)).
+- A device that measures what Tavi has never heard of, soil moisture or the weight of a pot, is in a room, on a
+  screen, in a chart, remembered and answered about as any other: by the name, the unit and the step its manifest gives.
+  Nothing in Tavi names a device or its readings ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen),
+  [DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)). Device protocol 18.
+- What is comfortable can be said of one room, and a room can be outside: a balcony is no longer called cool
+  (`tavi sensor comfortable --room Balcony --outside yes`, or the device's page).
 - "How was the balcony last night?" is answered of your quiet hours: the lowest and the highest, each with when
   ([DEVICE.md](docs/DEVICE.md#what-is-remembered-of-the-home)).
 - A device's manifest says which of its settings decides how often a reading comes (`everyS.setting`), which one puts it

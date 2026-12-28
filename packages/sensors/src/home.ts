@@ -4,19 +4,32 @@ import {
   HOME_COMFORT_KINDS,
   HOME_DOORS_MAX,
   HOME_READING_KINDS,
-  HOME_READING_MAX,
   HOME_ROOMS_MAX,
+  digitsThatFit,
+  fromDigits,
   homeFactOf,
   homeShowOf,
+  inDigits,
+  isOtherKind,
+  isReadingKind,
+  quantityOf,
+  readingMax,
+  readingsInOrder,
+  readingTitle,
+  unitWords,
   type DeviceHome,
   type HomeAlarm,
   type HomeAlarmKind,
+  type HomeComfortable,
   type HomeDoor,
+  type HomeKnownReading,
+  type HomeMeasure,
   type HomeReadingKind,
   type HomeRoom,
   type HomeSensorFact,
   type HomeSensors,
   type HomeSensorSign,
+  type HomeShownMeasure,
   type HomeShow,
   type NamedSensor,
 } from "@tavi/contracts";
@@ -105,7 +118,6 @@ const valueOf = (fact: HomeSensorFact): number | boolean => {
   }
 };
 const isAlarm = (is: HomeSensorFact["is"]): boolean => (HOME_ALARM_KINDS as readonly string[]).includes(is);
-const isReading = (is: HomeSensorFact["is"]): boolean => (HOME_READING_KINDS as readonly string[]).includes(is);
 
 export interface HomeLedgerOptions {
   readonly monotonicMs: () => number;
@@ -149,7 +161,10 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
       if (heard !== undefined || !silent.has(sensor)) recorder?.back([sensor]);
       // Before its habit is told of it: the silence that ends here is judged by those before.
       recorder?.heard(sensor, fact, heard);
-      if (heard !== undefined && (ofSensor(sensor).some((kept) => isReading(kept.fact.is)) || (fact !== undefined && isReading(fact.is))))
+      if (
+        heard !== undefined &&
+        (ofSensor(sensor).some((kept) => isReadingKind(kept.fact.is)) || (fact !== undefined && isReadingKind(fact.is)))
+      )
         quiet.heard(sensor, heard.ms);
       let differs = downSince.delete(sensor);
       // A state somebody else holds says nothing of whether the sensor is there.
@@ -226,8 +241,8 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
         lost:
           ageMs === undefined ||
           silent.has(sensor) ||
-          ageMs >= (isReading(is) ? silentAfterMs : STATE_SILENT_MS) ||
-          (!isReading(is) && since !== undefined && nowMs - since >= SOURCE_DOWN_MS),
+          ageMs >= (isReadingKind(is) ? silentAfterMs : STATE_SILENT_MS) ||
+          (!isReadingKind(is) && since !== undefined && nowMs - since >= SOURCE_DOWN_MS),
       };
     },
     onChange(listener) {
@@ -240,19 +255,26 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
 const secondsOf = (at: number | undefined): number => (at === undefined ? 0 : Math.max(0, Math.floor(at / 1_000)));
 const heardOf = (at: number | undefined): number => Math.floor(secondsOf(at) / HEARD_STEP_S) * HEARD_STEP_S;
 
+/** No more than a screen can say, whatever a sensor sends. */
+const withinMost = (kind: HomeReadingKind, value: number): number => Math.min(readingMax(kind), Math.max(-readingMax(kind), value));
+
 /** A room's reading that is remembered: whose chart a device that shows its kind may ask for. */
 export interface HomeRemembered {
   readonly room: string;
   readonly reading: HomeReadingKind;
   readonly sensor: string;
+  /** Of a kind that Tavi has no word for. */
+  readonly measure?: HomeMeasure;
 }
 export function homeRememberedOf(home: HomeSensors, shows: readonly HomeShow[]): readonly HomeRemembered[] {
-  const kinds = HOME_READING_KINDS.filter((kind) => shows.includes(kind) && home.history?.kinds.includes(kind) === true);
+  const kinds = readingsInOrder(shows).filter((kind) => home.history?.kinds.includes(kind) === true);
   return home.rooms.slice(0, HOME_ROOMS_MAX).flatMap(({ name }) =>
     kinds.flatMap((reading) => {
       // The one whose reading the room shows (`homeOf`).
       const sensor = home.sensors.find(({ room, is }) => room === name && is === reading);
-      return sensor === undefined ? [] : [{ room: name, reading, sensor: sensor.sensor }];
+      return sensor === undefined
+        ? []
+        : [{ room: name, reading, sensor: sensor.sensor, ...(sensor.measure === undefined ? {} : { measure: sensor.measure }) }];
     }),
   );
 }
@@ -277,19 +299,42 @@ export function homeOf(
   const named = home.sensors.filter(({ is }) => may.has(homeShowOf(is)));
   const nowOf = ({ sensor, is }: NamedSensor): HomeSensorNow | undefined => ledger.now(sensor, homeFactOf(is));
 
-  const rooms = home.rooms.slice(0, HOME_ROOMS_MAX).flatMap(({ name, picture }): HomeRoom[] => {
+  const otherKinds = [...new Set(named.map(({ is }) => is).filter(isOtherKind))];
+  /** Of the kinds that it may show. */
+  const comfortOf = (range: HomeComfortable | undefined): HomeComfortable | undefined => {
+    const its = HOME_COMFORT_KINDS.flatMap((kind) => (range?.[kind] === undefined || !may.has(kind) ? [] : [[kind, range[kind]]]));
+    return its.length === 0 ? undefined : Object.fromEntries(its);
+  };
+
+  const rooms = home.rooms.slice(0, HOME_ROOMS_MAX).flatMap(({ name, picture, comfortable: own, outside }): HomeRoom[] => {
     const here = named.filter(({ room, is }) => room === name && homeShowOf(is) === is);
     if (here.length === 0) return [];
-    const readings: Partial<Record<HomeReadingKind, number | null>> = {};
-    const lost: Partial<Record<HomeReadingKind, number>> = {};
+    const readings: Partial<Record<HomeKnownReading, number | null>> = {};
+    const lost: Partial<Record<HomeKnownReading, number>> = {};
     for (const kind of HOME_READING_KINDS) {
       const sensor = here.find(({ is }) => is === kind);
       if (sensor === undefined) continue;
       const now = nowOf(sensor);
-      const most = HOME_READING_MAX[kind];
-      readings[kind] = now === undefined ? null : Math.min(most, Math.max(-most, Number(valueOf(now.fact))));
+      readings[kind] = now === undefined ? null : withinMost(kind, Number(valueOf(now.fact)));
       if (now?.lost === true) lost[kind] = secondsOf(now.heardAt);
     }
+    const others = otherKinds.flatMap((reading): NonNullable<HomeRoom["others"]> => {
+      const sensor = here.find(({ is }) => is === reading);
+      if (sensor === undefined) return [];
+      const now = nowOf(sensor);
+      const value = withinMost(reading, Number(now === undefined ? 0 : valueOf(now.fact)));
+      const digits = digitsThatFit(reading, sensor.measure, value);
+      return [
+        {
+          reading,
+          now: now === undefined ? null : fromDigits(inDigits(value, digits), digits),
+          digits,
+          ...(now?.lost === true ? { lost: secondsOf(now.heardAt) } : {}),
+        },
+      ];
+    });
+    const comfort = comfortOf(own);
+    const hasComfort = HOME_COMFORT_KINDS.some((kind) => readings[kind] !== undefined);
     const presence = here.find(({ is }) => is === "presence");
     const who = presence === undefined ? undefined : nowOf(presence);
     const day = presence === undefined || !may.has("presence-day") ? undefined : days?.day({ sensor: presence.sensor, room: name });
@@ -299,6 +344,8 @@ export function homeOf(
         picture: picture ?? "room",
         ...readings,
         ...(Object.keys(lost).length === 0 ? {} : { lost }),
+        ...(others.length === 0 ? {} : { others }),
+        ...(hasComfort && outside === true ? { outside } : hasComfort && comfort !== undefined ? { comfortable: comfort } : {}),
         ...(who === undefined || who.lost || who.fact.is !== "presence" ? {} : { who: who.fact.there ? "somebody" : "nobody" }),
         ...(day === undefined ? {} : { was: day }),
       },
@@ -339,11 +386,18 @@ export function homeOf(
         ...(battery === undefined ? {} : { battery: Math.round(Math.min(100, Math.max(0, Number(valueOf(battery.fact))))) }),
       };
     });
-  const comfortable = Object.fromEntries(
-    HOME_COMFORT_KINDS.flatMap((kind) => {
-      const range = home.comfortable?.[kind];
-      return range === undefined || !may.has(kind) ? [] : [[kind, range]];
-    }),
-  );
-  return { rooms, doors, alarms, ...(Object.keys(comfortable).length === 0 ? {} : { comfortable }) };
+  const comfortable = comfortOf(home.comfortable);
+  const measures = otherKinds.flatMap((reading): HomeShownMeasure[] => {
+    // Two devices may call one quantity by two titles: it is called as the first of them has it.
+    const measure = named.find(({ is }) => is === reading)?.measure;
+    const unit = unitWords(measure?.unit);
+    return [{ reading, title: readingTitle("en", quantityOf(reading), measure?.title), ...(unit === undefined ? {} : { unit }) }];
+  });
+  return {
+    ...(measures.length === 0 ? {} : { measures }),
+    rooms,
+    doors,
+    alarms,
+    ...(comfortable === undefined ? {} : { comfortable }),
+  };
 }

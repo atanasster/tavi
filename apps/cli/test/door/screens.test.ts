@@ -10,7 +10,7 @@ import {
 import { delay, waitFor } from "@tavi/test-support";
 import { describe, expect, it } from "vitest";
 
-import { boardScreens } from "../../src/features/door/screens.js";
+import { boardScreens, type Screen } from "../../src/features/door/screens.js";
 
 const NOON = Date.parse("2026-07-01T09:00:00.000Z");
 
@@ -23,7 +23,7 @@ function device() {
   const owner = { away: false, recorded: true, answer: undefined as HomeChart | undefined };
   const wire = { open: true };
   const clock = { ms: 0, wall: NOON };
-  const boards: { shows: (kind: LinkCapabilityKind) => boolean; send: (message: LinkServerMessage) => boolean }[] = [];
+  const boards: Screen[] = [];
   const screens = boardScreens({
     onCard: () => {},
     onPage: () => void changes.pages++,
@@ -38,10 +38,13 @@ function device() {
     nowMs: () => clock.ms,
     wallMs: () => clock.wall,
   });
-  const join = (...kinds: LinkCapabilityKind[]) => {
+  const join = (...kinds: LinkCapabilityKind[]) => joinAs(false, ...kinds);
+  /** `any`: its pages of the home have also what Tavi has no word for. */
+  const joinAs = (any: boolean, ...kinds: LinkCapabilityKind[]) => {
     const got: LinkServerMessage[] = [];
     const board = {
       shows: (kind: LinkCapabilityKind) => kinds.includes(kind),
+      takesAny: () => any,
       send: (message: LinkServerMessage) => {
         expect(LinkServerMessageSchema.safeParse(message).success).toBe(true);
         if (!wire.open) return false;
@@ -62,7 +65,7 @@ function device() {
     clock.ms += ms;
     clock.wall += ms;
   };
-  return { screens, asked, log, changes, owner, wire, clock, join, event, settings, pass, press };
+  return { screens, asked, log, changes, owner, wire, clock, join, joinAs, event, settings, pass, press };
 }
 
 const NOTICE = {
@@ -464,6 +467,51 @@ describe("the home's sensors", () => {
       rooms: [{ name: "Kitchen", picture: "pot", temperature: 21.4, humidity: 48, lost: { temperature: AT, humidity: AT } }],
       doors: [{ name: "Front door", open: false, lost: AT }],
       alarms: [{ name: "Sink", is: "water", state: "lost", heard: AT - 600 }, home.alarms[1]],
+    });
+  });
+
+  describe("with a reading that Tavi has no word for", () => {
+    const reading = "of:pressureHpa";
+    const roof = { name: "Roof", picture: "room", others: [{ reading, now: 1_013, digits: 0 }] };
+    const measured = {
+      ...home,
+      rooms: [{ ...kitchen, others: roof.others }, roof],
+      measures: [{ reading, title: "Air pressure", unit: "hPa" }],
+    };
+
+    it("go again with its name in the household's language, to a board that has pages for it", () => {
+      const { join, joinAs, event, settings } = device();
+      const [any, before] = [joinAs(true, "home").got, join("home").got];
+      event("device.home", measured);
+      const count = before.length;
+      settings("Europe/Sofia", "bg");
+      expect(any.at(-1)).toMatchObject({ measures: [{ reading, title: "Налягане", unit: "hPa" }] });
+      expect(before).toHaveLength(count);
+      expect(JSON.stringify(before)).not.toContain(reading);
+    });
+
+    it("are not said to be so now once the owner is away", () => {
+      const { screens, joinAs, event } = device();
+      const { got } = joinAs(true, "home");
+      event("device.home", measured);
+      screens.lost();
+      expect(got.at(-1)).toMatchObject({ rooms: [{ others: [{ reading, now: 1_013, lost: AT }] }, { others: [{ lost: AT }] }] });
+    });
+
+    it("have its room opened on a board from before, where that shows it, which stands in for no answer", () => {
+      const { changes, join, joinAs, event } = device();
+      const before = join("home").got;
+      event("device.home", measured);
+      event("device.page", { page: "line", room: "Kitchen", reading });
+      expect(before.at(-1)).toEqual({ type: "page", page: "room", room: "Kitchen" });
+      const count = before.length;
+      event("device.page", { page: "line", room: "Roof", reading });
+      expect(before).toHaveLength(count);
+      expect(changes.pages).toBe(0);
+      const any = joinAs(true, "home").got;
+      event("device.page", { page: "line", room: "Roof", reading });
+      expect(any.at(-1)).toEqual({ type: "page", page: "line", room: "Roof", reading });
+      expect(changes.pages).toBe(1);
     });
   });
 });

@@ -220,8 +220,9 @@ for you come first.
   stays. **What it measures**, for a device that does, puts its readings in a room, one there is
   or a new one (each reading in its own, where the device has two of one kind), and says which
   kinds of reading your home remembers and for how long, which screens show them, and from where to
-  where a room is comfortable. What is remembered, shown and comfortable is for every room, and the
-  page asks before anything remembered is deleted. **Correct a reading** takes what an instrument
+  where a room is comfortable. What is remembered and shown is for every room. What is comfortable is
+  too, until you say otherwise for one room, or that a room is outside. The page asks before anything
+  remembered is deleted. **Correct a reading** takes what an instrument
   you trust shows beside it, has the device measure once more if it can, and sets its correction to
   the difference; one that cannot is corrected by its last report, and not twice by the same. What
   was remembered before is not changed, and **Back to uncorrected** takes the correction away

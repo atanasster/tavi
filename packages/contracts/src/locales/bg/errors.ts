@@ -42,6 +42,11 @@ export const errors = {
   "error.home.nothingToPlace": "{id} не измерва нищо, което може да е в стая, според одобреното за него",
   "error.home.roomHas": "{room} вече има друг сензор, който измерва същото. Първо махни него или избери друга стая",
   "error.home.full": "Домът вече има {most} стаи, а повече не се побират на екран",
+  "error.home.otherUnit": "{reading} на {id} е в друга мерна единица от това, което домът вече има под това име",
+  "error.home.manyKinds": "Домът вече има {most} вида собствени показания на устройствата, а повече не може",
+  "error.home.screenFull": "{name} вече показва {most} вида собствени показания на устройствата, а повече не се побират",
+  "error.home.outsideOfRoom": "Кажи коя стая е навън",
+  "error.home.notInRoom": "Няма стая {room}",
   "error.home.whichBoard": "Няколко платки на {id} измерват {reading}. Кажи коя",
   "error.home.notCorrected": "{reading} на {id} не може да се коригира, според одобреното за него",
   "error.home.tooFar":

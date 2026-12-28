@@ -1,12 +1,12 @@
 import {
   HOME_HISTORY_STEP_S,
-  HOME_READING_KINDS,
-  HOME_READING_MAX,
   joinedStretch,
   type HomeHistoryBatch,
   type HomeHistoryKnown,
   type HomeHistoryOf,
   type HomeHistoryStretch,
+  isOtherKind,
+  readingMax,
   type HomeReadingKind,
   type HomeSensorFact,
 } from "@tavi/contracts";
@@ -63,8 +63,10 @@ interface Series {
 
 const readingOf = (fact: HomeSensorFact, is: HomeReadingKind): number | undefined => {
   if (fact.is !== is || !("value" in fact)) return undefined;
-  const most = HOME_READING_MAX[is];
-  return Math.round(Math.min(most, Math.max(-most, fact.value)) * 10);
+  const most = readingMax(is);
+  const tenths = Math.min(most, Math.max(-most, fact.value)) * 10;
+  // How fine a kind of a maker's own is, only its device knows.
+  return isOtherKind(is) ? tenths : Math.round(tenths);
 };
 
 function write(parts: Map<number, Part>, value: number, from: number, until: number): void {
@@ -133,11 +135,7 @@ export function createHomeRecorder(options: {
     write(series.parts, series.value, from, until);
     series.until = until;
   };
-  const seriesOf = (sensor: string): readonly Series[] =>
-    HOME_READING_KINDS.flatMap((is) => {
-      const series = followed.get(keyOf({ sensor, is }));
-      return series === undefined ? [] : [series];
-    });
+  const seriesOf = (sensor: string): readonly Series[] => [...followed.values()].filter((series) => series.sensor === sensor);
   const nowOf = (): Moment => ({ at: wallMs(), ms: options.monotonicMs() });
   /** It was away until `now`: after a while of that, nobody knows how it is until it is said again. */
   const isBack = (series: Series, now: Moment): void => {
