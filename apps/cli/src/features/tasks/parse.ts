@@ -51,6 +51,7 @@ Options:
 export const TASKS_DOCTOR_USAGE = `tavi tasks [task-id] [options]
 tavi tasks instructions <task-id> [show|history|set <text>|reset] [options]
 tavi tasks history <task-id> [export|forget --before <time>|forget --epoch <n> [--with-memory]|rewind --turn <n>] [options]
+tavi tasks delete <task-id> [--keep-memory] [--yes] [options]
 tavi tasks folder <task-id> [show|set <path>|attach <path> [--rw]|detach <label>|reset] [options]
 tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <id>] [--dry-run] [--yes] [options]
 tavi doctor [--deep] [options]
@@ -100,6 +101,13 @@ folder with its default attachments (also when its folder is gone). It needs
 a running owner, whose --fs-root folders a path is checked against; a
 relative path is this directory's. The same as /folder in tavi chat.
 
+tasks delete erases a chat for good, on a running owner: everything said in it,
+its notes, files and folder, its agents' tasks, and what it taught
+(--keep-memory leaves that). It asks first, by the chat's name; --yes skips the
+question, and is required without a terminal. A running turn is stopped, and
+nothing is erased until it has. Published reports, schedules, reminders and
+attached host folders stay. Home is never deleted: forget its history instead.
+
 tasks folders prune reclaims chats' own folders: by default every run's (a
 schedule's, a routine's or a reminder's fire, a tavi run) whose chat was last
 active more than --older-than days ago (default 30); with --chat, that one
@@ -115,12 +123,13 @@ the person's and are never touched. Like tavi prune it takes the data
 directory's ownership, so stop a running owner first.
 
 Options:
-  --workspace <id>             The chat's workspace, for tasks instructions, tasks folder and tasks folders prune --chat (default: default)
+  --workspace <id>             The chat's workspace, for tasks instructions, history, delete, folder and folders prune --chat (default: default)
   --rw                         tasks folder attach: the chat may write the folder too
   --older-than <days>          tasks folders prune: chats last active longer ago (default 30; "30d" too)
   --chat <task-id>             tasks folders prune: this chat's folder only, whatever its kind
   --dry-run                    tasks folders prune: print the plan, move nothing
-  --yes                        tasks folders prune: do not ask (required without a terminal)
+  --keep-memory                tasks delete keeps the approved memories the chat taught
+  --yes                        tasks delete, tasks folders prune: do not ask (required without a terminal)
   --revision <n>               The revision a set or reset expects, for tasks instructions
   --before <time>              An ISO time: tasks history forget erases what was saved before it
   --epoch <n>                  tasks history forget erases what was saved before epoch n began
@@ -193,6 +202,38 @@ export function parseTaskHistory(argv: readonly string[]): ParsedCommand {
       ...(turn === undefined ? {} : { turn: Number(turn) }),
       ...(withMemory ? { withMemory: true as const } : {}),
     },
+  };
+}
+
+export interface TaskDeleteOptions {
+  readonly taskId: string;
+  readonly workspaceId: string;
+  /** What the chat taught stays. */
+  readonly keepMemory: boolean;
+  readonly yes: boolean;
+}
+
+/** `tavi tasks delete <task-id> [--keep-memory] [--yes]`. */
+export function parseTaskDelete(argv: readonly string[]): ParsedCommand {
+  const args = parseFlags(argv, {
+    usage: TASKS_DOCTOR_USAGE,
+    valued: ["--data-dir", "--workspace"],
+    switches: ["--keep-memory", "--yes"],
+    unknown: (name) => `Unexpected option ${name} for tasks delete`,
+  });
+  if (args === "help") return { command: "help", usage: TASKS_DOCTOR_USAGE };
+  const dataDirectory = args.flags.get("--data-dir");
+  const workspaceId = args.flags.get("--workspace") ?? "default";
+  const [taskId, ...extra] = args.positionals;
+  if (taskId === undefined) throw new UsageError("tasks delete needs a task id", TASKS_DOCTOR_USAGE);
+  if (taskId.length > 128 || workspaceId.length > 128)
+    throw new UsageError("A task or workspace id is at most 128 characters", TASKS_DOCTOR_USAGE);
+  // One at a time: each is asked about by its name.
+  if (extra.length > 0) throw new UsageError(`Unexpected argument ${extra[0] as string}`, TASKS_DOCTOR_USAGE);
+  return {
+    command: "tasks",
+    ...(dataDirectory === undefined ? {} : { dataDirectory }),
+    taskDelete: { taskId, workspaceId, keepMemory: args.switches.has("--keep-memory"), yes: args.switches.has("--yes") },
   };
 }
 

@@ -45,7 +45,7 @@ fresh install, with the model's waits sped up.
 - **Work with your files and code.** Each chat has its own folder, or attaches
   one of yours. Tavi edits files with a diff you approve and runs builds and
   tests in a sandbox. A chat you are done with is archived, or deleted for good with its files and what it
-  taught ([Web UI](docs/WEB-UI.md#deleting-a-chat)).
+  taught ([Web UI](docs/WEB-UI.md#deleting-a-chat)), there or with `tavi tasks delete`.
 - **Use the web.** Search, fetch pages, or drive a real browser, by sight where
   a page needs it (a screenshot only when an action changed the page;
   `browser.visionMarks` chooses whether it carries ref badges). When a site

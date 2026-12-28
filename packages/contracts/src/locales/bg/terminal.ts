@@ -488,6 +488,12 @@ export const terminal = {
     other: "{move} и да изтрия {n} от него?",
   },
   "prompt.folders.moveOnly": "{move}?",
+  "prompt.tasks.delete":
+    "Да изтрия ли „{title}“ завинаги, с файловете и папката му, работата на помощниците му и спомените, които добави? Това не може да се отмени.",
+  "prompt.tasks.deleteKeeping":
+    "Да изтрия ли „{title}“ завинаги, с файловете и папката му и работата на помощниците му? Спомените, които добави, остават. Това не може да се отмени.",
+  "prompt.tasks.deleteShared": "Ще го загубят и всички, с които е споделен.",
+  "prompt.tasks.nothingDeleted": "Нищо не е изтрито.",
   "prompt.models.replace": "Да го заменя ли с {model} във всички тях?",
 
   // ------------------------------------------------------------------ tavi hub, tavi people
@@ -950,6 +956,9 @@ export const terminal = {
   "cli.tasks.also.deliveries": { one: "{n} доставка с неизвестен изход", other: "{n} доставки с неизвестен изход" },
   "cli.tasks.also.leases": { one: "{n} изтекло заемане", other: "{n} изтекли заемания" },
   "cli.tasks.also.cancellations": { one: "{n} отмяна", other: "{n} отмени" },
+  "cli.tasks.deleted": "Изтрих „{title}“.",
+  "cli.tasks.deletedMemories": { one: "Забравих {n} спомен, който той добави.", other: "Забравих {n} спомена, които той добави." },
+  "cli.tasks.keptMemories": { one: "Остава {n} спомен, който той добави.", other: "Остават {n} спомена, които той добави." },
   "cli.tasks.also": "Още: {list}.",
   "cli.tasks.more": "Цяла задача: tavi tasks <task-id>. Всичко като JSON: tavi tasks --format json.",
 

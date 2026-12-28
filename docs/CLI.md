@@ -104,7 +104,7 @@ Every command has `--help`; `tavi --help` lists them all. A page fits the termin
 | `tavi chat` | Chat in the terminal (needs the owner running) |
 | `tavi ui` | Open the web canvas in a browser (needs the owner running) |
 | `tavi run` | Run one task (here, or on the owner when it runs) |
-| `tavi tasks` | List tasks, show a timeline, a chat's instructions, export, forget or rewind its history |
+| `tavi tasks` | List tasks, show a timeline, a chat's instructions, export, forget or rewind its history, delete a chat for good |
 | `tavi abort` / `cancel` / `recover` | Stop a task's running turn (it can be resumed) / cancel a task for good / free a task stuck on a process that died |
 | `tavi approvals` / `artifacts` | Decide approval rounds and list past decisions (`history`) / review tool output held back until you approve it |
 | `tavi needs` / `answer` | Everything waiting on you (questions, approvals, reviews) / answer a task's open question |
@@ -1324,6 +1324,7 @@ Inspect task history or view a specific task's complete durable timeline. Attach
 ```bash
 tavi tasks [task-id] [options]
 tavi tasks list [options]          # the same list as a bare tavi tasks
+tavi tasks delete <task-id> [--keep-memory] [--yes] [--workspace <id>]
 tavi tasks folder <task-id> [show|set <path>|attach <path> [--rw]|detach <label>|reset] [--workspace <id>]
 tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <id>] [--dry-run] [--yes]
 ```
@@ -1337,8 +1338,9 @@ tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <
 - `--older-than <days>`: With `tasks folders prune`, the age past which a folder is taken (default 30; `30` and `30d` alike).
 - `--chat <task-id>`: With `tasks folders prune`, that chat's folder only, whatever its kind.
 - `--dry-run`: With `tasks folders prune`, print the plan and move nothing.
-- `--yes`: With `tasks folders prune`, move without asking; required without a terminal.
-- `--workspace <id>`: With `tasks folder`, `tasks folders prune --chat` and `tasks instructions`, the chat's workspace (default `default`).
+- `--keep-memory`: With `tasks delete`, keep the approved memories the chat taught.
+- `--yes`: With `tasks folders prune` and `tasks delete`, go ahead without asking; required without a terminal.
+- `--workspace <id>`: With `tasks folder`, `tasks folders prune --chat`, `tasks instructions`, `tasks history` and `tasks delete`, the chat's workspace (default `default`).
 - `--data-dir <path>`: Custom data directory path.
 - `-h, --help`: Show help text.
 
@@ -1363,6 +1365,14 @@ tavi tasks folders prune [--older-than <days>] [--chat <task-id>] [--workspace <
 `tavi tasks history <task-id> forget --before <time> | --epoch <n> [--with-memory]` erases the chat's saved history from before then (`chat-context` `forget` above) and prints what went: the saved turns (and checkpoints let go of), `Deleted N archives of its earlier turns.`, `Forgot N memory proposals it made that still waited.`, and with `--with-memory` `Forgot N memories it taught.` (when a memory provider could not take the removal now, `What it taught will be removed from <provider> when it next runs.`); without it, `N memories it taught stay; --with-memory forgets them too.` What its tools did stays listed, by tool and time, without the words they did it with, once the turn that did it has ended; those of an action nobody knows the outcome of stay for whoever looks into it. Memory is forgotten only on a running owner: offline the history and its archives are erased and the output says its memory proposals were not checked (run it again with `tavi serve` running), and `--with-memory` is refused with exit `2`.
 
 `tavi tasks history <task-id> rewind --turn <n>` takes the chat back to before its turn `n`: that turn and every later one leave the saved history (the IPC `rewind` above), and the chat's folder is not changed.
+
+`tavi tasks delete <task-id> [--keep-memory] [--yes]` erases a chat for good: what the web page's [Delete chat](WEB-UI.md#deleting-a-chat) does, with the same things going and staying. This cannot be undone.
+
+- It asks first, by the chat's name. `--yes` skips the question, and without a terminal it is required (exit `2` without it).
+- What the chat taught is forgotten too, unless you give `--keep-memory`. It prints `Deleted “<title>”.`, then how many memories it forgot or kept, and any memory provider that has yet to remove its copy. `--format json` prints the owner's answer instead (`taskId`, `memories`, and `memoriesKept` or `memoryWaitsFor` when there are any).
+- It needs a running owner, which stops the chat and forgets what it taught (exit `4` with none).
+- Home and an agent's task are refused with exit `2`, a chat somebody else shared with you with exit `4`. A chat that is not there exits `4`.
+- When a turn does not stop in ten seconds nothing is erased and it exits `2`: the chat has ended, and you can run the command again. It exits `2` too when something in the chat began again while it was being deleted: part of it is left, and running the command again deletes the rest.
 
 ---
 

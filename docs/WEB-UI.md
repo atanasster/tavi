@@ -982,6 +982,8 @@ chat for good. It asks first, by the chat's name, and this cannot be undone.
   which goes with the chat it works for, or a chat somebody else shared with you. One you shared goes for everybody in it.
 - The chat of a device, or of a messaging conversation, can be deleted too. The next thing said there begins a new one.
 
+From the terminal, [`tavi tasks delete <task-id>`](CLI.md#tavi-tasks) does the same.
+
 A page that has the chat open goes to Home (a new chat with Home off), and one open elsewhere says that the chat was deleted.
 
 ### Files

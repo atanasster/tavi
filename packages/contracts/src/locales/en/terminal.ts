@@ -483,6 +483,12 @@ export const terminal = {
   "prompt.folders.move": { one: "Move {n} folder(s) ({total}) to the trash", other: "Move {n} folder(s) ({total}) to the trash" },
   "prompt.folders.moveAndDelete": { one: "{move} and delete {n} from it?", other: "{move} and delete {n} from it?" },
   "prompt.folders.moveOnly": "{move}?",
+  "prompt.tasks.delete":
+    "Delete “{title}” for good, with its files and folder, the work its agents did and what it taught? This can't be undone.",
+  "prompt.tasks.deleteKeeping":
+    "Delete “{title}” for good, with its files and folder and the work its agents did? What it taught stays. This can't be undone.",
+  "prompt.tasks.deleteShared": "Everyone it is shared with loses it too.",
+  "prompt.tasks.nothingDeleted": "Nothing was deleted.",
   "prompt.models.replace": "Replace it with {model} in all of these?",
   "cli.door.renewing": "A new certificate is being given to your boards. The one there is stays in force until you give --finish.",
   "cli.door.renewReady": "Every board trusts it: put it in force with `tavi door renew --finish`.",
@@ -937,6 +943,9 @@ export const terminal = {
   "cli.tasks.also.deliveries": { one: "{n} delivery of unknown outcome", other: "{n} deliveries of unknown outcome" },
   "cli.tasks.also.leases": { one: "{n} expired lease", other: "{n} expired leases" },
   "cli.tasks.also.cancellations": { one: "{n} cancellation", other: "{n} cancellations" },
+  "cli.tasks.deleted": "Deleted “{title}”.",
+  "cli.tasks.deletedMemories": { one: "Forgot {n} memory it taught.", other: "Forgot {n} memories it taught." },
+  "cli.tasks.keptMemories": { one: "{n} memory it taught stays.", other: "{n} memories it taught stay." },
   "cli.tasks.also": "Also: {list}.",
   "cli.tasks.more": "One task in full: tavi tasks <task-id>. Everything as JSON: tavi tasks --format json.",
   "cli.reports.none": "no reports have been generated yet for this workspace",

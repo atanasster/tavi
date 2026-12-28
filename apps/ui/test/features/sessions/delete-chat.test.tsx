@@ -8,6 +8,7 @@ import { DeleteChat } from "../../../src/features/sessions/DeleteChat.js";
 import { SessionDirectory } from "../../../src/features/sessions/SessionDirectory.js";
 import { useChatDeletion } from "../../../src/features/sessions/use-chat-deletion.js";
 import { ANNOUNCER_ID } from "../../../src/features/shell/a11y.js";
+import { delay } from "../../../src/lib/delay.js";
 import { button, clickSettled, mountSettled, unmountAll } from "../../support/dom.js";
 import { taskRow as row } from "../../support/rows.js";
 import { InWorkspace } from "../../support/workspace.js";
@@ -208,7 +209,7 @@ describe("deleting a chat", () => {
       await clickSettled(page.querySelectorAll(label("Untitled"))[at]);
       await clickSettled(button(dialog(), "Delete chat"));
       expect(dialog()).toBeNull();
-      await new Promise((done) => setTimeout(done, 40));
+      await delay(40);
     }
     watcher.disconnect();
     expect(store.forget.mock.calls).toEqual([["trip"], ["other"]]);

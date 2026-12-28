@@ -55,9 +55,11 @@ import {
   parseCancel,
   parseDataDirOnly,
   parseRecover,
+  parseTaskDelete,
   parseTaskHistory,
   parseTaskInstructions,
   type RecoverCommandOptions,
+  type TaskDeleteOptions,
   type TaskHistoryOptions,
   type TaskInstructionsOptions,
 } from "../features/tasks/parse.js";
@@ -93,6 +95,8 @@ export interface ParsedCommand {
   readonly taskInstructions?: TaskInstructionsOptions;
   /** `tavi tasks history <task-id> export|forget`: a chat's saved history. */
   readonly taskHistory?: TaskHistoryOptions;
+  /** `tavi tasks delete <task-id>`: a chat erased for good. */
+  readonly taskDelete?: TaskDeleteOptions;
   /** `tavi tasks folder <task-id> …`: a chat's working folder. */
   readonly taskFolder?: TaskFolderOptions;
   /** `tavi tasks folders prune …`: reclaim chats' folders. */
@@ -295,6 +299,7 @@ function parseCommand(command: string | undefined, rest: readonly string[]): Par
   if (command === "--version" || command === "version") return { command: "version" };
   if (command === "tasks" && rest[0] === "instructions") return parseTaskInstructions(rest.slice(1));
   if (command === "tasks" && rest[0] === "history") return parseTaskHistory(rest.slice(1));
+  if (command === "tasks" && rest[0] === "delete") return parseTaskDelete(rest.slice(1));
   if (command === "tasks" && rest[0] === "folder") return parseTaskFolder(rest.slice(1));
   if (command === "tasks" && rest[0] === "folders") return parseTaskFoldersPrune(rest.slice(1));
   if (command === "tasks" || command === "doctor") return parseDataDirOnly(command, rest);

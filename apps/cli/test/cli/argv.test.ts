@@ -12,6 +12,7 @@ describe("the duplicate-flag rule", () => {
     ["abort", ["abort", "t", "--data-dir", "a", "--data-dir", "b"], "--data-dir"],
     ["doctor", ["doctor", "--data-dir", "a", "--data-dir=b"], "--data-dir"],
     ["tasks history", ["tasks", "history", "t", "--workspace", "a", "--workspace", "b"], "--workspace"],
+    ["tasks delete", ["tasks", "delete", "t", "--workspace", "a", "--workspace", "b"], "--workspace"],
     ["tasks folders prune", ["tasks", "folders", "prune", "--chat", "a", "--chat", "b"], "--chat"],
     ["models", ["models", "add", "c", "--model", "a", "--model", "b"], "--model"],
     ["memory", ["memory", "search", "q", "--format", "json", "--format", "text"], "--format"],

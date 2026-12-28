@@ -137,6 +137,10 @@ export async function main(argv: readonly string[], options: MainOptions = {}): 
         if (parsed.taskFoldersPrune !== undefined)
           return taskFoldersPruneCli(io, resolveDataDirectory(parsed.dataDirectory), parsed.taskFoldersPrune);
       }
+      if (parsed.taskDelete !== undefined) {
+        const { taskDeleteCli } = await import("./features/tasks/delete-client.js");
+        return taskDeleteCli(io, resolveDataDirectory(parsed.dataDirectory), parsed.taskDelete, parsed.format);
+      }
       const { listTasks, taskHistoryCli, taskInstructionsCli } = await import("./features/tasks/client.js");
       if (parsed.taskInstructions !== undefined)
         return taskInstructionsCli(io, resolveDataDirectory(parsed.dataDirectory), parsed.taskInstructions);
