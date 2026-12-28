@@ -139,7 +139,11 @@ export function boardPages({ screens, ask, log, nowMs, retryMs = RETRY_MS }: Boa
       .sort((a, b) => DEVICE_LIGHTS.indexOf(a.light) - DEVICE_LIGHTS.indexOf(b.light));
     const [brightest] = all;
     if (brightest === undefined) return NOTHING_SEEN;
-    return { things: [...new Set(all.flatMap((seen) => seen.things))].slice(0, DEVICE_PAGE_HOLDS_MAX), light: brightest.light };
+    const things = [...new Set(all.flatMap((seen) => seen.things))].slice(0, DEVICE_PAGE_HOLDS_MAX);
+    // Of the lit ones alone, whose light it is: nobody looks at a room on one that has dimmed beside it.
+    const home = all.filter(({ light }) => light === brightest.light).flatMap((seen) => seen.home ?? []);
+    const rooms = home.filter((one, i) => home.findIndex((other) => isDeepStrictEqual(one, other)) === i).slice(0, DEVICE_PAGE_HOLDS_MAX);
+    return { things, light: brightest.light, ...(rooms.length === 0 ? {} : { home: rooms }) };
   };
   let told: DeviceSeen | undefined;
   let telling = false;
@@ -176,10 +180,10 @@ export function boardPages({ screens, ask, log, nowMs, retryMs = RETRY_MS }: Boa
       fills.set(fill.id, { fill, cameMs: nowMs() });
       if (owed.length === 0) for (const screen of withPages()) sendFill(screen, fill);
     },
-    seen: (screen, { things, light }) => {
+    seen: (screen, { type: _type, ...seen }) => {
       if (!screen.shows("pages")) return false;
       const first = !looking.has(screen);
-      looking.set(screen, { things, light });
+      looking.set(screen, seen);
       // As it was welcomed it may have shown another list: it has this one once what was done there was taken.
       if (first && owed.length === 0) sendAll(screen);
       void tell();

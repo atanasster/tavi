@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { sinceDeviceProtocol } from "./device-since.js";
+import { HomeNameSchema, HomeToldKindSchema, OTHERS_SINCE } from "./home-sensors.js";
 import { isWholeText, shownText } from "./shown-text.js";
 
 /**
@@ -163,6 +165,18 @@ export type DeviceLight = (typeof DEVICE_LIGHTS)[number];
 export const DEVICE_SEEN = {
   things: z.array(DevicePageIdSchema).max(DEVICE_PAGE_HOLDS_MAX),
   light: z.enum(DEVICE_LIGHTS),
+  /**
+   * The rooms of the home whose own page is up, or with `reading` the chart of that as it is now: those are measured again
+   * meanwhile, where their device can (`refreshedBy`). Absent, no room is looked at, or the board does not say.
+   */
+  home: sinceDeviceProtocol(
+    OTHERS_SINCE,
+    z
+      .array(z.strictObject({ room: HomeNameSchema, reading: HomeToldKindSchema.optional() }))
+      .min(1)
+      .max(DEVICE_PAGE_HOLDS_MAX)
+      .optional(),
+  ),
 } as const;
 export const DeviceSeenSchema = z.object(DEVICE_SEEN);
 export type DeviceSeen = z.infer<typeof DeviceSeenSchema>;

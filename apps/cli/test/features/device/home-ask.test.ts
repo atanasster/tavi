@@ -7,7 +7,6 @@ import {
   homePast,
   homeYear,
   pageSaid,
-  roomSaid,
   toldOf,
   type HomeSubject,
   type HomeView,
@@ -76,7 +75,47 @@ describe("the room that is meant", () => {
     ["garage", undefined],
     ["?", undefined],
   ])("of %j is %j", (said, name) => {
-    expect(roomSaid(rooms, said)?.name).toBe(name);
+    const meant = () =>
+      homeMeant({ home: { rooms: [...rooms], doors: [], alarms: [] }, may: HOME_SHOWS, remembered: [] }, { room: said }, undefined);
+    if (name === undefined) expect(meant).toThrow();
+    else expect(meant().room?.name).toBe(name);
+  });
+});
+
+describe("a device that is named in place of a room", () => {
+  const rooms = [
+    { name: "Garden", picture: "room", temperature: 4 },
+    { name: "Bedroom", picture: "bed", temperature: 19 },
+  ] as const;
+  const roomOf = (room: string, ...devices: readonly { readonly name: string; readonly room: string }[]) =>
+    homeMeant({ home: { rooms: [...rooms], doors: [], alarms: [] }, may: HOME_SHOWS, remembered: [], devices }, { room }, undefined).room
+      ?.name;
+  const stick = { name: "Weather stick", room: "Garden" };
+
+  it("is the room that it measures in, once for all that it measures there", () => {
+    expect(roomOf("the weather stick", stick, stick)).toBe("Garden");
+    expect(roomOf("garden", stick)).toBe("Garden");
+  });
+  it("is of no matter to the page of the doors, which is the whole home's", () => {
+    const bedrooms = [
+      { name: "Bedroom one", picture: "bed", temperature: 19 },
+      { name: "Bedroom two", picture: "bed", temperature: 20 },
+    ] as const;
+    const home = { rooms: [...bedrooms], doors: [{ name: "Front door", open: false }], alarms: [] };
+    expect(homeMeant({ home, may: HOME_SHOWS, remembered: [] }, { room: "bedroom", what: "doors" }, undefined).page).toEqual({
+      page: "doors",
+    });
+  });
+  it("is asked back where it fits two rooms, unless one of them is called just that", () => {
+    const two = [stick, { name: "Weather stick", room: "Bedroom" }] as const;
+    expect(() => roomOf("weather stick", ...two)).toThrow('"weather stick" may be "Garden" or "Bedroom": ask the person which');
+    expect(roomOf("bedroom", { name: "Bedroom lamp", room: "Garden" })).toBe("Bedroom");
+    // Whoever is asked back answers by the room's name.
+    expect(roomOf("Bedroom", { name: "Bedroom", room: "Garden" })).toBe("Bedroom");
+    expect(roomOf("Garden", { name: "Garden", room: "Garden" })).toBe("Garden");
+  });
+  it("is nobody where it measures nothing that may be told", () => {
+    expect(() => roomOf("weather stick")).toThrow('no one room is called "weather stick"');
   });
 });
 

@@ -57,6 +57,9 @@ change behaviour or stored data.
   [DEVICE-MANIFEST.md](docs/DEVICE-MANIFEST.md)). Device protocol 18.
 - What is comfortable can be said of one room, and a room can be outside: a balcony is no longer called cool
   (`tavi sensor comfortable --room Balcony --outside yes`, or the device's page).
+- A room that is looked at on a lit screen is measured every half a minute, and one you ask about is measured first where its
+  last reading is over a minute old, by every device whose manifest names a tool for it. "How warm is the weather stick?"
+  means the room it is in ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
 - "How was the balcony last night?" is answered of your quiet hours: the lowest and the highest, each with when
   ([DEVICE.md](docs/DEVICE.md#what-is-remembered-of-the-home)).
 - A device's manifest says which of its settings decides how often a reading comes (`everyS.setting`), which one puts it

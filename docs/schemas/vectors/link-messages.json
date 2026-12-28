@@ -2989,6 +2989,35 @@
       }
     },
     {
+      "name": "a room that is looked at",
+      "from": "client",
+      "message": {
+        "type": "seen",
+        "things": [],
+        "light": "lit",
+        "home": [
+          {
+            "room": "Балкон"
+          }
+        ]
+      }
+    },
+    {
+      "name": "a chart of now that is looked at",
+      "from": "client",
+      "message": {
+        "type": "seen",
+        "things": [],
+        "light": "lit",
+        "home": [
+          {
+            "room": "Balcony",
+            "reading": "of:soilMoisture"
+          }
+        ]
+      }
+    },
+    {
       "name": "a page removed",
       "from": "client",
       "message": {
@@ -6222,6 +6251,33 @@
         "type": "seen",
         "things": [],
         "light": "half"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a home that is looked at and no room of it",
+      "from": "client",
+      "message": {
+        "type": "seen",
+        "things": [],
+        "light": "lit",
+        "home": []
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "doors of a room that are looked at",
+      "from": "client",
+      "message": {
+        "type": "seen",
+        "things": [],
+        "light": "lit",
+        "home": [
+          {
+            "room": "Hall",
+            "reading": "doors"
+          }
+        ]
       },
       "error": "malformed"
     },

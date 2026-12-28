@@ -1,5 +1,6 @@
 import {
   type DeviceRecord,
+  deviceOfSensor,
   HOME_ASKED_FOR_MS,
   HOME_HISTORY_HOUR_S,
   HOME_HISTORY_STEP_S,
@@ -10,9 +11,11 @@ import {
   type HomeHistoryStep,
   type HomeHistoryStretch,
   type HomePage,
+  type HomeReadingKind,
   type HomeSensors,
   type HomeShow,
   isOtherKind,
+  isReadingKind,
   showsInOrder,
   lastNightOf,
   type SensorQuietHours,
@@ -41,6 +44,7 @@ import type {
 import type { HomeHistory } from "../sensor/history.js";
 import { REAL_DEVICE_TIME } from "./device-time.js";
 import type { HomeNight, HomeSubject, HomeView } from "./home-ask.js";
+import type { LiveSensor } from "./home-live.js";
 import type { DeviceRegistry } from "./registry.js";
 
 /**
@@ -99,6 +103,10 @@ interface HomeGlass {
   readonly open: (page: HomePage) => void;
 }
 
+export interface HomeBehind {
+  readonly room?: string | undefined;
+  readonly kinds: readonly HomeShow[];
+}
 type HomeMonthsAsk = Pick<HomeChartAsk, "room" | "reading">;
 
 export interface HomeScreens {
@@ -119,6 +127,15 @@ export interface HomeScreens {
   /** Last night of a reading, as `remembered`, by the home's quiet hours. */
   night(workspaceId: string, deviceId: string | undefined, ask: HomeMonthsAsk): Promise<HomeNight | undefined>;
   zoneOf(workspaceId: string): Promise<string>;
+  /** The sensors behind those kinds in a room, or in all of them, of which whoever asks may be told, each with when it was heard last. */
+  behind(workspaceId: string, deviceId: string | undefined, of: HomeBehind): readonly LiveSensor[];
+  /** The same of what is looked at on a device, of what its screen shows now. */
+  lookedAt(
+    deviceId: string,
+    workspaceId: string,
+    looks: readonly { readonly room: string; readonly reading?: HomeReadingKind | undefined }[],
+  ): readonly LiveSensor[];
+  heardAt(sensor: Pick<LiveSensor, "sensor" | "is">): number | undefined;
   /** Shows `kinds` on the device for five minutes, where it does so when it is asked, and opens the page: false where no screen of its has any. */
   open(deviceId: string, workspaceId: string, page: HomePage, kinds: readonly HomeShow[], subject: HomeSubject | undefined): boolean;
   /** What was asked for there last, for five minutes: also by a finger on a chart. */
@@ -367,6 +384,16 @@ export function createHomeScreens({
   const mayRemember = (workspaceId: string, deviceId: string | undefined): readonly HomeRemembered[] =>
     loaded === undefined || named?.workspaceId !== workspaceId ? [] : loaded.draws.homeRememberedOf(named.home, mayTell(deviceId));
 
+  const heardAt = ({ sensor, is }: Pick<LiveSensor, "sensor" | "is">): number | undefined => loaded?.ledger.now(sensor, is)?.heardAt;
+  const behind = (workspaceId: string, may: readonly HomeShow[], { room, kinds }: HomeBehind): readonly LiveSensor[] =>
+    named?.workspaceId !== workspaceId
+      ? []
+      : named.home.sensors.flatMap(({ sensor, is, room: its }) =>
+          its === undefined || (room !== undefined && its !== room) || !isReadingKind(is) || !kinds.includes(is) || !may.includes(is)
+            ? []
+            : [{ sensor, is, heardAt: heardAt({ sensor, is }) }],
+        );
+
   return {
     watch(deviceId, workspaceId, send, glass) {
       const mine: Watching = { deviceId, workspaceId, send, sent: undefined, open: false, glass };
@@ -406,6 +433,10 @@ export function createHomeScreens({
         home: loaded.draws.homeOf(named.home, loaded.ledger, may),
         may,
         remembered: loaded.draws.homeRememberedOf(named.home, may),
+        devices: named.home.sensors.flatMap(({ sensor, is, room }) => {
+          const name = devices.get(deviceOfSensor(sensor) ?? "")?.name;
+          return name === undefined || room === undefined || !isReadingKind(is) || !may.includes(is) ? [] : [{ name, room }];
+        }),
       };
     },
     remembered: async (workspaceId, deviceId, ask) => await chartOf(workspaceId, ask, () => mayRemember(workspaceId, deviceId)),
@@ -444,6 +475,13 @@ export function createHomeScreens({
       );
     },
     zoneOf,
+    behind: (workspaceId, deviceId, of) => behind(workspaceId, mayTell(deviceId), of),
+    lookedAt: (deviceId, workspaceId, looks) =>
+      looks.flatMap(({ room, reading }) => {
+        const shows = showsNow(deviceId);
+        return behind(workspaceId, shows, { room, kinds: reading === undefined ? shows : [reading] });
+      }),
+    heardAt,
     open(deviceId, workspaceId, page, kinds, subject) {
       const watch = watching.get(deviceId);
       if (watch?.open !== true || watch.workspaceId !== workspaceId || watch.glass?.has() !== true) return false;

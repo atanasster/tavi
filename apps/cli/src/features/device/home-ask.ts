@@ -58,6 +58,8 @@ export interface HomeView {
   /** What this asker may be told of it. */
   readonly may: readonly HomeShow[];
   readonly remembered: readonly { readonly room: string; readonly reading: HomeReadingKind }[];
+  /** What the devices are called that measure something of that, each with the room it is in. */
+  readonly devices?: readonly { readonly name: string; readonly room: string }[];
 }
 
 /** What a question is about, once the words it left out are filled in. */
@@ -117,11 +119,6 @@ function roomsSaid<Room extends Pick<HomeRoom, "name" | "picture">>(rooms: reado
     if (found.length > 0) return found;
   }
   return [];
-}
-/** The one of `rooms` that is meant by `said`, where it is one alone. */
-export function roomSaid<Room extends Pick<HomeRoom, "name" | "picture">>(rooms: readonly Room[], said: string): Room | undefined {
-  const [found, another] = roomsSaid(rooms, said);
-  return another === undefined ? found : undefined;
 }
 
 /** What people say of what Tavi has a word for, beside that word. */
@@ -222,8 +219,27 @@ export function homeMeant(view: HomeView, question: HomeQuestion, up: HomeSubjec
   const everywhere = asked.room !== undefined && plain(asked.room) === EVERY_ROOM;
   let room: HomeRoom | undefined;
   if (asked.room !== undefined && !everywhere) {
-    room = roomSaid(rooms, asked.room);
-    if (room === undefined && (asked.what === undefined || isReading(asked.what) || asked.what === "presence"))
+    // A device is as good a name for where it measures as the room's own.
+    const places = [
+      ...rooms.map((one) => ({ name: one.name, picture: one.picture, room: one })),
+      ...(view.devices ?? []).flatMap(({ name, room: its }) => {
+        const one = rooms.find((other) => other.name === its);
+        return one === undefined ? [] : [{ name, picture: "room" as const, room: one }];
+      }),
+    ];
+    const said = plain(asked.room);
+    const own = said === "" ? [] : rooms.filter(({ name }) => plain(name) === said);
+    // One that is called just that is that room, whatever measures elsewhere by its name: whoever was asked back can say it.
+    const found = own.length > 0 ? own : [...new Set(roomsSaid(places, asked.room).map((one) => one.room))];
+    // Doors and alarms have one page for the whole home.
+    const needsRoom = asked.what !== "doors" && asked.what !== "alarms";
+    if (needsRoom && found.length > 1)
+      throw new TaviError(
+        "INVALID_INPUT",
+        `${JSON.stringify(asked.room)} may be ${found.map(({ name }) => JSON.stringify(name)).join(" or ")}: ask the person which`,
+      );
+    if (found.length === 1) [room] = found;
+    if (needsRoom && room === undefined)
       throw new TaviError("NOT_FOUND", `no one room is called "${asked.room}"; there are: ${named(rooms) || "none"}`);
   }
   if (asked.what === "doors" || asked.what === "alarms" || (asked.what === "presence" && room === undefined)) {

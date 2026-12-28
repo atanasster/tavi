@@ -53,6 +53,26 @@ function device() {
 }
 
 describe("the pages of a device, at the door", () => {
+  it("say which rooms are looked at on the boards that are lit, each once", async () => {
+    const { joins, pages, did } = device();
+    const [near, far] = [joins(), joins()];
+    const at = (board: Screen, light: DeviceSeen["light"], ...rooms: readonly string[]) =>
+      pages.seen(board, { type: "seen", things: [], light, ...(rooms.length === 0 ? {} : { home: rooms.map((room) => ({ room })) }) });
+    const last = async () => {
+      await new Promise((resolve) => void setImmediate(resolve));
+      return did("seen").at(-1);
+    };
+    at(near, "lit", "Balcony");
+    expect(await last()).toEqual({ action: "seen", things: [], light: "lit", home: [{ room: "Balcony" }] });
+    at(far, "dimmed", "Hall");
+    expect(await last()).toMatchObject({ home: [{ room: "Balcony" }] });
+    at(far, "lit", "Hall", "Balcony");
+    expect(await last()).toMatchObject({ home: [{ room: "Balcony" }, { room: "Hall" }] });
+    at(near, "lit");
+    at(far, "lit");
+    expect(await last()).toEqual({ action: "seen", things: [], light: "lit" });
+  });
+
   it("are as old as they are for a board that comes later: what it is sent once more is not new", async () => {
     const { at, joins, owns, fills, looks } = device();
     owns({ pages: [page(1, "Apple"), page(2, "Tesla")] });

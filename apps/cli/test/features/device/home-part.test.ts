@@ -12,7 +12,7 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { shownOf } from "../../../src/features/device/registry.js";
-import { homePart } from "../../../src/features/device/home-part.js";
+import { homePart, refresherOf } from "../../../src/features/device/home-part.js";
 import type { SettingEnd } from "../../../src/features/device/settings.js";
 
 const AT = Date.parse("2026-12-28T10:00:00.000Z");
@@ -29,6 +29,13 @@ const manifestOf = (more: object = {}) => ({
   ...{ manifest: 1, device: { model: "pool-stick" }, settings: [trim], tools: [dip] },
   ...{ readings: [{ ...reading, refreshedBy: "dip" }], ...more },
 });
+
+/** As it is sent, once that is one a server takes. */
+const textOf = (one: object): string => {
+  const text = canonicalJson(one as never);
+  expect(readDeviceManifest(new TextEncoder().encode(text))).toMatchObject({ ok: true });
+  return text;
+};
 
 /** A device whose water is so warm, with what is set of it, and a home, all by hand. */
 function pool({
@@ -49,11 +56,6 @@ function pool({
   readonly screen?: { readonly shows: readonly HomeShow[]; readonly showsAsked: readonly HomeShow[] };
   readonly makes?: (value: number) => SettingEnd;
 } = {}) {
-  const textOf = (one: object): string => {
-    const text = canonicalJson(one as never);
-    expect(readDeviceManifest(new TextEncoder().encode(text))).toMatchObject({ ok: true });
-    return text;
-  };
   const device = { id: "pool", parts: (boards ?? []).map((part) => ({ part })) } as unknown as DeviceRecord;
   let panel = screen === undefined ? undefined : ({ id: "panel", name: "Panel", parts: [], ...screen } as unknown as DeviceRecord);
   const water = 21.3;
@@ -334,5 +336,34 @@ describe("a reading that only its device has a word for", () => {
       screen: { shows: of(4, 5), showsAsked: of(6, 7) },
     });
     await expect(full.asks(on)).rejects.toEqual(refused("error.home.screenFull"));
+  });
+});
+
+describe("what measures a sensor of the home now", () => {
+  const SENSOR = "device:pool/deep";
+  const of = async (sensor: string, manifest: object, waiting?: object) => {
+    const text = (one: object | undefined): string | null => (one === undefined ? null : textOf(one));
+    const pick = {
+      get: (id: string) => (id === "pool" ? ({ id, parts: [] } as unknown as DeviceRecord) : undefined),
+      manifests: async () => [{ part: null, approved: text(manifest), waiting: text(waiting) }] as never,
+    };
+    return await refresherOf(pick, sensor);
+  };
+
+  it("is the tool that its reading names, and nothing for another home system's, a device that is gone or a reading that names none", async () => {
+    expect(await of(SENSOR, manifestOf())).toEqual({ deviceId: "pool", board: null, tool: "dip", maxMs: 5_000 });
+    expect(await of("ha:sensor.pool", manifestOf())).toBeUndefined();
+    expect(await of("device:pond/deep", manifestOf())).toBeUndefined();
+    expect(await of("device:pool/shallow", manifestOf())).toBeUndefined();
+    expect(await of(SENSOR, manifestOf({ readings: [reading] }))).toBeUndefined();
+  });
+
+  it("is no tool, and of no reading, that new firmware has otherwise and nobody approved yet", async () => {
+    const same = { settings: [trim, { ...trim, id: "other" }] };
+    expect(await of(SENSOR, manifestOf(), manifestOf(same))).toMatchObject({ tool: "dip" });
+    const tool = { ...dip, inputSchema: { type: "object", properties: { deep: { type: "boolean" } } } };
+    expect(await of(SENSOR, manifestOf(), manifestOf({ tools: [tool] }))).toBeUndefined();
+    const another = { id: "deep", quantity: "level", unit: "cm", refreshedBy: "dip" };
+    expect(await of(SENSOR, manifestOf(), manifestOf({ readings: [another] }))).toBeUndefined();
   });
 });

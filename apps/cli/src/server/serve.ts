@@ -20,7 +20,14 @@ import type {
   DeviceRecord,
   DeviceSettingsResult,
 } from "@tavi/contracts";
-import { BOARD_SENSOR_SOURCE, DEVICE_SCREEN_ACTIONS, MOD_COMMAND_TEXT_MAX_CHARS, maskPluginText, TRUSTED_PUBLIC } from "@tavi/contracts";
+import {
+  BOARD_SENSOR_SOURCE,
+  deviceOfSensor,
+  DEVICE_SCREEN_ACTIONS,
+  MOD_COMMAND_TEXT_MAX_CHARS,
+  maskPluginText,
+  TRUSTED_PUBLIC,
+} from "@tavi/contracts";
 import { channelsCommand, newlySpokenFor } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
 import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled } from "../features/plugins/catalog.js";
@@ -60,6 +67,8 @@ import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from 
 import { PAGES_TOOL_ID } from "../features/device/page-tool.js";
 import { OWN_DEVICE } from "../features/device/pages.js";
 import { peersOf } from "../features/device/peers.js";
+import { createHomeLive, type HomeLive } from "../features/device/home-live.js";
+import { createReads } from "../features/device/reads.js";
 import { createHomeScreens, type HomeScreens } from "../features/device/home-screens.js";
 import { HOME_TOOL_ID, registerHomeTool } from "../features/device/home-tool.js";
 import { heardOnce, type HeardOnce } from "../features/device/heard-once.js";
@@ -1749,6 +1758,28 @@ function homeScreensOf(runtime: TaviRuntime): HomeScreens {
   return made;
 }
 
+/** The home's readings that somebody looks at on the screens of each owner's devices, or asks for. */
+const homeLives = new WeakMap<TaviRuntime, HomeLive>();
+function homeLiveOf(runtime: TaviRuntime): HomeLive {
+  const made =
+    homeLives.get(runtime) ??
+    createHomeLive({
+      reads: createReads({ now: () => runtime.clock.now() }),
+      lookedAt: homeScreensOf(runtime).lookedAt,
+      heardAt: homeScreensOf(runtime).heardAt,
+      refresherOf: async (sensor) => await (await import("../features/device/home-part.js")).refresherOf(runtime.devices, sensor),
+      call: async (refresher) => await runtime.deviceCalls.call({ ...refresher, input: {}, key: randomUUID() }),
+      missed: (sensor, error) =>
+        runtime.logger.warn("what measures a sensor of a device now is not known", {
+          deviceId: deviceOfSensor(sensor),
+          reason: errorMessage(error),
+        }),
+      now: () => Date.parse(runtime.clock.now()),
+    });
+  homeLives.set(runtime, made);
+  return made;
+}
+
 /** A named device's watch: what the owner has to tell it (`device.notice`, `device.live`, `device.home`, `device.card`) and have it do (`device.say`, `device.show`), and the pictures its own chat asks for. */
 function watchNamedDevice(
   runtime: TaviRuntime,
@@ -1841,6 +1872,7 @@ function watchNamedDevice(
                   pages: (list) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.pages", ...list }),
                   fill: (fill) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.fill", fill }),
                 }),
+                homeLiveOf(runtime).watch(deviceId, workspaceId, connection),
               ]),
           ...(protocolVersion < MANIFESTS_SINCE
             ? []
@@ -2863,6 +2895,7 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
         const chat = await runtime.store.asPort().repositories.tasks.get(context.chatTaskId ?? context.runId);
         return chat === undefined ? undefined : deviceOfChat(chat);
       },
+      fresh: async (sensors) => await homeLiveOf(runtime).fresh(sensors),
       now: () => Date.parse(runtime.clock.now()),
     });
   offerSnapshotTool(runtime);
@@ -5513,8 +5546,8 @@ async function dispatchCommand(
               await changeSensorHome(runtime, state.target.workspaceId, edit, actorOf(caller));
               await refreshSensorSources(runtime, state);
             },
-            call: async (deviceId, board, tool, maxMs) =>
-              await runtime.deviceCalls.call({ deviceId, board, tool, input: {}, maxMs, key: randomUUID() }),
+            // In turn with what is measured for a page: a board does one thing at a time.
+            call: async (deviceId, board, tool, maxMs) => await homeLiveOf(runtime).call({ deviceId, board, tool, maxMs }),
           }),
           pages: runtime.devicePages,
           now: () => runtime.clock.now(),
@@ -5640,7 +5673,10 @@ async function dispatchCommand(
       };
       const pagesOn = (deviceId: string) =>
         ({
-          seen: ({ action: _action, ...seen }) => runtime.devicePages.seen(deviceId, seen, connection),
+          seen: ({ action: _action, ...seen }) => {
+            homeLiveOf(runtime).seen(seen, connection);
+            return runtime.devicePages.seen(deviceId, seen, connection);
+          },
           arrange: ({ action: _action, ...arrange }) => runtime.devicePages.arrange(deviceId, arrange, connection),
           pageSaid: {
             means: (command) => runtime.devicePages.means(deviceId, workspaceId, command),

@@ -26,6 +26,8 @@ function home({
   up,
   hasScreen = true,
   deviceId = "hall",
+  warmed = 23.1,
+  stopped = false,
 }: {
   may?: readonly HomeShow[];
   chart?: HomeChart | undefined;
@@ -35,13 +37,26 @@ function home({
   hasScreen?: boolean;
   /** Whose chat asks; "": of no device. */
   deviceId?: string;
+  /** How warm the kitchen is once it was measured again. */
+  warmed?: number;
+  /** Whoever asked stops it while it is measured. */
+  stopped?: boolean;
 } = {}) {
   const asked: unknown[] = [];
   const opened: unknown[] = [];
+  const measured: unknown[] = [];
+  const asking = new AbortController();
+  let kitchen = 23.1;
   const screens: HomeToolDependencies["screens"] = {
     tells: (workspaceId, deviceId) => workspaceId === "default" && (deviceId === undefined || may.length > 0),
     view: async (workspaceId) =>
-      workspaceId === "default" ? { home: HOME, may, remembered: [{ room: "Bedroom", reading: "temperature" }] } : undefined,
+      workspaceId === "default"
+        ? {
+            home: { ...HOME, rooms: HOME.rooms.map((room) => (room.name === "Kitchen" ? { ...room, temperature: kitchen } : room)) },
+            may,
+            remembered: [{ room: "Bedroom", reading: "temperature" }],
+          }
+        : undefined,
     remembered: async (_workspaceId, deviceId, ask) => {
       asked.push({ deviceId, ...ask });
       return chart;
@@ -52,6 +67,7 @@ function home({
       return night;
     },
     zoneOf: async () => "Europe/Sofia",
+    behind: (workspaceId, deviceId, of) => [{ sensor: JSON.stringify([workspaceId, deviceId, of]), is: "temperature", heardAt: undefined }],
     subject: () => up,
     open: (deviceId, _workspaceId, page, kinds, subject) => {
       opened.push({ deviceId, page, kinds, subject });
@@ -59,21 +75,33 @@ function home({
     },
   };
   const tools = new ToolRegistry();
-  registerHomeTool(tools, { screens, deviceOf: async () => deviceId || undefined, now: () => NOW });
+  registerHomeTool(tools, {
+    screens,
+    deviceOf: async () => deviceId || undefined,
+    now: () => NOW,
+    fresh: async (sensors) => {
+      if (stopped) asking.abort();
+      measured.push(...sensors.map(({ sensor }) => JSON.parse(sensor)));
+      kitchen = warmed;
+    },
+  });
   const tool = tools.get(HOME_TOOL_ID);
   const context = { workspaceId: "default", principalId: "operator", runId: "chat" } as InvocationContext;
   return {
-    ...{ asked, opened },
+    ...{ asked, opened, measured },
     ask: async (input: unknown, from: Partial<InvocationContext> = {}) =>
-      (await tool?.handler({ input, context: { ...context, ...from }, signal: new AbortController().signal } as never)) as Record<
-        string,
-        unknown
-      >,
+      (await tool?.handler({ input, context: { ...context, ...from }, signal: asking.signal } as never)) as Record<string, unknown>,
     offered: async (from: object) => (await tools.listOffered({ workspaceId: "default", ...from })).length === 1,
   };
 }
 
 describe("home.sensors", () => {
+  it("opens nothing for somebody who stopped asking while it was measured", async () => {
+    const { ask, opened } = home({ stopped: true });
+    await expect(ask({ room: "kitchen" })).rejects.toMatchObject({ code: "CANCELLED" });
+    expect(opened).toEqual([]);
+  });
+
   it("says how it is, and opens the page of it", async () => {
     const { ask, opened, asked } = home();
     const said = await ask({ room: "kitchen" });
@@ -152,6 +180,15 @@ describe("home.sensors", () => {
     expect(short).not.toHaveProperty("past");
     expect(short["notKnown"]).toMatch(/only the last 30 days.*--keep year/u);
     expect((await home().ask(year))["notKnown"]).toMatch(/nothing is kept of it yet/u);
+  });
+
+  it("has what it says of now measured again, and nothing for what was", async () => {
+    const { ask, measured } = home({ warmed: 25 });
+    const said = await ask({ room: "kitchen", what: "temperature" });
+    expect(measured).toEqual([["default", "hall", { room: "Kitchen", kinds: ["temperature"] }]]);
+    expect(said["now"]).toMatchObject({ rooms: [{ room: "Kitchen", temperatureC: 25 }] });
+    await ask({ room: "bedroom", what: "temperature", when: "yesterday" });
+    expect(measured).toHaveLength(1);
   });
 
   it("goes on from what is on the screen", async () => {

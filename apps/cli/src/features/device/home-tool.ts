@@ -29,7 +29,7 @@ const InputSchema = z.strictObject({
     .max(64)
     .optional()
     .describe(
-      `The room, as the person said it: "bedroom". Left out, it is the one on this device's screen. "${EVERY_ROOM}": the whole home, or to compare its rooms`,
+      `The room, as the person said it: "bedroom"; or the name of the device that measures there. Left out, it is the one on this device's screen. "${EVERY_ROOM}": the whole home, or to compare its rooms`,
     ),
   what: z
     .string()
@@ -49,9 +49,11 @@ const InputSchema = z.strictObject({
 });
 
 export interface HomeToolDependencies {
-  readonly screens: Pick<HomeScreens, "months" | "night" | "open" | "remembered" | "subject" | "tells" | "view" | "zoneOf">;
+  readonly screens: Pick<HomeScreens, "behind" | "months" | "night" | "open" | "remembered" | "subject" | "tells" | "view" | "zoneOf">;
   /** The device whose own chat, or a worker of it, asks. */
   readonly deviceOf: (context: InvocationContext) => Promise<string | undefined>;
+  /** Has those sensors measured again that were heard too long ago for somebody who asks how it is now. */
+  readonly fresh: (sensors: ReturnType<HomeScreens["behind"]>) => Promise<void>;
   readonly now: () => number;
 }
 
@@ -76,18 +78,33 @@ export function registerHomeTool(registry: ToolRegistry, deps: HomeToolDependenc
       if (signal.aborted) throw new TaviError("CANCELLED", `${HOME_TOOL_ID} was cancelled`);
       const parsed = InputSchema.safeParse(input);
       if (!parsed.success) throw new TaviError("INVALID_INPUT", `${HOME_TOOL_ID}: ${zodIssues(parsed.error, "input").join("; ")}`);
-      return await answered(deps, parsed.data, context);
+      return await answered(deps, parsed.data, context, signal);
     },
   });
 }
 
-async function answered({ screens, deviceOf, now }: HomeToolDependencies, input: z.infer<typeof InputSchema>, context: InvocationContext) {
+async function answered(
+  { screens, deviceOf, fresh, now }: HomeToolDependencies,
+  input: z.infer<typeof InputSchema>,
+  context: InvocationContext,
+  signal: AbortSignal,
+) {
   const { workspaceId } = context;
   const deviceId = await deviceOf(context);
-  const view = await screens.view(workspaceId, deviceId);
-  if (view === undefined)
-    throw new TaviError("UNAVAILABLE", "the home's sensors cannot be read now, or nobody named any in this workspace");
-  const meant = homeMeant(view, input, deviceId === undefined ? undefined : screens.subject(deviceId));
+  const up = deviceId === undefined ? undefined : screens.subject(deviceId);
+  const look = async (): Promise<{ readonly view: HomeView; readonly meant: HomeMeant }> => {
+    const view = await screens.view(workspaceId, deviceId);
+    if (view === undefined)
+      throw new TaviError("UNAVAILABLE", "the home's sensors cannot be read now, or nobody named any in this workspace");
+    return { view, meant: homeMeant(view, input, up) };
+  };
+  const before = await look();
+  const old =
+    before.meant.when === "now" ? screens.behind(workspaceId, deviceId, { room: before.meant.room?.name, kinds: before.meant.kinds }) : [];
+  if (old.length > 0) await fresh(old);
+  // It may have been waited for, and its page is not opened for somebody who did not wait.
+  if (signal.aborted) throw new TaviError("CANCELLED", `${HOME_TOOL_ID} was cancelled`);
+  const { view, meant } = old.length > 0 ? await look() : before;
   const { room, what, when, charted, page, kinds } = meant;
   const at = now();
   const wantsPast = when !== "now";

@@ -447,3 +447,46 @@ describe("what a device's screen shows of the home", () => {
     expect(await screens.months("other", undefined, ask)).toBeUndefined();
   });
 });
+
+describe("the sensors behind what is looked at", () => {
+  const warm = [{ sensor: "ha:sensor.kitchen", is: "temperature", heardAt: undefined }];
+
+  it("are those of the kinds that the screen shows, and of no other workspace", async () => {
+    const { screens, loaded, show } = setUp({ hall: ["temperature"], desk: ["doors"] });
+    screens.named("default", HOME);
+    await loaded();
+    const kitchen = [{ room: "Kitchen" }];
+    expect(screens.lookedAt("hall", "default", kitchen)).toEqual(warm);
+    expect(screens.lookedAt("hall", "default", [{ room: "Kitchen", reading: "humidity" }])).toEqual([]);
+    expect(screens.lookedAt("hall", "default", [{ room: "Attic" }])).toEqual([]);
+    expect(screens.lookedAt("hall", "other", kitchen)).toEqual([]);
+    expect(screens.lookedAt("desk", "default", kitchen)).toEqual([]);
+    show("hall", []);
+    expect(screens.lookedAt("hall", "default", kitchen)).toEqual([]);
+  });
+
+  it("are there for five minutes of a kind that is shown once it is asked for", async () => {
+    const { screens, loaded, watch, pass } = setUp({ hall: [] }, { hall: ["temperature"] });
+    screens.named("default", HOME);
+    watch("hall");
+    await loaded();
+    const looked = () => screens.lookedAt("hall", "default", [{ room: "Kitchen" }]);
+    expect(looked()).toEqual([]);
+    // Its own chat may tell of it all the same.
+    expect(screens.behind("default", "hall", { room: "Kitchen", kinds: ["temperature"] })).toEqual(warm);
+    expect(screens.open("hall", "default", { page: "room", room: "Kitchen" }, ["temperature"], undefined)).toBe(true);
+    expect(looked()).toEqual(warm);
+    pass(301_000);
+    expect(looked()).toEqual([]);
+  });
+
+  it("are for a chat those that its device may tell of", async () => {
+    const { screens, loaded } = setUp({ hall: ["humidity"] });
+    screens.named("default", HOME);
+    await loaded();
+    const of = { room: undefined, kinds: ["temperature"] } as const;
+    expect(screens.behind("default", "hall", of)).toEqual([]);
+    expect(screens.behind("default", undefined, of)).toEqual(warm);
+    expect(screens.behind("other", undefined, of)).toEqual([]);
+  });
+});

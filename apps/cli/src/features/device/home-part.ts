@@ -2,6 +2,7 @@ import {
   BOARD_SENSOR_SOURCE,
   boardSensorId,
   deviceKey,
+  deviceOfSensor,
   HOME_ROOMS_MAX,
   HomeNameSchema,
   isSetFromAfar,
@@ -102,6 +103,24 @@ async function readingsOf(registry: Pick<DeviceRegistry, "manifests">, device: D
       };
     });
   });
+}
+
+/** The tool that measures a reading of a device's now. */
+export interface Refresher {
+  readonly deviceId: string;
+  readonly board: string | null;
+  readonly tool: string;
+  readonly maxMs: number;
+}
+/** What measures a sensor of the home now: none of one that is no device's here, whose reading names no tool, or whose new firmware nobody approved yet. */
+export async function refresherOf(registry: Pick<DeviceRegistry, "get" | "manifests">, sensor: string): Promise<Refresher | undefined> {
+  const deviceId = deviceOfSensor(sensor);
+  const device = deviceId === undefined ? undefined : registry.get(deviceId);
+  if (device === undefined) return undefined;
+  const one = (await readingsOf(registry, device)).find(({ board, reading }) => boardSensorId(device.id, board, reading.id) === sensor);
+  return one?.tool === undefined || one.held
+    ? undefined
+    : { deviceId: device.id, board: one.board, tool: one.tool.name, maxMs: one.tool.maxMs };
 }
 
 /** What in the home is one of its readings, and which kind. */

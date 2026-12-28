@@ -61,7 +61,7 @@ describe("a device among the home's sensors, from a page", () => {
     const mine = await homeWith("pool", "Pool", POOL, () => ({}));
     const ask = async (payload: object) => (await mine.terminal.ask("hardware", { id: "pool", ...payload } as never)) as never as Answer;
     /** Its program: its water is so warm, it shows that with what it is trimmed by, and dips when it is asked. */
-    const connects = async (water: number, does: "done" | "failed" = "done") => {
+    const connects = async (water: number, does: "done" | "failed" = "done", isSaid = true) => {
       const { client, set, called } = await programOf(mine.directory, "pool");
       let count = 0;
       const tells = async (payload: object) => {
@@ -95,7 +95,7 @@ describe("a device among the home's sensors, from a page", () => {
           })();
         }
       }, 5);
-      await shows();
+      if (isSaid) await shows();
       return { trimmed: () => trim, dips: () => called().map(({ tool }) => tool), leaves: () => (clearInterval(working), client.close()) };
     };
     return { ...mine, ask, connects };
@@ -230,6 +230,35 @@ describe("a device among the home's sensors, from a page", () => {
     leaves();
     await waitFor(async () => (await ask({ action: "settings" })).result["connected"] === false);
     expect(await ask({ action: "correct", reading: "surface", shows: 20 })).toMatchObject(refusal("error.home.away"));
+  });
+
+  it("is measured while its room is looked at on another device's lit screen, of what that may show", async () => {
+    const { ask, adds, connects, directory } = await home();
+    await adds("panel", "Panel", PANEL);
+    await ask({ action: "room", room: "Garden" });
+    // What was heard a moment ago is not measured again.
+    const { dips, leaves } = await connects(21, "done", false);
+    const { client } = await programOf(directory, "panel");
+    let count = 0;
+    const looks = async (light: string, home?: readonly object[]) =>
+      expect(
+        await client.request(
+          "device",
+          { action: "seen", things: [], light, ...(home === undefined ? {} : { home }) } as never,
+          `looks-${String((count += 1))}`,
+        ),
+      ).toMatchObject({ ok: true });
+    // Nobody has let it show anything of the home yet.
+    await looks("lit", [{ room: "Garden" }]);
+    expect((await ask({ action: "screen", screen: "panel", on: true })).ok).toBe(true);
+    await looks("lit", [{ room: "Garden", reading: "humidity" }]);
+    await looks("dimmed", [{ room: "Garden" }]);
+    expect((await ask({ action: "settings" })).ok).toBe(true);
+    expect(dips()).toEqual([]);
+    await looks("lit", [{ room: "Garden" }]);
+    await waitFor(() => dips().length === 1);
+    await looks("lit");
+    leaves();
   });
 
   it("corrects nothing by a measurement that failed", async () => {

@@ -1517,6 +1517,52 @@
                 "dimmed",
                 "dark"
               ]
+            },
+            "home": {
+              "minItems": 1,
+              "maxItems": 6,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "room": {
+                    "type": "string",
+                    "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]{1,32}$",
+                    "maxLength": 64,
+                    "x-tavi-rules": [
+                      {
+                        "rule": "text.whole",
+                        "text": "The string holds no half of a surrogate pair."
+                      },
+                      {
+                        "rule": "utf8-bytes",
+                        "text": "The string's UTF-8 encoding is at most the stated number of bytes."
+                      }
+                    ]
+                  },
+                  "reading": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "temperature",
+                          "humidity",
+                          "co2",
+                          "noise"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "pattern": "^of:[a-z][A-Za-z0-9]{0,31}$"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "room"
+                ],
+                "additionalProperties": false
+              }
             }
           },
           "required": [
