@@ -7,7 +7,7 @@ import type { PagesOwner } from "../device/pages.js";
 import type { PriceReader } from "./finnhub.js";
 
 /** The price tool's id. */
-const PRICE_TOOL_ID = "prices.quote";
+export const PRICE_TOOL_ID = "prices.quote";
 
 // No length to ask for: with one in the schema a small model gives a price an end nobody asked for. It is told to stop.
 const InputSchema = z.strictObject({

@@ -477,6 +477,75 @@
       "valid": true
     },
     {
+      "name": "an empty page that is up",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "arrange",
+        "do": "new"
+      },
+      "valid": true
+    },
+    {
+      "name": "a screen with room for four things on a page",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "display",
+        "capabilities": {
+          "catalog": [
+            "face",
+            "caption"
+          ],
+          "face": "procedural",
+          "width": 240,
+          "height": 240,
+          "shape": "round",
+          "color": "rgb565",
+          "update": "fast",
+          "pointer": "none",
+          "buttons": 0,
+          "text": {
+            "scripts": [
+              "latin"
+            ],
+            "lines": 2,
+            "columns": 20
+          }
+        },
+        "pages": 4
+      },
+      "valid": true
+    },
+    {
+      "name": "a screen with room for none",
+      "definition": "DevicePayload",
+      "value": {
+        "action": "display",
+        "capabilities": {
+          "catalog": [
+            "face",
+            "caption"
+          ],
+          "face": "procedural",
+          "width": 240,
+          "height": 240,
+          "shape": "round",
+          "color": "rgb565",
+          "update": "fast",
+          "pointer": "none",
+          "buttons": 0,
+          "text": {
+            "scripts": [
+              "latin"
+            ],
+            "lines": 2,
+            "columns": 20
+          }
+        },
+        "pages": 0
+      },
+      "valid": false
+    },
+    {
       "name": "a thing in the place of none",
       "definition": "DevicePayload",
       "value": {

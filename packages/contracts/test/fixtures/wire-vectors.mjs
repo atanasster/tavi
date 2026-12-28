@@ -280,12 +280,14 @@ export function deviceWireVectors({
       valid: true,
       frame: { type: "request", requestId: "p1", command: "device", payload: { action: "seen", things: [4], light: "lit" } },
     },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "p1", ok: true, result: { taken: true } } },
     {
       from: "device",
       definition: "Request",
       valid: true,
       frame: { type: "request", requestId: "p2", command: "device", payload: { action: "arrange", do: "remove", page: 3 } },
     },
+    { from: "owner", definition: "Response", valid: true, frame: { type: "response", requestId: "p2", ok: true, result: { taken: true } } },
     { from: "device", definition: "Request", valid: true, frame: { type: "request", requestId: "h1", command: "device", payload: chart } },
     {
       from: "owner",

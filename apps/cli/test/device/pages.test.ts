@@ -1,13 +1,22 @@
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import type { DeviceArrange, DeviceFill, DevicePages, DeviceSeen, InvocationContext, AdmissionRecord, TaskRecord } from "@tavi/contracts";
+import {
+  DevicePageNameSchema,
+  type DeviceArrange,
+  type DeviceFill,
+  type DevicePages,
+  type DeviceSeen,
+  type InvocationContext,
+  type AdmissionRecord,
+  type TaskRecord,
+} from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { namedDeviceStateFolder } from "../../src/features/device/named.js";
-import { createDevicePages, type PageKind, type PagePerson } from "../../src/features/device/pages.js";
-import type { PageCommand } from "../../src/features/device/page-words.js";
+import { createDevicePages, OWN_DEVICE, type PageKind, type PagePerson } from "../../src/features/device/pages.js";
+import { matchPageCommand, type PageCommand } from "../../src/features/device/page-words.js";
 import { createReads } from "../../src/features/device/reads.js";
 
 /** The pages that a person asked a device for, and what of them is read, on a clock the test moves. */
@@ -19,6 +28,7 @@ const DESK = "desk";
 const CHATS: Readonly<Record<string, Partial<TaskRecord>>> = {
   desk: { creationOperationKey: `device:${DESK}:hello` },
   typed: { creationOperationKey: "ui:1" },
+  home: { creationOperationKey: "home", chatKind: "home" },
 };
 const asking = (runId = "desk", workspaceId = "default"): InvocationContext =>
   ({ workspaceId, principalId: "operator", runId }) as InvocationContext;
@@ -27,7 +37,7 @@ const price = (title: string) => ({ kind: "price" as const, key: title.toUpperCa
 function setUp(directory = directories.create(), holds = 1) {
   const at = {
     now: Date.parse("2026-12-28T10:00:00.000Z"),
-    allowed: true,
+    allowed: true as boolean | ((principalId: string) => boolean),
     holds: holds as number | undefined,
     costs: "1",
     traded: undefined as number | undefined,
@@ -78,19 +88,21 @@ function setUp(directory = directories.create(), holds = 1) {
       },
     }),
     now: () => new Date(at.now).toISOString(),
-    ownerAllowed: () => at.allowed,
+    ownerAllowed: (_workspaceId, principalId) => (typeof at.allowed === "boolean" ? at.allowed : at.allowed(principalId)),
     personOf: async () => await at.person(),
     warn: (message) => void warned.push(message),
   });
   /** The glass of the device: the list it was sent last, each page it was told to go to, and what it was told of each thing. */
-  const watch = (workspaceId = "default") => {
+  const watch = (workspaceId = "default", of: { readonly device?: string; readonly by?: object; readonly holds?: number } = {}) => {
+    const device = of.device ?? DESK;
     const got: { list?: DevicePages; lists: number; readonly went: number[]; readonly fills: DeviceFill[] } = {
       lists: 0,
       went: [],
       fills: [],
     };
-    const leave = pages.watch(DESK, workspaceId, {
-      holds: () => at.holds,
+    const leave = pages.watch(device, workspaceId, {
+      by: of.by,
+      holds: () => of.holds ?? at.holds,
       pages: ({ go, ...list }) => {
         got.list = list;
         got.lists += 1;
@@ -101,8 +113,9 @@ function setUp(directory = directories.create(), holds = 1) {
     const titles = (): string => (got.list?.pages ?? []).map(({ on }) => on.map(({ title }) => title).join("+")).join(" ");
     const page = (title: string) => got.list?.pages.find(({ on }) => on.some((thing) => thing.title === title));
     const thing = (title: string): number => page(title)?.on.find((one) => one.title === title)?.id ?? 0;
-    const looks = (light: DeviceSeen["light"], ...what: readonly string[]): boolean => pages.seen(DESK, { light, things: what.map(thing) });
-    const does = (what: DeviceArrange): boolean => pages.arrange(DESK, what);
+    const looks = (light: DeviceSeen["light"], ...what: readonly string[]): boolean =>
+      pages.seen(device, { light, things: what.map(thing) }, of.by);
+    const does = (what: DeviceArrange): boolean => pages.arrange(device, what, of.by);
     return { got, leave, titles, page: (title: string) => page(title)?.id ?? 0, thing, looks, does };
   };
   const settles = async (): Promise<void> => await new Promise((resolve) => setImmediate(resolve));
@@ -612,5 +625,276 @@ describe("the pages of a device", () => {
     const small = watch();
     small.looks("lit");
     expect(small.titles()).toBe("Bitcoin Apple");
+  });
+
+  it("take what is asked for in one breath on the page that came up for the first of it", async () => {
+    const { at, pages, watch } = setUp(undefined, 4);
+    const desk = watch();
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    pages.said(DESK, "default", { do: "new" });
+    // The glass is still turning to it when the next is asked for.
+    await pages.ask(asking(), price("Bitcoin"), "1");
+    expect(await pages.ask(asking(), price("Tesla"), "1")).toEqual({ page: "added to this page" });
+    expect(desk.titles()).toBe("Apple Bitcoin+Tesla");
+    // Somebody who is somewhere else since then means that; and so does a glass that never went there.
+    desk.looks("lit", "Apple");
+    await pages.ask(asking(), price("Oracle"), "1");
+    expect(desk.titles()).toBe("Apple+Oracle Bitcoin+Tesla");
+    pages.said(DESK, "default", { do: "new" });
+    await pages.ask(asking(), price("Nvidia"), "1");
+    at.now += 11_000;
+    await pages.ask(asking(), price("Intel"), "1");
+    expect(desk.titles()).toMatch(/Intel.* Bitcoin/u);
+  });
+
+  it("take it there too where the glass was dark, which lights before the page is in its place", async () => {
+    const { pages, watch } = setUp(undefined, 4);
+    const desk = watch();
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    desk.looks("dark", "Apple");
+    pages.said(DESK, "default", { do: "new" });
+    await pages.ask(asking(), price("Sofia"), "1");
+    desk.looks("lit", "Apple");
+    await pages.ask(asking(), price("London"), "1");
+    expect(desk.titles()).toBe("Apple Sofia+London");
+  });
+
+  it("are what was looked at last, and not what only dimmed", async () => {
+    const { pages, watch } = setUp(undefined, 4);
+    const [wall, desk] = [watch("default", { by: { on: "wall" } }), watch("default", { by: { on: "desk" } })];
+    wall.looks("lit");
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    wall.looks("lit", "Apple");
+    pages.said(DESK, "default", { do: "new" });
+    await pages.ask(asking(), price("Tesla"), "1");
+    desk.looks("lit", "Tesla");
+    wall.looks("lit");
+    wall.looks("lit", "Apple");
+    desk.looks("dimmed", "Tesla");
+    expect(pages.said(DESK, "default", { do: "remove" })).toEqual({ done: "removed", page: "Apple" });
+    expect(wall.titles()).toBe("Tesla");
+  });
+
+  it("begin with an empty one that somebody made at the glass, for as long as that is up", async () => {
+    const { pages, watch } = setUp(undefined, 4);
+    const desk = watch();
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    // It is the glass's own until something is on it: nobody is told of it.
+    const told = desk.got.lists;
+    desk.looks("lit");
+    expect(desk.does({ do: "new" })).toBe(true);
+    expect(desk.got.lists).toBe(told);
+    expect(await pages.ask(asking(), price("Bitcoin"), "1")).toEqual({ page: "added" });
+    expect(desk.titles()).toBe("Apple Bitcoin");
+    // The next one joins that page.
+    desk.looks("lit", "Bitcoin");
+    expect(await pages.ask(asking(), price("Tesla"), "1")).toEqual({ page: "added to this page" });
+    // One that was left with nothing on it is over: what is asked for joins the page that is up.
+    desk.looks("lit");
+    desk.does({ do: "new" });
+    desk.looks("lit", "Apple");
+    expect(await pages.ask(asking(), price("Oracle"), "1")).toEqual({ page: "added to this page" });
+    expect(desk.titles()).toBe("Apple+Oracle Bitcoin+Tesla");
+    // And so is one whose screen left.
+    desk.looks("lit");
+    desk.does({ do: "new" });
+    desk.leave();
+    const next = watch();
+    next.looks("lit", "Apple");
+    expect(await pages.ask(asking(), price("Nvidia"), "1")).toEqual({ page: "added to this page" });
+  });
+
+  it("begin with one by voice, which is for what is asked for within two minutes", async () => {
+    const { at, pages, watch } = setUp(undefined, 4);
+    const desk = watch();
+    const says = (command: PageCommand) => pages.said(DESK, "default", command);
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    expect(pages.means(DESK, "default", { do: "new" })).toBe(true);
+    expect(says({ do: "new" })).toEqual({ done: "goes on a new page" });
+    // A glass that turns meanwhile does not end it: nothing empty is there to be left.
+    desk.looks("lit");
+    desk.looks("lit", "Apple");
+    expect(await pages.ask(asking(), price("Bitcoin"), "1")).toEqual({ page: "added" });
+    desk.looks("lit", "Apple");
+    says({ do: "new" });
+    at.now += 121_000;
+    expect(await pages.ask(asking(), price("Tesla"), "1")).toEqual({ page: "added to this page" });
+    // Six are the most.
+    for (const title of ["Oracle", "Nvidia", "Intel", "Cisco"]) {
+      says({ do: "new" });
+      await pages.ask(asking(), price(title), "1");
+    }
+    expect(desk.got.list?.pages).toHaveLength(6);
+    expect(says({ do: "new" })).toEqual({ done: "no new page" });
+    expect(desk.does({ do: "new" })).toBe(false);
+  });
+
+  it("have one more by voice on small glass, however many there are: the one used longest ago makes room", async () => {
+    const { pages, watch } = setUp();
+    const desk = watch();
+    desk.looks("lit");
+    for (const title of ["Apple", "Bitcoin", "Tesla", "Oracle", "Nvidia", "Intel"]) await pages.ask(asking(), price(title), "1");
+    expect(desk.got.list?.pages).toHaveLength(6);
+    expect(pages.said(DESK, "default", { do: "new" })).toEqual({ done: "goes on a new page" });
+    expect(await pages.ask(asking(), price("Cisco"), "1")).toMatchObject({ page: "added" });
+    expect(desk.titles()).toContain("Cisco");
+  });
+
+  it("have none for what is typed in the device's chat, or done there by a rule", async () => {
+    const { at, pages, watch } = setUp(undefined, 4);
+    const desk = watch();
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    at.began = [["reply", "ui:7"]];
+    expect(await pages.saidIn(asking(), { do: "new" })).toMatchObject({ done: "not done" });
+    at.began = [["reply", `device:${DESK}:said`]];
+    expect(await pages.ask(asking(), price("Bitcoin"), "1")).toEqual({ page: "added to this page" });
+  });
+
+  it("are called what somebody calls them, which is a name of theirs from then on, also after a restart", async () => {
+    const directory = directories.create();
+    const { pages, watch } = setUp(directory, 4);
+    const desk = watch();
+    const says = (command: PageCommand) => pages.said(DESK, "default", command);
+    desk.looks("lit");
+    expect(says({ do: "name", name: "Money" })).toEqual({ done: "no name" });
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    await pages.ask(asking(), price("Bitcoin"), "1");
+    expect(says({ do: "name", name: "Money" })).toEqual({ done: "called", page: "Money" });
+    expect(desk.got.list?.pages).toMatchObject([{ name: "Money" }]);
+    // Whatever a model writes, it is one line that a screen can be told.
+    expect(says({ do: "name", name: " My\n\tmoney\u0007 " })).toEqual({ done: "called", page: "My money" });
+    expect(says({ do: "name", name: "\n\u0007" })).toEqual({ done: "no name" });
+    for (const { name } of desk.got.list?.pages ?? []) expect(DevicePageNameSchema.safeParse(name).success).toBe(true);
+    // Longer than a page has room for.
+    expect(says({ do: "name", name: "All that I want to know of money" })?.page?.length).toBeLessThanOrEqual(24);
+    says({ do: "name", name: "Money" });
+    const next = setUp(directory, 4);
+    const again = next.watch();
+    again.looks("lit");
+    expect(again.got.list?.pages).toMatchObject([{ name: "Money" }]);
+    // Said by its name, all of it goes; and back with its name.
+    expect(next.pages.means(DESK, "default", { do: "remove", called: "money" })).toBe(true);
+    expect(next.pages.said(DESK, "default", { do: "remove", called: "money" })).toEqual({ done: "removed", page: "Money" });
+    expect(again.titles()).toBe("");
+    expect(next.pages.said(DESK, "default", { do: "back" })).toEqual({ done: "back", page: "Money" });
+    expect(again.titles()).toBe("Apple+Bitcoin");
+    // A name that is no name any more is left out, and no page with it.
+    const file = join(namedDeviceStateFolder(directory, DESK), "pages.json");
+    writeFileSync(file, readFileSync(file, "utf8").replace('"Money"', String.raw`"Mo\nney"`));
+    const third = setUp(directory, 4).watch();
+    third.looks("lit");
+    expect([third.titles(), third.got.list?.pages[0]?.name]).toEqual(["Apple+Bitcoin", undefined]);
+  });
+
+  it.each([
+    ["The kids", "Remove the kids", "en"],
+    ["Home page", "Remove Home page", "en"],
+    ["The weather", "Delete the weather", "en"],
+    ["Времето в Рим", "Махни времето в Рим", "bg"],
+  ] as const)("called %s go when somebody says so", async (name, says, locale) => {
+    const { pages, watch } = setUp(undefined, 4);
+    const desk = watch();
+    desk.looks("lit");
+    await pages.ask(asking(), price("Apple"), "1");
+    desk.looks("lit", "Apple");
+    pages.said(DESK, "default", { do: "name", name });
+    const command = matchPageCommand(says, locale);
+    if (command === undefined) throw new Error("it is no command");
+    expect(pages.means(DESK, "default", command)).toBe(true);
+    expect(pages.said(DESK, "default", command)).toEqual({ done: "removed", page: name });
+  });
+
+  it("are the same on each screen of a device, and what is read is what is looked at on any", async () => {
+    const { pages, watch, reads, timers } = setUp();
+    const [wall, desk] = [watch("default", { by: { on: "wall" }, holds: 6 }), watch("default", { by: { on: "desk" }, holds: 4 })];
+    wall.looks("lit");
+    desk.looks("lit");
+    for (const title of ["Apple", "Bitcoin", "Tesla", "Oracle", "Nvidia"]) {
+      await pages.ask(asking(), price(title), "1");
+      wall.looks("lit", "Apple");
+      desk.looks("dark");
+    }
+    // A page has room for as much as the smaller of them shows.
+    expect([wall.titles(), desk.titles()]).toEqual(Array(2).fill("Apple+Oracle+Bitcoin+Tesla Nvidia"));
+    expect(timers.size).toBe(1);
+    // "This page" is the one on the screen where something was looked at last.
+    desk.looks("lit", "Nvidia");
+    expect(pages.said(DESK, "default", { do: "remove" })).toEqual({ done: "removed", page: "Nvidia" });
+    expect(wall.titles()).toBe("Apple+Oracle+Bitcoin+Tesla");
+    // An empty page is that of one screen: the other, looked at meanwhile, does not end it.
+    desk.looks("lit");
+    desk.does({ do: "new" });
+    wall.looks("lit", "Apple");
+    expect(await pages.ask(asking(), price("Intel"), "1")).toEqual({ page: "added" });
+    // One that leaves takes nothing of the other's with it, and leaves its room.
+    desk.leave();
+    wall.looks("lit", "Apple");
+    expect(await pages.ask(asking(), price("Cisco"), "1")).toEqual({ page: "added to this page" });
+    wall.leave();
+    expect([timers.size, pages.has(DESK)]).toEqual([0, false]);
+    expect(reads.length).toBeLessThan(6);
+  });
+
+  it("are read for whichever of its screens they are looked at on, and for no other", async () => {
+    const { at, pages, watch, reads, timers, settles } = setUp(undefined, 1);
+    const [wall, desk] = [watch("default", { by: { on: "wall" } }), watch("default", { by: { on: "desk" } })];
+    wall.looks("lit");
+    desk.looks("lit");
+    for (const title of ["Apple", "Nvidia", "Tesla"]) await pages.ask(asking(), price(title), "1");
+    const passes = async (): Promise<readonly string[]> => {
+      reads.length = 0;
+      at.now += 16_000;
+      for (const timer of [...timers]) {
+        timers.delete(timer);
+        timer.act();
+      }
+      await settles();
+      return reads.toSorted();
+    };
+    wall.looks("dark");
+    desk.looks("lit", "Nvidia");
+    await passes();
+    expect(await passes()).toEqual(["NVIDIA"]);
+    wall.looks("lit", "Apple");
+    await passes();
+    expect(await passes()).toEqual(["APPLE", "NVIDIA"]);
+  });
+
+  it("are those of the owner's own device in Home, for what is said to it alone", async () => {
+    const directory = directories.create();
+    const { at, pages, watch } = setUp(directory, 4);
+    const own = watch("default", { device: OWN_DEVICE });
+    own.looks("lit");
+    // Typed in Home, by somebody who looks at that: nothing goes on the screen, and nothing is said of one.
+    at.began = [["reply", "ui:7"]];
+    expect(await pages.ask(asking("home"), price("Apple"), "1")).toBeUndefined();
+    // A named device's words are none of its own.
+    at.began = [["reply", `device:${DESK}:said`]];
+    expect(await pages.ask(asking("home"), price("Apple"), "1")).toBeUndefined();
+    at.began = [["reply", "device:9f1c"]];
+    expect(await pages.ask(asking("home"), price("Apple"), "1")).toEqual({ page: "added" });
+    expect(own.titles()).toBe("Apple");
+    expect(statSync(join(directory, "device-state", "pages.json")).mode & 0o777).toBe(0o600);
+    // Another person's Home is not this screen's.
+    const other = { ...asking("home"), principalId: "guest" } as InvocationContext;
+    expect(await pages.ask(other, price("Bitcoin"), "1")).toBeUndefined();
+    expect(pages.has(OWN_DEVICE)).toBe(true);
+    expect(pages.has(DESK)).toBe(false);
+    // One who may not act here any more holds it from nobody: it begins anew.
+    at.allowed = (principalId) => principalId === "guest";
+    expect(await pages.ask(other, price("Bitcoin"), "1")).toEqual({ page: "added" });
+    expect(own.titles()).toBe("Bitcoin");
   });
 });

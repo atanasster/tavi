@@ -8,7 +8,12 @@ const meant = (text: string, locale: "en" | "bg" = "en"): string => {
   const command = matchPageCommand(text, locale);
   return command === undefined
     ? ""
-    : [command.do, ...("it" in command ? ["it"] : []), ...("called" in command ? [command.called] : [])].join(" ");
+    : [
+        command.do,
+        ...("it" in command ? ["it"] : []),
+        ...("called" in command ? [command.called] : []),
+        ...("name" in command ? [command.name] : []),
+      ].join(" ");
 };
 
 describe("what is said of a page", () => {
@@ -30,6 +35,12 @@ describe("what is said of a page", () => {
     ["Keep the clock on the screen", "clock"],
     ["Stop keeping Bitcoin on the screen", "clock bitcoin"],
     ["Don't keep this page on the screen", "clock"],
+    ["New page.", "new"],
+    ["Tavi, add a new page please", "new"],
+    ["Open an empty page", "new"],
+    ["Call this page Money", "name Money"],
+    ["Name this page trip to Rome", "name Trip to Rome"],
+    ["Rename this page to New York", "name New York"],
   ])("%s", (text, what) => expect(meant(text)).toBe(what));
 
   it.each([
@@ -49,6 +60,10 @@ describe("what is said of a page", () => {
     ["Махни Биткойна", "remove биткойна"],
     ["Махни от екрана Биткойн", "remove биткойн"],
     ["Запази Биткойн на екрана", "keep биткойн"],
+    ["Нова страница", "new"],
+    ["Тави, добави още една страница", "new"],
+    ["Наречи тази страница Пари", "name Пари"],
+    ["Преименувай страницата на пътуване до Рим", "name Пътуване до Рим"],
   ])("%s", (text, what) => expect(meant(text, "bg")).toBe(what));
 
   it.each([
@@ -60,9 +75,20 @@ describe("what is said of a page", () => {
     "Take a note",
     "Put the clock on the screen",
     "Put the kettle on",
+    "Write a new page of the report",
+    "Call Maria",
+    "Rename this page to",
+    "Call the page back",
+    "Call that page later",
+    "Name this page for me",
+    "Rename the file to notes",
     "Close the door",
     `Remove ${"a".repeat(90)}`,
   ])("%s: is of no page", (text) => expect(meant(text)).toBe(""));
+
+  it.each(["Преименувай страницата на", "Наречи тази страница обратно", "Кръсти страницата за мен"])("%s: is of no page", (text) =>
+    expect(meant(text, "bg")).toBe(""),
+  );
 
   it("names a thing by any of its names, however they are written", () => {
     expect(isCalled("биткойн", ["Bitcoin", "btc", "Биткойн"])).toBe(true);

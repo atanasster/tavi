@@ -245,6 +245,9 @@ export const SCHEMA_VECTORS = {
       valid: true,
     },
     { name: "a page put back", schema: "DevicePayload", value: { action: "arrange", do: "back", page: 3 }, valid: true },
+    { name: "an empty page that is up", schema: "DevicePayload", value: { action: "arrange", do: "new" }, valid: true },
+    { name: "a screen with room for four things on a page", schema: "DevicePayload", value: { action: "display", capabilities, pages: 4 }, valid: true },
+    { name: "a screen with room for none", schema: "DevicePayload", value: { action: "display", capabilities, pages: 0 }, valid: false },
     {
       name: "a thing in the place of none",
       schema: "DevicePayload",

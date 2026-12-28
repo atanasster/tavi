@@ -18,7 +18,7 @@ import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
 import { registerPageTool } from "../features/device/page-tool.js";
-import { createDevicePages, type PagePerson } from "../features/device/pages.js";
+import { createDevicePages, OWN_DEVICE, type PagePerson } from "../features/device/pages.js";
 import { createReads } from "../features/device/reads.js";
 import { STOPPED_LATE, createDeviceCalls } from "../features/device/calls.js";
 import { createDeviceCatalogs } from "../features/device/catalogs.js";
@@ -339,7 +339,7 @@ export function composeSchedules(composed: RoutinesContext) {
     dataDirectory: options.dataDirectory,
     tasks: persistencePort.repositories.tasks,
     kinds: { price: pricePages(prices), weather: weatherPages(weather) },
-    personOf,
+    personOf: async (workspaceId, deviceId) => await personOf(workspaceId, deviceId === OWN_DEVICE ? undefined : deviceId),
     reads,
     now: () => clock.now(),
     ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),

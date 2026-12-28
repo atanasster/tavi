@@ -10,7 +10,7 @@ import { calendarDay, there } from "./there.js";
 import { weatherWords } from "./words.js";
 
 /** The weather tool's id. */
-const WEATHER_TOOL_ID = "weather.forecast";
+export const WEATHER_TOOL_ID = "weather.forecast";
 
 const InputSchema = z.strictObject({
   place: z

@@ -615,7 +615,8 @@
                 "back",
                 "take",
                 "move",
-                "swap"
+                "swap",
+                "new"
               ]
             },
             "page": {
@@ -1410,6 +1411,12 @@
               "type": "string",
               "pattern": "^[A-Za-z0-9_.-]{1,32}$",
               "x-tavi-since": 15
+            },
+            "pages": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6,
+              "x-tavi-since": 17
             }
           },
           "required": [

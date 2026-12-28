@@ -668,6 +668,20 @@
       "line": "{\"type\":\"request\",\"requestId\":\"p1\",\"command\":\"device\",\"payload\":{\"action\":\"seen\",\"things\":[4],\"light\":\"lit\"}}"
     },
     {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "p1",
+        "ok": true,
+        "result": {
+          "taken": true
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"p1\",\"ok\":true,\"result\":{\"taken\":true}}"
+    },
+    {
       "from": "device",
       "definition": "Request",
       "valid": true,
@@ -682,6 +696,20 @@
         }
       },
       "line": "{\"type\":\"request\",\"requestId\":\"p2\",\"command\":\"device\",\"payload\":{\"action\":\"arrange\",\"do\":\"remove\",\"page\":3}}"
+    },
+    {
+      "from": "owner",
+      "definition": "Response",
+      "valid": true,
+      "frame": {
+        "type": "response",
+        "requestId": "p2",
+        "ok": true,
+        "result": {
+          "taken": true
+        }
+      },
+      "line": "{\"type\":\"response\",\"requestId\":\"p2\",\"ok\":true,\"result\":{\"taken\":true}}"
     },
     {
       "from": "device",
@@ -1765,10 +1793,10 @@
         "ok": false,
         "error": {
           "code": "NOT_AUTHORIZED",
-          "message": "a screen renderer's connection may send only device display, device input and unsubscribe"
+          "message": "a screen renderer's connection may send only device display, input, seen and arrange, and unsubscribe"
         }
       },
-      "line": "{\"type\":\"response\",\"requestId\":\"w1\",\"ok\":false,\"error\":{\"code\":\"NOT_AUTHORIZED\",\"message\":\"a screen renderer's connection may send only device display, device input and unsubscribe\"}}"
+      "line": "{\"type\":\"response\",\"requestId\":\"w1\",\"ok\":false,\"error\":{\"code\":\"NOT_AUTHORIZED\",\"message\":\"a screen renderer's connection may send only device display, input, seen and arrange, and unsubscribe\"}}"
     }
   ],
   "refusedHellos": [

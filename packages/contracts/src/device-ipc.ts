@@ -74,7 +74,7 @@ export const DEVICE_PAYLOAD_FIELDS_SINCE: Readonly<Record<string, Readonly<Recor
   seen: { light: 17 },
   arrange: { do: 17 },
   watch: { "cameras.source": 14 },
-  display: { part: 15 },
+  display: { part: 15, pages: 17 },
 };
 
 /** A payload field a later device protocol added: its name and the version. */
@@ -1018,7 +1018,7 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
    * `display.scene` at once, then `device.cue`, `display.attend`, `display.speech`, `display.caption`, `display.card`,
    * `display.status` and `display.clear` as the scene changes: what fits the screen and what it may show. It is apart
    * from `watch`, so the sidecar keeps its effects, its camera and its load. A connection that has sent `display` may
-   * send only `display`, `input` and `unsubscribe` from then on: a screen cannot speak as the sidecar.
+   * send only `DEVICE_SCREEN_ACTIONS` and `unsubscribe` from then on: a screen cannot speak as the sidecar.
    */
   z.strictObject({
     action: z.literal("display"),
@@ -1028,6 +1028,11 @@ export const DevicePayloadSchema = z.discriminatedUnion("action", [
      * Taken where the board's approved manifest declares a screen, and shown no more than that one says.
      */
     part: sinceDeviceProtocol(15, LinkNameSchema.optional()),
+    /**
+     * Device protocol 17: it has pages for what it is asked for, and so many things on one at the most. Its subscription then has
+     * `device.pages` and `device.fill`, as a named device's watch does, and it may say `seen` and `arrange`.
+     */
+    pages: sinceDeviceProtocol(17, z.number().int().min(1).max(DEVICE_PAGE_HOLDS_MAX).optional()),
   }),
   /** What a person did on the screen (`DisplayInputSchema`), through the owner's one gate (`DeviceInputResult`). */
   z.strictObject({ action: z.literal("input"), input: DisplayInputSchema }),
@@ -1116,14 +1121,16 @@ export type DevicePayload = z.infer<typeof DevicePayloadSchema>;
 export const DEVICE_OWNER_ONLY_ACTIONS = ["simulate", "clock"] as const satisfies readonly DevicePayload["action"][];
 
 /**
- * What a screen's connection may ask of `device`: attach its screen, and send its input (and `unsubscribe`). A
- * connection that sent `display`, or whose hello said `client: "display"`, may send nothing else.
+ * What a screen's connection may ask of `device`: attach its screen, send its input, and say what is looked at of its pages
+ * and what a person did with these (and `unsubscribe`). A connection that sent `display`, or whose hello said
+ * `client: "display"`, may send nothing else.
  */
-export const DEVICE_SCREEN_ACTIONS = ["display", "input"] as const satisfies readonly DevicePayload["action"][];
+export const DEVICE_SCREEN_ACTIONS = ["display", "input", "seen", "arrange"] as const satisfies readonly DevicePayload["action"][];
 /** The device protocol whose hello may say `client: "display"`: an owner before it refuses that hello. */
 export const DEVICE_DISPLAY_ROLE_SINCE = 10;
 /** The device endpoint's `NOT_AUTHORIZED` message to a screen renderer's connection that asks for anything else. */
-export const DEVICE_SCREEN_ONLY_MESSAGE = "a screen renderer's connection may send only device display, device input and unsubscribe";
+export const DEVICE_SCREEN_ONLY_MESSAGE =
+  "a screen renderer's connection may send only device display, input, seen and arrange, and unsubscribe";
 
 /** The board's load after `device simulate`: the level in force now, and whether it is forced. */
 export const DeviceSimulateResultSchema = z.strictObject({ qos: z.enum(DEVICE_QOS_LEVELS), forced: z.boolean() });
@@ -1284,7 +1291,8 @@ export const DEVICE_ANSWER_SCHEMAS = {
  *   an answer that it draws (`device brief`'s `figures`).
  * - 17: the pages a person asked a named device for, and what they show: that it has them (`capabilities.pages`), the
  *   `device.pages` and `device.fill` events on its watch, what is looked at (`device seen`), and what the person did with
- *   them there (`device arrange`).
+ *   them there (`device arrange`). A screen's own connection has them the same way, where the screen said how many things a
+ *   page of it holds (`device display`'s `pages`).
  *
  * An event's envelope keeps `protocolVersion: CLIENT_PROTOCOL_VERSION`: a device's events are client events.
  */

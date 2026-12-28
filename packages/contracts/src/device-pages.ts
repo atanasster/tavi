@@ -48,11 +48,14 @@ export function fillsPage(deeps: readonly number[]): boolean {
   return half(0) && at === deeps.length;
 }
 
+/** What a person called a page. */
+export const DevicePageNameSchema = shownText(24);
+
 export const DEVICE_PAGES_MESSAGE = "each page and each thing has a number of its own, and go and rest name one of the pages";
 const DevicePageSchema = z.strictObject({
   id: DevicePageIdSchema,
   /** What a person called it; without one it is called by what is on it. */
-  name: shownText(24).optional(),
+  name: DevicePageNameSchema.optional(),
   on: z
     .array(DevicePageThingSchema)
     .min(1)
@@ -163,12 +166,16 @@ export const DeviceSeenSchema = z.object(DEVICE_SEEN);
 export type DeviceSeen = z.infer<typeof DeviceSeenSchema>;
 
 /** What a person did with the pages at the board. It is answered with the whole list (`pages`). */
-export const DEVICE_ARRANGES = ["remove", "back", "take", "move", "swap"] as const;
+export const DEVICE_ARRANGES = ["remove", "back", "take", "move", "swap", "new"] as const;
 export type DeviceArrangeDo = (typeof DEVICE_ARRANGES)[number];
 export const DEVICE_ARRANGE_MESSAGE =
-  "remove names a page, back perhaps one, take a thing, move a thing and perhaps a page, swap two things";
+  "remove names a page, back perhaps one, take a thing, move a thing and perhaps a page, swap two things, new nothing";
 export const DEVICE_ARRANGE = {
-  /** A page removed, or put back; a thing taken off, moved to a page (to a new one, where none is named), or put in the place of another. */
+  /**
+   * A page removed, or put back; a thing taken off, moved to a page (to a new one, where none is named), or put in the place of another.
+   * `new`: a page with nothing on it is up there, and what is asked for next has it to itself. It is the device's own until then, in no
+   * list, and so for as long only as it is looked at: until the next `seen`.
+   */
   do: z.enum(DEVICE_ARRANGES),
   page: DevicePageIdSchema.optional(),
   thing: DevicePageIdSchema.optional(),
@@ -183,6 +190,7 @@ const ARRANGE_NAMES: Readonly<Record<DeviceArrangeDo, Partial<Record<"page" | "t
   take: { page: false, thing: true, with: false },
   move: { thing: true, with: false },
   swap: { page: false, thing: true, with: true },
+  new: { page: false, thing: false, with: false },
 };
 export const arranges = (what: DeviceArrange): boolean =>
   Object.entries(ARRANGE_NAMES[what.do]).every(([field, has]) => (what[field as "page" | "thing" | "with"] !== undefined) === has);

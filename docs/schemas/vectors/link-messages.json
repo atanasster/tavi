@@ -2732,6 +2732,14 @@
       }
     },
     {
+      "name": "an empty page that is up",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "new"
+      }
+    },
+    {
       "name": "cards to show",
       "from": "client",
       "message": {
@@ -5762,6 +5770,16 @@
         "type": "arrange",
         "do": "swap",
         "thing": 9
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "an empty page with a number",
+      "from": "client",
+      "message": {
+        "type": "arrange",
+        "do": "new",
+        "page": 3
       },
       "error": "malformed"
     },

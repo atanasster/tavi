@@ -3,6 +3,7 @@ import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
 import { registerPageTool } from "../../src/features/device/page-tool.js";
+import { OWN_DEVICE } from "../../src/features/device/pages.js";
 
 /** What a model does with a device's pages, when somebody asks in words of their own. */
 
@@ -33,13 +34,26 @@ describe("the tool for a device's pages", () => {
     await calls({ do: "put back" });
     await calls({ do: "keep" });
     await calls({ do: "clock", name: "Bitcoin" });
+    await calls({ do: "new page" });
+    await calls({ do: "call it", name: "Trip to Rome" });
     expect(did).toEqual([
       { do: "remove", called: "bitcoin" },
       { do: "remove", called: "софия" },
       { do: "back" },
       { do: "keep" },
       { do: "clock" },
+      { do: "new" },
+      { do: "name", name: "Trip to Rome" },
     ]);
+    await expect(calls({ do: "call it" })).rejects.toThrow("say which");
+  });
+
+  it("is offered in Home where the owner's own device has such a screen", async () => {
+    const own = new ToolRegistry();
+    registerPageTool(own, { pages: { has: (deviceId) => deviceId === OWN_DEVICE, saidIn: async () => undefined } });
+    const offered = async (task: unknown): Promise<boolean> =>
+      (await own.listOffered({ workspaceId: "default", task } as never)).some(({ id }) => id === "screen.pages");
+    expect([await offered({ chatKind: "home" }), await offered({}), await offered(undefined)]).toEqual([true, false, false]);
   });
 
   it("is no read that may be done twice, or beside another", () => {

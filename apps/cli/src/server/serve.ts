@@ -35,6 +35,8 @@ import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type C
 import { connectionOf, holderOf } from "../features/people/connection.js";
 import { refusedLevel } from "../features/people/levels.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
+import { PRICE_TOOL_ID } from "../features/prices/tools.js";
+import { WEATHER_TOOL_ID } from "../features/weather/tools.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
 import { readAgentTree, workerActivity } from "../features/agents/tree.js";
 import { artifactsReadCommand, browserCommand, type BrowserDependencies } from "../features/browser/owner.js";
@@ -53,6 +55,8 @@ import { servePipeWarning, windowsLogonFacts } from "../cli/windows-logon.js";
 import { approvedOf, cameraInForce, changedReadingsOf, changedToolsOf, screenInForce, speaksInForce } from "../features/device/declared.js";
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
+import { PAGES_TOOL_ID } from "../features/device/page-tool.js";
+import { OWN_DEVICE } from "../features/device/pages.js";
 import { peersOf } from "../features/device/peers.js";
 import { createHomeScreens, type HomeScreens } from "../features/device/home-screens.js";
 import { HOME_TOOL_ID, registerHomeTool } from "../features/device/home-tool.js";
@@ -1221,6 +1225,8 @@ export async function serve(
       ...(motionLinks.has(runtime) ? ["motion.stop"] : []),
       // Offered further only while a screen that can show them is attached.
       ...(displayQuestions.has(runtime) ? DISPLAY_TOOL_IDS : []),
+      // What its screen has pages for.
+      ...(runtime.devicePages.has(OWN_DEVICE) ? [PRICE_TOOL_ID, WEATHER_TOOL_ID, PAGES_TOOL_ID] : []),
       // Offered further only where the chat may read one.
       ...(runtime.devices.list().length > 0 ? [DEVICES_READ_TOOL_ID] : []),
       // Offered further only where a person named the home's sensors, and lets the device say something of them.
@@ -1813,6 +1819,7 @@ function watchNamedDevice(
             : [
                 runtime.devicePages.watch(deviceId, workspaceId, {
                   holds,
+                  by: connection,
                   pages: (list) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.pages", ...list }),
                   fill: (fill) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.fill", fill }),
                 }),
@@ -3403,6 +3410,8 @@ function attachConnectionScreen(
     readonly body?: ServedDevice;
     /** Asked before each beat: one that may be held no more is let go, and hears no beat again. */
     readonly mayHold?: () => Promise<boolean>;
+    /** The pages it has for what its device is asked for, and how many things one of them holds. */
+    readonly pages?: { readonly deviceId: string; readonly workspaceId: string; readonly holds: number } | undefined;
   } = {},
 ): { readonly ok: true; readonly subscriptionId: string } | IpcRefusal {
   const keepSubscription = options.keepSubscription ?? false;
@@ -3443,8 +3452,10 @@ function attachConnectionScreen(
   }
   let detach: (() => void) | undefined;
   let beat: ReturnType<typeof setInterval> | undefined;
+  let noPages: (() => void) | undefined;
   const release = () => {
     clearInterval(beat);
+    noPages?.();
     detach?.();
     if (displayHeldOf.get(connection)?.release === release) displayHeldOf.delete(connection);
   };
@@ -3463,6 +3474,15 @@ function attachConnectionScreen(
     };
   }
   detach = attached.detach;
+  if (options.pages !== undefined) {
+    const { deviceId, workspaceId, holds } = options.pages;
+    noPages = runtime.devicePages.watch(deviceId, workspaceId, {
+      holds: () => holds,
+      by: connection,
+      pages: (list) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.pages", ...list }),
+      fill: (fill) => connection.sendEvent(subscriptionId, { ...envelope(), kind: "device.fill", fill }),
+    });
+  }
   if (options.beat === true) {
     const { mayHold } = options;
     const sendBeat = () => connection.sendEvent(subscriptionId, { ...envelope(), kind: "display.beat" });
@@ -3508,6 +3528,7 @@ async function attachNamedScreen(
   connection: IpcConnection,
   requestId: string,
   capabilities: DisplayCapabilities,
+  pages: { readonly deviceId: string; readonly workspaceId: string; readonly holds: number } | undefined,
 ): Promise<{ readonly ok: true; readonly subscriptionId: string } | IpcRefusal> {
   // From here on it is a screen's, whatever comes of this.
   asScreen.add(connection);
@@ -3534,7 +3555,7 @@ async function attachNamedScreen(
       trust: "paired",
       capabilities: { ...capabilities, catalog: capabilities.catalog.filter((entry) => shows.has(entry)) },
     }),
-    { body: device, beat: true, mayHold: async () => isDeepStrictEqual(await inForce(), shows) },
+    { body: device, beat: true, pages, mayHold: async () => isDeepStrictEqual(await inForce(), shows) },
   );
 }
 
@@ -5507,7 +5528,7 @@ async function dispatchCommand(
       )
         return {
           ok: false,
-          error: { code: "NOT_AUTHORIZED", message: "a screen's connection may send only display, input and unsubscribe" },
+          error: { code: "NOT_AUTHORIZED", message: "a screen's connection may send only display, input, seen, arrange and unsubscribe" },
         };
       // Nor does the sidecar's connection become a screen: it keeps its camera, its load and its effects.
       const sidecar = cameraWatchOf.has(connection) || liveSidecars.get(runtime)?.has(connection) === true;
@@ -5529,6 +5550,16 @@ async function dispatchCommand(
           (await runtime.localChats.locality(model.connectionId)) === "local"
         );
       };
+      const pagesOn = (deviceId: string) =>
+        ({
+          seen: ({ action: _action, ...seen }) => runtime.devicePages.seen(deviceId, seen, connection),
+          arrange: ({ action: _action, ...arrange }) => runtime.devicePages.arrange(deviceId, arrange, connection),
+          pageSaid: {
+            means: (command) => runtime.devicePages.means(deviceId, workspaceId, command),
+            do: (command, key) => runtime.devicePages.said(deviceId, workspaceId, command, key),
+            other: () => runtime.devicePages.spokeOf(deviceId),
+          },
+        }) satisfies Partial<DeviceCommandDependencies>;
       const deps: DeviceCommandDependencies = {
         workspaceId,
         protocolVersion,
@@ -5925,16 +5956,17 @@ async function dispatchCommand(
           if (levels !== undefined) showCue(levels.cue);
           return { subscriptionId };
         },
-        attachDisplay: (capabilities) => {
+        attachDisplay: (capabilities, { holds }) => {
           const attached = attachConnectionScreen(
             runtime,
             connection,
             requestId,
             (subscriptionId) => ({ id: `socket:${subscriptionId}`, trust: "local", capabilities }),
-            { beat: true },
+            { beat: true, pages: holds === undefined ? undefined : { deviceId: OWN_DEVICE, workspaceId, holds } },
           );
           return attached.ok ? { ok: true, result: { subscriptionId: attached.subscriptionId } satisfies DeviceDisplayResult } : attached;
         },
+        ...pagesOn(OWN_DEVICE),
         approvalOf: async (approvalId) => await repositories.approvals.get(approvalId),
         voiceApprovable: voiceApprovableOn(runtime),
         asked: (approvalId) => state.deviceAsked.has(approvalId),
@@ -6034,14 +6066,8 @@ async function dispatchCommand(
                 return isIts && runtime.deviceCatalogs.taken(named.id, part, piece, runtime.clock.now());
               },
               chart: async ({ action: _action, ...chart }) => await homeScreensOf(runtime).chart(named.id, workspaceId, chart),
-              seen: ({ action: _action, ...seen }) => runtime.devicePages.seen(named.id, seen),
+              ...pagesOn(named.id),
               pagesHoldChanged: () => runtime.devicePages.holdsChanged(named.id),
-              arrange: ({ action: _action, ...arrange }) => runtime.devicePages.arrange(named.id, arrange),
-              pageSaid: {
-                means: (command) => runtime.devicePages.means(named.id, workspaceId, command),
-                do: (command, key) => runtime.devicePages.said(named.id, workspaceId, command, key),
-                other: () => runtime.devicePages.spokeOf(named.id),
-              },
               takeSetting: async ({ action: _action, part = null, ...said }) => await settingsOf(runtime).said(named.id, part, said),
               loudness: async (change) => {
                 const device = named.record();
@@ -6062,8 +6088,9 @@ async function dispatchCommand(
                     runtime.logger.warn("a card's answer was not taken", { device: named.id, taskId, code: decided.error.code });
                   return decided.ok;
                 }),
-              attachDisplay: async (capabilities, part) => {
-                const attached = await attachNamedScreen(runtime, named, part ?? null, connection, requestId, capabilities);
+              attachDisplay: async (capabilities, { part, holds }) => {
+                const pages = holds === undefined ? undefined : { deviceId: named.id, workspaceId, holds };
+                const attached = await attachNamedScreen(runtime, named, part ?? null, connection, requestId, capabilities, pages);
                 if (!attached.ok) return attached;
                 return { ok: true, result: { subscriptionId: attached.subscriptionId } satisfies DeviceDisplayResult };
               },

@@ -54,6 +54,10 @@ export const device = {
   "page.clock": "The clock comes back when nobody is here.",
   "page.noneIsUp": "This page always stays. Only pages you asked for can be removed or kept up.",
   "page.noRoom": "There is no room for {page}. Remove another page first.",
+  "page.called": "This page is called {page} now.",
+  "page.noName": "Only a page you asked for can have a name.",
+  "page.new": "What you ask for next gets a page of its own.",
+  "page.noNew": "All six pages are full. Remove one first.",
   /** What comes next of the weather, on a small screen: `line` and `brief` of a page (`device-pages.ts`), 64 and 24 characters at most. */
   "weather.rain": "Rain",
   "weather.lightRain": "Light rain",

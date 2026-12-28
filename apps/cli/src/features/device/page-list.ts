@@ -1,4 +1,4 @@
-import { DEVICE_PAGE_ID_MAX, DEVICE_PAGES_MAX, type DeviceThingKind } from "@tavi/contracts";
+import { DEVICE_PAGES_MAX, type DeviceThingKind } from "@tavi/contracts";
 
 /**
  * The pages a person asked a device for, as a list: what is asked for joins one, makes one, or finds the one it is on, and what
@@ -94,6 +94,8 @@ export const thingsOf = (list: PageList): readonly PageThing[] => list.pages.fla
 export const pageOf = (list: PageList, thing: number): ListedPage | undefined =>
   list.pages.find(({ on }) => on.some(({ id }) => id === thing));
 
+/** A screen gives numbers from here on to the pages that are made there, until it is told of them. */
+const SCREENS_OWN = 0xf000;
 /** A number that nothing has, nor what can still be put back. */
 function nextId(list: PageList, removed: readonly Removed[]): number {
   const taken = new Set([
@@ -101,7 +103,7 @@ function nextId(list: PageList, removed: readonly Removed[]): number {
     ...removed.flatMap(({ page }) => [page.id, ...page.on.map(({ id }) => id)]),
   ]);
   let next = list.last;
-  do next = next >= DEVICE_PAGE_ID_MAX ? 1 : next + 1;
+  do next = next + 1 >= SCREENS_OWN ? 1 : next + 1;
   while (taken.has(next));
   return next;
 }

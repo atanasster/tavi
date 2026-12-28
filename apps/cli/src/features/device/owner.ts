@@ -351,9 +351,12 @@ export interface DeviceCommandDependencies {
   /**
    * Attaches this connection as a screen (`device display`): a subscription carrying the scene, fitted to
    * `capabilities`. Refused when the owner holds as many screens as it may. Absent: the owner holds no screens. `part` is the
-   * board that has it, of a device served by name.
+   * board that has it, of a device served by name; `holds`, how many things a page of it has room for, where it has pages.
    */
-  readonly attachDisplay?: (capabilities: DisplayCapabilities, part?: string) => DeviceAnswer | Promise<DeviceAnswer>;
+  readonly attachDisplay?: (
+    capabilities: DisplayCapabilities,
+    of: { readonly part?: string | undefined; readonly holds?: number | undefined },
+  ) => DeviceAnswer | Promise<DeviceAnswer>;
   readonly camera: DeviceCamera;
   /** The approval row `device decide` names, to check it is Home's and pending. */
   readonly approvalOf: (approvalId: string) => Promise<ApprovalRecord | undefined>;
@@ -556,7 +559,7 @@ export async function deviceCommand(deps: DeviceCommandDependencies, input: Devi
   if (input.action === "decide") return await decideOnDevice(deps, principalId, input);
   if (input.action === "display")
     return (
-      (await deps.attachDisplay?.(input.capabilities, input.part)) ?? {
+      (await deps.attachDisplay?.(input.capabilities, { part: input.part, holds: input.pages })) ?? {
         ok: false,
         error: { code: "UNSUPPORTED", message: "this owner holds no screen" },
       }
@@ -892,6 +895,14 @@ function pageWords({ done, page = "" }: PageSaid, locale: Locale): string {
       return t("page.noneIsUp");
     case "no room":
       return t("page.noRoom", { page });
+    case "called":
+      return t("page.called", { page });
+    case "no name":
+      return t("page.noName");
+    case "goes on a new page":
+      return t("page.new");
+    case "no new page":
+      return t("page.noNew");
   }
 }
 
