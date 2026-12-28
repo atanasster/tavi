@@ -271,6 +271,7 @@ export function ChatMain({
             onPhotoUnseen={setPhotoUnseen}
           />
         }
+        pane={pane}
         content={
           pane === "transcript" ? undefined : current === undefined ? (
             <p>{t("ui.parts.noChatSelected")}</p>

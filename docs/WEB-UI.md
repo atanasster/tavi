@@ -797,9 +797,10 @@ command it ran, the URL it fetched, the question it asked), and a run of them
 folds into a single block saying how many there were and how many failed. A
 block stays open or folded as you left it while its calls run. Each turn's own
 prompt stays at the top of the transcript while its answer streams past, and the
-view follows that answer while you are near the bottom, stopping the moment you
-scroll up. A message you send comes into view wherever you were, and the view
-follows until it reaches the top, so a long answer is read from its start; with
+view follows that answer while you are at the bottom, stopping the moment you
+scroll up; scroll back down to near the bottom and it follows again. Only what
+arrives moves the view, never your own scrolling. A message you send comes into
+view wherever you were, and the view follows until it reaches the top, so a long answer is read from its start; with
 more below the fold, **Jump to latest** takes you to the end and follows from
 there. A round waiting on you is always scrolled into view, and so is a new
 question, review, worker's ask or memory card. One entry the
@@ -812,7 +813,8 @@ back).
 
 ### Transcript, Trajectory, Held files and Agents
 
-Beside **Transcript**, the chat has three other views:
+Beside **Transcript**, the chat has three other views, each opened at its top;
+**Transcript** comes back where you left it:
 
 - **Trajectory** restores retained tool inputs, results and model identities
   from saved checkpoints and accounting records. Older calls may lack

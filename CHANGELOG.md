@@ -296,6 +296,10 @@ change behaviour or stored data.
 
 ### Fixed
 
+- The web chat no longer jumps under your finger. Scrolling up stops following an answer at once, and
+  scrolling back down moves nothing by itself. It used to snap to the end from 96 pixels away.
+- Trajectory, Held files and Agents open at their top, not at their end, and the transcript comes back where
+  you left it.
 - An invite, a password link and a new device's code carry this computer's address in numbers, also on
   a page opened by its `.local` name, which many phones cannot look up. **Copy** works on a home's
   plain http address too.

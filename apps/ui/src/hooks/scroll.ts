@@ -5,14 +5,17 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
  *
  * A transcript that always jumps to the bottom takes the page away from a
  * reader who scrolled up to read something; one that never does makes them
- * chase a stream. So the rule is threshold-based: while the reader is near the
- * bottom the view follows the stream, and the moment they scroll away it stops
- * and offers to catch up, counting what arrived meanwhile.
+ * chase a stream. So the view follows the stream while the reader is at the
+ * bottom, stops the moment they scroll up, and offers to catch up, counting
+ * what arrived meanwhile; scrolling back down to near the bottom follows again.
+ *
+ * Only what arrives moves the view. A reader's own scroll never does: moved
+ * under a finger, the page jumps.
  *
  * Focus is never moved by any of this: scrolling is not focusing.
  */
 
-/** How close to the bottom counts as "following the stream", in pixels. */
+/** How close to the bottom a reader scrolling down comes to follow the stream again, in pixels. */
 export const FOLLOW_THRESHOLD = 96;
 /** The room left above a sent message brought to the top of the view, in pixels. */
 export const TURN_GAP = 12;
@@ -36,7 +39,18 @@ interface AutoscrollMoments {
   readonly turn?: string | undefined;
   /** What waits on the reader, by id: each new one is brought into view (`ASK_SELECTOR`). */
   readonly asks?: readonly string[] | undefined;
+  /**
+   * What the scroller shows in the transcript's place (the chat's trajectory, its held files), by name: read from its
+   * top, and not followed. Absent, the transcript, back where the reader left it.
+   */
+  readonly aside?: string | undefined;
 }
+
+/** How far down `element` can be scrolled. */
+const endOf = (element: HTMLElement): number => Math.max(0, element.scrollHeight - element.clientHeight);
+
+/** Where `element` is scrolled to, within what there is: iOS bounces past both ends, which is no place to read from. */
+const placeOf = (element: HTMLElement): number => Math.min(Math.max(0, element.scrollTop), endOf(element));
 
 /**
  * Keep `ref`'s scroll container at the bottom while the reader is there, and
@@ -62,7 +76,7 @@ export function useAutoscroll(
   size: number,
   entries: number,
   of?: string,
-  { turn, asks = [] }: AutoscrollMoments = {},
+  { turn, asks = [], aside }: AutoscrollMoments = {},
 ): Autoscroll {
   const [following, setFollowing] = useState(true);
   const [missed, setMissed] = useState(0);
@@ -75,38 +89,95 @@ export function useAutoscroll(
   const held = useRef<string | undefined>(undefined);
   /** Where this hook last moved the view: the scroll event that comes of it is not the reader's. */
   const moved = useRef<number | undefined>(undefined);
+  /** Where the view last was: a scroll event says only where it is now, not which way the reader went. */
+  const last = useRef(0);
+  /** `following` as of now, for an observer or a scroll that comes before the next render. */
+  const followingNow = useRef(true);
+  const asideNow = useRef(aside);
+  /** Where the reader left the transcript for a view beside it. */
+  const left = useRef(0);
 
-  const atBottom = useCallback(
-    (element: HTMLElement): boolean => element.scrollHeight - element.scrollTop - element.clientHeight <= FOLLOW_THRESHOLD,
-    [],
-  );
+  const follow = useCallback((now: boolean): void => {
+    followingNow.current = now;
+    setFollowing(now);
+  }, []);
 
-  /** The end of what there is to read, or the message of the turn held, should that come first. */
-  const place = useCallback((element: HTMLElement): void => {
-    const message = [...element.querySelectorAll<HTMLElement>("[data-run]")].find((each) => each.dataset["run"] === held.current);
-    const top =
-      message === undefined
-        ? element.scrollHeight
-        : Math.max(0, element.scrollTop + message.getBoundingClientRect().top - element.getBoundingClientRect().top - TURN_GAP);
+  const atBottom = useCallback((element: HTMLElement): boolean => endOf(element) - element.scrollTop <= FOLLOW_THRESHOLD, []);
+
+  const scrollTo = useCallback((element: HTMLElement, top: number): void => {
     const before = element.scrollTop;
     element.scrollTop = top;
     if (element.scrollTop !== before) moved.current = element.scrollTop;
+    last.current = placeOf(element);
   }, []);
+
+  /** The end of what there is to read, or the message of the turn held, should that come first. */
+  const place = useCallback(
+    (element: HTMLElement): void => {
+      if (asideNow.current !== undefined) return;
+      const message = [...element.querySelectorAll<HTMLElement>("[data-run]")].find((each) => each.dataset["run"] === held.current);
+      const top =
+        message === undefined
+          ? element.scrollHeight
+          : Math.max(0, element.scrollTop + message.getBoundingClientRect().top - element.getBoundingClientRect().top - TURN_GAP);
+      scrollTo(element, top);
+    },
+    [scrollTo],
+  );
+
+  /** Something arrived: gone to by a reader who follows, or counted for one who does not. */
+  const settle = useCallback(
+    (element: HTMLElement): void => {
+      const { entries, size } = latest.current;
+      if (followingNow.current) {
+        if (asideNow.current !== undefined) return;
+        place(element);
+        if (atBottom(element)) {
+          seen.current = { entries, size };
+          setMissed(0);
+          setBehind(false);
+          return;
+        }
+      }
+      setMissed(Math.max(0, entries - seen.current.entries));
+      setBehind(size > seen.current.size);
+    },
+    [place, atBottom],
+  );
+
+  // First of the layout effects: the ones below read it.
+  useLayoutEffect(() => {
+    latest.current = { entries, size, of };
+  });
 
   // Another session: its own scroll state, not the last one's.
   useLayoutEffect(() => {
     seen.current = { entries, size };
-    latest.current = { entries, size, of };
-    setFollowing(true);
+    follow(true);
     setMissed(0);
     setBehind(false);
     // A new chat's first turn is keyed by its operation until the task is named: the same chat, the same turn.
     if (held.current !== turn) held.current = undefined;
     const element = ref.current;
-    if (element !== null) place(element);
+    if (element !== null) {
+      if (asideNow.current === undefined) place(element);
+      else scrollTo(element, 0);
+    }
     // Deliberately keyed on `of` alone: this is a reset, not a per-entry effect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [of]);
+
+  // Another view in the transcript's place starts at its top; the transcript comes back where it was, or at its end.
+  useLayoutEffect(() => {
+    const before = asideNow.current;
+    asideNow.current = aside;
+    const element = ref.current;
+    if (element === null || before === aside) return;
+    if (before === undefined) left.current = last.current;
+    if (aside !== undefined) scrollTo(element, 0);
+    else if (followingNow.current) settle(element);
+    else scrollTo(element, left.current);
+  }, [ref, scrollTo, settle, aside]);
 
   // A turn was sent: the reader asked for this, wherever they were. A chat opened with a turn going is opened, not sent to.
   const lastTurn = useRef({ turn, of });
@@ -115,15 +186,12 @@ export function useAutoscroll(
     lastTurn.current = { turn, of };
     if (turn === undefined || turn === before.turn || (before.of !== undefined && before.of !== of)) return;
     held.current = turn;
-    setFollowing(true);
-    if (ref.current !== null) place(ref.current);
-  }, [ref, place, turn, of]);
+    follow(true);
+    if (ref.current !== null) settle(ref.current);
+  }, [ref, follow, settle, turn, of]);
 
   // Whether the reader is following is theirs to decide, by scrolling. Bound
   // once: what the handler needs is read from a ref, not from its closure.
-  useEffect(() => {
-    latest.current = { entries, size, of };
-  });
   useEffect(() => {
     const element = ref.current;
     if (element === null) return;
@@ -131,11 +199,17 @@ export function useAutoscroll(
       // This hook's own move says nothing of the reader: the view may have grown since, and be far from the end by now.
       const own = moved.current === element.scrollTop;
       moved.current = undefined;
-      if (own) return;
+      const before = last.current;
+      const top = placeOf(element);
+      last.current = top;
+      if (own || asideNow.current !== undefined) return;
       held.current = undefined;
-      const bottom = atBottom(element);
-      setFollowing(bottom);
-      if (bottom) {
+      const short = endOf(element) - top;
+      // At the end (to a fraction of a pixel) follows, whichever way it was come by: content that shrank moves the view up too.
+      if (short <= 1) follow(true);
+      else if (top < before || short > FOLLOW_THRESHOLD) follow(false);
+      else if (top > before) follow(true);
+      if (followingNow.current) {
         seen.current = { entries: latest.current.entries, size: latest.current.size };
         setMissed(0);
         setBehind(false);
@@ -143,13 +217,11 @@ export function useAutoscroll(
     };
     element.addEventListener("scroll", onScroll, { passive: true });
     return () => element.removeEventListener("scroll", onScroll);
-  }, [ref, atBottom]);
+  }, [ref, follow]);
 
   // The scroller itself resized (the composer grew with attachments or a long draft, the window shrank): a reader
   // following the end keeps it, rather than its last lines slipping under the composer. Read from a ref, so the
   // observer is bound once.
-  const followingNow = useRef(following);
-  followingNow.current = following;
   useEffect(() => {
     const element = ref.current;
     if (element === null || typeof ResizeObserver !== "function") return;
@@ -171,23 +243,11 @@ export function useAutoscroll(
     return () => observer.disconnect();
   }, [ref, place]);
 
-  // Something arrived: followed to, or counted. A layout effect, so the view
-  // never paints one frame at the old position before catching up.
+  // A layout effect, so the view never paints one frame at the old position before catching up. Not keyed on
+  // `following`: the reader's own scroll changes that, and must not move the view.
   useLayoutEffect(() => {
-    const element = ref.current;
-    if (element === null) return;
-    if (following) {
-      place(element);
-      if (atBottom(element)) {
-        seen.current = { entries, size };
-        setMissed(0);
-        setBehind(false);
-        return;
-      }
-    }
-    setMissed(Math.max(0, entries - seen.current.entries));
-    setBehind(size > seen.current.size);
-  }, [ref, place, atBottom, size, entries, following]);
+    if (ref.current !== null) settle(ref.current);
+  }, [ref, settle, size, entries]);
 
   // A new card waits on the reader: an ask they cannot see is an ask they cannot answer. Keyed by its words, so
   // a new array of the same asks is nothing new; what a chat holds as it opens is not new either.
@@ -211,10 +271,10 @@ export function useAutoscroll(
     held.current = undefined;
     place(element);
     seen.current = { entries: latest.current.entries, size: latest.current.size };
-    setFollowing(true);
+    follow(true);
     setMissed(0);
     setBehind(false);
-  }, [ref, place]);
+  }, [ref, follow, place]);
 
   return { following, missed, behind, jump };
 }

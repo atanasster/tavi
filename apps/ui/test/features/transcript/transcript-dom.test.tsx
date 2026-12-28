@@ -394,6 +394,56 @@ describe("scroll discipline", () => {
     });
   });
 
+  /** The reader's own scroll to `top`, as the browser tells of it. */
+  const scrollTo = async (runs: HTMLElement, top: number): Promise<void> => {
+    runs.scrollTop = top;
+    await act(async () => runs.dispatchEvent(new Event("scroll")));
+  };
+
+  it("leaves the view where the reader scrolls it, on the way back to the end too", async () => {
+    const page = await mount(<Harness count={1} />);
+    const runs = page.querySelector<HTMLDivElement>(".runs");
+    if (runs === null) throw new Error("no scroller");
+    measure(runs, { scrollHeight: 1000, clientHeight: 200 });
+    await scrollTo(runs, 500);
+    // Back within the threshold: following again, but nothing arrived, so nothing moves under the finger.
+    await scrollTo(runs, 800 - (FOLLOW_THRESHOLD - 1));
+    expect(page.querySelector(".state")?.textContent).toBe("following");
+    expect(runs.scrollTop).toBe(800 - (FOLLOW_THRESHOLD - 1));
+    // What arrives next is followed to.
+    await rerender(<Harness count={2} />);
+    expect(runs.scrollTop).toBe(1000);
+  });
+
+  it("stops following the moment the reader scrolls up, however little", async () => {
+    const page = await mount(<Harness count={1} size={10} />);
+    const runs = page.querySelector<HTMLDivElement>(".runs");
+    if (runs === null) throw new Error("no scroller");
+    measure(runs, { scrollHeight: 1000, clientHeight: 200 });
+    await scrollTo(runs, 800);
+    await scrollTo(runs, 788);
+    await rerender(<Harness count={1} size={20} />);
+    expect(runs.scrollTop).toBe(788);
+  });
+
+  it("takes an overscroll at either end for no move of the reader's", async () => {
+    const page = await mount(<Harness count={1} />);
+    const runs = page.querySelector<HTMLDivElement>(".runs");
+    if (runs === null) throw new Error("no scroller");
+    // Barely more than a view of it, as in the recording this came from: the page bounces past its top and back.
+    measure(runs, { scrollHeight: 240, clientHeight: 200 });
+    await scrollTo(runs, 40);
+    await scrollTo(runs, 0);
+    for (const top of [-60, -120, -70, -20, 0]) {
+      await scrollTo(runs, top);
+      expect(runs.scrollTop).toBe(top);
+    }
+    expect(page.querySelector(".state")?.textContent).not.toBe("following");
+    // Past the end and back: still at the end, still following.
+    for (const top of [40, 90, 60, 40]) await scrollTo(runs, top);
+    expect(page.querySelector(".state")?.textContent).toBe("following");
+  });
+
   it("gives a newly selected session its own scroll state, not the last one's", async () => {
     const page = await mount(<Harness count={40} of="task-1" />);
     const runs = page.querySelector<HTMLDivElement>(".runs");

@@ -47,7 +47,10 @@ export interface CanvasProps {
   readonly shareChat?: ReactNode;
   /** The chat's taint chip: what it read that Tavi does not trust, and the remedy. */
   readonly taintChip?: ReactNode;
+  /** What is shown in the transcript's place: the chat's trajectory, held files or agents. */
   readonly content?: ReactNode;
+  /** Which of the chat's views `content` is: each opens at its top. */
+  readonly pane?: string | undefined;
   readonly state: CanvasState;
   /** The session the main pane shows: every turn of one task this page holds. */
   readonly session: Session | undefined;
@@ -244,6 +247,7 @@ export function Canvas({
   shareChat,
   taintChip,
   content,
+  pane,
   state,
   session,
   acting,
@@ -322,7 +326,11 @@ export function Canvas({
     () => waitingAsks(runs ?? [], notices, workers, session?.waitsFor !== undefined),
     [runs, notices, workers, session?.waitsFor],
   );
-  const { behind, jump } = useAutoscroll(scroller, size + placed, entries + placed, session?.key, { turn, asks });
+  const { behind, jump } = useAutoscroll(scroller, size + placed, entries + placed, session?.key, {
+    turn,
+    asks,
+    aside: content === undefined ? undefined : (pane ?? "aside"),
+  });
   const placedAt = (index: number) => (
     <>
       {(dividers.get(index) ?? []).map((notice) => (
@@ -585,7 +593,7 @@ export function Canvas({
             lastingChat={latest !== undefined && lastingChatOf(latest, state)}
           />
         ) : null}
-        {behind ? (
+        {behind && content === undefined ? (
           <p className="jump-latest">
             <Button
               size="sm"
