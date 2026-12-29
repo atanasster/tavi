@@ -179,7 +179,9 @@ async function hardware({
       if (payload.action === "place") {
         asked.push(payload);
       }
-      if (refuse[payload.action] !== undefined) return { ok: false, error: refuse[payload.action] };
+      const refusal = refuse[payload.action];
+      if (refusal?.code === "HANGS") await new Promise(() => undefined);
+      if (refusal !== undefined) return { ok: false, error: refusal };
       return { ok: true, result: { device: one, watches, rooms: ["Kitchen"], reads: true } };
     }
     if (payload.action === "ports") return { ok: true, result: { ports } };
@@ -880,6 +882,44 @@ describe("Settings → Hardware", () => {
         await act(async () => await vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
         await settle();
         expect(says()[0]).toBe("No leak.");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is not known either once Tavi hangs, and is looked at at once when the page is shown again", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "Date"] });
+      try {
+        const refuse: Record<string, { code: string; message: string }> = {};
+        const { section } = await watching([SINK], refuse);
+        const says = () => section.querySelector("fieldset p")?.textContent;
+        const shown = async (): Promise<void> => {
+          await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+          await settle();
+        };
+        expect(says()).toBe("No leak.");
+        // The computer slept, and no beat came meanwhile.
+        vi.setSystemTime(Date.now() + 3_600_000);
+        await shown();
+        expect(says()).toBe("No leak.");
+        refuse["watches"] = { code: "HANGS", message: "" };
+        await act(async () => await vi.advanceTimersByTimeAsync(3 * LIVE_POLL_MS));
+        await settle();
+        expect(says()).toMatch(/^Not heard since /u);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is not left standing as the page is shown again and Tavi says nothing", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "Date"] });
+      try {
+        const refuse: Record<string, { code: string; message: string }> = {};
+        const { section } = await watching([SINK], refuse);
+        refuse["watches"] = { code: "HANGS", message: "" };
+        vi.setSystemTime(Date.now() + 3_600_000);
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect(section.querySelector("fieldset p")?.textContent).toMatch(/^Not heard since /u);
       } finally {
         vi.useRealTimers();
       }

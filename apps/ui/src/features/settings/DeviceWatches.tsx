@@ -6,7 +6,7 @@ import {
   type ServedDeviceInfo,
   watchedAs,
 } from "@tavi/contracts";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
@@ -20,6 +20,9 @@ import { LoadState, PageNote } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { DeviceRoom } from "./DeviceRoom.js";
+
+/** With no answer for so long, how they are is not known: a question may hang, or wait for a connection, much longer before it fails. */
+const SILENT_MS = 12_000;
 
 type Translate = ReturnType<typeof useT>;
 type Place = Omit<Extract<HardwarePayload, { readonly action: "place" }>, "action" | "id" | "board" | "sensor">;
@@ -98,13 +101,30 @@ export function DeviceWatches({
   const t = useT();
   const { client } = useWorkspace();
   const timeZone = useTimeZone();
+  const answeredAt = useRef(0);
+  const [isSilent, setSilent] = useState(false);
+  const answered = (): void => {
+    answeredAt.current = Date.now();
+    setSilent(false);
+  };
   const { data, error, loading, reload, replace } = useLoaded(
-    () => ask<HardwareWatches>(client, "hardware", { action: "watches", id } satisfies HardwarePayload),
+    async () => {
+      const outcome = await ask<HardwareWatches>(client, "hardware", { action: "watches", id } satisfies HardwarePayload);
+      if (outcome.ok) answered();
+      return outcome;
+    },
     [id],
     { serial: true },
   );
-  // A door opens while somebody looks.
-  usePoll(reload, LIVE_POLL_MS);
+  // A door opens while somebody looks, and while nobody did, nothing was asked.
+  usePoll(
+    () => {
+      setSilent(Date.now() - answeredAt.current > SILENT_MS);
+      reload();
+    },
+    LIVE_POLL_MS,
+    { visibility: true },
+  );
   const { note, tone, run } = useAction(() => undefined);
   const watches = data?.watches ?? [];
   if (watches.length === 0 && (data !== undefined || error === undefined)) return null;
@@ -118,6 +138,7 @@ export function DeviceWatches({
       done = answer.ok;
       if (answer.ok) {
         replace(answer.value);
+        answered();
         onChange();
       }
       return mapOutcome(answer, () => t("settings.hardware.saved", { name }));
@@ -140,7 +161,7 @@ export function DeviceWatches({
         return (
           <fieldset key={`${one.board ?? ""}/${one.id}`} className="choices">
             <legend>{its}</legend>
-            <p>{stateWords(t, one, error !== undefined, timeZone)}</p>
+            <p>{stateWords(t, one, isSilent || error !== undefined, timeZone)}</p>
             <DeviceRoom
               of={its}
               now={room}
