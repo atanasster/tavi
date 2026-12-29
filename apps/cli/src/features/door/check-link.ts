@@ -103,6 +103,7 @@ function admitting(ask: AskAdmission, log: (line: string) => void) {
     ask,
     // There is nobody here to add it.
     asked: async () => await Promise.reject(new Error("no owner is here")),
+    reveals: async () => await Promise.reject(new Error("no owner is here")),
     describe: async () => false,
     nextRoot: () => undefined,
     trusts: async () => undefined,

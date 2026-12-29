@@ -1,6 +1,8 @@
 import { hostAndPort, JOIN_TICKET_MS, type JoinUnit, type LinkNotAsked } from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import type { UnitPlace } from "./nearby.js";
+import { createNumbers, type Revealed, type UnitNumber } from "./numbers.js";
 
 /** The most that ask at once, and of them from one address: anybody on the network can ask, and as anyone. */
 const ASKERS_MAX = 4;
@@ -29,10 +31,27 @@ export interface AskersOptions {
   readonly now: () => number;
 }
 
+/** What a unit that asks is told: why it is not listed, or the value that its number is made with, until it said its own. */
+export interface AskedUnit {
+  readonly refused?: LinkNotAsked;
+  readonly nonce?: string;
+}
+
 /** The units that ask to be added, for as long as they do. */
 export interface Askers {
-  /** One asks, from this address: undefined once it is listed, or why it is not. */
-  readonly ask: (unit: string, place: UnitPlace) => Promise<LinkNotAsked | undefined>;
+  /** One asks, from this address, and is listed or not. `commit` is what holds it to a value of its own, for a number in place of a code. */
+  readonly ask: (unit: string, place: UnitPlace, commit?: string) => Promise<AskedUnit>;
+  /** It says its value: whether that is the one it was held to, and its number is made. */
+  readonly reveal: (place: UnitPlace, said: Revealed) => boolean;
+  /** The number of one that is listed, once it is made and while it is good. */
+  readonly numberOf: (unit: string, place: UnitPlace) => UnitNumber["made"];
+  /**
+   * A person picked another number than is on it, or found none of them there: it is listed no more until it asks with
+   * another. With `made`, that one alone: the unit may show the next already.
+   */
+  readonly endNumber: (unit: string, place: UnitPlace, made?: UnitNumber["made"]) => void;
+  /** A person said no to it, or to its number, since. */
+  readonly isDeclined: (unit: string, place: UnitPlace) => boolean;
   /** Those listed, the one that has asked longest first. */
   readonly list: () => readonly Asker[];
   /** A person says that it is not theirs. */
@@ -50,6 +69,9 @@ interface Kept {
   /** What it said it is, once it answered; or when it was given up. */
   says: JoinUnit | undefined;
   failedMs: number | undefined;
+  number: UnitNumber | undefined;
+  /** A person ended its number. It is told so as long as it asks with that one. */
+  ended: boolean;
 }
 
 const keyOf = (unit: string, { address, port }: UnitPlace): string => `${hostAndPort(address, port)} ${unit}`;
@@ -62,6 +84,7 @@ const keyOf = (unit: string, { address, port }: UnitPlace): string => `${hostAnd
 export function createAskers({ mayCall, call, now }: AskersOptions): Askers {
   const askers = new Map<string, Kept>();
   const turnedAway = new Map<string, number>();
+  const numbers = createNumbers(now);
   const expire = (): void => {
     const at = now();
     for (const [key, { heardMs, failedMs }] of askers)
@@ -80,33 +103,80 @@ export function createAskers({ mayCall, call, now }: AskersOptions): Askers {
       if (says === undefined) kept.failedMs = now();
       return says !== undefined;
     });
-    const kept: Kept = { place, sinceMs: now(), heardMs: now(), called, says: undefined, failedMs: undefined };
+    const kept: Kept = {
+      place,
+      sinceMs: now(),
+      heardMs: now(),
+      called,
+      says: undefined,
+      failedMs: undefined,
+      number: undefined,
+      ended: false,
+    };
     return kept;
   };
+  /** The one listed there, or being called. */
+  const listed = (unit: string, place: UnitPlace): Kept | undefined => {
+    expire();
+    const kept = askers.get(keyOf(unit, place));
+    return kept?.ended === true ? undefined : kept;
+  };
+  /** The value to give it, if it is due one: the same again until it said its own, and none beside a number that is made. */
+  const nonceFor = (kept: Kept, commit: string | undefined): string | undefined => {
+    if (commit === undefined) kept.number = undefined;
+    else if (kept.number?.commit !== commit || numbers.isOver(kept.number)) kept.number = numbers.begin(commit);
+    return kept.number?.made === undefined ? kept.number?.nonce : undefined;
+  };
   return {
-    ask: async (unit, place) => {
-      if (!mayCall(place)) return "unreachable";
+    ask: async (unit, place, commit) => {
+      if (!mayCall(place)) return { refused: "unreachable" };
       expire();
       const key = keyOf(unit, place);
-      if (turnedAway.has(key)) return "declined";
+      if (turnedAway.has(key)) return { refused: "declined" };
       let kept = askers.get(key);
+      if (kept?.ended === true) {
+        if (commit === kept.number?.commit) {
+          kept.heardMs = now();
+          return { refused: "declined" };
+        }
+        // Somebody pressed for another on the unit.
+        askers.delete(key);
+        kept = undefined;
+      }
       if (kept === undefined) {
         const beside = [...askers.values()].filter(({ place: { address } }) => address === place.address).length;
-        if (askers.size >= ASKERS_MAX || beside >= ASKERS_PER_ADDRESS) return "full";
+        if (askers.size >= ASKERS_MAX || beside >= ASKERS_PER_ADDRESS) return { refused: "full" };
         kept = opened(unit, place);
         askers.set(key, kept);
       }
       kept.heardMs = now();
       const isIt = await kept.called;
       // A person may have said so meanwhile.
-      if (turnedAway.has(key)) return "declined";
-      return isIt ? undefined : "unreachable";
+      if (turnedAway.has(key)) return { refused: "declined" };
+      return isIt ? definedOnly({ nonce: nonceFor(kept, commit) }) : { refused: "unreachable" };
+    },
+    reveal: (place, said) => {
+      const number = listed(said.unit, place)?.number;
+      return number !== undefined && !numbers.isOver(number) && numbers.make(number, said);
+    },
+    numberOf: (unit, place) => {
+      const number = listed(unit, place)?.number;
+      return number === undefined || numbers.isOver(number) ? undefined : number.made;
+    },
+    endNumber: (unit, place, made) => {
+      const kept = listed(unit, place);
+      if (kept?.number !== undefined && (made === undefined || kept.number.made === made)) kept.ended = true;
+    },
+    isDeclined: (unit, place) => {
+      expire();
+      const key = keyOf(unit, place);
+      return turnedAway.has(key) || askers.get(key)?.ended === true;
     },
     list: () => {
       expire();
       return [...askers.values()]
-        .flatMap(({ place: { address, port }, says, sinceMs }) =>
-          says === undefined ? [] : [{ at: hostAndPort(address, port), says, sinceMs }],
+        .flatMap(({ place: { address, port }, says, sinceMs, ended }) =>
+          says === undefined || ended ? [] : [{ at: hostAndPort(address, port), says, sinceMs }],
         )
         .sort((one, other) => one.sinceMs - other.sinceMs);
     },

@@ -39,6 +39,30 @@ A unit with no Wi-Fi has no `prov-scan`, `prov-config` or `prov-ctrl`. A maker's
 - **The code on its screen** is made for that once, is kept in its memory alone, and is good for ten minutes or until the page is left. While it is shown it is the only code the unit takes, and the one on its label counts again after. Wrong tries at it are counted apart from the label's: five end it, and a new one needs a press on the unit.
 - **The ticket must be the picked server's.** The unit kept the certificate that server showed when it was asked. It takes a ticket only if the ticket's `root` vouches for that certificate, and its `server` is the id that was picked. Any other it answers with `kept`, `refused` `server`, and keeps nothing of it, and the code is worth nothing after: somebody else knows it. The connection must prove the certificate's key, as TLS has it, though nothing vouches for the certificate yet: a copy of the server's is easily had. A unit that could not reach the server has no certificate to hold a ticket to, and goes by the id until it has one, no better kept than one with a label. Otherwise somebody on the network who reads the code off the screen, and is quicker, would have the unit. A unit whose person picked no server takes any household's ticket, as now.
 
+**A number to find, in place of a code to type.** A unit whose person picked a server that takes it (`m` in [the door's record](LINK.md#3-over-the-network-classes-w-and-l)) may show six digits. The server shows an admin three such numbers, and the person picks the one that is on the unit. Once Tavi says that it is the right one, they say yes on the unit, and not before. **Later**: Tavi's server and the phone app do this; no board does yet.
+
+| | The unit | The server |
+| :--- | :--- | :--- |
+| 1 | Makes a value of 32 random bytes and says `asks` with `commit`, which binds it to that value | Calls it back as ever, and answers `asked` with `nonce`, a value of its own |
+| 2 | Says `reveal` with its value, and shows the number once it hears `numbered` | Checks it against `commit`, answers `numbered`, and shows the number among two others |
+| 3 | A person presses yes. Only then does it begin a session | Before that a person picked the number, and was told to press yes. It begins the session of 3 again and again until the unit takes it |
+| 4 | Takes the ticket, held to the picked server as above | Hands it over |
+
+With `H(what, …)` the first 32 bytes of the SHA-512 of `tavi-match-`, *what*, a zero byte and the parts one after another, each as its bytes:
+
+- `commit = H("commit", unit id, unit's value)`.
+- `all` is the unit's id (16 bytes), the server's id (8), `H("certificate", …)` of the certificate the unit was shown on that connection (DER, the server's own alone), whose key the connection must prove as above, the unit's value and the server's.
+- The number is the first eight bytes of `H("number", all)`, big-endian, modulo 1,000,000, written in six digits.
+- The password of the session, in place of the setup code, is `H("secret", all)` in lower-case hex. It is a secret of 32 bytes, which nobody has to type and nobody is shown.
+
+[`vectors/match-number.json`](schemas/vectors/match-number.json) holds examples. What makes it safe:
+
+- **Whoever stands between the two** shows the unit a certificate of their own, so the two numbers differ. A copy of the server's would make them the same, which is why its key is proved. The unit keeps the certificate it was shown first, and one that is shown another when it asks again makes no number of it. Being bound before it hears the other's value, neither end lets anybody look for a value that makes them the same: one try in a million fits.
+- **Both answers are needed.** The person's pick tells the server that it hears the right unit. Only the yes on the unit tells the unit that it hears the right server: until then it answers the session's first message as one that takes no code just now. A unit that took the server at its word would be anybody's who announced the home's name. The yes comes second: whoever stands between the two shares a secret with the unit as the server would, and a person who presses yes with no word from Tavi may be giving the unit to them. So the unit's screen says to press it only once Tavi has found the number, and Tavi says so then and at no other time.
+- **Tries are few.** A unit goes through this once for each press on it: where a server gives it another `nonce` when it asks again, its number is over and a person has to ask anew. The server gives out ten values in ten minutes, whoever asks and whether or not a number comes of them, and past that answers as one that takes no numbers. A value is used once. A secret is tried once too: where the unit answers that it is another, the number is over.
+- **Three to pick from**, because a person who is only asked whether two numbers are the same says yes. A wrong pick ends the number, and so does saying that none of the three is there: the unit is told `declined` for as long as it asks with that `commit`, and is listed again once a person has it ask with another, or with its code.
+- **While the number is on the screen no code is taken**, its label's neither. It is good for ten minutes, or until the page is left. A unit always offers its code instead: whoever is not signed in to Tavi has only that.
+
 **The label.** A setup code printed as a QR code is the text `tavi-unit:<unit id>:<setup code>`, such as `tavi-unit:5f0c1d2e3a4b59687786a5b4c3d2e1f0:48151623`, so that a scanned code is never tried at another unit. The eight digits stand beside it, for whoever types them.
 
 ## 3. The session

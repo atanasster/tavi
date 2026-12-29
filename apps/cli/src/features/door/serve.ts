@@ -4,6 +4,7 @@ import type { Connection } from "@tavi/client/node";
 import {
   DoorAdmissionSchema,
   DoorAskedSchema,
+  DoorRevealedSchema,
   DoorCertificateSchema,
   DoorStateSchema,
   DoorToldSchema,
@@ -152,6 +153,10 @@ export async function runDoor(dataDirectory: string, io: DoorIo, hooks: DoorHook
     asked: async (unit) => {
       if (owner === undefined) throw new Error("the owner is away");
       return await ask(owner, { action: "asks", ...unit }, DoorAskedSchema);
+    },
+    reveals: async (value) => {
+      if (owner === undefined) throw new Error("the owner is away");
+      return await ask(owner, { action: "reveal", ...value }, DoorRevealedSchema);
     },
     describe: async (payload) => {
       if (owner === undefined) throw new Error("the owner is away");

@@ -2,6 +2,7 @@ import type { IncomingMessage } from "node:http";
 import { createServer, type Server } from "node:https";
 import type { Socket } from "node:net";
 import type { Duplex } from "node:stream";
+import { TLSSocket } from "node:tls";
 
 import { LINK_HEADER_BYTES, LINK_JPEG_MAX_BYTES } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
@@ -83,7 +84,9 @@ export function openDoorListener({
       connected.add(client);
       reached.add(peer(request.socket));
       client.on("close", () => connected.delete(client));
-      onConnection(openLinkConnection(client, request.socket.remoteAddress ?? "", times));
+      // This connection's, and not the one shown now: that changes under those that are open.
+      const shown = request.socket instanceof TLSSocket ? request.socket.getX509Certificate()?.raw : undefined;
+      onConnection(openLinkConnection(client, request.socket.remoteAddress ?? "", times, shown));
     });
   };
 

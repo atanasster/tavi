@@ -197,7 +197,10 @@ describe("the devices of a home, from a page", () => {
         repositories,
         joiner: {
           nearby: async () => [{ at, says }],
-          asks: async () => undefined,
+          asks: async () => ({}),
+          reveals: () => false,
+          numbers: () => (tried.includes("none") ? [] : ["482193", "070615", "915820"]),
+          noneOfThem: () => void tried.push("none"),
           asking: () => (tried.includes("away") ? [] : [{ at, says, sinceMs: 0 }]),
           turnAway: () => void tried.push("away"),
           join: async (which, ticket) => {
@@ -238,7 +241,16 @@ describe("the devices of a home, from a page", () => {
         result: { state: "joined", unit },
       });
       expect(tried).toEqual([1, 2].map(() => ({ at, unit, code: "48151623" })));
-      for (const payload of [{ action: "nearby" }, join] as const)
+      const numbers = { action: "numbers", at, unit } as const;
+      expect(await ask(numbers)).toEqual({ ok: true, result: { numbers: ["482193", "070615", "915820"] } });
+      const picked = { action: "join", at, unit, number: "482193" } as const;
+      expect(await ask(picked, { door: async () => "on", ticket })).toMatchObject(refusedWith("people.passwordAgain", IPC_PASSWORD_NEEDED));
+      expect(await ask({ ...picked, password: "right" }, { door: async () => "on", ticket })).toMatchObject({
+        result: { state: "joined" },
+      });
+      expect(tried.at(-1)).toEqual({ at, unit, number: "482193" });
+      expect(await ask({ ...numbers, none: true })).toEqual({ ok: true, result: { numbers: [] } });
+      for (const payload of [{ action: "nearby" }, join, numbers] as const)
         expect(await ask(payload, { joiner: undefined })).toMatchObject(refusedWith("hardware.pairNeedsOwner", "UNAVAILABLE"));
       expect(await ask({ action: "about", id: "hall", about: "Keeps the hall dry." })).toMatchObject({
         result: { device: { about: "Keeps the hall dry." } },

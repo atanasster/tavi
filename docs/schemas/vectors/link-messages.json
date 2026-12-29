@@ -93,6 +93,25 @@
       }
     },
     {
+      "name": "a unit that asks, bound to a value for a number",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80,
+        "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c"
+      }
+    },
+    {
+      "name": "the value it was bound to",
+      "from": "client",
+      "message": {
+        "type": "reveal",
+        "nonce": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1"
+      }
+    },
+    {
       "name": "a camera",
       "from": "client",
       "message": {
@@ -730,6 +749,23 @@
         "type": "asked",
         "server": "4f2a9c0711d3e8b6",
         "name": "Our home"
+      }
+    },
+    {
+      "name": "asked, with the server's value for a number",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Our home",
+        "nonce": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+      }
+    },
+    {
+      "name": "a number is shown",
+      "from": "hub",
+      "message": {
+        "type": "numbered"
       }
     },
     {
@@ -3534,6 +3570,48 @@
       "error": "malformed"
     },
     {
+      "name": "asking, bound to half a value",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80,
+        "commit": "5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c5c"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asking, bound to a value in capitals",
+      "from": "client",
+      "message": {
+        "type": "asks",
+        "link": 1,
+        "unit": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a",
+        "port": 80,
+        "commit": "5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C5C"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "nothing said of what it was bound to",
+      "from": "client",
+      "message": {
+        "type": "reveal"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a value that says its number",
+      "from": "client",
+      "message": {
+        "type": "reveal",
+        "nonce": "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+        "number": "482193"
+      },
+      "error": "malformed"
+    },
+    {
       "name": "sound at 44.1 kHz",
       "from": "client",
       "message": {
@@ -4041,6 +4119,26 @@
         "server": "4f2a9c0711d3e8b6",
         "name": "Our home",
         "refused": "later"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "asked, with half a value",
+      "from": "hub",
+      "message": {
+        "type": "asked",
+        "server": "4f2a9c0711d3e8b6",
+        "name": "Our home",
+        "nonce": "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2"
+      },
+      "error": "malformed"
+    },
+    {
+      "name": "a number that is said",
+      "from": "hub",
+      "message": {
+        "type": "numbered",
+        "number": "482193"
       },
       "error": "malformed"
     },

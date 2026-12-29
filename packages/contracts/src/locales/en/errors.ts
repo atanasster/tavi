@@ -137,6 +137,7 @@ export const errors = {
   "error.join.newer": "This unit is joined in a newer way than this Tavi knows: update Tavi",
   "error.join.notUnit": "What answers there is not a unit that Tavi can join",
   "error.join.noSession": "This unit offers no safe way to prove its code: update its firmware",
+  "error.join.numberOver": "The number on that unit is not good any more: have it ask again, and pick the new one",
   "error.join.otherUnit": "Another unit answered than the one that was asked: begin again",
   "error.door.terminalOnly": "The door for your home's boards is turned on and off at the computer Tavi runs on, with `tavi door`",
   "error.door.notPrivate": "{address} is not an address of a home network: Tavi does not listen for boards on the open internet",

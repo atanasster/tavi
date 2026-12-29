@@ -4478,6 +4478,7 @@ async function doorOf(runtime: TaviRuntime, state: DispatchState): Promise<Door>
       secrets: createDoorSecretStore(runtime.dataDirectory),
       devices: runtime.devices,
       asks: async (unit) => await (await joinerOf(runtime, state)).asks(unit),
+      reveals: async (said) => (await joinerOf(runtime, state)).reveals(said),
       folderOf: (id) => namedDeviceFolder(runtime.dataDirectory, id),
       now: () => new Date(runtime.clock.now()),
       newId: (prefix) => runtime.clock.newId(prefix),

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { HubListenSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { BoardCableSchema } from "./device-registry.js";
 import { IdSchema } from "./ids.js";
+import { MatchValueSchema } from "./join.js";
 import { LINK_NOT_ASKED } from "./link.js";
 import { LINK_HEALTH } from "./link-health.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
@@ -66,7 +67,22 @@ export const DoorPayloadSchema = z.discriminatedUnion("action", [
     tokenSha256: TokenDigestSchema,
   }),
   /** Unit `unit` with no home asked at the door to be added: it dialled from `address`, and says that it answers there on `port`. */
-  z.strictObject({ action: z.literal("asks"), unit: UnitIdSchema, address: IpAddressSchema, port: HubPortSchema }),
+  z.strictObject({
+    action: z.literal("asks"),
+    unit: UnitIdSchema,
+    address: IpAddressSchema,
+    port: HubPortSchema,
+    commit: MatchValueSchema.optional(),
+  }),
+  /** The value that unit was bound to by its `commit`; and the certificate it was shown on that connection, DER in base64, which the number holds the two to. */
+  z.strictObject({
+    action: z.literal("reveal"),
+    unit: UnitIdSchema,
+    address: IpAddressSchema,
+    port: HubPortSchema,
+    nonce: MatchValueSchema,
+    certificate: z.string().max(4_096),
+  }),
   /** The manifest a unit that waits says it has, and its text once it was sent. */
   z.strictObject({
     action: z.literal("unit-manifest"),
@@ -180,8 +196,12 @@ export const DoorAskedSchema = z.strictObject({
   server: ServerIdSchema,
   name: ServerNameSchema,
   refused: z.enum(LINK_NOT_ASKED).optional(),
+  nonce: MatchValueSchema.optional(),
 });
 export type DoorAsked = Readonly<z.infer<typeof DoorAskedSchema>>;
+/** What `reveal` answers: false where it was held to another value, or asks no more. */
+export const DoorRevealedSchema = z.strictObject({ numbered: z.boolean() });
+export type DoorRevealed = z.infer<typeof DoorRevealedSchema>;
 /** What `name` answers; `given`: a person chose it. */
 export const DoorNameSchema = z.strictObject({ name: ServerNameSchema, given: z.boolean() });
 export type DoorName = Readonly<z.infer<typeof DoorNameSchema>>;

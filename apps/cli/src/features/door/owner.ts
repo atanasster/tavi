@@ -12,6 +12,7 @@ import {
   type DevicePart,
   type DoorAdmission,
   type DoorAsked,
+  type DoorRevealed,
   type DoorCable,
   type DoorName,
   type DoorPayload,
@@ -23,7 +24,6 @@ import {
   type HardwareServer,
   type HardwareTicket,
   type HubListen,
-  type LinkNotAsked,
   SERVER_NAME_MAX_BYTES,
   ServerNameSchema,
   UNIT_SHOWN,
@@ -47,6 +47,7 @@ import { takeUnitManifest } from "../device/manifests.js";
 import type { DeviceRegistry } from "../device/registry.js";
 import { makeRoot, rootDer, rootDigest, signDoor, type HouseholdRoot } from "./certificates.js";
 import { createTickets } from "./tickets.js";
+import type { UnitJoiner } from "../join/owner.js";
 
 /**
  * Whether boards may dial in, and where: the owner's settings, in its database, which outlast both processes. The owner
@@ -100,8 +101,10 @@ export interface DoorOptions {
     | "released"
     | "left"
   >;
-  /** Calls back a unit that asks to be added, and lists it for whoever may let it in: why not, if not. Absent as `devices` is. */
-  readonly asks?: (unit: { readonly unit: string; readonly address: string; readonly port: number }) => Promise<LinkNotAsked | undefined>;
+  /** Calls back a unit that asks to be added, and lists it for whoever may let it in, or says why not. Absent as `devices` is. */
+  readonly asks?: UnitJoiner["asks"];
+  /** Makes the number of such a unit, once it said its value. */
+  readonly reveals?: (said: Parameters<UnitJoiner["reveals"]>[0]) => Promise<boolean>;
   /** The folder device `id`'s endpoint is in, where the door speaks for its boards. */
   readonly folderOf: (id: string) => string;
   readonly now: () => Date;
@@ -287,11 +290,22 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
   /** Tells a unit that asks to be added who this is, once it was called back. */
   const asked = async (unit: Omit<Extract<DoorPayload, { readonly action: "asks" }>, "action">): Promise<IpcAnswer<DoorAsked>> => {
     if (options.asks === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
-    const refused = await options.asks(unit);
+    const told = await options.asks(unit);
     return await aloneWithRoot(async () => ({
       ok: true,
-      result: { server: await serverId(), name: (await nameNow()).name, ...definedOnly({ refused }) },
+      result: { server: await serverId(), name: (await nameNow()).name, ...told },
     }));
+  };
+
+  /** Its number holds the two to the certificate it was shown, and to this server. */
+  const revealed = async ({
+    certificate,
+    ...said
+  }: Omit<Extract<DoorPayload, { readonly action: "reveal" }>, "action">): Promise<IpcAnswer<DoorRevealed>> => {
+    const { reveals } = options;
+    if (reveals === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");
+    const numbered = await reveals({ ...said, server: await aloneWithRoot(serverId), certificate: Buffer.from(certificate, "base64") });
+    return { ok: true, result: { numbered } };
   };
 
   const reachable = (): ReturnType<Door["state"]> => (!settings.on ? "off" : doors.any() ? "on" : "unheard");
@@ -530,8 +544,13 @@ export async function openDoor(options: DoorOptions): Promise<Door> {
           return await alone(async () => await name(payload.name));
         case "asks": {
           if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
-          const { unit, address, port } = payload;
-          return await asked({ unit, address, port });
+          const { action: _, ...unit } = payload;
+          return await asked(unit);
+        }
+        case "reveal": {
+          if (!settings.on) return refuseKeyed("CONFLICT", "error.door.off");
+          const { action: _, ...said } = payload;
+          return await revealed(said);
         }
         case "watch":
           if (connection === undefined || requestId === undefined) return refuseKeyed("UNAVAILABLE", "error.door.off");

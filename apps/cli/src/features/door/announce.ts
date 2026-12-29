@@ -34,7 +34,7 @@ export function openDoorAnnouncer(log: (line: string) => void, announce?: Announ
       type: DOOR_SERVICE,
       port,
       hostname: `${server}.local`,
-      txt: doorRecord({ name, asks: true }),
+      txt: doorRecord({ name, asks: true, numbers: true }),
       restrictedAddresses: [...addresses],
     }),
   });

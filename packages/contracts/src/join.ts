@@ -14,6 +14,12 @@ export const JOIN_USER = "tavi";
 export const SetupCodeSchema = z.string().regex(/^[0-9]{8}$/);
 /** The code of a unit that proves itself by a press of its button and has none. */
 export const JOIN_BUTTON_CODE = "00000000";
+/** What stands on the screen of a unit in place of its setup code, for a person to find among those the server shows them. */
+export const MatchNumberSchema = z.string().regex(/^[0-9]{6}$/);
+/** What either end makes at random for a number, and what says beforehand which one the unit made: 32 bytes, in hex. */
+export const MatchValueSchema = z.string().regex(/^[0-9a-f]{64}$/);
+/** How many numbers a person picks from. */
+export const MATCH_CHOICES = 3;
 /** Wrong codes in a row that end a join. */
 export const JOIN_WRONG_CODES_MAX = 5;
 

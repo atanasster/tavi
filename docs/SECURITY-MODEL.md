@@ -329,6 +329,11 @@ out, what they asked and is not finished is stopped.
   real one does not fit another that calls itself the same. An admin sees who asks in Settings →
   Hardware, with a dot by Settings and nothing sent to anybody: the name shown is the unit's own
   word, and the page says to type only the code on the screen of the device in front of you.
+- **A number in place of a code proves both ways.** Where a unit shows six digits, an admin finds them
+  among three, then says yes on the unit. With somebody between the two the numbers differ, and a wrong
+  pick ends it. Tavi makes ten in ten minutes, whoever asks, so whoever hopes for the same by chance has
+  one try in a hundred thousand in that time, and still needs a person to pick it. Press yes on the
+  device only once Tavi has found the number: until then nothing says whose the other end is.
 - **A unit with a ticket is let in to wait, and no further.** A ticket is asked for as a
   code is, good for one unit and ten minutes, and kept only as a digest in the owner's
   memory. What it lets in is part of no device and is listened to for its description

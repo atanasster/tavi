@@ -8,9 +8,12 @@ const SERVER = "4f2a9c0711d3e8b6";
 const UNNAMED = "Tavi 4F2A";
 const hex = (bytes) => Buffer.from(bytes).toString("hex");
 
-/** @type {readonly (readonly [name: string, strings: readonly (string | readonly number[])[], shown: string, asks: boolean])[]} */
+/** @type {readonly (readonly [name: string, strings: readonly (string | readonly number[])[], shown: string, asks: boolean, numbers?: true])[]} */
 const RECORDS = [
   ["a server with a name, which takes devices that ask", ["txtvers=1", "n=Our home", "j=1"], "Our home", true],
+  ["one whose devices may show a number", ["txtvers=1", "n=Our home", "j=1", "m=1"], "Our home", true, true],
+  ["one that says it takes no number", ["txtvers=1", "n=Our home", "j=1", "m=0"], "Our home", true],
+  ["a number at a server that takes none that ask", ["txtvers=1", "n=Our home", "m=1"], "Our home", false],
   ["a server nobody has named", ["txtvers=1", "n=Tavi 4F2A", "j=1"], UNNAMED, true],
   ["a name in Bulgarian", ["txtvers=1", "n=Нашият дом", "j=1"], "Нашият дом", true],
   ["the longest name, 32 bytes", ["txtvers=1", `n=${"x".repeat(32)}`, "j=1"], "x".repeat(32), true],
@@ -44,18 +47,19 @@ const RECORDS = [
 /** Records as a door writes them, and as any reader takes them. */
 export function doorRecordVectors({ DOOR_SERVICE, SERVER_NAME_MAX_BYTES, doorRecord }) {
   const written = [
-    { name: "Our home", asks: true },
-    { name: "Нашият дом", asks: false },
+    { name: "Our home", asks: true, numbers: true },
+    { name: "Our home", asks: true, numbers: false },
+    { name: "Нашият дом", asks: false, numbers: false },
   ];
   return {
     service: `_${DOOR_SERVICE}._tcp`,
     nameMaxBytes: SERVER_NAME_MAX_BYTES,
     written: written.map((said) => ({ said, record: Object.entries(doorRecord(said)).map(([key, value]) => `${key}=${value}`) })),
-    read: RECORDS.map(([name, strings, shown, asks]) => ({
+    read: RECORDS.map(([name, strings, shown, asks, numbers]) => ({
       name,
       server: SERVER,
       record: strings.map((string) => hex(typeof string === "string" ? Buffer.from(string) : string)),
-      said: { name: shown, asks },
+      said: { name: shown, asks, numbers: numbers === true },
     })),
   };
 }

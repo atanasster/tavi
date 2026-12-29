@@ -93,6 +93,10 @@ describe("the link's handshake", () => {
     const asks = { type: "asks", link: 1, unit: UNIT.id, port: 80 };
     expect(open("network", asks)).toEqual({ state: "asks", unit: UNIT.id, port: 80 });
     expect(open("network", asks, { ...HELLO, token: TOKEN })).toEqual({ state: "asks", unit: UNIT.id, port: 80 });
+    const commit = "5c".repeat(32);
+    expect(open("network", { ...asks, commit })).toEqual({ state: "asks", unit: UNIT.id, port: 80, commit });
+    // Its value comes after, and never first.
+    expect(open("network", { type: "reveal", nonce: commit })).toEqual({ state: "refused", error: "order" });
     expect(open("serial", asks)).toEqual({ state: "refused", error: "order" });
     expect(open("network", { ...HELLO, token: TOKEN, caps: 1 }, asks)).toEqual({ state: "refused", error: "order" });
     // On a cable what cannot be read is a board starting; what can be is one that does not wait its turn.

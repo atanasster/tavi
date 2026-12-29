@@ -9,13 +9,13 @@ import {
   type DoorPayload,
   type DoorState,
   type DoorStatus,
-  type LinkNotAsked,
 } from "@tavi/contracts";
 import { waitFor } from "@tavi/test-support";
 import type { IpcConnection } from "@tavi/runtime";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { openDoor, type DoorAsker, type DoorOptions } from "../../src/features/door/owner.js";
+import type { AskedUnit } from "../../src/features/join/askers.js";
 import { hostCaller } from "../../src/features/people/caller.js";
 import { household } from "../support/link-client.js";
 
@@ -57,7 +57,12 @@ const KNOWN = {
 };
 
 /** An owner's door over settings and a store a test can look into. */
-async function owner(devices?: DoorOptions["devices"], clock = { ms: Date.parse("2027-01-01T00:00:00Z") }, asks?: DoorOptions["asks"]) {
+async function owner(
+  devices?: DoorOptions["devices"],
+  clock = { ms: Date.parse("2027-01-01T00:00:00Z") },
+  asks?: DoorOptions["asks"],
+  reveals?: DoorOptions["reveals"],
+) {
   const settings = new Map<string, string>();
   const secrets = new Map<string, string>();
   const net = { address: "192.168.1.20", listable: true };
@@ -86,6 +91,7 @@ async function owner(devices?: DoorOptions["devices"], clock = { ms: Date.parse(
     lookEveryMs: 5,
     ...(devices === undefined ? {} : { devices }),
     ...(asks === undefined ? {} : { asks }),
+    ...(reveals === undefined ? {} : { reveals }),
   };
   const open = async () => {
     const door = await openDoor(options);
@@ -182,10 +188,10 @@ describe("the door's settings", () => {
 
   it("tells a unit that asks to be added who this is and what came of it, while the door is on", async () => {
     const called: unknown[] = [];
-    const answers: (LinkNotAsked | undefined)[] = [undefined, "declined"];
+    const answers: AskedUnit[] = [{}, { refused: "declined" }, { nonce: "b2".repeat(32) }];
     const { ask, door } = await owner(undefined, undefined, async (unit) => {
       called.push(unit);
-      return answers.shift();
+      return answers.shift() ?? {};
     });
     const asks = { action: "asks", unit: "0a".repeat(16), address: "192.168.1.40", port: 80 } as const;
     expect(await door.command(asks, HOST)).toMatchObject({ error: { i18n: { key: "error.door.off" } } });
@@ -195,6 +201,22 @@ describe("the door's settings", () => {
     expect(await ask<DoorAsked>(asks)).toEqual({ server, name });
     expect(await ask<DoorAsked>(asks)).toEqual({ server, name, refused: "declined" });
     expect(called[0]).toEqual({ unit: asks.unit, address: asks.address, port: 80 });
+    const commit = "5c".repeat(32);
+    expect(await ask<DoorAsked>({ ...asks, commit })).toEqual({ server, name, nonce: "b2".repeat(32) });
+    expect(called[2]).toEqual({ unit: asks.unit, address: asks.address, port: 80, commit });
+  });
+
+  it("has the number of such a unit made with this server's id and the certificate it was shown, while the door is on", async () => {
+    const said: unknown[] = [];
+    const reveals: DoorOptions["reveals"] = async (value) => said.push(value) === 1;
+    const { ask, door } = await owner(undefined, undefined, undefined, reveals);
+    const from = { unit: "0a".repeat(16), address: "192.168.1.40", port: 80, nonce: "a1".repeat(32) };
+    const reveal = { action: "reveal", ...from, certificate: Buffer.from("shown").toString("base64") } as const;
+    expect(await door.command(reveal, HOST)).toMatchObject({ error: { i18n: { key: "error.door.off" } } });
+    await ask({ action: "on" });
+    expect(await ask(reveal)).toEqual({ numbered: true });
+    expect(await ask(reveal)).toEqual({ numbered: false });
+    expect(said).toEqual([1, 2].map(() => ({ ...from, server: KNOWN.server, certificate: Buffer.from("shown") })));
   });
 
   it("is off when what was stored cannot be read", async () => {
@@ -226,6 +248,7 @@ describe("the door's settings", () => {
       { action: "renew" },
       { action: "name", name: "Home" },
       { action: "asks", unit: "0a".repeat(16), address: "192.168.1.40", port: 80 },
+      { action: "reveal", unit: "0a".repeat(16), address: "192.168.1.40", port: 80, nonce: "a1".repeat(32), certificate: "" },
       { action: "pair", code: "123456", ...board },
       { action: "credential", ...board },
     ] as const)

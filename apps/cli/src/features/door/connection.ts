@@ -32,6 +32,8 @@ export interface LinkReader {
 export interface LinkConnection {
   /** The address it dialled from, or the port it is plugged into. */
   readonly from: string;
+  /** The certificate it was shown, DER, its own alone; none on a cable. */
+  readonly certificate?: Uint8Array | undefined;
   /** False once it is closed, or was closed for being too far behind. */
   readonly send: (message: LinkServerMessage) => boolean;
   readonly sendFrame: (header: LinkHeader, payload: Uint8Array) => boolean;
@@ -46,7 +48,12 @@ export interface LinkConnection {
 export const NOBODY: LinkReader = { message: () => {}, frame: () => {}, refused: () => {}, closed: () => {} };
 
 /** Speaks the link on `socket`: pings it, and lets go of it once it is silent. */
-export function openLinkConnection(socket: WebSocket, from: string, times: LinkTimes = LINK_TIMES): LinkConnection {
+export function openLinkConnection(
+  socket: WebSocket,
+  from: string,
+  times: LinkTimes = LINK_TIMES,
+  certificate?: Uint8Array,
+): LinkConnection {
   let reader = NOBODY;
   let open = true;
 
@@ -96,6 +103,7 @@ export function openLinkConnection(socket: WebSocket, from: string, times: LinkT
 
   return {
     from,
+    certificate,
     send,
     sendFrame: (header, payload) => put(encodeLinkFrame(header, payload)),
     read: (next) => {

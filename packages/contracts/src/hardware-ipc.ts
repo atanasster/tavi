@@ -24,6 +24,7 @@ import { DeviceHealthSchema } from "./door-ipc.js";
 import { AskedAgainSchema, HubPortSchema, IpAddressSchema } from "./hub-ipc.js";
 import { LinkNameSchema, MANIFEST_MAX_BYTES, ManifestDigestSchema } from "./link-manifest.js";
 import { SUPPORTED_LOCALES } from "./i18n.js";
+import { MATCH_CHOICES, MatchNumberSchema } from "./join.js";
 import { PairingCodeSchema } from "./pairing.js";
 import { PermitHolderSchema, PERMITS } from "./permits.js";
 import type { SensorKind } from "./sensor-kinds.js";
@@ -229,21 +230,29 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("nearby"), at: said.optional() }),
   /** What a new device finds this server by; with a name, an admin has it listed as that from now on, or with null as the one made of its id. The owner reads it, and says what is wrong with one. */
   z.strictObject({ action: z.literal("server"), name: z.string().max(256).nullable().optional() }),
-  /** The units whose person picked this server on their own screen: they ask to be added, and show a code there. */
+  /** The units whose person picked this server on their own screen: they ask to be added, and show a code there, or a number. */
   z.strictObject({ action: z.literal("asking") }),
   /** Takes one of them off that list: it is told that it was turned away, and is not listed again for ten minutes. */
   z.strictObject({ action: z.literal("turn-away"), at: said, unit: UnitIdSchema }),
   /**
    * Proves the setup code of the unit there and hands it a ticket: it then waits with the rest. With no `code`, that of a
-   * unit whose button was just pressed. The code is kept nowhere.
+   * unit whose button was just pressed. The code is kept nowhere. With a `number`, the one that a person found on its screen among
+   * those of `numbers`: a wrong one ends it, and `later` is
+   * that nobody has said yes on the unit yet. Both together are no request.
    */
   z.strictObject({
     action: z.literal("join"),
     at: said,
     unit: UnitIdSchema,
     code: z.string().max(128).optional(),
+    number: MatchNumberSchema.optional(),
     password: AskedAgainSchema,
   }),
+  /**
+   * The numbers to find the one on the screen of a unit that asks among: none for one that shows a code. `none`: a person says that the
+   * unit shows none of these, and its number is over.
+   */
+  z.strictObject({ action: z.literal("numbers"), at: said, unit: UnitIdSchema, none: z.literal(true).optional() }),
   /** `describe`, of a unit that waits. */
   z.strictObject({ action: z.literal("describe-unit"), unit: UnitIdSchema, text: z.string().max(MANIFEST_MAX_BYTES) }),
   /** The units that joined with one, and the boards on cables, that wait for a person to say what they are to be. */
@@ -601,6 +610,9 @@ export type AskingUnit = z.infer<typeof AskingUnitSchema>;
 /** What `asking` and `turn-away` answer: the one that has asked longest first. */
 export const HardwareAskingSchema = z.strictObject({ units: z.array(AskingUnitSchema).readonly() });
 export type HardwareAsking = z.infer<typeof HardwareAskingSchema>;
+/** What `numbers` answers: one of them is on the unit's screen, and which is not said. */
+export const HardwareNumbersSchema = z.strictObject({ numbers: z.array(MatchNumberSchema).max(MATCH_CHOICES).readonly() });
+export type HardwareNumbers = z.infer<typeof HardwareNumbersSchema>;
 export const HardwareServerSchema = z.strictObject({
   name: ServerNameSchema,
   /** A person chose that name. */

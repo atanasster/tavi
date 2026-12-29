@@ -27,6 +27,8 @@ function door(options: { helloMs?: number } = {}) {
     ticket: "7c".repeat(32),
     hold: Promise.resolve(),
     refusesText: false,
+    /** It makes the number of a unit that said its value. */
+    numbers: true,
     told: { server: "0123456789abcdef", name: "Tavi 0123" } as DoorAsked,
     next: undefined as string | undefined,
   };
@@ -71,6 +73,7 @@ function door(options: { helloMs?: number } = {}) {
     return manifest.text === undefined && !described.some(({ text }) => text !== undefined);
   };
   const asking: Parameters<BoardsOptions["asked"]>[0][] = [];
+  const revealed: Parameters<BoardsOptions["reveals"]>[0][] = [];
   const boards = openBoards({
     ask,
     asked: async (unit) => {
@@ -78,6 +81,12 @@ function door(options: { helloMs?: number } = {}) {
       await owner.hold;
       if (owner.away) throw new Error("the owner is away");
       return owner.told;
+    },
+    reveals: async (value) => {
+      revealed.push(value);
+      await owner.hold;
+      if (owner.away) throw new Error("the owner is away");
+      return { numbered: owner.numbers };
     },
     describe: describeUnit,
     nextRoot: () => owner.next,
@@ -93,12 +102,13 @@ function door(options: { helloMs?: number } = {}) {
     log: (line) => log.push(line),
     ...options,
   });
-  const dial = (cable?: BoardCable, from = "192.168.1.30") => {
+  const dial = (cable?: BoardCable, from = "192.168.1.30", certificate?: Uint8Array) => {
     let reader: LinkReader | undefined;
     const got: LinkServerMessage[] = [];
     const board = { got, closed: undefined as LinkErrorCode | "silently" | undefined };
     const connection: LinkConnection = {
       from,
+      certificate,
       send: (message) => got.push(message) > 0,
       sendFrame: () => true,
       read: (next) => (reader = next),
@@ -134,7 +144,7 @@ function door(options: { helloMs?: number } = {}) {
     const token = first?.type === "paired" ? first.token : "";
     return { board, token, tokenSha256: createHash("sha256").update(token).digest("hex") };
   };
-  return { boards, inside, owner, known, waiting, released, left, described, trusted, asked, asking, log, dial, paired, joined };
+  return { boards, inside, owner, known, waiting, released, left, described, trusted, asked, asking, revealed, log, dial, paired, joined };
 }
 
 describe("a unit that joins with a ticket", () => {
@@ -184,6 +194,94 @@ describe("a unit that joins with a ticket", () => {
     cabled.say(asks);
     expect(cabled.closed).toBe("order");
     expect([asked, log, inside, asking.length]).toEqual([[], [], [], 3]);
+  });
+
+  describe("and would show a number", () => {
+    const asks = { type: "asks", link: 1, unit: "0a".repeat(16), port: 80, commit: "5c".repeat(32) };
+    const reveal = { type: "reveal", nonce: "a1".repeat(32) };
+    const from = { unit: asks.unit, address: "192.168.1.30", port: 80 };
+    const SHOWN = Buffer.from("shown");
+    const numbered = () => {
+      const made = door();
+      made.owner.told = { ...made.owner.told, nonce: "b2".repeat(32) };
+      return { ...made, dial: () => made.dial(undefined, undefined, SHOWN) };
+    };
+
+    it("says its value once it has the server's, and is told that its number is shown", async () => {
+      const { dial, asking, revealed } = numbered();
+      const board = dial();
+      board.say(asks);
+      await waitFor(() => board.got.length === 1);
+      expect([board.got, board.closed]).toEqual([
+        [{ type: "asked", server: "0123456789abcdef", name: "Tavi 0123", nonce: "b2".repeat(32) }],
+        undefined,
+      ]);
+      board.say(reveal);
+      await waitFor(() => board.closed !== undefined);
+      expect(asking).toEqual([{ ...from, commit: asks.commit }]);
+      expect(revealed).toEqual([{ ...from, nonce: reveal.nonce, certificate: SHOWN.toString("base64") }]);
+      expect([board.got.at(-1), board.closed]).toEqual([{ type: "numbered" }, "silently"]);
+    });
+
+    it("is let go for a value it was not held to, one that comes too early or twice, and for saying none", async () => {
+      const { dial, owner, revealed } = numbered();
+      const early = dial();
+      early.say(asks);
+      early.say(reveal);
+      expect(early.closed).toBe("order");
+      const twice = dial();
+      twice.say(asks);
+      await waitFor(() => twice.got.length === 1);
+      twice.say(reveal);
+      twice.say(reveal);
+      expect(twice.closed).toBe("order");
+      owner.numbers = false;
+      const other = dial();
+      other.say(asks);
+      await waitFor(() => other.got.length === 1);
+      other.say(reveal);
+      await waitFor(() => other.closed !== undefined);
+      expect([other.closed, other.got.length]).toEqual(["malformed", 1]);
+      expect(revealed).toHaveLength(2);
+      const slow = door({ helloMs: 20 });
+      slow.owner.told = { ...slow.owner.told, nonce: "b2".repeat(32) };
+      const silent = slow.dial(undefined, undefined, SHOWN);
+      silent.say(asks);
+      await waitFor(() => silent.closed !== undefined);
+      expect([silent.closed, slow.revealed]).toEqual(["silently", []]);
+    });
+
+    it("is told that the owner is away, and nothing once it is gone itself", async () => {
+      const { dial, owner, revealed } = numbered();
+      const board = dial();
+      board.say(asks);
+      await waitFor(() => board.got.length === 1);
+      owner.away = true;
+      board.say(reveal);
+      await waitFor(() => board.closed !== undefined);
+      expect([board.closed, board.got.length]).toEqual(["busy", 1]);
+      owner.away = false;
+      const left = dial();
+      left.say(asks);
+      await waitFor(() => left.got.length === 1);
+      let go = (): void => {};
+      owner.hold = new Promise((resolve) => (go = resolve));
+      left.say(reveal);
+      await waitFor(() => revealed.length === 2);
+      left.gone();
+      go();
+      await delay(20);
+      expect(left.got).toHaveLength(1);
+    });
+
+    it("shows its code to a door that cannot say what certificate it showed", async () => {
+      const { dial, asking, owner } = door();
+      const board = dial();
+      board.say(asks);
+      await waitFor(() => board.closed !== undefined);
+      expect(asking).toEqual([from]);
+      expect(board.got).toEqual([{ type: "asked", ...owner.told }]);
+    });
   });
 
   it("tells a unit that left while it was called back nothing, and one that says more that it is out of turn", async () => {

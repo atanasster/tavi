@@ -41,8 +41,8 @@ type Proof =
 export interface UnitJoin {
   /** The unit's word, which nothing has proved yet: to show to a person, and not to act on. */
   readonly says: JoinUnit;
-  /** Tries a setup code, or a unit that proves itself by a press of its button just before. */
-  readonly prove: (by: { readonly code: string } | { readonly button: true }) => Promise<Proof>;
+  /** Tries a setup code, a unit that proves itself by a press of its button just before, or what came of a number (`matchOf`). */
+  readonly prove: (by: { readonly code: string } | { readonly button: true } | { readonly secret: string }) => Promise<Proof>;
   /** Has the unit make another setup code, which only one on a cable does; its label is worth nothing after it. */
   readonly newCode: () => Promise<string | undefined>;
   readonly close: () => void;
@@ -114,9 +114,9 @@ export async function openUnitJoin(carrier: UnitCarrier, platform: JoinPlatform)
   return {
     says,
     prove: async (by) => {
-      const code = "code" in by ? by.code : JOIN_BUTTON_CODE;
+      const code = "secret" in by ? by.secret : "code" in by ? by.code : JOIN_BUTTON_CODE;
       // The button's code is everybody's: tried where a person gave another, or none, it would prove an impostor.
-      if (!SetupCodeSchema.safeParse(code).success || (code === JOIN_BUTTON_CODE) !== (says.proof === "button"))
+      if (!("secret" in by) && (!SetupCodeSchema.safeParse(code).success || (code === JOIN_BUTTON_CODE) !== (says.proof === "button")))
         throw keyedError("INVALID_INPUT", says.proof === "button" ? "error.join.pressButton" : "error.join.badCode");
       return await inTurn(async () => {
         if (wrong >= JOIN_WRONG_CODES_MAX) return { state: "wrong", left: 0 };

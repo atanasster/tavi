@@ -74,6 +74,21 @@ describe("joining a unit", () => {
     expect(await pressed.prove({ button: true })).toEqual({ state: "wrong", left: JOIN_WRONG_CODES_MAX - 1 });
   });
 
+  it("is proved by what came of a number too, and by that alone while it stands", async () => {
+    const unit = simulatedUnit();
+    unit.secret = "5c".repeat(32);
+    const join = await openUnitJoin(directly(unit), NODE_JOIN);
+    expect(await join.prove({ code: CODE })).toEqual({ state: "wrong", left: JOIN_WRONG_CODES_MAX - 1 });
+    expect(await join.prove({ secret: "5d".repeat(32) })).toEqual({ state: "wrong", left: JOIN_WRONG_CODES_MAX - 2 });
+    expect(await join.prove({ secret: unit.secret })).toMatchObject({ state: "proved", unit: { says: JOIN_UNIT } });
+    unit.shut = true;
+    expect(await join.prove({ secret: unit.secret })).toEqual({ state: "later" });
+    // One with no code but its button's shows a number as well.
+    unit.shut = false;
+    unit.about = { prov: { sec_ver: 2, sec_patch_ver: 1 }, tavi: { ...JOIN_UNIT, proof: "button" } };
+    expect(await (await openUnitJoin(directly(unit), NODE_JOIN)).prove({ secret: unit.secret })).toMatchObject({ state: "proved" });
+  });
+
   it("begins to count anew at a new code, and takes none that is no code", async () => {
     const unit = simulatedUnit();
     const join = await openUnitJoin(directly(unit), NODE_JOIN);

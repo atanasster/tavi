@@ -166,13 +166,13 @@ describe("a unit whose person picked this server on its screen", () => {
     const { at, joiner, join, clock } = await joining(unit);
     clock.ms = MINUTE;
     const asks = { unit: JOIN_UNIT.unit, ...placed(at) };
-    expect(await joiner.asks(asks)).toBeUndefined();
+    expect(await joiner.asks(asks)).toEqual({});
     expect(joiner.asking()).toEqual([{ at, says: JOIN_UNIT, sinceMs: MINUTE }]);
     // It says so again as long as its code is shown, and is called back the once.
     const calls = unit.asked.length;
     for (let times = 0; times < 5; times += 1) {
       clock.ms += 30_000;
-      expect(await joiner.asks(asks)).toBeUndefined();
+      expect(await joiner.asks(asks)).toEqual({});
     }
     expect([unit.asked.length, joiner.asking().length]).toEqual([calls, 1]);
     expect(await join("00000001")).toMatchObject({ state: "wrong" });
@@ -194,12 +194,12 @@ describe("a unit whose person picked this server on its screen", () => {
     const unit = simulatedUnit();
     const { at } = await onNetwork(unit);
     const { joiner } = asked();
-    expect(await joiner.asks({ unit: OTHER, ...placed(at) })).toBe("unreachable");
+    expect(await joiner.asks({ unit: OTHER, ...placed(at) })).toEqual({ refused: "unreachable" });
     unit.about = { ...unit.about, tavi: { ...JOIN_UNIT, state: "joined" } };
-    expect(await joiner.asks({ unit: JOIN_UNIT.unit, ...placed(at) })).toBe("unreachable");
+    expect(await joiner.asks({ unit: JOIN_UNIT.unit, ...placed(at) })).toEqual({ refused: "unreachable" });
     closeAll();
     const { joiner: later } = asked();
-    expect(await later.asks({ unit: JOIN_UNIT.unit, ...placed(at) })).toBe("unreachable");
+    expect(await later.asks({ unit: JOIN_UNIT.unit, ...placed(at) })).toEqual({ refused: "unreachable" });
     expect([joiner.asking(), later.asking()]).toEqual([[], []]);
   });
 
@@ -208,7 +208,7 @@ describe("a unit whose person picked this server on its screen", () => {
     const { at } = await onNetwork(unit);
     const { joiner } = asked({ near: undefined as never });
     for (const address of ["127.0.0.1", "::1", "8.8.8.8", "169.254.169.254", "100.64.0.1", "192.168.1.5"])
-      expect(await joiner.asks({ unit: JOIN_UNIT.unit, address, port: placed(at).port })).toBe("unreachable");
+      expect(await joiner.asks({ unit: JOIN_UNIT.unit, address, port: placed(at).port })).toEqual({ refused: "unreachable" });
     expect(unit.asked).toEqual([]);
   });
 
@@ -218,7 +218,7 @@ describe("a unit whose person picked this server on its screen", () => {
     const { joiner, clock } = asked();
     const asks = { unit: OTHER, ...placed(at) };
     const all = await Promise.all(Array.from({ length: 20 }, async () => await joiner.asks(asks)));
-    expect(new Set(all)).toEqual(new Set(["unreachable"]));
+    expect(new Set(all.map(({ refused }) => refused))).toEqual(new Set(["unreachable"]));
     const calls = unit.asked.length;
     clock.ms = 4_999;
     await joiner.asks(asks);
@@ -235,9 +235,9 @@ describe("a unit whose person picked this server on its screen", () => {
     const from = (address: string, port: number | undefined) => joiner.asks({ unit: JOIN_UNIT.unit, address, port: port ?? 0 });
     // Nobody there answers yet, and each has its place already.
     const held = [from("127.0.0.1", ports[0]), from("127.0.0.1", ports[1])];
-    expect(await from("127.0.0.1", 9)).toBe("full");
+    expect(await from("127.0.0.1", 9)).toEqual({ refused: "full" });
     held.push(from("127.0.0.2", ports[0]), from("127.0.0.3", ports[0]));
-    expect(await from("127.0.0.4", ports[0])).toBe("full");
+    expect(await from("127.0.0.4", ports[0])).toEqual({ refused: "full" });
     closeAll();
     await Promise.all(held);
   });
@@ -246,7 +246,7 @@ describe("a unit whose person picked this server on its screen", () => {
     const [real, copy] = [simulatedUnit(), simulatedUnit()];
     const { at, joiner, join } = await joining(real);
     const { at: other } = await onNetwork(copy);
-    for (const place of [other, at]) expect(await joiner.asks({ unit: JOIN_UNIT.unit, ...placed(place) })).toBeUndefined();
+    for (const place of [other, at]) expect(await joiner.asks({ unit: JOIN_UNIT.unit, ...placed(place) })).toEqual({});
     expect(joiner.asking().map((one) => one.at)).toEqual([other, at]);
     expect(await join(CODE)).toMatchObject({ state: "joined" });
     expect(copy.given).toBeUndefined();
@@ -260,12 +260,12 @@ describe("a unit whose person picked this server on its screen", () => {
     joiner.turnAway({ at, unit: JOIN_UNIT.unit });
     expect(joiner.asking()).toEqual([]);
     clock.ms = 10 * MINUTE - 1;
-    expect(await joiner.asks(asks)).toBe("declined");
+    expect(await joiner.asks(asks)).toEqual({ refused: "declined" });
     clock.ms = 10 * MINUTE;
-    expect(await joiner.asks(asks)).toBeUndefined();
+    expect(await joiner.asks(asks)).toEqual({});
     joiner.turnAway({ at, unit: JOIN_UNIT.unit });
     expect(await join(CODE)).toMatchObject({ state: "joined" });
-    expect(await joiner.asks(asks)).toBeUndefined();
+    expect(await joiner.asks(asks)).toEqual({});
   });
 
   it("is listed no more once its code was guessed at five times, and brought in with the next one it shows", async () => {
@@ -276,7 +276,7 @@ describe("a unit whose person picked this server on its screen", () => {
     for (const left of [4, 3, 2, 1, 0]) expect(await join("00000001")).toEqual({ state: "wrong", left });
     expect(joiner.asking()).toEqual([]);
     // A person has it show another: the five tries were at the code before.
-    expect(await joiner.asks(asks)).toBeUndefined();
+    expect(await joiner.asks(asks)).toEqual({});
     expect(joiner.asking()).toHaveLength(1);
     expect(await join(CODE)).toMatchObject({ state: "joined" });
   });
@@ -285,7 +285,7 @@ describe("a unit whose person picked this server on its screen", () => {
     const { at, joiner } = await joining(simulatedUnit());
     const asking = joiner.asks({ unit: JOIN_UNIT.unit, ...placed(at) });
     joiner.turnAway({ at, unit: JOIN_UNIT.unit });
-    expect(await asking).toBe("declined");
+    expect(await asking).toEqual({ refused: "declined" });
     expect(joiner.asking()).toEqual([]);
   });
 });

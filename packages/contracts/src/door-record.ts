@@ -18,13 +18,16 @@ export interface DoorSaid {
   readonly name: string;
   /** It takes a device that asks to be added (`asks`, on the link); one that does not is still told of the device by hand. */
   readonly asks: boolean;
+  /** Such a device may show a number to be found among others, in place of a code to be typed. */
+  readonly numbers: boolean;
 }
 
 /** The record's words, in the order they are said. */
-export const doorRecord = ({ name, asks }: DoorSaid): Readonly<Record<string, string>> => ({
+export const doorRecord = ({ name, asks, numbers }: DoorSaid): Readonly<Record<string, string>> => ({
   txtvers: DOOR_RECORD_VERSION,
   n: name,
   ...(asks ? { j: "1" } : {}),
+  ...(asks && numbers ? { m: "1" } : {}),
 });
 
 /** A value's text; undefined for bytes that are not UTF-8. */
@@ -52,7 +55,8 @@ export function readDoorRecord(server: string, strings: readonly Uint8Array[]): 
     const bytes = said.get(key);
     return bytes && textOf(bytes);
   };
-  if (word("txtvers") !== DOOR_RECORD_VERSION) return { name: serverNameOf(server), asks: false };
+  if (word("txtvers") !== DOOR_RECORD_VERSION) return { name: serverNameOf(server), asks: false, numbers: false };
   const name = ServerNameSchema.safeParse(word("n"));
-  return { name: name.success ? name.data : serverNameOf(server), asks: word("j") === "1" };
+  const asks = word("j") === "1";
+  return { name: name.success ? name.data : serverNameOf(server), asks, numbers: asks && word("m") === "1" };
 }

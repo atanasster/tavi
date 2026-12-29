@@ -35,6 +35,7 @@ import {
 } from "../packages/contracts/test/fixtures/link-vectors.mjs";
 import { doorRecordVectors } from "../packages/contracts/test/fixtures/door-vectors.mjs";
 import { joinSessionVectors } from "../packages/contracts/test/fixtures/join-vectors.mjs";
+import { matchVectors } from "../packages/contracts/test/fixtures/match-vectors.mjs";
 import { manifestByteVectors } from "../packages/contracts/test/fixtures/manifest-vectors.mjs";
 import { LENIENT_RULES, SCHEMA_VECTORS } from "../packages/contracts/test/fixtures/schema-vectors.mjs";
 import { deviceWireVectors, motionLineVectors } from "../packages/contracts/test/fixtures/wire-vectors.mjs";
@@ -452,17 +453,28 @@ describe("the link's page", () => {
   });
 });
 
+describe("the number a unit shows", () => {
+  it("is made of what the messages may hold", () => {
+    for (const { name, commit, unitNonce, serverNonce, number, secret, server, unit } of matchVectors().matches) {
+      for (const value of [commit, unitNonce, serverNonce, secret])
+        expect(contracts.MatchValueSchema.safeParse(value).success, name).toBe(true);
+      expect(contracts.MatchNumberSchema.safeParse(number).success, name).toBe(true);
+      expect(contracts.ServerIdSchema.safeParse(server).success && contracts.UnitIdSchema.safeParse(unit).success, name).toBe(true);
+    }
+  });
+});
+
 describe("the words a door is announced with", () => {
   const { written, read } = doorRecordVectors(contracts);
   const bytes = (hex: string) => Uint8Array.from(Buffer.from(hex, "hex"));
 
   it("are read as each vector says", () => {
-    expect(read).toHaveLength(29);
+    expect(read).toHaveLength(32);
     for (const { name, server, record, said } of read) expect(contracts.readDoorRecord(server, record.map(bytes)), name).toEqual(said);
   });
 
   it("are read back as they were written, and fit in a hundred bytes with the longest name", () => {
-    const longest = { name: "x".repeat(contracts.SERVER_NAME_MAX_BYTES), asks: true };
+    const longest = { name: "x".repeat(contracts.SERVER_NAME_MAX_BYTES), asks: true, numbers: true };
     for (const { said, record } of [
       ...written,
       { said: longest, record: Object.entries(contracts.doorRecord(longest)).map((word) => word.join("=")) },
@@ -496,7 +508,7 @@ describe("the link's vectors", () => {
     validator.addSchema(exported);
     const passes = (from: LinkSide, message: unknown): boolean | undefined =>
       validator.getSchema(`${exported.$id}#/$defs/${definitionOf(from)}`)?.(message) as boolean | undefined;
-    expect(accept.length + refuse.length).toBe(370);
+    expect(accept.length + refuse.length).toBe(380);
     for (const { name, from, message } of accept) {
       expect(readLinkMessage<unknown>(JSON.stringify(message), readerOf(from)), name).toEqual({ ok: true, message });
       expect(passes(from, message), `${name} (ajv)`).toBe(true);

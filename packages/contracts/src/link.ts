@@ -39,6 +39,7 @@ import {
   ResultMessageSchema,
   SetMessageSchema,
 } from "./device-messages.js";
+import { MatchValueSchema } from "./join.js";
 import { LINK_HEALTH } from "./link-health.js";
 import { definedOnly } from "./util.js";
 import {
@@ -207,8 +208,19 @@ export const LinkClientMessageSchema = z.discriminatedUnion("type", [
       "a hello has one of a token, a pairing code and a ticket",
     )
     .refine(({ ticket, unit }) => ticket === undefined || unit !== undefined, "a ticket comes with the unit it lets in"),
-  /** In place of `hello`, of a unit with no home whose person picked this server: it asks to be called back at `port`, where it answers whoever would join it. */
-  z.strictObject({ type: z.literal("asks"), link: z.literal(LINK_VERSION), unit: UnitIdSchema, port: z.number().int().min(1).max(65_535) }),
+  /**
+   * In place of `hello`, of a unit with no home whose person picked this server: it asks to be called back at `port`, where it answers whoever
+   * would join it. `commit` binds it to a value of its own that it has not said yet, for a number on its screen in place of a code.
+   */
+  z.strictObject({
+    type: z.literal("asks"),
+    link: z.literal(LINK_VERSION),
+    unit: UnitIdSchema,
+    port: z.number().int().min(1).max(65_535),
+    commit: MatchValueSchema.optional(),
+  }),
+  /** The value it was bound to, once it has the server's: both can reckon the number now. */
+  z.strictObject({ type: z.literal("reveal"), nonce: MatchValueSchema }),
   LinkCapabilitySchema,
   /** A sensor part's reading, taken `ageMs` ago by the client's own clock: `reading.type` says which kind. Only that it has a type is checked here: whoever takes the reading checks its fields first. */
   z.strictObject({ type: z.literal("sensor"), part: LinkNameSchema, ageMs: u32, reading: z.looseObject({ type: z.string() }) }),
@@ -285,8 +297,19 @@ export const LinkServerMessageSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("paired"), token }),
   /** It is known, and a person has not said yet what it is to be: it stays connected, and is welcomed once one has. */
   z.strictObject({ type: z.literal("waiting") }),
-  /** To a unit that asks: who this is, and that it is shown to whoever may let it in, or why not. The connection is closed after it. */
-  z.strictObject({ type: z.literal("asked"), server: ServerIdSchema, name: ServerNameSchema, refused: z.enum(LINK_NOT_ASKED).optional() }),
+  /**
+   * To a unit that asks: who this is, and that it is shown to whoever may let it in, or why not. The connection is closed after it, but
+   * where it has a `nonce`, the server's value for a number: then `reveal` is waited for.
+   */
+  z.strictObject({
+    type: z.literal("asked"),
+    server: ServerIdSchema,
+    name: ServerNameSchema,
+    refused: z.enum(LINK_NOT_ASKED).optional(),
+    nonce: MatchValueSchema.optional(),
+  }),
+  /** Its number is shown to whoever may let it in. The connection is closed after it. */
+  z.strictObject({ type: z.literal("numbered") }),
   z.strictObject({ type: z.literal("refuse"), id: LinkNameSchema, reason: z.enum(LINK_REFUSALS) }),
   z.strictObject({ type: z.literal("welcome"), room: LinkNameSchema, hub: z.literal(LINK_VERSION) }),
   /** To a unit: the root that is to take the place of the household's, told over a connection that the one it trusts vouches for. */

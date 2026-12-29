@@ -10,6 +10,7 @@ import {
   type DoorAsked,
   type BoardCable,
   type DoorPayload,
+  type DoorRevealed,
   type LinkClientMessage,
   type LinkErrorCode,
   type LinkHandshakeStep,
@@ -32,7 +33,9 @@ export interface BoardsOptions {
   /** Throws when no owner answers. */
   readonly ask: AskAdmission;
   /** Tells the owner of a unit that asks to be added, which it calls back: throws as `ask` does. */
-  readonly asked: (unit: { readonly unit: string; readonly address: string; readonly port: number }) => Promise<DoorAsked>;
+  readonly asked: (unit: Omit<Extract<DoorPayload, { readonly action: "asks" }>, "action">) => Promise<DoorAsked>;
+  /** Tells the owner the value such a unit was held to, for its number, and the certificate it was shown: throws as `ask` does. */
+  readonly reveals: (value: Omit<Extract<DoorPayload, { readonly action: "reveal" }>, "action">) => Promise<DoorRevealed>;
   /** Hands the owner the manifest a unit that waits says it has, and its text once it came: whether the text is wanted. */
   readonly describe: (manifest: { readonly unitId: string; readonly digest: string; readonly text?: string }) => Promise<boolean>;
   /** The root that is to take the place of the household's, DER in base64, while there is one. */
@@ -83,6 +86,7 @@ interface WaitingBoard extends Board {
 export function openBoards({
   ask,
   asked,
+  reveals,
   describe,
   nextRoot,
   trusts,
@@ -209,15 +213,25 @@ export function openBoards({
   /** Has the owner call back a unit that asks to be added, and tells it what came of that: only a person lets it in, and not here. */
   const answer = async (
     connection: LinkConnection,
-    { unit, port }: Extract<LinkHandshakeStep, { readonly state: "asks" }>,
+    { unit, port, commit }: Extract<LinkHandshakeStep, { readonly state: "asks" }>,
+    /** The value of its own that it says next; never, if it does not. */
+    revealed: () => Promise<string>,
     waiting: () => boolean,
     end: (error?: LinkErrorCode) => void,
   ): Promise<void> => {
+    // The network it is on is this computer's to know, and is no part of where it is.
+    const from = { unit, port, address: connection.from.split("%")[0] ?? "" };
     try {
-      // The network it is on is this computer's to know, and is no part of where it is.
-      const told = await asked({ unit, port, address: connection.from.split("%")[0] ?? "" });
+      const { certificate } = connection;
+      const told = await asked({ ...from, ...(certificate === undefined ? {} : definedOnly({ commit })) });
       if (!waiting()) return;
       connection.send({ type: "asked", ...told });
+      if (told.nonce === undefined || certificate === undefined) return end();
+      const nonce = await revealed();
+      const { numbered } = await reveals({ ...from, nonce, certificate: Buffer.from(certificate).toString("base64") });
+      if (!waiting()) return;
+      if (!numbered) return end("malformed");
+      connection.send({ type: "numbered" });
       end();
     } catch {
       // Not said in the log: anybody on the network could fill that.
@@ -294,6 +308,8 @@ export function openBoards({
     take: (connection, cable) => {
       const judge = linkHandshake(cable === undefined ? "network" : "serial");
       let state: "saying" | "asked" | "over" = "saying";
+      /** Set while the value of one that asks is waited for. */
+      let reveal: ((nonce: string) => void) | undefined;
       const late = setTimeout(() => end(), helloMs);
       const end = (error?: LinkErrorCode): void => {
         state = "over";
@@ -301,6 +317,11 @@ export function openBoards({
         connection.close(error);
       };
       const hear = (heard: LinkHeard): void => {
+        if (reveal !== undefined && heard !== "frame" && heard.ok && heard.message.type === "reveal") {
+          reveal(heard.message.nonce);
+          reveal = undefined;
+          return;
+        }
         // It has said all it was to say, and waits for its welcome. A serial board has too little room to hold back what it reads.
         if (state === "asked") return cable === undefined ? end("order") : undefined;
         const step = judge(heard);
@@ -309,8 +330,9 @@ export function openBoards({
         if (step.state === "more") return;
         state = "asked";
         const waiting = (): boolean => state === "asked";
+        const revealed = async (): Promise<string> => await new Promise((resolve) => (reveal = resolve));
         void (
-          step.state === "asks" ? answer(connection, step, waiting, end) : admit(connection, step.opening, cable, waiting, end)
+          step.state === "asks" ? answer(connection, step, revealed, waiting, end) : admit(connection, step.opening, cable, waiting, end)
         ).finally(() => clearTimeout(late));
       };
       connection.read({

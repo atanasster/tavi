@@ -11,6 +11,7 @@ import {
   type AskingUnit,
   type BoardCable,
   type DeviceRecord,
+  type HardwareNumbers,
   type HardwarePayload,
   type HardwareServer,
   type HardwareUnit,
@@ -271,6 +272,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     at,
     unit,
     code,
+    number,
     password,
   }: Extract<HardwarePayload, { readonly action: "join" }>): Promise<IpcAnswer<unknown>> => {
     const { joiner, ticket } = deps;
@@ -282,7 +284,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     if (door === "off" || door === "unheard") return refuseKeyed("CONFLICT", `error.door.${door}`);
     let none: IpcRefusal | undefined;
     try {
-      const result = await joiner.join({ at, unit, code }, async () => {
+      const result = await joiner.join({ at, unit, code, number }, async () => {
         const made = await ticket();
         if (made.ok) return made.result.ticket;
         none = made;
@@ -504,6 +506,12 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
           .filter(({ says, sinceMs }) => !cameSince(says.unit, sinceMs))
           .map(({ at, says, sinceMs }): AskingUnit => ({ at, says, sameAs: sameAs(says), since: new Date(sinceMs).toISOString() }));
         return { ok: true, result: { units } };
+      }
+      case "numbers": {
+        const { joiner } = deps;
+        if (joiner === undefined) return refuseKeyed("UNAVAILABLE", "error.hardware.pairNeedsOwner");
+        if (payload.none === true) joiner.noneOfThem(payload);
+        return { ok: true, result: { numbers: joiner.numbers(payload) } satisfies HardwareNumbers };
       }
       case "join":
         return await joinUnit(payload);

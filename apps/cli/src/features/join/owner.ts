@@ -9,15 +9,15 @@ import {
   type HardwareJoin,
   type JoinTicket,
   type JoinUnit,
-  type LinkNotAsked,
 } from "@tavi/contracts";
 import { clientNamed, openUnitJoin, type UnitJoin } from "@tavi/joining";
 import { NODE_JOIN } from "@tavi/joining/node";
 
 import { isHomeNetwork, isLinkLocal, isOneOf, isTailnet, isUniqueLocal } from "../../shared/address-ranges.js";
-import { createAskers, type Asker } from "./askers.js";
+import { createAskers, type AskedUnit, type Asker } from "./askers.js";
 import { openHttpCarrier } from "./http-carrier.js";
 import { findUnits, type FindUnits, type UnitPlace } from "./nearby.js";
+import type { Revealed } from "./numbers.js";
 
 /** How long a unit may take to say what it is, which costs it nothing. */
 const SAYS_MS = 5_000;
@@ -38,19 +38,34 @@ export interface UnitJoinerOptions {
   readonly find?: FindUnits;
 }
 
+/** A unit that asks at the door, and where to call it back. */
+interface AskingFrom extends UnitPlace {
+  readonly unit: string;
+  readonly commit?: string | undefined;
+}
+
 /** The owner's side of joining a unit that is on the home network already. */
 export interface UnitJoiner {
   /** Who is there: whoever announces itself, or whoever answers at `at`. */
   readonly nearby: (at?: string) => Promise<readonly { readonly at: string; readonly says: JoinUnit }[]>;
-  /** One asks at the door to be added, from this address: undefined once it is listed, or why it is not. */
-  readonly asks: (from: { readonly unit: string; readonly address: string; readonly port: number }) => Promise<LinkNotAsked | undefined>;
+  /** One asks at the door to be added, from this address, and is listed or not; with a `commit` it may show a number in place of a code. */
+  readonly asks: (from: AskingFrom) => Promise<AskedUnit>;
+  /** It said the value it was held to by that `commit`: whether it is the one, and its number is made. */
+  readonly reveals: (said: UnitPlace & Revealed) => boolean;
+  /** The numbers to find the one on its screen among; none for one that shows a code. */
+  readonly numbers: (unit: { readonly at: string; readonly unit: string }) => readonly string[];
+  /** A person finds none of them on its screen. */
+  readonly noneOfThem: (unit: { readonly at: string; readonly unit: string }) => void;
   /** Those that ask, the one that has asked longest first. */
   readonly asking: () => readonly Asker[];
   /** A person says that one of them is not theirs. */
   readonly turnAway: (unit: { readonly at: string; readonly unit: string }) => void;
-  /** Proves its code and hands it what `ticket` makes, once the code is right, under a name made of its maker's for the model. */
+  /**
+   * Proves its code, or the `number` a person picked, and hands it what `ticket` makes, once that is right, under a name made of its
+   * maker's for the model.
+   */
   readonly join: (
-    unit: { readonly at: string; readonly unit: string; readonly code?: string | undefined },
+    unit: { readonly at: string; readonly unit: string; readonly code?: string | undefined; readonly number?: string | undefined },
     ticket: () => Promise<JoinTicket>,
   ) => Promise<HardwareJoin>;
 }
@@ -141,17 +156,34 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
       const units = asked.flatMap((one) => (one.status === "fulfilled" ? [one.value] : []));
       return units.filter(({ says: { unit } }, index) => units.findIndex((other) => other.says.unit === unit) === index);
     },
-    asks: async ({ unit, address, port }) => await askers.ask(unit, { address, port }),
+    asks: async ({ unit, address, port, commit }) => await askers.ask(unit, { address, port }, commit),
+    reveals: ({ address, port, ...said }) => askers.reveal({ address, port }, said),
+    numbers: ({ at, unit }) => {
+      const place = readUnitPlace(at);
+      return (place === undefined ? undefined : askers.numberOf(unit, place))?.among ?? [];
+    },
+    noneOfThem: ({ at, unit }) => {
+      const place = readUnitPlace(at);
+      if (place !== undefined) askers.endNumber(unit, place);
+    },
     asking: askers.list,
     turnAway: ({ at, unit }) => {
       const place = readUnitPlace(at);
       if (place !== undefined) askers.turnAway(unit, place);
     },
-    join: async ({ at, unit, code }, ticket) => {
+    join: async ({ at, unit, code, number }, ticket) => {
       const given = code === undefined ? undefined : readSetupCode(code);
       if (code !== undefined && given === undefined) throw keyedError("INVALID_INPUT", "error.join.badCode");
       if (given?.unit !== undefined && given.unit !== unit) throw keyedError("INVALID_INPUT", "error.join.otherLabel");
+      if (code !== undefined && number !== undefined) throw keyedError("INVALID_INPUT", "error.join.badCode");
       const place = placeOf(at);
+      const made = number === undefined ? undefined : askers.numberOf(unit, place);
+      // One that is not among these was picked when the unit showed another, which is over: it says nothing of this one.
+      if (number !== undefined && made?.among.includes(number) !== true) throw keyedError("CONFLICT", "error.join.numberOver");
+      if (made !== undefined && made.number !== number) {
+        askers.endNumber(unit, place, made);
+        return { state: "wrong", left: 0 };
+      }
       const join = await joinOf(place, unit);
       const { state, network } = join.says;
       if (state === "joined" || !network) {
@@ -159,7 +191,15 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
         forget(keyOf(place, unit));
         throw keyedError("CONFLICT", state === "joined" ? "error.join.hasHome" : "error.join.noNetwork");
       }
-      const proof = await join.prove(given === undefined ? { button: true } : { code: given.code });
+      const proof = await join.prove(
+        made !== undefined ? { secret: made.secret } : given === undefined ? { button: true } : { code: given.code },
+      );
+      if (proof.state === "wrong" && made !== undefined) {
+        // Whoever answers there is not whoever showed the number: there is no second try at it.
+        forget(keyOf(place, unit));
+        askers.endNumber(unit, place, made);
+        return { state: "wrong", left: 0 };
+      }
       if (proof.state === "wrong" && proof.left === 0) {
         const under = joins.get(keyOf(place, unit));
         if (under !== undefined) under.spent = true;
@@ -167,6 +207,11 @@ export function createUnitJoiner({ addresses, own, now, warn, near = isNear, fin
         askers.forget(unit, place);
       }
       if (proof.state !== "proved") return proof;
+      if (made !== undefined && askers.isDeclined(unit, place)) {
+        // Somebody said no while the unit answered.
+        forget(keyOf(place, unit));
+        throw keyedError("CONFLICT", "error.join.numberOver");
+      }
       const why = await proof.unit.give(clientNamed(await ticket(), proof.unit.says));
       forget(keyOf(place, unit));
       if (why === undefined) askers.forget(unit, place);

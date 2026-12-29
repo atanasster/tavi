@@ -14,6 +14,8 @@ export function simulatedUnit() {
     /** What it says before anything is proved, beside its own session's facts. */
     about: { prov: { ver: "v1.1", sec_ver: 2, sec_patch_ver: 1, cap: ["wifi_scan"] }, tavi: JOIN_UNIT } as object,
     inside: JOIN_UNIT as object,
+    /** What stands in the place of its code, once a person said yes to its number. */
+    secret: undefined as string | undefined,
     /** It begins no session. */
     shut: false,
     kept: { type: "kept" } as object,
@@ -64,7 +66,7 @@ export function simulatedUnit() {
     if (body.length > 300)
       half = unitHalf({
         salt: SALT,
-        verifier: VERIFIER,
+        verifier: unit.secret === undefined ? VERIFIER : verifierOf({ user: JOIN_USER, code: unit.secret, salt: SALT }),
         secret: Buffer.alloc(32, 9),
         nonce: Buffer.from("0102030405060708" + "00000001", "hex"),
       });

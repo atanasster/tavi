@@ -41,7 +41,7 @@ describe("where the door is, said on the network", () => {
         type: "tavi-door",
         port: 9443,
         hostname: `${WHERE.server}.local`,
-        txt: { txtvers: "1", n: "Tavi 0123", j: "1" },
+        txt: { txtvers: "1", n: "Tavi 0123", j: "1", m: "1" },
         restrictedAddresses: ["192.168.1.20"],
       },
     ]);

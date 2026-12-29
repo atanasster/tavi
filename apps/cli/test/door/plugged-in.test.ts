@@ -101,6 +101,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
   const boards = openBoards({
     ask: async (payload) => await ask<DoorAdmission>(payload),
     asked: async () => expect.fail("nobody asks to be added here"),
+    reveals: async () => expect.fail("nobody asks to be added here"),
     describe: async (manifest) => (await ask<{ want: boolean }>({ action: "unit-manifest", ...manifest })).want,
     nextRoot: () => undefined,
     trusts: async () => undefined,
