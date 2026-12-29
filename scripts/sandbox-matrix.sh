@@ -3,7 +3,8 @@
 # reports/sandbox-matrix/<job>/ (facts.txt: kernel, sysctls, bwrap; log.txt; result).
 # .github/workflows/sandbox.yml calls it per job, unchanged.
 #
-#   typecheck            the workspace's typecheck and tests
+#   typecheck            the workspace's typecheck, and every test but the command line's
+#   tests-cli-1 … -4     the command line's tests, a quarter each: whole they take about two hours
 #   macos-arm64          Seatbelt: the sandbox suite on this Mac
 #   macos-x64            the same on an Intel Mac (pending elsewhere)
 #   docker-default       Docker's default seccomp profile: the refused tier
@@ -32,7 +33,7 @@ REPORTS="${REPORTS:-$ROOT/reports/sandbox-matrix}"
 IMAGES="$HERE/images.conf"
 NODE_VERSION="24.15.0"
 PNPM_VERSION="12.16.1"
-JOBS="typecheck macos-arm64 macos-x64 docker-default docker-nested docker-unconfined docker-cgroup arm64 ubuntu-24.04-restricted ubuntu-24.04-setup ubuntu-26.04 debian-12 fedora-latest unit"
+JOBS="typecheck tests-cli-1 tests-cli-2 tests-cli-3 tests-cli-4 macos-arm64 macos-x64 docker-default docker-nested docker-unconfined docker-cgroup arm64 ubuntu-24.04-restricted ubuntu-24.04-setup ubuntu-26.04 debian-12 fedora-latest unit"
 # Jobs whose failure is recorded but does not fail the run.
 NOT_GATING="fedora-latest"
 
@@ -142,7 +143,11 @@ job() {
   case "$job" in
     typecheck)
       sh "$HERE/facts.sh"
-      (cd "$ROOT" && pnpm typecheck && pnpm test)
+      (cd "$ROOT" && pnpm typecheck && pnpm exec turbo run test --filter='!@tavi/cli' && pnpm exec vitest run)
+      ;;
+    tests-cli-[1-4])
+      sh "$HERE/facts.sh"
+      (cd "$ROOT" && pnpm exec turbo run test --filter=@tavi/cli -- --shard="${job##*-}/4")
       ;;
     macos-arm64 | macos-x64)
       local want=arm64

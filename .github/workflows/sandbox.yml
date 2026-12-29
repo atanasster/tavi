@@ -59,6 +59,10 @@ jobs:
       matrix:
         include:
           - { job: typecheck, runner: ubuntu-24.04 }
+          - { job: tests-cli-1, runner: ubuntu-24.04 }
+          - { job: tests-cli-2, runner: ubuntu-24.04 }
+          - { job: tests-cli-3, runner: ubuntu-24.04 }
+          - { job: tests-cli-4, runner: ubuntu-24.04 }
           - { job: docker-default, runner: ubuntu-24.04 }
           - { job: docker-nested, runner: ubuntu-24.04 }
           - { job: docker-unconfined, runner: ubuntu-24.04 }
@@ -91,6 +95,13 @@ jobs:
           /home/linuxbrew/.linuxbrew/bin/brew install lima
           echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
           sudo chmod 666 /dev/kvm || true
+      # As ci.yml's test-cli has it: PDF processing and plugin workers run only confined, and their tests need it.
+      - name: Sandbox dependencies, for the command line's tests
+        if: startsWith(matrix.job, 'tests-cli-')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap socat ripgrep
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # Ubuntu's own AppArmor rule takes the capabilities of a user namespace made in a container too, whatever the
       # container's options: these jobs prove Tavi on a Docker host without it (ubuntu-24.04-* prove one with it).
       - name: User namespaces for the containers that use them
@@ -139,6 +150,12 @@ jobs:
     # probe must find the Windows drives under /mnt unreadable. On demand until it proves reliable.
     needs: pin
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || (needs.pin.outputs.changed == 'true' && github.event.action != 'labeled') || (contains(github.event.pull_request.labels.*.name, 'sandbox-matrix') && (github.event.action != 'labeled' || github.event.label.name == 'sandbox-matrix'))
+    # In parts: whole, the command line's tests alone take about two hours.
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [packages, cli-1, cli-2, cli-3, cli-4]
+    name: wsl2 (${{ matrix.tests }})
     runs-on: windows-2025
     timeout-minutes: 150
     steps:
@@ -162,12 +179,16 @@ jobs:
         with:
           distribution: Ubuntu-24.04
           wsl-shell-user: tavi
+          # The default, said: without it the shell there already is kept, and stays root's.
+          wsl-shell-command: bash --noprofile --norc -euo pipefail
       # The checkout is cloned onto the Linux filesystem: a data directory or node_modules on /mnt (9p) is
       # refused or slow, and a clone from git's objects has LF endings whatever the Windows checkout has.
       - name: Node, pnpm and a clone on the Linux filesystem
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
+          # Root passes over the modes that the tests rely on.
+          [ "$(id -un)" = tavi ] || { echo "runs as $(id -un), not as tavi" >&2; exit 1; }
           arch="$(uname -m)"; case "$arch" in x86_64) node=x64 ;; aarch64) node=arm64 ;; esac
           cd /tmp
           curl -fsSLO "https://nodejs.org/dist/v24.15.0/node-v24.15.0-linux-$node.tar.xz"
@@ -177,7 +198,8 @@ jobs:
           export PATH="$HOME/node/bin:$PATH"
           npm install --global --prefix ~/node pnpm@12.16.1
           workspace="$(wslpath -u '${{ github.workspace }}')"
-          git config --global --add safe.directory "$workspace"
+          # The checkout is another user's, and a clone asks this of its .git.
+          git config --global --add safe.directory "$workspace/.git"
           git clone --quiet "file://$workspace" ~/tavi
       - name: Install and build
         shell: wsl-bash {0}
@@ -187,14 +209,28 @@ jobs:
           cd ~/tavi
           pnpm install --frozen-lockfile
           pnpm run build
+      # Installed with the packages, Chromium does not start on this bare Ubuntu; only root adds to the system.
+      - name: The system libraries Chromium needs
+        shell: wsl-bash -u root {0}
+        run: |
+          export PATH="/home/tavi/node/bin:$PATH" DEBIAN_FRONTEND=noninteractive
+          cd /home/tavi/tavi/packages/builtin/browser
+          node_modules/.bin/playwright install-deps chromium
       - name: Unit tests
         shell: wsl-bash {0}
         run: |
           set -euo pipefail
           export PATH="$HOME/node/bin:$PATH"
           cd ~/tavi
-          pnpm test
+          part='${{ matrix.tests }}'
+          if [ "$part" = packages ]; then
+            pnpm exec turbo run test --filter='!@tavi/cli'
+            pnpm exec vitest run
+          else
+            pnpm exec turbo run test --filter=@tavi/cli -- --shard="${part#cli-}/4"
+          fi
       - name: tavi sandbox check, the Windows drives unreadable inside
+        if: matrix.tests == 'packages'
         shell: wsl-bash {0}
         run: |
           set -euo pipefail

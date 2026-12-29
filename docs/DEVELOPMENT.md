@@ -756,7 +756,8 @@ scripts/sandbox-matrix.sh run all
 
 | Job | What it proves |
 | --- | --- |
-| `typecheck` | The workspace's typecheck and tests. |
+| `typecheck` | The workspace's typecheck, and every test but the command line's. |
+| `tests-cli-1` … `tests-cli-4` | The command line's tests, a quarter each. |
 | `macos-arm64`, `macos-x64` | Seatbelt: the sandbox suite on a Mac. |
 | `docker-default` | Docker's default seccomp profile: the refused tier. |
 | `docker-nested` | User namespaces allowed, `/proc` masked: `nested` only with the flag. |
