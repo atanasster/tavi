@@ -40,6 +40,7 @@ const record = (id: string, name: string, more: Partial<DeviceRecord> = {}): Dev
   area: null,
   about: null,
   approves: false,
+  belongsTo: null,
   language: null,
   voice: null,
   voiceCore: null,
@@ -346,8 +347,11 @@ function home(
     ["hall-chat", { creationOperationKey: "device:hall:u1" }],
     ["greenhouse-chat", { creationOperationKey: "device:greenhouse:u1" }],
   ]);
+  /** Whom a device answers as, where that is not the main admin. */
+  const heldBy = new Map<string, string>();
   const deps: ReachDependencies = {
     registry: { list: () => devices.map(({ device }) => device) },
+    holders: { of: (id) => heldBy.get(id) ?? "operator" },
     look: async (id) => devices.find(({ device }) => device.id === id),
     repositories: {
       people: { get: async (_workspace: string, id: string) => people.find((one) => one.principalId === id) },
@@ -374,7 +378,7 @@ function home(
   const call = async (id: string, input: unknown, more: Partial<InvocationContext> = {}) =>
     await tools.get(id)?.handler({ input, context: context(more), signal: new AbortController().signal } as never);
   const offered = async (more: object) => (await tools.listOffered({ workspaceId: "default", ...more })).map(({ id }) => id);
-  return { reach, context, reaches, call, offered, opened };
+  return { reach, context, reaches, call, offered, opened, heldBy };
 }
 
 describe("which devices a chat reaches", () => {
@@ -391,7 +395,26 @@ describe("which devices a chat reaches", () => {
     for (const principalId of ["ada", "kid", "old", "nobody"]) expect(await reaches({ principalId }), principalId).toEqual([]);
   });
 
-  it("is itself for a device's own chat and for a worker of it, whoever the device speaks for", async () => {
+  it("is what an admin let a device in a shared room, as the household", async () => {
+    const { heldBy, reaches } = home([{ holder: { kind: "device", id: "hall" }, device: "greenhouse", can: ["see", "read"] }]);
+    heldBy.set("hall", "household");
+    expect(await reaches({ runId: "hall-chat", principalId: "household" })).toEqual(["greenhouse", "hall"]);
+    // What it spoke in before that is no device's chat now, and the household has none but those of devices.
+    expect(await reaches({ runId: "hall-chat" })).toEqual([]);
+    expect(await reaches({ principalId: "household" })).toEqual([]);
+  });
+
+  it("is itself alone for the device of a member, who reaches no other", async () => {
+    const { heldBy, reaches } = home([
+      { holder: { kind: "device", id: "hall" }, device: "greenhouse", can: ["see", "read"] },
+      { holder: { kind: "person", id: "kid" }, device: "greenhouse", can: ["see", "read"] },
+    ]);
+    heldBy.set("hall", "kid");
+    expect(await reaches({ runId: "hall-chat", principalId: "kid" })).toEqual(["hall"]);
+    expect(await reaches({ principalId: "kid" })).toEqual([]);
+  });
+
+  it("is itself for a device's own chat and for a worker of it", async () => {
     const { reaches } = home();
     expect(await reaches({ runId: "hall-chat" })).toEqual(["hall"]);
     expect(await reaches({ runId: "worker", chatTaskId: "hall-chat" })).toEqual(["hall"]);
@@ -440,11 +463,12 @@ describe("which devices a chat reaches", () => {
 
 describe("the tools that read devices", () => {
   it("are offered where there is something for them, and answer from what was heard", async () => {
-    const { call, offered } = home();
+    const { call, heldBy, offered } = home();
     expect(await offered({ principalId: "operator" })).toEqual(["devices.describe", DEVICES_READ_TOOL_ID, "reach.list"]);
     for (const more of [{ principalId: "ada" }, { principalId: "operator", memoryReach: "chat-only" }, {}])
       expect(await offered(more)).toEqual([]);
     // For a device's chat, a worker of it included, it is what the device may, not the person it speaks for.
+    heldBy.set("hall", "ada");
     expect(await offered({ principalId: "ada", forDeviceId: "hall" })).toHaveLength(3);
     expect(await offered({ principalId: "operator", forDeviceId: "attic" })).toEqual([]);
     // But nobody reaches a device through another's chat who may reach none.

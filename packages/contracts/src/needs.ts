@@ -115,6 +115,8 @@ export const PendingWaitsInputSchema = z
     workspaceId: IdSchema,
     /** One person's chats only. */
     principalId: IdSchema.optional(),
+    /** And the household's, which any admin answers in. */
+    household: z.boolean().optional(),
     /** One task's needs only. */
     taskId: IdSchema.optional(),
     /**

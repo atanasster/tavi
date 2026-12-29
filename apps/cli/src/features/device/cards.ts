@@ -63,6 +63,8 @@ export interface DeviceCardsDependencies {
   readonly approves: (deviceId: string) => boolean;
   readonly repositories: Pick<PersistencePort["repositories"], "approvals" | "reminders" | "tasks">;
   readonly tools: Pick<ToolRegistry, "get">;
+  /** Whether the device answers as that person now: of anybody else's chat it shows nothing, one that it spoke in before among them. */
+  readonly isFor: (deviceId: string, principalId: string) => boolean;
   /** The language the device speaks by itself. */
   readonly localeOf: (workspaceId: string, deviceId: string) => Promise<Locale>;
   /** How much each of the device's screens holds that shows cards; none when it does not say. */
@@ -205,7 +207,8 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
     const change = changes.get(deviceId);
     const locale = await deps.localeOf(workspaceId, deviceId);
     const rows = await waitingIn(taskId, steps);
-    if (rows.length === 0) return;
+    const asker = (await tasks.get(taskId))?.principalId;
+    if (rows.length === 0 || asker === undefined || !deps.isFor(deviceId, asker)) return;
     // A call whose words fail is still asked for, in the app.
     const words = watcher.screen()
       ? await maskedWords(rows, workspaceId, locale).catch((error: unknown) => {
@@ -285,6 +288,7 @@ export function createDeviceCards(deps: DeviceCardsDependencies): DeviceCards {
     const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
     const watcher = deviceId === undefined ? undefined : watching.get(deviceId);
     if (deviceId === undefined || watcher?.screen() !== true || watcher.workspaceId !== reminder.workspaceId) return;
+    if (!deps.isFor(deviceId, reminder.principalId)) return;
     const locale = await deps.localeOf(reminder.workspaceId, deviceId);
     const masks = await deps.masks(reminder.workspaceId);
     const room = cardRoom(await deps.gridsOf(deviceId));

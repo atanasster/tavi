@@ -1,17 +1,24 @@
-import { DEFAULT_WORKSPACE_ID, HUB_MODE_KEY, type PeopleRepositoryPort } from "@tavi/contracts";
+import { DEFAULT_WORKSPACE_ID, HUB_MODE_KEY, isHousehold, type PeopleRepositoryPort } from "@tavi/contracts";
 
 interface ModeStore {
   readonly getMeta: (key: string) => Promise<string | undefined>;
 }
 
-/** Whether `principalId` may do what is an admin's in the household; with the hub off there is no household to protect. */
+/** Whether several people have an account here, or may: Tavi is the household's hub. */
+export const accountsAreOn = async (store: ModeStore): Promise<boolean> => (await store.getMeta(HUB_MODE_KEY)) === "hub";
+
+/**
+ * Whether `principalId` may do what is an admin's in the household; with the hub off there is no household to protect.
+ * What a device in a shared room answers as (`HOUSEHOLD_PRINCIPAL_ID`) never may: anybody can stand in front of it.
+ */
 export async function mayAdminister(
   store: ModeStore,
   people: Pick<PeopleRepositoryPort, "get">,
   workspaceId: string,
   principalId: string,
 ): Promise<boolean> {
-  if ((await store.getMeta(HUB_MODE_KEY)) !== "hub") return true;
+  if (isHousehold(principalId)) return false;
+  if (!(await accountsAreOn(store))) return true;
   return (await people.get(workspaceId, principalId))?.role === "admin";
 }
 
@@ -24,7 +31,7 @@ export async function accountHolders(
   people: Pick<PeopleRepositoryPort, "list">,
   workspaceId: string,
 ): Promise<readonly string[]> {
-  if (workspaceId !== DEFAULT_WORKSPACE_ID || (await store.getMeta(HUB_MODE_KEY)) !== "hub") return [];
+  if (workspaceId !== DEFAULT_WORKSPACE_ID || !(await accountsAreOn(store))) return [];
   return (await people.list(workspaceId))
     .filter((person) => !person.primary && person.state === "active")
     .map((person) => person.principalId);

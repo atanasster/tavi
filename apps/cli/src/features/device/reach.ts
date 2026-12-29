@@ -3,6 +3,7 @@ import {
   DEFAULT_WORKSPACE_ID,
   deviceKey,
   deviceOfChat,
+  isHousehold,
   manifestBodies,
   TaviError,
   type HomeAlarmKind,
@@ -19,6 +20,7 @@ import { isAlarmSensor, type StateNow } from "../sensor/states.js";
 import { isTold } from "./declared-settings.js";
 import { PRESENCE_KINDS } from "./declared.js";
 import { doesForChat } from "./does.js";
+import type { DeviceHolders } from "./holder.js";
 import type { DeviceRegistry } from "./registry.js";
 import {
   agoOf,
@@ -44,6 +46,7 @@ type Asker = Pick<ToolOfferContext, "workspaceId" | "principalId" | "forDeviceId
 
 export interface ReachDependencies {
   readonly registry: Pick<DeviceRegistry, "list">;
+  readonly holders: Pick<DeviceHolders, "of">;
   readonly repositories: PermitRepositories & Pick<PersistenceRepositories, "tasks">;
   /** A device as it is asked after now. */
   readonly look: (id: string) => Promise<WatchedDevice | undefined>;
@@ -348,17 +351,29 @@ export function reachedAs(reached: readonly ReachedDevice[], said: string, more 
 /** How many chats' last reach is kept, for the calls of their steps to be judged by. */
 const REMEMBERED_MAX = 256;
 
-export function deviceReach({ registry, repositories, look }: ReachDependencies): DeviceReach {
+export function deviceReach({ registry, holders, repositories, look }: ReachDependencies): DeviceReach {
   const remembered = new Map<string, NonNullable<ReturnType<DeviceReach["listed"]>>>();
   /** A worker's calls are its chat's. */
   const chatOf = ({ chatTaskId, runId }: InvocationContext): string => chatTaskId ?? runId;
-  /** Who holds what this chat may do, if anybody does. */
-  const holderOf = async ({ workspaceId, principalId, forDeviceId, memoryReach }: Asker): Promise<PermitHolder | undefined> => {
+  /** Who holds what this chat may do, if anybody does, and whether that is of itself alone. */
+  const holderOf = async ({
+    workspaceId,
+    principalId,
+    forDeviceId,
+    memoryReach,
+  }: Asker): Promise<{ readonly holder: PermitHolder; readonly itselfAlone: boolean } | undefined> => {
     if (workspaceId !== DEFAULT_WORKSPACE_ID || memoryReach === "chat-only") return undefined;
-    // Nor does a device's chat reach any for somebody who may not.
-    const mayNot = principalId !== undefined && !reachesDevices(await repositories.people.get(workspaceId, principalId));
-    if (mayNot) return undefined;
-    return holderOfAsker(definedOnly({ forDeviceId, principalId }));
+    // A chat that a device spoke in for somebody it answers no more is no device's.
+    if (forDeviceId !== undefined && principalId !== undefined && holders.of(forDeviceId) !== principalId) return undefined;
+    const holder = holderOfAsker(definedOnly({ forDeviceId, principalId }));
+    if (holder === undefined) return undefined;
+    // What a device in a shared room may do of the others, an admin let it (`Settings → Home devices`).
+    const free =
+      principalId === undefined ||
+      (forDeviceId !== undefined && isHousehold(principalId)) ||
+      reachesDevices(await repositories.people.get(workspaceId, principalId));
+    // A member's own device hears and moves itself; the home's others are reached by none of a member's chats.
+    return free ? { holder, itselfAlone: false } : forDeviceId === undefined ? undefined : { holder, itselfAlone: true };
   };
   const reach: DeviceReach = {
     asker: async ({ workspaceId, principalId, memoryReach, chatTaskId, runId }) => {
@@ -370,15 +385,18 @@ export function deviceReach({ registry, repositories, look }: ReachDependencies)
     devices: async (asker) => {
       const devices = registry.list();
       if (devices.length === 0) return [];
-      const holder = await holderOf(asker);
-      if (holder === undefined) return [];
-      const held = await repositories.permits.list(holder);
+      const held = await holderOf(asker);
+      if (held === undefined) return [];
+      const { holder, itselfAlone } = held;
+      const permits = await repositories.permits.list(holder);
       const reached = await Promise.all(
-        devices.map(async ({ id }): Promise<readonly ReachedDevice[]> => {
-          const can = permittedOn(holder, id, held.find(({ device }) => device === id)?.can ?? []);
-          const watched = can.length === 0 ? undefined : await look(id);
-          return watched === undefined ? [] : [{ ...watched, can }];
-        }),
+        devices
+          .filter(({ id }) => !itselfAlone || id === asker.forDeviceId)
+          .map(async ({ id }): Promise<readonly ReachedDevice[]> => {
+            const can = permittedOn(holder, id, permits.find(({ device }) => device === id)?.can ?? []);
+            const watched = can.length === 0 ? undefined : await look(id);
+            return watched === undefined ? [] : [{ ...watched, can }];
+          }),
       );
       return reached.flat().toSorted((one, other) => (one.device.handle < other.device.handle ? -1 : 1));
     },

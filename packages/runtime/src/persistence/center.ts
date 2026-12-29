@@ -12,6 +12,7 @@ import {
   CENTER_RECONNECT_LIMIT,
   CENTER_SERVERS_LIMIT,
   CenterSummaryInputSchema,
+  HOUSEHOLD_PRINCIPAL_ID,
   TaviError,
   isValidTimeZone,
   MemoryScopeSchema,
@@ -100,7 +101,7 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
   }
 
   summary(input: CenterSummaryInput): CenterSummaryAnswer {
-    const { workspaceId, principalId, timezone, days, now, memoryProposals, ownOnly } = parseOrThrow(
+    const { workspaceId, principalId, timezone, days, now, memoryProposals, ownOnly, household } = parseOrThrow(
       CenterSummaryInputSchema,
       input,
       "The center summary request is not valid",
@@ -120,8 +121,8 @@ export class SqliteCenterRepository implements CenterRepositoryPort {
     const needs = stmt(
       db,
       `WITH RECURSIVE ${TASK_NEEDS_CTE} SELECT need, count(DISTINCT n.task_id) AS n FROM needs n
-        WHERE n.workspace_id = ? AND (? IS NULL OR n.person = ?) AND n.via_child = 0 GROUP BY need`,
-    ).all(workspaceId, own, own) as { need: "approval" | "review" | "question"; n: number }[];
+        WHERE n.workspace_id = ? AND (? IS NULL OR n.person = ? OR (? AND n.person = '${HOUSEHOLD_PRINCIPAL_ID}')) AND n.via_child = 0 GROUP BY need`,
+    ).all(workspaceId, own, own, household === true ? 1 : 0) as { need: "approval" | "review" | "question"; n: number }[];
     const need = (kind: string) => needs.find((row) => row.need === kind)?.n ?? 0;
     const scalar = (sql: string, ...params: readonly (string | null)[]) => (stmt(db, sql).get(...params) as { n: number }).n;
 

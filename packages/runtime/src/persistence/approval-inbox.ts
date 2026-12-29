@@ -16,6 +16,7 @@ import {
   AskUserChoicesSchema,
   BrowserHandoffSchema,
   PendingApprovalsAnswerSchema,
+  HOUSEHOLD_PRINCIPAL_ID,
   PendingApprovalsInputSchema,
   PendingWaitsAnswerSchema,
   PendingWaitsInputSchema,
@@ -211,6 +212,9 @@ type HistoryFilters = z.output<typeof ApprovalHistoryInputSchema>;
  * own index where one `UNION ALL` sorted as a whole would not.
  */
 /** A needs row's task, from `tavi_tasks t` and the schedule that fired it (`tavi_schedules s`). */
+/** What makes a principal the one asked for, or the household beside them. */
+const isWhose = (household: boolean | undefined): string => (household === true ? `IN (?, '${HOUSEHOLD_PRINCIPAL_ID}')` : "= ?");
+
 const NEED_TASK_COLUMNS = `t.task_id AS need_task_id, t.workspace_id, ${turnPersonSql("t")} AS principal_id, COALESCE(NULLIF(trim(t.title_override), ''), t.title) AS generated_title, ${TASK_PROMPT_SQL("t")} AS prompt, t.origin, s.name AS schedule_name,
   (SELECT COALESCE(NULLIF(trim(ad.name), ''), d.worker_agent_id) FROM tavi_agent_delegation_admissions d
      LEFT JOIN tavi_agent_definitions ad ON ad.workspace_id = d.workspace_id AND ad.agent_id = d.agent_definition_id
@@ -276,16 +280,23 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
   }
 
   pending(input: PendingApprovalsInput): PendingApprovalsAnswer {
-    const { workspaceId, principalId, taskId, rootTaskId, limit, cursor } = parseOrThrow(
+    const { workspaceId, principalId, household, taskId, rootTaskId, limit, cursor } = parseOrThrow(
       PendingApprovalsInputSchema,
       input,
       "The approvals list request is not valid",
     );
-    const scope = scopeOf(["pending", workspaceId, taskId ?? null, rootTaskId ?? null, principalId ?? null]);
+    const scope = scopeOf([
+      "pending",
+      workspaceId,
+      taskId ?? null,
+      rootTaskId ?? null,
+      principalId ?? null,
+      ...(household === true ? [true] : []),
+    ]);
     const where = ["a.state = 'pending'", "t.workspace_id = ?", NOT_SUPERSEDED_SQL];
     const params: (string | number)[] = [workspaceId];
     if (principalId !== undefined) {
-      where.push(`${turnPersonSql("t")} = ?`);
+      where.push(`${turnPersonSql("t")} ${isWhose(household)}`);
       params.push(principalId);
     }
     if (taskId !== undefined) {
@@ -374,13 +385,13 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
   }
 
   pendingWaits(input: PendingWaitsInput): PendingWaitsAnswer {
-    const { workspaceId, principalId, taskId, rootTaskId, limit } = parseOrThrow(
+    const { workspaceId, principalId, household, taskId, rootTaskId, limit } = parseOrThrow(
       PendingWaitsInputSchema,
       input,
       "The needs list request is not valid",
     );
     const db = this.#db();
-    const whose = principalId === undefined ? "" : ` AND ${turnPersonSql("t")} = ?`;
+    const whose = principalId === undefined ? "" : ` AND ${turnPersonSql("t")} ${isWhose(household)}`;
     const taskWhere = `${whose}${
       taskId !== undefined ? " AND t.task_id = ?" : rootTaskId !== undefined ? ` AND ${UNDER_ROOT_SQL} AND t.task_id <> ?` : ""
     }`;
@@ -905,7 +916,7 @@ export class SqliteApprovalInboxRepository implements ApprovalInboxRepositoryPor
       params.push(filters.until);
     }
     if (filters.principalId !== undefined) {
-      where.push("t.principal_id = ?");
+      where.push(`t.principal_id ${isWhose(filters.household)}`);
       params.push(filters.principalId);
     }
   }

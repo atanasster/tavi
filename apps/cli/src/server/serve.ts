@@ -362,7 +362,7 @@ import {
 
 import { composeTaviRuntime } from "../runtime/composition.js";
 import { lastingChat } from "../runtime/chat-scope.js";
-import { mainReader } from "../runtime/main-reader.js";
+import { mainReader, readerFor } from "../runtime/main-reader.js";
 import type { TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "../runtime/types.js";
 import { decideRound, type DecideRoundDependencies } from "../features/approvals/owner.js";
 import { approvalListRowOf, listNeeds, withChannels } from "../features/approvals/inbox.js";
@@ -403,7 +403,7 @@ import { ChatFollowers } from "../features/tasks/followers.js";
 import { namedChats } from "../features/chats/names.js";
 import { chatsCommand } from "../features/chats/owner.js";
 import { sharingCommand } from "../features/tasks/sharing.js";
-import { chatAccess, listedFor, refusedChatReference, type ChatViewer } from "../features/tasks/access.js";
+import { chatAccess, listedFor, refusedChatReference, withHousehold, type ChatViewer } from "../features/tasks/access.js";
 import { taskContextLabel } from "../features/tasks/history.js";
 import {
   buildDoctorDocument,
@@ -415,7 +415,7 @@ import {
   strandedTurnWarnings,
 } from "../features/doctor/reports.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
-import { answersThere, turnDeviceOf } from "../features/device/declared.js";
+import { answersThere, heldDeviceOf, turnDeviceOf } from "../features/device/declared.js";
 import { startSystemdNotify } from "./systemd-notify.js";
 import { MIN_FREE_BYTES_FOR_A_FIRE, releaseEndedHolds } from "@tavi/agent-host/schedule-scheduler";
 import { freeBytesAt } from "../shared/disk.js";
@@ -994,6 +994,7 @@ export async function serve(
     // What a chat reads of the devices served by name, as far as a person lets it.
     const reach = deviceReach({
       registry: runtime.devices,
+      holders: runtime.holders,
       repositories: runtime.store.asPort().repositories,
       look: async (id) => {
         const device = runtime.devices.get(id);
@@ -1747,6 +1748,7 @@ async function openNamedDevices(
 ): Promise<NamedEndpoints> {
   const { devices, logger } = runtime;
   forgetBoardsGone(runtime);
+  clearHeldAnew(runtime);
   return await openNamedEndpoints(
     devices,
     async (id) => {
@@ -2056,24 +2058,22 @@ const callsWithScreens = (runtime: TaviRuntime): Pick<DeviceCalls, "say" | "show
     }),
 });
 
+/** The chat that a device speaks in for whom it answers as now, if anything was said to it since that is so. */
+async function chatOfDevice(runtime: TaviRuntime, workspaceId: string, deviceId: string): Promise<string | undefined> {
+  const device = servedDevices.get(runtime)?.get(deviceId);
+  const principalId = runtime.holders.of(deviceId);
+  return device === undefined || principalId === undefined
+    ? undefined
+    : await deviceChatOf(deviceChatDependencies(runtime, workspaceId), device, workspaceId, principalId);
+}
+
 /** The devices served by name, as the chats write to them and they to chats. */
 function chatsOfDevices(runtime: TaviRuntime, workspaceOf: () => string): DeviceChats {
   const { repositories } = runtime.store.asPort();
-  const main = (): { readonly workspaceId: string; readonly principalId: string } => {
-    const workspaceId = workspaceOf();
-    const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
-    if (principalId === undefined) throw new TaviError("NOT_CONFIGURED", `workspace ${workspaceId} is nobody's`);
-    return { workspaceId, principalId };
-  };
-  const chatOf = async (id: string): Promise<string | undefined> => {
-    const device = servedDevices.get(runtime)?.get(id);
-    const { workspaceId, principalId } = main();
-    return device === undefined
-      ? undefined
-      : await deviceChatOf(deviceChatDependencies(runtime, workspaceId), device, workspaceId, principalId);
-  };
+  const chatOf = async (id: string): Promise<string | undefined> => await chatOfDevice(runtime, workspaceOf(), id);
   return deviceChats({
     registry: runtime.devices,
+    holderOf: (id) => runtime.holders.of(id),
     repositories,
     chatOf,
     mayBegin: (id) => {
@@ -2085,7 +2085,9 @@ function chatsOfDevices(runtime: TaviRuntime, workspaceOf: () => string): Device
       const begin = runtime.workflow?.openDeviceChat;
       if (device === undefined || begin === undefined)
         throw new TaviError("UNAVAILABLE", `${deviceId} answers nobody now: no model runs here, or it was only just added`);
-      const who = main();
+      const principalId = runtime.holders.of(deviceId);
+      if (principalId === undefined) throw new TaviError("NOT_FOUND", `${deviceId} is not a device of this home any more`);
+      const who = { workspaceId: workspaceOf(), principalId };
       return await openDeviceChat(
         deviceChatDependencies(runtime, who.workspaceId),
         device,
@@ -2139,7 +2141,7 @@ function motionOf(runtime: TaviRuntime, state: DispatchState): { readonly movers
     canSay: (target) => sayWith(target).length > 0,
     say: async (target, key, signal) => {
       const { id: deviceId, language } = target.device;
-      const text = coreIn(language ?? (await deviceReader(runtime).localeOf(DEFAULT_WORKSPACE_ID)))("motion.soon");
+      const text = coreIn(language ?? (await heldReader(runtime, deviceId).localeOf(DEFAULT_WORKSPACE_ID)))("motion.soon");
       const until = AbortSignal.any([signal, AbortSignal.timeout(ANNOUNCE_MAX_MS)]);
       let end: DeviceCallEnd = { how: "refused", refused: "not_ready" };
       for (const act of sayWith(target)) {
@@ -2240,7 +2242,7 @@ function rulesOf(runtime: TaviRuntime, state: DispatchState): DeviceRules {
       const device = servedDevices.get(runtime)?.get(deviceId);
       if (device === undefined) return;
       namedHushOf.get(device)?.forEach((hush) => hush());
-      const chat = await deviceChatOf(deviceChatDependencies(runtime, DEFAULT_WORKSPACE_ID), device, DEFAULT_WORKSPACE_ID, main());
+      const chat = await chatOfDevice(runtime, DEFAULT_WORKSPACE_ID, deviceId);
       if (chat !== undefined) endTurnOf(runtime, chat);
     },
     ask: async (deviceId, words, key) => {
@@ -2698,7 +2700,7 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
     modelCredential: runtime.modelCredential,
     explicitSystemPrompt: runtime.systemPromptExplicit,
     ...(runtime.memoryProfile.deviceProfile ? { shippedSystemPrompt: shippedSystemPrompt(true) } : {}),
-    turnDevice: async (deviceId) => await turnDeviceOf(runtime.devices, deviceId),
+    turnDevice: async (deviceId, principalId) => await heldDeviceOf(runtime.devices, deviceId, principalId),
     contextBudgetTokens: runtime.contextBudgetTokens,
     knownWorkspace: (workspaceId) => runtime.access.resolveWorkspace(workspaceId) !== undefined,
     actsIn: (workspaceId, principalId) => runtime.access.actsIn(workspaceId, principalId),
@@ -3487,6 +3489,10 @@ const quietWatchStops = new WeakMap<object, () => void>();
 const deviceReader = (runtime: Pick<TaviRuntime, "store" | "access">) =>
   mainReader(runtime.store.asPort().repositories.workspaceSettings, runtime.access);
 
+/** And those of a device served by name: of whom it answers as (`holder.ts`). */
+const heldReader = (runtime: Pick<TaviRuntime, "store" | "holders">, deviceId: string) =>
+  readerFor(runtime.store.asPort().repositories.workspaceSettings, () => runtime.holders.of(deviceId));
+
 /** Starts the owner's quiet-hours watch, unless it already runs. */
 function ensureQuietWatch(runtime: TaviRuntime, workspace: string): void {
   if (!quietWatchStops.has(runtime)) quietWatchStops.set(runtime, watchQuietHours(runtime, workspace));
@@ -3873,6 +3879,18 @@ function namedScreensOf(runtime: TaviRuntime, device: ServedDevice): DisplayScre
   return screens;
 }
 
+/** A device that answers as somebody else from now on says no more of what it was saying, and its screens show none of it. */
+function clearHeldAnew(runtime: TaviRuntime): () => void {
+  return runtime.holders.onChange((deviceId) => {
+    const device = servedDevices.get(runtime)?.get(deviceId);
+    if (device === undefined) return;
+    namedHushOf.get(device)?.forEach((hush) => hush());
+    const hub = screensOf(runtime, device);
+    hub.dispatch({ kind: "clearCaption", atMs: hub.now() });
+    for (const { shown } of hub.state.cards) hub.dispatch({ kind: "clearCard", atMs: hub.now(), cardId: shown.cardId });
+  });
+}
+
 /**
  * Offers what the agent may ask of a screen, once: in the chat of a device served by name of that device's screens, and
  * anywhere else of the owner's own. Each only while a screen that can show it is attached. `more` is of the owner's own device.
@@ -3888,7 +3906,9 @@ function offerDisplayTools(runtime: TaviRuntime, more: Pick<DisplayToolDependenc
       named: {
         deviceOf: async (taskId) => {
           const chat = await tasks.get(taskId);
-          return chat === undefined ? undefined : deviceOfChat(chat);
+          const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
+          // What it spoke in for somebody it answers no more shows nothing there.
+          return deviceId === undefined || runtime.holders.of(deviceId) !== chat?.principalId ? undefined : deviceId;
         },
         screensOf: (deviceId) => {
           const device = servedDevices.get(runtime)?.get(deviceId);
@@ -4681,7 +4701,7 @@ async function dispatchCommand(
     state.accounts?.hub.mode() === "hub",
   );
   if (beyond !== undefined) return beyond;
-  const viewer: ChatViewer = { principalOf, ownOnly };
+  const viewer: ChatViewer = { principalOf, ownOnly, admin: caller.role === "admin" };
   /** The language this page reads plugins' words in; none for a terminal, whose listings stay English. */
   const pluginLocaleOf = async (workspaceId = DEFAULT_WORKSPACE_ID) =>
     await canvasPluginLocale(repositories.workspaceSettings, workspaceId, isPage(caller), principalOf(workspaceId));
@@ -4772,6 +4792,7 @@ async function dispatchCommand(
             repositories,
             channelApprovals: runtime.channelApprovals,
             operatorOf: (id) => runtime.access.resolveWorkspace(id)?.principalId,
+            admin: caller.role === "admin",
           },
           {
             actor: { workspaceId, principalId, caller: via, authority: "operator" },
@@ -4789,6 +4810,7 @@ async function dispatchCommand(
           {
             workspaceId,
             principalId: listedOf(workspaceId, approvalsInput.taskId ?? approvalsInput.rootTaskId),
+            household: withHousehold(viewer),
             ...(approvalsInput.taskId === undefined ? {} : { taskId: approvalsInput.taskId }),
             // A root chat's workers' questions and handoffs, answered from the root.
             ...(approvalsInput.rootTaskId === undefined ? {} : { rootTaskId: approvalsInput.rootTaskId }),
@@ -4829,6 +4851,7 @@ async function dispatchCommand(
             principalId: listedOf(workspaceId, taskId) ?? principalId,
             taskId,
           }),
+          household: withHousehold(viewer),
         });
         return { ok: true, result: withChannels(history, runtime.channelName, await inboxWords()) };
       }
@@ -4841,6 +4864,7 @@ async function dispatchCommand(
       const pending = await repositories.approvalInbox.pending({
         workspaceId,
         ...definedOnly({ principalId: listedOf(workspaceId, approvalsInput.taskId) }),
+        household: withHousehold(viewer),
         // Already bounded by `ApprovalsPayloadSchema` (`.max(1000)`).
         limit: approvalsInput.limit ?? 50,
         ...(approvalsInput.taskId === undefined ? {} : { taskId: approvalsInput.taskId }),
@@ -4880,7 +4904,7 @@ async function dispatchCommand(
         // A chat's notes are counted as the operator keeps them, as its panel lists them: by the memory
         // service, after the page query, never by the list's own SQL.
         // A list without a workspace spans every one: each workspace's rows are counted as its operator keeps them.
-        const page = await runtime.store.listTaskSessions(filters, reader);
+        const page = await runtime.store.listTaskSessions(filters, reader, withHousehold(viewer));
         const byWorkspace = new Map<string, string[]>();
         for (const row of page.rows) byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.taskId]);
         const counted = await Promise.all(
@@ -5227,6 +5251,7 @@ async function dispatchCommand(
           log: (level, message, fields) => runtime.logger[level](message, fields),
           principalOf,
           ownOnly,
+          admin: caller.role === "admin",
           // Decided by the connection, not the payload.
           frontEnd: isPage(caller) ? "web" : "ipc",
         },
@@ -5494,6 +5519,7 @@ async function dispatchCommand(
             memory: runtime.memory,
             principalOf,
             ownOnly,
+            household: withHousehold(viewer),
             now: () => new Date(runtime.clock.now()),
             repairs: caller.role === "admin",
             appRepairs: async (workspaceId) => {
@@ -6337,6 +6363,9 @@ async function dispatchCommand(
         const answers = async () =>
           await deviceCommand(
             namedDeviceDependencies(deps, named, {
+              principalId: runtime.holders.of(named.id),
+              localeOf: async (workspace) => await heldReader(runtime, named.id).localeOf(workspace),
+              zoneOf: async (workspace) => await heldReader(runtime, named.id).zoneOf(workspace),
               homeOf: async (workspace, principal) => await deviceChatOf(deviceChats, named, workspace, principal),
               startTurn: async (...turn) => {
                 // Something new was said: what waited for a yes is refused by it, and its card goes at once.

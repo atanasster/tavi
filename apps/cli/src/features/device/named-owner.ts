@@ -251,6 +251,10 @@ export function namedDeviceDependencies(
   device: ServedDevice,
   own: Pick<
     DeviceCommandDependencies,
+    // Whom it answers as (`holder.ts`), in whose language and time zone.
+    | "principalId"
+    | "localeOf"
+    | "zoneOf"
     | "homeOf"
     | "startTurn"
     | "stopTurn"
@@ -288,14 +292,14 @@ export function namedDeviceDependencies(
     deviceId: device.id,
     sourceOf: (part) => sourceOf(device.record()?.handle ?? device.id, part),
     workspaceId: base.workspaceId,
-    principalId: base.principalId,
+    principalId: own.principalId,
     protocolVersion: base.protocolVersion,
     // Its own, where the household gave it one.
-    localeOf: async (workspaceId) => device.record()?.language ?? (await base.localeOf(workspaceId)),
+    localeOf: async (workspaceId) => device.record()?.language ?? (await own.localeOf(workspaceId)),
     voice: () => device.record()?.voice ?? undefined,
     turnTakingOf: base.turnTakingOf,
     ...(base.replyWithinMsOf === undefined ? {} : { replyWithinMsOf: base.replyWithinMsOf }),
-    zoneOf: base.zoneOf,
+    zoneOf: own.zoneOf,
     now: base.now,
     monotonicMs: base.monotonicMs,
     sensorRulesOf: base.sensorRulesOf,

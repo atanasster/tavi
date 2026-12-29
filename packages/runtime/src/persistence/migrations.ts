@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { IdSchema, LOCAL_CONNECTION_PREFIX, personNameKey, TaviError, TimestampSchema } from "@tavi/contracts";
+import { HOUSEHOLD_PRINCIPAL_ID, IdSchema, LOCAL_CONNECTION_PREFIX, personNameKey, TaviError, TimestampSchema } from "@tavi/contracts";
 import { errorMessage, nowTimestamp } from "@tavi/contracts/util";
 
 import { BASELINE_SCHEMA } from "./baseline-schema.js";
@@ -1189,6 +1189,14 @@ BEGIN DELETE FROM tavi_chat_permits
       db.exec("ALTER TABLE tavi_reminders ADD COLUMN origin_kept_json TEXT");
     },
   },
+  {
+    // Whose each device is (`DeviceRecordSchema`'s `belongsTo`), and the id everybody at home has from now on.
+    id: "0061_device_belongs_to",
+    up: (db) => {
+      refuseTakenHousehold(db);
+      db.exec("ALTER TABLE tavi_devices ADD COLUMN belongs_to TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */
@@ -1259,6 +1267,22 @@ function seedPeople(db: Database): void {
       createdAt: TimestampSchema.safeParse(person.created_at).success ? person.created_at : nowTimestamp(),
     });
   }
+}
+
+/**
+ * Stops an upgrade where somebody has the household's id already: what is theirs would be everybody's at home from then
+ * on. An id is chosen by hand for a channel's sender alone, so this is met by nobody who did not type it.
+ */
+function refuseTakenHousehold(db: Database): void {
+  const taken = ["tavi_people", "tavi_messaging_identity_bindings", "tavi_tasks"].some(
+    (table) => db.prepare(`SELECT 1 FROM ${table} WHERE principal_id = ? LIMIT 1`).get(HOUSEHOLD_PRINCIPAL_ID) !== undefined,
+  );
+  if (!taken) return;
+  throw new TaviError(
+    "CONFLICT",
+    `Somebody here has the id "${HOUSEHOLD_PRINCIPAL_ID}", which this release keeps for everybody at home. Nothing was changed. ` +
+      "Put the release before this one back, give that person another id, and delete the chats kept under this one; then update again.",
+  );
 }
 
 /**

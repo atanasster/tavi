@@ -6,6 +6,8 @@ import type {
   MessagingConversationRepositoryPort,
 } from "../internal-contracts.js";
 import {
+  isHousehold,
+  isLocalConnectionId,
   TaviError,
   type BindingNameFrom,
   type InboundEvent,
@@ -407,6 +409,9 @@ export class SqliteMessagingIdentityBindingRepository implements MessagingIdenti
   }
 
   bind(binding: MessagingIdentityBinding, nameFrom?: BindingNameFrom): void {
+    // The app's own connection binds whoever's chat it opens, and the household's chats are opened by an admin.
+    if (isHousehold(binding.principalId) && !isLocalConnectionId(binding.connectionId))
+      throw new TaviError("INVALID_INPUT", `the id ${binding.principalId} is everybody's at home: a sender is one person`);
     // Transactional check-then-write: `bind`'s contract needs to distinguish "already bound to this same principal"
     // (idempotent no-op) from "already bound to a DIFFERENT principal"
     // (CONFLICT) — a plain `INSERT ... ON CONFLICT` can express "replace"

@@ -105,7 +105,7 @@ export function createOpenChats({
         principalId,
         // As something said to it: that is how a chat is known to be a device's own.
         operationKey: deviceOperationKey(first ?? newId("opened"), deviceId),
-        prompt: promptPolicyOf(await options.turnDevice?.(deviceId)),
+        prompt: promptPolicyOf(await options.turnDevice?.(deviceId, principalId)),
       }),
   };
 }
@@ -243,7 +243,7 @@ export function createAdmit(scope: AdmissionScope) {
 
     // What the device is now, for the base this turn is admitted under and for all it is told: the same reading for both.
     const deviceId = await admitsDeviceChat(input);
-    const turnDevice = deviceId === undefined ? undefined : await options.turnDevice?.(deviceId);
+    const turnDevice = deviceId === undefined ? undefined : await options.turnDevice?.(deviceId, input.context.principalId);
 
     const admitted = await options.tasks.admit({
       workspaceId: input.context.workspaceId,

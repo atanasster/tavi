@@ -80,6 +80,7 @@ function setUp({ locale = "en" as "en" | "bg", approves = true, screen = true, m
   let made = 0;
   const cards = createDeviceCards({
     approves: (id) => id === "mini" && approving,
+    isFor: () => true,
     repositories: {
       approvals: {
         listForTask: async () => {

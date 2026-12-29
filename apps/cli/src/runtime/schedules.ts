@@ -3,6 +3,7 @@ import {
   deviceOfChat,
   TaviError,
   homeChatOn,
+  isHousehold,
   isTrustedPublic,
   isUntrusted,
   ATTENDED_TASK_POLICY,
@@ -46,7 +47,7 @@ import { registerScheduleTools } from "../features/schedules/tools.js";
 import { registerTodoTools } from "../features/todos/tools.js";
 import { freeBytesAt } from "../shared/disk.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
-import { mainReader } from "./main-reader.js";
+import { mainReader, readerFor } from "./main-reader.js";
 import type { RoutinesContext } from "./routines.js";
 
 /** How often the schedule sweep's routine bookkeeping prunes old due details, evidence and run snapshots. */
@@ -75,6 +76,7 @@ export function composeSchedules(composed: RoutinesContext) {
     messaging,
     options,
     devices,
+    holders,
     overrides,
     persistencePort,
     providerFailures,
@@ -206,15 +208,19 @@ export function composeSchedules(composed: RoutinesContext) {
     newId: () => clock.newId("reminder").replace(/^reminder-/, ""),
     reminderSet: (reminder) => deviceCards.reminderSet(reminder),
   });
-  // A named device speaks to the workspace's own principal.
   const reader = mainReader(persistencePort.repositories.workspaceSettings, access);
+  // A device speaks to whom it answers as: with several people here, in a shared room, that is no one of them.
+  const readerOf = (deviceId: string) => readerFor(persistencePort.repositories.workspaceSettings, () => holders.of(deviceId));
   const deviceLocaleOf = async (workspaceId: string, deviceId: string) =>
-    devices.get(deviceId)?.language ?? (await reader.localeOf(workspaceId));
+    devices.get(deviceId)?.language ?? (await readerOf(deviceId).localeOf(workspaceId));
+  /** Whether a device says or shows what is that person's. */
+  const isFor = (deviceId: string, principalId: string): boolean => holders.of(deviceId) === principalId;
   // What a named device's small screen asks the person there, and shows them of what they just set.
   const deviceCards = createDeviceCards({
     approves: (deviceId) => devices.get(deviceId)?.approves === true,
     repositories: persistencePort.repositories,
     tools,
+    isFor,
     localeOf: deviceLocaleOf,
     gridsOf: async (deviceId) => await cardGridsOf(devices, deviceId),
     zoneOf: reader.zoneOf,
@@ -315,7 +321,9 @@ export function composeSchedules(composed: RoutinesContext) {
     repositories: persistencePort.repositories,
     localeOf: deviceLocaleOf,
     now: () => clock.now(),
-    ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
+    // What the household is reminded of is everybody's, so a device says it whoever has it by now.
+    ownerAllowed: (workspaceId, principalId, deviceId) =>
+      access.actsIn(workspaceId, principalId) && (isFor(deviceId, principalId) || isHousehold(principalId)),
     warn: (message, fields) => logger.warn(message, fields),
   });
   // Prices, with the person's own Finnhub key, and those a named device keeps on its screen.
@@ -329,14 +337,15 @@ export function composeSchedules(composed: RoutinesContext) {
     reads,
     now: () => clock.now(),
     zoneOf: reader.zoneOf,
-    ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
+    ownerAllowed: (workspaceId, principalId, deviceId) => access.actsIn(workspaceId, principalId) && isFor(deviceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
   });
   // The weather, from a service that needs no key.
   const weather = overrides.weatherOverride ?? openMeteoReader({ now: () => clock.now() });
   const personOf = async (workspaceId: string, deviceId: string | undefined): Promise<PagePerson> => {
     const locale = await (deviceId === undefined ? reader.localeOf(workspaceId) : deviceLocaleOf(workspaceId, deviceId));
-    return { locale, fahrenheit: saysFahrenheit(locale, await reader.zoneOf(workspaceId)) };
+    const { zoneOf } = deviceId === undefined ? reader : readerOf(deviceId);
+    return { locale, fahrenheit: saysFahrenheit(locale, await zoneOf(workspaceId)) };
   };
   const devicePages = createDevicePages({
     dataDirectory: options.dataDirectory,
@@ -345,7 +354,9 @@ export function composeSchedules(composed: RoutinesContext) {
     personOf: async (workspaceId, deviceId) => await personOf(workspaceId, deviceId === OWN_DEVICE ? undefined : deviceId),
     reads,
     now: () => clock.now(),
-    ownerAllowed: (workspaceId, principalId) => access.actsIn(workspaceId, principalId),
+    // Tavi's own speaker talks in Home, whose person `pages.ts` looks up.
+    ownerAllowed: (workspaceId, principalId, deviceId) =>
+      access.actsIn(workspaceId, principalId) && (deviceId === OWN_DEVICE || isFor(deviceId, principalId)),
     warn: (message, fields) => logger.warn(message, fields),
   });
   registerPriceTools(tools, { prices, live: deviceLive, pages: devicePages });
@@ -379,6 +390,12 @@ export function composeSchedules(composed: RoutinesContext) {
     deviceNotices.forget(device.id);
     deviceLive.forget(device.id);
     devicePages.forget(device.id);
+  });
+  // A device that somebody else has from now on: what the one before kept there goes at once.
+  holders.onChange((deviceId) => {
+    deviceCards.talked(deviceId);
+    deviceLive.heldAnew(deviceId);
+    devicePages.heldAnew(deviceId);
   });
   // When the routine prunes last ran (ms): they reclaim old rows, which needs
   // no 30-second cadence.

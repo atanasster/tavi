@@ -1,4 +1,11 @@
-import { DEFAULT_WORKSPACE_ID, deviceOfChat, type AsyncPersistenceRepositories, type DeviceRecord, type ReadChain } from "@tavi/contracts";
+import {
+  DEFAULT_WORKSPACE_ID,
+  deviceOfChat,
+  isHousehold,
+  type AsyncPersistenceRepositories,
+  type DeviceRecord,
+  type ReadChain,
+} from "@tavi/contracts";
 import { clip, errorMessage } from "@tavi/contracts/util";
 
 import type { ChatDevice, DeviceChats } from "../chats/reach.js";
@@ -25,6 +32,8 @@ export const firstChatOf = ({ addedAt }: Pick<DeviceRecord, "addedAt">): string 
 export interface DeviceChatsDependencies {
   readonly registry: Pick<DeviceRegistry, "list" | "get" | "manifests">;
   readonly repositories: Pick<AsyncPersistenceRepositories, "people" | "permits" | "tasks">;
+  /** Whom a device answers as (`holder.ts`). */
+  readonly holderOf: (deviceId: string) => string | undefined;
   /** The chat a device speaks in now, if it has one. */
   readonly chatOf: (deviceId: string) => Promise<string | undefined>;
   /** Whether one can be begun for a device that never had one: not again for one whose chat was erased. */
@@ -96,15 +105,20 @@ export function deviceChats(deps: DeviceChatsDependencies): DeviceChats {
       const itself = deviceOfChat(task);
       const devices = registry.list().filter(({ id }) => id !== itself);
       if (devices.length === 0) return [];
+      // A chat that a device spoke in for somebody it answers no more is not written from as that device.
+      if (itself !== undefined && deps.holderOf(itself) !== task.principalId) return [];
       const person = await repositories.people.get(task.workspaceId, task.principalId);
-      // The chats of the devices are the main admin's, whose memory they answer with: no other person's words begin a turn there.
-      if (!reachesDevices(person) || person?.primary !== true) return [];
+      // Of the chats of people, the main admin's alone write to devices.
+      if (itself === undefined && (!reachesDevices(person) || person?.primary !== true)) return [];
       const holder = { kind: "person", id: task.principalId } as const;
       // A device's own chat reaches those it was let write to, which its permits say; a person's, those they may use.
       const held = itself === undefined ? await repositories.permits.list(holder) : [];
       const found = await Promise.all(
         devices.map(async (device): Promise<readonly ChatDevice[]> => {
           const { id, handle, addedAt } = device;
+          // A turn there is its holder's, with their memory: no other person's words begin one, nor any device's but theirs.
+          const theirs = deps.holderOf(id);
+          if (theirs !== task.principalId && !(itself === undefined && isHousehold(theirs))) return [];
           const can = held.find(({ device }) => device === id)?.can ?? [];
           if ((itself === undefined && permittedOn(holder, id, can).length === 0) || !(await hasChat(registry, device))) return [];
           return [{ id, handle, addedAt, answersThere: answersThere(await turnDeviceOf(registry, id)), taskId: await deps.chatOf(id) }];

@@ -1,17 +1,30 @@
 import { AsyncCheckpointSaver } from "@tavi/agent-host/checkpoint";
 import { errorMessage } from "@tavi/contracts/util";
-import { isLocalConnectionId } from "@tavi/contracts";
+import { DEFAULT_WORKSPACE_ID, HOUSEHOLD_PRINCIPAL_ID, isLocalConnectionId } from "@tavi/contracts";
 import { AccessPolicy, SkillService } from "@tavi/runtime";
-import { accountHolders } from "../features/hub/mode.js";
+import { deviceHolders } from "../features/device/holder.js";
+import { accountHolders, accountsAreOn } from "../features/hub/mode.js";
 import { workspacePrincipals } from "../features/memory/vectors.js";
 import type { BrowserContext } from "./browser.js";
 
 /** Skills, the access policy and the people each workspace serves, and the checkpoint saver. */
 export async function composeAccess(composed: BrowserContext) {
-  const { late, logger, memoryProfile, options, persistencePort, store } = composed;
+  const { devices, late, logger, memoryProfile, options, persistencePort, store } = composed;
   const skills = new SkillService(persistencePort);
   const access = new AccessPolicy(options.workspaces);
   late.access = access;
+  /** As it was last read: whom a device answers as is asked at every step, and is no I/O. */
+  let accountsOn = false;
+  const holders = deviceHolders(
+    devices,
+    () => ({
+      mainPerson: access.resolveWorkspace(DEFAULT_WORKSPACE_ID)?.principalId ?? options.workspaces[0]?.principalId ?? "operator",
+      accountsOn,
+      isHere: (principalId) => access.actsIn(DEFAULT_WORKSPACE_ID, principalId),
+    }),
+    (deviceId, error) =>
+      logger.warn("not all that follows a device took up whom it answers as", { device: deviceId, error: errorMessage(error) }),
+  );
   /** The workspaces whose memory the vectors serve: each one's principal and its people. */
   const vectorWorkspaces = () =>
     options.workspaces.map((workspace) => ({
@@ -36,13 +49,18 @@ export async function composeAccess(composed: BrowserContext) {
     const read = peopleRead
       .catch(() => undefined)
       .then(async () => {
+        accountsOn = access.resolveWorkspace(DEFAULT_WORKSPACE_ID) !== undefined && (await accountsAreOn(store));
         for (const workspaceId of workspaceIds) {
           const bindings = await persistencePort.repositories.messagingIdentityBindings.list(workspaceId);
           // The app's own connection binds whoever's task it opens, the task's own principal: never a grant of its own.
-          access.setPeople(workspaceId, [
+          const people = [
             ...bindings.filter((binding) => !isLocalConnectionId(binding.connectionId)).map((binding) => binding.principalId),
             ...(await accountHolders(store, persistencePort.repositories.people, workspaceId)),
-          ]);
+          ];
+          access.setPeople(workspaceId, people);
+          // Looked after as a person is, once a device answers as it: a home without one has nobody more than before.
+          if (workspaceId === DEFAULT_WORKSPACE_ID && holders.anyHousehold())
+            access.setPeople(workspaceId, [...people, HOUSEHOLD_PRINCIPAL_ID]);
         }
         // Their routines run with bindings of their own, and stop once they are not allowed. Measured against what the
         // worker last took, so a configuration that failed is tried again on the next read rather than lost; and its
@@ -56,13 +74,17 @@ export async function composeAccess(composed: BrowserContext) {
         }
       });
     peopleRead = read;
-    return read;
+    return read.then(() => holders.settle());
   };
   await refreshPeople();
+  devices.onChange(async () => {
+    if (holders.anyHousehold() === access.peopleOf(DEFAULT_WORKSPACE_ID).includes(HOUSEHOLD_PRINCIPAL_ID)) holders.settle();
+    else await refreshPeople([DEFAULT_WORKSPACE_ID]);
+  });
 
   // Checkpoints per channel (docs/ASYNC-PERSISTENCE.md): TAVI_CHECKPOINT_BLOBS, else on with the device profile only.
   const checkpointSaver = new AsyncCheckpointSaver(store.checkpoints, undefined, { channelBlobs: memoryProfile.checkpointBlobs });
-  return { access, checkpointSaver, peopleChanged, peopleKey, refreshPeople, skills, vectorWorkspaces, workerPeople };
+  return { access, checkpointSaver, holders, peopleChanged, peopleKey, refreshPeople, skills, vectorWorkspaces, workerPeople };
 }
 
 export type AccessContext = BrowserContext & Awaited<ReturnType<typeof composeAccess>>;

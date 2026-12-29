@@ -118,6 +118,8 @@ export const PendingApprovalsInputSchema = z.strictObject({
   workspaceId: IdSchema,
   /** One person's chats only. */
   principalId: IdSchema.optional(),
+  /** And the household's, which any admin answers in. */
+  household: z.boolean().optional(),
   /** One task's pending rows only. */
   taskId: IdSchema.optional(),
   /** The pending rows of this root chat's workers. */
@@ -196,6 +198,8 @@ export const ApprovalHistoryInputSchema = z
     toolPrefixes: z.array(z.string().min(2).max(129).regex(/\.$/, "a tool prefix ends in a dot")).min(1).max(16).optional(),
     /** Items of this person's tasks only. */
     principalId: IdSchema.optional(),
+    /** And of the household's, which any admin answers in. */
+    household: z.boolean().optional(),
     /** Items of this task only: a chat's own record of what was decided in it. */
     taskId: IdSchema.optional(),
     cursor: ApprovalInboxCursorSchema.optional(),

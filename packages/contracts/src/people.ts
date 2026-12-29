@@ -65,6 +65,14 @@ export const PersonSchema = z.strictObject({
 });
 export type Person = z.infer<typeof PersonSchema>;
 
+/**
+ * Whom a device in a shared room answers as: everybody at home, and nobody in particular. It has chats, reminders and a
+ * memory as a person has, and is no person: it cannot sign in, be invited, be shared with or be taken out, and it is
+ * never an admin. No person and no sender may be given this id.
+ */
+export const HOUSEHOLD_PRINCIPAL_ID = "household";
+export const isHousehold = (principalId: string | undefined): boolean => principalId === HOUSEHOLD_PRINCIPAL_ID;
+
 /** How long what somebody taken out left here is kept, for them to be given a copy, before it is erased. */
 export const PERSON_KEEP_DAYS = 30;
 /** When what somebody taken out at `removedAt` left here is erased. */

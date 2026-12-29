@@ -4,6 +4,7 @@ import {
   CHAT_ENVELOPE_VERSION,
   crossPrincipalLabel,
   envelopeLabel,
+  isHousehold,
   MAX_AGENT_ENVELOPE_INLINE_BYTES,
   mayTakeTurn,
   TaviError,
@@ -248,7 +249,9 @@ async function beginTurnOf(
   task: TaskRecord,
 ): Promise<boolean> {
   const { taskId } = task;
-  const { wokenBy: reader = task.principalId, ...held } = hold;
+  const { wokenBy = task.principalId, ...held } = hold;
+  // The household's chat answers as the household, whoever at home asked it.
+  const reader = isHousehold(task.principalId) ? task.principalId : wokenBy;
   const { heldChannel, heldConnectionId, frontEnd } = held;
   try {
     if (mayTakeTurn(task, reader)) {

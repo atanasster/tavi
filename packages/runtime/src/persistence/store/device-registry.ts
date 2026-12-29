@@ -46,6 +46,8 @@ interface DeviceRow {
   readonly shows: string;
   /** And of what it shows only when it is asked for. */
   readonly shows_asked: string;
+  /** A person's principal or the household's; nothing while nobody said. */
+  readonly belongs_to: string | null;
   readonly added_at: string;
 }
 
@@ -154,6 +156,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         voiceCore: row.voice_core === null ? null : (JSON.parse(row.voice_core) as unknown),
         shows: JSON.parse(row.shows) as unknown,
         showsAsked: JSON.parse(row.shows_asked) as unknown,
+        belongsTo: row.belongs_to,
         addedAt: row.added_at,
         parts: parts
           .filter((part) => part.device_id === row.id)
@@ -187,7 +190,7 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
   add({ by, ...device }: NewDevice, now: string): DeviceRecord {
     const made = DeviceRecordSchema.parse({
       ...device,
-      ...{ language: null, voice: null, voiceCore: null, shows: [], showsAsked: [] },
+      ...{ language: null, voice: null, voiceCore: null, shows: [], showsAsked: [], belongsTo: null },
       ...{ addedAt: now, parts: [], manifests: [], buttons: [] },
     });
     return this.#transaction(() => {
@@ -225,12 +228,12 @@ export class SqliteDeviceRegistry implements DeviceRegistryPort {
         this.#db()
           .prepare(
             `UPDATE tavi_devices SET handle = ?, name = ?, name_key = ?, area = ?, about = ?, approves = ?,
-               language = ?, voice = ?, voice_core = ?, shows = ?, shows_asked = ? WHERE id = ?`,
+               language = ?, voice = ?, voice_core = ?, shows = ?, shows_asked = ?, belongs_to = ? WHERE id = ?`,
           )
           .run(
             ...[next.handle, next.name, deviceKey(next.name), next.area, next.about, next.approves ? 1 : 0],
             ...[next.language, next.voice, next.voiceCore === null ? null : JSON.stringify(next.voiceCore)],
-            ...[JSON.stringify(next.shows), JSON.stringify(next.showsAsked), id],
+            ...[JSON.stringify(next.shows), JSON.stringify(next.showsAsked), next.belongsTo, id],
           ),
       );
       return next;

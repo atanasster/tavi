@@ -183,6 +183,8 @@ export const errors = {
     "No admin and no device here is called {who}: only an admin's own chats and a device's own chat can be told of a device",
   "error.hardware.whichHolder": "More than one is called {who}: say which, as {which}",
   "error.hardware.badTools": "What its chat may use is 1 to {most} tool ids, such as reminders.list",
+  "error.hardware.nobodyToGive": "Nobody with an account here has that name",
+  "error.hardware.answering": "{name} is answering somebody now. Try again once it has finished",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",
   "error.hardware.nothingWaits": `Nothing of {id} waits for you: see ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `That description of {id} does not wait: it is approved, or another came since. See ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,

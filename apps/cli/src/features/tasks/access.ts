@@ -1,6 +1,7 @@
 import {
   answersATurn,
   isChatMember,
+  isHousehold,
   isOwnTask,
   keyedError,
   openInSharedChat,
@@ -12,8 +13,8 @@ import {
 
 import { refuseKeyed, type IpcRefusal } from "../../shared/ipc-decisions.js";
 
-/** What a chat is to whoever asks: their own, or one they were added to. */
-export type ChatAccess = "own" | "member";
+/** What a chat is to whoever asks: their own, one they were added to, or for an admin one of the household's. */
+export type ChatAccess = "own" | "member" | "household";
 
 /** Whoever asks, as far as chats go. */
 export interface ChatViewer {
@@ -21,6 +22,11 @@ export interface ChatViewer {
   readonly principalOf: (workspaceId: string) => string | undefined;
   /** Whether they reach only what is theirs. The host's terminal, and the page of a home with one person, reach every chat. */
   readonly ownOnly: boolean;
+  /**
+   * Whether they are an admin, who reads what was said to a device of the household's, answers what waits there and stops
+   * it, as whoever's own it is would. Absent, they are not: a member is not told that it is there.
+   */
+  readonly admin?: boolean;
 }
 
 /** What `task` is to `viewer`; undefined when it is not there for them, which is all they are ever told. */
@@ -33,7 +39,8 @@ export function chatAccess(
   const principalId = viewer.principalOf(task.workspaceId);
   if (principalId === undefined) return undefined;
   if (isOwnTask(task, principalId)) return "own";
-  return isChatMember(task, principalId) ? "member" : undefined;
+  if (isChatMember(task, principalId)) return "member";
+  return viewer.admin === true && isHousehold(task.chatPrincipalId ?? task.principalId) ? "household" : undefined;
 }
 
 /** Whose chats a list for `viewer` holds, for the query itself; undefined for everybody's. */
@@ -43,6 +50,9 @@ export function listedFor(viewer: ChatViewer, workspaceId: string): string | und
   if (principalId === undefined) throw keyedError("NOT_FOUND", "error.workspace.notConfigured", { workspaceId });
   return principalId;
 }
+
+/** Whether such a list holds the household's chats too: an admin's does. */
+export const withHousehold = ({ ownOnly, admin }: ChatViewer): boolean => ownOnly && admin === true;
 
 /** The fields a request names a chat in, on any command: a new command that uses one of them is checked with no more ado. */
 const CHAT_FIELDS = ["taskId", "rootTaskId", "parentChatId", "originTaskId", "fromTaskId", "usedInTaskId"] as const;
@@ -81,7 +91,7 @@ export async function refusedChatReference(
       ? undefined
       : refuseKeyed("NOT_AUTHORIZED", "error.task.onlyWhoAsked");
   }
-  return reached.some(({ access }) => access === "member") && !openInSharedChat(command, payload)
+  return reached.some(({ access }) => access !== "own") && !openInSharedChat(command, payload)
     ? refuseKeyed("NOT_AUTHORIZED", "error.task.onlyItsPerson")
     : undefined;
 }

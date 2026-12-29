@@ -29,6 +29,8 @@ export interface CenterDependencies {
   readonly principalOf: (workspaceId: string) => string | undefined;
   /** Whether the summary counts only that person's chats and dates; absent, everybody's in the workspace. */
   readonly ownOnly?: boolean;
+  /** Whether what waits in the household's own chats is counted beside it, as it is for an admin. */
+  readonly household?: boolean;
   readonly now: () => Date;
   /**
    * Aborted when the request's connection closes or the owner starts to shut
@@ -90,6 +92,7 @@ export async function centerCommand(deps: CenterDependencies, payload: CenterPay
         now: deps.now().toISOString(),
         memoryProposals: proposed,
         ...(deps.ownOnly === true ? { ownOnly: true } : {}),
+        ...(deps.household === true ? { household: true } : {}),
       });
       if (deps.repairs === false) {
         const { reconnect: _reconnect, servers: _servers, ...own } = result;

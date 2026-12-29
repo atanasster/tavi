@@ -268,7 +268,7 @@ export interface ConfigDependencies {
   /** The base a chat runs under with none of its workspace's own (`shippedSystemPrompt`); absent, the chat's default. */
   readonly shippedSystemPrompt?: ShippedSystemPrompt;
   /** What a named device is, as a person approved it. */
-  readonly turnDevice?: (deviceId: string) => Promise<TurnDevice | undefined>;
+  readonly turnDevice?: (deviceId: string, principalId: string) => Promise<TurnDevice | undefined>;
   /** The context budget a preview measures a chat's fixed prompt against; absent, no budget is said. */
   readonly contextBudgetTokens?: (workspaceId: string) => Promise<number>;
   readonly now: () => Date;
@@ -1420,7 +1420,7 @@ export async function systemPromptPreviewFor(
   budgetTokens?: number,
   ownersPrompt: ShippedSystemPrompt = shippedSystemPrompt(false),
   /** What a named device is, for the preview of its own chat. */
-  turnDevice?: (deviceId: string) => Promise<TurnDevice | undefined>,
+  turnDevice?: (deviceId: string, principalId: string) => Promise<TurnDevice | undefined>,
   /** Whose next turn it is, for the language and time zone its facts are stated in; the workspace's without it. */
   principalId?: string,
 ): Promise<SystemPromptPreview> {
@@ -1448,7 +1448,7 @@ export async function systemPromptPreviewFor(
     chat = await repositories.chatInstructions.current(taskId);
     deviceId = deviceOfChat(task);
     if (deviceId !== undefined) {
-      device = await turnDevice?.(deviceId);
+      device = await turnDevice?.(deviceId, task.principalId);
       shippedPrompt = deviceSystemPrompt(device);
     }
   }

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   DEVICE_CONFIRMS_MAX,
   isDeviceStateKind,
+  isHousehold,
   isRoomQuantity,
   isRoomUnit,
   manifestBodies,
@@ -371,6 +372,28 @@ export const turnDeviceIn = async (registry: Pick<DeviceRegistry, "manifests">, 
 export async function turnDeviceOf(registry: Pick<DeviceRegistry, "get" | "manifests">, id: string): Promise<TurnDevice | undefined> {
   const device = registry.get(id);
   return device === undefined ? undefined : await turnDeviceIn(registry, device);
+}
+
+/**
+ * What a turn that `principalId` takes in the chat of `id` is told of it. The household's is told that the device is
+ * everybody's whether or not anybody approved what it says it is: until then it answers aloud, and what it is made of is
+ * not known.
+ */
+export async function heldDeviceOf(
+  registry: Pick<DeviceRegistry, "get" | "manifests">,
+  id: string,
+  principalId: string | undefined,
+): Promise<TurnDevice | undefined> {
+  const told = await turnDeviceOf(registry, id);
+  const device = registry.get(id);
+  if (device === undefined || !isHousehold(principalId)) return told;
+  const { name, area, about } = device;
+  const unknown: TurnDevice = {
+    ...{ id, name, channel: "speech", hears: false, speaks: false, shows: false, sees: false, whole: false },
+    ...(area === null ? {} : { area }),
+    ...(about === null ? {} : { about: { by: "household", text: about } as const }),
+  };
+  return { ...(told ?? unknown), shared: true };
 }
 
 /** Whether a device answers whoever is there: not one that says it neither speaks nor shows what it answers. */

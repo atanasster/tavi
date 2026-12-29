@@ -1,4 +1,12 @@
-import { SecretAccessError, TaviError, type AccessPolicyPort, type InvocationContext, type SecretStorePort } from "@tavi/contracts";
+import {
+  HOUSEHOLD_PRINCIPAL_ID,
+  isHousehold,
+  SecretAccessError,
+  TaviError,
+  type AccessPolicyPort,
+  type InvocationContext,
+  type SecretStorePort,
+} from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 import { privacyProblem, privateExpectation } from "@tavi/node-kit";
 
@@ -26,6 +34,8 @@ export class AccessPolicy implements AccessPolicyPort {
       if (this.#grants.has(grant.workspaceId)) {
         throw new TaviError("DUPLICATE", `Duplicate workspace grant for ${grant.workspaceId}`);
       }
+      if (isHousehold(grant.principalId))
+        throw new TaviError("INVALID_INPUT", `the id ${HOUSEHOLD_PRINCIPAL_ID} is everybody's at home: whoever runs Tavi is one person`);
       this.#grants.set(grant.workspaceId, {
         workspaceId: grant.workspaceId,
         principalId: grant.principalId,
@@ -58,11 +68,14 @@ export class AccessPolicy implements AccessPolicyPort {
     return [...(this.#people.get(workspaceId) ?? [])];
   }
 
-  /** Whether the principal acts in the workspace: its own principal, or a person allowed there. */
+  /**
+   * Whether the principal acts in the workspace: its own principal, a person allowed there, or the household, which is
+   * no person and is always there: a reminder set in a shared room still comes due once nobody else has an account.
+   */
   actsIn(workspaceId: string, principalId: string): boolean {
     const grant = this.#grants.get(workspaceId);
     if (grant === undefined) return false;
-    return grant.principalId === principalId || this.#people.get(workspaceId)?.has(principalId) === true;
+    return grant.principalId === principalId || isHousehold(principalId) || this.#people.get(workspaceId)?.has(principalId) === true;
   }
 
   permissionsFor(workspaceId: string): readonly string[] {

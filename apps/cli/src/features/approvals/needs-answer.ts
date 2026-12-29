@@ -7,6 +7,7 @@ import {
   type PersistencePort,
   type TextRef,
   type TextRefParams,
+  isHousehold,
   turnPersonOf,
 } from "@tavi/contracts";
 import type { CanvasCoreKey } from "@tavi/contracts/locales/core";
@@ -43,6 +44,8 @@ export async function answerNeed(
     readonly channelApprovals: Pick<ChannelApprovals, "answerQuestion">;
     /** The principal a workspace belongs to; without it, only a task's own principal answers its questions. */
     readonly operatorOf?: (workspaceId: string) => string | undefined;
+    /** Whether the actor is an admin, who answers what the household's own chats ask. */
+    readonly admin?: boolean;
   },
   input: { readonly actor: MemoryActor; readonly taskId: string; readonly waitId?: string; readonly answer: string; readonly via: string },
 ): Promise<NeedAnswerOutcome> {
@@ -50,7 +53,9 @@ export async function answerNeed(
   // Another workspace's task, or another person's, is not found: it is not this caller's to know of.
   const answers =
     task !== undefined &&
-    (turnPersonOf(task) === input.actor.principalId || deps.operatorOf?.(task.workspaceId) === input.actor.principalId);
+    (turnPersonOf(task) === input.actor.principalId ||
+      deps.operatorOf?.(task.workspaceId) === input.actor.principalId ||
+      (deps.admin === true && isHousehold(turnPersonOf(task))));
   if (task === undefined || task.workspaceId !== input.actor.workspaceId || !answers) {
     return refused("NOT_FOUND", "error.approvals.noTaskOfYours", { taskId: input.taskId });
   }

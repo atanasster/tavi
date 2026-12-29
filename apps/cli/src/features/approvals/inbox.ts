@@ -167,6 +167,8 @@ export async function listNeeds(
     readonly workspaceId: string;
     /** One person's chats only. */
     readonly principalId?: string | undefined;
+    /** And the household's, which any admin answers in. */
+    readonly household?: boolean;
     readonly taskId?: string;
     readonly rootTaskId?: string;
     readonly limit?: number;
@@ -175,7 +177,7 @@ export async function listNeeds(
   t: CoreT = coreEnglish,
 ): Promise<NeedsAnswer> {
   const limit = Math.min(input.limit ?? 200, NEEDS_MAX_LIMIT);
-  const whose = { workspaceId: input.workspaceId, ...(input.principalId === undefined ? {} : { principalId: input.principalId }), limit };
+  const whose = { workspaceId: input.workspaceId, ...definedOnly({ principalId: input.principalId, household: input.household }), limit };
   const scope = { ...whose, ...(input.taskId === undefined ? {} : { taskId: input.taskId }) };
   // A root chat's workers: their questions, approvals, reviews and browser handoffs.
   const rooted = input.rootTaskId === undefined ? undefined : { ...whose, rootTaskId: input.rootTaskId };

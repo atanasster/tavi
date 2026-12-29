@@ -2254,7 +2254,7 @@
       "type": "table",
       "name": "tavi_devices",
       "tbl_name": "tavi_devices",
-      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT, shows TEXT NOT NULL DEFAULT '[]', shows_asked TEXT NOT NULL DEFAULT '[]')"
+      "sql": "CREATE TABLE tavi_devices (\n  id        TEXT PRIMARY KEY,\n  id_key    TEXT NOT NULL UNIQUE,\n  handle    TEXT NOT NULL UNIQUE,\n  name      TEXT NOT NULL,\n  name_key  TEXT NOT NULL UNIQUE,\n  area      TEXT,\n  approves  INTEGER NOT NULL DEFAULT 0 CHECK (approves IN (0, 1)),\n  added_at  TEXT NOT NULL\n, about TEXT, language TEXT, voice TEXT, voice_core TEXT, shows TEXT NOT NULL DEFAULT '[]', shows_asked TEXT NOT NULL DEFAULT '[]', belongs_to TEXT)"
     },
     {
       "type": "table",
@@ -3671,6 +3671,10 @@
       },
       {
         "migration_id": "0060_reminder_origin_kept",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0061_device_belongs_to",
         "applied_at": "<timestamp>"
       }
     ]

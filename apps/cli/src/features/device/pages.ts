@@ -134,8 +134,8 @@ export interface PagesDependencies {
   readonly kinds: PageKinds;
   readonly reads: Reads;
   readonly now: () => string;
-  /** Whether the person still acts in the workspace: nothing is shown or read for one who does not. */
-  readonly ownerAllowed: (workspaceId: string, principalId: string) => boolean;
+  /** Whether the device shows what is that person's: nothing is shown or read for one who acts there no more, or whom it does not answer as now. */
+  readonly ownerAllowed: (workspaceId: string, principalId: string, deviceId: string) => boolean;
   readonly personOf: (workspaceId: string, deviceId: string) => Promise<PagePerson>;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
 }
@@ -211,6 +211,8 @@ export interface PagesOwner {
   change(deviceId: string, page: number, to: { readonly name: string | null } | "remove"): boolean;
   /** Something else was said there, which a turn began on. */
   spokeOf(deviceId: string): void;
+  /** The device answers as somebody else from now on: what it showed goes at once, and cannot be put back there. */
+  heldAnew(deviceId: string): void;
   /** The device was taken out, or another added under its id: what it showed is nobody's. */
   forget(deviceId: string): void;
 }
@@ -321,7 +323,7 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
   /** The device's list in this workspace: an empty one where it is another's, or of one who no longer acts there. */
   const listOf = (deviceId: string, workspaceId: string): PageList => {
     const theirs = keptOn(deviceId);
-    return theirs?.workspaceId === workspaceId && deps.ownerAllowed(workspaceId, theirs.principalId) ? theirs : NO_PAGES;
+    return theirs?.workspaceId === workspaceId && deps.ownerAllowed(workspaceId, theirs.principalId, deviceId) ? theirs : NO_PAGES;
   };
   const keep = (deviceId: string, whose: Pick<Kept, "workspaceId" | "principalId">, { pages, rest, last }: PageList): void => {
     const next: Kept = { workspaceId: whose.workspaceId, principalId: whose.principalId, last, ...definedOnly({ rest }), pages };
@@ -434,6 +436,17 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     }
   };
 
+  /** What was done and looked at there is known no more: what was removed is put back by nobody. */
+  const forgetSteps = (deviceId: string): void => {
+    keeps.delete(deviceId);
+    fresh.delete(deviceId);
+    removed.delete(deviceId);
+    waits.delete(deviceId);
+    heard.delete(deviceId);
+    used.delete(deviceId);
+    cameUp.delete(deviceId);
+  };
+
   /** The device in whose own chat something is asked, where it has pages. */
   const askingOn = async ({ workspaceId, principalId, chatTaskId, runId }: InvocationContext) => {
     const chat = await deps.tasks.get(chatTaskId ?? runId);
@@ -446,6 +459,8 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
     const deviceId = deviceOfChat(chat) ?? (isOwn ? OWN_DEVICE : undefined);
     const holds = deviceId === undefined ? undefined : holdsOf(deviceId);
     if (deviceId === undefined || holds === undefined || !isWatchedIn(deviceId, workspaceId)) return undefined;
+    // A chat that it spoke in for somebody it answers no more puts nothing on it.
+    if (!deps.ownerAllowed(workspaceId, principalId, deviceId)) return undefined;
     return { deviceId, holds };
   };
   const isWatchedIn = (deviceId: string, workspaceId: string): boolean =>
@@ -798,15 +813,14 @@ export function createDevicePages(deps: PagesDependencies): PagesOwner {
       const last = removed.get(deviceId);
       if (last !== undefined) removed.set(deviceId, { ...last, spokeSince: true });
     },
+    heldAnew(deviceId) {
+      forgetSteps(deviceId);
+      for (const watch of watching.get(deviceId) ?? []) void knowPerson(deviceId, watch);
+      tellPages(deviceId);
+    },
     forget(deviceId) {
-      keeps.delete(deviceId);
-      fresh.delete(deviceId);
       kept.forget(deviceId);
-      removed.delete(deviceId);
-      waits.delete(deviceId);
-      heard.delete(deviceId);
-      used.delete(deviceId);
-      cameUp.delete(deviceId);
+      forgetSteps(deviceId);
     },
   };
 }
