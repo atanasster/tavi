@@ -243,14 +243,18 @@ describe("what the heartbeat is told of it", () => {
       expect(of(state)).toEqual({ signals: [], incomplete: false });
     // One that never spoke is given its time, since its owner started and since anybody could hear it.
     expect(of({}).signals).toMatchObject([{ data: { device: "Greenhouse", sensor: "floor" } }]);
-    for (const more of [{ startedMs: NOW - 29 * MINUTE }, { heardSinceMs: NOW - 29 * MINUTE }, { heardSinceMs: undefined }])
-      expect(of({}, more)).toEqual({ signals: [], incomplete: true });
+    const waits = { signals: [], incomplete: ["device:unheard:device:greenhouse/ear/floor"] };
+    for (const more of [{ startedMs: NOW - 29 * MINUTE }, { heardSinceMs: NOW - 29 * MINUTE }]) expect(of({}, more)).toEqual(waits);
+    // With no door open nobody hears it either: that is told too, once its time is over.
+    expect(of({}, { heardSinceMs: undefined, startedMs: NOW - 29 * MINUTE })).toEqual(waits);
+    expect(of({}, { heardSinceMs: undefined }).signals).toHaveLength(1);
     // A device that runs its own sidecar does not come by the door.
     const own = { board: null, sensor: "device:greenhouse/floor" };
     expect(of(own, { heardSinceMs: undefined }).signals).toHaveLength(1);
-    expect(of(own, { heardSinceMs: undefined, startedMs: NOW - 29 * MINUTE })).toEqual({ signals: [], incomplete: true });
+    const waitsOwn = { signals: [], incomplete: ["device:unheard:device:greenhouse/floor"] };
+    expect(of(own, { heardSinceMs: undefined, startedMs: NOW - 29 * MINUTE })).toEqual(waitsOwn);
     // After the computer slept, one that was heard before is given its time again, and one that spoke since is not.
-    expect(of({ said: heard }, { heardSinceMs: NOW - MINUTE })).toEqual({ signals: [], incomplete: true });
+    expect(of({ said: heard }, { heardSinceMs: NOW - MINUTE })).toEqual(waits);
     expect(of({ said: { ...heard, heardMs: 5 * MINUTE } }, { heardSinceMs: NOW - 10 * MINUTE }).signals).toHaveLength(1);
     expect(of({ said: heard }, { heardSinceMs: undefined }).signals).toHaveLength(1);
   });

@@ -159,7 +159,7 @@ register({ provideSignals, config }) {
 - A plugin that only provides signal sources runs as a confined worker, like a plugin with tools: `collect` runs in the worker, and what it returns crosses as data. That worker is never stopped for idleness, so a check never waits for it to start. A heartbeat provider still runs in the owner's process. A version approved in-process before this keeps running there until you approve it again (`tavi plugins approve <id> <version>`).
 - `collect` must be fast and model-free: 5 s, 50 signals, 32 KiB.
 - If your signals leave by age rather than by being fixed (failures in the last day), give the source `retracts: false`: a key that leaves is forgotten without marking its items resolved.
-- If you saw only part of what you watch (a list cut at its page size), return `{ signals, incomplete: true }` instead of the list: Tavi uses what you found and doesn't take the rest for gone.
+- If you saw only part of what you watch (a list cut at its page size), return `{ signals, incomplete: true }` instead of the list: Tavi uses what you found and doesn't take the rest for gone. When you know which signals you couldn't look at, give how their keys begin, whole or up to a `:`, in place of `true`, as `incomplete: ["door:garage"]`: every other one you leave out is gone.
 - `key` is the identity (stable across checks), and `hash` changes when the thing changes. Tavi prefixes each key with your plugin and source id (`acme.queue.queue:queue:42`), so no source can stand in for another's signal.
 - The first collection only records what is already there, so nothing old is told as new.
 - A signal Tavi has already seen with the same hash doesn't wake anyone.

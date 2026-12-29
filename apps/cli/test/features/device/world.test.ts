@@ -80,7 +80,7 @@ describe("what the sensors say beside the device", () => {
     expect(port.reading("default")?.presence).toBe("present");
   });
 
-  it("leaves an alarm that was told standing until each of the home's own alarm sensors was heard since the start", async () => {
+  it("says of which sensors an alarm or an open door that was told may stand still, and of no other", async () => {
     const { hub } = hubAt();
     const source = sensorSignalsSource(() => hub);
     const collected = async () =>
@@ -89,8 +89,25 @@ describe("what the sensors say beside the device", () => {
       { sensor: "device:cellar/floor", is: "water" },
       { sensor: "device:cellar/hatch", is: "contact" },
     ]);
-    expect(await collected()).toEqual({ signals: [], incomplete: true });
-    hub.home.heard({ sensor: "device:cellar/floor", fact: { is: "water", on: false } });
+    // Asked before it is known what the home's devices watch, it waits for that.
+    let isKnown = (): void => undefined;
+    const known = new Promise<void>((resolve) => void (isKnown = resolve));
+    const early = sensorSignalsSource(async () => {
+      await known;
+      return hub;
+    }).collect({ workspaceId: "default", principalId: "p", now: AT, timezone: "UTC", signal: new AbortController().signal });
+    hub.home.expect([{ sensor: "device:attic/roof", is: "water" }]);
+    isKnown();
+    expect(await early).toMatchObject({ incomplete: expect.arrayContaining(["sensor:alarm:safety.water:device:attic/roof:"]) as string[] });
+    hub.home.forget((sensor) => sensor === "device:attic/roof");
+    const alarm = "sensor:alarm:safety.water:device:cellar/floor:";
+    const open = "sensor:open:device:cellar/hatch";
+    expect(await collected()).toEqual({ signals: [], incomplete: [alarm, open] });
+    hub.home.heard({ sensor: "device:cellar/hatch", fact: { is: "contact", open: false }, ageMs: 0 });
+    // It sounds, as it did before the owner started again: that one is told, and none that began before is over.
+    hub.home.heard({ sensor: "device:cellar/floor", fact: { is: "water", on: true }, ageMs: 0 });
+    expect(await collected()).toMatchObject({ signals: [{ key: expect.stringContaining(alarm) as string }], incomplete: [alarm] });
+    hub.home.heard({ sensor: "device:cellar/floor", fact: { is: "water", on: false }, ageMs: 0 });
     expect(await collected()).toEqual([]);
   });
 
@@ -106,16 +123,19 @@ describe("what the sensors say beside the device", () => {
       timezone: "UTC",
       signal: new AbortController().signal,
     });
-    expect(signals).toEqual([
-      {
-        key: expect.stringMatching(/^sensor:alarm:safety\.smoke:/u) as string,
-        hash: "sounding",
-        title: "The smoke alarm is sounding",
-        at: AT,
-        source: "Sensors",
-        data: { source: expect.any(String) as string },
-      },
-    ]);
+    expect(signals).toEqual({
+      signals: [
+        {
+          key: expect.stringMatching(/^sensor:alarm:safety\.smoke:/u) as string,
+          hash: "sounding",
+          title: "The smoke alarm is sounding",
+          at: AT,
+          source: "Sensors",
+          data: { source: expect.any(String) as string },
+        },
+      ],
+      incomplete: ["sensor:alarm:safety.smoke:ha:binary_sensor.smoke:"],
+    });
     expect(
       await sensorSignalsSource(() => undefined).collect({
         workspaceId: "default",

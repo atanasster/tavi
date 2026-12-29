@@ -581,6 +581,7 @@ export const settings = {
   "settings.hardware.alarmSounds":
     "An alarm of it is sounding now: {sensors}. Look there first. Once it is taken out, Tavi no longer tells you of that alarm.",
   "settings.hardware.alarmSoundsYes": "Take it out all the same",
+  "settings.hardware.alarmSoundsReplace": "Replace it all the same",
   "settings.device.title": "How it is set",
   "settings.device.of": "How {name} is set",
   "settings.device.hint":

@@ -210,6 +210,8 @@ interface Room {
   readonly ears: BoardEars<Member>;
   readonly mouth: BoardMouth;
   readonly bells: BoardBells;
+  /** The boards that went away with an alarm the owner had not taken yet: it is still being said. */
+  readonly untaken: Set<{ readonly part: string; readonly senses: Pick<BoardSenses, "outdone" | "owes" | "stop"> }>;
   /** What a chat has it say and that has not ended, by the id of its call: how each is taken back. */
   readonly announced: Map<string, () => void>;
   /** The part of a reply that a press just stopped, for the owner to be told. */
@@ -393,6 +395,7 @@ export function openRooms({
       peers: undefined,
       wanted: new Map(),
       switches: new Map(),
+      untaken: new Set(),
       muting: undefined,
       deafSaid: false,
       timerSaid: false,
@@ -491,8 +494,9 @@ export function openRooms({
       changed: (dueMs) => kept.write(dueMs.map((due) => Math.round(due + wallMs() - nowMs()))),
     };
   };
-  const end = ({ leaving, session, lights, looks, ears, mouth, bells, announced }: Room): void => {
+  const end = ({ leaving, session, lights, looks, ears, mouth, bells, announced, untaken }: Room): void => {
     clearTimeout(leaving);
+    for (const { senses } of untaken) senses.stop();
     // Nobody there stops them: that they were heard, or not, is not known.
     announced.clear();
     ears.drop();
@@ -515,7 +519,11 @@ export function openRooms({
     room.leaving = setTimeout(() => {
       // A timer rings when its board is back, or is let go an hour after it ran out.
       if (room.bells.waits()) return leave(deviceId, room, times);
-      if ((room.muting !== undefined || room.screens.owes()) && times < MUTING_HELD) return leave(deviceId, room, times + 1);
+      for (const one of room.untaken) if (!one.senses.owes()) room.untaken.delete(one);
+      // The owner is not to take the last board for one that is still there meanwhile.
+      if (room.untaken.size > 0 && times === 1) room.session.offersChanged();
+      if ((room.muting !== undefined || room.screens.owes() || room.untaken.size > 0) && times < MUTING_HELD)
+        return leave(deviceId, room, times + 1);
       over();
     }, heldMs);
     room.leaving.unref();
@@ -891,6 +899,8 @@ export function openRooms({
                 if (!senses.declared(message, halfTripMs())) refuse("unknown");
                 return;
               case "event":
+                // An alarm that is over must not be told after that.
+                for (const gone of room.untaken) if (gone.part === board.part) gone.senses.outdone(message.id);
                 if (!senses.event(message, halfTripMs())) refuse("unknown");
                 return;
               case "accept":
@@ -966,6 +976,7 @@ export function openRooms({
           closed: () => {
             gateway?.close();
             senses.close();
+            if (senses.owes()) room.untaken.add({ part: board.part, senses });
             mine.calls.close();
             mine.lists.close();
             mine.settings.close();

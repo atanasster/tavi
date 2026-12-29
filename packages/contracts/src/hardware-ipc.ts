@@ -187,8 +187,17 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     sounding: z.literal(true).optional(),
     password: AskedAgainSchema,
   }),
-  /** A code for one board to join it with, at the door: in the place of `replaces`, when that is named. */
-  z.strictObject({ action: z.literal("pair"), id: said, replaces: said.optional(), password: AskedAgainSchema }),
+  /**
+   * A code for one board to join it with, at the door: in the place of `replaces`, when that is named, whose alarm is not
+   * told any more once the new one is called something else: `sounding` as for `forget`.
+   */
+  z.strictObject({
+    action: z.literal("pair"),
+    id: said,
+    replaces: said.optional(),
+    sounding: z.literal(true).optional(),
+    password: AskedAgainSchema,
+  }),
   /** Says that a board of its is plugged into this port of the owner's own computer: `board`, or one named here. */
   z.strictObject({ action: z.literal("plug"), id: said, board: said.optional(), cable: BoardCableSchema }),
   /** The serial ports of the owner's own computer that nobody has said a board of a device is on. */
@@ -242,7 +251,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   /**
    * Makes a unit that waits a board of the device `into`, in the place of `replaces` when that is named; or else a device by
    * itself, with an id made of its name, or of what its maker calls it. `cameAt` and `digest` are of the unit as the person was
-   * shown it: one that joined again since is not let in unseen, and the description they saw is approved with it.
+   * shown it: one that joined again since is not let in unseen, and the description they saw is approved with it. `sounding` as
+   * for `forget`, where it takes a place under another name than that board had.
    */
   z.strictObject({
     action: z.literal("accept"),
@@ -258,6 +268,7 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     board: said.optional(),
     digest: ManifestDigestSchema.optional(),
     marked: z.literal(true).optional(),
+    sounding: z.literal(true).optional(),
     password: AskedAgainSchema,
   }),
   /** Turns one away: the token it was given is good for nothing. */

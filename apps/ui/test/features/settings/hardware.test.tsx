@@ -1235,6 +1235,18 @@ describe("Settings → Hardware", () => {
     expect(asked).toEqual([forget, { ...forget, sounding: true }]);
   });
 
+  it("asks once more before it gives a code for a board in the place of one whose alarm sounds", async () => {
+    const sounds = { code: "CONFLICT", message: "An alarm is sounding", details: { sounding: "ear/sink" } };
+    const { asked, press, dialog, inDialog } = await hardware({ refuse: { pair: sounds } });
+    await press("Look at it: Greenhouse");
+    await press("Replace ear with a new board");
+    expect(dialog().textContent).toContain("An alarm of it is sounding now: ear/sink.");
+    await inDialog("Replace it all the same");
+    expect(dialog().textContent).toContain("123456");
+    const pair = { action: "pair", id: "greenhouse", replaces: "ear" };
+    expect(asked).toEqual([pair, { ...pair, sounding: true }]);
+  });
+
   it("offers no approval of what it cannot read, and names the devices that have the same", async () => {
     const { declares: _declares, ...unread } = pending;
     const one = await hardware({ review: { ...unread, texts: [] } });

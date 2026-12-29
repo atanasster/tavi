@@ -107,6 +107,8 @@ describe("the devices served by name", () => {
     for (const taken of [
       ["remove", "cellar"],
       ["forget", "cellar", "floor"],
+      ["replace", "cellar", "floor"],
+      ["accept", "abcd"],
     ]) {
       expect(parseDevice([...taken, "--sounding"])).toMatchObject({ device: { action: taken[0], sounding: true } });
       expect(parseDevice(taken)).not.toHaveProperty("device.sounding", true);

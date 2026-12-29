@@ -589,6 +589,27 @@ describe("the world in words", () => {
     expect(leak()).not.toBe(first);
   });
 
+  it("says which of its signals are not over though it has them no more", () => {
+    const time = clock();
+    const hub = createSensorHub({ ...time, wallMs: time.monotonicMs });
+    const gate = "device:shed/gate";
+    const says = (open: boolean) => hub.home.heard({ sensor: gate, fact: { is: "contact", open }, ageMs: 0 });
+    expect(hub.unsettled()).toEqual([]);
+    hub.home.expect([{ sensor: gate, is: "contact" }]);
+    const key = "sensor:open:device:shed/gate";
+    expect(hub.unsettled()).toEqual([key]);
+    // Open, and not for long yet; and open as it was last heard.
+    says(true);
+    expect([hub.signals(), hub.unsettled()]).toEqual([[], [key]]);
+    hub.home.silent([gate]);
+    expect([hub.signals(), hub.unsettled()]).toEqual([[], [key]]);
+    says(false);
+    expect(hub.unsettled()).toEqual([]);
+    // Its last word was that it is closed.
+    hub.home.silent([gate]);
+    expect(hub.unsettled()).toEqual([]);
+  });
+
   it("raises an alarm, a door open too long and a low battery as heartbeat signals", () => {
     const time = clock();
     const { world, stamp } = live(time);

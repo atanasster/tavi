@@ -161,7 +161,7 @@ export class HeartbeatProviderStates {
 export interface HeartbeatCollection {
   readonly signals: readonly HeartbeatSignal[];
   readonly errors: readonly { readonly source: string; readonly error: string }[];
-  /** Sources that failed or were cut short: their key prefixes, kept seen (`observeSignals` `keep`). */
+  /** What was not looked at, by how its keys begin: all of a source that failed or was cut short, and what one said it did not see. Kept seen (`observeSignals` `keep`). */
   readonly incomplete: readonly string[];
   /** The sources that answered this time (`observeSignals` `sources`): only theirs are seeded or can be gone. */
   readonly sources: readonly string[];
@@ -243,7 +243,7 @@ export async function collectHeartbeatSignals(
           answered.push(id);
           const raw = collected.signals;
           // It saw only part: what it found is used, and what it did not see stays seen.
-          if (collected.incomplete) incomplete.push(`${id}:`);
+          for (const begins of collected.incomplete) incomplete.push(`${id}:${begins}`);
           let bytes = 0;
           let invalid = 0;
           let secret = 0;
@@ -270,9 +270,7 @@ export async function collectHeartbeatSignals(
           if (secret > 0) errors.push({ source: id, error: `${secret} signal(s) whose key looked like a secret were left out` });
           if (invalid > 0) errors.push({ source: id, error: `${invalid} signal(s) outside the signal contract were left out` });
           // A signal left out (outside the contract, a secret-shaped key) is unseen, not gone: what it was stays seen.
-          if (cut || invalid > 0 || secret > 0) {
-            if (!collected.incomplete) incomplete.push(`${id}:`);
-          }
+          if (cut || invalid > 0 || secret > 0) incomplete.push(`${id}:`);
           if (cut) {
             errors.push({
               source: id,

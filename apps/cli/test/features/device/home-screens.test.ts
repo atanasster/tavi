@@ -22,7 +22,9 @@ function setUp(shows: Record<string, HomeShow[]>, asked: Record<string, HomeShow
   const boards = { home: true };
   const changed: ((event: { readonly kind: "changed" | "removed"; readonly device: DeviceRecord }) => void)[] = [];
   const record = (id: string) =>
-    shows[id] === undefined ? undefined : ({ id, shows: shows[id], showsAsked: asked[id] ?? [] } as unknown as DeviceRecord);
+    shows[id] === undefined
+      ? undefined
+      : ({ id, name: `The ${id}`, shows: shows[id], showsAsked: asked[id] ?? [] } as unknown as DeviceRecord);
   const reads = { count: 0, fails: false };
   const history = {
     of: new Map<string, readonly HomeHistoryStretch[]>(),
@@ -165,6 +167,24 @@ describe("what a device's screen shows of the home", () => {
     expect(got.at(-1)?.rooms).toEqual([]);
     show("hall", []);
     expect(got.at(-1)).toEqual(NOTHING);
+  });
+
+  it("tells whoever asks also of its devices' doors and alarms that have no room yet, and whose presence is not known", async () => {
+    const { screens, ledger } = setUp({ hall: ["alarms", "presence"] });
+    screens.named("default", HOME);
+    ledger.expect([
+      { sensor: "device:hall/floor", is: "water" },
+      { sensor: "device:hall/hatch", is: "contact" },
+    ]);
+    ledger.heard({ sensor: "device:hall/hatch", fact: { is: "contact", open: true }, ageMs: 0 });
+    const view = await screens.view("default", "hall");
+    expect(view?.unplaced).toMatchObject([
+      { device: "The hall", is: "contact", on: true, lost: false },
+      { device: "The hall", is: "water", on: false, lost: true },
+    ]);
+    expect(view?.unseen).toEqual([{ room: "Kitchen" }]);
+    ledger.heard({ sensor: "ha:binary_sensor.kitchen", fact: { is: "presence", there: false }, ageMs: 0 });
+    expect((await screens.view("default", "hall"))?.unseen).toEqual([]);
   });
 
   it("is said to be unheard as time goes by, with nothing said by anyone", async () => {

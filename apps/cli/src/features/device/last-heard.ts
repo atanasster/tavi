@@ -289,19 +289,20 @@ const UNHEARD = {
  * computer slept, is given as long as any may be silent; one that sounded and then fell silent is an alarm still, which is told as that.
  */
 function unheardSignals({ device, states = [] }: WatchedDevice, { nowMs, heardSinceMs, startedMs }: Listened) {
-  let incomplete = false;
+  const unjudged: string[] = [];
   const signals = states.filter(isAlarmSensor).flatMap(({ board, id, sensor, is, name, room, silentMs, said }) => {
     if (said?.on === true || said?.lost === false) return [];
-    // Boards come by the door; a device that runs its own sidecar does not.
-    const listensMs = board === null ? startedMs : heardSinceMs === undefined ? undefined : Math.max(heardSinceMs, startedMs);
-    const wasHeardSince = said !== undefined && (listensMs === undefined || nowMs - said.heardMs >= listensMs);
-    if (!wasHeardSince && (listensMs === undefined || nowMs - listensMs <= silentMs)) {
-      incomplete = true;
+    const key = `device:unheard:${sensor}`;
+    // Boards come by the door; a device that runs its own sidecar does not. Where no door is open, nobody hears a leak either.
+    const listensMs = board === null || heardSinceMs === undefined ? startedMs : Math.max(heardSinceMs, startedMs);
+    const wasHeardSince = said !== undefined && nowMs - said.heardMs >= listensMs;
+    if (!wasHeardSince && nowMs - listensMs <= silentMs) {
+      unjudged.push(key);
       return [];
     }
     return [
       {
-        key: `device:unheard:${sensor}`,
+        key,
         hash: "unheard",
         title: UNHEARD[is],
         data: {
@@ -313,28 +314,30 @@ function unheardSignals({ device, states = [] }: WatchedDevice, { nowMs, heardSi
       },
     ];
   });
-  return { signals, incomplete };
+  return { signals, unjudged };
 }
 
 /**
  * What the heartbeat should hear of the devices at `nowMs`: an alarm sensor that is not heard; a board that has not connected for an hour, or two of the
  * waits it said it sleeps for; one that measured, has stopped and is no longer connected; and a battery nearly empty.
  * Each is one signal while it lasts. None is quiet for a time when nobody was listening. While one that is away cannot
- * be judged, by that or because the owner has just started, what was said of the devices still stands (`incomplete`).
+ * be judged, by that or because the owner has just started, what was said of the devices still stands (`incomplete`); and
+ * while it is only an alarm sensor that nobody could hear yet, what was said of that one.
  */
 export function deviceSignals(
   devices: readonly WatchedDevice[],
   listened: Listened,
-): { readonly signals: readonly Omit<HeartbeatSignal, "at" | "source">[]; readonly incomplete: boolean } {
+): { readonly signals: readonly Omit<HeartbeatSignal, "at" | "source">[]; readonly incomplete: boolean | readonly string[] } {
   const { nowMs, heardSinceMs, startedMs } = listened;
   let incomplete = false;
+  const unjudged: string[] = [];
   const isNew = nowMs - startedMs < DAY_MS;
   const found = devices.flatMap((watched) => {
     const { device, health, approved, connected } = watched;
     const lasts = lastOfBoards(watched);
     const boards = device.parts.length === 0 ? [undefined] : device.parts;
     const unheard = unheardSignals(watched, listened);
-    if (unheard.incomplete) incomplete = true;
+    unjudged.push(...unheard.unjudged);
     const ofBoards = boards.flatMap((board) => {
       const part = board?.part ?? null;
       // It was reset, and is no longer the board it was.
@@ -392,7 +395,7 @@ export function deviceSignals(
     });
     return [...unheard.signals, ...ofBoards];
   });
-  return { signals: found, incomplete };
+  return { signals: found, incomplete: incomplete || (unjudged.length > 0 && unjudged) };
 }
 
 /** The signals (`deviceSignals`) of the devices one person may read; a device's name in them is a label, untrusted as a page's text is. */
@@ -407,7 +410,7 @@ export function deviceSignalsSource(
       if (seen === undefined) return [];
       const { signals: found, incomplete } = deviceSignals(...seen);
       const signals = found.map((signal) => ({ ...signal, at: now, source: "Devices" }));
-      return incomplete ? { signals, incomplete } : signals;
+      return incomplete === false ? signals : { signals, incomplete };
     },
   };
 }

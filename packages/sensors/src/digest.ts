@@ -96,6 +96,10 @@ function keyPart(source: string): string {
   return source.replace(/[^A-Za-z0-9_.:@/-]/gu, "_").slice(0, 64);
 }
 
+/** How the keys begin of an alarm of `source`, whenever it began, and which key a door or a window of it has. */
+export const alarmKeys = (kind: string, source: string): string => `sensor:alarm:${kind}:${keyPart(source)}:`;
+export const openKey = (source: string): string => `sensor:open:${keyPart(source)}`;
+
 /**
  * What the world state has that the heartbeat should hear of, at `nowMs` (the owner's monotonic clock): an alarm
  * sounding, a door or window open for `OPEN_TOO_LONG_MS`, a battery nearly empty. Each is one signal while it lasts. An
@@ -106,14 +110,13 @@ export function worldSignals(world: WorldSnapshot, nowMs: number): readonly Worl
   for (const { kind, source, sinceMs } of world.ambient.sounding) {
     const title = ALARM_TITLES[kind];
     const began = String(Math.round(sinceMs));
-    if (title !== undefined)
-      signals.push({ key: `sensor:alarm:${kind}:${keyPart(source)}:${began}`, hash: "sounding", title, data: { source } });
+    if (title !== undefined) signals.push({ key: `${alarmKeys(kind, source)}${began}`, hash: "sounding", title, data: { source } });
   }
   for (const source of world.ambient.open) {
     const since = world.ambient.openSince[source];
     if (since === undefined || nowMs - since < OPEN_TOO_LONG_MS) continue;
     signals.push({
-      key: `sensor:open:${keyPart(source)}`,
+      key: openKey(source),
       hash: String(since),
       title: "A door or window has been open for a while",
       data: { source, minutes: Math.floor((nowMs - since) / 60_000) },

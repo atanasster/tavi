@@ -1052,7 +1052,10 @@ export async function serve(
     if (!runtime.memoryProfile.deviceProfile) {
       runtime.heartbeat.signals.install(
         "sensors",
-        sensorSignalsSource((workspaceId) => (workspaceId === state.target.workspaceId ? loadedSensorHub(runtime) : undefined)),
+        sensorSignalsSource(async (workspaceId) => {
+          await homeKnownOf(runtime);
+          return workspaceId === state.target.workspaceId ? loadedSensorHub(runtime) : undefined;
+        }),
         "builtin",
       );
       // What this computer says of the person (its OS probes, or the person's own reports) reaches Home's step note and
@@ -1629,6 +1632,20 @@ function homeBoardsOf(runtime: TaviRuntime): BoardSensors {
   return made;
 }
 
+/**
+ * Which doors and alarms the devices have that an owner found as it started: known before anybody is told how they are.
+ * Rejects where that of one cannot be read, and reads it again when it is next asked for.
+ */
+const homeKnown = new WeakMap<TaviRuntime, Promise<readonly boolean[]>>();
+async function homeKnownOf(runtime: TaviRuntime): Promise<void> {
+  const boards = homeBoardsOf(runtime);
+  const known = homeKnown.get(runtime) ?? Promise.all(runtime.devices.list().map(async ({ id }) => await boards.described(id)));
+  homeKnown.set(runtime, known);
+  if ((await known).every(Boolean)) return;
+  if (homeKnown.get(runtime) === known) homeKnown.delete(runtime);
+  throw new TaviError("UNAVAILABLE", "what a device of the home watches could not be read");
+}
+
 /** Whether what a device reported was believed, whatever came of it: one that no rule answers is still so. */
 const wasTaken = (result: DeviceSensorResult): boolean =>
   result.kind !== "ignored" || !["flooded", "unknown-kind", "bad-data"].includes(result.reason);
@@ -1642,7 +1659,8 @@ const replacedSources = new WeakMap<ServedDevice, Set<string>>();
  */
 function forgetBoardsGone(runtime: TaviRuntime): () => void {
   // One that says nothing from the start is not heard, and is not to be missed for that.
-  for (const { id } of runtime.devices.list()) void homeBoardsOf(runtime).described(id);
+  // What could not be read was logged, and is read again once the heartbeat asks.
+  homeKnownOf(runtime).catch(() => undefined);
   const boardsOf = new Map(runtime.devices.list().map(({ id, parts }) => [id, parts]));
   return runtime.devices.onChange(({ kind, device }) => {
     const { id, handle, parts } = device;

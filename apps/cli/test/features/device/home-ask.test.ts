@@ -351,6 +351,32 @@ describe("what Tavi has no word for", () => {
     ]);
   });
 
+  it("says also of what has no room yet, and that a presence sensor is not heard, to whom it may", () => {
+    const at = NOW / 1_000;
+    const unplaced = [
+      { device: "Cellar box", is: "water", on: true, lost: true, heard: at - 600, since: at - 900 },
+      { device: "Cellar box", is: "smoke", on: false, lost: true },
+      { device: "Shed", is: "contact", on: true, lost: false, heard: at, since: at - 120 },
+      { device: "Shed", is: "contact", on: true, lost: true, heard: at - 3_600, since: at - 7_200 },
+      { device: "Shed", is: "co", on: false, lost: false, heard: at, since: at },
+    ] as const;
+    const more: HomeView = { ...view, unplaced, unseen: [{ room: "Cellar", heard: at - 7_200 }] };
+    const now = (what: string, seen = more) => homeNow(seen, homeMeant(seen, { what }, undefined), NOW);
+    expect(now("alarms")["withNoRoomYet"]).toEqual([
+      { device: "Cellar box", is: "leak sensor", state: "ALARM", lastHeardMinutesAgo: 10, soundsForMinutes: 15 },
+      { device: "Cellar box", is: "smoke alarm", state: "not heard", lastHeardMinutesAgo: null },
+      { device: "Shed", is: "carbon monoxide alarm", state: "no alarm" },
+    ]);
+    expect(now("doors")["withNoRoomYet"]).toEqual([
+      { device: "Shed", is: "door or window", state: "open", openForMinutes: 2 },
+      { device: "Shed", is: "door or window", state: "not heard", lastHeardMinutesAgo: 60 },
+    ]);
+    const { rooms } = now("presence") as { rooms: readonly object[] };
+    expect(rooms).toEqual([{ room: "Cellar", notHeardNow: [{ what: "presence", lastHeardMinutesAgo: 120 }] }]);
+    const lessMay = { ...more, may: ["doors", "temperature"] as const };
+    expect(JSON.stringify(homeNow(lessMay, homeMeant(lessMay, { room: "all" }, undefined), NOW))).not.toMatch(/presence|ALARM|smoke/u);
+  });
+
   it("has a chart, whose numbers are as fine as the chart says", () => {
     const meant = homeMeant(view, { what: "soil moisture", when: "today" }, undefined);
     expect(meant.page).toEqual({ page: "line", room: "Balcony", reading: "of:soilMoisture" });

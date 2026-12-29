@@ -468,6 +468,11 @@ describe("the signals seen", () => {
     // The page's first reading arrives: seeded, not told as new.
     expect(await observe([{ key: "pages:page-1", hash: "h1" }], [])).toMatchObject({ fresh: [] });
     expect(await observe([{ key: "pages:page-1", hash: "h2" }], [])).toMatchObject({ fresh: ["pages:page-1"] });
+    // One that said which it did not see is seeded, and keeps that one alone: not another whose name goes on from there.
+    await observe([], ["needs:hatch"]);
+    const hatches = ["needs:hatch", "needs:hatch:1", "needs:hatch2"].map((key) => ({ key, hash: "open" }));
+    expect(await observe(hatches, [])).toMatchObject({ fresh: hatches.map(({ key }) => key) });
+    expect(await observe([], ["needs:hatch"])).toMatchObject({ gone: ["needs:hatch2"] });
   });
 
   it("forgets keys a failed check was given, so the next one finds them new", async () => {

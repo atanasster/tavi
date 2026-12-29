@@ -1,4 +1,5 @@
 import {
+  BOARD_SENSOR_SOURCE,
   type DeviceRecord,
   deviceOfSensor,
   HOME_ASKED_FOR_MS,
@@ -14,6 +15,7 @@ import {
   type HomeReadingKind,
   type HomeSensors,
   type HomeShow,
+  homeFactOf,
   isOtherKind,
   isReadingKind,
   showsInOrder,
@@ -43,7 +45,7 @@ import type {
 
 import type { HomeHistory } from "../sensor/history.js";
 import { REAL_DEVICE_TIME } from "./device-time.js";
-import type { HomeNight, HomeSubject, HomeView } from "./home-ask.js";
+import type { HomeNight, HomeSubject, HomeView, UnplacedState } from "./home-ask.js";
 import type { LiveSensor } from "./home-live.js";
 import type { DeviceRegistry } from "./registry.js";
 
@@ -68,7 +70,7 @@ const NOTHING: DeviceHome = { rooms: [], doors: [], alarms: [] };
 export interface HomeScreensDependencies {
   readonly devices: Pick<DeviceRegistry, "get" | "list" | "onChange">;
   /** The home's sensors as they are now; loaded when the first device shows any. */
-  readonly sensors: () => Promise<{ readonly ledger: Pick<HomeLedger, "now" | "onChange">; readonly draws: HomeDraws }>;
+  readonly sensors: () => Promise<{ readonly ledger: Pick<HomeLedger, "now" | "of" | "onChange" | "unheard">; readonly draws: HomeDraws }>;
   readonly history: Pick<HomeHistory, "stretches">;
   /** The time zone that a workspace's days are of. */
   readonly zoneOf: (workspaceId: string) => Promise<string>;
@@ -169,6 +171,31 @@ const realAfter = (ms: number, act: () => void): (() => void) => {
   timer.unref?.();
   return () => REAL_DEVICE_TIME.clearTimeout(timer);
 };
+
+const seconds = (ms: number): number => Math.round(ms / 1_000);
+
+/** The doors and the alarms of the owner's own devices that have no place in `home`, by what is called what (`nameOf`). */
+function unplacedOf(
+  { sensors }: HomeSensors,
+  ledger: Pick<HomeLedger, "of" | "unheard">,
+  nameOf: (sensor: string) => string | undefined,
+): readonly UnplacedState[] {
+  const known = ledger.of(BOARD_SENSOR_SOURCE).flatMap(({ sensor, fact, lost, heardAt, sinceAt }) => {
+    const on = fact.is === "contact" ? fact.open : "on" in fact ? fact.on : undefined;
+    if (on === undefined || !(fact.is === "contact" || "on" in fact)) return [];
+    const times = { ...(heardAt === undefined ? {} : { heard: seconds(heardAt) }), since: seconds(sinceAt) };
+    return [{ sensor, is: fact.is, on, lost, ...times }];
+  });
+  const never = ledger
+    .unheard(BOARD_SENSOR_SOURCE)
+    .filter((one) => !known.some(({ sensor, is }) => sensor === one.sensor && is === one.is))
+    .map((one) => ({ ...one, on: false, lost: true }));
+  return [...known, ...never].flatMap(({ sensor, ...state }) => {
+    const device = nameOf(sensor);
+    const isPlaced = sensors.some((one) => one.sensor === sensor && homeFactOf(one.is) === state.is);
+    return device === undefined || isPlaced ? [] : [{ device, ...state }];
+  });
+}
 
 export function createHomeScreens({
   devices,
@@ -429,11 +456,19 @@ export function createHomeScreens({
       if (loaded === undefined && named?.workspaceId === workspaceId) await load();
       if (loaded === undefined || named?.workspaceId !== workspaceId) return undefined;
       const may = mayTell(deviceId);
+      const { home } = named;
+      const { ledger } = loaded;
       return {
-        home: loaded.draws.homeOf(named.home, loaded.ledger, may),
+        unplaced: unplacedOf(home, ledger, (sensor) => devices.get(deviceOfSensor(sensor) ?? "")?.name),
+        unseen: home.sensors.flatMap(({ sensor, is, room }) => {
+          const seen = is === "presence" ? ledger.now(sensor, is) : undefined;
+          if (is !== "presence" || room === undefined || seen?.lost === false) return [];
+          return [{ room, ...(seen?.heardAt === undefined ? {} : { heard: seconds(seen.heardAt) }) }];
+        }),
+        home: loaded.draws.homeOf(home, ledger, may),
         may,
-        remembered: loaded.draws.homeRememberedOf(named.home, may),
-        devices: named.home.sensors.flatMap(({ sensor, is, room }) => {
+        remembered: loaded.draws.homeRememberedOf(home, may),
+        devices: home.sensors.flatMap(({ sensor, is, room }) => {
           const name = devices.get(deviceOfSensor(sensor) ?? "")?.name;
           return name === undefined || room === undefined || !isReadingKind(is) || !may.includes(is) ? [] : [{ name, room }];
         }),

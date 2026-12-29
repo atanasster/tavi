@@ -137,7 +137,8 @@ function memoryRepository(initial: HeartbeatState) {
         ? []
         : input.signals.filter((signal) => seenSignals.get(signal.key) !== signal.hash).map((signal) => signal.key);
       const present = new Set(input.signals.map((signal) => signal.key));
-      const kept = (key: string) => (input.keep ?? []).some((prefix) => key.startsWith(prefix));
+      const kept = (key: string) =>
+        (input.keep ?? []).some((begins) => key === begins || key.startsWith(begins.endsWith(":") ? begins : `${begins}:`));
       const collected = (key: string) => input.sources === undefined || input.sources.some((id) => key.startsWith(`${id}:`));
       const gone = firstTime ? [] : [...seenSignals.keys()].filter((key) => !present.has(key) && !kept(key) && collected(key));
       for (const key of gone) seenSignals.delete(key);
@@ -1072,7 +1073,7 @@ describe("the heartbeat host", () => {
 
     it("keeps what a source did not see when it says its list was cut short", async () => {
       const { host, sources, gone, advance, stop } = withSignals([signal("a")]);
-      let answer: readonly HeartbeatSignal[] | HeartbeatSignalBatch = [signal("x"), signal("y")];
+      let answer: readonly HeartbeatSignal[] | HeartbeatSignalBatch = [signal("x"), signal("y"), signal("y2"), signal("y:z")];
       sources.install("other", { id: "other", collect: async () => answer }, "builtin");
       try {
         await host.sweep();
@@ -1080,6 +1081,12 @@ describe("the heartbeat host", () => {
         advance(31 * MINUTE);
         await host.sweep();
         expect(gone.flat()).not.toContain("other:y");
+        // Of which it knows what it did not see: the rest it has no more.
+        answer = { signals: [], incomplete: ["y"] };
+        advance(31 * MINUTE);
+        await host.sweep();
+        expect(gone.flat()).toEqual(expect.arrayContaining(["other:x", "other:y2"]));
+        for (const kept of ["other:y", "other:y:z"]) expect(gone.flat()).not.toContain(kept);
         answer = [signal("x")];
         advance(31 * MINUTE);
         await host.sweep();

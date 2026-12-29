@@ -68,7 +68,10 @@ describe("the tools a chat is told of", () => {
     const text = (limits: object, title?: string) =>
       canonicalJson(manifest([pose, tool("tare", title === undefined ? {} : { title })], { device: { model: "arm" }, limits }));
     const after = async (waiting: string) =>
-      await changedToolsOf({ manifests: async () => [{ part: null, approved: text({}), waiting }] } as never, {} as DeviceRecord);
+      await changedToolsOf(
+        { manifests: async () => [{ part: null, approved: text({}), waiting }] } as never,
+        { parts: [] as DeviceRecord["parts"] } as DeviceRecord,
+      );
     expect(await after(text({ callMs: 60_000 }))).toEqual(new Map([[null, new Set(["tare"])]]));
     expect((await after(text({ callMs: 30_000 }, "Zero"))).size).toBe(0);
   });

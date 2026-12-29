@@ -201,7 +201,7 @@ export interface BoardSensors {
    * taken out: its doors and alarms are waited for, and what it says of a sensor that watches something else is not that
    * one's, nor what a board said that another took the place of, one of `replaced`.
    */
-  readonly described: (deviceId: string, replaced?: readonly string[]) => Promise<void>;
+  readonly described: (deviceId: string, replaced?: readonly string[]) => Promise<boolean>;
 }
 
 export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }: BoardSensorsDependencies): BoardSensors {
@@ -215,15 +215,17 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
   const said = new Set<string>();
   /** Whether it was told of any, or is about to be. */
   const saysStates = (deviceId: string): boolean => said.has(deviceId) || telling.has(deviceId);
-  const inOrder = async (deviceId: string, tell: () => Promise<void>): Promise<void> => {
-    const told = (telling.get(deviceId) ?? Promise.resolve())
-      .then(tell)
-      .catch((error: unknown) =>
-        warn("a device's readings could not be told to the home", { device: deviceId, error: errorMessage(error) }),
-      );
+  /** False, and said in the log, where that could not be told. */
+  const inOrder = async (deviceId: string, tell: () => Promise<void>): Promise<boolean> => {
+    let isTold = true;
+    const told = (telling.get(deviceId) ?? Promise.resolve()).then(tell).catch((error: unknown) => {
+      isTold = false;
+      warn("a device's readings could not be told to the home", { device: deviceId, error: errorMessage(error) });
+    });
     telling.set(deviceId, told);
     await told;
     if (telling.get(deviceId) === told) telling.delete(deviceId);
+    return isTold;
   };
   return {
     reported: async (deviceId, board, report) => {
@@ -267,9 +269,9 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
           begins = lets(monotonicMs());
         }
         if (state !== undefined) onState();
-        // Its board went away while the report was being answered: that it was heard does not bring it back.
+        // Its board went away while the report was being answered, or before the door had it taken: that it was heard does not bring it back.
         const last = lastHere.get(deviceId);
-        if (last !== undefined && last.atMs >= cameMs && !last.here.includes(board ?? undefined)) down([sign.sensor]);
+        if (last !== undefined && last.atMs >= cameMs - (report.ageMs ?? 0) && !last.here.includes(board ?? undefined)) down([sign.sensor]);
       });
       return begins;
     },
@@ -302,7 +304,7 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
       });
     },
     described: async (deviceId, replaced = []) => {
-      await inOrder(deviceId, async () => {
+      return await inOrder(deviceId, async () => {
         const boards = await known(deviceId);
         const states = boards === undefined ? [] : statesOf(deviceId, boards);
         if (states.length === 0 && !said.has(deviceId)) return;

@@ -512,20 +512,26 @@ async function pairDevice(
   id: string,
   replaces?: string,
 ): Promise<number> {
-  return await changeHardware(options, io, host, { action: "pair", id, ...definedOnly({ replaces }) }, (result) => {
-    const pairing = result as HardwarePairing;
-    const { device, code, expiresAt, port, addresses, running } = pairing;
-    const until = clockTime(expiresAt);
-    const places = addresses.map((address) => doorLink(address, port));
-    print(
-      io,
-      options,
-      pairing,
-      `the code ${code} lets one board into ${device.id}${replaces === undefined ? "" : ` in the place of ${replaces}`}, until ${until}\n  ${
-        places.length === 0 ? "this computer is on no home network now" : `the board dials ${places.join(" or ")}`
-      }\n  it trusts the certificate \`tavi door root\` prints, and no other\n${running ? "" : "  nothing listens there yet: run `tavi door serve`\n"}`,
-    );
-  });
+  return await changeHardware(
+    options,
+    io,
+    host,
+    { action: "pair", id, ...definedOnly({ replaces, sounding: options.sounding }) },
+    (result) => {
+      const pairing = result as HardwarePairing;
+      const { device, code, expiresAt, port, addresses, running } = pairing;
+      const until = clockTime(expiresAt);
+      const places = addresses.map((address) => doorLink(address, port));
+      print(
+        io,
+        options,
+        pairing,
+        `the code ${code} lets one board into ${device.id}${replaces === undefined ? "" : ` in the place of ${replaces}`}, until ${until}\n  ${
+          places.length === 0 ? "this computer is on no home network now" : `the board dials ${places.join(" or ")}`
+        }\n  it trusts the certificate \`tavi door root\` prints, and no other\n${running ? "" : "  nothing listens there yet: run `tavi door serve`\n"}`,
+      );
+    },
+  );
 }
 
 /** `tavi device ticket`: a line for the program that hands it over, and the rest for the person. */
@@ -643,7 +649,7 @@ async function acceptUnit(options: ResolvedDataDirectory<DeviceCliOptions>, io: 
         action: "accept",
         unit: unit.id,
         cameAt: unit.cameAt,
-        ...definedOnly({ name, area, about, board, into, replaces, digest, marked }),
+        ...definedOnly({ name, area, about, board, into, replaces, digest, marked, sounding: options.sounding }),
       },
       (result) => {
         const accepted = result as HardwareAccepted;

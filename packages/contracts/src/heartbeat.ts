@@ -597,10 +597,14 @@ export interface HeartbeatProvider {
   status?(): HeartbeatProviderStatus;
 }
 
-/** A collection that saw only part of what it watches (a list cut at its page size): what it did not see is not taken for gone. */
+/**
+ * A collection that saw only part of what it watches (a list cut at its page size): what it did not see is not taken for
+ * gone. Where it knows what that was, it says how the keys of that begin, whole or up to a colon, and any other that it does
+ * not answer is gone.
+ */
 export interface HeartbeatSignalBatch {
   readonly signals: readonly HeartbeatSignal[];
-  readonly incomplete: true;
+  readonly incomplete: true | readonly string[];
 }
 
 export interface HeartbeatSignalSource {
@@ -631,13 +635,19 @@ export function heartbeatSignalsOf(answer: readonly HeartbeatSignal[] | Heartbea
   return "signals" in answer ? answer.signals : answer;
 }
 
-/** A collection's signals, whichever shape it answered, and whether it said it saw only part; undefined for neither shape. */
-export function heartbeatCollected(answer: unknown): { readonly signals: readonly unknown[]; readonly incomplete: boolean } | undefined {
-  if (Array.isArray(answer)) return { signals: answer, incomplete: false };
-  if (answer !== null && typeof answer === "object" && Array.isArray((answer as { signals?: unknown }).signals)) {
-    return { signals: (answer as { signals: unknown[] }).signals, incomplete: (answer as { incomplete?: unknown }).incomplete === true };
-  }
-  return undefined;
+/**
+ * A collection's signals, whichever shape it answered, and how the keys begin that it said it did not see: every key begins
+ * with nothing at all. Undefined for neither shape.
+ */
+export function heartbeatCollected(
+  answer: unknown,
+): { readonly signals: readonly unknown[]; readonly incomplete: readonly string[] } | undefined {
+  if (Array.isArray(answer)) return { signals: answer, incomplete: [] };
+  if (answer === null || typeof answer !== "object" || !("signals" in answer) || !Array.isArray(answer.signals)) return undefined;
+  const incomplete = "incomplete" in answer ? answer.incomplete : undefined;
+  const begins = Array.isArray(incomplete) ? incomplete : [];
+  const isListed = begins.every((one) => typeof one === "string");
+  return { signals: answer.signals, incomplete: incomplete === true || !isListed ? [""] : begins };
 }
 
 export const HEARTBEAT_PROVIDER_FAILURES = ["transport", "invalid", "budget"] as const;

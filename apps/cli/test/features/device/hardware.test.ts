@@ -118,6 +118,7 @@ describe("the devices of a home, from a page", () => {
         answers: async () => true,
         hasSidecar: () => false,
         states: async () => states,
+        pair: async () => ({ ok: true, result: {} }),
       } as unknown as HardwareDependencies;
       const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
       const refused = { ok: false, error: { code: "CONFLICT", message: expect.stringContaining("floor/sink, Cellar") as string } };
@@ -125,6 +126,17 @@ describe("the devices of a home, from a page", () => {
       expect(await ask({ action: "forget", id: "cellar", board: "floor" })).toMatchObject(refused);
       // Its other board has no part in it.
       expect(await ask({ action: "forget", id: "cellar", board: "hatch" })).toMatchObject({ ok: true });
+      // Another in its place takes over what it said only under its name, which one that comes with a code chooses itself.
+      const pair = { action: "pair", id: "cellar", replaces: "floor" } as const;
+      const alone = { ok: false, error: { code: "CONFLICT", details: { sounding: "sink, Cellar" } } };
+      expect(await ask(pair)).toMatchObject(alone);
+      expect(await ask({ ...pair, sounding: true })).toMatchObject({ ok: true });
+      expect(await ask({ action: "pair", id: "cellar" })).toMatchObject({ ok: true });
+      const id = "a".repeat(32);
+      await registry.awaits({ client: "probe", board: "esp32", unit: { id, kind: "bench", store: "open" }, tokenSha256: sha256Hex(id) });
+      const accept = { action: "accept", unit: id, cameAt: (await registry.units())[0]?.cameAt ?? "", into: "cellar" } as const;
+      expect(await ask({ ...accept, replaces: "floor", board: "sink" })).toMatchObject(alone);
+      expect(await ask({ ...accept, replaces: "floor" })).toMatchObject({ ok: true });
       expect(await ask({ action: "forget", id: "cellar", board: "floor", sounding: true })).toMatchObject({ ok: true });
       states = [
         { ...sink, said: { ...said, on: false } },

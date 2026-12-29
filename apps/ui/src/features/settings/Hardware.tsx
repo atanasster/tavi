@@ -60,6 +60,8 @@ type Open =
   | { readonly what: "bring"; readonly unit: NearbyUnit; readonly asked: boolean }
   /** A code for a board of `device`, as it was when the code was made. */
   | { readonly what: "code"; readonly device: ServedDeviceInfo; readonly code: HardwarePairing; readonly replaces?: string }
+  /** A code for another board in the place of `board`, which of whose alarms sound was the answer. */
+  | { readonly what: "replace"; readonly device: ServedDeviceInfo; readonly board: string; readonly sounding: string }
   | { readonly what: "remove"; readonly device: ServedDeviceInfo; readonly sounding?: string }
   | {
       readonly what: "forget";
@@ -126,12 +128,30 @@ export function Hardware() {
     setOpen({ ...what, sounding });
     return false;
   };
-  const letIn = async (device: ServedDeviceInfo, replaces?: string): Promise<void> =>
+  /** Opens the window with a code, or the one that says which alarms of `replaces` sound. True where it did either. */
+  const letIn = async (device: ServedDeviceInfo, replaces?: string, wasTold = false): Promise<boolean> => {
+    let opened = false;
     await run("pair", async () => {
-      const made = await askHardware<HardwarePairing>({ action: "pair", id: device.id, ...(replaces === undefined ? {} : { replaces }) });
-      if (made.ok) setOpen({ what: "code", device: made.value.device, code: made.value, ...(replaces === undefined ? {} : { replaces }) });
+      const made = await askHardware<HardwarePairing>({
+        action: "pair",
+        id: device.id,
+        ...(replaces === undefined ? {} : { replaces }),
+        ...(wasTold ? { sounding: true } : {}),
+      });
+      const sounding = made.ok ? undefined : made.details?.["sounding"];
+      if (replaces !== undefined && typeof sounding === "string") {
+        setOpen({ what: "replace", device, board: replaces, sounding });
+        opened = true;
+        return { ok: true, value: undefined };
+      }
+      if (made.ok) {
+        setOpen({ what: "code", device: made.value.device, code: made.value, ...(replaces === undefined ? {} : { replaces }) });
+        opened = true;
+      }
       return mapOutcome(made, () => undefined);
     });
+    return opened;
+  };
 
   const accept = async (unit: HardwareUnit, { placing, marked }: LetIn): Promise<string | undefined> => {
     const { id, cameAt, review } = unit;
@@ -472,6 +492,15 @@ export function Hardware() {
           action={t(open.sounding === undefined ? "settings.hardware.forgetYes" : "settings.hardware.alarmSoundsYes")}
           onClose={close}
           onConfirm={async () => await takeOut(open)}
+        />
+      ) : null}
+      {open?.what === "replace" ? (
+        <Confirm
+          title={t("settings.hardware.replaceTitle", { board: open.board })}
+          message={t("settings.hardware.alarmSounds", { sensors: open.sounding })}
+          action={t("settings.hardware.alarmSoundsReplace")}
+          onClose={close}
+          onConfirm={async () => !(await letIn(open.device, open.board, true))}
         />
       ) : null}
       {open?.what === "remove" ? (

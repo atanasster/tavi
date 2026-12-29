@@ -1,7 +1,7 @@
 import { BOARD_SENSOR_SOURCE, type DeviceSensorResult } from "@tavi/contracts";
 
 import { decideSensor } from "./decide.js";
-import { worldDigest, worldSignals, type WorldSignal } from "./digest.js";
+import { alarmKeys, openKey, worldDigest, worldSignals, type WorldSignal } from "./digest.js";
 import { createHeldItems, type HeldItems } from "./held.js";
 import { createHomeRecorder, type HomeRecorder } from "./history.js";
 import { createHomeLedger, type HomeLedger } from "./home.js";
@@ -55,6 +55,11 @@ export interface SensorHub {
   readonly digest: () => string | undefined;
   /** What the heartbeat should hear of the world state now (`worldSignals`). */
   readonly signals: () => readonly WorldSignal[];
+  /**
+   * How the keys begin of the signals that are not over, though `signals` has them no more: when an alarm began, or how
+   * long a door is open, is counted anew once the owner starts again, and of a sensor that is not heard nothing is known.
+   */
+  readonly unsettled: () => readonly string[];
 }
 
 /**
@@ -66,6 +71,22 @@ const standingOf = (home: Pick<HomeLedger, "of">): readonly StandingState[] =>
     if (fact.is === "contact") return lost ? [] : [{ source, kind: fact.open ? "contact.opened" : "contact.closed", sinceMs }];
     return "on" in fact && fact.on ? [{ source, kind: `safety.${fact.is}`, sinceMs }] : [];
   });
+
+/** `SensorHub.unsettled`: of an alarm that sounds, of a door that is open, and of the owner's own devices what may be so. */
+const unsettledOf = ({ ambient }: ReturnType<WorldState["snapshot"]>, home: Pick<HomeLedger, "of" | "unheard">): readonly string[] => {
+  const own = home.of(BOARD_SENSOR_SOURCE);
+  const heard = new Set(own.map(({ sensor, fact }) => `${sensor} ${fact.is}`));
+  return [
+    ...ambient.sounding.map(({ kind, source }) => alarmKeys(kind, source)),
+    ...ambient.open.map(openKey),
+    // Its last word was that it is open.
+    ...own.flatMap(({ sensor, fact, lost }) => (lost && fact.is === "contact" && fact.open ? [openKey(sensor)] : [])),
+    ...home
+      .unheard(BOARD_SENSOR_SOURCE)
+      .filter(({ sensor, is }) => !heard.has(`${sensor} ${is}`))
+      .map(({ sensor, is }) => (is === "contact" ? openKey(sensor) : alarmKeys(`safety.${is}`, sensor))),
+  ];
+};
 
 export function createSensorHub(options: { readonly monotonicMs: () => number; readonly wallMs?: () => number }): SensorHub {
   const limiter = createKindLimiter();
@@ -88,5 +109,6 @@ export function createSensorHub(options: { readonly monotonicMs: () => number; r
     ruleOf: (input) => hardRuleOf(limiter, input),
     digest: () => worldDigest(world.snapshot()),
     signals: () => worldSignals(world.snapshot(), options.monotonicMs()),
+    unsettled: () => unsettledOf(world.snapshot(), home),
   };
 }

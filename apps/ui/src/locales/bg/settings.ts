@@ -589,6 +589,7 @@ export const settings = {
   "settings.hardware.alarmSounds":
     "В момента звучи аларма на устройството: {sensors}. Първо провери там. Щом бъде махнато, Tavi вече няма да ти казва за нея.",
   "settings.hardware.alarmSoundsYes": "Махане въпреки това",
+  "settings.hardware.alarmSoundsReplace": "Смяна въпреки това",
   "settings.device.title": "Настройки на устройството",
   "settings.device.of": "Настройки на {name}",
   "settings.device.hint":

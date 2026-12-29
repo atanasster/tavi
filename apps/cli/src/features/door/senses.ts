@@ -128,8 +128,17 @@ export interface BoardSenses {
   readonly health: (message: Said<"health">, halfTripMs: number) => void;
   /** The owner begins anew, and has forgotten: all is said again as it is next read. */
   readonly again: () => void;
-  /** It is gone: of what was still to be said only how a sensor is that says a state, which stands until it is back. */
+  /**
+   * It is gone: of what was still to be said only how a sensor is that says a state, which stands until it is back. That one
+   * sounds is said until the owner took it, the board says otherwise (`outdone`), or `stop`.
+   */
   readonly close: () => void;
+  /** Whether, gone, it has an alarm still to be taken. */
+  readonly owes: () => boolean;
+  /** The board is back, and said how its sensor `id` is: what was still to be said of that one is over. */
+  readonly outdone: (id: string) => void;
+  /** Nothing more is said for it: nobody is there to be told. */
+  readonly stop: () => void;
 }
 
 type Sensor = Extract<LinkCapability, { readonly cap: "sensor" }>;
@@ -194,14 +203,14 @@ export function boardSenses({
   const down = new Map<string, boolean>();
 
   const age = (ageMs: number, halfTripMs: number): number => Math.min(AGE_MAX_MS, Math.round(ageMs + halfTripMs));
-  /** Tells the owner, and notes it as the last said under `name`; `refused` is called when that one was not taken. */
-  const tellOnce = (name: string, value: unknown, sensed: Sensed, refused?: () => void): void => {
+  /** Tells the owner, and notes it as the last said under `name`; `answered` is told whether that is done with: it was taken, or another was said since. */
+  const tellOnce = (name: string, value: unknown, sensed: Sensed, answered?: (isDone: boolean) => void): void => {
     const mine = { value, atMs: nowMs() };
     told.set(name, mine);
     void tell(sensed).then((taken) => {
-      if (taken || told.get(name) !== mine) return;
+      if (taken || told.get(name) !== mine) return answered?.(true);
       told.set(name, { refused: value, refusedMs: nowMs() });
-      refused?.();
+      answered?.(false);
     });
   };
   /** Says `value` under `name` when it differs from the one last said, or that one was said `againMs` ago. */
@@ -236,6 +245,9 @@ export function boardSenses({
     /** Takes the newest of `id`, made `ageMs` ago: said as soon as it may be. */
     readonly take: (id: string, value: Value, ageMs: number) => void;
     readonly close: () => void;
+    readonly owes: () => boolean;
+    readonly outdone: (id: string) => void;
+    readonly stop: () => void;
   }
   /**
    * What the board says under names of its own. The newest of each name is owed until it was said, the longest waiting
@@ -254,14 +266,18 @@ export function boardSenses({
     readonly sensedAs: (id: string, value: Value) => Omit<Sensed, "ageMs">;
     /** One that waits for nothing: it is said at once, and soon again where the owner did not take it. */
     readonly isUrgent: (value: Value) => boolean;
-    /** What was still to be said as the board goes away is said then: it stands until the board is back. */
+    /** What was still to be said as the board goes away is said then, and what is urgent until it was taken: it stands until the board is back. */
     readonly lastWord: boolean;
   }): ByName<Value> => {
     const named = new Set<string>();
     const mayDeclare = allowance(most, DECLARED_EVERY_MS, nowMs);
     const owed = new Map<string, Owed<Value>>();
     let saysOwed: ReturnType<typeof setTimeout> | undefined;
-    let closed = false;
+    /** Its board is gone, and then nothing more is said for it. */
+    let gone = false;
+    let over = false;
+    /** The urgent ones that the owner has yet to answer. */
+    const asked = new Map<string, Owed<Value>>();
     /** When one may be said that comes after `last`. */
     const dueOf = (last: Told | undefined, value: Value, now: number): number => {
       if (last === undefined) return now;
@@ -275,12 +291,22 @@ export function boardSenses({
     };
     const sensed = (id: string, { value, madeMs }: Owed<Value>, now: number): Sensed => ({
       ...sensedAs(id, value),
-      ageMs: Math.round(Math.max(0, now - madeMs)),
+      ageMs: Math.min(AGE_MAX_MS, Math.round(Math.max(0, now - madeMs))),
     });
+    const sayOne = (id: string, one: Owed<Value>, now: number): void => {
+      if (isUrgent(one.value)) asked.set(id, one);
+      tellOnce(`${under}:${id}`, one.value, sensed(id, one, now), (isDone) => {
+        const isOutdone = isUrgent(one.value) && asked.get(id) !== one;
+        if (!isOutdone) asked.delete(id);
+        if (isDone || isOutdone || (gone && !isUrgent(one.value))) return;
+        if (!owed.has(id)) owed.set(id, one);
+        sayOwed();
+      });
+    };
     /** Says each that may be said by now, and looks again when the next may. */
     const sayOwed = (): void => {
       clearTimeout(saysOwed);
-      if (closed) return;
+      if (over) return;
       const now = nowMs();
       let nextMs = Number.POSITIVE_INFINITY;
       for (const [id, one] of owed) {
@@ -288,22 +314,25 @@ export function boardSenses({
         const last = told.get(`${under}:${id}`);
         const dueMs = dueOf(last, value, now);
         const isSame = last !== undefined && "value" in last && last.value === value;
-        // What was said already is said again when it is next read, and what nobody took for so long is news no more.
-        if ((isSame && now < dueMs) || now - madeMs > AGE_MAX_MS) {
+        // What was said already is said again when it is next read. What nobody took for so long is news no more, but for an alarm.
+        if ((isSame && now < dueMs) || (!isUrgent(value) && now - madeMs > AGE_MAX_MS)) {
           owed.delete(id);
         } else if (now < dueMs) {
           nextMs = Math.min(nextMs, dueMs);
         } else if (mayDeclare()) {
           owed.delete(id);
-          tellOnce(`${under}:${id}`, value, sensed(id, one, now), () => {
-            if (!owed.has(id)) owed.set(id, one);
-            sayOwed();
-          });
+          sayOne(id, one, now);
         } else {
           nextMs = Math.min(nextMs, now + DECLARED_EVERY_MS);
         }
       }
       if (nextMs !== Number.POSITIVE_INFINITY) saysOwed = setTimeout(sayOwed, Math.max(1, nextMs - now)).unref();
+    };
+    const stop = (): void => {
+      over = true;
+      clearTimeout(saysOwed);
+      owed.clear();
+      asked.clear();
     };
     return {
       take: (id, value, ageMs) => {
@@ -313,17 +342,24 @@ export function boardSenses({
         sayOwed();
       },
       close: () => {
-        closed = true;
-        clearTimeout(saysOwed);
-        if (!lastWord) return;
+        gone = true;
+        if (!lastWord) return stop();
         const now = nowMs();
         for (const [id, one] of owed) {
+          if (isUrgent(one.value)) continue;
+          owed.delete(id);
           const last = told.get(`${under}:${id}`);
           const isNews = last === undefined || ("value" in last && last.value !== one.value);
-          if (isNews && now - one.madeMs <= AGE_MAX_MS) tellOnce(`${under}:${id}`, one.value, sensed(id, one, now));
+          if (isNews && now - one.madeMs <= AGE_MAX_MS) sayOne(id, one, now);
         }
-        owed.clear();
+        sayOwed();
       },
+      owes: () => !over && (asked.size > 0 || [...owed.values()].some(({ value }) => isUrgent(value))),
+      outdone: (id) => {
+        owed.delete(id);
+        asked.delete(id);
+      },
+      stop,
     };
   };
   const readings = byName<number>({
@@ -509,7 +545,10 @@ export function boardSenses({
       if (!describes) return false;
       // Of the other events a manifest may have, none is taken yet: one is passed over.
       const state = DeviceStateDataSchema.safeParse(data);
-      if (state.success) sayState(id, state.data.on, age(ageMs, halfTripMs));
+      if (!state.success) return true;
+      // That all was well so long ago says nothing of now, unless it is the end of an alarm that was said here. An alarm is one however old.
+      const isOf = state.data.on || ageMs + halfTripMs <= AGE_MAX_MS || lastStates.get(id)?.on === true;
+      if (isOf) sayState(id, state.data.on, age(ageMs, halfTripMs));
       return true;
     },
     moved: (message, halfTripMs) => {
@@ -567,5 +606,8 @@ export function boardSenses({
       readings.close();
       states.close();
     },
+    owes: states.owes,
+    outdone: states.outdone,
+    stop: states.stop,
   };
 }

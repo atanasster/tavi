@@ -327,14 +327,15 @@ Actions:
                              send its own, such as an Uno: its description's file.
                              You approve it as any other
   describe <unit> <file>     The same, for a board that waits
-  replace <id> <board>       A code for a new board to take the place of one,
+  replace <id> <board> [--sounding]
+                             A code for a new board to take the place of one,
                              with what you approved of it
   forget <id> <board> [--sounding]
                              Take one board out of a device: it is let go at
                              once, and has to be paired again to come back
   remove <id> [--sounding]   Serve a device no longer: its endpoint closes at
                              once. Its chat stays. While an alarm of its sounds,
-                             both ask for --sounding
+                             replace, forget and remove ask for --sounding
   join [<address>]           Bring in a unit, a board with an id of its own that
                              is new or was reset: it is found on your network, or
                              is at that address, or on a cable (--cable). It asks
@@ -353,7 +354,8 @@ Actions:
                              screen, which ask for their code to be typed
   accept <unit>              Let a unit in as a device of its own, or with
                              --into as a board of one there is, and approve what
-                             it says it is
+                             it says it is. In the place of a board whose alarm
+                             sounds, under another name, only with --sounding
   decline <unit>             Turn a unit away: it has to join again to come back.
                              One that only asks is not listed for ten minutes
   ui                         The web UI for setup and approvals, as tavi ui
@@ -812,8 +814,10 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
       action === "status"
         ? ["--decisions"]
         : action === "approve" || action === "accept"
-          ? ["--marked"]
-          : action === "forget" || action === "remove"
+          ? action === "accept"
+            ? ["--marked", "--sounding"]
+            : ["--marked"]
+          : action === "forget" || action === "remove" || action === "replace"
             ? ["--sounding"]
             : action === "setting"
               ? ["--pin", "--unpin"]

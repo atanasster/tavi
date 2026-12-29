@@ -1,10 +1,4 @@
-import {
-  BOARD_SENSOR_SOURCE,
-  type CameraZone,
-  type HeartbeatSignal,
-  type HeartbeatSignalSource,
-  type PresenceReading,
-} from "@tavi/contracts";
+import type { CameraZone, HeartbeatSignal, HeartbeatSignalSource, PresenceReading } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 import type { ToolRegistry } from "@tavi/runtime";
 import type { SensorHub, VisualSlice, WorldSnapshot } from "@tavi/sensors";
@@ -153,22 +147,18 @@ export function worldPortOf(
   };
 }
 
-/** Whether an alarm sensor of the home's own devices said nothing yet since the owner started: one that sounded before may sound still. */
-function waitsForAlarms({ home }: Pick<SensorHub, "home">): boolean {
-  const heard = new Set(home.of(BOARD_SENSOR_SOURCE).map(({ sensor }) => sensor));
-  return home.unheard(BOARD_SENSOR_SOURCE).some(({ sensor, is }) => is !== "contact" && !heard.has(sensor));
-}
-
 /**
  * The world state's signals for the heartbeat (`worldSignals`): an alarm, a door left open, a battery nearly empty.
  * Model free; their titles are fixed and their data names a source in its own words, untrusted as a page's text is.
  */
-export function sensorSignalsSource(hubOf: (workspaceId: string) => SensorHub | undefined): HeartbeatSignalSource {
+export function sensorSignalsSource(
+  hubOf: (workspaceId: string) => SensorHub | undefined | Promise<SensorHub | undefined>,
+): HeartbeatSignalSource {
   return {
     id: "sensors",
     offer: "A door left open, an alarm, or the device's battery running out",
     async collect(scope) {
-      const hub = hubOf(scope.workspaceId);
+      const hub = await hubOf(scope.workspaceId);
       if (hub === undefined) return [];
       const signals = hub.signals().map(
         (signal): HeartbeatSignal => ({
@@ -180,7 +170,8 @@ export function sensorSignalsSource(hubOf: (workspaceId: string) => SensorHub | 
           ...(signal.data === undefined ? {} : { data: signal.data }),
         }),
       );
-      return waitsForAlarms(hub) ? { signals, incomplete: true } : signals;
+      const incomplete = hub.unsettled();
+      return incomplete.length === 0 ? signals : { signals, incomplete };
     },
   };
 }

@@ -366,6 +366,40 @@ describe("a door, an alarm or presence of a device's own", () => {
     expect(water("near")).toMatchObject({ lost: false });
   });
 
+  it("stays away with its board where an alarm or an open door of it is taken only after it went", async () => {
+    const { boards, water, door, pass } = told();
+    await boards.connected("cellar", ["near"]);
+    pass(3 * MINUTE);
+    await boards.connected("cellar", []);
+    pass(MINUTE);
+    const late = 2 * MINUTE;
+    await boards.reported("cellar", "near", { ...says("sink", true), ageMs: late });
+    await boards.reported("cellar", "near", { ...says("way", true), ageMs: late });
+    pass(3 * MINUTE);
+    expect(water("near")).toMatchObject({ fact: { on: true }, lost: true });
+    expect(door()).toMatchObject({ lost: true });
+  });
+
+  it("is said not to be known where what was approved cannot be read", async () => {
+    const warned: string[] = [];
+    let fails = true;
+    const boards = boardSensors({
+      home: () => undefined,
+      known: async () => {
+        if (fails) throw new Error("no file");
+        return known(BOTH);
+      },
+      ledger: async () => createSensorHub({ monotonicMs: () => 0 }).home,
+      onState: () => undefined,
+      monotonicMs: () => 0,
+      warn: (message) => void warned.push(message),
+    });
+    expect(await boards.described("cellar")).toBe(false);
+    fails = false;
+    expect(await boards.described("cellar")).toBe(true);
+    expect(warned).toHaveLength(1);
+  });
+
   it("goes away with its board also while what was approved of it cannot be read", async () => {
     const { boards, now, water, pass } = told();
     await boards.reported("cellar", "near", says("sink", false));

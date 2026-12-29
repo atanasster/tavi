@@ -606,7 +606,8 @@ export class SqliteHeartbeatRepository implements HeartbeatRepositoryPort {
         if (!seeded && !seedingSource.has(sourceOf(signal.key)) && seen.get(signal.key) !== signal.hash) fresh.push(signal.key);
         upsert.run(input.workspaceId, input.principalId, signal.key, signal.hash, signal.source, input.now, input.now);
       }
-      const kept = (key: string): boolean => (input.keep ?? []).some((prefix) => key.startsWith(prefix));
+      const kept = (key: string): boolean =>
+        (input.keep ?? []).some((begins) => key === begins || key.startsWith(begins.endsWith(":") ? begins : `${begins}:`));
       // Only a source collected this time can say a key is gone: one not installed now keeps what it saw.
       const collected = (key: string): boolean => input.sources === undefined || input.sources.includes(sourceOf(key));
       const gone = seeded ? [] : [...seen.keys()].filter((key) => !marker(key) && !present.has(key) && !kept(key) && collected(key));

@@ -1167,6 +1167,33 @@ describe("what a device's boards sense", () => {
     expect(ear.got.filter(({ type }) => type === "error")).toEqual([]);
   });
 
+  it("holds its session for an alarm the owner did not take of a board that went away, until that board says otherwise", async () => {
+    const claim = { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability;
+    const { sessions, join, owner } = door({ heldMs: 10 });
+    owner.refuses = ({ action }) => action === "sensor";
+    const ear = join([claim]);
+    ear.welcomed();
+    await waitFor(() => sessions[0]?.asked.some(({ action }) => action === "watch") === true);
+    ear.reader.message({ type: "event", id: "sink", ageMs: 0, data: { on: true } });
+    ear.reader.closed();
+    await delay(100);
+    expect(sessions[0]?.closed).toBe(false);
+    // Meanwhile no board is there, and the owner knows.
+    const said = sessions[0]?.asked.filter(({ action }) => action === "settings") ?? [];
+    expect(said.at(-1)).toMatchObject({ capabilities: { manifests: [] } });
+    // One that is back for a moment and says nothing takes nothing back.
+    const mute = join([claim]);
+    mute.welcomed();
+    mute.reader.closed();
+    await delay(100);
+    expect(sessions[0]?.closed).toBe(false);
+    const back = join([claim]);
+    back.welcomed();
+    back.reader.message({ type: "event", id: "sink", ageMs: 0, data: { on: false } });
+    back.reader.closed();
+    await waitFor(() => sessions[0]?.closed === true);
+  });
+
   it("refuses one from a board that has no manifest", async () => {
     const { says, told, ear } = await board([sensor("air", "air")]);
     says({ type: "reading", id: "soil", value: 31.5, ageMs: 40 }, { type: "event", id: "sink", ageMs: 0, data: { on: true } });

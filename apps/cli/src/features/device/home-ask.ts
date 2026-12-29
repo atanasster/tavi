@@ -12,6 +12,7 @@ import {
   shiftLocalDate,
   TaviError,
   type DeviceHome,
+  type HomeAlarmKind,
   type HomeChart,
   type HomePage,
   type HomePicture,
@@ -62,6 +63,20 @@ export interface HomeView {
   readonly remembered: readonly { readonly room: string; readonly reading: HomeReadingKind }[];
   /** What the devices are called that measure something of that, each with the room it is in. */
   readonly devices?: readonly { readonly name: string; readonly room: string }[];
+  /** The doors and the alarms of the owner's own devices that nobody gave a room or a name yet, on no page of the home. */
+  readonly unplaced?: readonly UnplacedState[];
+  /** The rooms whose presence sensor is not heard, so that who is there is not known; and when it last was, in seconds. */
+  readonly unseen?: readonly { readonly room: string; readonly heard?: number }[];
+}
+
+/** Times in seconds since 1970, as a home's are; with none it was not heard since the owner started. */
+export interface UnplacedState {
+  readonly device: string;
+  readonly is: "contact" | HomeAlarmKind;
+  readonly on: boolean;
+  readonly lost: boolean;
+  readonly heard?: number;
+  readonly since?: number;
 }
 
 /** What a question is about, once the words it left out are filled in. */
@@ -328,7 +343,12 @@ const drawn =
     fromDigits(Math.round(value), digits);
 const minutesSince = (at: number, now: number): number | null => (at === 0 ? null : Math.max(0, Math.round((now / 1_000 - at) / 60)));
 
-function roomNow(home: DeviceHome, room: HomeRoom, kinds: readonly HomeShow[], now: number): Record<string, unknown> {
+function roomNow(
+  { home, unseen = [] }: Pick<HomeView, "home" | "unseen">,
+  room: HomeRoom,
+  kinds: readonly HomeShow[],
+  now: number,
+): Record<string, unknown> {
   const readings = measuredIn(room).flatMap((kind) => {
     const its = kinds.includes(kind) ? roomReading(room, kind) : undefined;
     return its === undefined ? [] : [{ kind, ...its }];
@@ -337,29 +357,48 @@ function roomNow(home: DeviceHome, room: HomeRoom, kinds: readonly HomeShow[], n
   const others = heard.flatMap(({ kind, value }) => (isOtherKind(kind) ? [{ ...measuredAs(home, kind), now: value }] : []));
   const silent = readings.filter(({ now: value, lost }) => value === null || lost !== undefined);
   const hasComfort = HOME_COMFORT_KINDS.some((kind) => heard.some((one) => one.kind === kind));
+  const nobodySees = !kinds.includes("presence") ? [] : unseen.filter((one) => one.room === room.name);
   return {
     room: room.name,
     ...Object.fromEntries(heard.flatMap(({ kind, value }) => (isOtherKind(kind) ? [] : [[FIELDS[kind], rounded(kind, value)]]))),
     ...(others.length === 0 ? {} : { others }),
     ...(!hasComfort ? {} : room.outside === true ? { outside: true } : definedOnly({ comfortable: room.comfortable })),
     ...(kinds.includes("presence") && room.who !== undefined ? { somebodyIsThere: room.who === "somebody" } : {}),
-    ...(silent.length === 0
+    ...(silent.length === 0 && nobodySees.length === 0
       ? {}
       : {
-          notHeardNow: silent.map(({ kind, lost = 0 }) => ({ what: called(home, kind), lastHeardMinutesAgo: minutesSince(lost, now) })),
+          notHeardNow: [
+            ...silent.map(({ kind, lost = 0 }) => ({ what: called(home, kind), lastHeardMinutesAgo: minutesSince(lost, now) })),
+            ...nobodySees.map(({ heard = 0 }) => ({ what: "presence", lastHeardMinutesAgo: minutesSince(heard, now) })),
+          ],
         }),
   };
 }
 
+const unplacedNow = ({ device, is, on, lost, heard = 0, since }: UnplacedState, now: number): Record<string, unknown> => {
+  const isDoor = is === "contact";
+  // An alarm that sounded and then fell silent is one still.
+  const isKnown = !lost || (on && !isDoor);
+  return {
+    device,
+    is: isDoor ? "door or window" : ALARM_SENSORS[is],
+    state: !isKnown ? "not heard" : isDoor ? (on ? "open" : "closed") : on ? "ALARM" : "no alarm",
+    ...(lost ? { lastHeardMinutesAgo: minutesSince(heard, now) } : {}),
+    ...(isKnown && on && since !== undefined ? { [isDoor ? "openForMinutes" : "soundsForMinutes"]: minutesSince(since, now) } : {}),
+  };
+};
+
 /** How it is now, in what `meant` is about. */
-export function homeNow({ home, may }: HomeView, { room, what, kinds }: HomeMeant, now: number): Record<string, unknown> {
+export function homeNow(view: HomeView, { room, what, kinds }: HomeMeant, now: number): Record<string, unknown> {
+  const { home, may } = view;
   const shown = kinds.filter((kind) => may.includes(kind));
   const rooms = (room === undefined ? home.rooms : [room])
-    .map((one) => roomNow(home, one, shown, now))
+    .map((one) => roomNow(view, one, shown, now))
     .filter((one) => Object.keys(one).length > 1);
   const comfortable = Object.fromEntries(
     HOME_COMFORT_KINDS.flatMap((kind) => (home.comfortable?.[kind] && shown.includes(kind) ? [[kind, home.comfortable[kind]]] : [])),
   );
+  const unplaced = (view.unplaced ?? []).filter(({ is }) => shown.includes(is === "contact" ? "doors" : "alarms"));
   return {
     ...(what === "doors" || what === "alarms" ? {} : { rooms }),
     ...(Object.keys(comfortable).length === 0 ? {} : { comfortable }),
@@ -387,6 +426,7 @@ export function homeNow({ home, may }: HomeView, { room, what, kinds }: HomeMean
           })),
         }
       : {}),
+    ...(unplaced.length === 0 ? {} : { withNoRoomYet: unplaced.map((one) => unplacedNow(one, now)) }),
   };
 }
 

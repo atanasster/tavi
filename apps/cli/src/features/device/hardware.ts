@@ -110,7 +110,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
   if (payload.action === "approvals" && isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.terminalOnly");
   // A port is a file of this computer's, and what is on it is trusted for being there.
   if (payload.action === "plug" && isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.plugAtTerminal");
-  /** Why a device, or a board of one, is not taken out before whoever asks was told of an alarm of its that sounds. */
+  /**
+   * Why a device, or a board of one, is not taken out before whoever asks was told of an alarm of its that sounds. A board that
+   * takes the place of one under its name takes over its alarm, until it says how its own sensor is.
+   */
   const stillSounds = async ({
     id,
     board,
@@ -222,9 +225,12 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       return refuseKeyed("CONFLICT", "error.hardware.unitMarked", { unit: shownId });
     const taken = into === undefined ? undefined : takesNoBoards(into);
     if (taken !== undefined) return taken;
-    const refused = await deps.unproven(asked.password);
-    if (refused !== undefined) return refused;
     const board = asked.board ?? replaces ?? unit.client;
+    const refused =
+      (into === undefined || replaces === undefined || board === replaces
+        ? undefined
+        : await stillSounds({ id: into, board: replaces, sounding: asked.sounding })) ?? (await deps.unproven(asked.password));
+    if (refused !== undefined) return refused;
     const place = { cameAt: unit.cameAt, board, replaces, approves: digest };
     if (into !== undefined) return { ok: true, result: { device: await shown(await registry.accept(unit.id, { ...place, into })), board } };
     const name =
@@ -457,7 +463,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         const { replaces } = payload;
         if (replaces !== undefined && !device.parts.some(({ part }) => part === replaces))
           return refuseKeyed("NOT_FOUND", "error.hardware.noBoard", { id: device.id, board: replaces });
-        const refused = await deps.unproven(payload.password);
+        // What it calls itself is known only once it comes with the code.
+        const refused =
+          (replaces === undefined ? undefined : await stillSounds({ id: device.id, board: replaces, sounding: payload.sounding })) ??
+          (await deps.unproven(payload.password));
         if (refused !== undefined) return refused;
         const code = await deps.pair(device.id, replaces);
         if (!code.ok) return code;

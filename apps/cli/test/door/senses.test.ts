@@ -228,13 +228,75 @@ describe("a board's sensors that say a state", () => {
     expect(told).toHaveLength(3);
   });
 
-  it("are not tried again once the board is gone", async () => {
+  it("are tried again once the board is gone where one is so, with their true age, until one is taken or the board is back", async () => {
+    const { told, owner, says, senses } = board();
+    owner.takes = false;
+    says("hatch", false);
+    says("sink", true);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(senses.owes()).toBe(true);
+    senses.close();
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(told.slice(2).map(({ id, ageMs }) => [id, ageMs])).toEqual([
+      ["sink", 5 * SECOND],
+      ["sink", 10 * SECOND],
+    ]);
+    owner.takes = true;
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told).toHaveLength(5);
+    expect(senses.owes()).toBe(false);
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    expect(told).toHaveLength(5);
+
+    const other = board();
+    other.owner.takes = false;
+    other.says("sink", true);
+    other.senses.close();
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(other.senses.owes()).toBe(true);
+    other.senses.stop();
+    expect(other.senses.owes()).toBe(false);
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    expect(other.told).toHaveLength(1);
+  });
+
+  it("are not news where one was well more than an hour ago, and are where it was not", () => {
+    const { told, says } = board();
+    says("sink", false, 3_600_001);
+    expect(told).toEqual([]);
+    says("sink", true, 7_200_000);
+    expect(told).toMatchObject([{ id: "sink", on: true, ageMs: 3_600_000 }]);
+  });
+
+  it("are not so any more also where that was long ago, of what was said to be so here", async () => {
+    const { told, says } = board();
+    says("sink", true, 7_200_000);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    says("sink", false, 3_700_000);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(told.map(({ on }) => on)).toEqual([true, false]);
+  });
+
+  it("are said until they are taken however long ago one began", async () => {
+    const { told, owner, says } = board();
+    owner.takes = false;
+    says("sink", true, 7_200_000);
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    owner.takes = true;
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    expect(told.map(({ on, ageMs }) => [on, ageMs])).toEqual(Array(3).fill([true, 3_600_000]));
+  });
+
+  it("are over, once the board is gone, for each that it says otherwise of as it is back, also while one is being answered", async () => {
     const { told, owner, says, senses } = board();
     owner.takes = false;
     says("sink", true);
-    await vi.advanceTimersByTimeAsync(SECOND);
+    says("floor", true);
     senses.close();
-    await vi.advanceTimersByTimeAsync(60 * SECOND);
-    expect(told).toHaveLength(1);
+    senses.outdone("sink");
+    await vi.advanceTimersByTimeAsync(6 * SECOND);
+    expect(told.map(({ id }) => id)).toEqual(["sink", "floor", "floor"]);
+    senses.outdone("floor");
+    expect(senses.owes()).toBe(false);
   });
 });
