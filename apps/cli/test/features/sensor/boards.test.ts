@@ -299,6 +299,28 @@ describe("a door, an alarm or presence of a device's own", () => {
     expect(water("near")).toMatchObject({ fact: { on: false }, lost: false });
   });
 
+  it("has a heartbeat look as an alarm begins, no more than three times in an hour, and is shown each time", async () => {
+    const { boards, hub, pass } = told();
+    const sounds = async (on: boolean) => await boards.reported("cellar", "near", says("sink", on));
+    expect([await sounds(false), await sounds(true), await sounds(true)]).toEqual([false, true, false]);
+    // What is open, or who is there, is none; and the same alarm after a silence is no other one.
+    expect(await boards.reported("cellar", "near", says("way", true))).toBe(false);
+    pass(60 * MINUTE - 1);
+    expect(await sounds(true)).toBe(false);
+    const began: boolean[] = [];
+    for (let more = 0; more < 3; more += 1) {
+      await sounds(false);
+      began.push(await sounds(true));
+    }
+    expect(began).toEqual([true, true, false]);
+    // Another sensor has its own three.
+    expect(await boards.reported("cellar", "far", says("sink", true))).toBe(true);
+    expect(hub.world.ambient().alarms).toEqual(["safety.water"]);
+    await sounds(false);
+    pass(1);
+    expect(await sounds(true)).toBe(true);
+  });
+
   it("goes away with its board, also where that goes as the last of it is still looked up", async () => {
     const { boards, now, water, pass } = told();
     let goOn = (): void => undefined;

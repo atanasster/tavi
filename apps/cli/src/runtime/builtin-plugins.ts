@@ -1448,6 +1448,7 @@ export function composeBuiltinPlugins(composed: ConversationsContext) {
                 },
                 workspaces: () => options.workspaces.map((workspace) => workspace.workspaceId),
                 principalOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
+                othersOf: async (workspaceId) => await accountHolders(store, repositories.people, workspaceId),
                 onCompleted: (listener) => runEventBus.onCompleted(listener),
                 now: () => new Date(clock.now()),
                 ...(overrides.heartbeatTiming?.needPollMs === undefined

@@ -188,7 +188,9 @@ export interface HeartbeatHostHandle {
    * a look soon (at most one event tick every 10 minutes, metered like any),
    * `next` that the next scheduled tick looks even with nothing new. Outside
    * the active hours it waits for the window; an off or paused heartbeat
-   * ignores it.
+   * ignores it. For an alarm it looks with no pause before it, however lately
+   * it looked and whatever the person is doing: whoever wakes it says how
+   * often it may.
    */
   wake(workspaceId: string, principalId: string, event: HeartbeatWakeEvent): void;
   /** The person's presence or microphone changed (`presence`): what waited for them in `workspaceId` is told if they are free now. */
@@ -200,7 +202,7 @@ export interface HeartbeatHostHandle {
 
 /** What woke a heartbeat, and whether it asks for a look now or at the next tick. */
 export interface HeartbeatWakeEvent {
-  readonly reason: "message" | "need" | "failed-run";
+  readonly reason: "message" | "need" | "failed-run" | "alarm";
   readonly mode: "now" | "next";
 }
 
@@ -323,6 +325,8 @@ export function startHeartbeatHost(
   const debouncing = new Map<string, { readonly timer: ReturnType<typeof setTimeout>; now: boolean }>();
   /** People whose next scheduled tick is an event's: it looks even with nothing new. */
   const pendingEvents = new Set<string>();
+  /** People for whom an alarm sounded while their heartbeat was looking: it looks again as soon as that is over. */
+  const queuedAlarms = new Set<string>();
   /** When each person's last event tick ran (ms), for the one-per-10-minutes limit. */
   const lastEventTick = new Map<string, number>();
   /** When the gate last recorded turning each person's event away (ms), so those rows are limited the same way. */
@@ -842,7 +846,7 @@ export function startHeartbeatHost(
         const release = (): void => {
           if (overdue.get(key) !== mark) return;
           overdue.delete(key);
-          drainManual(state.workspaceId, state.principalId);
+          drainQueued(state.workspaceId, state.principalId);
         };
         const cap = setTimeout(() => {
           deps.log("warn", "a heartbeat provider never settled after its check ran out; its heartbeat runs again", {
@@ -1139,13 +1143,19 @@ export function startHeartbeatHost(
   };
 
   /**
-   * A queued Check now runs as soon as nothing of its heartbeat runs here:
-   * asked wherever a tick's key is released, so it is never left waiting for
-   * the heartbeat to be due again.
+   * What is queued runs as soon as nothing of its heartbeat runs here: an
+   * alarm first, then a Check now once the alarm's look is over. Asked
+   * wherever a tick's key is released, so neither is left waiting for the
+   * heartbeat to be due again.
    */
-  const drainManual = (workspaceId: string, principalId: string): void => {
+  const drainQueued = (workspaceId: string, principalId: string): void => {
     const key = keyOf(workspaceId, principalId);
-    if (stopped || !queuedManual.has(key) || busyHere(key)) return;
+    if (stopped || busyHere(key)) return;
+    if (queuedAlarms.delete(key)) {
+      lookForEvent(workspaceId, principalId, true);
+      return;
+    }
+    if (!queuedManual.has(key)) return;
     queuedManual.delete(key);
     inFlight.add(key);
     track(
@@ -1163,7 +1173,7 @@ export function startHeartbeatHost(
           await tick(state, gate.entry, gate.left, "manual", deps.now().toISOString(), timezone, prepared);
         } finally {
           inFlight.delete(key);
-          drainManual(workspaceId, principalId);
+          drainQueued(workspaceId, principalId);
         }
       })(),
     );
@@ -1178,7 +1188,7 @@ export function startHeartbeatHost(
       return await sweepReserved(state, key);
     } finally {
       inFlight.delete(key);
-      drainManual(state.workspaceId, state.principalId);
+      drainQueued(state.workspaceId, state.principalId);
     }
   };
 
@@ -1195,14 +1205,15 @@ export function startHeartbeatHost(
   /**
    * An event tick, its key not yet reserved: it runs now when the
    * heartbeat is on, inside its hours, the person is not busy and the event
-   * limit allows; otherwise the event waits for the next scheduled look. It
-   * does not move the schedule.
+   * limit allows; otherwise the event waits for the next scheduled look. An
+   * alarm waits for neither the person nor the limit. It does not move the
+   * schedule.
    */
-  const runEvent = async (workspaceId: string, principalId: string): Promise<void> => {
+  const runEvent = async (workspaceId: string, principalId: string, isAlarm: boolean): Promise<void> => {
     const key = keyOf(workspaceId, principalId);
     if (stopped) return;
     if (busyHere(key)) {
-      pendingEvents.add(key);
+      (isAlarm ? queuedAlarms : pendingEvents).add(key);
       return;
     }
     inFlight.add(key);
@@ -1217,8 +1228,7 @@ export function startHeartbeatHost(
       const last = lastEventTick.get(key);
       if (
         heartbeatWindowAt(state.config, timezone, now) === undefined ||
-        (last !== undefined && now.getTime() - last < HEARTBEAT_EVENT_TICK_EVERY_MS) ||
-        (await busyInHome(state, now))
+        (!isAlarm && ((last !== undefined && now.getTime() - last < HEARTBEAT_EVENT_TICK_EVERY_MS) || (await busyInHome(state, now))))
       ) {
         pendingEvents.add(key);
         return;
@@ -1237,7 +1247,8 @@ export function startHeartbeatHost(
         return;
       }
       pendingEvents.delete(key);
-      lastEventTick.set(key, now.getTime());
+      // The other events keep their own allowance.
+      if (!isAlarm) lastEventTick.set(key, now.getTime());
       const prepared = await prepare(state, timezone, now, "event");
       if ("skip" in prepared) {
         await skip(state, prepared.skip, "event");
@@ -1253,12 +1264,23 @@ export function startHeartbeatHost(
       await tick(state, gate.entry, gate.left, "event", now.toISOString(), timezone, prepared);
     } finally {
       inFlight.delete(key);
-      drainManual(workspaceId, principalId);
+      drainQueued(workspaceId, principalId);
     }
   };
 
+  const lookForEvent = (workspaceId: string, principalId: string, isAlarm: boolean): void =>
+    track(
+      runEvent(workspaceId, principalId, isAlarm).catch((error: unknown) =>
+        deps.log("warn", "a heartbeat event tick could not run", { workspaceId, error: errorMessage(error) }),
+      ),
+    );
+
   const wake = (workspaceId: string, principalId: string, event: HeartbeatWakeEvent): void => {
     if (stopped) return;
+    if (event.reason === "alarm") {
+      lookForEvent(workspaceId, principalId, true);
+      return;
+    }
     const key = keyOf(workspaceId, principalId);
     const waiting = debouncing.get(key);
     if (waiting !== undefined) {
@@ -1268,12 +1290,7 @@ export function startHeartbeatHost(
     const timer = setTimeout(() => {
       const fired = debouncing.get(key);
       debouncing.delete(key);
-      if (fired?.now === true)
-        track(
-          runEvent(workspaceId, principalId).catch((error: unknown) =>
-            deps.log("warn", "a heartbeat event tick could not run", { workspaceId, error: errorMessage(error) }),
-          ),
-        );
+      if (fired?.now === true) lookForEvent(workspaceId, principalId, false);
       else {
         // An event for the next look waits only for a heartbeat that is on and not paused: a pause ignores events.
         track(
@@ -1396,7 +1413,7 @@ export function startHeartbeatHost(
       const key = keyOf(workspaceId, principalId);
       queuedManual.add(key);
       if (busyHere(key)) return { status: "queued" };
-      drainManual(workspaceId, principalId);
+      drainQueued(workspaceId, principalId);
       return { status: "started" };
     },
     wake,

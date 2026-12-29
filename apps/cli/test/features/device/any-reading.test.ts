@@ -117,7 +117,7 @@ async function planted(more: readonly object[] = []) {
     monotonicMs: () => clock.ms,
     warn: (message) => expect.unreachable(message),
   });
-  const says = async (reading: string, value: number): Promise<void> =>
+  const says = async (reading: string, value: number): Promise<boolean> =>
     await boards.reported("plant", null, { kind: "device.reading", data: { reading, value }, ageMs: 0 });
   let taken: readonly HomeHistoryStretch[] = [];
   const screens = createHomeScreens({

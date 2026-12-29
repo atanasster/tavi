@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import {
   BOARD_SENSOR_SOURCE,
+  EXTERNAL_SAFETY_PER_HOUR,
   boardSensorId,
   homeFactOf,
   homeKindOf,
@@ -27,6 +28,7 @@ import { definedOnly, errorMessage } from "@tavi/contracts/util";
 import type { HomeLedger } from "@tavi/sensors";
 
 import type { StandingSetting } from "../device/settings.js";
+import { hourly } from "./hourly.js";
 
 /**
  * The sensors of the devices served by name, as sensors of the home (`sensor.home`): a person gives one its room as they do
@@ -176,7 +178,7 @@ export interface BoardSensorsDependencies {
   readonly home: () => HomeSensors | undefined;
   /** Undefined of a device that was taken out. */
   readonly known: (deviceId: string) => Promise<KnownBoards | undefined>;
-  readonly ledger: () => Promise<Pick<HomeLedger, "heard" | "down" | "silent" | "silentAfter" | "forget" | "of">>;
+  readonly ledger: () => Promise<Pick<HomeLedger, "heard" | "down" | "silent" | "silentAfter" | "forget" | "now" | "of">>;
   /** A door, an alarm or presence of a device's was told to it. */
   readonly onState: () => void;
   readonly monotonicMs: () => number;
@@ -185,8 +187,11 @@ export interface BoardSensorsDependencies {
 
 /** What the home is told of the boards. Each is told in the order it came in, beside whatever the device is answered. */
 export interface BoardSensors {
-  /** A report of `board`, null for a device that is one thing, that was believed. */
-  readonly reported: (deviceId: string, board: string | null, report: Report) => Promise<void>;
+  /**
+   * A report of `board`, null for a device that is one thing, that was believed. Answers whether an alarm began to sound
+   * by it that somebody is to be told of at once: of no more than so many in an hour, though each is shown.
+   */
+  readonly reported: (deviceId: string, board: string | null, report: Report) => Promise<boolean>;
   /** The boards of the device that are connected now, with nothing for the device itself: the others are away. */
   readonly connected: (deviceId: string, here: readonly (string | undefined)[]) => Promise<void>;
   /** A setting of `board` may be another now, and how often it measures with it. */
@@ -198,6 +203,8 @@ export interface BoardSensors {
 export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }: BoardSensorsDependencies): BoardSensors {
   /** The last that is being told of each device: a reading that is looked up must not come after the board that went away since. */
   const telling = new Map<string, Promise<void>>();
+  /** By sensor and kind: one that is wet and dry in turns takes no look from the smoke alarm. */
+  const letsAlarm = new Map<string, (nowMs: number) => boolean>();
   /** Which boards of each device were there when that was last said, and when it was. */
   const lastHere = new Map<string, { readonly atMs: number; readonly here: readonly (string | undefined)[] }>();
   /** The devices whose doors, alarms or presence it was told of. */
@@ -218,8 +225,9 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
     reported: async (deviceId, board, report) => {
       const isState = saidState(report) !== undefined;
       if (!isState && ((report.kind !== "device.reading" && report.kind !== "env.reading") || placedOf(home(), deviceId).length === 0))
-        return;
+        return false;
       const cameMs = report.cameMs ?? monotonicMs();
+      let begins = false;
       await inOrder(deviceId, async () => {
         const boards = await known(deviceId);
         if (boards === undefined) return;
@@ -231,7 +239,7 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
             ? signOfBoard(home(), { ...boards, deviceId, board }, report)
             : { sensor: state.state.sensor, fact: state.fact, ageMs: report.ageMs ?? 0 };
         if (sign === undefined) return;
-        const { heard, down, silent, silentAfter } = await ledger();
+        const { heard, down, now, silent, silentAfter } = await ledger();
         if (state?.state.is === "presence" && report.paused === true) {
           // Nor is the last that was told so any more.
           silent([sign.sensor]);
@@ -241,12 +249,25 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
           said.add(deviceId);
           silentAfter(sign.sensor, state.state.silence);
         }
+        const { sensor, fact } = sign;
+        const sounds = (): boolean => {
+          const is = fact === undefined || !("on" in fact) ? undefined : now(sensor, fact.is)?.fact;
+          return is !== undefined && "on" in is && is.on;
+        };
+        const sounded = sounds();
         heard({ ...sign, ageMs: (sign.ageMs ?? 0) + monotonicMs() - cameMs });
+        if (!sounded && fact !== undefined && sounds()) {
+          const alarm = `${sensor} ${fact.is}`;
+          const lets = letsAlarm.get(alarm) ?? hourly(EXTERNAL_SAFETY_PER_HOUR);
+          letsAlarm.set(alarm, lets);
+          begins = lets(monotonicMs());
+        }
         if (state !== undefined) onState();
         // Its board went away while the report was being answered: that it was heard does not bring it back.
         const last = lastHere.get(deviceId);
         if (last !== undefined && last.atMs >= cameMs && !last.here.includes(board ?? undefined)) down([sign.sensor]);
       });
+      return begins;
     },
     connected: async (deviceId, here) => {
       lastHere.set(deviceId, { atMs: monotonicMs(), here });
@@ -283,6 +304,8 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
         const states = boards === undefined ? [] : statesOf(deviceId, boards);
         const its = new Set(states.map(({ sensor, is }) => `${sensor} ${homeFactOf(is)}`));
         forget((sensor, is) => deviceOfSensor(sensor) === deviceId && !isReadingKind(is) && !its.has(`${sensor} ${is}`));
+        for (const alarm of letsAlarm.keys())
+          if (deviceOfSensor(alarm.split(" ")[0] ?? "") === deviceId && !its.has(alarm)) letsAlarm.delete(alarm);
         if (states.length === 0) said.delete(deviceId);
         if (boards === undefined) lastHere.delete(deviceId);
         // An alarm that sounds stays one while a person has not said yes to what its sensor is from now on, and until the new board speaks.

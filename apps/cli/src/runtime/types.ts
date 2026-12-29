@@ -834,6 +834,8 @@ export interface TaviRuntime {
     readonly signals: HeartbeatSignalRegistry;
     readonly options: HeartbeatOptions;
     readonly host: () => HeartbeatHostHandle | undefined;
+    /** Has everybody's heartbeat in a workspace look at once: an alarm began to sound in its home. */
+    alarmSounded(workspaceId: string): void;
     /** What providers published for their panels in Center → Heartbeat. */
     readonly providerStates: HeartbeatProviderStates;
     /** The read-only tools of the loaded plugins, which a person may add to its checks (`extraTools`). */

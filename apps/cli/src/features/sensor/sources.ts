@@ -13,6 +13,7 @@ import { injectionPatternSignals } from "@tavi/runtime";
 
 import { optionalImport } from "../../shared/optional-import.js";
 import { sensorHubOf } from "../device/sensors.js";
+import { hourly } from "./hourly.js";
 import { SENSORS_PLUGIN_ID } from "./ids.js";
 
 export { SENSORS_PLUGIN_ID } from "./ids.js";
@@ -23,13 +24,11 @@ export { SENSORS_PLUGIN_ID } from "./ids.js";
  * through the owner's ingress into its world state as an outside system's (`trust: "external"`): a string in it that
  * reads like an instruction is dropped before it can reach a prompt, and an alarm past `EXTERNAL_SAFETY_PER_HOUR` in
  * an hour is dropped too, so a home system cannot sound one on a loop. `onNoted` is told of each observation kept,
- * so the heartbeat can look again at who is free.
+ * so the heartbeat can look again at who is free, and at once for an alarm.
  *
  * A sensor that a person only named, to see it on a device's screen (`sensor.home`), is read too. How it is goes to the
  * hub's `home` and nowhere else: it starts nothing, and no prompt is told of it.
  */
-
-const HOUR_MS = 3_600_000;
 
 export interface SensorSourceReport extends SensorSourceStatus {
   readonly adapter: SensorSourceAdapter;
@@ -45,7 +44,8 @@ export interface SensorSourceOptions {
   readonly now: () => Date;
   readonly monotonicMs: () => number;
   readonly readSecret: (reference: string) => Promise<string | null>;
-  readonly onNoted: () => void;
+  /** Something was kept; `isAlarm` of an alarm that begins, not of one that a source says again as it is started again. */
+  readonly onNoted: (isAlarm: boolean) => void;
   /** The sensors a person named, by room (`sensor.home`). */
   readonly home?: HomeSensors | undefined;
   /** Makes a source for an adapter's settings; `@tavi/plugin-sensors`' own by default. */
@@ -66,8 +66,8 @@ interface Running {
 
 interface SourceSet {
   readonly running: Map<SensorSourceAdapter, Running>;
-  /** When each recent outside alarm arrived, on the monotonic clock: shared by every source. */
-  readonly alarms: number[];
+  /** Whether one more outside alarm is let through: shared by every source. */
+  readonly letsAlarm: (nowMs: number) => boolean;
   /** The alarms that were let through and are not over. */
   readonly sounding: Set<string>;
 }
@@ -154,10 +154,10 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
   let set = setsOf.get(runtime);
   if (set === undefined) {
     if (adapters.length === 0) return;
-    set = { running: new Map(), alarms: [], sounding: new Set() };
+    set = { running: new Map(), letsAlarm: hourly(EXTERNAL_SAFETY_PER_HOUR), sounding: new Set() };
     setsOf.set(runtime, set);
   }
-  const { running, alarms, sounding } = set;
+  const { running, letsAlarm, sounding } = set;
   for (const [adapter, current] of running) {
     if (sources[adapter] !== undefined && configOf(adapter) === current.config) continue;
     current.controller.abort();
@@ -210,25 +210,24 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
         return;
       }
       const alarm = `${emission.kind} ${emission.sensor}`;
+      const sounded = sounding.has(alarm);
       // A source that is started again says once more what is still so: that is no other alarm.
-      const isRepeat = sounding.has(alarm) && !entry.saidAlarms.has(alarm);
+      const isRepeat = sounded && !entry.saidAlarms.has(alarm);
+      const begins = isSafetyKind(emission.kind) && !isRepeat;
       if (isSafetyKind(emission.kind)) entry.saidAlarms.add(alarm);
-      if (isSafetyKind(emission.kind) && !isRepeat) {
-        const nowMs = options.monotonicMs();
-        while (alarms.length > 0 && nowMs - (alarms[0] ?? 0) >= HOUR_MS) alarms.shift();
-        if (alarms.length >= EXTERNAL_SAFETY_PER_HOUR) {
+      if (begins) {
+        if (!letsAlarm(options.monotonicMs())) {
           entry.capped += 1;
           hub.ingress.count(emission.sensor, "rateLimited");
           return;
         }
-        alarms.push(nowMs);
         sounding.add(alarm);
       }
       entry.lastEventAt = options.now().toISOString();
       hub.world.observe(accepted.observation);
       // A source that reports on a schedule goes stale after twice its interval with nothing from it.
       if (source.expectedIntervalMs !== undefined) hub.world.expect(emission.sensor, source.expectedIntervalMs);
-      options.onNoted();
+      options.onNoted(begins && !sounded);
     };
     // A source keeps itself going and settles only once stopped; a fault in one never reaches the owner.
     void source

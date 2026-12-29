@@ -116,7 +116,7 @@ describe("the world state", () => {
     expect(world.snapshot()).toEqual({
       presence: { state: "unknown" },
       attention: {},
-      ambient: { readings: {}, open: [], closed: [], openSince: {}, alarms: [] },
+      ambient: { readings: {}, open: [], closed: [], openSince: {}, alarms: [], sounding: [] },
       device: {},
       visual: { objects: [] },
       sources: { live: [], stale: [] },
@@ -288,6 +288,7 @@ describe("the world state", () => {
       closed: [],
       openSince: { "ha:binary_sensor.door": time.monotonicMs() },
       alarms: ["safety.smoke"],
+      sounding: [{ source: "ha:binary_sensor.smoke", kind: "safety.smoke", sinceMs: time.monotonicMs() }],
     });
     expect(world.device()).toEqual({ muted: true, cameraAttached: true, batteryPct: 12, onBattery: true });
     world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.door" }));
@@ -434,15 +435,18 @@ describe("the doors and alarms of the owner's own devices", () => {
     for (const sensor of ["device:shed/sink", "device:shed/tub"]) says(sensor, { is: "water", on: true });
     says("device:shed/gate", { is: "contact", open: true });
     expect(hub.digest()).toBe("Sounding: a water leak alarm. A door or window is open.");
-    expect(hub.signals().map(({ key }) => key)).toEqual(["sensor:alarm:safety.water"]);
+    // Each by itself: a leak in another room is told as well.
+    const alarms = hub.signals();
+    expect(alarms.map(({ data }) => data?.["source"])).toEqual(["device:shed/sink", "device:shed/tub"]);
+    expect(new Set(alarms.map(({ key }) => key)).size).toBe(2);
     // Said again every ten minutes, it is the same door that is open.
     time.advance(10 * MINUTE);
     says("device:shed/gate", { is: "contact", open: true });
-    const [, open] = hub.signals();
+    const [, , open] = hub.signals();
     expect(open).toMatchObject({ key: "sensor:open:device:shed/gate", data: { minutes: 10 } });
     time.advance(MINUTE);
     says("device:shed/gate", { is: "contact", open: true });
-    expect(hub.signals()[1]?.hash).toBe(open?.hash);
+    expect(hub.signals()[2]?.hash).toBe(open?.hash);
     time.advance(30 * MINUTE);
     expect(hub.world.ambient()).toMatchObject({ open: [], closed: [], alarms: ["safety.water"] });
     // One that is not heard is said to be so; one that sounds is live until it is over.
@@ -542,6 +546,24 @@ describe("the world in words", () => {
     expect(world.device()).toMatchObject({ throttled: true });
   });
 
+  it("has one signal of an alarm however often it is said, and another once it was over and begins again", () => {
+    const time = clock();
+    const { world, stamp } = live(time);
+    const leak = (): string | undefined => worldSignals(world.snapshot(), time.monotonicMs())[0]?.key;
+    const wet = () => world.observe(stamp("safety.water", undefined, "mqtt:binary_sensor.leak"));
+    wet();
+    const first = leak();
+    expect(first).toMatch(/^sensor:alarm:safety\.water:mqtt:binary_sensor\.leak:\d+$/u);
+    time.advance(60_000);
+    wet();
+    expect(leak()).toBe(first);
+    world.forgetReports(({ kind }) => kind === "safety.water");
+    expect(leak()).toBeUndefined();
+    time.advance(60_000);
+    wet();
+    expect(leak()).not.toBe(first);
+  });
+
   it("raises an alarm, a door open too long and a low battery as heartbeat signals", () => {
     const time = clock();
     const { world, stamp } = live(time);
@@ -549,7 +571,7 @@ describe("the world in words", () => {
     world.observe(stamp("contact.opened", undefined, "ha:binary_sensor.front door"));
     world.note({ kind: "telemetry", telemetry: { batteryPct: 9.6, charging: false } });
     expect(worldSignals(world.snapshot(), time.monotonicMs()).map((signal) => signal.key)).toEqual([
-      "sensor:alarm:safety.smoke",
+      `sensor:alarm:safety.smoke:device:cam0:${String(time.monotonicMs())}`,
       "sensor:battery",
     ]);
     time.advance(OPEN_TOO_LONG_MS);

@@ -98,13 +98,16 @@ function keyPart(source: string): string {
 
 /**
  * What the world state has that the heartbeat should hear of, at `nowMs` (the owner's monotonic clock): an alarm
- * sounding, a door or window open for `OPEN_TOO_LONG_MS`, a battery nearly empty. Each is one signal while it lasts.
+ * sounding, a door or window open for `OPEN_TOO_LONG_MS`, a battery nearly empty. Each is one signal while it lasts. An
+ * alarm that begins again is another item, which the last one being told lately does not hold back.
  */
 export function worldSignals(world: WorldSnapshot, nowMs: number): readonly WorldSignal[] {
   const signals: WorldSignal[] = [];
-  for (const kind of world.ambient.alarms) {
+  for (const { kind, source, sinceMs } of world.ambient.sounding) {
     const title = ALARM_TITLES[kind];
-    if (title !== undefined) signals.push({ key: `sensor:alarm:${kind}`, hash: "sounding", title });
+    const began = String(Math.round(sinceMs));
+    if (title !== undefined)
+      signals.push({ key: `sensor:alarm:${kind}:${keyPart(source)}:${began}`, hash: "sounding", title, data: { source } });
   }
   for (const source of world.ambient.open) {
     const since = world.ambient.openSince[source];

@@ -2755,6 +2755,84 @@ describe("event wakes", () => {
     }
   });
 
+  it("looks for an alarm with no pause before it, a minute after it looked and while the person writes in Home", async () => {
+    const { host, memory, recording, at, setHome, stop } = setup(quiet());
+    try {
+      host.wake(WS, OP, { reason: "alarm", mode: "now" });
+      await host.idle();
+      expect(recording.calls).toHaveLength(1);
+      at("2026-10-10T10:01:00.000Z");
+      setHome({ running: true });
+      host.wake(WS, OP, { reason: "alarm", mode: "now" });
+      await host.idle();
+      expect(recording.calls).toHaveLength(2);
+      expect(memory.ticks.at(-1)).toMatchObject({ wakeReason: "event" });
+      expect(memory.state()?.nextTickAt).toBe("2026-10-10T10:30:00.000Z");
+    } finally {
+      stop();
+    }
+  });
+
+  it("leaves the other events their look, however lately an alarm had one", async () => {
+    const { host, recording, at, stop } = setup(quiet(), { eventDebounceMs: 10 });
+    try {
+      host.wake(WS, OP, { reason: "alarm", mode: "now" });
+      await host.idle();
+      at("2026-10-10T10:05:00.000Z");
+      host.wake(WS, OP, { reason: "need", mode: "now" });
+      await settle(host);
+      expect(recording.calls).toHaveLength(2);
+    } finally {
+      stop();
+    }
+  });
+
+  it("looks once more for an alarm that sounds while it is looking, before a Check now, and not once it is stopped", async () => {
+    const alarm = { reason: "alarm", mode: "now" } as const;
+    const { host, memory, recording, stop } = setup(quiet());
+    try {
+      host.wake(WS, OP, alarm);
+      await host.checkNow(WS, OP);
+      host.wake(WS, OP, alarm);
+      host.wake(WS, OP, alarm);
+      for (let runs = 0; runs < 3; runs += 1) await host.idle();
+      expect(recording.calls).toHaveLength(3);
+      expect(memory.ticks.map(({ wakeReason }) => wakeReason)).toEqual(["event", "event", "manual"]);
+    } finally {
+      stop();
+    }
+    const stopped = setup(quiet());
+    stopped.host.wake(WS, OP, alarm);
+    stopped.host.wake(WS, OP, alarm);
+    stopped.stop();
+    await stopped.host.idle();
+    expect(stopped.recording.calls.length).toBeLessThanOrEqual(1);
+  });
+
+  it("leaves an alarm outside its hours to the window's first look, and one of a paused heartbeat alone", async () => {
+    const activeHours = { start: "12:00", end: "18:00" };
+    const early = setup(heartbeat({ activeHours }, { nextTickAt: "2026-10-10T12:00:00.000Z", lastDeepTickAt: "2026-10-10T09:59:00.000Z" }));
+    try {
+      early.host.wake(WS, OP, { reason: "alarm", mode: "now" });
+      await early.host.idle();
+      expect(early.recording.calls).toEqual([]);
+      early.at("2026-10-10T12:00:00.000Z");
+      await early.host.sweep();
+      expect(early.recording.calls).toHaveLength(1);
+      expect(early.memory.ticks.at(-1)).toMatchObject({ wakeReason: "event" });
+    } finally {
+      early.stop();
+    }
+    const paused = setup(quiet({ paused: { reason: "user" } }));
+    try {
+      paused.host.wake(WS, OP, { reason: "alarm", mode: "now" });
+      await paused.host.idle();
+      expect(paused.recording.calls).toEqual([]);
+    } finally {
+      paused.stop();
+    }
+  });
+
   it("keeps an event a gate turned away, and does not spend its 10-minute allowance on it", async () => {
     const { host, memory, recording, providers, advance, stop } = setup(quiet({ providerId: "acme.dev" }), { eventDebounceMs: 10 });
     try {

@@ -522,6 +522,7 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
       toolChoices: heartbeatToolChoices,
       options: heartbeatOptions,
       host: () => late.heartbeatHost,
+      alarmSounded: (workspaceId) => late.heartbeatEvents?.alarmSounded(workspaceId),
       forget: async (workspaceId, principalId) =>
         await forgetHeartbeatHistory(
           { ...persistencePort.repositories, providerStates: heartbeatProviderStates },

@@ -326,7 +326,11 @@ export const SensorSourcesSchema = z.strictObject({
 });
 export type SensorSources = z.infer<typeof SensorSourcesSchema>;
 
-/** The most alarms an outside source raises in an hour: more are dropped, so a home system cannot sound one on a loop. */
+/**
+ * The most alarms in an hour, so that nobody is told of one on a loop: of the home systems' together, where more are
+ * dropped; and of each sensor of a device of the owner's own, where one past it is shown all the same, and only has no
+ * heartbeat look at once.
+ */
 export const EXTERNAL_SAFETY_PER_HOUR = 3;
 
 /** How much one source may send: `SENSOR_FLOOD_PER_SECOND` sustained, bursts of `SENSOR_FLOOD_BURST`. More is dropped (`flooded`). */

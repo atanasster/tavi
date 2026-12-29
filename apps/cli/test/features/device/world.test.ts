@@ -93,7 +93,14 @@ describe("what the sensors say beside the device", () => {
       signal: new AbortController().signal,
     });
     expect(signals).toEqual([
-      { key: "sensor:alarm:safety.smoke", hash: "sounding", title: "The smoke alarm is sounding", at: AT, source: "Sensors" },
+      {
+        key: expect.stringMatching(/^sensor:alarm:safety\.smoke:/u) as string,
+        hash: "sounding",
+        title: "The smoke alarm is sounding",
+        at: AT,
+        source: "Sensors",
+        data: { source: expect.any(String) as string },
+      },
     ]);
     expect(
       await sensorSignalsSource(() => undefined).collect({

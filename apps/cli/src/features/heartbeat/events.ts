@@ -9,9 +9,9 @@ import { principalOfNeed } from "./sources.js";
 
 /**
  * What wakes a heartbeat between its checks: a
- * run that failed, a need past 80% of the time to its deadline, and a message
- * someone else sent. Each asks the host for a look now; the host debounces,
- * limits and gates them. A heartbeat's own runs never wake it.
+ * run that failed, a need past 80% of the time to its deadline, a message
+ * someone else sent, and an alarm in the home. Each asks the host for a look;
+ * the host debounces, limits and gates them. A heartbeat's own runs never wake it.
  */
 
 /** A need with a deadline wakes its person once this share of the time to it has passed. */
@@ -30,6 +30,8 @@ export interface HeartbeatEventDependencies {
   readonly workspaces: () => readonly string[];
   /** The operator a workspace is served for: whose heartbeat a message from someone else wakes. */
   readonly principalOf: (workspaceId: string) => string | undefined;
+  /** Whoever else has an account in a workspace: an alarm there is each one's. */
+  readonly othersOf: (workspaceId: string) => Promise<readonly string[]>;
   /** Called with each task as it finishes, completed or failed; answers how to stop. */
   readonly onCompleted: (listener: (taskId: string) => void) => () => void;
   readonly now: () => Date;
@@ -49,6 +51,8 @@ export interface HeartbeatEventDependencies {
 export interface HeartbeatEvents {
   /** An inbound message from `senderPrincipalId` in a workspace: it wakes the operator's heartbeat unless the operator sent it. */
   messageArrived(workspaceId: string, senderPrincipalId: string): void;
+  /** Smoke, carbon monoxide or water was sensed in the home of a workspace, no more often than its caller lets it. */
+  alarmSounded(workspaceId: string): void;
   stop(): void;
 }
 
@@ -115,6 +119,17 @@ export function startHeartbeatEvents(deps: HeartbeatEventDependencies): Heartbea
       // Not a look now: a message becomes a signal only once it has waited an hour unanswered, so a check now would find
       // nothing new and still spend a model check (a busy group would use up the day). It makes the next check look.
       deps.wake(workspaceId, operator, { reason: "message", mode: "next" });
+    },
+    alarmSounded: (workspaceId) => {
+      const wake = (principalId: string): void => deps.wake(workspaceId, principalId, { reason: "alarm", mode: "now" });
+      const operator = deps.principalOf(workspaceId);
+      if (operator !== undefined) wake(operator);
+      void deps.othersOf(workspaceId).then(
+        (others) => {
+          for (const principalId of others) if (principalId !== operator) wake(principalId);
+        },
+        (error: unknown) => deps.log("an alarm could not wake the heartbeat", { workspaceId, error: errorMessage(error) }),
+      );
     },
     stop: () => {
       stopPolling();

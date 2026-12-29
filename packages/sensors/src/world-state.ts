@@ -75,6 +75,8 @@ export interface AmbientSlice {
   readonly openSince: Readonly<Record<string, number>>;
   /** Alarms sounding (`safety.*`), by kind. */
   readonly alarms: readonly string[];
+  /** Each of them by its sensor, with since when it sounds. */
+  readonly sounding: readonly StandingState[];
 }
 
 /** One kind of object the camera sees now (`visual.objects`): its label from the fixed list, how many, and where. */
@@ -319,6 +321,8 @@ interface Entry {
   readonly untilMs: number | undefined;
   /** When it came by the clock on the wall, which goes on while the computer sleeps. */
   readonly cameAt: number;
+  /** When its source first said so, of what it has said again since. */
+  readonly beganMs: number;
 }
 
 export function createWorldState(options: {
@@ -412,6 +416,7 @@ export function createWorldState(options: {
       const key = keyOf(observation);
       const ttl = observation.ttlMs ?? DEFAULT_TTL_MS[observation.kind];
       const id = `${source}\u0000${key}`;
+      const before = entries.get(id);
       entries.delete(id);
       entries.set(id, {
         source,
@@ -419,6 +424,7 @@ export function createWorldState(options: {
         observation,
         untilMs: ttl === undefined ? undefined : observation.observedMs + ttl,
         cameAt: Date.now(),
+        beganMs: before?.observation.kind === observation.kind ? before.beganMs : observation.observedMs,
       });
       if (entries.size > MAX_WORLD_ENTRIES) {
         const oldest = entries.keys().next().value;
@@ -560,13 +566,12 @@ export function createWorldState(options: {
         if (typeof quantity === "string" && typeof value === "number") readings[quantity] = value;
       }
       const states: readonly StandingState[] = [
-        ...current.flatMap(({ source, observation: { kind, observedMs: sinceMs } }) =>
-          isStanding(kind) ? [{ source, kind, sinceMs }] : [],
-        ),
+        ...current.flatMap(({ source, beganMs: sinceMs, observation: { kind } }) => (isStanding(kind) ? [{ source, kind, sinceMs }] : [])),
         ...standing(),
       ];
       const opened = states.filter(({ kind }) => kind === "contact.opened");
       const closed = states.filter(({ kind }) => kind === "contact.closed");
+      const sounding = states.filter(({ kind }) => isSafetyKind(kind));
       const sound = dataOf(latest(nowMs, "audio.event"), "label");
       const azimuth = dataOf(latest(nowMs, "audio.direction"), "azimuthDeg");
       return {
@@ -576,7 +581,8 @@ export function createWorldState(options: {
         open: opened.map(({ source }) => source),
         closed: closed.map(({ source }) => source),
         openSince: Object.fromEntries(opened.map(({ source, sinceMs }) => [source, sinceMs])),
-        alarms: [...new Set(states.flatMap(({ kind }) => (isSafetyKind(kind) ? [kind] : [])))],
+        alarms: [...new Set(sounding.map(({ kind }) => kind))],
+        sounding,
       };
     },
     device() {

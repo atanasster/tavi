@@ -8,7 +8,8 @@ import { startHeartbeatEvents, type HeartbeatEvents } from "../../src/features/h
 /**
  * What wakes a heartbeat between its checks: a
  * failed run (never a heartbeat's own), a need once 80% of the time to its
- * deadline has passed (once), and a message from anyone but the operator.
+ * deadline has passed (once), a message from anyone but the operator, and an
+ * alarm in the home.
  */
 
 const started: HeartbeatEvents[] = [];
@@ -44,6 +45,7 @@ function events(
     },
     workspaces: () => ["default"],
     principalOf: () => "alice",
+    othersOf: async () => ["bob"],
     onCompleted: (listener) => {
       listeners.push(listener);
       return () => undefined;
@@ -87,6 +89,22 @@ describe("heartbeat event wakes", () => {
     handle.messageArrived("default", "bob");
     // For the next check, not one now: a message is a signal only once it has waited an hour.
     expect(woken).toEqual([{ workspaceId: "default", principalId: "alice", reason: "message", mode: "next" }]);
+  });
+});
+
+describe("an alarm in the home", () => {
+  it("wakes the operator and whoever else has an account there, now", async () => {
+    const { handle, woken } = events();
+    handle.alarmSounded("default");
+    await until(
+      async () => woken.length,
+      (count) => count === 2,
+    );
+    const alarm = { workspaceId: "default", reason: "alarm", mode: "now" };
+    expect(woken).toEqual([
+      { ...alarm, principalId: "alice" },
+      { ...alarm, principalId: "bob" },
+    ]);
   });
 });
 

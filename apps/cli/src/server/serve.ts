@@ -2928,7 +2928,10 @@ async function refreshSensorSources(runtime: TaviRuntime, state: DispatchState):
     now: () => new Date(runtime.clock.now()),
     monotonicMs,
     readSecret: runtime.readSecret,
-    onNoted: () => presenceChangedOn(runtime, workspaceId),
+    onNoted: (isAlarm) => {
+      presenceChangedOn(runtime, workspaceId);
+      if (isAlarm) alarmSoundedOn(runtime, workspaceId);
+    },
   });
   homeScreensOf(runtime).named(workspaceId, on ? settings.sensorHome : undefined);
   if (on && settings.sensorHome !== undefined && !runtime.tools.has(HOME_TOOL_ID))
@@ -3109,6 +3112,11 @@ function sendSpeechTrack(runtime: object, taskId: string, chunkIndex: number, no
         ? undefined
         : derivedSpeechTrack({ taskId, chunkIndex, text, ageMs, turn });
   if (track !== undefined && track.levels !== "") embodimentOf(runtime).dispatch({ kind: "speechTrack", track });
+}
+
+/** An alarm began to sound, whichever source said so: the heartbeats that are told of alarms look now. A device tells of it itself. */
+function alarmSoundedOn(runtime: TaviRuntime, workspaceId: string): void {
+  if (!runtime.memoryProfile.deviceProfile) runtime.heartbeat.alarmSounded(workspaceId);
 }
 
 /**
@@ -6331,12 +6339,14 @@ async function dispatchCommand(
         const cameMs = monotonicMs();
         let answer = await answers();
         if (value.action === "sensor" && answer.ok && wasTaken(answer.result as DeviceSensorResult))
-          void homeBoardsOf(runtime).reported(named.id, named.record()?.parts.length === 0 ? null : (value.source ?? null), {
-            ...value,
-            kind: value.event === undefined ? value.kind : SENSOR_EVENT_KINDS[value.event],
-            paused: sensorStateOf(named).paused,
-            cameMs,
-          });
+          void homeBoardsOf(runtime)
+            .reported(named.id, named.record()?.parts.length === 0 ? null : (value.source ?? null), {
+              ...value,
+              kind: value.event === undefined ? value.kind : SENSOR_EVENT_KINDS[value.event],
+              paused: sensorStateOf(named).paused,
+              cameMs,
+            })
+            .then((alarmBegins) => alarmBegins && alarmSoundedOn(runtime, workspaceId));
         if (value.action === "applied" && answer.ok) void homeBoardsOf(runtime).set(named.id, value.part ?? null);
         if (value.action !== "settings" || !answer.ok || protocolVersion < MANIFESTS_SINCE) return answer;
         let device = await standingOf(runtime.devices, named.id, value.capabilities?.manifests);

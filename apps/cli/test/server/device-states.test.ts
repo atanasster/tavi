@@ -1,7 +1,7 @@
 import { canonicalJson, type DeviceHome, HOME_SHOWS, type HomeSensors } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { capture, waitFor } from "@tavi/test-support";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { EXIT } from "../../src/cli/exit.js";
 import { loadedSensorHub } from "../../src/features/device/sensors.js";
@@ -60,6 +60,7 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
 
   it("sounds in Home wherever it is, stays an alarm as its device goes, and ends as its sensor says so", async () => {
     const { client, says, line, runtime, directory } = await home();
+    const woken = vi.spyOn(runtime.heartbeat, "alarmSounded");
     expect(line()).toBeUndefined();
     expect(await says("floor", false)).toMatchObject({ ok: true, result: { kind: "noted" } });
     // It is dry, which is no news; and who is there is told by a permit of its own.
@@ -68,6 +69,9 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
     expect(line()).toBeUndefined();
     await says("floor", true);
     await waitFor(() => line() === "Sounding: a water leak alarm.");
+    // Everybody's heartbeat looks at once.
+    await waitFor(() => woken.mock.calls.length === 1);
+    expect(woken).toHaveBeenCalledWith("default");
     await says("hatch", true);
     await waitFor(() => line() === "Sounding: a water leak alarm. A door or window is open.");
     expect(loadedSensorHub(runtime)?.world.presence().state).toBe("unknown");
