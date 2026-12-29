@@ -88,7 +88,7 @@ Once you finish setup (its last screen's **Go to Home**), Home says when your fi
 
 An app connected anywhere counts: a chat's *Connect* card says when connecting also finishes a setup step, with a link to it, and the checklist updates once the sheet closes.
 
-**Settings → Advanced → Run setup again** goes through every step, done ones included (`/welcome?all=1`).
+**Settings → Advanced → Go through setup again** goes through every step, done ones included (`/welcome?all=1`).
 
 ## What setup writes
 

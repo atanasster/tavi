@@ -1077,7 +1077,7 @@ process and a client of the owner: one IPC connection carries every tab.
 - **What a page may do.** Runs and their streams, approvals (listing and
   deciding), reviews, replies, aborts, cancellations, `tasks`, `agents`, `center`, `memory`, `reminders`, `browser`, the artifact metadata (and `artifacts read` of browser thumbnails, page previews and approved images) and the configuration
   families (`models`, `credentials`, `projects`, `schedules`, `search`), and
-  `reset-instance` (Settings → Advanced → Reset instance; only a terminal's
+  `reset-instance` (Settings → Advanced → Delete everything; only a terminal's
   `tavi reset` while the hub is on). `shutdown`,
   `recover` and `doctor` are refused by the bridge.
 - **The listener.** It binds the loopback literal, and with the hub on also
@@ -3028,7 +3028,7 @@ Two kinds are listed:
 
 #### `tavi plugins ui`
 
-Which UI plugin fills each canvas role, and where contributions are shown, for one workspace: the `uiRoles` and `uiPlacements` settings (Settings → Advanced → Plugins → **Canvas** offers the same, with the same checks; `tavi config set ui.placements` writes the JSON as given, without them; `tavi config set ui.roles` accepts only the built-in or `off`). Each write is a compare-and-set on the revision just read. Every open page picks a change up at once; nothing needs a restart.
+Which UI plugin fills each canvas role, and where contributions are shown, for one workspace: the `uiRoles` and `uiPlacements` settings (Settings → Advanced → Plugins → **Where plugins show** offers the same, with the same checks; `tavi config set ui.placements` writes the JSON as given, without them; `tavi config set ui.roles` accepts only the built-in or `off`). Each write is a compare-and-set on the revision just read. Every open page picks a change up at once; nothing needs a restart.
 
 ```bash
 tavi plugins ui list [--workspace <id>] [--format text|json]
@@ -3059,7 +3059,7 @@ An MCP server is a plugin too (kind `mcp`, id `mcp.<name>`): `tavi plugins` list
 
 ### `tavi mcp`
 
-Add, probe, review and approve MCP servers ([MCP.md](MCP.md); also in Settings → Advanced → Plugins → MCP servers). Under a live `tavi serve` each action runs on the owner over IPC; otherwise on the data directory. Only the operator can: no tool, chat or channel reaches these. MCP servers are the `mcp` pack's. Without it, what reaches a server — `add`, `import`, `login`, `probe`, `show`, `approve`, `review`, `line`, `search` — prints `MCP servers are not installed. Install it with: tavi plugins install mcp` and exits `4`; `list` (each saved server `unavailable`, with that reason), `logs`, `verify`, `reject`, `people`, `on`/`off`, `registry`, `logout` and `remove-all` still answer. A sign-out or a removal then deletes the sign-in here without asking the server to revoke it, and says so.
+Add, probe, review and approve MCP servers ([MCP.md](MCP.md); also in Settings → Apps). Under a live `tavi serve` each action runs on the owner over IPC; otherwise on the data directory. Only the operator can: no tool, chat or channel reaches these. MCP servers are the `mcp` pack's. Without it, what reaches a server — `add`, `import`, `login`, `probe`, `show`, `approve`, `review`, `line`, `search` — prints `MCP servers are not installed. Install it with: tavi plugins install mcp` and exits `4`; `list` (each saved server `unavailable`, with that reason), `logs`, `verify`, `reject`, `people`, `on`/`off`, `registry`, `logout` and `remove-all` still answer. A sign-out or a removal then deletes the sign-in here without asking the server to revoke it, and says so.
 
 ```bash
 tavi mcp add <name> --url <url> [--header Name=value|Name=[prefix]@setting]... [--lan] [--oauth]
@@ -4239,7 +4239,7 @@ and exits non-zero. A `SIGTERM` or Ctrl-C during the drain still resets, but the
 owner then exits instead of serving again. An owner started with `--connection`
 and no `--model` named a stored connection, which the reset deleted: it serves
 again without `--connection`. With no owner, the directory is reset here under the
-ownership lock. Settings → Advanced → **Reset instance** in `tavi ui` sends the
+ownership lock. Settings → Advanced → **Delete everything** in `tavi ui` sends the
 same request after the person types `reset`; while the hub is on it names this
 command instead.
 

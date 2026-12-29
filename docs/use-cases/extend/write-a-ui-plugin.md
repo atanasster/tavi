@@ -16,21 +16,21 @@ Copy `examples/ui-plugins/minimal-browser-view` to a folder of your own, `~/tavi
 
 ## 2. Review what it receives
 
-Open **Settings → Advanced → Plugins**. Under **Installed**, the plugin says what it adds: its contribution, the places it shows (`chat.panel.top`, `chat.panel.tab`), and the one channel it receives, `browser.live`, with the manifest's own words for what that carries. It has no tools and no code that runs in Tavi.
+Open **Settings → Advanced → Plugins**. Under **To review**, choose **Review…** beside your plugin. It says what it adds: its contribution, the places it shows (`chat.panel.top`, `chat.panel.tab`), and the one channel it receives, `browser.live`, with the manifest's own words for what that carries. It has no tools and no code that runs in Tavi.
 
-![The plugin under Installed, awaiting review: Canvas: live (role browser-view), its places, receives browser.live and what it carries, with Approve 1.0.0, Reject and Remove](../../assets/use-cases/extend/write-a-ui-plugin/02-review-what-it-receives.webp)
+![Review My browser view 1.0.0: Canvas live (role browser-view), its places, receives browser.live and what it carries, with Approve 1.0.0, Reject and Cancel](../../assets/use-cases/extend/write-a-ui-plugin/02-review-what-it-receives.webp)
 
 ## 3. Approve and enable it
 
-Choose **Approve 1.0.0**, then **Enable**. A plugin that only adds to the canvas needs no restart, so its row shows no restart badge. Approving it doesn't yet let it see the browser: that is the next step.
+Choose **Approve 1.0.0**, then turn it on under **You added**. A plugin that only adds to the canvas needs no restart, so its row asks for none. Approving it doesn't yet let it see the browser: that is the next step.
 
-![My browser view, enabled, with no restart badge, with Disable](../../assets/use-cases/extend/write-a-ui-plugin/03-approve-and-enable-it.webp)
+![My browser view under You added, on, asking for no restart](../../assets/use-cases/extend/write-a-ui-plugin/03-approve-and-enable-it.webp)
 
 ## 4. Choose it as the browser view
 
-Under **Canvas**, set **Browser view** to `my.browserview`. Tavi says what the plugin would see and asks you to confirm: choose **Use my.browserview**. In the terminal, `tavi plugins ui set-role browser-view my.browserview` prints the same and needs `--yes`.
+Under **Where plugins show**, set **Browser view** to **My browser view**. Tavi says what the plugin would see and asks first: choose **Allow**. In the terminal, `tavi plugins ui set-role browser-view my.browserview` prints the same and needs `--yes`.
 
-![Browser view, still on Built-in: my.browserview would see the agent's browser, receives live images of the pages the agent browses and the address of each page, with Use my.browserview and Cancel](../../assets/use-cases/extend/write-a-ui-plugin/04-choose-it-as-the-browser-view.webp)
+![Let My browser view see the browser? It would receive live images of the pages the agent browses and the address of each page, with Allow and Cancel](../../assets/use-cases/extend/write-a-ui-plugin/04-choose-it-as-the-browser-view.webp)
 
 ## 5. Watch a page in it
 

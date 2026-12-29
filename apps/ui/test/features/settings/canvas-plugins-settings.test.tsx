@@ -8,10 +8,11 @@ import { CanvasPluginsSettings } from "../../../src/features/settings/CanvasPlug
 import { close, offeredWords, open, pick as choose, selected } from "../../pick.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { InWorkspace } from "../../support/workspace.js";
-import { flush, mountSettled } from "../../support/dom.js";
+import { flush, mountSettled, pageOf } from "../../support/dom.js";
+import { rowIn } from "../../support/setting-rows.js";
 
 /**
- * Settings → Advanced → Plugins → Canvas: the Browser
+ * Settings → Advanced → Plugins → Where plugins show: the Browser
  * view picker, its disclosure confirmation, the fallback warning and
  * placement overrides, all written to the workspace's settings document.
  */
@@ -44,12 +45,14 @@ function fakeOwner(entries: PluginUiEntry[], settings: Record<string, unknown> =
       const body = payload as Record<string, unknown>;
       if (command === "plugins") return { ok: true, result: { entries } };
       if (body["action"] === "get") state.reads += 1;
-      if ((body["action"] === "set" || body["action"] === "unset") && state.conflictNext) {
+      const writing = body["action"] === "set" || body["action"] === "unset";
+      // As the owner does: a change against another revision than the one it holds is refused.
+      if (writing && (state.conflictNext || body["expectedRevision"] !== state.revision)) {
+        if (state.conflictNext) state.revision += 1;
         state.conflictNext = false;
-        state.revision += 1;
         return { ok: false, error: { code: "CONFLICT", message: "stale revision" } };
       }
-      if (body["action"] === "set" || body["action"] === "unset") {
+      if (writing) {
         writes.push(body);
         const key = body["key"] as string;
         const next = { ...state.settings };
@@ -77,7 +80,15 @@ function fakeOwner(entries: PluginUiEntry[], settings: Record<string, unknown> =
 const settings = (client: SettingsClient): Promise<HTMLElement> =>
   mountSettled(
     <InWorkspace client={client}>
-      <CanvasPluginsSettings workspaceId="default" />
+      <CanvasPluginsSettings
+        workspaceId="default"
+        names={
+          new Map([
+            ["acme.view", "Acme view"],
+            ["tavi.browserview", "Live browser view"],
+          ])
+        }
+      />
     </InWorkspace>,
     settle,
   );
@@ -89,20 +100,38 @@ const pick = async (select: Element | null, value: string): Promise<void> => {
 
 const ROLE = '[aria-label="Browser view"]';
 
-describe("Settings → Advanced → Plugins → Canvas", () => {
+describe("Settings → Advanced → Plugins → Where plugins show", () => {
+  it("saves two changes made one right after the other, each on top of the last", async () => {
+    const { client, state } = fakeOwner([entry("tavi.browserview"), entry("acme.view")]);
+    const page = await settings(client);
+    await choose(page.querySelector('[aria-label="Browser"]'), "hidden");
+    await choose(page.querySelector('[aria-label="Acme browser"]'), "tab");
+    await choose(page.querySelector('[aria-label="Browser"]'), "top");
+    await settle();
+    await settle();
+    expect(state.settings["uiPlacements"]).toEqual({
+      "tavi.browserview/live": { slots: [expect.objectContaining({ slot: "chat.panel.top" })] },
+      "acme.view/live": { slots: [expect.objectContaining({ slot: "chat.panel.tab" })] },
+    });
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it("asks again, with the disclosure, before another plugin may watch the browser, and writes the role once confirmed", async () => {
     const { client, writes } = fakeOwner([entry("tavi.browserview"), entry("acme.view")]);
     const page = await settings(client);
     await open(page.querySelector(ROLE));
-    expect(offeredWords()).toEqual(["Built-in", "acme.view", "Off"]);
+    expect(offeredWords()).toEqual(["Built-in", "Acme view", "Off"]);
     await close();
     await pick(page.querySelector(ROLE), "acme.view");
     expect(writes).toEqual([]);
-    expect(page.querySelector('[role="alertdialog"]')?.textContent).toContain("Sees every page the agent opens.");
-    await act(async () =>
-      ([...page.querySelectorAll("button")].find((button) => button.textContent === "Use acme.view") as HTMLButtonElement).click(),
-    );
+    const { dialog, inDialog } = pageOf(page);
+    expect(dialog().textContent).toContain("Let Acme view see the browser?");
+    expect(dialog().textContent).toContain("Sees every page the agent opens.");
+    // Until it is answered, the view is the one from before.
+    expect(selected(page.querySelector(ROLE))).toBe("tavi.browserview");
+    await inDialog("Allow");
     await settle();
+    expect(page.querySelector("dialog")).toBeNull();
     expect(writes).toEqual([
       {
         action: "set",
@@ -125,7 +154,7 @@ describe("Settings → Advanced → Plugins → Canvas", () => {
     const page = await settings(client);
     await pick(page.querySelector(ROLE), "acme.view");
     expect(writes).toEqual([]);
-    expect(page.querySelector('[role="alertdialog"]')?.textContent).toContain(
+    expect(pageOf(page).dialog().textContent).toContain(
       "It also asks to see and type into pages you take over, sign-in pages included; Tavi draws its own takeover surface, so it is not given them.",
     );
   });
@@ -133,7 +162,7 @@ describe("Settings → Advanced → Plugins → Canvas", () => {
   it("warns when the chosen plugin can no longer fill the role", async () => {
     const { client } = fakeOwner([entry("tavi.browserview")], { uiRoles: { "browser-view": "acme.view" } });
     const page = await settings(client);
-    expect(page.textContent).toContain("acme.view can no longer be the browser view");
+    expect(page.textContent).toContain("Acme view can no longer show the browser");
     expect(selected(page.querySelector(ROLE))).toBe("acme.view");
   });
 
@@ -142,24 +171,23 @@ describe("Settings → Advanced → Plugins → Canvas", () => {
     const page = await settings(client);
     expect(page.textContent).not.toContain("Paused on this page");
     await act(async () => reportFlood(`acme.view/${contribution("acme.view").id}`));
-    const row = [...page.querySelectorAll("li")].find((item) => item.textContent?.includes("acme.view/"));
-    expect(row?.textContent).toContain("Paused on this page: it sent more than 200 messages a second.");
+    expect(rowIn(page, "Acme browser").textContent).toContain("Paused on this page: it sent more than 200 messages a second.");
   });
 
   it("places a contribution, keeping its manifest's height, or hides it", async () => {
     const { client, writes } = fakeOwner([entry("tavi.browserview")]);
     const page = await settings(client);
-    await pick(page.querySelector('[aria-label^="Where Browser"]'), "both");
+    await pick(page.querySelector('[aria-label="Browser"]'), "both");
     expect(JSON.parse(writes.at(-1)?.["value"] as string)).toEqual({
       "tavi.browserview/live": {
         slots: [{ slot: "chat.panel.top", show: "while-active", height: { min: 140, default: 220, max: 480 } }, { slot: "chat.panel.tab" }],
       },
     });
-    await pick(page.querySelector('[aria-label^="Where Browser"]'), "heartbeat");
+    await pick(page.querySelector('[aria-label="Browser"]'), "heartbeat");
     expect(JSON.parse(writes.at(-1)?.["value"] as string)).toEqual({ "tavi.browserview/live": { slots: [{ slot: "center.heartbeat" }] } });
-    await pick(page.querySelector('[aria-label^="Where Browser"]'), "hidden");
+    await pick(page.querySelector('[aria-label="Browser"]'), "hidden");
     expect(JSON.parse(writes.at(-1)?.["value"] as string)).toEqual({ "tavi.browserview/live": "hidden" });
-    expect(selected(page.querySelector('[aria-label^="Where Browser"]'))).toBe("hidden");
+    expect(selected(page.querySelector('[aria-label="Browser"]'))).toBe("hidden");
   });
 
   it("turns the view off, and says so and reads again when the settings changed elsewhere meanwhile", async () => {
@@ -167,11 +195,12 @@ describe("Settings → Advanced → Plugins → Canvas", () => {
     const page = await settings(owner.client);
     await pick(page.querySelector(ROLE), "off");
     expect(owner.writes.at(-1)).toMatchObject({ action: "set", key: "uiRoles", value: JSON.stringify({ "browser-view": "off" }) });
-    expect(page.textContent).toContain("The browser view is off.");
+    expect(selected(page.querySelector(ROLE))).toBe("off");
+    expect(rowIn(page, "Browser view").querySelector(".setting-saved")?.textContent).toContain("Saved");
     owner.state.conflictNext = true;
     const reads = owner.state.reads;
     await pick(page.querySelector(ROLE), "tavi.browserview");
-    expect(page.textContent).toContain("changed elsewhere meanwhile");
+    expect(rowIn(page, "Browser view").querySelector('[role="alert"]')?.textContent).toContain("changed elsewhere meanwhile");
     expect(owner.state.reads).toBeGreaterThan(reads);
   });
 
@@ -179,7 +208,7 @@ describe("Settings → Advanced → Plugins → Canvas", () => {
     const owner = fakeOwner([entry("acme.view")], { uiPlacements: { "acme.view/live": { slots: [{ slot: "center.browser" }] } } });
     const page = await settings(owner.client);
     // The Center's Browser is one of the places offered, as are the heartbeat and Welcome.
-    expect(selected(page.querySelector('[aria-label^="Where Acme browser"]'))).toBe("browser");
+    expect(selected(page.querySelector('[aria-label="Acme browser"]'))).toBe("browser");
     expect(selected(page.querySelector(ROLE))).toBe("tavi.browserview");
     await open(page.querySelector(ROLE));
     expect(offeredWords()).toContain("Built-in (unavailable)");

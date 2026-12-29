@@ -1,3 +1,4 @@
+import { coreEnglish } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { renderBriefHtml, type DailyBrief } from "@tavi/plugin-collectors";
 import type { PluginView } from "@tavi/contracts";
@@ -32,6 +33,23 @@ describe("the built-in plugins in Bulgarian", () => {
     const untranslated = BUILTIN_PLUGINS.filter((plugin) => builtinViewIn(viewOf(plugin.id), bg).description === plugin.description);
     expect(untranslated.map((plugin) => plugin.id)).toEqual([BROWSER_VIEW_MANIFEST.id]);
     expect(builtinViewIn(viewOf("tavi.telegram"), bg).description).toBe("Каналът Telegram: бот, на който пишеш, свързан с теб.");
+  });
+
+  it("gives every built-in a name and what it does, and what stops without it only where it can be turned off", () => {
+    for (const t of [coreEnglish, bg])
+      for (const plugin of BUILTIN_PLUGINS) {
+        const words = builtinViewIn(viewOf(plugin.id), t).words;
+        expect(words?.name, plugin.id).toBeTruthy();
+        expect(words?.does, plugin.id).toMatch(/\.$/);
+        expect(words?.stops !== undefined, plugin.id).toBe(!plugin.core);
+      }
+    const names = BUILTIN_PLUGINS.map((plugin) => builtinViewIn(viewOf(plugin.id), coreEnglish).words?.name);
+    expect(new Set(names).size).toBe(names.length);
+    expect(builtinViewIn(viewOf("tavi.reminders"), bg).words).toEqual({
+      name: "Напомняния",
+      does: "Праща всяко напомняне навреме, с бутоните му.",
+      stops: "Нито едно напомняне не се праща.",
+    });
   });
 
   it("discloses the guard's hook in Bulgarian", () => {

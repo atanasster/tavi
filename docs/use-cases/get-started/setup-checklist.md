@@ -44,7 +44,7 @@ Back on **Home**, the card lists only what is still open. Choose **Dismiss** whe
 
 ## What Tavi will and won't do
 
-Every step but the model can be skipped; nothing is set up unless you choose it, and a skipped step only stays on the list. Dismissing the card changes nothing you set up. `tavi onboard reset` brings the card back and forgets skips, keeping every model, key and connection, and `tavi setup about`, or any other step by name, changes a step that is already done (on the canvas: **Settings → Advanced → Run setup again**).
+Every step but the model can be skipped; nothing is set up unless you choose it, and a skipped step only stays on the list. Dismissing the card changes nothing you set up. `tavi onboard reset` brings the card back and forgets skips, keeping every model, key and connection, and `tavi setup about`, or any other step by name, changes a step that is already done (on the canvas: **Settings → Advanced → Go through setup again**).
 
 ## Related
 

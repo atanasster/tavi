@@ -17,6 +17,7 @@ import type { Locale } from "@tavi/contracts/i18n";
 import type { PluginLiveStatus, PluginRegistry } from "@tavi/runtime";
 import { builtCanvasDirectory } from "../../canvas-directory.js";
 import { inProcessAudit, type PluginAuditEntry } from "./audit.js";
+import { coreEnglish } from "@tavi/contracts/locales/core";
 import { coreIn } from "@tavi/contracts/locales/core-server";
 import { BUILTIN_CHANNELS, builtinMissing, builtinViewIn } from "./catalog.js";
 import { builtinUiViewIn, localizedUiEntries } from "./localized.js";
@@ -158,6 +159,7 @@ export async function runPluginAction(
       return {
         result: {
           pluginId: record.pluginId,
+          name: manifest.name,
           version: record.version,
           reviewState: record.reviewState,
           contentHash: record.contentHash,
@@ -305,10 +307,9 @@ export async function runPluginAction(
   }
 }
 
-/** Views with each built-in's own words in `locale` (an installed plugin's come from its pack); as listed without one. */
+/** Views with each built-in's own words in `locale`, or in English without one (an installed plugin's come from its pack). */
 function inLocale(views: readonly PluginView[], locale: Locale | undefined, canvasDirectory: string | undefined): readonly PluginView[] {
-  if (locale === undefined || locale === "en") return views;
-  const t = coreIn(locale);
+  const t = locale === undefined ? coreEnglish : coreIn(locale);
   // A UI built-in (the browser view) speaks through its own pack in the canvas build, as its frames do.
   return views.map((view) => builtinUiViewIn(builtinViewIn(view, t), locale, canvasDirectory));
 }

@@ -43,7 +43,7 @@ noted below.
 
 ## Credentials
 
-![Settings → Advanced → Stored keys: one stored reference, openrouter, with Replace and Delete, and Set a credential; values are never shown](assets/screens/settings-credentials.png)
+![Settings → Advanced → Stored keys: each key named by what uses it, with Replace…, how the keys are encrypted, and Add a key by name; values are never shown](assets/screens/settings-credentials.png)
 
 ```bash
 tavi credentials set <ref> --file <path>      # store a value (from a 0600 file, not a symlink)

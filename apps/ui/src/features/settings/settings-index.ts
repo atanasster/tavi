@@ -128,11 +128,21 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.permissions.held", words: "settings.find.held" },
     { label: "settings.permissions.shipped", help: "settings.permissions.shippedAbout" },
   ]),
-  ...on("advanced", "plugins", [{ label: "settings.plugins.installed" }]),
+  ...on("advanced", "plugins", [
+    { label: "settings.plugins.fromFolder", help: "settings.plugins.fromFolderHelp" },
+    { label: "settings.canvas.browserView", help: "settings.canvas.browserViewHelp" },
+    { label: "settings.plugins.builtIn", help: "settings.plugins.builtInAbout" },
+    { label: "settings.plugins.core", help: "settings.plugins.coreAbout" },
+  ]),
+  ...on("advanced", "keys", [
+    { label: "settings.keys.stored" },
+    { label: "settings.keys.encryption" },
+    { label: "settings.keys.add", help: "settings.keys.addHelp" },
+  ]),
   ...on("advanced", undefined, [
     { label: "settings.general.setup", help: "settings.general.setupHint", words: "settings.find.setup" },
     { label: "settings.tools.deferral.title", help: "settings.tools.deferral.help", words: "settings.find.deferral" },
-    { label: "settings.reset.title", words: "settings.find.reset" },
+    { label: "settings.reset.title", help: "settings.reset.help", words: "settings.find.reset" },
   ]),
 ];
 

@@ -295,8 +295,8 @@ export function keyUnchecked(tested: unknown): boolean {
  * What a secret field says of where its value goes, from where the credential store keeps its at-rest key (Settings →
  * Credentials reads the same): "encrypted" only when it is; plain when it is not, or when the owner did not say.
  */
-export function storedWords(kept: "none" | "file" | "keychain" | undefined): string {
-  if (kept === "file" || kept === "keychain") return translateNow("apps.stored.encrypted");
+export function storedWords(kept: "none" | "file" | "keychain" | "systemd" | undefined): string {
+  if (kept !== undefined && kept !== "none") return translateNow("apps.stored.encrypted");
   return translateNow(kept === "none" ? "apps.stored.plain" : "apps.stored.unknown");
 }
 

@@ -25,6 +25,7 @@ import {
   type AgentsMailbox,
   type AgentsPayload,
   type CredentialsPayload,
+  type CredentialUses,
   type ModelConnection,
   type ModelsPayload,
   type ModelsWriteResult,
@@ -242,6 +243,8 @@ export interface ConfigDependencies {
    * origin. Forgotten on `delete`; held in memory, for this owner only.
    */
   readonly credentialsWritten?: Set<string>;
+  /** What uses each stored key, for a `credentials list` that asks; nothing when the apps cannot be read. Absent offline. */
+  readonly credentialUses?: (references: readonly string[]) => Promise<CredentialUses | undefined>;
   /** The request came through `tavi ui`'s bridge — a page's. */
   readonly fromBridge?: boolean;
   /** Whom a write is recorded as made by; the main admin at the front end `fromBridge` says when absent. */
@@ -888,10 +891,12 @@ export function credentialsCommand(deps: ConfigDependencies, input: CredentialsP
           const { valid, invalid } = await listCredentialRefs(deps.dataDirectory);
           // Where the at-rest key is kept (as `tavi credentials key` says), never the key or its path: Settings → Advanced → Stored keys shows it.
           const where = await credentialKeyLocation(deps.dataDirectory);
+          const uses = input.uses === true ? await deps.credentialUses?.(valid) : undefined;
           return {
             credentials: valid,
             unusable: invalid,
             encryption: { kept: where.kept, ...(where.keychain === undefined ? {} : { keychain: where.keychain }) },
+            ...(uses === undefined ? {} : { uses }),
           };
         }
         case "set": {

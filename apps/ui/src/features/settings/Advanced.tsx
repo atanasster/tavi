@@ -1,5 +1,6 @@
 import { DEFAULT_TOOL_DEFERRAL, ToolDeferralSchema } from "@tavi/contracts";
 
+import { useLoaded } from "../../hooks/use-loaded.js";
 import { useSetting } from "../../hooks/use-setting.js";
 import { useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
@@ -7,7 +8,11 @@ import { PageHead } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow, ChoiceRow } from "../../ui/SettingRow.js";
 import { CommandDetails } from "./CommandDetails.js";
+import { credentialActions } from "./credentials-api.js";
+import { pluginCounts } from "./plugin-words.js";
+import { pluginActions } from "./plugins-api.js";
 import { ResetInstance } from "./ResetInstance.js";
+import { useWorkspace } from "../shell/Workspace.js";
 import { SettingsLink, type OpenSettings } from "./SettingsLink.js";
 import { useSaveSetting, useWorkspaceSettings, type HeldSettings } from "./use-workspace-settings.js";
 
@@ -27,7 +32,12 @@ export function Advanced({
   readonly onReset?: (() => void) | undefined;
 }) {
   const t = useT();
+  const { client, workspaceId } = useWorkspace();
   const { section, state, reload, replace } = useWorkspaceSettings();
+  // What each page holds, said on its row once it is known: a row leads there without it.
+  const plugins = useLoaded(() => pluginActions.list(client, workspaceId)).data?.plugins;
+  const keys = useLoaded(() => credentialActions.list(client)).data?.credentials;
+  const { added, builtin, waiting } = pluginCounts(plugins ?? []);
   return (
     <section className="settings settings-column">
       <PageHead className="settings-head" title={t("settings.advanced.title")} description={t("settings.advanced.description")} />
@@ -35,15 +45,32 @@ export function Advanced({
         <SettingsLink
           to={["advanced", "plugins"]}
           label={t("settings.plugins.title")}
-          help={t("settings.advanced.plugins")}
+          help={
+            plugins === undefined
+              ? t("settings.advanced.plugins")
+              : [
+                  ...(added === 0 ? [] : [t("settings.advanced.pluginsAdded", { count: added })]),
+                  t("settings.advanced.pluginsBuiltIn", { count: builtin }),
+                ].join(" · ")
+          }
+          value={
+            waiting === 0 ? undefined : <span className="badge badge-warning">{t("settings.advanced.toReview", { count: waiting })}</span>
+          }
           onOpen={onOpen}
         />
         <SettingsLink
           to={["advanced", "keys"]}
           label={t("settings.credentials.title")}
           help={t("settings.advanced.keys")}
+          value={keys?.length}
           onOpen={onOpen}
         />
+        {section?.answer.effective.toolDeferral === undefined ? null : (
+          <RarelyUsedTools answer={section.answer} reload={reload} replace={replace} />
+        )}
+      </SettingGroup>
+      {state}
+      <SettingGroup title={t("settings.advanced.startOver")}>
         {onRunSetup === undefined ? null : (
           <ActionRow
             label={t("settings.general.setup")}
@@ -51,12 +78,8 @@ export function Advanced({
             deeds={[{ label: t("settings.general.runSetup"), onPress: onRunSetup }]}
           />
         )}
-        {section?.answer.effective.toolDeferral === undefined ? null : (
-          <RarelyUsedTools answer={section.answer} reload={reload} replace={replace} />
-        )}
+        <ResetInstance onReset={onReset} household={household} />
       </SettingGroup>
-      {state}
-      <ResetInstance onReset={onReset} household={household} />
     </section>
   );
 }

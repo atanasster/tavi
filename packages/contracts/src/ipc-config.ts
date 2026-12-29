@@ -15,7 +15,7 @@ import {
   WIRE_APIS,
 } from "./models-config.js";
 import { ProjectSchema } from "./projects.js";
-import { ProviderSelectionSchema, SEARCH_PROVIDER_ID_PATTERN, WEB_SEARCH_KINDS } from "./web-search.js";
+import { ProviderSelectionSchema, SEARCH_PROVIDER_ID_PATTERN, WEB_SEARCH_KINDS, type WebSearchKind } from "./web-search.js";
 import {
   MAX_SCHEDULE_TOOLS,
   SCHEDULE_DELIVERY_TARGETS,
@@ -48,6 +48,7 @@ export {
   MAX_REVIEW_EVENT_REQUESTS,
   type ApprovalRowId,
 } from "./ipc-limits.js";
+import type { AppHealth } from "./connected-apps.js";
 import { DisplayNameSchema, IdSchema } from "./ids.js";
 
 /**
@@ -192,8 +193,44 @@ export const CredentialsPayloadSchema = z.object({
     .optional(),
   /** `key`: where to move the key; absent, where it is kept. */
   to: z.enum(CREDENTIAL_KEY_OWNER_HOMES).optional(),
+  /** `list`: say what uses each key too, which reads the apps. */
+  uses: z.boolean().optional(),
 });
 export type CredentialsPayload = z.infer<typeof CredentialsPayloadSchema>;
+
+/** What a stored key is for: a kind of thing in Tavi, by its own name where there may be several of it. */
+export interface CredentialUse {
+  readonly by:
+    | "models"
+    | "search"
+    /** An app, or a channel, which is an app too. */
+    | "app"
+    | "plugin"
+    /** A provider's own OAuth app, which every app that signs in with it shares. */
+    | "sign-in"
+    /** A home system whose readings are read. */
+    | "home"
+    | "model-news"
+    | "flights"
+    | "prices"
+    | "approval-pin"
+    /** The daily brief's numbers and news. */
+    | "brief"
+    /** One PDF's password. */
+    | "pdf"
+    /** Named on the command line that started the owner. */
+    | "launch";
+  readonly name?: string;
+  /** `search`: the kind of its service, by which a page calls it. */
+  readonly search?: WebSearchKind;
+  /** A sign-in's token, which only signing in again replaces. */
+  readonly signIn?: true;
+  /** How the app's account is now, as Settings → Apps says it. */
+  readonly health?: AppHealth;
+}
+
+/** What uses each stored key, by its reference; one that nothing names is left out. */
+export type CredentialUses = Readonly<Record<string, readonly CredentialUse[]>>;
 
 export const SEARCH_ACTIONS = ["list", "add", "remove", "enable", "disable", "test", "order"] as const;
 

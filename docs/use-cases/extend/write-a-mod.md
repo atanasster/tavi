@@ -86,9 +86,9 @@ Start a new chat and ask for something the guard catches, such as `Use the shell
 
 ## 5. See what the mod decided
 
-Choose **Deny…**, give a reason and **Deny**. Then open **Settings → Advanced → Plugins** and choose **Hook activity** under **Guard**: each decision the hook made is listed with its tool, the verdict before and after it (here **ask → ask**), and its reason.
+Choose **Deny…**, give a reason and **Deny**. Then open **Settings → Advanced → Plugins** and, under **Guard**, open **Details** and choose **What its hooks did**: each decision the hook made is listed with its tool, the verdict before and after it (here **ask → ask**), and its reason.
 
-![Settings → Advanced → Plugins, Guard: its tool.check hook with what it can read, and Hook activity open: one decision, tool.check on sandbox.run, ask → ask, This command deletes files recursively](../../assets/use-cases/extend/write-a-mod/05-see-what-the-mod-decided.webp)
+![Settings → Advanced → Plugins, Guard: its tool.check hook with what it can read, and what its hooks did: one decision, tool.check on sandbox.run, ask → ask, This command deletes files recursively](../../assets/use-cases/extend/write-a-mod/05-see-what-the-mod-decided.webp)
 
 ## What Tavi will and won't do
 

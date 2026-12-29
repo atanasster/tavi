@@ -10,7 +10,7 @@ import { expect, onTestFinished } from "vitest";
 import { guideCode, plugin, pluginFolder, ready, validate } from "../support/extend.js";
 import { restartOwner, useRealTmpdir } from "../support/steps.js";
 import { pairDialog } from "../support/rooms.js";
-import { settingGroup } from "../support/settings.js";
+import { pressRow, settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 useRealTmpdir();
@@ -87,19 +87,21 @@ walkGuide("extend/write-a-channel-plugin", {
     },
     "review-what-it-reaches": async (walk) => {
       const page = await walk.open("/settings/advanced/plugins");
-      const row = page.locator(`[id="plugin-row-${ID}"]`);
-      await row.getByText("awaits review", { exact: true }).waitFor();
-      await expect(row.textContent()).resolves.toMatch(/Receives messages from outside and can send as you on Parrot/i);
-      await walk.shot(row);
+      await pressRow(page, "Parrot 1.0.0", "Review…");
+      const review = page.getByRole("dialog");
+      await review.getByText(/Receives messages from outside and can send as you on Parrot/i).waitFor();
+      await walk.shot(review);
     },
     "approve-it-enable-it-and-add-a-connection": async (walk) => {
       const page = await walk.page();
-      const row = page.locator(`[id="plugin-row-${ID}"]`);
-      // A channel cannot run as a confined worker: the page names the terminal command, the only way to approve it in-process.
-      await expect(row.textContent()).resolves.toContain(`tavi plugins approve ${ID} 1.0.0 --in-process`);
+      const review = page.getByRole("dialog");
+      // A channel cannot run as a confined worker: the review names the terminal command, the only way to approve it in-process.
+      await expect(review.textContent()).resolves.toContain(`tavi plugins approve ${ID} 1.0.0 --in-process`);
       walk.tavi("plugins", "approve", ID, "1.0.0", "--in-process");
       await expect.poll(() => plugin(walk, ID)?.versions[0]?.reviewState, { timeout: 15_000 }).toBe("approved");
-      await row.getByRole("button", { name: `Enable ${ID}` }).click();
+      // Approved, nothing is left to review: the dialog is gone, and the plugin has its switch.
+      await review.waitFor({ state: "detached", timeout: 30_000 });
+      await page.locator(`[id="plugin-row-${ID}"]`).getByRole("switch").click();
       await expect.poll(() => plugin(walk, ID)?.enabled, { timeout: 15_000 }).toBe(true);
       await restartOwner(walk.dataDir, []);
       await ready(walk, ID);

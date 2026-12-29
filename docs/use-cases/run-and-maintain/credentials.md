@@ -25,9 +25,9 @@ A connection names its key by reference: `tavi models add lumen --base-url <url>
 
 ## 3. See what is stored
 
-Open **Settings → Advanced → Stored keys**, or run `tavi credentials list`. Both list the names only: a value is never shown again, here or anywhere. Under the notice, the page says whether the store is encrypted and where its key is. **Replace** stores a new value through a masked form, and **Delete** removes one. `tavi credentials delete <name>` also names any connection that still uses the key it removed.
+Open **Settings → Advanced → Stored keys**, or run `tavi credentials list`. A value is never shown again, here or anywhere. The page calls each key by what uses it, here **lumen**, used by Models, and keeps its name in the store under **Details**. **Replace…** stores a new value through a masked form. **Delete…**, in the **⋯** menu, says first what stops working without the key. **Encryption** says whether the store is encrypted and where its key is.
 
-![Settings, Credentials: encrypted with its key in credentials.key, the reference lumen.apiKey with Replace and Delete, and Set a credential; no values are shown](../../assets/use-cases/run-and-maintain/credentials/03-see-what-is-stored.webp)
+![Settings → Advanced → Stored keys: lumen, used by Models, with Replace…; Encryption on, its key in credentials.key; and Add a key by name; no values are shown](../../assets/use-cases/run-and-maintain/credentials/03-see-what-is-stored.webp)
 
 ## 4. Rotate the key
 
@@ -40,7 +40,7 @@ When the provider gives you a new key, save it to a file and store it under the 
 
 ## 5. Check where the encryption key is
 
-Run `tavi credentials key`. A data directory made by this version of Tavi is encrypted from the start, and the command names the OS keychain item that holds its key (the macOS Keychain, or a Secret Service keyring on Linux); on a computer with no keychain the key is the file `credentials.key` in the data directory. An older directory says the store is not encrypted. **Settings → Advanced → Stored keys** says the same in one line: "Encrypted; key in the macOS Keychain", or "Not encrypted: run `tavi credentials encrypt`".
+Run `tavi credentials key`. A data directory made by this version of Tavi is encrypted from the start, and the command names the OS keychain item that holds its key (the macOS Keychain, or a Secret Service keyring on Linux); on a computer with no keychain the key is the file `credentials.key` in the data directory. An older directory says the store is not encrypted. **Settings → Advanced → Stored keys** says the same beside **Encryption**: "Encrypted; key in the macOS Keychain", or that it is not encrypted, with the command that does it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/credentials/05-check-where-the-encryption-key-is-dark.svg">

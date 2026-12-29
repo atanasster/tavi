@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   BUILTIN_ROLE_PLUGINS,
@@ -18,18 +18,20 @@ import {
 
 import { useFloodedPlugins } from "../plugin-host/floods.js";
 import { ask, type Outcome, type SettingsClient } from "../../lib/ipc.js";
-import { Failure, Notice, Pending, StatusNote } from "../../ui/Parts.js";
-import { Select } from "../../ui/Select.js";
+import { ASKED, useSetting } from "../../hooks/use-setting.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
-import { Empty } from "../../ui/Empty.js";
-import { Button } from "../../ui/Button.js";
-import { useWorkspace } from "../shell/Workspace.js";
 import { translateCore, translateNow, useT } from "../../lib/i18n.js";
 import type { UiKey } from "../../locales/en.js";
-import { withParts } from "../../ui/with-parts.js";
+import { Confirm } from "../../ui/Confirm.js";
+import { Details } from "../../ui/Details.js";
+import { Failure, LoadState } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ChoiceRow } from "../../ui/SettingRow.js";
+import { useWorkspace } from "../shell/Workspace.js";
+import { useWriteSettings } from "./use-workspace-settings.js";
 
 /**
- * Settings → Advanced → Plugins → Canvas:
+ * Settings → Advanced → Plugins → Where plugins show:
  * which plugin is the **Browser view** for this workspace, and where each UI
  * contribution is shown. The same document `tavi plugins ui` writes
  * (`uiRoles`, `uiPlacements`), each write a compare-and-set on the revision
@@ -89,189 +91,235 @@ function placeOf(override: UiPlacementsSetting[string] | undefined): string {
 }
 
 /** Keyed by its caller on the workspace and the plugins' states, so it reads again when either changes. */
-export function CanvasPluginsSettings({ workspaceId }: { readonly workspaceId: string }) {
+export function CanvasPluginsSettings({
+  workspaceId,
+  names,
+}: {
+  readonly workspaceId: string;
+  /** What each plugin is called, by its id. */
+  readonly names: ReadonlyMap<string, string>;
+}) {
   const t = useT();
   const { client } = useWorkspace();
-  const { data, error, reload } = useLoaded(() => loadCanvas(client, workspaceId));
-  const flooded = useFloodedPlugins();
-  const [pending, setPending] = useState<{ readonly pluginId: string; readonly disclosure: string } | undefined>();
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string>();
-  const id = useId();
-  if (error !== undefined) return <Failure>{error}</Failure>;
-  if (data === undefined) return <Pending className="notice" status />;
-  const { entries, settings } = data;
+  const { data, error, loading, reload, replace } = useLoaded(() => loadCanvas(client, workspaceId));
+  return (
+    <SettingGroup title={t("settings.plugins.canvas")} about={t("settings.canvas.about")}>
+      <LoadState error={error} reload={reload} loading={loading && data === undefined} />
+      {data === undefined ? null : (
+        <CanvasRows
+          data={data}
+          nameOf={(pluginId) => names.get(pluginId) ?? pluginId}
+          reload={reload}
+          replace={(settings) => replace({ ...data, settings })}
+        />
+      )}
+    </SettingGroup>
+  );
+}
+
+function CanvasRows({
+  data,
+  nameOf,
+  reload,
+  replace,
+}: {
+  readonly data: CanvasData;
+  readonly nameOf: (pluginId: string) => string;
+  readonly reload: () => void;
+  readonly replace: (settings: WorkspaceSettingsAnswer) => void;
+}) {
+  const { client, workspaceId } = useWorkspace();
+  const held = useWriteSettings({ answer: data.settings, reload, replace });
+  const write: WriteCanvas = async (key, change) => {
+    const outcome = await held.write((current) => {
+      const value = change(current.settings);
+      return ask<WorkspaceSettingsAnswer>(client, "workspace-settings", {
+        ...(value === undefined ? { action: "unset" } : { action: "set", value: JSON.stringify(value) }),
+        workspaceId,
+        key,
+        expectedRevision: current.revision,
+      });
+    });
+    return !outcome.ok && outcome.code === "CONFLICT" ? { ok: false, message: translateNow("settings.canvas.conflict") } : outcome;
+  };
+  return (
+    <>
+      <BrowserView data={data} nameOf={nameOf} write={write} />
+      {data.entries.flatMap((entry) =>
+        entry.ui.contributions.map((contribution) => (
+          <Placement
+            key={`${entry.pluginId}/${contribution.id}`}
+            entry={entry}
+            contribution={contribution}
+            placements={data.settings.settings.uiPlacements}
+            nameOf={nameOf}
+            write={write}
+          />
+        )),
+      )}
+    </>
+  );
+}
+
+/** Changes one of the two settings from what it is as the change goes out, which an earlier change may just have moved. */
+type WriteCanvas = (
+  key: "uiRoles" | "uiPlacements",
+  change: (now: WorkspaceSettingsAnswer["settings"]) => UiRolesSetting | UiPlacementsSetting | undefined,
+) => Promise<Outcome<unknown>>;
+
+/** Which plugin shows what the browser does. Another than Tavi's own is asked about first when it receives the pages. */
+function BrowserView({
+  data: { entries, settings },
+  nameOf,
+  write,
+}: {
+  readonly data: CanvasData;
+  readonly nameOf: (pluginId: string) => string;
+  readonly write: WriteCanvas;
+}) {
+  const t = useT();
+  const [asking, setAsking] = useState<{ readonly pluginId: string; readonly disclosure: string }>();
   const { fallbacks } = resolveContributions(entries, settings.settings);
   const candidates = entries.filter((entry) => entry.ui.contributions.some((contribution) => contribution.role === "browser-view"));
   const builtin = BUILTIN_ROLE_PLUGINS["browser-view"];
   const chosen = settings.settings.uiRoles?.["browser-view"] ?? builtin;
-
-  const write = async (
-    key: "uiRoles" | "uiPlacements",
-    value: UiRolesSetting | UiPlacementsSetting | undefined,
-    said: string,
-  ): Promise<void> => {
-    setBusy(true);
-    const outcome = await ask(
-      client,
-      "workspace-settings",
-      value === undefined
-        ? { action: "unset", workspaceId, key, expectedRevision: settings.revision }
-        : { action: "set", workspaceId, key, value: JSON.stringify(value), expectedRevision: settings.revision },
-    );
-    setBusy(false);
-    setNote(outcome.ok ? said : outcome.code === "CONFLICT" ? t("settings.canvas.conflict") : outcome.message);
-    reload();
-  };
-  const setRole = (pluginId: string): void => {
-    const roles: Record<string, string> = { ...(settings.settings.uiRoles ?? {}) };
-    if (pluginId === builtin) delete roles["browser-view"];
-    else roles["browser-view"] = pluginId;
-    void write(
-      "uiRoles",
-      Object.keys(roles).length === 0 ? undefined : (roles as UiRolesSetting),
-      pluginId === "off" ? t("settings.canvas.roleOff") : t("settings.canvas.roleSet", { pluginId }),
-    );
-  };
-  const choose = (pluginId: string): void => {
-    setNote(undefined);
+  const setRole = (pluginId: string): Promise<Outcome<unknown>> =>
+    write("uiRoles", ({ uiRoles }) => {
+      const roles: Record<string, string> = { ...(uiRoles ?? {}) };
+      if (pluginId === builtin) delete roles["browser-view"];
+      else roles["browser-view"] = pluginId;
+      return Object.keys(roles).length === 0 ? undefined : (roles as UiRolesSetting);
+    });
+  const confirmed = useRef(false);
+  const setting = useSetting(chosen, async (pluginId) => {
     const contribution = entries
       .find((entry) => entry.pluginId === pluginId)
       ?.ui.contributions.find((candidate) => candidate.role === "browser-view");
-    // The built-in is trusted; another plugin that receives the browser's pages is asked about first.
-    if (pluginId !== builtin && pluginId !== "off" && contribution !== undefined && contribution.channels.length > 0) {
-      setPending({ pluginId, disclosure: channelDisclosure(contribution.channels, contribution.disclosure, translateCore) });
-      return;
-    }
-    setRole(pluginId);
-  };
-  const place = (entry: PluginUiEntry, contribution: PluginUiContribution, value: string): void => {
-    const key = `${entry.pluginId}/${contribution.id}`;
-    const placements: Record<string, UiPlacementsSetting[string]> = { ...(settings.settings.uiPlacements ?? {}) };
-    const slots = PLACES.find((candidate) => candidate.value === value)?.slots;
-    if (slots === undefined) delete placements[key];
-    else if (slots === "hidden") placements[key] = "hidden";
-    else placements[key] = { slots: uiPlacementsFor(slots, contribution.placements) };
-    void write(
-      "uiPlacements",
-      Object.keys(placements).length === 0 ? undefined : (placements as UiPlacementsSetting),
-      t("settings.canvas.placed", { title: contribution.title }),
-    );
-  };
-
+    const yes = confirmed.current;
+    confirmed.current = false;
+    if (yes || pluginId === builtin || pluginId === "off" || contribution === undefined || contribution.channels.length === 0)
+      return await setRole(pluginId);
+    setAsking({ pluginId, disclosure: channelDisclosure(contribution.channels, contribution.disclosure, translateCore) });
+    return ASKED;
+  });
+  const fallback = fallbacks.find(({ role }) => role === "browser-view");
   return (
-    <div className="canvas-plugins">
-      <div className="settings-fields">
-        <label>
-          {t("settings.canvas.browserView")}
-          <Select
-            id={`${id}-role`}
-            aria-label={t("settings.canvas.browserView")}
-            value={chosen}
-            disabled={busy || pending !== undefined}
-            onChange={(event) => choose(event.target.value)}
-          >
-            {candidates.some((entry) => entry.pluginId === builtin) ? (
-              <option value={builtin}>{t("settings.canvas.builtIn")}</option>
-            ) : chosen === builtin ? (
-              <option value={builtin}>{t("settings.canvas.builtInUnavailable")}</option>
-            ) : null}
-            {candidates
-              .filter((entry) => entry.pluginId !== builtin)
-              .map((entry) => (
-                <option key={entry.pluginId} value={entry.pluginId}>
-                  {entry.pluginId}
-                </option>
-              ))}
-            {/* A chosen plugin that can no longer fill the role still shows as chosen. */}
-            {chosen !== builtin && chosen !== "off" && !candidates.some((entry) => entry.pluginId === chosen) ? (
-              <option value={chosen}>{t("settings.canvas.unavailable", { pluginId: chosen })}</option>
-            ) : null}
-            <option value="off">{t("settings.canvas.off")}</option>
-          </Select>
-        </label>
-      </div>
-      {fallbacks.map((fallback) => (
-        <Failure key={fallback.role} role="status">
-          {t(fallback.using === undefined ? "settings.canvas.fallbackNone" : "settings.canvas.fallbackBuiltIn", {
-            pluginId: fallback.wanted,
-          })}
-        </Failure>
-      ))}
-      {pending !== undefined ? (
-        <Notice as="div" role="alertdialog" aria-labelledby={`${id}-confirm`}>
-          <p id={`${id}-confirm`}>
-            {withParts(t("settings.canvas.wouldSee", { disclosure: pending.disclosure }), {
-              plugin: <strong>{pending.pluginId}</strong>,
-            })}
-          </p>
-          <Button
-            variant="primary"
-            disabled={busy}
-            onClick={() => {
-              const chosenPlugin = pending.pluginId;
-              setPending(undefined);
-              setRole(chosenPlugin);
-            }}
-          >
-            {t("settings.canvas.use", { pluginId: pending.pluginId })}
-          </Button>{" "}
-          <Button disabled={busy} onClick={() => setPending(undefined)}>
-            {t("ui.confirm.cancel")}
-          </Button>
-        </Notice>
-      ) : null}
-      <StatusNote note={note} />
-      {entries.length === 0 ? (
-        <Empty>{t("settings.canvas.empty")}</Empty>
-      ) : (
-        <ul className="rows">
-          {entries.flatMap((entry) =>
-            entry.ui.contributions.map((contribution) => {
-              const key = `${entry.pluginId}/${contribution.id}`;
-              return (
-                <li key={key} className="row">
-                  <span className="plugin-info">
-                    <strong>{contribution.title}</strong> <span className="muted">{key}</span>
-                    <span className="muted">
-                      {contribution.channels.length === 0
-                        ? t("settings.canvas.receivesNothing")
-                        : t("settings.canvas.receives", { channels: contribution.channels.join(", ") })}
-                    </span>
-                    {flooded.has(key) ? (
-                      <Failure as="span" role="status">
-                        {t("settings.canvas.flooded", { max: String(PLUGIN_UI_MAX_MESSAGES_PER_SECOND) })}
-                      </Failure>
-                    ) : null}
-                  </span>
-                  <span className="actions">
-                    <Select
-                      aria-label={t("settings.canvas.whereLabel", { title: contribution.title, pluginId: entry.pluginId })}
-                      value={placeOf(settings.settings.uiPlacements?.[key])}
-                      disabled={busy}
-                      onChange={(event) => place(entry, contribution, event.target.value)}
-                    >
-                      {PLACES.filter(
-                        // A Welcome step receives no channel: one that does would be dropped there, so it is not offered.
-                        (option) => option.value !== "welcome" || contribution.channels.length === 0,
-                      ).map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {t(option.label)}
-                        </option>
-                      ))}
-                      {placeOf(settings.settings.uiPlacements?.[key]) === "custom" ? (
-                        <option value="custom" disabled>
-                          {t("settings.canvas.chosenElsewhere")}
-                        </option>
-                      ) : null}
-                    </Select>
-                  </span>
-                </li>
-              );
-            }),
-          )}
-        </ul>
+    <>
+      <ChoiceRow
+        label={t("settings.canvas.browserView")}
+        help={
+          fallback === undefined ? (
+            t("settings.canvas.browserViewHelp")
+          ) : (
+            <Failure as="span" role="status">
+              {t(fallback.using === undefined ? "settings.canvas.fallbackNone" : "settings.canvas.fallbackBuiltIn", {
+                name: nameOf(fallback.wanted),
+              })}
+            </Failure>
+          )
+        }
+        setting={setting}
+      >
+        {candidates.some((entry) => entry.pluginId === builtin) ? (
+          <option value={builtin}>{t("settings.canvas.builtIn")}</option>
+        ) : chosen === builtin ? (
+          <option value={builtin}>{t("settings.canvas.builtInUnavailable")}</option>
+        ) : null}
+        {candidates
+          .filter((entry) => entry.pluginId !== builtin)
+          .map((entry) => (
+            <option key={entry.pluginId} value={entry.pluginId}>
+              {nameOf(entry.pluginId)}
+            </option>
+          ))}
+        {/* A chosen plugin that can no longer fill the role still shows as chosen. */}
+        {chosen !== builtin && chosen !== "off" && !candidates.some((entry) => entry.pluginId === chosen) ? (
+          <option value={chosen}>{t("settings.canvas.unavailable", { name: nameOf(chosen) })}</option>
+        ) : null}
+        <option value="off">{t("settings.canvas.off")}</option>
+      </ChoiceRow>
+      {asking === undefined ? null : (
+        <Confirm
+          title={t("settings.canvas.useTitle", { name: nameOf(asking.pluginId) })}
+          message={t("settings.canvas.wouldSee", { name: nameOf(asking.pluginId), disclosure: asking.disclosure })}
+          action={t("settings.canvas.use")}
+          grave={false}
+          onClose={() => setAsking(undefined)}
+          onConfirm={async () => {
+            confirmed.current = true;
+            setting.set(asking.pluginId);
+          }}
+        />
       )}
-    </div>
+    </>
+  );
+}
+
+/** Where one thing that a plugin adds is shown. */
+function Placement({
+  entry,
+  contribution,
+  placements,
+  nameOf,
+  write,
+}: {
+  readonly entry: PluginUiEntry;
+  readonly contribution: PluginUiContribution;
+  readonly placements: UiPlacementsSetting | undefined;
+  readonly nameOf: (pluginId: string) => string;
+  readonly write: WriteCanvas;
+}) {
+  const t = useT();
+  const key = `${entry.pluginId}/${contribution.id}`;
+  const flooded = useFloodedPlugins().has(key);
+  const placed = placeOf(placements?.[key]);
+  const setting = useSetting(placed, (value) =>
+    write("uiPlacements", ({ uiPlacements }) => {
+      const next: Record<string, UiPlacementsSetting[string]> = { ...(uiPlacements ?? {}) };
+      const slots = PLACES.find((candidate) => candidate.value === value)?.slots;
+      if (slots === undefined) delete next[key];
+      else if (slots === "hidden") next[key] = "hidden";
+      else next[key] = { slots: uiPlacementsFor(slots, contribution.placements) };
+      return Object.keys(next).length === 0 ? undefined : (next as UiPlacementsSetting);
+    }),
+  );
+  return (
+    <ChoiceRow
+      label={contribution.title}
+      help={
+        flooded ? (
+          <Failure as="span" role="status">
+            {t("settings.canvas.flooded", { max: String(PLUGIN_UI_MAX_MESSAGES_PER_SECOND) })}
+          </Failure>
+        ) : (
+          t("settings.canvas.from", { name: nameOf(entry.pluginId) })
+        )
+      }
+      setting={setting}
+      details={
+        <Details of={contribution.title}>
+          <p>
+            <code>{key}</code>
+          </p>
+          {contribution.channels.length === 0
+            ? t("settings.canvas.receivesNothing")
+            : channelDisclosure(contribution.channels, contribution.disclosure, translateCore)}
+        </Details>
+      }
+    >
+      {PLACES.filter(
+        // A Welcome step receives no channel: one that does would be dropped there, so it is not offered.
+        (option) => option.value !== "welcome" || contribution.channels.length === 0,
+      ).map((option) => (
+        <option key={option.value} value={option.value}>
+          {t(option.label)}
+        </option>
+      ))}
+      {placed === "custom" ? (
+        <option value="custom" disabled>
+          {t("settings.canvas.chosenElsewhere")}
+        </option>
+      ) : null}
+    </ChoiceRow>
   );
 }

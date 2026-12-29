@@ -88,7 +88,14 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   "channels/catalog": { channels: [] },
   "channels/list": { connections: [], ingress: { host: "127.0.0.1", port: 8025 } },
   "channels/people": { people: [], household: [] },
-  "credentials/list": { credentials: [], unusable: [] },
+  "credentials/list": { credentials: [], unusable: [], uses: {}, encryption: { kept: "file" } },
+  "plugins/list": {
+    plugins: ["tavi.reminders", "tavi.clock"].map((id) => ({
+      ...{ id, kind: "builtin", name: id, description: "", enabled: true, core: id === "tavi.clock", runsOwnerCode: true },
+      ...{ versions: [], tools: [], configFields: {}, config: {} },
+    })),
+  },
+  "plugins/ui": { entries: [] },
   "mcp/list": { servers: { enabled: true, workspaceId: "default", servers: [] } },
   "models/list": [
     {
@@ -196,7 +203,7 @@ describe("a search in Settings", () => {
     expect(first("flights")).toEqual(["abilities", "flights", "Flights"]);
     expect(first("time zone")?.[2]).toBe("Timezone");
     expect(first("humidity")).toEqual(["hardware", undefined, "Remember readings"]);
-    expect(first("wipe")).toEqual(["advanced", undefined, "Reset instance"]);
+    expect(first("wipe")).toEqual(["advanced", undefined, "Delete everything"]);
     expect(findSettings("  ", ADMIN)).toEqual([]);
     expect(findSettings("zzz", ADMIN)).toEqual([]);
   });

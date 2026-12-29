@@ -145,13 +145,13 @@ export function register({ registerChannel, z, TaviError }) {
 
 ## 3. Review what it reaches
 
-Open **Settings → Advanced → Plugins**. Before any of its code runs, the plugin says it **receives messages from outside and can send as you on Parrot**, and lists its webhook route with its size limit. A channel runs inside Tavi's own process, never as a confined worker, so it is approved in-process, and only from the terminal: the row names the command. Approve only code you have read.
+Open **Settings → Advanced → Plugins** and choose **Review…** beside Parrot. Before any of its code runs, the review says it **receives messages from outside and can send as you on Parrot**, and lists its webhook route with its size limit. A channel runs inside Tavi's own process, never as a confined worker, so it is approved in-process, and only from the terminal: the review names the command. Approve only code you have read.
 
-![The acme.parrot row awaiting review: receives messages from outside and can send as you on Parrot, its inbox webhook route and body cap, with the tavi plugins approve acme.parrot 1.0.0 --in-process command to run, Reject and Remove](../../assets/use-cases/extend/write-a-channel-plugin/03-review-what-it-reaches.webp)
+![Review Parrot 1.0.0: receives messages from outside and can send as you on Parrot, its inbox webhook route and body cap, with the tavi plugins approve acme.parrot 1.0.0 --in-process command to run, Reject and Cancel](../../assets/use-cases/extend/write-a-channel-plugin/03-review-what-it-reaches.webp)
 
 ## 4. Approve it, enable it and add a connection
 
-Run `tavi plugins approve acme.parrot 1.0.0 --in-process`, choose **Enable** (or `tavi plugins enable acme.parrot`), and restart `tavi serve`. Then add a connection with your API's address and the two secrets, each read from a file: `tavi channels add parrot --apiUrl https://parrot.example/api --secret-file apiToken=./parrot-token --secret-file webhookSecret=./parrot-webhook-secret`. **Settings → Apps → Find an app** offers the same form, drawn from your manifest, and Parrot's page shows the connection, with **Nobody yet** beside **Who may write to Tavi here** until you allow someone.
+Run `tavi plugins approve acme.parrot 1.0.0 --in-process`, turn it on in **Plugins** (or `tavi plugins enable acme.parrot`), and restart `tavi serve`. Then add a connection with your API's address and the two secrets, each read from a file: `tavi channels add parrot --apiUrl https://parrot.example/api --secret-file apiToken=./parrot-token --secret-file webhookSecret=./parrot-webhook-secret`. **Settings → Apps → Find an app** offers the same form, drawn from your manifest, and Parrot's page shows the connection, with **Nobody yet** beside **Who may write to Tavi here** until you allow someone.
 
 ![Settings → Apps, Parrot: the connection, connected, and Who may write to Tavi here, Nobody yet: it answers no one until you let somebody write](../../assets/use-cases/extend/write-a-channel-plugin/04-approve-it-enable-it-and-add-a-connection.webp)
 

@@ -155,7 +155,7 @@ export function AppDetail({
         );
       return app.source.kind === "mcp"
         ? mcpActions.setEnabled(client, accountId, on, workspaceId)
-        : pluginActions.setEnabled(client, accountId, on);
+        : pluginActions.setEnabled(client, { id: accountId, name: app.name }, on);
     });
   const test = (app: ConnectableApp, accountId: string, who: string): void =>
     void run(`test:${accountId}`, async () =>

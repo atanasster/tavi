@@ -672,7 +672,7 @@ The slots are `chat.panel.top`, `chat.panel.tab`, `overlay.takeover`,
 `center.browser`, `center.heartbeat` and `onboarding.step`. `tavi plugins ui
 list | set-role | place` chooses which plugin fills each role and where
 contributions show ([CLI.md](CLI.md#tavi-plugins-ui), [MODS.md](MODS.md));
-**Settings → Advanced → Plugins → Canvas** offers every place a person may put a
+**Settings → Advanced → Plugins → Where plugins show** offers every place a person may put a
 contribution (the chat panel's top and tabs, the Center's Browser and
 heartbeat, a Welcome step), never the takeover overlay. A `while-active`
 contribution in the top slot shows while what it shows is active: a
@@ -1684,39 +1684,43 @@ other page opens Account, and a search finds nothing of the others. The pages:
     left pending on it as uncertain.
   - While a message's turn runs, the channel shows the agent typing (Telegram,
     Discord).
-- **Stored keys**, under **Advanced**: the stored references, each with what it is for where its
-  name says so ("ollama API key", "Channel token") above the reference itself;
-  set a value through a masked form
-  (sent once, never shown again) or delete one. A read-only line under the
-  notice says whether the store is encrypted at rest and where its key is, as
+- **Stored keys**, under **Advanced**: each key by what uses it ("OpenRouter",
+  used by Models), with a word when that needs you, and its reference under
+  **Details**. **Replace…** stores a new value through a masked form (sent once,
+  never shown again), and **Delete…** says first what stops working without the
+  key. One that says **No known use** may still be named by something outside
+  Tavi. A sign-in is replaced by signing in again, in Apps or in Models. **Encryption** says
+  whether the store is encrypted at rest and where its key is, as
   `tavi credentials key` does: "Encrypted; key in the macOS Keychain" (or the
-  Secret Service keyring, or `credentials.key` in the data directory), or "Not
-  encrypted: run `tavi credentials encrypt`".
-- **Advanced**: things you rarely need. **Setup**, whose **Run setup again** goes
-  through every setup step again (the model, about you, apps, channels, search
-  and first ideas), keeping what is set up unless you change it
+  Secret Service keyring, or `credentials.key` in the data directory), or that
+  it is not, with `tavi credentials encrypt` to do it. **Add a key by name** is
+  for a plugin or a command that asks for a stored key.
+- **Advanced**: things you rarely need. It leads to **Plugins** and to **Stored
+  keys**, saying how many there are and what waits for a review. **Go through
+  setup again** opens every setup step (the model, about you, apps, channels,
+  search and first ideas), keeping what is set up unless you change it
   ([ONBOARDING.md](ONBOARDING.md)); **Rarely used tools** (automatic, always or
-  never waiting behind `tools.search`: `models.toolDeferral`); and last, **Reset
-  instance**: after you type `reset`, the owner deletes everything it keeps
+  never) wait behind `tools.search` (`models.toolDeferral`); and last, **Delete
+  everything**: after you type `reset`, the owner deletes everything it keeps
   (every workspace's chats, tasks, memory, schedules and settings, artifacts,
   saved credentials, installed plugins and logs), starts again on the empty data
-  directory, and the page reloads as on a new install. It leads to Stored keys
-  and to Plugins.
-- **Plugins**, under **Advanced**: built-in and installed plugins with their state in the running
-  owner; install a plugin directory, approve or reject a version, enable or
-  disable, and edit an installed plugin's settings. Tavi's other built-ins are
-  folded under **Built in · N** (opened when one is off or not ready), and the
-  core ones, which cannot be turned off, under **Core (always on)**. A plugin
-  with more than three tools folds them under **Tools · N**. A built-in that
-  sends what it is asked to outside services says which, such as flight
-  search's **reaches kiwi.com, google.com**. An enabled
-  plugin the owner has not loaded yet is badged **loads at next start**; one
-  that only adds to the canvas applies at once, and `tavi.sensors`, which the
-  owner loads when it is first wanted, gets no such badge either. Each
-  **Approve** button is named by its visible words first (**Approve 1.0.0 of
-  acme.units**). **Hook activity** gives each decision's time in the
-  workspace's zone and each hook's median and worst time over its last calls.
-  See [PLUGINS.md](PLUGINS.md).
+  directory, and the page reloads as on a new install.
+- **Plugins**, under **Advanced**: what waits for you is first, under **To
+  review**. **Review…** shows what a version adds, how it runs and what it asks
+  you to set, beginning, for an update, with what is new since the version that
+  runs; then **Approve** or **Reject**. A plugin that is on goes on with its
+  version until you choose **Switch** beside the one you approved. **You added** has a switch for each
+  plugin, and **Settings…** and **Remove…** in its **⋯** menu. **Add more**
+  installs one from a folder on Tavi's computer. **Where plugins show** gives
+  each canvas contribution its place. Tavi's own are folded under **Built in**,
+  each by what it does, and those it cannot work without under **Always on**; a
+  fold opens when one in it is not as it should be. Turning one off says first
+  what stops. A built-in that sends what it is asked to outside services says
+  which. A plugin that is on but not loaded yet is marked **starts with Tavi's
+  next start**; one that only adds to the canvas applies at once. **Details** has
+  each plugin's id and version, its tools and hooks, and **What its hooks did**:
+  each decision's time in the workspace's zone, and each hook's median and worst
+  time over its last calls. See [PLUGINS.md](PLUGINS.md).
 - **Permissions**: what Tavi may do without asking you first, each rule a
   sentence ("Set a reminder", "Calendar: Create an event") with its pattern
   under **Details**. **You always allow** holds what *Always allow* on a request

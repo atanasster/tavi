@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { credentialLabel } from "../../../src/features/settings/CredentialsSettings.js";
+import { credentialLabel } from "../../../src/features/settings/key-words.js";
 
 describe("what a stored credential is for", () => {
   it("names a connection's API key, a channel's secret and a channel plugin's sign-in secret, and leaves a plain name as it is", () => {

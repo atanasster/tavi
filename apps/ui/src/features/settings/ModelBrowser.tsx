@@ -241,7 +241,7 @@ export function ModelBrowser({
         <Confirm
           title={t("settings.modelsPage.replaceTitle", { from: replacing.from.model, to: replacing.to.model })}
           message={t("settings.modelsPage.replaceMessage", { to: `${replacing.to.connectionId}/${replacing.to.model}` })}
-          action={t("settings.credentials.replace")}
+          action={t("settings.modelsPage.replaceAction")}
           onClose={() => setReplacing(undefined)}
           onConfirm={async () => {
             const { from, to } = replacing;

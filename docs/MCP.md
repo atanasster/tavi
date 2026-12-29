@@ -158,8 +158,7 @@ anything in it:
 
 ## The MCP Registry
 
-`tavi mcp search [words]`, and **Discover** in Settings → Advanced → Plugins → MCP
-servers or in Settings → Apps → **Find an app**, search the [MCP Registry](https://registry.modelcontextprotocol.io)
+`tavi mcp search [words]`, and **Discover** in Settings → Apps → **Find an app**, search the [MCP Registry](https://registry.modelcontextprotocol.io)
 (its `v0.1` API; `tavi mcp registry <url>` names another, `--default` goes
 back, and only the CLI changes it). Each entry shows its publisher's name,
 title and description — cleaned of escapes and control characters, and never

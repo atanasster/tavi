@@ -81,7 +81,8 @@ export function KeyRow({
   );
 }
 
-function KeyDialog({
+/** Asks for one key's value and stores it: what is there is replaced, and never shown. */
+export function KeyDialog({
   label,
   reference,
   onClose,

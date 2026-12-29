@@ -105,13 +105,25 @@ function Row({
 export function SwitchRow({
   setting,
   disabled = false,
+  state,
+  more = [],
   details,
   ...words
-}: Words & { readonly setting: Setting<boolean>; readonly disabled?: boolean; readonly details?: ReactNode }) {
+}: Words &
+  Marked & {
+    readonly setting: Setting<boolean>;
+    readonly disabled?: boolean;
+    /** What else there is to know of how it is now, before its switch. */
+    readonly state?: ReactNode;
+    readonly more?: readonly MenuItem[];
+    readonly details?: ReactNode;
+  }) {
+  const t = useT();
   return (
     <Row {...words} saved={setting.saved} error={setting.error} details={details}>
       {(ids) => (
         <span className="setting-control">
+          {state === undefined ? null : <span className="setting-value">{state}</span>}
           <Switch
             on={setting.value}
             label={words.label}
@@ -119,6 +131,11 @@ export function SwitchRow({
             disabled={disabled}
             onToggle={() => setting.set(!setting.value)}
           />
+          {more.length === 0 ? null : (
+            <Menu label={t("ui.setting.moreFor", { name: words.label })} items={more} disabled={disabled}>
+              <Icon name="ellipsis" />
+            </Menu>
+          )}
         </span>
       )}
     </Row>

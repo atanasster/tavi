@@ -12,7 +12,7 @@ reference is in [CLI.md](CLI.md#tavi-plugins).
 
 ## Managing plugins
 
-![Settings → Advanced → Plugins: one installed plugin awaiting review, with Approve, Reject, Enable and Remove, then the optional built-ins](assets/screens/settings-plugins.png)
+![Settings → Advanced → Plugins: one plugin to review, the plugins you added, how to add more, and the built-in ones folded](assets/screens/settings-plugins.png)
 
 Tavi's plugin registry lets the operator list, install, review, enable
 and configure plugins from `tavi plugins` or the **Plugins** view of `tavi ui`.
@@ -297,7 +297,7 @@ Every field, at a glance; the larger blocks are described after the table.
 
   The document runs in a sandboxed iframe with an opaque origin. `tavi ui` serves an enabled plugin's approved files at `/plugin-ui/<id>/<content-hash>/<path>` — only `.html .js .css .svg .png .webp .woff2 .json`, re-hashed against the approved hash before first use, and with the owner asked again before each document, so a disabled or rejected plugin is refused from its next load. A document's CSP names only its own path as a source and allows no network (`connect-src 'none'`); its data reaches it only from the canvas.
 
-  A role (`browser-view`) is filled per workspace by one plugin — the built-in `tavi.browserview` unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Canvas**) chooses another enabled, approved plugin that declares it, after its disclosure is confirmed; one that can no longer fill it falls back to the built-in. `tavi plugins ui place` moves a contribution to other slots or hides it. The live browser view is the built-in `tavi.browserview`; replacing it is a plugin that declares the `browser-view` role. [`examples/ui-plugins/minimal-browser-view`](../examples/ui-plugins/minimal-browser-view/) is the smallest one: a manifest, a document and one script that asks for `browser.live`, shows each frame and acknowledges it.
+  A role (`browser-view`) is filled per workspace by one plugin — the built-in `tavi.browserview` unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Where plugins show**) chooses another enabled, approved plugin that declares it, after its disclosure is confirmed; one that can no longer fill it falls back to the built-in. `tavi plugins ui place` moves a contribution to other slots or hides it. The live browser view is the built-in `tavi.browserview`; replacing it is a plugin that declares the `browser-view` role. [`examples/ui-plugins/minimal-browser-view`](../examples/ui-plugins/minimal-browser-view/) is the smallest one: a manifest, a document and one script that asks for `browser.live`, shows each frame and acknowledges it.
 - `mods` (optional): its hooks into the turn and its slash commands, under the `tavi.mods/1` ABI (see [Mods](#mods-hooks-into-the-turn)). A `mods` block declares at least one hook or command.
   - `hooks` (up to 16) are each `{ event, match?, onFailure?, disclosure }`:
     - `event` one of `turn.start`, `prompt.submit`, `model.step`, `tool.check`, `tool.call`, `tool.result`, `turn.complete`, `heartbeat.tick`, `heartbeat.item` (the heartbeat's own events: an observer of each check, and each item before it is told, which a hook may hold back or make wait for the summary — see [MODS.md](MODS.md));
@@ -719,11 +719,11 @@ enabling, disabling or choosing it takes effect at once, without a restart.
 - `overlay.takeover`: reserved. Taking the browser over always uses Tavi's own
   surface.
 
-`tavi plugins ui place` or Settings → Advanced → Plugins → **Canvas** moves a
+`tavi plugins ui place` or Settings → Advanced → Plugins → **Where plugins show** moves a
 contribution to other slots, or hides it.
 
 **Roles.** `browser-view` is filled per workspace by one plugin, the built-in
-unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Canvas**) chooses
+unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Where plugins show**) chooses
 another enabled, approved plugin that declares it. Only the chosen plugin's
 `browser-view` contribution is shown. One that can no longer fill the role
 falls back to the built-in.
@@ -1193,10 +1193,10 @@ Approval decides where a plugin's code runs:
   records the new choice (who decided it; when its bytes were reviewed is kept)
   and, for the running version, takes effect at the next owner start.
 
-Settings → Advanced → Plugins on the canvas shows the same choice: each version under
-review says whether it would run as a worker (with its network domains and raw
-secrets) or why it cannot, a running plugin is tagged `worker` or
-`UNSANDBOXED`, and **Approve** approves a version as a worker. An in-process
+Settings → Advanced → Plugins on the canvas shows the same choice: a version's **Review…**
+says whether it would run as a worker (with its network domains and raw
+secrets) or why it cannot, a plugin that runs with no worker is marked **no sandbox**,
+and **Approve** approves a version as a worker. An in-process
 approval is the terminal's alone, as an MCP server's weaker sandbox is: the
 owner refuses one from a page, and a version that cannot be a worker names the
 `tavi plugins approve … --in-process` command instead. The owner logs a warning each time it

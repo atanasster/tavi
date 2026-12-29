@@ -81,11 +81,6 @@ const RULES: readonly Rule[] = [
         reason:
           "A plugin's panel grows in place into a modal and back, so its frame keeps running; Modal would draw it in a separate <dialog> and remount it.",
       },
-      {
-        paths: ["features/settings/CanvasPluginsSettings.tsx"],
-        reason:
-          "An inline confirmation (`alertdialog`) in the section's flow, asking before a plugin may see the agent's browser; not an overlay.",
-      },
     ],
     planted: ['<div role="dialog" aria-modal="true">', '<div {...(open ? { role: "dialog" } : {})}>', "<div role={'alertdialog'}>"],
     nearMiss: '<Modal title="Delete">\n<div role="dialogue-log">\nconst props = { role: "dialogue", kind: "dialog" };',
@@ -101,7 +96,7 @@ const RULES: readonly Rule[] = [
         reason: "The label wraps its input as well as naming it, a layout Field, which puts the control after the label, does not draw.",
       },
       {
-        paths: ["features/settings/PluginModals.tsx", "features/chat-panel/Memory.tsx"],
+        paths: ["features/chat-panel/Memory.tsx"],
         reason: "A checkbox wrapped in its label, the box before the words.",
       },
       {

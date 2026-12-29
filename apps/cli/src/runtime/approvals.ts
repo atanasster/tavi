@@ -19,7 +19,7 @@ import { memoryReachOf } from "./chat-scope.js";
 import type { RunEventsContext } from "./run-events.js";
 
 /** The credential a critical round's link page asks for: `tavi credentials set approvals.pin`. */
-const APPROVAL_PIN_CREDENTIAL_REF = "approvals.pin";
+export const APPROVAL_PIN_CREDENTIAL_REF = "approvals.pin";
 
 /** Connect waits, browser handoffs, approval rounds on channels, and the channels' buttons and memory cards. */
 export function composeApprovals(composed: RunEventsContext) {

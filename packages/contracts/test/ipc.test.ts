@@ -109,7 +109,7 @@ describe("IPC v2 constants", () => {
       "browser",
       // A chat's own instructions.
       "chat-context",
-      // Settings → Advanced's Reset instance, and `tavi reset` on a live owner.
+      // Settings → Advanced's Delete everything, and `tavi reset` on a live owner.
       "reset-instance",
       // Settings → Apps and `tavi channels`.
       "channels",

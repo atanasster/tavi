@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   keyedError,
   modHookViewsOf,
+  type BuiltinPluginWords,
   type BuiltinPluginInfo,
   type BuiltinRouterProvider,
   type ChannelDescriptor,
@@ -266,8 +267,18 @@ export function registeredIn(registry: {
 /** The built-ins whose hooks a person reads a disclosure of, by the language it is read in. */
 const BUILTIN_MODS_IN: Readonly<Record<string, (t: CoreT) => ModsDeclaration>> = { [GUARD_PLUGIN_ID]: guardMods };
 
+/** Built-in `pluginId` as Settings says it (`plugins.words.<id>`); undefined for an id the catalogue has no words for. */
+function builtinWordsIn(pluginId: string, t: CoreT): BuiltinPluginWords | undefined {
+  const said = (part: "name" | "does" | "stops"): string | undefined => {
+    const key = `plugins.words.${pluginId}.${part}`;
+    return Object.hasOwn(CORE_EN, key) ? t(key as CoreKey) : undefined;
+  };
+  const [name, does, stops] = [said("name"), said("does"), said("stops")];
+  return name === undefined || does === undefined ? undefined : { name, does, ...(stops === undefined ? {} : { stops }) };
+}
+
 /**
- * A built-in's listing in `t`'s words: its description and its hooks'
+ * A built-in's listing in `t`'s words: its name and what it does, its description and its hooks'
  * disclosures, for the canvas's plugin list and detail. Any other view, or a
  * built-in the catalogue has no words for (one whose UI is its own manifest's),
  * is as listed.
@@ -276,8 +287,10 @@ export function builtinViewIn(view: PluginView, t: CoreT): PluginView {
   if (view.kind !== "builtin") return view;
   const key = `plugins.catalog.${view.id}`;
   const mods = BUILTIN_MODS_IN[view.id];
+  const words = builtinWordsIn(view.id, t);
   return {
     ...view,
+    ...(words === undefined ? {} : { words }),
     ...(Object.hasOwn(CORE_EN, key) ? { description: t(key as CoreKey) } : {}),
     ...(mods === undefined || view.mods === undefined ? {} : { mods: modHookViewsOf(mods(t), t) }),
   };

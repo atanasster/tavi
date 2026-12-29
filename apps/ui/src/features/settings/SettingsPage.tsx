@@ -86,7 +86,7 @@ export function Settings({
   readonly onModelsChanged?: () => void;
   /** The owner accepted a reset: the page starts over once it is back. */
   readonly onReset?: () => void;
-  /** *Run setup again*: every Welcome step, done ones included; absent where the owner offers no setup. */
+  /** *Go through setup again*: every Welcome step, done ones included; absent where the owner offers no setup. */
   readonly onRunSetup?: (() => void) | undefined;
   /** Plugins disabled or rejected a version of a plugin: its status lines leave the chats. */
   readonly onPluginOff?: (pluginId: string) => void;
@@ -210,7 +210,7 @@ export function Settings({
         return <PermissionsSettings key={workspaceId} highlight={ruleId} />;
       case "advanced":
         return sub === "plugins" ? (
-          <PluginsSettings workspaceId={workspaceId} onPluginOff={onPluginOff} />
+          <PluginsSettings workspaceId={workspaceId} onPluginOff={onPluginOff} onOpen={onOpen} />
         ) : sub === "keys" ? (
           <CredentialsSettings />
         ) : (

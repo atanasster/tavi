@@ -171,7 +171,7 @@ export const UI_BRIDGE_COMMANDS = [
   // watch is a subscription the bridge routes to its tab, and a tab may ack or
   // unwatch only its own.
   "browser-live",
-  // Settings → Advanced's Reset instance: a typed confirmation, then the
+  // Settings → Advanced's Delete everything: a typed confirmation, then the
   // owner stops, deletes its state and starts again.
   "reset-instance",
   // Plugins' slash commands: listed and run from the chat's composer.

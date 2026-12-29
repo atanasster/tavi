@@ -2,6 +2,7 @@ import { expect } from "vitest";
 
 import { plugin, ready, toolsCalled } from "../support/extend.js";
 import { chats, dismissChecklist, restartOwner, send } from "../support/steps.js";
+import { pressRow } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 const ID = "acme.units";
@@ -22,12 +23,13 @@ walkGuide("extend/install-a-plugin", {
     },
     "approve-and-enable-it": async (walk) => {
       const page = await walk.open("/settings/advanced/plugins");
-      const row = page.locator(`[id="plugin-row-${ID}"]`);
-      await row.getByText("awaits review", { exact: true }).waitFor();
-      await walk.shot(row);
-      await row.getByRole("button", { name: `Approve 0.1.0 of ${ID}`, exact: true }).click();
+      await pressRow(page, "Units 0.1.0", "Review…");
+      const review = page.getByRole("dialog");
+      await review.getByText("acme.units.convert").waitFor();
+      await walk.shot(review);
+      await review.getByRole("button", { name: "Approve 0.1.0", exact: true }).click();
       await expect.poll(() => plugin(walk, ID)?.versions[0]?.reviewState, { timeout: 15_000 }).toBe("approved");
-      await row.getByRole("button", { name: `Enable ${ID}` }).click();
+      await page.locator(`[id="plugin-row-${ID}"]`).getByRole("switch").click();
       await expect.poll(() => plugin(walk, ID)?.enabled, { timeout: 15_000 }).toBe(true);
     },
     "restart-tavi": async (walk) => {
@@ -53,12 +55,15 @@ walkGuide("extend/install-a-plugin", {
     "turn-it-off-or-remove-it": async (walk) => {
       const page = await walk.open("/settings/advanced/plugins");
       const row = page.locator(`[id="plugin-row-${ID}"]`);
-      await row.getByRole("button", { name: `Disable ${ID}` }).click();
-      await expect.poll(() => plugin(walk, ID)?.enabled, { timeout: 15_000 }).toBe(false);
-      await row.getByRole("button", { name: `Remove ${ID}` }).click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByRole("button", { name: "Remove", exact: true }).waitFor();
+      await row.getByRole("switch").click();
+      await dialog.getByText("These stop:").waitFor();
       await walk.shot(dialog);
+      await dialog.getByRole("button", { name: "Turn off", exact: true }).click();
+      await expect.poll(() => plugin(walk, ID)?.enabled, { timeout: 15_000 }).toBe(false);
+      await dialog.waitFor({ state: "detached" });
+      await row.locator('button[aria-haspopup="menu"]').click();
+      await page.getByRole("menuitem", { name: "Remove…" }).click();
       await dialog.getByRole("button", { name: "Remove", exact: true }).click();
       await expect.poll(() => plugin(walk, ID), { timeout: 15_000 }).toBeUndefined();
     },

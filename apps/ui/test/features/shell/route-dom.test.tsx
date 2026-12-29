@@ -304,7 +304,7 @@ describe("the page's address in the shell", () => {
     expect(document.activeElement?.id).toBe("main");
     await search("wipe");
     expect(address.path()).toBe("/settings/advanced");
-    expect(page.querySelector(".setting-found")?.textContent).toContain("Reset instance");
+    expect(page.querySelector(".setting-found")?.textContent).toContain("Delete everything");
     expect(document.activeElement).toBe(page.querySelector(".setting-found"));
     await click(tab(page, ".bar .views", "Chat"));
     await click(tab(page, ".bar .views", "Settings"));

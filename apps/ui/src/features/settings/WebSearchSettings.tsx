@@ -137,7 +137,7 @@ function Services({
       ...(enabled
         ? [
             {
-              label: t("settings.search.turnOff"),
+              label: t("settings.action.turnOff"),
               onSelect: () => void run(`on:${id}`, () => searchActions.setEnabled(client, workspaceId, provider, false, services.order)),
             },
           ]

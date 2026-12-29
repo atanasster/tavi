@@ -56,6 +56,11 @@ change behaviour or stored data.
   address that messages come in on has a page of its own ([APPS.md](docs/APPS.md)).
 - Todoist is one app with two ways in, a sign-in or a token: it is listed once, and its page switches between them.
   `tavi apps catalog` names both, and the token's app is `todoist` too ([MCP.md](docs/MCP.md#todoist)).
+- Settings → Advanced → **Plugins** starts with what waits for your review, and a review says what a version adds, how it runs
+  and, for an update, what is new in it. Every built-in plugin has a plain name and says what it does; turning a plugin off, or
+  removing it, says first what stops. **Stored keys** calls each key by what uses it, and says what stops before one is deleted.
+  **Reset instance** is now **Delete everything**, last on the page, still confirmed by typing `reset`
+  ([WEB-UI.md](docs/WEB-UI.md#settings)).
 - Settings → **People** has a page for each person: what they may do, the devices and channels they reach Tavi on, their
   password link and removal. Who writes on a channel is there too, and **Pair with a code** asks where they write and who they
   are; an ID is made from the name ([WEB-UI.md](docs/WEB-UI.md#people)).
