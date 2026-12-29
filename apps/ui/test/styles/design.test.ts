@@ -39,6 +39,27 @@ describe("the canvas keeps ai-finance's design rules", () => {
     expect(bare).toEqual([]);
   });
 
+  it("turns a setting on and off with a switch, never a bare tick, but on the pages not yet made of rows", () => {
+    // Each page leaves this list as it is made of rows (ui/SettingRow); nothing joins it. A tick stays for picking several of a list.
+    const waiting = [
+      "ChannelConnectionForm",
+      "ChannelPeople",
+      "ConnectionSetup",
+      "DeviceHome",
+      "DevicePermits",
+      "DeviceSetting",
+      "GeneralSettings",
+      "GeneralToolSettings",
+      "HardwareReview",
+      "McpServers",
+      "PluginModals",
+      "TargetPicker",
+    ];
+    const settings = join(root, "features/settings");
+    const ticked = files(settings).filter((path) => read(path).includes('type="checkbox"'));
+    expect(ticked.map((path) => path.slice(settings.length + 1).replace(/\.tsx$/, "")).sort()).toEqual(waiting);
+  });
+
   it("keeps the panel's button clear of the open chats' own on a phone, and the routes' names on one row", () => {
     const phone = [...canvasCss().matchAll(/@media \(--phone\) \{([\s\S]*?)\n\}/g)].map((match) => match[1] ?? "").join("\n");
     // The rail lies over the head's right end: the head keeps that much of itself free, whatever its buttons.

@@ -120,6 +120,11 @@ const RULES: readonly Rule[] = [
         paths: ["features/apps/SettingsForm.tsx"],
         reason: "One row draws every kind of app setting: a list has no control, so its name is a span, and the label is chosen per kind.",
       },
+      {
+        paths: ["ui/SettingRow.tsx"],
+        reason:
+          "A setting's name stands in the row's words, with its help and how its last change went; its field is at the row's far end.",
+      },
     ],
     planted: ['<label htmlFor={id} className="x">Name</label>'],
     nearMiss: '<label>\n  <input type="checkbox" /> Remember\n</label>',

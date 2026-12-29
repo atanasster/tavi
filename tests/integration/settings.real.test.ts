@@ -10,7 +10,8 @@ import { type Home, openHome } from "../support/home.js";
 /**
  * Settings walked in a home with people, small devices and a chat app: every page, a device's own page and the forms
  * that open on them, each measured for words that do not fit (apps/ui/scripts/overflow-probe.js) and for fields whose
- * label and control are not together (apps/ui/scripts/align-probe.js), on a phone, a tablet and a desktop, in English and in Bulgarian.
+ * label and control are not together (apps/ui/scripts/align-probe.js) and, on a touch screen, controls that a thumb
+ * could miss (apps/ui/scripts/touch-probe.js), on a phone, a tablet and a desktop, in English and in Bulgarian.
  *
  * It drives a real owner and canvas (build first: `pnpm run build`), so it runs only under `pnpm test:real`. Each
  * screen leaves its picture in plans/qa/settings. A select's own choice may take two lines: that is its design.
@@ -37,6 +38,7 @@ const unfold = async (page: Page): Promise<void> =>
 /** Each screen: its address, and what is pressed on it before it is measured. */
 const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => Promise<void> }[] = [
   { at: "account" },
+  { at: "account", open: async (page) => await page.locator('[aria-haspopup="dialog"]').first().click() },
   { at: "devices" },
   { at: "permissions" },
   { at: "household" },
@@ -87,14 +89,19 @@ describe.skipIf(!existsSync(cli))("Settings, in a home", () => {
   }, 60_000);
 
   /** Walks every screen at one width, and says what is wrong on each. */
-  async function walk(locale: keyof typeof WALKS, size: { readonly width: number; readonly height: number }): Promise<string[]> {
+  async function walk(
+    locale: keyof typeof WALKS,
+    size: { readonly width: number; readonly height: number },
+    probes: readonly string[],
+    touch = false,
+  ): Promise<string[]> {
     // Each walk through a link of its own: a link signs in one tab.
-    const { context, page, link } = await (home as Home).openUi(browser as Browser, size);
+    const { context, page, link } = await (home as Home).openUi(browser as Browser, size, 1, touch);
     page.setDefaultTimeout(10_000);
     const { origin } = new URL(link);
     const wrong: string[] = [];
     for (const [index, { at, open }] of SCREENS.entries()) {
-      const screen = `${locale}-${String(size.width)}-${String(index)}-${at.replaceAll("/", "-")}`;
+      const screen = `${touch ? "touch" : locale}-${String(size.width)}-${String(index)}-${at.replaceAll("/", "-")}`;
       const picture = async (): Promise<unknown> => await page.screenshot({ path: join(PICTURES, `${screen}.png`), fullPage: true });
       await page.goto(`${origin}/settings/${at}`);
       await quiet(page);
@@ -108,16 +115,20 @@ describe.skipIf(!existsSync(cli))("Settings, in a home", () => {
         continue;
       }
       if (open !== undefined) await quiet(page);
-      const found = [
-        ...((await page.evaluate(probe("overflow"))) as Finding[]),
-        ...((await page.evaluate(probe("align"))) as Finding[]),
-      ].filter(({ kind, selector }) => !(kind === "wrapped" && selector.includes("select-trigger")));
+      const found = [...(await Promise.all(probes.map(async (name) => (await page.evaluate(probe(name))) as Finding[]))).flat()].filter(
+        ({ kind, selector }) => !(kind === "wrapped" && selector.includes("select-trigger")),
+      );
       await picture();
       wrong.push(...found.map(({ kind, text, selector, detail }) => `${screen}: ${kind} "${text}" ${selector} (${detail})`));
     }
     await context.close();
     return wrong;
   }
+
+  it("gives a thumb room on each control of a row, and of a dialog", { timeout: 180_000 }, async () => {
+    mkdirSync(PICTURES, { recursive: true });
+    expect(await walk("en", PHONE, ["touch"], true)).toEqual([]);
+  });
 
   // In this order: the second turns the home's language.
   it.each(["en", "bg"] as const)(
@@ -127,7 +138,7 @@ describe.skipIf(!existsSync(cli))("Settings, in a home", () => {
       mkdirSync(PICTURES, { recursive: true });
       (home as Home).tavi("config", "set", "workspace.locale", locale);
       // Side by side, since they only look.
-      const wrong = await Promise.all(WALKS[locale].map(async (size) => await walk(locale, size)));
+      const wrong = await Promise.all(WALKS[locale].map(async (size) => await walk(locale, size, ["overflow", "align"])));
       expect(wrong.flat()).toEqual([]);
     },
   );

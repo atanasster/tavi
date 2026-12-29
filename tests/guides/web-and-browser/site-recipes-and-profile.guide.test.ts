@@ -28,7 +28,7 @@ walkGuide("web-and-browser/site-recipes-and-profile", {
     },
     "read-the-steps-in-settings": async (walk) => {
       const page = await walk.open("/settings/general");
-      await page.getByRole("heading", { name: "Browser profile" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+      await page.getByRole("heading", { name: "Tavi’s browser" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
       await page.getByText("Steps", { exact: true }).click();
       await page.getByText("click button “Sort by price”").waitFor();
       await expect(page.getByRole("button", { name: `Save as a site note: ${HOST}` }).isVisible()).resolves.toBe(true);

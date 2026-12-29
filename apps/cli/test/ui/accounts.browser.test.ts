@@ -178,7 +178,7 @@ describe("signing in to the web UI in a browser", () => {
     await laptop.getByRole("button", { name: "Account: Admin" }).click();
     await laptop.getByRole("menuitem", { name: "My devices" }).click();
     await heading(laptop, "My devices");
-    const others = laptop.getByRole("listitem").filter({ hasText: "Last used" });
+    const others = laptop.locator(".setting-row").filter({ hasText: "Last used" });
     await others.getByRole("button", { name: /^Sign out / }).click();
     // Both tabs of the device signed out leave for the sign-in page, which knows the name.
     for (const left of [page, tab]) await heading(left, "Who's here?");

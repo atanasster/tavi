@@ -392,7 +392,7 @@ async function signedIn(page) {
  * argument lists) once the owner is up; `serve` adds flags to the owner's
  * `tavi serve` (`--browser-allow-host 127.0.0.1:<port>`, `--fs-root`); `main` is the main model in place of
  * `MODEL.main`, for a walk whose feature needs another kind of model. Returns the directory, a `tavi` bound to it, and
- * `openUi(browser, viewport, deviceScaleFactor)`, which starts `tavi ui` on a free port and signs a
+ * `openUi(browser, viewport, deviceScaleFactor, touch)` (`touch`: a phone's or tablet's screen), which starts `tavi ui` on a free port and signs a
  * new browser context in through its one-time link.
  */
 export async function openSession({
@@ -446,12 +446,19 @@ export async function openSession({
       );
     }
   }
-  async function openUi(browser, viewport = { width: 1280, height: 800 }, deviceScaleFactor = 1) {
+  async function openUi(browser, viewport = { width: 1280, height: 800 }, deviceScaleFactor = 1, touch = false) {
     const port = await freePort();
     // The link ends its line: read only once the whole token has arrived.
     const ui = start(dataDir, ["ui", "--print-url", "--port", String(port)], /(http:\/\/127\.0\.0\.1:\d+\/\S*#\S+)\r?\n/);
     const [, link] = await ui.matched;
-    const context = await browser.newContext({ viewport, deviceScaleFactor, locale: "en-GB", timezoneId: "Europe/London" });
+    const context = await browser.newContext({
+      viewport,
+      deviceScaleFactor,
+      hasTouch: touch,
+      isMobile: touch,
+      locale: "en-GB",
+      timezoneId: "Europe/London",
+    });
     const page = await context.newPage();
     // A link signs in once; the session cookie it leaves serves every page after it.
     await page.goto(link);

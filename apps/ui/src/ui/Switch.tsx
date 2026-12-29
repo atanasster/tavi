@@ -8,6 +8,7 @@ export function Switch({
   label,
   warning,
   hint,
+  describedBy,
   disabled,
   onToggle,
 }: {
@@ -17,6 +18,8 @@ export function Switch({
   readonly warning?: string | undefined;
   /** Why it cannot be pressed, said the same way without the warning colour. */
   readonly hint?: string | undefined;
+  /** The id of what is written about it beside it. */
+  readonly describedBy?: string | undefined;
   readonly disabled: boolean;
   readonly onToggle: () => void;
 }) {
@@ -30,7 +33,7 @@ export function Switch({
         className={warning === undefined ? "switch" : "switch switch-warning"}
         aria-checked={on}
         aria-label={label}
-        aria-describedby={said === undefined ? undefined : describedId}
+        aria-describedby={said === undefined ? describedBy : [describedBy, describedId].filter(Boolean).join(" ")}
         title={said === undefined ? label : `${label}. ${said}`}
         disabled={disabled}
         onClick={onToggle}

@@ -44,7 +44,7 @@ async function devices() {
       />
     </InWorkspace>,
   );
-  const rows = () => [...view.querySelectorAll(".row")].map((row) => row.textContent);
+  const rows = () => [...view.querySelectorAll(".setting-row")].map((row) => row.textContent);
   const end = async (label: string) => await clickSettled(view.querySelector(`[aria-label="Sign out ${label}"]`));
   return { view, rows, end, asked, signedOut: () => signedOut };
 }

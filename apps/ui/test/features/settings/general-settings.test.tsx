@@ -300,12 +300,12 @@ describe("a plugin turned off in Settings → General", () => {
     const on = await page();
     expect(checkbox(on, "Search flights with Kiwi.com")).not.toBeNull();
     expect(on.querySelector('input[aria-label="let the agent read videos"]')).not.toBeNull();
-    expect(on.textContent).toContain("Clear browser profile");
+    expect(on.textContent).toContain("Browser profile");
     expect(on.textContent).toContain("Browser thumbnails");
     const off = await page(["tavi.browser", "tavi.flights", "tavi.video"]);
     expect(checkbox(off, "Search flights with Kiwi.com")).toBeUndefined();
     expect(off.querySelector('input[aria-label="let the agent read videos"]')).toBeNull();
-    expect(off.textContent).not.toContain("Clear browser profile");
+    expect(off.textContent).not.toContain("Browser profile");
     expect(off.textContent).not.toContain("Browser thumbnails");
     expect(off.textContent).toContain("Timezone");
   });

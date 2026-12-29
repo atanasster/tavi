@@ -68,7 +68,7 @@
   margin-inline: calc(max(0%, (100% - var(--width-page)) / 2) - var(--space-2)) auto;
 }
 
-/* A section's lone text button (Clear browser profile…, Forget all recipes, Reset instance…): its words on the
+/* A section's lone text button (Forget all recipes, Reset instance…): its words on the
    column's edge with the paragraph above it, its padding outside it. */
 .settings > .actions > :is(.ghost, .button-danger-ghost):only-child,
 .danger-zone-actions > .button-danger-ghost:only-child {

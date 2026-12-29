@@ -88,7 +88,7 @@ export function Settings({
         ) : view === "access" ? (
           <Access />
         ) : view === "account" ? (
-          <MyAccount onChanged={onAccountChanged} />
+          <MyAccount account={account} onChanged={onAccountChanged} />
         ) : (
           <MyDevices account={account} />
         )

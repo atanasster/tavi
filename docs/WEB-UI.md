@@ -79,14 +79,19 @@ turns it away. The code works once, for five minutes, and stops working after
 five wrong ones, when you close the dialog, or when you make another.
 
 Settings → **My account** is each person's own: the name they sign in with and
-the others see, their language, their time zone and their password. A language or
-zone left at "As the household" is the one in Settings → General; one of your own
+the others see, their password, their language and their time zone, and where
+they are signed in, the same list as **My devices**. A language or a zone is
+saved as you pick it, and its row says **Saved**; a name shows **Save** beside
+it once you change it. What Tavi does not take is said on the row, and the
+language or zone from before is put back. A language or zone left at "As the
+household" is the one in Settings → General; one of your own
 is what Tavi uses with you, on the page, in your chats and on your channels, and
 your heartbeat's hours go by it. Schedules, reminders and to-dos made before a
 change keep the zone they were made in. A name somebody else here has is refused.
-**Clear browser profile…** forgets the sign-ins and cookies the agent's browser
-keeps for you; nobody else's agent uses them.
-A new password signs you out on every other device.
+**Change…** beside Password asks for the one you have now and a new one, which
+signs you out on every other device. **Clear…** beside Browser profile forgets
+the sign-ins and cookies the agent's browser keeps for you; nobody else's agent
+uses them.
 
 Everyone decides for their own chats: what waits for a yes is in your Command
 Center and notifications if it is in your chat, and in nobody else's. **Always

@@ -43,7 +43,12 @@ export function terminalLines(
 export interface Session {
   readonly dataDir: string;
   tavi(...rest: string[]): string;
-  openUi(browser: Browser, viewport?: { width: number; height: number }): Promise<{ context: BrowserContext; page: Page; link: string }>;
+  openUi(
+    browser: Browser,
+    viewport?: { width: number; height: number },
+    deviceScaleFactor?: number,
+    touch?: boolean,
+  ): Promise<{ context: BrowserContext; page: Page; link: string }>;
 }
 export function openSession(options: {
   configured: boolean;

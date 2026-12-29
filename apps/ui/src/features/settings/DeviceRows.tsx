@@ -14,6 +14,17 @@ const VIA_WORDS: Readonly<Record<SignInVia, UiKey>> = {
   public: "settings.devices.via.public",
 };
 
+/** Where a device is and when it was last used, or that it is the one this page is on. */
+export const signInWords = (
+  t: ReturnType<typeof useT>,
+  device: SignIn,
+  current: string | undefined,
+  timeZone: string | undefined,
+): string =>
+  device.id === current
+    ? t("settings.devices.current", { via: t(VIA_WORDS[device.via]) })
+    : t("settings.devices.seen", { via: t(VIA_WORDS[device.via]), when: when(device.lastSeenAt, timeZone) });
+
 /** The devices one person is signed in on, each with a way to sign it out. */
 export function DeviceRows({
   signIns,
@@ -35,11 +46,7 @@ export function DeviceRows({
         <li key={device.id} className="row">
           <span className="credential-name">
             <strong>{deviceName(t, device.label)}</strong>
-            <span className="meta-sm">
-              {device.id === current
-                ? t("settings.devices.current", { via: t(VIA_WORDS[device.via]) })
-                : t("settings.devices.seen", { via: t(VIA_WORDS[device.via]), when: when(device.lastSeenAt, timeZone) })}
-            </span>
+            <span className="meta-sm">{signInWords(t, device, current, timeZone)}</span>
           </span>
           <span className="actions">
             <RowAction

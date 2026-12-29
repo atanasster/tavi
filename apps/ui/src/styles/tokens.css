@@ -132,6 +132,7 @@
   --size-sidebar-rail: var(--bar-height);
   --size-touch: 44px;
   --size-touch-row: 48px;
+  --size-setting-row: 56px;
   --size-avatar-xs: 22px;
   --size-avatar-sm: 24px;
   --size-avatar: 28px;
@@ -176,6 +177,8 @@
   --width-welcome: 60rem;
   --width-welcome-rail: 15rem;
   --column: 880px;
+  /* A settings page made of rows: its words and its cards share it. */
+  --width-settings: 760px;
   --width-page: 920px;
   --width-page-wide: 1080px;
   --width-page-xwide: 1240px;

@@ -482,8 +482,8 @@ other host. A `file:` or other non-web URL is refused without asking.
 so the chat's next turn finds its pages and sign-ins as they were; it is closed
 by `tavi browser close <session-id>` or `tavi browser close --inactive`. Each
 person in a workspace keeps a browser profile of their own under `<data-dir>/browser-profiles/`
-(cookies, consent choices, sign-ins); Settings → General → **Clear browser
-profile…** (Settings → My account while the hub is on) or `tavi browser
+(cookies, consent choices, sign-ins); Settings → General →
+Browser profile → **Clear…** (Settings → My account while the hub is on) or `tavi browser
 clear-profile [--workspace <id>]` forgets yours.
 
 **History is kept 30 days.** Each session's pages are recorded by scheme, host,

@@ -10,6 +10,9 @@ import type { SettingActionProps, SettingSectionProps } from "./types.js";
 import { workspaceSettingsActions } from "./workspace-api.js";
 import { Failure, Notice } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
+import { Details } from "../../ui/Details.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow } from "../../ui/SettingRow.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { Command } from "../../ui/Command.js";
 import { shortDay } from "../../lib/time.js";
@@ -28,19 +31,27 @@ export function BrowserProfile({ busy, run }: SettingActionProps) {
   const admin = useAdmin();
   const [confirming, setConfirming] = useState(false);
   return (
-    <>
-      <h2>{t("settings.browser.profile.title")}</h2>
-      <p>
-        {t("settings.browser.profile.body")}
-        {admin ? (
-          <> {withParts(t("settings.browser.profile.command"), { command: <Command>tavi browser clear-profile</Command> })}</>
-        ) : null}
-      </p>
-      <div className="actions">
-        <Button variant="danger-ghost" disabled={busy !== undefined} onClick={() => setConfirming(true)}>
-          {busy === "browser-profile" ? t("settings.browser.profile.clearing") : t("settings.browser.profile.clear")}
-        </Button>
-      </div>
+    <SettingGroup title={t("settings.browser.profile.group")}>
+      <ActionRow
+        label={t("settings.browser.profile.title")}
+        help={t("settings.browser.profile.body")}
+        busy={busy !== undefined}
+        deeds={[
+          {
+            label: busy === "browser-profile" ? t("settings.browser.profile.clearing") : t("settings.browser.profile.clearShort"),
+            name: t("settings.browser.profile.clear"),
+            asks: true,
+            onPress: () => setConfirming(true),
+          },
+        ]}
+        details={
+          admin ? (
+            <Details of={t("settings.browser.profile.title")}>
+              {withParts(t("settings.browser.profile.command"), { command: <Command>tavi browser clear-profile</Command> })}
+            </Details>
+          ) : undefined
+        }
+      />
       {confirming ? (
         <Confirm
           title={t("settings.browser.profile.confirmTitle")}
@@ -63,7 +74,7 @@ export function BrowserProfile({ busy, run }: SettingActionProps) {
           }
         />
       ) : null}
-    </>
+    </SettingGroup>
   );
 }
 /**

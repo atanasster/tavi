@@ -25,6 +25,13 @@ export const ui = {
   "ui.parts.filterByPerson": "Filter by person",
   "ui.parts.everyone": "Everyone",
   "ui.parts.saving": "Saving…",
+  /** On a setting's row, just after its change was saved. */
+  "ui.setting.saved": "Saved",
+  "ui.setting.save": "Save",
+  "ui.setting.moreFor": "More for {name}",
+  /** Folds away what most people never need: a command, an id, an error's own words. */
+  "ui.details.title": "Details",
+  "ui.details.of": "Details: {what}",
   "ui.status.ok": "ok",
   "ui.status.active": "active",
   "ui.status.succeeded": "succeeded",

@@ -120,7 +120,7 @@ as the one who set Tavi up, is under
 `<data-dir>/browser-profiles/<workspace>-<hash>/`; everyone else's, people who
 write on a channel included, is a folder in `<workspace>-<hash>-people/` beside
 it. Because all of a person's sessions share it, every browser read counts as
-personal data. **Clear browser profile…** forgets yours and closes your open
+personal data. **Clear…** beside Browser profile forgets yours and closes your open
 browser sessions first: in Settings → General, or in Settings → My account while
 the hub is on. `tavi browser clear-profile [--workspace <id>]` does it for the
 one who set Tavi up, and with `--everyone` for every person in the workspace.
