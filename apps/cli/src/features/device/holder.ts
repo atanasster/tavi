@@ -44,7 +44,7 @@ export function holderOfDevice({ belongsTo }: Pick<DeviceRecord, "belongsTo">, {
  * Whom Tavi's own device answers as: the household once people have accounts, for it stands in a room as any other does.
  * It is in no list of devices, so nobody can say that it is one person's.
  */
-export const holderOfOwn = ({ mainPerson, accountsOn }: HomeNow): string => (accountsOn ? HOUSEHOLD_PRINCIPAL_ID : mainPerson);
+const holderOfOwn = ({ mainPerson, accountsOn }: HomeNow): string => (accountsOn ? HOUSEHOLD_PRINCIPAL_ID : mainPerson);
 
 /**
  * What each device here answers as once people have accounts, as `HubStatus.devices` has it: said before they do. Only an
