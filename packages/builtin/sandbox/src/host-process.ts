@@ -8,6 +8,7 @@ import { errorMessage } from "@tavi/contracts/util";
 import { sleep } from "@tavi/node-kit";
 
 import { shellQuote } from "./paths.js";
+import { readRefusals, refusalSuffix } from "./refusal-log.js";
 import {
   collectWindowsReadonlyFiles,
   filterMxcCallerEnv,
@@ -100,6 +101,37 @@ async function readRequest(): Promise<HostProcessRequest> {
   return JSON.parse(first) as HostProcessRequest;
 }
 
+/**
+ * macOS: files Seatbelt's refusals in srt's store, from the system log. The log never hands on what it got before it was
+ * listened to, and a command may be refused sooner than that: so a refusal is made on purpose, again until it arrives,
+ * and then the command's own will too. A log that does not answer costs the run two seconds, not its start.
+ */
+async function fileRefusals(commandId: string, cwd: string): Promise<void> {
+  const target = "/etc/hosts";
+  const { argv } = await SandboxManager.wrapWithSandboxArgv(
+    `/bin/cat ${target}`,
+    undefined,
+    { filesystem: { denyRead: [target], allowWrite: [], denyWrite: [] } },
+    undefined,
+    cwd,
+    { commandId },
+  );
+  const suffix = refusalSuffix(argv);
+  if (suffix === undefined) return;
+  const store = SandboxManager.getSandboxViolationStore();
+  readRefusals(suffix, (refusal) => store.addViolation({ ...refusal, timestamp: new Date() }));
+  const heard = (): boolean => store.getViolationsForCommand(commandId).length > 0;
+  const until = Date.now() + 2_000;
+  while (!stopping && !heard() && Date.now() < until) {
+    await new Promise<void>((resolve) => {
+      const child = spawn(argv[0] as string, argv.slice(1), { cwd, env: {}, stdio: "ignore" });
+      child.once("error", () => resolve());
+      child.once("close", () => resolve());
+    });
+    for (let waited = 0; waited < 50 && !heard(); waited += 5) await sleep(5);
+  }
+}
+
 async function main(): Promise<void> {
   const request = await readRequest();
   started = true;
@@ -132,8 +164,8 @@ async function main(): Promise<void> {
       send({ type: "request", host: dialed, port: port ?? 0, allowed });
       return allowed;
     },
-    // macOS: Seatbelt's refusals are read from the system log, so a networked run reports its file refusals too.
-    process.platform === "darwin",
+    // No log monitor of srt's: `fileRefusals` reads the log, so a networked run reports its file refusals too.
+    false,
     windowsMxcSdk === undefined ? undefined : { windowsMxcSdk },
   );
   armCredentials(request);
@@ -141,6 +173,8 @@ async function main(): Promise<void> {
   // there now: after `initialize`, so the helpers it started (socat's bridges) never inherit them.
   for (const [name, value] of Object.entries(request.credentials?.secrets ?? {})) process.env[name] = value;
   const commandId = `host-${String(process.pid)}`;
+  // A long-lived child's events are read by nobody.
+  if (process.platform === "darwin" && requestFile === undefined) await fileRefusals(`${commandId}-listens`, request.cwd);
   let code: number | null = null;
   let signal: NodeJS.Signals | null = null;
   if (isMxc) {

@@ -22,17 +22,20 @@ type Asked = Extract<ClientEvent, { readonly kind: "device.set" }>;
 describe("the settings of a device served by name", () => {
   const home = async (next: () => object) => {
     const mine = await homeWith("hall", "Hall", HALL, next, changesSettings);
-    /** The device's program: it takes what it is asked, but nothing over 80. */
+    /** The device's program: it takes what it is asked, but nothing over 80, nor what it had before somebody changed it there. */
     const connects = async () => {
       const { client, set } = await programOf(mine.directory, "hall");
       let reports = 0;
-      const says = async (applied: object) =>
-        await client.request("device", { action: "applied", ...applied } as never, `applied-${String((reports += 1))}`);
+      const changedThere = new Map<string, number>();
+      const says = async (applied: { readonly id: string; readonly value: unknown; readonly status: string; readonly n?: number }) => {
+        if (applied.status === "local") changedThere.set(applied.id, applied.n ?? 0);
+        return await client.request("device", { action: "applied", ...applied } as never, `applied-${String((reports += 1))}`);
+      };
       let took = 0;
       const answers = setInterval(() => {
         for (const { id, value, n } of set().slice(took)) {
           took += 1;
-          if (value === undefined) continue;
+          if (value === undefined || n <= (changedThere.get(id) ?? -1)) continue;
           const inForce = typeof value === "number" ? Math.min(value, 80) : value;
           void says({ id, value: inForce, status: inForce === value ? "applied" : "clamped", n });
         }

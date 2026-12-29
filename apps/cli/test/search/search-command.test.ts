@@ -56,14 +56,27 @@ const searxng = async () =>
 
 const directory = (): string => directories.create();
 
+/** `tavi search` on a data directory of its own. */
+const searches = () => {
+  const data = directory();
+  const run = async (...args: string[]) => {
+    const captured = capture();
+    const code = await main(["search", ...args, "--data-dir", data], { io: captured.io });
+    return { code, out: captured.stdout(), err: captured.stderr() };
+  };
+  return { data, run };
+};
+
+/** The three providers most of these start from. */
+const addsThree = async (run: ReturnType<typeof searches>["run"]) => {
+  expect((await run("add", "free", "--kind", "tavily")).code).toBe(EXIT.ok);
+  expect((await run("add", "home", "--kind", "searxng", "--base-url", "http://127.0.0.1:8888")).code).toBe(EXIT.ok);
+  expect((await run("add", "brave", "--kind", "brave", "--credential", "brave.apiKey")).code).toBe(EXIT.ok);
+};
+
 describe("tavi search", () => {
   it("says that nothing is searched once a second is added, or the only one asked is off, and changes nothing beside a damaged order", async () => {
-    const data = directory();
-    const run = async (...args: string[]) => {
-      const captured = capture();
-      const code = await main(["search", ...args, "--data-dir", data], { io: captured.io });
-      return { code, out: captured.stdout(), err: captured.stderr() };
-    };
+    const { data, run } = searches();
     expect((await run("add", "free", "--kind", "tavily")).err).toBe("");
     expect((await run("add", "home", "--kind", "searxng", "--base-url", "http://127.0.0.1:8888")).err).toContain("nothing is searched");
     await run("order", "free");
@@ -79,17 +92,10 @@ describe("tavi search", () => {
     expect((await run("list")).out).not.toContain("third");
   });
 
-  it("adds, lists, disables, enables and removes providers, refusing a configuration that cannot work", async () => {
-    const data = directory();
-    const run = async (...args: string[]) => {
-      const captured = capture();
-      const code = await main(["search", ...args, "--data-dir", data], { io: captured.io });
-      return { code, out: captured.stdout(), err: captured.stderr() };
-    };
+  it("adds and lists providers, and says which are asked, and which first", async () => {
+    const { run } = searches();
     expect((await run("list")).out).toContain("no search provider is configured");
-    expect((await run("add", "free", "--kind", "tavily")).code).toBe(EXIT.ok);
-    expect((await run("add", "home", "--kind", "searxng", "--base-url", "http://127.0.0.1:8888")).code).toBe(EXIT.ok);
-    expect((await run("add", "brave", "--kind", "brave", "--credential", "brave.apiKey")).code).toBe(EXIT.ok);
+    await addsThree(run);
     const listed = await run("list");
     expect(listed.out).toBe(
       "free\ttavily\t(keyless)\tenabled\nhome\tsearxng\thttp://127.0.0.1:8888\tenabled\nbrave\tbrave\tcredential brave.apiKey\tenabled\n",
@@ -106,9 +112,12 @@ describe("tavi search", () => {
     expect((await run("order", "a", "b", "c", "d", "e")).code).toBe(EXIT.usage);
     expect(await run("order", "home", "home")).toMatchObject({ code: EXIT.usage, err: expect.stringContaining("each provider id once") });
     expect((await run("order", "--reset", "--format", "json")).out).toContain('"asked": []');
-    await run("order", "home", "free");
+  });
 
-    // Refused, saying why, with nothing written.
+  it("refuses a configuration that cannot work, saying why, with nothing written", async () => {
+    const { data, run } = searches();
+    await addsThree(run);
+    const before = (await run("list")).out;
     const refusals = [
       await run("add", "keyless-brave", "--kind", "brave"),
       await run("add", "keyed-searx", "--kind", "searxng", "--base-url", "https://s.example", "--credential", "k.key"),
@@ -132,7 +141,13 @@ describe("tavi search", () => {
     expect(refusals[0]?.err).toContain("a brave provider needs a credentialRef");
     expect(refusals[3]?.err).toContain("already exists");
     expect(refusals[4]?.err).toContain("--kind must be one of tavily, brave, serper, searxng");
+    expect((await run("list")).out).toBe(before);
+  });
 
+  it("disables, enables and removes providers, and takes a removed one out of the order", async () => {
+    const { run } = searches();
+    await addsThree(run);
+    await run("order", "home", "free");
     expect((await run("disable", "home", "--format", "json")).out).toContain('"enabled": false');
     expect((await run("enable", "home")).out).toBe("home\tsearxng\thttp://127.0.0.1:8888\tenabled\n");
     expect((await run("remove", "free")).out).toBe("removed free\n");
@@ -142,7 +157,7 @@ describe("tavi search", () => {
     expect(
       JSON.parse((await run("list", "--format", "json")).out).providers.map((provider: { providerId: string }) => provider.providerId),
     ).toEqual(["home", "brave"]);
-  }, 15_000);
+  });
 
   it("tests a provider through the adapter web_search uses: an answer, or the typed refusal and exit 1", async () => {
     const instance = await searxng();

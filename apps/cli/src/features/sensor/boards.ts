@@ -123,7 +123,7 @@ function saidState({ kind, data = {} }: Report): { readonly id?: string; readonl
   return kind === "presence.entered" || kind === "presence.left" ? { on: kind === "presence.entered" } : undefined;
 }
 /** Which sensor of `board` said a state, and what. */
-export function stateSaid(
+function stateSaid(
   states: readonly BoardState[],
   board: string | null,
   report: Report,

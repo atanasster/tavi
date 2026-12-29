@@ -75,7 +75,8 @@ type ProjectTestOptions = NonNullable<TestProjectInlineConfiguration["test"]>;
 const PROJECT_OVERRIDES: Record<string, ProjectTestOptions> = {
   // The hook timeout covers an owner's shutdown (a 5 s drain, then a 5 s disposal deadline) after a test.
   "@tavi/cli": { hookTimeout: 30_000 },
-  "@tavi/canvas": { include: ["test/**/*.test.ts", "test/**/*.test.tsx"] },
+  // The hook timeout covers fetching every lazy page up front, which takes over 10 s on a loaded Windows runner.
+  "@tavi/canvas": { include: ["test/**/*.test.ts", "test/**/*.test.tsx"], hookTimeout: 30_000 },
   // The plugin's source reads its skills dictionary from the package's own git-ignored `assets/`: copied from
   // jobs-kit's export before every run, however the tests are started.
   "@tavi/plugin-jobs": { globalSetup: [join(repoRoot, "packages/external/jobs/scripts/dictionary.mjs")] },

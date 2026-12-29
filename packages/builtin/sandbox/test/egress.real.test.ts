@@ -57,7 +57,7 @@ describe.skipIf(MODE !== "srt")(`network runs (${process.platform})`, () => {
     resources: { timeoutMs: 30_000, maxOutputBytes: 65_536 },
   });
   /** curl fetches `url` through srt's proxy (it reads the proxy variables srt sets; Node needs 22.21+) and prints the status and body. */
-  const fetchLine = (url: string): string => `curl -s -m 10 -w ' %{http_code}\\n' '${url}' || echo failed`;
+  const fetchLine = (url: string): string => `curl -sS -m 10 -w ' %{http_code}\\n' '${url}' || echo failed`;
 
   it("reaches a granted host through its own proxy, records each request, and refuses what is not granted", async () => {
     const sandbox = createRuntimeSandbox({ host: createSandboxHost({ dataDirectory: root }) });
@@ -221,16 +221,17 @@ describe.skipIf(MODE !== "srt")(`network runs (${process.platform})`, () => {
 
   it("never dials this host by an address spelled another way, even for a run that may reach every host (the browser's grant)", async () => {
     const sandbox = createRuntimeSandbox({ host: createSandboxHost({ dataDirectory: root }) });
-    // curl sends an IPv4-mapped literal as written; srt dials it as 127.0.0.1.
+    // curl sends an IPv4-mapped literal as written; srt dials it as 127.0.0.1. The system's curl: 8.21 (Homebrew's on
+    // GitHub's Intel Macs) ends with "Out of memory" on such a literal, before it asks the proxy.
     const result = await sandbox.run(policy(["*"]), {
       command: "/bin/sh",
-      args: ["-c", fetchLine(`http://[::ffff:7f00:1]:${String(port)}/`)],
+      args: ["-c", `/usr/bin/${fetchLine(`http://[::ffff:7f00:1]:${String(port)}/`)}`],
       cwd: work,
       env: { PATH: process.env["PATH"] ?? "", HOME: work },
       inheritEnv: false,
     });
     expect(result.stdout, result.stderr).not.toContain("granted-ok");
-    expect(result.stdout).toContain(" 403");
+    expect(result.stdout, result.stderr).toContain(" 403");
     expect(result.requests).toEqual([{ host: "127.0.0.1", port, allowed: false, count: 1, allowedCount: 0 }]);
     await sandbox.close?.();
   }, 60_000);
@@ -343,15 +344,21 @@ describe.skipIf(MODE !== "srt")(`network runs (${process.platform})`, () => {
     it("never sends the value to an upstream whose certificate fails", async () => {
       const sandbox = sandboxWithCa();
       for (const host of ["expired.badssl.com", "wrong.host.badssl.com", "self-signed.badssl.com", "untrusted-root.badssl.com"]) {
-        const result = await sandbox.run(
-          credentialed([], [host]),
-          sh(`curl -s -m 15 -o /dev/null -w '%{http_code}\\n' -H "Authorization: Bearer $TAVI_TEST_TOKEN" https://${host}/ || echo failed`),
-        );
+        const attempt = () =>
+          sandbox.run(
+            credentialed([], [host]),
+            sh(
+              `curl -s -m 15 -o /dev/null -w '%{http_code}\\n' -H "Authorization: Bearer $TAVI_TEST_TOKEN" https://${host}/ || echo failed`,
+            ),
+          );
+        let result = await attempt();
+        // badssl.com does not always answer in time: no answer (000) says nothing of its certificate, so it is asked again.
+        for (let again = 0; again < 2 && result.stdout.startsWith("000"); again++) result = await attempt();
         // The proxy answers 502: the upstream's certificate failed, so no request, and no value, was sent.
         expect(result.stdout.trim(), `${host}: ${result.stderr}`).toBe("502");
       }
       await sandbox.close?.();
-    }, 120_000);
+    }, 240_000);
 
     it("keeps the CA's key from the command where only the CA's folder is denied, by name, as the owner denies its data directory's entries", async () => {
       // A data directory the command partly reads (its chat's folder), outside the temporary directory the other runs deny.

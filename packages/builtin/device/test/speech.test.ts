@@ -459,9 +459,13 @@ describe("SpeechChunker edge cases", () => {
 
   it("reads a long line once, and an unmatched bracket does not hold cuts for the rest of it", () => {
     const long = `${"word ".repeat(4000)}end.`;
-    const started = performance.now();
-    expect(streamed(long, "en", 4)).toHaveLength(1);
-    expect(performance.now() - started).toBeLessThan(250);
+    // The quickest of a few: a busy machine may hold up any one of them.
+    const took = Array.from({ length: 5 }, () => {
+      const started = performance.now();
+      expect(streamed(long, "en", 4)).toHaveLength(1);
+      return performance.now() - started;
+    });
+    expect(Math.min(...took)).toBeLessThan(250);
     expect(streamed(`See [this ${"x ".repeat(200)}. And more. Done.`)).toEqual([`See [this ${"x ".repeat(200)}.`, "And more.", "Done."]);
   });
 });
