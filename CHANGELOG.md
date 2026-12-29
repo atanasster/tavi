@@ -89,7 +89,8 @@ Setup, and a turn's steps are in the turn.
   who asks, and brings one in from its number or its code to its name in one window, or turns it away with **Not
   mine**: a device shows a number of six digits, you choose it among three, and press Yes on the device, or it
   shows a code to type; `tavi device join`, `waiting` and `decline` do the same. The page also says and changes
-  that name, and says when a device cannot find this Tavi by looking. No board asks yet
+  that name, and says when a device cannot find this Tavi by looking. A board with a
+  screen asks from the pages of its settings, once it has the software for that
   ([Web UI](docs/WEB-UI.md#hardware), [CLI](docs/CLI.md#tavi-door), [LINK.md](docs/LINK.md#3-over-the-network-classes-w-and-l)).
 - `tavi device pair <id>` gives a six-digit code, good for ten minutes and one
   board, and a board that gives it at the door joins that device. It is known by a

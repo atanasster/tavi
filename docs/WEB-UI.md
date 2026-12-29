@@ -193,7 +193,7 @@ for you come first.
   ([DEVICE.md](DEVICE.md#a-board-on-a-cable)).
 - **A device that asks to be added** is at the top of the page, and Settings has a dot for as
   long as it asks. It asks because somebody picked this Tavi on its screen
-  ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)); no board does yet. The name is what it
+  ([LINK.md](LINK.md#3-over-the-network-classes-w-and-l)). The name is what it
   calls itself. **Add it** shows three numbers: choose the one on the screen of the device in front
   of you, and once it was found press **Yes** there. A device that shows a code of eight digits
   is asked for that. The window then waits until the device has come, and goes on to its name and

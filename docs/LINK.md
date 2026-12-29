@@ -180,7 +180,7 @@ The server answers `paired`, with the token that lasts, and `waiting`. The unit 
 
 **Finding the server.** While it listens on a home network, the door announces itself there with DNS-SD over multicast DNS: the service `_tavi-door._tcp`, with the server's id for its name, and for its host's (`<id>.local`), at the door's port. Beside that it says the few words below, so whoever looks learns that a door is here, and of whose no more than the household chose to say. A unit whose server is not where it last was asks for `<id>._tavi-door._tcp.local` and dials what it is told. It checks the certificate there as anywhere: an announcement proves nothing. Some networks carry no multicast, so it tries the last address it knew too, and goes on trying both.
 
-**Picking a server on the device.** A unit with no home and a screen can list the servers near it: every `_tavi-door._tcp` that answers. For that a door says a few words beside its service, as DNS-SD's TXT record. Tavi's says all four: the name is the one below made of its id until a person chooses another, with `tavi door name`. **Later**: no board lists them yet.
+**Picking a server on the device.** A unit with no home and a screen can list the servers near it: every `_tavi-door._tcp` that answers. For that a door says a few words beside its service, as DNS-SD's TXT record. Tavi's says all four: the name is the one below made of its id until a person chooses another, with `tavi door name`. Boards with a screen list them on the pages of their settings.
 
 | Key | Says |
 | :--- | :--- |
