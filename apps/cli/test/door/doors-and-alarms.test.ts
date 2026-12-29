@@ -1,6 +1,6 @@
 import { canonicalJson, HardwareWatchesSchema, type HardwarePayload, type HardwareShown } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
-import { capture, freePort, waitFor } from "@tavi/test-support";
+import { capture, delay, freePort, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { OWNER_TIME } from "../../src/features/device/device-time.js";
@@ -14,6 +14,8 @@ import { addDevices } from "../support/named-devices.js";
 /** Two boards as they are on the network, from the code that lets each in to what the home is told of its door and its leak. */
 
 const MINUTE = 60_000;
+/** Well before the door tries again by itself what the owner refused. */
+const SOON_MS = 2_500;
 /** A contact on a board that is always there, and a leak sensor on one that wakes once in an hour. */
 const HATCH = canonicalJson({ manifest: 1, device: { model: "reed" }, events: [{ id: "reed", kind: "contact.door" }] });
 const WET = canonicalJson({
@@ -91,10 +93,11 @@ async function home() {
     root,
     device,
     hardware,
-    /** Lets `one` in by a code and approves what it says it is, as a person does. */
-    letIn: async (id: string, one: ReturnType<typeof board>): Promise<void> => {
+    /** Lets `one` in by a code and approves what it says it is, as a person does; `first` is what the board says and does meanwhile. */
+    letIn: async (id: string, one: ReturnType<typeof board>, first?: () => Promise<void> | void): Promise<void> => {
       await one.connects(/the code (\d{6})/.exec((await device("pair", id)).out)?.[1]);
       await waitFor(async () => (await shown(id)).reviews.length === 1);
+      await first?.();
       const review = (await shown(id)).reviews[0];
       await hardware({ action: "approve", id, board: review?.board ?? undefined, digest: review?.digest ?? "" } as HardwarePayload);
     },
@@ -116,6 +119,25 @@ async function home() {
 }
 
 describe("a board with a contact and a board with a leak sensor", () => {
+  it("are known as soon as each is approved, by what each said before, and by nothing until then", { timeout: 60_000 }, async () => {
+    const at = await home();
+    const hatch = board(at.port, at.root, "reed", HATCH, "reed");
+    const wet = board(at.port, at.root, "wet-foot", WET, "floor");
+    /** Says it as a board does that was just let in, and only then: the owner has refused it by the time a person looks. */
+    const once = (one: ReturnType<typeof board>, id: string, on: boolean) => async (): Promise<void> => {
+      one.says(on);
+      await delay(1_000);
+      expect(await at.watch(id)).toBeUndefined();
+      expect(at.line()).toBeUndefined();
+    };
+    await at.letIn("balcony", hatch, once(hatch, "balcony", false));
+    await waitFor(async () => (await at.watch("balcony"))?.said?.on === false, SOON_MS);
+    expect(await at.watch("balcony")).toMatchObject({ is: "door", said: { on: false, lost: false } });
+    await at.letIn("cellar", wet, once(wet, "cellar", true));
+    await waitFor(async () => (await at.watch("cellar"))?.said?.on === true, SOON_MS);
+    await waitFor(() => at.line() === "Sounding: a water leak alarm.");
+  });
+
   it("are let in, placed and told of, through a leak, a pulled plug, a sleep and a restart", { timeout: 60_000 }, async () => {
     const at = await home();
     const { port, root, watch, line, snapshot } = at;

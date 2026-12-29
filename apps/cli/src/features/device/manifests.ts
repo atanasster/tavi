@@ -318,7 +318,11 @@ export function watchTold<Told>(
   };
 }
 
-/** Tells `send` what device `id` is called and where it stands, and again when either is another: what it was told before it watched may be old. */
+/**
+ * Tells `send` what device `id` is called and where it stands, and again when either is another: what it was told before it
+ * watched may be old. Also once what one of its boards is was approved, though it is called the same: what was refused of
+ * that board until then may be taken now.
+ */
 export const watchName = (
   registry: Pick<DeviceRegistry, "get" | "manifests" | "onChange">,
   id: string,
@@ -328,12 +332,14 @@ export const watchName = (
   watchTold(
     async () => {
       const device = registry.get(id);
-      return device === undefined ? undefined : await namedAs(registry, device);
+      if (device === undefined) return undefined;
+      const approved = device.manifests.flatMap(({ part, approved: one }) => (one === null ? [] : [[part, one.digest]]));
+      return { named: await namedAs(registry, device), approved };
     },
     (changed) =>
       registry.onChange(async ({ kind, device }) => {
         if (kind === "changed" && device.id === id) await changed();
       }),
-    send,
+    ({ named }) => send(named),
     failed,
   );

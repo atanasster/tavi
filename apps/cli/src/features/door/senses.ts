@@ -128,6 +128,8 @@ export interface BoardSenses {
   readonly health: (message: Said<"health">, halfTripMs: number) => void;
   /** The owner begins anew, and has forgotten: all is said again as it is next read. */
   readonly again: () => void;
+  /** The owner may take now what it refused, a board that was just approved: what is still to be said is said at once. */
+  readonly retry: () => void;
   /**
    * It is gone: of what was still to be said only how a sensor is that says a state, which stands until it is back. That one
    * sounds is said until the owner took it, the board says otherwise (`outdone`), or `stop`.
@@ -203,13 +205,17 @@ export function boardSenses({
   const down = new Map<string, boolean>();
 
   const age = (ageMs: number, halfTripMs: number): number => Math.min(AGE_MAX_MS, Math.round(ageMs + halfTripMs));
+  /** How often `retry` was called: what was asked before the last of them, and refused after it, waits for nothing either. */
+  let retries = 0;
   /** Tells the owner, and notes it as the last said under `name`; `answered` is told whether that is done with: it was taken, or another was said since. */
   const tellOnce = (name: string, value: unknown, sensed: Sensed, answered?: (isDone: boolean) => void): void => {
     const mine = { value, atMs: nowMs() };
+    const triedAt = retries;
     told.set(name, mine);
     void tell(sensed).then((taken) => {
       if (taken || told.get(name) !== mine) return answered?.(true);
-      told.set(name, { refused: value, refusedMs: nowMs() });
+      if (triedAt === retries) told.set(name, { refused: value, refusedMs: nowMs() });
+      else told.delete(name);
       answered?.(false);
     });
   };
@@ -244,6 +250,8 @@ export function boardSenses({
   interface ByName<Value> {
     /** Takes the newest of `id`, made `ageMs` ago: said as soon as it may be. */
     readonly take: (id: string, value: Value, ageMs: number) => void;
+    /** Says at once what may be said by now. */
+    readonly retry: () => void;
     readonly close: () => void;
     readonly owes: () => boolean;
     readonly outdone: (id: string) => void;
@@ -341,6 +349,7 @@ export function boardSenses({
         owed.set(id, { value, madeMs: nowMs() - ageMs });
         sayOwed();
       },
+      retry: sayOwed,
       close: () => {
         gone = true;
         if (!lastWord) return stop();
@@ -601,6 +610,12 @@ export function boardSenses({
     again: () => {
       told.clear();
       for (const [id, { on, madeMs }] of lastStates) states.take(id, on, Math.max(0, nowMs() - madeMs));
+    },
+    retry: () => {
+      retries += 1;
+      for (const [name, last] of told) if ("refusedMs" in last) told.delete(name);
+      readings.retry();
+      states.retry();
     },
     close: () => {
       readings.close();

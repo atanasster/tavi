@@ -249,7 +249,8 @@ describe("a device's manifest", () => {
       for (const part of ["uno", "ear"]) await devices.approve("hall", part, sha256Hex(text));
       const confirms = [{ part: "uno", button: "b1" }];
       expect((await standingOf(devices, "hall"))?.confirms).toEqual(confirms);
-      expect(heard.map((named) => named.confirms)).toEqual([undefined, confirms]);
+      // It hears of each approval, though that of the other board makes nothing else of what it is told.
+      expect(heard.map((named) => named.confirms)).toEqual([undefined, confirms, confirms]);
       stop();
       // Whoever approves it is told which they are.
       const hall = devices.get("hall") ?? expect.fail();

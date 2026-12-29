@@ -177,6 +177,28 @@ describe("a board's sensors that say a state", () => {
     expect(told).toHaveLength(taken);
   });
 
+  it("are tried again at once when the owner may take them now, also one it was just asked about", async () => {
+    const { told, owner, senses, says } = board();
+    owner.takes = false;
+    says("hatch", false);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    says("sink", false);
+    // The answer about the sink is a refusal still, and comes after this.
+    owner.takes = true;
+    senses.retry();
+    await vi.advanceTimersByTimeAsync(SECOND);
+    expect(told.map(({ id, on, ageMs, atMs }) => [id, on, ageMs, atMs])).toEqual([
+      ["hatch", false, 0, 0],
+      ["sink", false, 0, SECOND],
+      ["hatch", false, SECOND, SECOND],
+      ["sink", false, 0, SECOND],
+    ]);
+    // What was taken is not said again for it.
+    senses.retry();
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    expect(told).toHaveLength(4);
+  });
+
   it("wait for none of its readings, however many of those there are", () => {
     const { told, readings, senses, says } = board();
     for (let n = 0; n < 200; n += 1) senses.declared({ type: "reading", id: `r${String(n)}`, value: n, ageMs: 0 }, 0);

@@ -474,6 +474,8 @@ export function openRooms({
           // The words of that language are the owner's to give.
           if (speaksOtherwise) room.session.offersChanged();
           tell(room);
+          // It is told this too once a board of its was approved, whose doors and alarms were refused until then.
+          for (const { senses } of boards) senses.retry();
           // Each of them, since a button that may no longer say yes has its light on still.
           if (screens.asks()) for (const board of room.boards) if (board.welcomed) light(room, board);
         },
