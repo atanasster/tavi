@@ -49,21 +49,26 @@ const piece = (body: Buffer, from: number, to: number) => ({
 const idOf = (answer: Awaited<ReturnType<Asking>>): string =>
   (answer.result as { attachment?: { artifactId: string } } | undefined)?.attachment?.artifactId ?? "";
 
+type Repositories = Awaited<ReturnType<typeof home>>["repositories"];
+
 /** A chat of Sam's, by its id. */
-async function chatOfSams(repositories: Awaited<ReturnType<typeof home>>["repositories"]): Promise<string> {
+const chatOfSams = async (repositories: Repositories): Promise<string> => await chatOf(repositories, SAM, "sam");
+
+/** A chat of `principalId`'s: `task-<name>`. */
+async function chatOf(repositories: Repositories, principalId: string, name: string): Promise<string> {
   const { task } = await repositories.tasks.admit({
     prompt: fixturePromptPolicy,
     workspaceId: "default",
-    principalId: SAM,
-    operationKey: "sams",
+    principalId,
+    operationKey: `chat-${name}`,
     kind: "start",
     intent: { prompt: "hi" },
     checkpointNamespace: "",
     origin: "ipc",
     now: "2026-03-01T00:00:00.000Z",
-    newTaskId: "task-sam",
-    newThreadId: "thread-sam",
-    newAdmissionId: "admission-sam",
+    newTaskId: `task-${name}`,
+    newThreadId: `thread-${name}`,
+    newAdmissionId: `admission-${name}`,
   });
   return task.taskId;
 }
@@ -145,7 +150,9 @@ describe("what the owner keeps for a page", () => {
   });
 
   it("remembers each person's pins, and the main admin's wherever they ask", async () => {
-    const { admin, sam, terminal } = await home();
+    const { admin, sam, terminal, repositories } = await home();
+    await chatOfSams(repositories);
+    await chatOf(repositories, "operator", "admin");
     const pinning = (pin: string) => ({
       action: "set",
       workspaceId: "default",
