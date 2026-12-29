@@ -126,7 +126,7 @@ describe("tavi ui --service", () => {
     expect(held.port).not.toBe(DEFAULT_HUB_PORT);
     const on = await owner.terminal.request(
       "hub",
-      { action: "on", password: PASSWORD, port: held.port, listen: ["10.255.255.254"] },
+      { action: "on", password: PASSWORD, port: held.port, listen: ["10.255.254.254"] },
       "on-1",
     );
     expect(on.ok).toBe(true);
@@ -140,7 +140,7 @@ describe("tavi ui --service", () => {
     const owner = await hubOwner(directory, running);
     const held = await heldPort();
     await held.close();
-    const hub = { action: "on", password: PASSWORD, port: held.port, listen: ["10.255.255.254"] };
+    const hub = { action: "on", password: PASSWORD, port: held.port, listen: ["10.255.254.254"] };
     expect((await owner.terminal.request("hub", hub, "on-1")).ok).toBe(true);
     const left = directories.create();
     for (const name of ["ipc.json", "ipc.token"]) cpSync(join(directory, "runtime", name), join(left, name));

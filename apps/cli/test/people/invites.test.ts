@@ -60,7 +60,7 @@ describe("joining while the hub is turned off", () => {
     });
     try {
       const turn = async (on: boolean) => {
-        const payload = on ? ({ action: "on", password: PASSWORD, listen: ["10.255.255.254"] } as const) : ({ action: "off" } as const);
+        const payload = on ? ({ action: "on", password: PASSWORD, listen: ["10.255.254.254"] } as const) : ({ action: "off" } as const);
         expect((await hub.command(payload, hostCaller(false))).ok).toBe(true);
       };
       await turn(true);

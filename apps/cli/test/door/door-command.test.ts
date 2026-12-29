@@ -96,12 +96,12 @@ describe("tavi door", () => {
   it("is turned on and off with no owner running, for the next one", async () => {
     const directory = directories.create();
     expect((await door(directory, "status")).out).toContain("The door is off");
-    const on = await door(directory, "on", "--listen", "10.255.255.254");
+    const on = await door(directory, "on", "--listen", "10.255.254.254");
     expect(on.code).toBe(EXIT.ok);
-    expect(on.out).toContain("  10.255.255.254:9443\n");
+    expect(on.out).toContain("  10.255.254.254:9443\n");
     expect(on.out).toContain("run `tavi serve` and `tavi door serve`");
     expect((await door(directory, "on", "--listen", "0.0.0.0")).code).not.toBe(EXIT.ok);
-    expect(JSON.parse((await door(directory, "status", "--format", "json")).out)).toMatchObject({ on: true, listen: ["10.255.255.254"] });
+    expect(JSON.parse((await door(directory, "status", "--format", "json")).out)).toMatchObject({ on: true, listen: ["10.255.254.254"] });
     expect((await door(directory, "off")).out).toContain("The door is off");
   });
 

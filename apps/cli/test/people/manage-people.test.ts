@@ -34,7 +34,7 @@ async function home() {
     tailscale: { serve: async () => ({ url: TAILNET_URL }), stop: async () => undefined },
   });
   opened.push(accounts);
-  const on = await accounts.hub.command({ action: "on", name: "Ana", password: PASSWORD, listen: ["10.255.255.254"] }, HOST);
+  const on = await accounts.hub.command({ action: "on", name: "Ana", password: PASSWORD, listen: ["10.255.254.254"] }, HOST);
   if (!on.ok) throw new Error(on.error.message);
 
   const ask = async (payload: PeoplePayload, caller: Caller = HOST) => await accounts.people.people(payload, caller);
@@ -67,7 +67,7 @@ describe("an admin and the household's people", () => {
     const { token, urls, ...invite } = await done<PeopleLinkResult>({ action: "invite", name: "Leo", role: "member" });
     expect(invite).toMatchObject({ kind: "invite", name: "Leo", expiresAt: "2026-03-08T08:00:00.000Z" });
     // And the name of the computer the test runs on, when it has one.
-    expect(urls[0]).toBe("http://10.255.255.254:8790");
+    expect(urls[0]).toBe("http://10.255.254.254:8790");
     const list = await done<PeopleListResult>({ action: "list" });
     expect(list.people.map(({ person, signIns }) => [person.name, person.role, signIns.map((one) => one.id)])).toEqual([
       ["Ana", "admin", []],
@@ -285,7 +285,7 @@ describe("an admin and the household's people", () => {
     const { accounts, done } = await home();
     const named = accounts.hub.urls();
     const answering = "http://10.255.255.253:8790";
-    await accounts.hub.command({ action: "on", listen: ["10.255.255.254", "10.255.255.253"] }, HOST);
+    await accounts.hub.command({ action: "on", listen: ["10.255.254.254", "10.255.255.253"] }, HOST);
     accounts.hub.attach(() => undefined).served(1, [answering]);
     expect(named).not.toContain(answering);
     expect((await done<PeopleLinkResult>({ action: "invite", name: "Leo", role: "member" })).urls).toEqual([answering]);

@@ -615,7 +615,7 @@ describe("following the hub", () => {
       (await owner.terminal.request("hub", payload, `ui-${payload.action}-${String((turns += 1))}`)).result as HubStatus;
     const port = await freePort();
     // An address no computer of a test has: `tavi ui` follows, and can open nothing.
-    await hub({ action: "on", password: PASSWORD, port, listen: ["10.255.255.254"] });
+    await hub({ action: "on", password: PASSWORD, port, listen: ["10.255.254.254"] });
     const uiAt = async (options: Partial<UiCommandOptions> = {}): Promise<{ bridge: UiBridge; stop: () => Promise<unknown> }> => {
       let stop: () => void = () => undefined;
       const stopped = new Promise<void>((resolve) => (stop = resolve));

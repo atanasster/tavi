@@ -21,8 +21,8 @@ afterEach(async () => {
   directories.cleanup();
 });
 
-/** An address no computer of a test has: nothing is opened for it. */
-const LISTEN = ["10.255.255.254"];
+/** An address no computer of a test has: nothing is opened for it. (WSL2 has 10.255.255.254 on each.) */
+const LISTEN = ["10.255.254.254"];
 const OTHER_PASSWORD = "four wooden garden chairs";
 
 async function hub(dataDirectory: string, options: Partial<HubCommandOptions> & Pick<HubCommandOptions, "action">, stdin = "") {
@@ -90,7 +90,7 @@ describe("tavi hub", () => {
     const on = await hub(directory, { action: "on", name: "Ana", listen: LISTEN, passwordStdin: true }, `${PASSWORD}\r\n`);
     expect(on.exit, on.err).toBe(0);
     expect(on.out).toContain("Ana signs in at");
-    expect(on.out).toContain(`http://10.255.255.254:${String(DEFAULT_HUB_PORT)}\n`);
+    expect(on.out).toContain(`http://10.255.254.254:${String(DEFAULT_HUB_PORT)}\n`);
     expect(on.out).toContain(where === "at a running owner" ? "run `tavi ui`" : "run `tavi serve` and `tavi ui`");
     expect(on.out).toContain("The http addresses are not encrypted");
     expect(on.out).not.toContain(PASSWORD);
@@ -98,7 +98,7 @@ describe("tavi hub", () => {
     // The password is kept: none is asked for again.
     expect((await hub(directory, { action: "on", port: 8800 })).exit).toBe(0);
     const url = await hub(directory, { action: "url" });
-    expect(url).toMatchObject({ exit: 0, out: "http://10.255.255.254:8800\n" });
+    expect(url).toMatchObject({ exit: 0, out: "http://10.255.254.254:8800\n" });
     expect(url.err).toContain("Nothing answers there yet");
     expect(JSON.parse((await hub(directory, { action: "status", format: "json" })).out)).toMatchObject({
       mode: "hub",
@@ -247,12 +247,12 @@ describe("tavi people", () => {
 
     const made = await people("invite", "Sam", "--role", "admin");
     expect(made, made.err).toMatchObject({ exit: 0 });
-    expect(made.out).toMatch(/An invite for Sam\..*\n {2}http:\/\/10\.255\.255\.254:8790\/#join=[\w-]{43}\n/u);
+    expect(made.out).toMatch(/An invite for Sam\..*\n {2}http:\/\/10\.255\.254\.254:8790\/#join=[\w-]{43}\n/u);
     expect((await people("list")).out).toMatch(/^Ana · main admin · 0 devices\nSam · invited, until \d{4}-\d\d-\d\d\n$/u);
     expect((await people("cancel-invite", "sam")).exit).toBe(0);
     expect(await people("cancel-invite", "Sam")).toMatchObject({ exit: 4 });
     const json = JSON.parse((await people("invite", "Sam", "--format", "json")).out) as { url: string; token: string };
-    expect(json.url).toBe(`http://10.255.255.254:8790/#join=${json.token}`);
+    expect(json.url).toBe(`http://10.255.254.254:8790/#join=${json.token}`);
 
     // Nobody is asked about who cannot be removed: the main admin stays, and somebody a channel knows has no account.
     expect((await people("role", "Ana", "member")).err).toContain("stay an admin");
@@ -274,7 +274,7 @@ describe("tavi people", () => {
     expect(role, role.err).toMatchObject({ exit: 0, out: expect.stringContaining("Sam is an admin now") });
     expect((await people("list")).out).toContain("Sam · admin · 0 devices");
     expect((await people("role", "Sam", "member")).out).toContain("Sam is a member now");
-    expect((await people("reset-link", "Sam")).out).toMatch(/\n {2}http:\/\/10\.255\.255\.254:8790\/#reset=[\w-]{43}\n/u);
+    expect((await people("reset-link", "Sam")).out).toMatch(/\n {2}http:\/\/10\.255\.254\.254:8790\/#reset=[\w-]{43}\n/u);
     expect(await people("remove", "Sam", "--yes")).toMatchObject({ exit: 0, out: expect.stringContaining("Sam is no longer here") });
     const left = (await people("list")).out;
     expect(left).toMatch(/^Ana · main admin · 0 devices\nSam · removed, everything of theirs is erased on \d{4}-\d\d-\d\d · \S+\n$/u);

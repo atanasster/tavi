@@ -138,8 +138,8 @@ describe("the door's listener", () => {
     const { port, listener, dial, seen } = await door();
     const client = await dial();
     const other = await freePort();
-    expect(await listener.listen(other, ["127.0.0.1", "10.255.255.254"])).toEqual(["10.255.255.254"]);
-    expect(seen.log.at(-1)).toContain("could not listen on 10.255.255.254");
+    expect(await listener.listen(other, ["127.0.0.1", "10.255.254.254"])).toEqual(["10.255.254.254"]);
+    expect(seen.log.at(-1)).toContain("could not listen on 10.255.254.254");
     expect([await listens(port), await listens(other)]).toEqual([false, true]);
     // Whoever was connected at the port before is not cut off by the move.
     expect(client.socket.readyState).toBe(WebSocket.OPEN);
@@ -152,10 +152,10 @@ describe("the door's listener", () => {
     const { port, listener, seen } = await door();
     const misses = (): number => seen.log.filter((line) => line.includes("could not listen")).length;
     for (let look = 0; look < 3; look += 1)
-      expect(await listener.listen(port, ["127.0.0.1", "10.255.255.254"])).toEqual(["10.255.255.254"]);
+      expect(await listener.listen(port, ["127.0.0.1", "10.255.254.254"])).toEqual(["10.255.254.254"]);
     expect(misses()).toBe(1);
     listener.stop();
-    await listener.listen(port, ["10.255.255.254"]);
+    await listener.listen(port, ["10.255.254.254"]);
     expect(misses()).toBe(2);
   });
 
