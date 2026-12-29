@@ -792,7 +792,7 @@ gives you with the fares, and which the browser uses when no source answers.
   [--forget <host> | --forget-all]` and Settings → Abilities → Web browser list and forget them.
 - **Site profiles.** A plugin can ship site profiles for the sites it browses,
   each off until you turn it on (`tavi apps sites <app> <site> on|off`, or the
-  app's page in Connected apps). A profile's hosts open without
+  app's page in Settings → Apps). A profile's hosts open without
   `--browser-allow-host`, and its rules hold in code: pages per task and per day
   at a courtesy interval; a site Tavi never browses itself (`navigate: false`)
   only reads a page you opened; a site read for the chat only (`assist-only`)

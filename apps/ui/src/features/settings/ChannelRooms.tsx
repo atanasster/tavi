@@ -3,17 +3,14 @@ import { useCallback, useEffect, useState } from "react";
 import {
   triggerInWords,
   type ChannelConnectionView,
-  type ChannelsIngressAnswer,
-  type ChannelsListAnswer,
   type ChannelsPayload,
   type ChannelsGrantsAnswer,
   type ChannelsRoomsAnswer,
 } from "@tavi/contracts";
 
-import { useAction } from "../../hooks/use-action.js";
 import { Empty } from "../../ui/Empty.js";
 import { Modal } from "../../ui/Modal.js";
-import { ActionNote, BusyFieldset, Failure, StatusBadge, StatusNote } from "../../ui/Parts.js";
+import { BusyFieldset, Failure, StatusBadge, StatusNote } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { request } from "./channels-api.js";
 import { Button } from "../../ui/Button.js";
@@ -352,68 +349,5 @@ export function RoomsAndGrants({ connection, onClose }: { connection: ChannelCon
         </BusyFieldset>
       </form>
     </Modal>
-  );
-}
-export function Ingress({ data, reload }: { data: ChannelsListAnswer; reload: () => void }) {
-  const t = useT();
-  const { client } = useWorkspace();
-  const [port, setPort] = useState(data.ingress.port);
-  const [publicUrl, setPublicUrl] = useState(data.ingress.publicUrl ?? "");
-  const { busy, note, tone, run } = useAction(reload);
-  const save = (): Promise<void> =>
-    run("ingress", async () => {
-      const answer = await request<ChannelsIngressAnswer>(client, { action: "ingress", port, publicUrl: publicUrl.trim() });
-      if (!answer.ok) return answer;
-      if (answer.value.notApplied !== undefined)
-        return { ok: true, value: t("settings.ingress.notApplied", { reason: answer.value.notApplied }) };
-      return { ok: true, value: t("settings.ingress.saved") };
-    });
-  return (
-    <form
-      className="settings-panel"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save();
-      }}
-    >
-      <h2 className="settings-section-title">{t("settings.ingress.title")}</h2>
-      <BusyFieldset busy={busy !== undefined} className="settings-fields">
-        <p className="settings-description">{withParts(t("settings.ingress.help"), { path: <code>/hooks/</code> })}</p>
-        <label>
-          {t("settings.ingress.port")}
-          <input
-            aria-label={t("settings.ingress.port")}
-            type="number"
-            min={1024}
-            max={65535}
-            required
-            value={port}
-            onChange={(event) => setPort(Number(event.target.value))}
-          />
-        </label>
-        <label>
-          {t("settings.ingress.publicOptional")}
-          <input
-            aria-label={t("settings.ingress.public")}
-            type="url"
-            placeholder="https://hooks.example.com/tavi"
-            maxLength={2048}
-            value={publicUrl}
-            onChange={(event) => setPublicUrl(event.target.value)}
-          />
-        </label>
-        <div className="actions">
-          {/* Off until something is changed, as every Save on these pages (Mac mini tests). */}
-          <Button
-            variant="primary"
-            type="submit"
-            disabled={port === data.ingress.port && publicUrl.trim() === (data.ingress.publicUrl ?? "")}
-          >
-            {busy === "ingress" ? t("ui.parts.saving") : t("settings.ingress.save")}
-          </Button>
-        </div>
-      </BusyFieldset>
-      <ActionNote tone={tone} note={note || undefined} />
-    </form>
   );
 }

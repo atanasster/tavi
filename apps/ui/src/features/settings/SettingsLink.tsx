@@ -36,6 +36,7 @@ export function SettingsLink({
 }: {
   readonly to: readonly [view: SettingsView, sub?: string];
   readonly onOpen: OpenSettings;
+  readonly icon?: ReactNode;
   readonly label: string;
   readonly help?: ReactNode;
   readonly value?: ReactNode;

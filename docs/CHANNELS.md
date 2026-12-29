@@ -45,7 +45,7 @@ sequenceDiagram
     C->>Ch: poll for new messages
   end
   C->>O: inbound event
-  O->>O: binding check against People on channels
+  O->>O: is the sender allowed?
   alt unbound sender
     O->>O: held, not run
   else bound
@@ -138,14 +138,14 @@ When the agent is added to a room nobody listed, or such a room speaks, the hear
 - The room is told when its context is turned on. `--context off` turns it off again.
 - In such a room, a task can also read the room's latest messages mid-task with `messaging.recent` (up to 20, paging back with `before`), labelled the same way and untrusted. It reads only the task's own room, and is offered only on a connection that has a room set to `recent`.
 
-**Grants**. The operator can grant or deny one tool per room or per person, on a connection: `tavi channels grant <connection> room|contact <id> <tool> allow|deny`, or *Rooms* on the connection in Settings → Apps.
+**Grants**. The operator can grant or deny one tool per room or per person, on a connection: `tavi channels grant <connection> room|contact <id> <tool> allow|deny`, or **Rooms** on the channel's page in Settings → Apps.
 - A `deny` holds whatever else would allow the tool: in a room and its threads, or in one person's one-to-one chat. It holds even where `serve --messaging-allow-tool` lifts the tool.
 - An `allow` is only for one person in their one-to-one chat, on a chat channel (Telegram, Discord). It lifts a tool the messaging profile holds back there, and the tool is still asked about as anywhere else. On an email channel a contact grant can only deny: a sender's address can be forged, and an email thread is not a one-to-one chat.
 - A room is never allowed a tool: it can never be granted `sandbox.run`, `fs.write` or `fs.edit`, or anything else.
-- No grant brings a Personal account's tools into a room: a mailbox's, an MCP server's or a plugin's account marked Personal in Connected apps is never offered or callable in a room's turn, the operator's own included. A room's group tools (polls, events) stay offered.
+- No grant brings a Personal account's tools into a room: a mailbox's, an MCP server's or a plugin's account marked Personal (**Only you** on its app's page) is never offered or callable in a room's turn, the operator's own included. A room's group tools (polls, events) stay offered.
 - The group tools — `messaging.create_poll`, `messaging.poll_results`, `messaging.end_poll`, `messaging.create_event` and `messaging.recent` — are not offered in a one-to-one DM, which has no members to poll, invite or read back; `messaging.send` and the group tools are not offered in a turn that answers no channel conversation either (Home, the terminal, the canvas).
 - `tavi channels grants <connection>` lists the grants, and `grants <connection> revoke <id>` revokes one from its chat's next turn. Removing a connection erases its grants.
-- *Rooms* in Settings → Apps also turns each room's context on and off.
+- **Rooms** on the channel's page in Settings → Apps also turns each room's context on and off.
 
 ## Discord
 
@@ -162,10 +162,10 @@ The review lists the hosts the plugin reaches (`discord.com`, `gateway.discord.g
 
 **Setting it up.**
 1. You bring your own bot. Create an application at discord.com/developers, add a bot, and turn **Public Bot** off.
-2. Paste the bot's token into Settings → Apps → Add connection → Discord, or `tavi channels add discord --secret-file token=<path>`.
-3. The invite link to use is under the connection's account in Connected apps, and **Test** (`tavi channels test`) prints it too. It asks for View Channel, Send Messages, Send Messages in Threads, Embed Links, Attach Files, Read Message History, Send Polls and Create Events (permissions 580817017490432). Both also warn if Public Bot is still on, if a privileged intent Tavi does not use is turned on, or if the bot's role in a server lacks Send Polls or Create Events (invite the bot again with the current link).
-4. The bot connects with the Guilds, Guild Messages and Direct Messages intents (4609), none of them privileged. A room set to read its recent messages ([Room context](#rooms)) also needs the application's **Message Content** intent, which you turn on in the Developer Portal; without it, that room reads only the message that addresses the bot. Connected apps and `tavi channels test` say whether it is on.
-5. DM the bot, and allow your Discord user ID in People on channels, or pair with a code.
+2. Paste the bot's token into Settings → Apps → **Find an app** → Discord, or `tavi channels add discord --secret-file token=<path>`.
+3. The invite link to use is under the connection's account on Discord's page in Settings → Apps, and **Test message** (`tavi channels test`) prints it too. It asks for View Channel, Send Messages, Send Messages in Threads, Embed Links, Attach Files, Read Message History, Send Polls and Create Events (permissions 580817017490432). Both also warn if Public Bot is still on, if a privileged intent Tavi does not use is turned on, or if the bot's role in a server lacks Send Polls or Create Events (invite the bot again with the current link).
+4. The bot connects with the Guilds, Guild Messages and Direct Messages intents (4609), none of them privileged. A room set to read its recent messages ([Room context](#rooms)) also needs the application's **Message Content** intent, which you turn on in the Developer Portal; without it, that room reads only the message that addresses the bot. Discord's page and `tavi channels test` say whether it is on.
+5. DM the bot, and pair with a code in Settings → People, or allow your Discord user ID there.
 
 **What it does.**
 - **DMs** with the people you allowed.
@@ -207,7 +207,7 @@ The review lists the hosts the plugin reaches (`discord.com`, `gateway.discord.g
   - Buttons go in rows of five, and a refusal button is red.
   - In a room where the bot lacks a permission, the send fails and its error names the permissions it needs.
 - **Health.**
-  - A revoked token (a 401, or Gateway close 4004) is a sign-in to repair in Connected apps.
+  - A revoked token (a 401, or Gateway close 4004) is a sign-in to repair on Discord's page in Settings → Apps.
   - An intent the application has not turned on (close 4014) is a provider setting to repair. Neither reconnects until it is fixed.
   - Otherwise the Gateway resumes after a drop and reconnects with backoff, and REST requests follow Discord's rate-limit buckets.
 - **One receiver per bot.** A second connection with the same application is refused while the first runs.
@@ -226,7 +226,7 @@ Reply `try 2` in that chat within a week, or just `2` within a day, to start the
 
 **Disable** a connection to pause it: everything it brought in stays. **Remove** keeps a connection's history too ("delete keeps history"), except on a channel whose descriptor says `retention: "purge-on-remove"` — Telegram, and the group channels whose platform terms require that an app's data goes when it stops (Telegram's Bot terms s.4.2(c), Discord's Developer Terms s.5(b)).
 
-There, `tavi channels remove` (and *Remove* in Settings → Apps) first says what will go — conversations, messages, files, chat notes and the routine and heartbeat targets on it — and offers an export of each conversation, and goes on only with `--yes` (or the dialog's confirmation).
+There, `tavi channels remove` (and **Remove…** on the channel's page in Settings → Apps) first says what will go — conversations, messages, files, chat notes and the routine and heartbeat targets on it — and offers an export of each conversation, and goes on only with `--yes` (or the dialog's confirmation).
 
 24 hours after the removal, at the owner's next retention sweep, every conversation the connection held, in every epoch, is forgotten as `tavi tasks history <task> forget --with-memory` forgets one — its turns, the words of its messages, its fold archives and the memory its chats taught — with every checkpoint of its thread. Then go its inbox and outbox rows, deliveries, inbound notes, the people allowed on it, its rooms, where its approval rounds were delivered, and the media its senders brought in.
 
@@ -264,36 +264,43 @@ A channel without buttons gets the card as text with `/memory keep 1 · /memory 
 
 **The memory digest on channels**. Once a week while proposals wait, and sooner when one is within 7 days of expiring that no digest has shown yet, each person's waiting proposals are gathered into a digest card at the first check after 09:00 in the workspace's time zone ([MEMORY.md B.1](MEMORY.md#b1-reviewing-proposals)). A person other than the operator gets it in their own direct chat — the newest one if they have several, never a group — and the operator gets it in Home and on each of their delivery targets that is a direct chat whose sender is bound to them (one send per target, `memory-card:<card>:<connection>:<chat>`). It is the same kind of card with the same press handler: at most 10 titles, numbered, a sensitive one never named, "and N more — Review" past them, and *Keep all* / *Discard all* / *Review* where the channel has buttons (*Keep all* keeps only the plain proposals it lists — a sensitive one, an update or a tidy-up waits — and sends a *Saved* card whose *Undo* forgets exactly those); the `/memory` commands as text where it has none; the text and "Open Tavi to review." by email. A forget edits every message the digest was sent as, as it does a card's. A chat whose memory is off or private gets none, and `tavi memory config digest off` stops it everywhere.
 
-Settings → People explicitly binds a sender on one of the workspace's connections to a person ID; the sender field is labelled as that connection's channel says — a numeric Telegram **user** ID (not a username or group chat ID), or an exact email sender address. Use the same person ID across channels only for the same person; it controls access to their private memory. Whoever is allowed here is one of the people Tavi knows: the form offers them by name under *Who is this?*, so the next channel of theirs needs no ID typed, and Settings → People lists them, to be [invited](WEB-UI.md#people) to an account. The account is then the same person: their chats, memory and Home stay theirs, and their channels call them by the name they chose for it. Somebody [taken out](PRIVACY.md#somebody-who-leaves-the-household) cannot be allowed again under their old ID. A sender allowed as somebody with an account reads and writes that person's chats, so an admin who signed in more than fifteen minutes ago gives their password again for it, and only the main admin, or the computer Tavi runs on, allows a sender as the main admin. Use `operator` only when deliberately granting the local operator's identity.
+## Who may write
 
-An optional display name is the name the Command Center shows for that person (the person ID otherwise); a name the sender chose for themself on the platform, which pairing falls back on, is used only for somebody nobody has named; allowing the same person again with another name renames them on every binding in the workspace, and `tavi bindings bind --name` does the same.
+Nobody can reach the agent on a channel until you allow them. Settings → People lists who may, on which channel, and lets the next one in; a channel's page in Settings → Apps shows its own under **Who may write to Tavi here**.
 
-Bindings apply to new inbound processing immediately. Revoking access does not cancel already-running tasks or erase history; somebody with no account, no open invite and no other sender is no longer listed under People. Unknown senders remain unbound and cannot start agent conversations.
+**Whom a sender is.** Allowing binds a sender on one of the workspace's connections to a person: **Me**, one of the people Tavi knows, or **Someone new**, whose ID is made from their name (it can be changed under **Details**, and stays the same when the name changes). Choose a person again for the next channel of theirs only when it is the same person; it controls access to their private memory. Someone new is listed in Settings → People, to be [invited](WEB-UI.md#people) to an account. The account is then the same person: their chats, memory and Home stay theirs, and their channels call them by the name they chose for it. Somebody [taken out](PRIVACY.md#somebody-who-leaves-the-household) cannot be allowed again under their old ID. A sender allowed as somebody with an account reads and writes that person's chats, so an admin who signed in more than fifteen minutes ago gives their password again for it, and only the main admin, or the computer Tavi runs on, allows a sender as the main admin. From the terminal, use `operator` only when deliberately granting the local operator's identity.
+
+The name is what the Command Center shows for that person (the person ID otherwise); a name the sender chose for themself on the platform, which pairing in the terminal falls back on, is used only for somebody nobody has named. `tavi bindings bind --name` with another name renames them on every binding in the workspace.
+
+Bindings apply to new inbound processing immediately. Unlinking somebody does not cancel already-running tasks or erase history; somebody with no account, no open invite and no other sender is no longer listed under People. Unknown senders remain unbound and cannot start agent conversations.
 
 A bound email sender's message starts a conversation only when Mailgun verified it (SPF and DKIM pass, with the From header's domain matching the sending address's, and every DKIM signature the message carries made for that domain — so a pass is the From domain's own, not some other domain's signature); otherwise it is held and the sender is told, at most once a day, that it could not be verified.
 
-*Trust this person's unverified messages* (only on a channel that checks each message's sender itself, such as email; or `tavi bindings bind --trust-unverified yes`) admits that person's unverified mail for someone whose own mail setup is broken; anyone can then write as them, and unverified mail still never decides an approval. This page does not grant access to local settings or configure outbound destination permissions.
+*Trust this person's unverified messages* (only on a channel that checks each message's sender itself, such as email; or `tavi bindings bind --trust-unverified yes`) admits that person's unverified mail for someone whose own mail setup is broken; anyone can then write as them, and unverified mail still never decides an approval. **Stop trusting unverified** on their page holds it again. Allowing somebody does not grant access to local settings or configure outbound destination permissions.
 
-**Pair with a code** (`tavi channels link` / `tavi channels pair` from the CLI, or **Pair with a code** in Settings → People and the onboarding connect wizard) spares finding a sender's id: fill in the connection, person ID and display name, and the page (or terminal) shows a one-time 8-character code (`XXXX-XXXX`), valid for 10 minutes (the terminal prints its local expiry time), along with `/link XXXX-XXXX` and — on a channel whose descriptor declares a `pairing` deep link, once the connection's test names its account — a QR code and that link (Telegram's is `https://t.me/<bot>?start=XXXX-XXXX`). A connection that failed to open or is turned off gets no code, since no message could reach it: the CLI says why it isn't running and names Settings → Apps and `tavi channels list`; People on channels and Welcome say it isn't running and link to Settings → Apps, which shows why. People on channels's panel speaks to you when **This is me** is ticked (*Pair yourself (Sam)*, *Send this code to the agent on Telegram from your own account*) and names anyone else by their display name; it says an already-allowed account's messages are not read as a code only when someone on that connection is allowed, and its live status changes only when the pairing does (the last check's time sits beside it).
+**Pair with a code** (`tavi channels link` / `tavi channels pair` from the CLI, or **Pair with a code** in Settings → People and the onboarding connect wizard) spares finding a sender's id: say where they write and who they are, and the page (or terminal) shows a one-time 8-character code (`XXXX-XXXX`), valid for 10 minutes (the terminal prints its local expiry time), along with `/link XXXX-XXXX` and — on a channel whose descriptor declares a `pairing` deep link, once the connection's test names its account — a QR code and that link (Telegram's is `https://t.me/<bot>?start=XXXX-XXXX`). A connection that failed to open or is turned off gets no code, since no message could reach it: the CLI says why it isn't running and names Settings → Apps and `tavi channels list`; People and Welcome say it isn't running and link to Settings → Apps, which shows why. Its live status changes only when the pairing does (the last check's time sits beside it).
 
 The person scans the QR code (which makes Telegram send `/start XXXX-XXXX`), sends `/link XXXX-XXXX`, or sends the bare code to the agent on that channel. The first message carrying it (its first line, case and dashes aside) from a sender nobody has allowed yet claims it, and the page or terminal shows who sent it (display name and sender ID).
 
-Nothing is allowed until you confirm with **Allow them** (or `y` / `--yes` in the CLI); **Not them** (or `n`) discards it. When **This is me** is ticked, the sender is allowed as whoever is signed in on the page (the main admin while the hub is off), and People on channels asks *Is this you?* as Welcome does, with **Yes, it's me** and **Not me**, and says *You're allowed* once you confirm. If no display name was entered up front, the sender's platform display name is saved automatically on confirmation.
+Nothing is allowed until you confirm with **Allow them** (or `y` / `--yes` in the CLI); **Not them** (or `n`) discards it. When it is **Me**, the sender is allowed as whoever is signed in on the page (the main admin while the hub is off), and the page asks *Is this you?* as Welcome does, with **Yes, it's me** and **Not me**, and says *You're paired* once you confirm.
 
-The code's message is held like any unknown sender's, never started as a conversation, and an email that fails its sender checks claims nothing. Codes live in the running owner: one not used before a restart is gone. To revoke an allowed person later, use **Revoke access** in Settings → People or `tavi channels unlink <connection> <sender>` (`tavi channels revoke <connection> <sender>`).
+**Allow without a code**, folded in the same dialog, takes a sender you know already; the field is labelled as that connection's channel says — a numeric Telegram **user** ID (not a username or group chat ID), or an exact email sender address.
 
-Secrets use the existing private credential store (encrypted when credential encryption is enabled); API responses expose only whether keys are present. Blank fields retain saved keys. Nonsecret settings are stored as connection rows in the database, so the database snapshot includes them; secrets stay in the credential store. People on channels use the existing database identity-binding repository.
+The code's message is held like any unknown sender's, never started as a conversation, and an email that fails its sender checks claims nothing. Codes live in the running owner: one not used before a restart is gone. To take an allowed person's channel away later, use **Unlink…** on their page in Settings → People or `tavi channels unlink <connection> <sender>` (`tavi channels revoke <connection> <sender>`).
+
+Secrets use the existing private credential store (encrypted when credential encryption is enabled); API responses expose only whether keys are present. Blank fields retain saved keys. Nonsecret settings are stored as connection rows in the database, so the database snapshot includes them; secrets stay in the credential store. Who may write uses the existing database identity-binding repository.
 
 ## Managing connections
 
-Settings → Apps lists the current workspace's connections, each with its status, and adds, edits, tests and removes them.
+Each channel is an app in Settings → Apps, and its connections are the accounts on its page ([APPS.md](APPS.md#a-channels-page)): how each is, who may write there, its settings, a test and its removal.
 
 **The form and its buttons**
 
 - Every channel's form is drawn from its descriptor — its settings, its secrets and its setup help — so a channel a plugin adds is configured here the same way as Telegram and Mailgun email.
-- **Add connection** picks an installed channel. Settings → Apps → Discover adds a channel set up with keys alone in one sheet too: its setup help and pages, its keys tested, then pairing yourself with a code. One that needs settings, such as Mailgun email, is added here.
-- **Test** sends a short message to a target you enter.
-- **Remove** closes the connection and deletes its stored secrets, keeping its conversations in history.
+- **Find an app** adds an installed channel. One set up with keys alone has a sheet of its own: its setup help and pages, its keys tested, then pairing yourself with a code. One that asks for more, such as Mailgun email, shows its whole form. **Another account** on the channel's page adds a second connection.
+- **Name, account and keys** changes a saved one; its secrets are shown only as saved.
+- **Test message** sends a short message to a person allowed there or a target you enter, while the connection is running.
+- **Remove…** closes the connection and deletes its stored secrets, keeping its conversations in history.
 - The page speaks IPC `channels` (`catalog`, `list`, `save`, `delete`, `test`, `probe` (the account's check and setup notes, no message sent), `ingress`, `people`, `allow`, `revoke`; pairing with `pair`, `pairing`, `confirm-pair`, `cancel-pair`; signing in with `oauth-client`, `oauth-client-clear`, `oauth-start`, `oauth-status`, `oauth-disconnect`, `oauth-callback` and `ui-port`).
 
 **Saving, enabling and disabling**
@@ -312,7 +319,7 @@ Settings → Apps lists the current workspace's connections, each with its statu
 
 **A channel that is no longer installed**
 
-- A connection whose channel is not installed (a channel plugin disabled or removed) is shown as *provider missing* and kept closed. It can still be removed. A built-in channel whose pack this install left out (Telegram's, `tavi plugins install tavi.telegram`; Gmail's, `tavi plugins install tavi.gmail`; Mailgun's, `tavi plugins install tavi.mailgun`) says that instead, with how to install it; changing its settings or secrets, testing or pairing it, and for Gmail signing it in or changing its OAuth client, is refused with the same words until it is, while turning it off or on still works. A Gmail account keeps its Google sign-in meanwhile; signing it out or removing it deletes the token here only, never revoking it at Google (the answer says why), changing Google's OAuth client from another app signs it out here (connect it again once the pack is back), and an email trigger on it (Gmail's or Mailgun's) does not fire until the pack is back. A Mailgun connection keeps its API key and signing key; its webhook is not served meanwhile (see [the webhook listener](#the-webhook-listener)).
+- A connection whose channel is not installed (a channel plugin disabled or removed) is shown by `tavi channels list` as *provider missing* and kept closed. **Settings → Apps** still lists it, says its channel is no longer installed, and can remove it. A built-in channel whose pack this install left out (Telegram's, `tavi plugins install tavi.telegram`; Gmail's, `tavi plugins install tavi.gmail`; Mailgun's, `tavi plugins install tavi.mailgun`) says that instead, with how to install it; changing its settings or secrets, testing or pairing it, and for Gmail signing it in or changing its OAuth client, is refused with the same words until it is, while turning it off or on still works. A Gmail account keeps its Google sign-in meanwhile; signing it out or removing it deletes the token here only, never revoking it at Google (the answer says why), changing Google's OAuth client from another app signs it out here (connect it again once the pack is back), and an email trigger on it (Gmail's or Mailgun's) does not fire until the pack is back. A Mailgun connection keeps its API key and signing key; its webhook is not served meanwhile (see [the webhook listener](#the-webhook-listener)).
 - Nothing about it is deleted, and it opens again once the channel is back.
 
 **Pacing and delivery status**
@@ -321,7 +328,7 @@ Settings → Apps lists the current workspace's connections, each with its statu
 - On Telegram a JPEG, PNG or WebP picture of up to 10 MB is sent as a photo, shown in the chat; one Telegram will not draw (too long a side, as a full-page screenshot may be) goes as a document instead, as every other file does.
 - When the provider still says to slow down (a 429 with a wait of a minute or less), the send is held for that long and tried again, up to three times, instead of failing.
 - A channel that reports what became of a message — delivered, read, bounced, failed — has that recorded on the send, never undone by a status that arrives late.
-- Each connection's row in Settings → Apps says when it last took a message in or sent one in this run of the owner, and why its last send failed.
+- A channel's page in Settings → Apps says when each connection last took a message in or sent one in this run of the owner, and why its last send failed.
 
 ## Email through Mailgun
 
@@ -332,7 +339,7 @@ Settings → Apps lists the current workspace's connections, each with its statu
 
 ## The webhook listener
 
-Every channel that receives webhooks shares one listener, the ingress. The **Webhooks** section of Settings → Apps sets the local webhook port and public address, shared by every channel. The saved listener binds to `127.0.0.1` (`127.0.0.1` by default).
+Every channel that receives webhooks shares one listener, the ingress. Settings → Apps → **Address for incoming messages** sets its port and its public address, shared by every channel. The saved listener binds to `127.0.0.1` (`127.0.0.1` by default).
 
 **Routes**
 
@@ -364,13 +371,13 @@ The listener's limits keep one address from taking every slot or byte from real 
 
 ## Gmail
 
-**Gmail** connects your own Gmail account: a Google account, added from Connected apps → Discover → **Google** or in Settings → Apps.
+**Gmail** connects your own Gmail account: a Google account, added from Settings → Apps → **Find an app** → **Google**.
 
 **What it reads**
 
 - While **Reach Tavi by email** (its `receive` setting, on by default) is off, it takes nothing in, and asks Google for none of Gmail's access unless the mailbox's tools are on.
 - While it is on, it is a way to reach the agent, not access to your mailbox: it reads only mail carrying its label (`tavi` by default — give it with a Gmail filter, for example for mail to `you+tavi@gmail.com`), checks for it every 30 seconds, and labels each message it took in `<label>-processed`, so as a channel the agent never sees the rest of your inbox.
-- Reading, drafting and sending in the mailbox itself is a separate opt-in per account, off by default, on the account's app page (*Let the agent read and draft in this mailbox*; see [APPS.md](APPS.md#a-gmail-mailbox)).
+- Reading, drafting and sending in the mailbox itself is a separate opt-in per account, off by default, on the account's app page (**Read the mailbox and write drafts**; see [APPS.md](APPS.md#a-gmail-mailbox)).
 - Attachments are not sent or taken in yet.
 
 **What it sends**
@@ -385,14 +392,14 @@ The listener's limits keep one address from taking every slot or byte from real 
 
 **Signing in**
 
-- It signs in with the one Google client every Google app shares: a *Desktop app* client of your own, made once from a Google app's connect sheet in Connected apps (**Set up Google**, [APPS.md](APPS.md#connecting)) or entered under **OAuth app** in Settings → Apps.
+- It signs in with the one Google client every Google app shares: a *Desktop app* client of your own, made once from a Google app's connect sheet (**Set up Google**, [APPS.md](APPS.md#connecting)) or entered under **OAuth app** in the connection's **Name, account and keys**.
 - A Desktop client comes back to `tavi ui` on any port, so there is no redirect address to register and no port to keep; it comes back to this computer only, never through the public address.
 - An app left in *Testing* signs in for 7 days at a time; publishing it may need Google's review of the `gmail.modify` scope.
 
-**The same account in Connected apps**
+**The same account on its page**
 
-- A Gmail connection is also an account on Gmail's page in Connected apps, which connects, disconnects and adds another account; there its account can also let the agent use its calendar ([APPS.md](APPS.md#a-google-accounts-calendar)).
-- Because Google revokes a sign-in for every client of the same Cloud project, disconnecting Gmail while another connection of the same Google account (in another workspace, say) still uses that account's sign-in deletes it here only, and says which app keeps it — from Connected apps or `tavi apps disconnect`, and equally from *Disconnect* in Settings → Apps (its confirm names the app) or `tavi channels disconnect` (its output does).
+- A Gmail connection is the account on its page in Settings → Apps, which connects, disconnects and adds another account; there its account can also let the agent use its calendar ([APPS.md](APPS.md#a-google-accounts-calendar)).
+- Because Google revokes a sign-in for every client of the same Cloud project, disconnecting Gmail while another connection of the same Google account (in another workspace, say) still uses that account's sign-in deletes it here only, and says which app keeps it — from **Disconnect…** on its page (its confirm names the app) or `tavi apps disconnect`, and equally from `tavi channels disconnect` (its output does).
 - Only the last app signed in with that project and account revokes it at Google.
 
 ## Signing in with OAuth
@@ -449,7 +456,7 @@ Where the provider sends the browser back depends on the channel:
 
 **Attachments**
 
-- A message's attachments are taken in by the owner, not by the channel: a channel names what it received, and only for a sender allowed in People on channels (on email, a verified one) does the owner download it, check its size against the channel's cap and its type — from the file's leading bytes — against the types the channel takes, and keep it as an artifact marked untrusted.
+- A message's attachments are taken in by the owner, not by the channel: a channel names what it received, and only for a sender allowed there (on email, a verified one) does the owner download it, check its size against the channel's cap and its type — from the file's leading bytes — against the types the channel takes, and keep it as an artifact marked untrusted.
 - The types are images, PDF, plain text and audio; on Telegram and Discord also video — MP4, MOV, WebM, 3GP and Matroska, Telegram's round video messages and animations included, each taken once — and on email video within the message's 10 MiB.
 - Anything else is not stored, and the message carries a note saying how many attachments were skipped and why.
 - A redelivered message's attachment is the same artifact, not a second copy.
@@ -516,6 +523,6 @@ Messaging channels, webhook ingress, one-time pairing codes, room governance, an
 | **Runtime Messaging Host** | `packages/runtime/src/messaging/service.ts`, `channel-host.ts`, `ingress.ts`, `pairing.ts`, `room-policy.ts`, `media-intake.ts`, `send-pacer.ts`, `identity.ts`, `split-text.ts` | Manages connector lifecycles (`channel-host.ts`), HTTP webhook ingress (`ingress.ts`), 10-minute one-time pairing codes and `/start` or `/link` deep-link matching (`pairing.ts`), room admission and mention policies (`room-policy.ts`), attachment intake (`media-intake.ts`), and rate-limited outbound delivery (`send-pacer.ts`). |
 | **Built-in & External Connectors** | `packages/builtin/telegram/src/*` (`@tavi/plugin-telegram`), `packages/builtin/mailgun/src/*` (`@tavi/plugin-mailgun`), `packages/builtin/gmail/src/*` (`@tavi/plugin-gmail`), `packages/builtin/local/src/*` (`@tavi/plugin-local`), `packages/external/discord/src/*` (`@tavi/plugin-discord`) | Long-polling and Bot API delivery with link previews disabled (`telegram`), signed webhook & MIME parsing (`mailgun`), OAuth label polling and mailbox tools (`gmail`), local testing loopback (`local`), and Discord Gateway bot (`discord.channel`). |
 | **Persistence** | `packages/runtime/src/persistence/messaging-connection-repository.ts`, `channel-group-repositories.ts`, `store/messaging.ts` | Stores channel connections, identity bindings, paired sender display names, room allowlists, held inbox items, and contact tool grants. |
-| **CLI & Web Canvas** | `apps/cli/src/features/{channels,bindings,inbox}/*`, `apps/ui/src/features/settings/ChannelPeople.tsx`, `apps/ui/src/features/welcome/ConnectSteps.tsx`, `apps/ui/src/ui/QrCode.tsx` | Implements `tavi channels` (`add`, `link`, `pair`, `people`, `unlink`, `revoke`, `rooms`, `grant`, `ingress`), `tavi bindings`, `tavi inbox`, and browser QR-code / deep-link pairing in **Settings → Apps** and **Welcome**. |
+| **CLI & Web Canvas** | `apps/cli/src/features/{channels,bindings,inbox}/*`, `apps/ui/src/features/settings/{People,PersonPage,ChannelPeople,ChannelConnectionForm,ChannelRooms,ChannelTestSend}.tsx`, `apps/ui/src/features/apps/{ChannelAccount,ChannelSheet,IncomingAddress}.tsx`, `apps/ui/src/features/welcome/ConnectSteps.tsx`, `apps/ui/src/ui/QrCode.tsx` | Implements `tavi channels` (`add`, `link`, `pair`, `people`, `unlink`, `revoke`, `rooms`, `grant`, `ingress`), `tavi bindings`, `tavi inbox`, and browser QR-code / deep-link pairing in **Settings → Apps** and **Welcome**. |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) for how `ChannelHost` and `MessagingService` are wired in the owner.

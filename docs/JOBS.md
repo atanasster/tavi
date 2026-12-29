@@ -39,7 +39,7 @@ because those sources take their key in the query or as Basic auth), and the
 heartbeat signal source it adds (`watches`). It refuses to start beside the
 owner.
 
-It appears in Connected apps as **Jobs** (category Search), a Personal app:
+It appears in **Settings → Apps** as **Jobs** (category Search), a Personal app:
 only you, the operator, are offered its tools, and never in a chat whose memory
 is that chat's own. Its results are your personal data as well as untrusted
 third-party text.
@@ -62,7 +62,7 @@ of the national sources are under *Advanced* on the app's page.
 | `countries` | Countries to search when a query names none, comma-separated ISO codes (`US,DE`). |
 | `forget` | Empties the plugin's store once, at its next start; later starts keep what is saved since. Set it back to `false` and on again to empty it again. |
 
-Set the keys on the app's page in Connected apps, or from the CLI as for any
+Set the keys on the app's page in **Settings → Apps**, or from the CLI as for any
 plugin credential.
 
 ## Sources
@@ -176,8 +176,8 @@ without memory: change your profile and the agent proposes an update.
 
 Where no source covers a board, the agent can read it in your browser, within
 the board's **site profile**. The plugin ships one per board whose terms the
-research read, each off until you turn it on (the app's page in Connected
-apps, *Sites this app may browse*, or `tavi apps sites jobs <site> on`):
+research read, each off until you turn it on (the app's page in
+**Settings → Apps**, *Sites this app may browse*, or `tavi apps sites jobs <site> on`):
 
 | Profile | What Tavi may do |
 | --- | --- |
@@ -234,7 +234,7 @@ signatures and consent to a background check — are refused on every site, in
 eight languages, by the field's own name and labels whatever the observation
 called it; so is a field the page hides (a honeypot). See [BROWSER.md](BROWSER.md#what-the-browser-refuses).
 
-**ATS profiles** (turn each on in Connected apps, *Sites this app may browse*):
+**ATS profiles** (turn each on in Settings → Apps, *Sites this app may browse*):
 Greenhouse, Lever, Ashby, Workable, Personio, Recruitee, Teamtailor, Workday,
 SmartRecruiters and SAP SuccessFactors, each with its final control (SmartRecruiters' is unverified); SuccessFactors' final control is its "Apply", so every
 "Apply" on its hosts is yours. At most 10 applications reach their last step a

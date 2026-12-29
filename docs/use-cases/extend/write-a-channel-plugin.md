@@ -151,9 +151,9 @@ Open **Settings → Advanced → Plugins**. Before any of its code runs, the plu
 
 ## 4. Approve it, enable it and add a connection
 
-Run `tavi plugins approve acme.parrot 1.0.0 --in-process`, choose **Enable** (or `tavi plugins enable acme.parrot`), and restart `tavi serve`. Then add a connection with your API's address and the two secrets, each read from a file: `tavi channels add parrot --apiUrl https://parrot.example/api --secret-file apiToken=./parrot-token --secret-file webhookSecret=./parrot-webhook-secret`. **Settings → Apps** offers the same form, drawn from your manifest, and shows the connection running, with **No one allowed** until you allow someone.
+Run `tavi plugins approve acme.parrot 1.0.0 --in-process`, choose **Enable** (or `tavi plugins enable acme.parrot`), and restart `tavi serve`. Then add a connection with your API's address and the two secrets, each read from a file: `tavi channels add parrot --apiUrl https://parrot.example/api --secret-file apiToken=./parrot-token --secret-file webhookSecret=./parrot-webhook-secret`. **Settings → Apps → Find an app** offers the same form, drawn from your manifest, and Parrot's page shows the connection, with **Nobody yet** beside **Who may write to Tavi here** until you allow someone.
 
-![Settings → Apps: the Parrot connection, running, marked No one allowed: it answers no one until you allow a person on it](../../assets/use-cases/extend/write-a-channel-plugin/04-approve-it-enable-it-and-add-a-connection.webp)
+![Settings → Apps, Parrot: the connection, connected, and Who may write to Tavi here, Nobody yet: it answers no one until you let somebody write](../../assets/use-cases/extend/write-a-channel-plugin/04-approve-it-enable-it-and-add-a-connection.webp)
 
 ## 5. Point the service at Tavi
 
@@ -166,9 +166,9 @@ Choose a port for Tavi's webhook listener, `tavi channels ingress --port 48733`,
 
 ## 6. Allow yourself
 
-Nobody reaches Tavi until you allow them. Open **Settings → People**, choose the Parrot connection, enter your own Parrot user, `u-sam`, tick **This is me**, and choose **Allow person**. Someone else gets a person ID of their own instead, with their own memory, and you decide their approvals.
+Nobody reaches Tavi until you allow them. Open **Settings → People** and choose **Pair with a code…** beside **Somebody else**. **Who is this?** says **Me**, as nobody writes yet. Open **Details**, enter your own Parrot user, `u-sam`, and choose **Allow without a code**. Someone new gets chats and a memory of their own instead, and you decide what Tavi asks about for them.
 
-![Allow a person: the Parrot connection, Parrot user u-sam, This is me ticked, and Allow person](../../assets/use-cases/extend/write-a-channel-plugin/06-allow-yourself.webp)
+![Pair with a code: Who is this? Me, and under Details the Parrot user u-sam and Allow without a code](../../assets/use-cases/extend/write-a-channel-plugin/06-allow-yourself.webp)
 
 ## 7. Say hello
 

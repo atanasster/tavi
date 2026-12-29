@@ -1,51 +1,51 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { AppCategory, AppHealth, ConnectableApp } from "@tavi/contracts";
+import type { AppHealth, ConnectableApp } from "@tavi/contracts";
 
-import { ANNOUNCER_ID } from "../shell/a11y.js";
-import { useT } from "../../lib/i18n.js";
-import { FilterChip, LoadState, PageHead, PageNote, SearchField } from "../../ui/Parts.js";
-import { mcpActions } from "../settings/plugins-api.js";
-import { SettingsLink, type OpenSettings } from "../settings/SettingsLink.js";
-import { appActions } from "./apps-api.js";
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
+import { translateCore, useT } from "../../lib/i18n.js";
+import { mapOutcome } from "../../lib/ipc.js";
+import { Confirm } from "../../ui/Confirm.js";
+import { Empty } from "../../ui/Empty.js";
+import { LoadState, PageHead, PageNote, SearchField } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow, LinkRow } from "../../ui/SettingRow.js";
+import { CommandDetails } from "../settings/CommandDetails.js";
+import { mcpActions } from "../settings/plugins-api.js";
+import { SettingsLink, type OpenSettings } from "../settings/SettingsLink.js";
+import { ANNOUNCER_ID } from "../shell/a11y.js";
+import { AppLink } from "../shell/AppLink.js";
+import { appsPath } from "../shell/route.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { AppDetail } from "./AppDetail.js";
-import { Discover } from "./Discover.js";
 import { AppIcon } from "./AppIcon.js";
+import { appActions } from "./apps-api.js";
+import { Discover } from "./Discover.js";
 import {
-  GROUP_TITLES,
-  groupOf,
-  HEALTH_BADGE,
   accountsLine,
   appMatches,
+  GROUP_TITLES,
   groupApps,
-  CATEGORY_WORDS,
+  HEALTH_BADGE,
   healthChanges,
   nextSignInLine,
-  pageFix,
   primaryRepair,
   repairDetail,
-  repairTitle,
+  sharingLine,
 } from "./model.js";
-import { Button } from "../../ui/Button.js";
-import { RowAction } from "../../ui/RowAction.js";
-import { Command } from "../../ui/Command.js";
-import { withParts } from "../../ui/with-parts.js";
 
 /**
- * Settings → Apps: the
- * apps the owner holds, the catalog to add more, and each app's page. The
- * view is drawn from the owner's read model only, so an app a plugin adds
- * appears here with no change to the page.
+ * Settings → Apps: the apps the owner holds, channels among them, the catalog to add more, and each app's page. All of
+ * it is drawn from the owner's read model only, so an app a plugin adds appears here with no change to the page.
  */
 
 export interface AppsWhere {
-  readonly tab: "connected" | "discover";
+  /** The catalog: "Find an app". */
+  readonly discover?: boolean | undefined;
   readonly appId?: string | undefined;
   readonly connect?: boolean | undefined;
-  /** Discover's search, filled in when it opens at an entry (a chat's *Add and connect*). */
+  /** The catalog's search, filled in when it opens at an entry (a chat's *Add and connect*). */
   readonly query?: string | undefined;
 }
 
@@ -79,118 +79,104 @@ export function ConnectedApps({
   readonly where: AppsWhere;
   readonly onWhere: (where: AppsWhere) => void;
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
-  /** Opens another page of Settings: the channels' own. */
+  /** Opens another page of Settings: People, for who may write on a channel. */
   readonly onOpen: OpenSettings;
   /** The Center feed's `plugin` revision: an install or removal elsewhere re-reads the list. */
   readonly revision?: number;
 }) {
-  const t = useT();
   const [review, setReview] = useState(reviewQuery);
-  // The app an old link's review opens on, and only that app.
+  // The app whose review opens with its page, and only that app.
   const [reviewFor, setReviewFor] = useState<{ readonly appId: string; readonly pluginId: string }>();
   const [connectFor, setConnectFor] = useState<{ readonly accountId?: string; readonly addAccount?: boolean }>({});
-  if (where.appId !== undefined) {
+  // An app switched to its other way in keeps its id: its page is drawn anew, from what is there now.
+  const [switches, setSwitches] = useState(0);
+  // What taking an app out had to say: its page is gone, so the list says it.
+  const [left, setLeft] = useState<string>();
+  const { appId } = where;
+  if (appId !== undefined) {
     return (
       <AppDetail
-        key={where.appId}
-        appId={where.appId}
+        key={`${appId}:${String(switches)}`}
+        appId={appId}
         connecting={where.connect === true ? connectFor : undefined}
-        review={reviewFor?.appId === where.appId ? reviewFor.pluginId : undefined}
+        review={reviewFor?.appId === appId ? reviewFor.pluginId : undefined}
         onConnect={(connect) => {
           setConnectFor(connect ?? {});
-          onWhere({ tab: "connected", appId: where.appId, connect: connect !== undefined });
+          onWhere({ appId, connect: connect !== undefined });
         }}
         onOpenTask={onOpenTask}
-        onBack={() => {
+        onOpen={onOpen}
+        onOpenApp={(opened) => {
+          setConnectFor({});
+          setSwitches((count) => count + 1);
+          onWhere({ appId: opened, connect: true });
+        }}
+        onGone={(said) => {
           setReviewFor(undefined);
-          onWhere({ tab: "connected" });
+          setLeft(said);
+          onWhere({});
         }}
       />
     );
   }
+  if (where.discover === true)
+    return (
+      <Discover
+        initialQuery={where.query}
+        onOpenApp={(opened, { connect = false, review: reviewed } = {}) => {
+          setConnectFor({});
+          setReviewFor(reviewed === undefined ? undefined : { appId: opened, pluginId: reviewed });
+          onWhere({ appId: opened, connect });
+        }}
+      />
+    );
   return (
-    <section className="settings">
-      <PageHead className="settings-head" title={t("apps.page.title")} description={t("apps.page.description")}>
-        <nav className="segmented" aria-label={t("apps.page.title")}>
-          <Button
-            className="segment"
-            aria-current={where.tab === "connected" ? "page" : undefined}
-            onClick={() => onWhere({ tab: "connected" })}
-          >
-            {t("apps.page.connected")}
-          </Button>
-          <Button
-            className="segment"
-            aria-current={where.tab === "discover" ? "page" : undefined}
-            onClick={() => onWhere({ tab: "discover" })}
-          >
-            {t("apps.page.discover")}
-          </Button>
-        </nav>
-      </PageHead>
-      {where.tab === "discover" ? (
-        <Discover
-          initialQuery={where.query}
-          onOpen={(appId, connect) => {
-            setConnectFor({});
-            onWhere({ tab: "connected", appId, connect });
-          }}
-        />
-      ) : (
-        <>
-          <ConnectedList
-            revision={revision}
-            review={review}
-            onReview={(appId, pluginId) => {
-              setReview(undefined);
-              dropReviewQuery();
-              setReviewFor({ appId, pluginId });
-              onWhere({ tab: "connected", appId });
-            }}
-            onOpen={(appId, connect) => {
-              setConnectFor(connect ?? {});
-              onWhere({ tab: "connected", appId, connect: connect !== undefined });
-            }}
-            onDiscover={(query) => onWhere({ tab: "discover", ...(query === undefined ? {} : { query }) })}
-          />
-          <div className="setting-rows">
-            <SettingsLink
-              to={["apps", "channels"]}
-              label={t("settings.channelsPage.title")}
-              help={t("settings.channelsPage.description")}
-              onOpen={onOpen}
-            />
-          </div>
-        </>
-      )}
-    </section>
+    <AppList
+      revision={revision}
+      review={review}
+      onReview={(opened, pluginId) => {
+        setReview(undefined);
+        dropReviewQuery();
+        setReviewFor({ appId: opened, pluginId });
+        onWhere({ appId: opened });
+      }}
+      left={left}
+      onOpenApp={(opened) => {
+        setLeft(undefined);
+        onWhere({ appId: opened });
+      }}
+      onOpen={onOpen}
+    />
   );
 }
 
-/** How many apps make the Connected list worth searching and filtering when every one works. */
-const APPS_FILTER_FROM = 6;
+/** How many apps make the list worth searching. */
+const APPS_SEARCH_FROM = 8;
 
-function ConnectedList({
+function AppList({
   revision,
   review,
+  left,
   onReview,
+  onOpenApp,
   onOpen,
-  onDiscover,
 }: {
   readonly revision: number;
   readonly review: string | undefined;
+  /** What an app just taken out had to say. */
+  readonly left: string | undefined;
   readonly onReview: (appId: string, pluginId: string) => void;
-  readonly onOpen: (appId: string, connect?: { readonly accountId?: string }) => void;
-  readonly onDiscover: (query?: string) => void;
+  readonly onOpenApp: (appId: string) => void;
+  readonly onOpen: OpenSettings;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
   // A plugin installed or removed elsewhere shows here without a reload.
   const { data, error, loading, reload } = useLoaded(() => appActions.list(client, workspaceId), [revision]);
-  const [category, setCategory] = useState<AppCategory | undefined>();
-  const { busy, note, tone, run } = useAction(reload);
+  const { busy, note, tone, run, say } = useAction(reload);
+  useEffect(() => say(left), [say, left]);
   const [query, setQuery] = useState("");
-  const [needsYou, setNeedsYou] = useState(false);
+  const [pausing, setPausing] = useState(false);
   const apps = data?.apps ?? [];
   // A health change is said once, through the page's one live region; the first read says nothing.
   const healths = useRef<ReadonlyMap<string, AppHealth> | undefined>(undefined);
@@ -207,140 +193,73 @@ function ConnectedList({
     const app = apps.find((candidate) => candidate.source.pluginIds.includes(review));
     if (app !== undefined) onReview(app.appId, review);
   }, [review, apps, onReview]);
-  const shown = apps.filter(
-    (app) => appMatches(app, query) && (!needsYou || app.health !== "ready") && (category === undefined || app.category === category),
-  );
-  const categories = [...new Set(apps.map((app) => app.category))];
-  // A few apps that all work need no search or filters: they show once the list is long or something needs you.
-  const filtered = apps.length >= APPS_FILTER_FROM || apps.some((app) => groupOf(app.health) !== "connected");
+  const shown = groupApps(apps.filter((app) => appMatches(app, query)));
+  const pausable = apps.some((app) => app.source.kind === "mcp" && app.health !== "off");
   return (
-    <>
+    <section className="settings settings-column">
+      <PageHead className="settings-head" title={t("apps.page.title")} description={t("apps.page.description")} />
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>
-      {data !== undefined && apps.length === 0 ? <EmptyApps onDiscover={onDiscover} /> : null}
-      {!filtered ? null : (
-        <div className="apps-filters">
-          <SearchField value={query} placeholder={t("apps.list.search")} label={t("apps.list.search")} onChange={setQuery} />
-          <FilterChip pressed={needsYou} onPick={() => setNeedsYou((current) => !current)}>
-            {t("apps.list.needsYouOnly")}
-          </FilterChip>
-          {categories.length < 2
-            ? null
-            : categories.map((each) => (
-                <FilterChip
-                  key={each}
-                  pressed={category === each}
-                  onPick={() => setCategory((current) => (current === each ? undefined : each))}
-                >
-                  {t(CATEGORY_WORDS[each])}
-                </FilterChip>
-              ))}
-        </div>
+      {data !== undefined && apps.length === 0 ? <Empty>{t("apps.list.empty")}</Empty> : null}
+      {apps.length < APPS_SEARCH_FROM ? null : (
+        <SearchField value={query} placeholder={t("apps.list.search")} label={t("apps.list.search")} onChange={setQuery} />
       )}
-      {groupApps(shown).map(({ group, apps: members }) => (
-        <section key={group} aria-labelledby={`apps-group-${group}`}>
-          <h2 id={`apps-group-${group}`} className="settings-section-title">
-            {t(GROUP_TITLES[group])}
-          </h2>
-          <ul className="rows">
-            {members.map((app) => (
-              <AppRow key={app.appId} app={app} onOpen={onOpen} />
-            ))}
-          </ul>
-        </section>
-      ))}
-      {apps.some((app) => app.source.kind === "mcp" && app.health !== "off") ? (
-        <p className="muted">
-          {withParts(t("apps.list.killSwitch"), {
-            button: (
-              <Button
-                variant="danger"
-                size="sm"
-                disabled={busy !== undefined}
-                onClick={() => void run("mcp:off", () => mcpActions.off(client))}
-              >
-                {t("apps.list.allOff")}
-              </Button>
-            ),
-            command: <Command>tavi mcp on</Command>,
-          })}
-        </p>
-      ) : null}
-    </>
-  );
-}
-
-/** Nothing connected yet: Tavi's presets, read from the owner's catalog (which sends nothing out), each opening Discover on it. */
-function EmptyApps({ onDiscover }: { readonly onDiscover: (query?: string) => void }) {
-  const t = useT();
-  const { client, workspaceId } = useWorkspace();
-  const featured = useLoaded(() => appActions.catalog(client, workspaceId, ""));
-  const presets = (featured.data?.catalog.sections ?? []).find((section) => section.section === "presets")?.entries ?? [];
-  return (
-    <div className="empty apps-empty">
-      <p>{t("apps.list.empty")}</p>
-      {presets.length === 0 ? null : (
-        <ul className="actions list-reset" aria-label={t("apps.list.featured")}>
-          {presets.map((entry) => (
-            <li key={entry.name}>
-              <Button size="sm" onClick={() => onDiscover(entry.name)}>
-                {t("apps.list.add", { app: entry.name })}
-              </Button>
-            </li>
+      {apps.length > 0 && shown.length === 0 ? <Empty>{t("apps.list.noMatch", { query })}</Empty> : null}
+      {shown.map(({ group, apps: members }) => (
+        <SettingGroup key={group} title={t(GROUP_TITLES[group])}>
+          {members.map((app) => (
+            <AppRow key={app.appId} app={app} onOpen={() => onOpenApp(app.appId)} />
           ))}
-        </ul>
-      )}
-      <Button variant="primary" onClick={() => onDiscover()}>
-        {t("apps.list.discover")}
-      </Button>
-    </div>
+        </SettingGroup>
+      ))}
+      <SettingGroup title={t("apps.list.more")}>
+        <SettingsLink to={["apps", "discover"]} label={translateCore("nav.apps.discover")} help={t("apps.discover.help")} onOpen={onOpen} />
+        <SettingsLink to={["apps", "incoming"]} label={translateCore("nav.apps.incoming")} help={t("apps.incoming.help")} onOpen={onOpen} />
+        {pausable ? (
+          <ActionRow
+            label={t("apps.pause.title")}
+            help={t("apps.pause.help")}
+            busy={busy !== undefined}
+            deeds={[{ label: t("apps.pause.action"), asks: true, onPress: () => setPausing(true) }]}
+            details={<CommandDetails of={t("apps.pause.title")} command="tavi mcp off" />}
+          />
+        ) : null}
+      </SettingGroup>
+      {pausing ? (
+        <Confirm
+          title={t("apps.pause.confirmTitle")}
+          message={t("apps.pause.confirm")}
+          action={t("apps.pause.confirmAction")}
+          onClose={() => setPausing(false)}
+          onConfirm={() => run("mcp:off", async () => mapOutcome(await mcpActions.off(client), () => t("apps.pause.done")))}
+        />
+      ) : null}
+    </section>
   );
 }
 
-function AppRow({
-  app,
-  onOpen,
-}: {
-  readonly app: ConnectableApp;
-  readonly onOpen: (appId: string, connect?: { readonly accountId?: string }) => void;
-}) {
+function AppRow({ app, onOpen }: { readonly app: ConnectableApp; readonly onOpen: () => void }) {
   const t = useT();
   const timeZone = useTimeZone();
-  const badge = HEALTH_BADGE[app.health];
   const repair = primaryRepair(app);
-  const next = nextSignInLine(app, timeZone);
   const accounts = accountsLine(app);
+  // What is wrong comes first; an account named like its app (a channel's) says nothing the name does not.
+  const about =
+    app.health === "ready" || repair === undefined
+      ? [accounts === app.name || app.accounts.length === 0 ? app.summary : accounts, nextSignInLine(app, timeZone)]
+      : [repairDetail(repair)];
   return (
-    <li className="row apps-row">
-      <AppIcon name={app.name} icon={app.icon} />
-      <span className="apps-row-info">
-        <span className="apps-title-line cluster">
-          <Button variant="link" className="item-title" onClick={() => onOpen(app.appId)}>
-            {app.name}
-          </Button>
-          {/* A working app sits under Connected: its badge would say the heading again. */}
-          {app.health === "ready" ? null : <span className={`badge badge-${badge.tone}`}>{t(badge.textKey)}</span>}
-        </span>
-        {/* An account named like its app (a channel's) says nothing the title does not. */}
-        {accounts === app.name ? null : <span className="meta-sm">{accounts}</span>}
-        {next === undefined ? null : <span className="meta-sm">{next}</span>}
-        {repair === undefined ? null : <span className="meta-sm">{repairDetail(repair)}</span>}
-      </span>
-      {repair === undefined || repair.kind === "cli-only" ? null : (
-        <span className="actions">
-          <RowAction
-            onClick={() =>
-              onOpen(
-                app.appId,
-                pageFix(app, repair) === "connect" ? (repair.accountId === undefined ? {} : { accountId: repair.accountId }) : undefined,
-              )
-            }
-          >
-            {repairTitle(repair)}
-          </RowAction>
-        </span>
+    <LinkRow
+      icon={<AppIcon category={app.category} icon={app.icon} />}
+      label={app.name}
+      help={about.filter((line) => line !== undefined && line !== "").join(" · ")}
+      value={app.health === "ready" ? sharingLine(app) : t(HEALTH_BADGE[app.health].textKey)}
+      link={(className, children) => (
+        <AppLink className={className} href={appsPath({ appId: app.appId })} onFollow={onOpen}>
+          {children}
+        </AppLink>
       )}
-    </li>
+    />
   );
 }

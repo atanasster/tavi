@@ -18,7 +18,7 @@
 // parked off-screen like the skip link until it is focused), and elements
 // inside one marked `data-probe-skip`, are not measured. A button laid out on
 // several lines by design (a tile, a session row: its parts on lines of their
-// own) is not "wrapped": only one run of its words broken across lines is.
+// own; a settings row, whose words are a name and a sentence) is not "wrapped": only one run of its words broken across lines is.
 (() => {
   const findings = [];
   const CONTROL = "button, [role=button], [role=tab], .chip, .badge, nav a, [role=menuitem], label, h1, h2, h3, h4, th";
@@ -78,7 +78,7 @@
     return tops.size;
   };
   for (const control of document.body.querySelectorAll("button, [role=tab], .chip, .badge")) {
-    if (!visible(control) || control.closest(MAY_TRUNCATE)) continue;
+    if (!visible(control) || control.closest(MAY_TRUNCATE) || control.matches(".setting-row")) continue;
     const walker = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
     let lines = 1;
     for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {

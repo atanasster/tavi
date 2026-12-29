@@ -41,9 +41,9 @@ Tick **Leave out** for `read_note` and `fetch_page`, and choose **Approve 1.0.0*
 
 ## 6. Check what it offers now
 
-The notes app's page, under **What it can do**, shows what the model may use: **List notes** and **Add a note** as before, and `fetch_page` and **Read a note** marked **Left out by its review**. They stay out, even if the server changes them again, until you approve them in a later review.
+The notes app's page shows what the model may use: **List notes** and **Add a note** as before, and **Fetch page** and **Read a note** marked **Not offered**, left out by its review. They stay out, even if the server changes them again, until you approve them in a later review.
 
-![What it can do: fetch_page and Read a note, Left out by its review, beside List notes under Reads and Add a note under Changes](../../assets/use-cases/connected-apps/review-mcp-changes/06-check-what-it-offers-now.webp)
+![What it reads: Fetch page and Read a note, Not offered, left out by its review, each with Review, beside List notes set to Allow](../../assets/use-cases/connected-apps/review-mcp-changes/06-check-what-it-offers-now.webp)
 
 ## What Tavi will and won't do
 

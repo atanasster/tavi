@@ -8,7 +8,7 @@ import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow, ValueRow } from "../../ui/SettingRow.js";
 import type { AccountActions } from "../shell/account.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
-import { signInWords } from "./DeviceRows.js";
+import { signInWords } from "./sign-in-words.js";
 import { deviceName } from "./device-name.js";
 import type { SettingActionProps } from "./types.js";
 

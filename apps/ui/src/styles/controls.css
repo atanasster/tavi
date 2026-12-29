@@ -734,8 +734,6 @@ summary.disclosure {
 .need-footer,
 .takeover-bar,
 .fill-review-download,
-.apps-filters,
-.apps-tool-choice,
 .pairing-command,
 .skill-viewer > header,
 .skill-actions {
@@ -751,8 +749,6 @@ summary.disclosure {
 .composer-box,
 .empty-state,
 .apps-connect-card,
-.apps-card,
-.apps-empty,
 .idea-card,
 .welcome-detected,
 .welcome-card,
@@ -813,7 +809,6 @@ summary.disclosure {
 .chat-panel-waiting ul,
 .memory-card-items,
 .memory-used-items,
-.apps-grid,
 .welcome-cards {
   margin: 0;
   padding: 0;

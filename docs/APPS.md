@@ -5,78 +5,109 @@ Connected apps is one place for every account and app Tavi works with:
 - channel connections, such as Gmail (with its account's calendar), Telegram or Discord;
 - plugins.
 
-Each app has the same page whatever kind it is. The canvas shows it under
-**Settings → Apps** (`/settings/apps`), and the terminal under
+Each app has the same page whatever kind it is. The canvas shows them
+under **Settings → Apps** (`/settings/apps`), and the terminal under
 `tavi apps` ([CLI.md](CLI.md#tavi-apps)). Both read one model the owner
 answers, the `apps` command.
 
-## The list and Discover
+## The list
 
-![Settings → Apps before any app is connected: Add buttons for suggested apps and Discover apps](assets/screens/settings-apps.png)
+![Settings → Apps: your apps, then Find an app and the address for incoming messages](assets/screens/settings-apps.png)
 
-**Connected** lists your apps, grouped by health:
-- needs you;
-- connected;
-- paused or off.
+Your apps are rows in three groups:
+- **Needs you**, each saying what is wrong;
+- **Connected**;
+- **Paused**.
 
-Each app shows its accounts and its one fix (*Sign in again*, *Review its
-tools*, *Turn it on*…), with the same fix as a command. An app left before
-its key or first sign-in offers *Finish setting up* or *Sign in*, which reopens
-its sheet at that step; so does a key its server refused at its test, until a
-test passes. A missing key is named by its label (*It needs your Maps API
-key.*), and its command stores the key before naming it. *Needs you only* narrows the list, and so does
-`tavi apps list --needs-you`. The search and filters show once there are six
-apps or one needs you; a working app's row carries no badge, since it sits
-under **Connected**.
+A row opens the app's page, and what needs you has its button there. An app left
+before its key or first sign-in says so, and its button reopens the connect sheet
+at that step; so does a key its server refused at its test, until a test passes.
+A search shows once there are eight apps. `tavi apps list` prints the same list with
+each app's fix as a command, and `--needs-you` narrows it; for a missing key it
+prints the commands that store the key and name it.
 
-An app whose key is not given yet, or was refused at its test, reads *Not set
-up*; `tavi apps list` prints the commands that store the key and name it. A
-key field says "Stored encrypted" only once `tavi credentials encrypt` has
-run. Until then it says the key is not encrypted.
+Under **More**:
+- **Find an app** ([below](#find-an-app));
+- **Address for incoming messages**, for apps that send Tavi what is new
+  ([below](#address-for-incoming-messages));
+- **Pause every app**, while an MCP app is on: none of them is offered until you
+  turn them on again, and their sign-ins are kept (`tavi mcp off`). Channels go on
+  answering.
 
-![Settings → Apps → Discover: a search box over Tavi's presets: Home Assistant, Google Maps and Todoist, each with its tags and an Add button](assets/screens/settings-discover.png)
+### Find an app
 
-**Discover** lists, in this order:
+![Settings → Apps → Find an app: Tavi's own apps and channels in groups by kind, each a row that opens what it could do](assets/screens/settings-discover.png)
+
+**Find an app** (`/settings/apps/discover`) lists what Tavi knows how to connect,
+by kind: chat, calendar, mail, tasks, notes, files, home, business, search and
+developer tools. They are:
 - Tavi's presets (Home Assistant, Google Maps, Todoist, and Linear, Notion,
   Sentry, Stripe and Figma, each one sign-in);
 - apps installed but not set up;
-- the channels: one that signs in (**Google**) is added right here, and its
-  connect sheet opens; one set up with keys alone (Telegram, Discord) is
-  added in a sheet of its own: its setup help, a button for each page it starts at
-  (*Open @BotFather*, *Open the Developer Portal*), its keys typed and
-  tested, then, for a channel that pairs, a one-time code to pair yourself;
-  one that needs settings too (Mailgun email) is added in Settings → Apps;
-- for words you type, the MCP Registry.
+- the channels.
 
-A preset already added shows **Open**. Todoist's two presets are two ways into
-one server, and Tavi keeps one: **Add** on the other asks to switch
-`mcp.todoist` to it, removing its sign-in or token, and you review its tools
-again ([MCP.md](MCP.md#todoist)).
+Pick one to see what it could do. Nothing is added until you agree: the app is
+added as you sign in or save its key, and a sheet closed before that leaves
+nothing behind. One that is there already reads **Added** and opens its page.
 
-A plain visit sends nothing out. Tavi does not review registry listings: you
-review each tool when you add it. Adding a registry server reached over the
-network, listed without headers, asks it once how it signs in, and one that signs in with OAuth is
-connected from its page like any other app
+A channel that signs in (**Google**) opens the same connect sheet. One set up with
+keys (Telegram, Discord) has a sheet of its own: its setup help, a button for each
+page it starts at (*Open @BotFather*, *Open the Developer Portal*), its keys typed
+and tested, then, for a channel that pairs, a one-time code to pair yourself. One
+that asks for more than keys (Mailgun email) shows its whole form there.
+
+Todoist is listed once, with two ways in: a sign-in, or a token. Tavi keeps one of
+them ([MCP.md](MCP.md#todoist)).
+
+Below the groups, a search of the MCP Registry, and, folded, a server added by its
+address or npm package. A plain visit sends nothing out. Tavi does not review
+registry listings: you review each tool when you add it. Adding a registry server
+reached over the network, listed without headers, asks it once how it signs in, and
+one that signs in with OAuth is connected from its page like any other app
 ([MCP.md](MCP.md#the-mcp-registry)).
+
+### Address for incoming messages
+
+Some channels are sent what is new instead of asking for it (Mailgun email, and
+some that plugins add). `/settings/apps/incoming` has the **Address on the
+internet** that leads to Tavi (https) and the **Port on Tavi's computer** it is
+passed on to, one of each for all of them. Each is saved by itself, and the page
+says when one is saved but not in use yet. `tavi channels ingress` sets the same
+two ([CHANNELS.md](CHANNELS.md#the-webhook-listener)).
 
 ## An app's page
 
-- **Accounts.** Each account shows:
-  - who it signed in as, when, and when its next sign-in is due;
-  - where it is used;
-  - whether it is **Personal** (only your own one-to-one chats) or
-    **Shared** (people you allowed may use it, with your credentials).
+The page is rows, and a choice is saved as it is made. From the top:
 
-  Mail and calendar accounts start Personal, every other account Shared.
-  Shared only allows lending: an MCP server's account reaches other people
-  once you also tick **People you allowed may use it**. Reconnecting keeps
-  the choice.
-  An app that signs in to nothing and asks for no keys (a local MCP server)
-  offers no **Reconnect**.
+- **What needs you**, each with its button: **Sign in…**, **Review…**, **Turn
+  on**, **Try again**. The command that does the same is behind **Details**.
 - **Summary.** The line under the app's name is quoted as its author's only
   when its author wrote it; the line Tavi writes for a server that describes
   itself nowhere (`A local MCP server (notes)`) is shown plainly.
-- **What it can do.** A tool Tavi has no words for is named from its own
+- **Account**, a group for each when there are several. It says who it signed in
+  as, when, when its next sign-in is due and where it is used, with **Reconnect**,
+  **Test** and, in its menu, **Disconnect…**. Below it:
+  - **Who may use it**: **Only you** (your own one-to-one chats) or **Everyone at
+    home** (with your credentials). The connect sheet calls these *Personal* and
+    *Shared*, as this guide does. A channel set up with keys has no such choice.
+  - **People on channels too**, on a shared MCP server's account: lends it to whoever
+    may write to Tavi on a channel, once you confirm.
+  - **Settings**, when it has some of its own, with the rarely needed ones under
+    *More settings*.
+
+  Mail and calendar accounts start Personal, every other account Shared.
+  Reconnecting keeps the choice. An app that signs in to nothing and asks for no
+  keys (a local MCP server) offers no **Reconnect**. A key field says "Stored
+  encrypted" only once `tavi credentials encrypt` has run. Until then it says the
+  key is not encrypted.
+- **Other ways to connect**: **Another account**, for a channel and for a Tavi
+  preset that signs in (Todoist: a second instance of the preset), and the app's
+  other way in, **Use a token instead** or **Sign in with your account**. A server
+  added from the MCP Registry or by its address offers no second account: add it
+  again under another name, and it is listed as an app of its own.
+- **Sites this app may browse**, each off until you turn it on.
+- **What it can do**, in three groups: what it reads, what it changes, and what
+  reaches other people. A tool Tavi has no words for is named from its own
   name (`find-completed-tasks` reads *Find completed tasks*), with the first
   sentence of what its server says; the review shows the whole description.
   Each tool is set to Allow, Ask or Block:
@@ -97,32 +128,35 @@ connected from its page like any other app
 
   Disconnecting does not delete what Tavi already remembered, nor what the
   provider holds.
-- **Settings** and **Advanced**: its review, its log, *Turn … off* (its
-  tools are no longer offered, and it keeps everything: its fix then turns
-  it on again), and the commands for each fix. Settings are drawn the same way for a plugin and a server,
-  from its own fields, with the rarely needed ones under *More settings*; a
-  channel's stay in Settings → Apps.
+- **Advanced**: where it comes from, its tools' review and its log, **Pause this
+  app** (its tools are no longer offered, and it keeps everything) and **Remove**.
 
-A channel that signs in, such as Gmail, is an app too. Its connections are
-the page's accounts: they connect, reconnect and disconnect there, and each
-row in Settings → Apps has *Open app*. Its settings stay in Channels.
-*Add another account* adds a second connection and signs it in.
+### A channel's page
 
-*Add another account* is offered for a channel that signs in and for a Tavi
-preset that does (Todoist: a second instance of the preset). A server added from the MCP Registry or by its address
-offers none: for a second account, add it again from Discover under another
-name, and it is listed as an app of its own.
+A channel (Telegram, Gmail, Discord, one a plugin adds) is an app like the others,
+and each of its connections is an account on its page. An account there also says
+when the last message came in and the last one went out, and has:
+- **Who may write to Tavi here**, which opens **People**: Tavi answers no one until
+  you let somebody write ([CHANNELS.md](CHANNELS.md#who-may-write));
+- **Rooms**, on a channel with groups;
+- **Address for incoming messages**, on one that is sent its messages;
+- **Name, account and keys**: the form it was set up with, its saved keys hidden;
+- **Test message**, while it runs.
+
+**Remove…** is in the account's menu.
 
 ### A Google account
 
-**Google** in Discover adds a Google account: one sign-in for what you turn on,
-each in its own words on the connect sheet's first step, and changed later on
-the account's row:
-- **Let the agent use your calendar** (below);
-- **Let the agent read and draft in your mailbox**, and **Send drafts I
-  approve** (below);
-- **Reach Tavi through this account**: Gmail as a channel, reading only mail
-  with its label ([CHANNELS.md](CHANNELS.md)).
+**Google** in Find an app adds a Google account: one sign-in for what you turn on.
+You choose it on the connect sheet's first step, and change it later on the
+account's rows:
+
+| On the sheet | On the app's page |
+| :--- | :--- |
+| **Let the agent use your calendar** | **Use the calendar** ([below](#a-google-accounts-calendar)) |
+| **Let the agent read and draft in your mailbox** | **Read the mailbox and write drafts** ([below](#a-gmail-mailbox)) |
+| **Send drafts I approve** | **Send the drafts you approve** |
+| **Reach Tavi through this account** | **Write to Tavi through it**: Gmail as a channel, reading only mail with its label ([CHANNELS.md](CHANNELS.md#gmail)) |
 
 The sign-in asks Google only for what is on: who you are, then Gmail's access
 while the mailbox or the channel is on, and the calendar's while the calendar
@@ -137,7 +171,7 @@ off|read|send` and `tavi apps receive gmail <account> on|off`.
 A Gmail connection reaches the agent only through its label
 ([CHANNELS.md](CHANNELS.md)). Its account on the page can also open the
 mailbox itself, one account at a time:
-- **Let the agent read and draft in this mailbox** adds that account's own
+- **Read the mailbox and write drafts** adds that account's own
   `gmail.<account>.search`, `.read` and `.draft` tools. Each is described by
   the account's address, and what they read is untrusted personal email.
   Each message listed or read says whether Google authenticated its sender
@@ -152,7 +186,7 @@ mailbox itself, one account at a time:
   approved once only. It answers with each message's labels read back, and
   never trashes, reports spam or makes a label. A channel's mailbox that
   cannot read threads or change labels has neither tool.
-- **Send drafts I approve** adds `.send_draft`. Each send asks once and shows
+- **Send the drafts you approve** adds `.send_draft`. Each send asks once and shows
   the draft whole, flags a recipient never written to before, and is refused
   if the draft changed since it was shown. A draft too long to show whole
   cannot be sent this way.
@@ -162,8 +196,8 @@ Both are off by default. From the terminal:
 
 ### A Google account's calendar
 
-A Google account (a Gmail connection) also carries its calendar. **Let the
-agent use this calendar** on the account's row adds its own tools, named by
+A Google account (a Gmail connection) also carries its calendar. **Use
+the calendar** on the app's page adds its own tools, named by
 the account (`gmail.<account>.list_calendars`, `.list_events`,
 `.search_events`, `.get_event`, `.free_busy`, `.create_event`,
 `.update_event`, `.respond_to_event` and `.delete_event`), over Google's
@@ -213,7 +247,9 @@ ends both.
 
 ## Connecting
 
-The connect sheet goes through four steps:
+The connect sheet goes through four steps. An app that is not there yet is added at
+the sign-in, or as its key is saved: closed before that, the sheet leaves nothing
+behind.
 1. What the app can do, and whether the account is Personal or Shared.
 2. The provider's client, when the app needs one. For Google, a *Desktop
    app* client you create once is reused by every Google app. **Set up
@@ -331,7 +367,7 @@ Connected apps unify MCP presets/servers, OAuth-backed channels, and plugins beh
 | Layer | Module / Path | Responsibility |
 | :--- | :--- | :--- |
 | **Contracts** | `packages/contracts/src/connected-apps.ts`, `app-basics.ts`, `app-connect.ts` | Schemas for app descriptors, health states (`needs_you`, `connected`, `paused`), account sharing (`personal` vs `shared`), per-tool permissions (`allow`, `ask`, `block`), and durable `apps.request_connect` waits. |
-| **Owner App Registry & Sources** | `apps/cli/src/features/apps/registry.ts`, `owner.ts`, `health.ts`, `permissions.ts`, `sharing.ts`, `shared-grants.ts`, `mailbox-tools.ts`, `mailbox-catalog.ts`, `oauth-clients.ts`, `connect-waits.ts`, `activity.ts`, `tool.ts`, `sources/{channel,mcp,plugin}.ts` | Aggregates MCP servers (`sources/mcp.ts`), channels (`sources/channel.ts`), and plugins (`sources/plugin.ts`) into one catalog; manages shared Google OAuth clients (`oauth-clients.ts`), Gmail per-account `.search`/`.read`/`.draft`/`.send_draft` tools (`mailbox-tools.ts`), and 30-minute connect waits (`connect-waits.ts`). |
+| **Owner App Registry & Sources** | `apps/cli/src/features/apps/registry.ts`, `owner.ts`, `health.ts`, `permissions.ts`, `sharing.ts`, `shared-grants.ts`, `mailbox-tools.ts`, `mailbox-catalog.ts`, `oauth-clients.ts`, `connect-waits.ts`, `preview.ts`, `slugs.ts`, `activity.ts`, `tool.ts`, `sources/{channel,mcp,plugin}.ts` | Aggregates MCP servers (`sources/mcp.ts`), channels (`sources/channel.ts`), and plugins (`sources/plugin.ts`) into one catalog; manages shared Google OAuth clients (`oauth-clients.ts`), Gmail per-account `.search`/`.read`/`.draft`/`.send_draft` tools (`mailbox-tools.ts`), and 30-minute connect waits (`connect-waits.ts`). `preview` answers what a catalog entry would be as an app, adding nothing (`preview.ts`); `discard` takes back an account just added that was never set up. |
 | **OAuth Flows** | `apps/cli/src/features/oauth/*` | Loopback callback listener, public ingress `/oauth/callback` routing, manual `--paste` URL completion, and RFC 8628 device-code flow. |
 | **CLI & Web Canvas** | `apps/cli/src/features/apps/{client,parse,text}.ts`, `apps/ui/src/features/apps/*` | Implements `tavi apps` (`list`, `catalog`, `show`, `connect`, `disconnect`, `permission`, `mailbox`, `sites`, `client`) and **Settings → Apps** (`/settings/apps`). |
 

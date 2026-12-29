@@ -7,7 +7,7 @@ import { settingsPage } from "./route.js";
 
 /**
  * What a chat's connect card does: *Continue* is the person's message in the
- * chat on screen, *Discover* opens Apps on the app named, and, where the
+ * chat on screen, *Discover* opens the catalog on the app named, and, where the
  * owner offers setup, *Set up* opens the step it finishes.
  */
 export function useConnectCards({
@@ -34,8 +34,7 @@ export function useConnectCards({
       onDiscover: (name: string) =>
         navigate((now) => ({
           ...now,
-          ...settingsPage("apps"),
-          appsTab: "discover",
+          ...settingsPage("apps", "discover"),
           appsQuery: name,
         })),
       // A connect card names the setup step it finishes, where the owner offers setup.

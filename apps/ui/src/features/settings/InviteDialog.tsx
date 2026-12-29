@@ -114,19 +114,17 @@ export function InviteDialog({
   );
 }
 
-export function RoleSelect({
+function RoleSelect({
   role,
   onRole,
   id,
   describedBy,
-  label,
   disabled,
 }: {
   readonly role: PersonRole;
   readonly onRole: (role: PersonRole) => void;
   readonly id?: string;
   readonly describedBy?: string | undefined;
-  readonly label?: string;
   readonly disabled: boolean;
 }) {
   const t = useT();
@@ -134,7 +132,6 @@ export function RoleSelect({
     <Select
       {...(id === undefined ? {} : { id })}
       {...(describedBy === undefined ? {} : { "aria-describedby": describedBy })}
-      {...(label === undefined ? {} : { "aria-label": label })}
       value={role}
       disabled={disabled}
       onChange={(event) => onRole(event.target.value === "admin" ? "admin" : "member")}

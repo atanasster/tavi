@@ -38,7 +38,9 @@ import { run } from "./support/process.js";
  * (then 1120 KiB). The same day both by 5 KiB, for a device's doors, alarms and presence sensors: their kinds and what is said
  * of each, also when it is not heard, and what is asked before a board whose alarm sounds is taken out (then 547 KiB and
  * 1126 KiB). On 2026-12-29 the first load's by 5 KiB and all JavaScript's by 10 KiB, for the words of Settings' overview and
- * of its search: one line on each page, and what else people call a setting, in both languages (then 552 KiB and 1136 KiB).
+ * of its search: one line on each page, and what else people call a setting, in both languages (then 552 KiB and 1136 KiB), and all
+ * JavaScript's by 5 KiB the same day, for a page for each app and each person, and a sheet that adds an app only once it is
+ * agreed to (then 1141 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -58,7 +60,7 @@ if (!built) {
 
 const KIB = 1024;
 const FIRST_LOAD_GZIP_BUDGET = 555 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1140 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1145 * KIB;
 
 interface BundleReport {
   readonly entry: string;

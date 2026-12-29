@@ -18,7 +18,7 @@ export interface WorkspaceGrant {
  */
 export class AccessPolicy implements AccessPolicyPort {
   readonly #grants = new Map<string, WorkspaceGrant>();
-  /** The people the operator allowed in each workspace, under principals of their own (People on channels). */
+  /** The people the operator allowed in each workspace, under principals of their own (Settings → People). */
   #people = new Map<string, ReadonlySet<string>>();
 
   constructor(grants: readonly WorkspaceGrant[]) {

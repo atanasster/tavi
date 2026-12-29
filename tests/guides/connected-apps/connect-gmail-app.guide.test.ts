@@ -5,11 +5,12 @@ import { newestTask, nextCard } from "../support/browser-site.js";
 import { denyCard } from "../support/recipes.js";
 import { turnEnded } from "../support/steps.js";
 import { account, askUser, hidePersonal } from "../support/user.js";
+import { settingGroup, settingRow } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 const GUIDE = "connected-apps/connect-gmail-app";
 
-/** The account's mailbox access, as Connected apps has it. */
+/** The account's mailbox access, as Apps has it. */
 const mailbox = (walk: Parameters<typeof firstAccount>[0]) => firstAccount(walk, "gmail").mailbox;
 
 walkGuide(GUIDE, {
@@ -23,18 +24,17 @@ walkGuide(GUIDE, {
       await googleAccountSignedIn(walk, GUIDE, `${account("googleEmail")}, ticking every box`);
       expect(signedIn(walk, "gmail")).toBe(true);
       const page = await walk.open("/settings/apps/gmail");
-      await page.locator(".apps-account").getByLabel("Let the agent read and draft in this mailbox").click();
+      await settingRow(page, "Read the mailbox and write drafts").getByRole("switch").click();
       await expect.poll(() => mailbox(walk), { timeout: 30_000 }).toBe("read");
       // Signed in for the calendar alone, the account now asks for Gmail's access.
       await expect.poll(() => firstAccount(walk, "gmail").health, { timeout: 30_000 }).toBe("needs-access");
-      await walk.shot(page.locator(".apps-account").first());
+      await walk.shot(settingGroup(page, "Account"));
     },
     "sign-in-again-for-gmail": async (walk) => {
       const page = await walk.open("/settings/apps/gmail");
       // Reconnect opens the connect sheet at its sign-in; its button opens Google's page.
       await page
-        .locator(".apps-account")
-        .getByRole("button", { name: /^(Reconnect|Sign in)$/ })
+        .getByRole("button", { name: /^(Reconnect|Sign in): / })
         .first()
         .click();
       const sheet = dialogOf(page);
@@ -47,7 +47,7 @@ walkGuide(GUIDE, {
       await sheet.getByText(/^Connected Google/).waitFor({ timeout: 60_000 });
       await page.keyboard.press("Escape");
       await walk.open("/settings/apps/gmail");
-      await walk.shot(page.locator(".apps-account").first());
+      await walk.shot(settingGroup(page, "Account"));
     },
     "ask-about-a-message": async (walk) => {
       const page = await walk.open("/");
@@ -60,7 +60,7 @@ walkGuide(GUIDE, {
     "send-a-reply-you-approve": async (walk) => {
       const chat = newestTask(walk.tavi);
       const settings = await walk.open("/settings/apps/gmail");
-      await settings.locator(".apps-account").getByLabel("Send drafts I approve (each one asks, showing it whole)").click();
+      await settingRow(settings, "Send the drafts you approve").getByRole("switch").click();
       await expect.poll(() => mailbox(walk), { timeout: 30_000 }).toBe("send");
       const page = await walk.open(`/tasks/${chat}`);
       const box = page.locator(".composer-box textarea");

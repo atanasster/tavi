@@ -1189,7 +1189,7 @@ export async function schedulesCommand(deps: ConfigDependencies, input: Schedule
   if (schedule === undefined) {
     return Promise.resolve(refuse("NOT_FOUND", `no schedule ${JSON.stringify(input.scheduleId)} exists in workspace ${workspaceId}`));
   }
-  // Its owner no longer allowed (revoked from People on channels): it may be shown, paused or removed, never run, resumed or changed.
+  // Its owner no longer allowed (revoked from Settings → People): it may be shown, paused or removed, never run, resumed or changed.
   if (
     deps.actsIn !== undefined &&
     !deps.actsIn(schedule.workspaceId, schedule.principalId) &&
@@ -1699,7 +1699,7 @@ export async function appsOwnerCommand(
         remove: async (workspaceId, ruleId) => {
           const removed = await repositories.toolPolicy.deleteRule(workspaceId, ruleId);
           // Undoing a page's own tightening is the one loosening a page makes, so it is logged with who made it.
-          if (removed) runtime.logger.info("a Connected apps page removed its own tool rule", { ruleId, workspaceId, actor });
+          if (removed) runtime.logger.info("an app's page removed its own tool rule", { ruleId, workspaceId, actor });
           return removed;
         },
       },

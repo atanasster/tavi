@@ -197,10 +197,10 @@ describe("what tavi apps prints", () => {
     expect(
       appsAddedText(
         { action: "add", entry: { kind: "preset", id: "todoist-token" }, switch: true, workspaceId: "default" },
-        { added: { appId: "todoist-token", pluginId: "mcp.todoist", switched: { from: "todoist", pluginIds: ["mcp.todoist"] } } },
+        { added: { appId: "todoist", pluginId: "mcp.todoist", switched: { from: "todoist", pluginIds: ["mcp.todoist"] } } },
       ),
     ).toMatch(
-      /^switched mcp\.todoist from todoist: its old way in was removed; review its tools again once it is set up\nadded todoist-token \(mcp\.todoist\)/,
+      /^switched mcp\.todoist to todoist-token: its old way in was removed; review its tools again once it is set up\nadded todoist \(mcp\.todoist\)/,
     );
   });
 

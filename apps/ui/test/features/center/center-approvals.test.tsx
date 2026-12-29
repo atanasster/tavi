@@ -1042,7 +1042,7 @@ describe("the rail's reconnects", () => {
     );
     const links = [...page.querySelectorAll<HTMLAnchorElement>('[aria-label="Channels to reconnect"] a')];
     expect(links.map((link) => link.querySelector(".center-need-title")?.textContent)).toEqual(["Reconnect Work mail", "Reconnect inbox"]);
-    expect(links[0]?.getAttribute("href")).toBe("/settings/apps/channels");
+    expect(links[0]?.getAttribute("href")).toBe("/settings/apps");
     expect(links[1]?.textContent).toContain("asks for access it was not granted");
     expect(page.textContent).not.toContain("Nothing is waiting on you.");
   });

@@ -49,7 +49,7 @@ describe("MCP presets in Bulgarian", () => {
       title: "Изтрий",
       says: "Изтрива завинаги задача, проект, раздел или коментар",
     });
-    expect(presetOf("todoist-token", bg)?.app?.name).toBe("Todoist (API токен)");
+    expect(presetOf("todoist-token", bg)?.name).toBe("Todoist (API токен)");
     expect(presetOf("linear", bg)?.description).toBe(
       "Акаунтът ти в Linear през официалния хостван MCP сървър на Linear: един вход, без собствен клиент.",
     );

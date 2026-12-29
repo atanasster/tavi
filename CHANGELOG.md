@@ -50,6 +50,15 @@ change behaviour or stored data.
 - Settings → **Abilities** says how each ability is now, and flights, share prices, video, web search, the web browser and ideas
   have a page each. Everything is saved as you change it; keys are typed in a dialog and shown as stored; commands stand behind
   **Details** ([WEB-UI.md](docs/WEB-UI.md#settings)).
+- Settings → **Apps** holds your channels too: what needs you is first, and each app has a page of rows, with who may use it,
+  what it may do and, for a channel, who may write there, its rooms, its keys and a test message. **Find an app** lists by kind
+  what can be connected, and adds nothing until you sign in or save a key: a sheet closed before that leaves nothing behind. The
+  address that messages come in on has a page of its own ([APPS.md](docs/APPS.md)).
+- Todoist is one app with two ways in, a sign-in or a token: it is listed once, and its page switches between them.
+  `tavi apps catalog` names both, and the token's app is `todoist` too ([MCP.md](docs/MCP.md#todoist)).
+- Settings → **People** has a page for each person: what they may do, the devices and channels they reach Tavi on, their
+  password link and removal. Who writes on a channel is there too, and **Pair with a code** asks where they write and who they
+  are; an ID is made from the name ([WEB-UI.md](docs/WEB-UI.md#people)).
 - Settings → **Instructions** has the personas and the layers a chat starts with beside your prompt. The Command Center's **Soul &
   memory** is now **Memory & skills**: what Tavi remembers, the chats' notes and its skills.
 

@@ -14,7 +14,8 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { BUILTIN_CHANNEL_DESCRIPTORS } from "../../src/features/plugins/catalog.js";
-import { appsCommand, PRESET_SLUGS } from "../../src/features/apps/owner.js";
+import { appsCommand } from "../../src/features/apps/owner.js";
+import { PRESET_SLUGS } from "../../src/features/apps/slugs.js";
 import type { AppsContext } from "../../src/features/apps/registry.js";
 import type { McpReview, McpServerRow } from "../../src/features/mcp/actions.js";
 import { AVAILABLE_PRESETS, presetOf } from "../../src/features/mcp/presets/index.js";

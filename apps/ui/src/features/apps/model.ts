@@ -7,7 +7,6 @@ import {
   type AppHealth,
   type AppRepair,
   type AppToolView,
-  type CatalogBadge,
   type ConnectableApp,
 } from "@tavi/contracts";
 
@@ -97,30 +96,8 @@ export function ceilingOf(tool: AppToolView): string | undefined {
   return undefined;
 }
 
-/** A catalog badge's words; never colour alone. */
-export const BADGE_WORDS: Readonly<Record<CatalogBadge, UiKey>> = {
-  "tavi-preset": "apps.badge.taviPreset",
-  "built-in": "apps.badge.builtIn",
-  "own-client": "apps.badge.ownClient",
-  remote: "apps.badge.remote",
-  "runs-here": "apps.badge.runsHere",
-  "unreviewed-listing": "apps.badge.unreviewedListing",
-  lan: "apps.badge.lan",
-};
-
-/** Two letters for an app with no icon. */
-export function monogram(name: string): string {
-  const letters = name
-    .replace(/[^A-Za-z0-9 ]/g, " ")
-    .trim()
-    .split(/\s+/)
-    .map((word) => word[0] ?? "")
-    .join("");
-  return (letters.length >= 2 ? letters.slice(0, 2) : name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2)).toUpperCase() || "?";
-}
-
-/** The fix an app offers first: a sign-in, an access to grant, a review, a setup, then the rest. */
-export function primaryRepair(app: ConnectableApp): AppRepair | undefined {
+/** An app's fixes, the most pressing first: a sign-in, an access to grant, a review, a setup, then the rest. */
+export function repairsOf(app: ConnectableApp): readonly AppRepair[] {
   const order: readonly AppRepair["kind"][] = [
     "sign-in",
     "grant-access",
@@ -132,17 +109,23 @@ export function primaryRepair(app: ConnectableApp): AppRepair | undefined {
     "turn-on",
     "cli-only",
   ];
-  return [...app.repairs].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0];
+  return [...app.repairs].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
 }
 
-/** How the app's page fixes a repair, by its source; absent, the page shows the repair's command instead. */
-export type PageFix = "connect" | "review" | "enable" | "test" | "sharing" | "settings" | "channels";
+/** The fix an app offers first. */
+export const primaryRepair = (app: ConnectableApp): AppRepair | undefined => repairsOf(app)[0];
 
-export function pageFix(app: ConnectableApp, repair: AppRepair | undefined): PageFix | undefined {
-  if (repair === undefined) return undefined;
-  // A channel signs in from its page; its settings and turning it on stay in Channels.
+/** How the app's page fixes a repair, by its source; absent, the page shows the repair's command instead. */
+export type PageFix = "connect" | "review" | "enable" | "test" | "sharing" | "settings" | "connection";
+
+export function pageFix(app: ConnectableApp, repair: AppRepair): PageFix | undefined {
+  // A channel's token and its settings are one form, and saving it opens the connection again.
   if (app.source.kind === "channel")
-    return (repair.kind === "sign-in" || repair.kind === "grant-access") && signsIn(app.auth) ? "connect" : "channels";
+    return repair.kind === "enable"
+      ? "enable"
+      : (repair.kind === "sign-in" || repair.kind === "grant-access") && signsIn(app.auth)
+        ? "connect"
+        : "connection";
   if (repair.kind === "sharing") return repair.accountId === undefined ? undefined : "sharing";
   const settings = app.settings.length > 0 ? "settings" : undefined;
   if (app.source.kind === "mcp") {
@@ -200,10 +183,18 @@ export function repairTitle(repair: Pick<AppRepair, "title" | "titleRef">): stri
   return localizedText(repair.title, repair.titleRef, translateCore);
 }
 
-/** A repair's cause, in the page's language when the owner sent its key; a server's own words as they are. */
-export function repairDetail(repair: Pick<AppRepair, "detail" | "detailRef">): string {
-  return localizedText(repair.detail, repair.detailRef, translateCore);
+/**
+ * What is wrong, said the same wherever it is said: the repair's cause in the page's language, and, where all the
+ * owner has is a server's own words for it, that it is not answering (`rawDetail` has the words).
+ */
+export function repairDetail(repair: Pick<AppRepair, "kind" | "detail" | "detailRef">): string {
+  if (repair.detailRef !== undefined) return localizedText(repair.detail, repair.detailRef, translateCore);
+  return repair.kind === "sign-in" ? translateCore("app.repair.signInLapsed") : translateNow("apps.repair.failed");
 }
+
+/** A server's own words for what went wrong, for the Details under it. */
+export const rawDetail = (repair: Pick<AppRepair, "detail" | "detailRef">): string | undefined =>
+  repair.detailRef === undefined && repair.detail !== "" ? repair.detail : undefined;
 
 /** Whether the app's summary and access text are its author's own words, not Tavi's: shown as such. */
 export function authorsWords(app: ConnectableApp): boolean {
@@ -235,7 +226,15 @@ export function healthChanges(before: ReadonlyMap<string, AppHealth> | undefined
   });
 }
 
-/** A category's words, for the list's filter. */
+/** Whose an app is to use: its one account's word, or both words when its accounts differ. */
+export function sharingLine(app: Pick<ConnectableApp, "accounts">): string | undefined {
+  const words = (["personal", "shared"] as const)
+    .filter((sharing) => app.accounts.some((account) => account.sharing === sharing))
+    .map((sharing) => translateNow(sharing === "personal" ? "apps.account.personal" : "apps.account.shared"));
+  return words.length === 0 ? undefined : words.join(", ");
+}
+
+/** A category's words, over its part of the catalog. */
 export const CATEGORY_WORDS: Readonly<Record<AppCategory, UiKey>> = {
   calendar: "apps.category.calendar",
   email: "apps.category.email",

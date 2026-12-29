@@ -9,6 +9,8 @@ import { expect, onTestFinished } from "vitest";
 
 import { guideCode, plugin, pluginFolder, ready, validate } from "../support/extend.js";
 import { restartOwner, useRealTmpdir } from "../support/steps.js";
+import { pairDialog } from "../support/rooms.js";
+import { settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 useRealTmpdir();
@@ -122,10 +124,10 @@ walkGuide("extend/write-a-channel-plugin", {
           },
         )
         .toBe("running");
-      const channels = await walk.open("/settings/apps/channels");
-      const connection = channels.locator("li.row", { hasText: "Parrot" }).first();
-      await connection.waitFor();
-      await walk.shot(connection);
+      const app = await walk.open("/settings/apps/parrot");
+      const account = settingGroup(app, "Account");
+      await account.getByText("Nobody yet").waitFor();
+      await walk.shot(account);
     },
     "point-the-service-at-tavi": async (walk) => {
       walk.tavi("channels", "ingress", "--port", String(PORT));
@@ -140,12 +142,11 @@ walkGuide("extend/write-a-channel-plugin", {
       expect(refused.status).toBe(403);
     },
     "allow-yourself": async (walk) => {
-      const page = await walk.open("/settings/people");
-      const form = page.locator("form", { has: page.getByRole("heading", { name: "Allow a person" }) });
-      await form.getByRole("textbox", { name: "Parrot user" }).fill("u-sam");
-      await form.getByRole("checkbox", { name: "This is me" }).check();
-      await walk.shot(form);
-      await form.getByRole("button", { name: "Allow person" }).click();
+      const { dialog } = await pairDialog(walk, "Parrot");
+      await dialog.getByText("Details", { exact: true }).last().click();
+      await dialog.getByRole("textbox", { name: "Parrot user" }).fill("u-sam");
+      await walk.shot(dialog);
+      await dialog.getByRole("button", { name: "Allow without a code" }).click();
       await expect.poll(() => walk.tavi("channels", "people", connectionId), { timeout: 15_000 }).toMatch(/u-sam/);
     },
     "say-hello": async (walk) => {

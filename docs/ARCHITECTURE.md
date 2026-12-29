@@ -618,8 +618,8 @@ Each feature directory co-locates its CLI flag parser (`parse.ts`), client comma
 | `apps/ui/src/features/needs/` | Shared operator question card and receipt (`NeedCard.tsx`), background need toast, desktop notification offer, and favicon dot (`NeedNotify.tsx`). |
 | `apps/ui/src/features/routines/` | Routine detail pages (`RoutineOverview.tsx` with its runs, checks and revisions in `RoutineSections.tsx`, `RoutineChecks.tsx` and `RoutineRevisions.tsx`; `RoutineForms.tsx`), pinned skill/model inspection (`RunInspector.tsx`), and run evidence/report viewer (`RunReport.tsx`, `RunRecords.tsx`, `RunDeliveries.tsx`). |
 | `apps/ui/src/features/ideas/` | `/ideas` catalog and personalised suggestion cards with **Try it**, **Pin**, **Dismiss**, and **Schedule**. |
-| `apps/ui/src/features/settings/` | Settings: the overview, the list with its search (`SettingsList.tsx`, `settings-index.ts`), and its pages (`SettingsPage.tsx`; `Channels` / `People on channels` in `ChannelsSettings.tsx`). |
-| `apps/ui/src/features/apps/` | **Settings → Apps** (`/settings/apps`, `/settings/apps/discover`, `/settings/apps/<app>`) unified over MCP servers, channels, and plugins. |
+| `apps/ui/src/features/settings/` | Settings: the overview, the list with its search (`SettingsList.tsx`, `settings-index.ts`), and its pages (`SettingsPage.tsx`; **People** in `People.tsx` and `PersonPage.tsx`, with channel pairing in `ChannelPeople.tsx`). |
+| `apps/ui/src/features/apps/` | **Settings → Apps** (`/settings/apps`, `/settings/apps/discover`, `/settings/apps/incoming`, `/settings/apps/<app>`) unified over MCP servers, channels, and plugins; a channel's rooms, settings and test message are on its app's page (`ChannelAccount.tsx`). |
 | `apps/ui/src/features/takeover/` | Full-window interactive browser takeover modal (`You're in control`) over the live DevTools screencast. |
 | `apps/ui/src/features/plugin-host/` | Sandboxed `<iframe sandbox="allow-scripts">` host speaking the `tavi.ui/1` `postMessage` protocol (`tavi.browserview` and third-party UI plugins). |
 
@@ -793,7 +793,7 @@ them. See [MCP.md#architecture](MCP.md#architecture).
 
 **Connected apps** is one model over MCP servers, channel connections and
 plugins, answered by the owner's `apps` command and shown in Settings →
-Connected apps and `tavi apps`. See [APPS.md#architecture](APPS.md#architecture).
+Apps and `tavi apps`. See [APPS.md#architecture](APPS.md#architecture).
 
 ---
 

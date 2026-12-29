@@ -3,23 +3,23 @@ import { expect } from "vitest";
 import {
   approveAndTurnOn,
   askInNewChat,
+  catalogRow,
   chooseSuggestedForFlagged,
   dialogOf,
-  discoverCard,
   pasteKeyAndTest,
   reviewFromSheet,
   shownApp,
 } from "../support/apps.js";
+import { settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 walkGuide("connected-apps/google-maps", {
   configured: true,
   model: true,
   steps: {
-    "add-google-maps": async (walk) => {
+    "pick-google-maps": async (walk) => {
       const page = await walk.open("/settings/apps/discover");
-      const card = await discoverCard(page, "Google Maps");
-      await card.getByRole("button", { name: "Add", exact: true }).click();
+      await (await catalogRow(page, "Google Maps")).click();
       const sheet = dialogOf(page);
       await sheet.getByText("What it can do").first().waitFor();
       await walk.shot(sheet);
@@ -39,9 +39,9 @@ walkGuide("connected-apps/google-maps", {
     },
     "turn-it-on": async (walk) => {
       const page = await walk.page();
-      await approveAndTurnOn(page, "Google Maps");
+      await approveAndTurnOn(page);
       expect(shownApp(walk, "google-maps").accounts[0]?.on).toBe(true);
-      const section = page.getByRole("region", { name: "What it can do" });
+      const section = settingGroup(page, "What it reads");
       await section.scrollIntoViewIfNeeded();
       await walk.shot(section);
       await page.setViewportSize({ width: 1280, height: 800 });

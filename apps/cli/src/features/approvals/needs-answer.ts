@@ -33,7 +33,7 @@ function refused(code: "NOT_FOUND" | "CONFLICT", key: CanvasCoreKey, params?: Te
  * Answer a task's open question from any surface its owner controls: the web, a terminal — whatever channel the task
  * started from. Authorized as a round decision is: the task must be in the
  * caller's workspace, and the caller's own — or the caller the workspace's
- * operator, who answers a person's question for them (People on channels). The answer is read against the
+ * operator, who answers a person's question for them (Settings → People). The answer is read against the
  * question's options exactly as a typed chat answer is, and the
  * question's chat messages say where it was answered.
  */

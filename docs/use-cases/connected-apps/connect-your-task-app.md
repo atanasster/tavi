@@ -5,11 +5,11 @@ Keep your to-dos where you already keep them: connect Todoist with one sign-in, 
 > **Uses:** Todoist (`mcp.todoist`: `add-tasks`, `find-tasks`) · **Settings → Apps** · the task home (`tasks.home`) · approvals
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Todoist account, connected one way: by signing in here, or with a token ([Connect Todoist with an API token](connect-todoist-with-a-token.md)), not both
 
-## 1. Add Todoist from Discover
+## 1. Pick Todoist
 
-Open **Settings → Apps**, then **Discover**, and choose **Add** on **Todoist**. Its server is Doist's own, and its client registers itself, so there is no client of yours to make. If you added **Todoist (API token)** already, **Add** asks first: **Switch to Todoist** deletes that token and adds this one as `mcp.todoist`, its tools to review again.
+Open **Settings → Apps → Find an app** and pick **Todoist**. Its server is Doist's own, and its client registers itself, so there is no client of yours to make. Nothing is added until you sign in. If you connected Todoist with a token already, open its page instead: **Sign in with your account**, under **Other ways to connect**, asks first, then deletes that token and adds this one as `mcp.todoist`, its tools to review again.
 
-![Settings → Apps → Discover: Tavi's presets, Todoist and Todoist (API token) among them, each with its Add button](../../assets/use-cases/connected-apps/connect-your-task-app/01-add-todoist-from-discover.webp)
+![Settings → Apps → Find an app: the apps for tasks, Todoist among them, each a row with what it is for](../../assets/use-cases/connected-apps/connect-your-task-app/01-pick-todoist.webp)
 
 ## 2. Sign in to Todoist
 
@@ -19,7 +19,7 @@ In the connect sheet, keep **Personal** and choose **Next**, then **Sign in to T
 
 ## 3. Review and turn on its tools
 
-Choose **Review its tools**. Todoist offers about fifty tools. Finding and reading only read; changing and completing tasks stay in your own account; adding tasks, comments or reminders Todoist itself marks as reaching outside it (**external**); and deleting a task, project, section or comment (`delete-object`) keeps a **high** floor. Some say **FLAGGED: its description reads like instructions**, with their **Effect** on **Choose…**, because their descriptions name Todoist's other tools: read each, and when it only does that, take its **(suggested)** effect. Choose **Approve**, then **Turn Todoist on**.
+Choose **Review its tools**. Todoist offers about fifty tools. Finding and reading only read; changing and completing tasks stay in your own account; adding tasks, comments or reminders Todoist itself marks as reaching outside it (**external**); and deleting a task, project, section or comment (`delete-object`) keeps a **high** floor. Some say **FLAGGED: its description reads like instructions**, with their **Effect** on **Choose…**, because their descriptions name Todoist's other tools: read each, and when it only does that, take its **(suggested)** effect. Choose **Approve**, then **Turn on**.
 
 ![Review mcp.todoist@1.0.0: complete-tasks and delete-object, each with its suggested effect and floor, delete-object's high, and Approve 1.0.0](../../assets/use-cases/connected-apps/connect-your-task-app/03-review-and-turn-on-its-tools.webp)
 
@@ -45,7 +45,7 @@ Tavi reads your tasks without asking, but every task it adds, changes or complet
 
 ## Related
 
-- [Connect Todoist with an API token](connect-todoist-with-a-token.md): the other way in; Tavi keeps one, and **Add** on it offers to switch
+- [Connect Todoist with an API token](connect-todoist-with-a-token.md): the other way in; Tavi keeps one, and Todoist's page offers to switch
 - [Connect Google Calendar](connect-google-calendar.md)
 - [Add any MCP server, sandboxed](add-an-mcp-server.md)
 - Reference: [MCP.md](../../MCP.md#todoist), [APPS.md](../../APPS.md), [CONFIGURATION.md](../../CONFIGURATION.md)

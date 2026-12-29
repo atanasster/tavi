@@ -5,6 +5,7 @@ import { expect } from "vitest";
 
 import { spanning } from "../support/automation.js";
 import { addNotes, notesApp, notesHome, notesReview, toolStates } from "../support/mcp.js";
+import { pressRow, settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 /**
@@ -28,7 +29,7 @@ walkGuide("connected-apps/review-mcp-changes", {
       mkdirSync(notesHome(walk.dataDir), { recursive: true });
       writeFileSync(join(notesHome(walk.dataDir), "update.json"), JSON.stringify(UPDATE));
       const app = await notesApp(walk);
-      await app.getByRole("button", { name: "Test", exact: true }).click();
+      await pressRow(app, "notes", "Test");
       await expect.poll(() => toolStates(walk), { timeout: 30_000 }).toMatchObject({ read_note: "withheld", fetch_page: "pending" });
       const page = await walk.open("/center");
       const waiting = page.locator("aside.center-rail section", { has: page.getByRole("heading", { name: "Waiting on you" }) });
@@ -82,10 +83,10 @@ walkGuide("connected-apps/review-mcp-changes", {
     },
     "check-what-it-offers-now": async (walk) => {
       const page = await notesApp(walk);
-      const section = page.getByRole("region", { name: "What it can do" });
-      await section.scrollIntoViewIfNeeded();
-      await expect(section.getByText(/^Left out by its review/).count()).resolves.toBe(2);
-      await walk.shot(section);
+      const reads = settingGroup(page, "What it reads");
+      await reads.scrollIntoViewIfNeeded();
+      await expect(page.getByText("Not offered", { exact: true }).count()).resolves.toBe(2);
+      await walk.shot(reads);
     },
   },
 });

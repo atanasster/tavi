@@ -1,13 +1,21 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import type { AppAccountView, AppClientSetupStep, AppMailboxAccess, AppSettingField, AppSharing, ConnectableApp } from "@tavi/contracts";
+import type {
+  AppAccountView,
+  AppClientSetupStep,
+  AppMailboxAccess,
+  AppSettingField,
+  AppSharing,
+  AppWayIn,
+  ConnectableApp,
+} from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
 
 import { useCopied } from "../../hooks/page.js";
 import { useT } from "../../lib/i18n.js";
 import { Failure } from "../../ui/Parts.js";
-import { appActions } from "./apps-api.js";
-import type { SettingsClient } from "../../lib/ipc.js";
+import { appActions, type PreviewRef } from "./apps-api.js";
+import type { Outcome, SettingsClient } from "../../lib/ipc.js";
 import { announceOnboardingChanged } from "../welcome/onboarding-api.js";
 import { Modal } from "../../ui/Modal.js";
 import { PasswordInput } from "../settings/PasswordInput.js";
@@ -15,6 +23,7 @@ import { ACCESS_TITLES, authorsWords, isolationWords, keyUnchecked, repairDetail
 import { credentialActions } from "../settings/credentials-api.js";
 import { Button } from "../../ui/Button.js";
 import { SignInStep } from "./SignInStep.js";
+import { useSwitchWay } from "./use-switch-way.js";
 import { Field } from "../../ui/Field.js";
 
 /**
@@ -22,7 +31,22 @@ import { Field } from "../../ui/Field.js";
  * app can do, the provider's client when it needs one, the sign-in, and its
  * other-computer paths — a tunnel, the owner's https address, or pasting the
  * address the browser lands on. Every word about the app comes from the owner.
+ *
+ * An app that is not added yet (`entry`) is added by the first step that needs it there, its key saved or its sign-in
+ * started, and taken back when the sheet closes before it was set up: looking at an app adds nothing.
  */
+
+/** An account that the sheet connected. */
+export interface ConnectedAccount {
+  readonly appId: string;
+  readonly accountId: string;
+}
+
+/** The app as it is held now, and the account in it that is being connected; none for one its sign-in makes. */
+export interface HeldApp {
+  readonly app: ConnectableApp;
+  readonly accountId: string | undefined;
+}
 
 type Step = "what" | "client" | "own-client" | "sign-in" | "key" | "done";
 
@@ -32,23 +56,30 @@ const STEP_START = "a[href], input:not([readonly]):not([disabled]), select:not([
 export function ConnectSheet({
   client,
   workspaceId,
-  app,
+  app: given,
+  entry,
   accountId,
   addAccount = false,
+  onOtherWay,
   onClose,
   onConnected,
   onReview,
 }: {
   readonly client: SettingsClient;
   readonly workspaceId: string;
+  /** The app, or what the catalog says it would be (`entry`). */
   readonly app: ConnectableApp;
+  /** The catalog entry that adds it, for an app that is not there yet. */
+  readonly entry?: PreviewRef | undefined;
   /** Reconnect this account; absent, the app's first, or a new one with `addAccount`. */
   readonly accountId?: string | undefined;
   readonly addAccount?: boolean;
+  /** Opens the same app's other way in: a token in place of a sign-in. */
+  readonly onOtherWay?: ((preset: AppWayIn["preset"]) => Promise<Outcome<undefined>>) | undefined;
   readonly onClose: () => void;
-  readonly onConnected: (accountId: string) => void;
+  readonly onConnected: (done: ConnectedAccount) => void;
   /** An MCP server's tools reviewed once it is signed in, for the account just connected. */
-  readonly onReview?: ((accountId: string) => void) | undefined;
+  readonly onReview?: ((done: ConnectedAccount) => void) | undefined;
 }) {
   const t = useT();
   // However the sheet closes, setup's checklist reads its status again: it unmounts on every close.
@@ -64,23 +95,25 @@ export function ConnectSheet({
       live = false;
     };
   }, [client]);
+  const [added, setAdded] = useState<{ readonly app: ConnectableApp; readonly accountId: string }>();
+  const app = added?.app ?? given;
   // The redirect a client of the person's own registers, when the server registers none itself.
   const [ownRedirect, setOwnRedirect] = useState<string>();
   // An app reached with a key: the key is pasted and tested in place of a sign-in.
   const keyed = app.auth.kind === "api-key";
-  const access: Step = keyed ? "key" : "sign-in";
+  const access: Step = keyed ? "key" : app.auth.kind === "none" ? "done" : "sign-in";
   const steps: readonly Step[] = [
     "what",
     ...(app.clientSetup === undefined ? [] : (["client"] as const)),
     ...(ownRedirect === undefined ? [] : (["own-client"] as const)),
-    access,
+    ...(access === "done" ? [] : [access]),
     "done",
   ];
   const [step, setStep] = useState<Step>(
     accountId === undefined && !addAccount ? "what" : app.clientSetup !== undefined && !app.clientSetup.ready ? "client" : access,
   );
   // An account being reconnected keeps its own choice; only one the person changes here is written.
-  const existing = app.accounts.find((candidate) => candidate.accountId === accountId);
+  const existing = app.accounts.find((candidate) => candidate.accountId === (added?.accountId ?? accountId));
   // The account being connected, when it exists: a new one is made only as it signs in.
   const connecting = addAccount ? undefined : (existing ?? app.accounts[0]);
   const [sharing, setSharing] = useState<AppSharing>(
@@ -90,17 +123,120 @@ export function ConnectSheet({
   const [failure, setFailure] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [connected, setConnected] = useState<{
+    readonly appId: string;
     readonly accountId: string;
     readonly identity?: string | undefined;
     /** Its server listed its tools without checking the key. */
     readonly keyUnchecked?: boolean;
   }>();
+  // What the first step turned on, written once the account is there.
+  const chosen = useRef<AccountOptions>({});
+  // The account that `entry` became here, or was switched to: added once, however often it is read again.
+  const made = useRef<ConnectedAccount>(undefined);
+  // The account added here, until it is set up: the sheet takes it back as it closes, however it closes.
+  const unfinished = useRef<ConnectedAccount>(undefined);
+  /** Takes back what was added here; an answer is why it could not be, and it is still there. */
+  const takeBack = async (): Promise<string | undefined> => {
+    const account = unfinished.current;
+    unfinished.current = undefined;
+    if (account === undefined) return undefined;
+    const taken = await appActions.discard(client, workspaceId, account.appId, account.accountId);
+    if (taken.ok) return undefined;
+    unfinished.current = account;
+    return taken.message;
+  };
+  const latestTakeBack = useRef(takeBack);
+  latestTakeBack.current = takeBack;
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      void latestTakeBack.current();
+    };
+  }, []);
+  // Said once why the app stays: closing again leaves it.
+  const toldItStays = useRef(false);
+  const close = async (): Promise<void> => {
+    if (unfinished.current !== undefined && !toldItStays.current) {
+      setBusy(true);
+      const reason = await takeBack();
+      setBusy(false);
+      if (reason !== undefined) {
+        toldItStays.current = true;
+        setFailure(t("apps.connect.notTakenBack", { app: app.name, reason }));
+        return;
+      }
+    }
+    onClose();
+  };
+  /** The same app's other way in: what this one added goes first, so that the two never cross. */
+  const otherWay = async (preset: AppWayIn["preset"]): Promise<void> => {
+    if (onOtherWay === undefined) return;
+    setBusy(true);
+    setFailure(undefined);
+    const reason = await takeBack();
+    if (reason === undefined) {
+      made.current = undefined;
+      setAdded(undefined);
+      const opened = await onOtherWay(preset);
+      if (!opened.ok) setFailure(opened.message);
+    } else setFailure(t("apps.connect.notTakenBack", { app: app.name, reason }));
+    setBusy(false);
+  };
+  const hold = async (at: ConnectedAccount): Promise<HeldApp | undefined> => {
+    const shown = await appActions.show(client, at.appId, workspaceId);
+    if (!shown.ok) {
+      setFailure(shown.message);
+      return undefined;
+    }
+    setAdded({ app: shown.value.app, accountId: at.accountId });
+    return { app: shown.value.app, accountId: at.accountId };
+  };
+  // Another way into an app that is there replaces it, once that is confirmed: what is there is not taken back.
+  const switchWay = useSwitchWay((account) => {
+    made.current = account;
+    void hold(account);
+  });
+  /** An account that is there only because of this sheet; one left meanwhile is taken back at once. */
+  const addedHere = (account: ConnectedAccount): void => {
+    unfinished.current = account;
+    if (gone.current) void takeBack();
+  };
+  /** The app, added now if it is not there yet, with what the first step chose for it; absent, it said why or asks first. */
+  const ensure = async (): Promise<HeldApp | undefined> => {
+    setFailure(undefined);
+    let held: HeldApp | undefined = { app, accountId: connecting?.accountId };
+    if (entry !== undefined && added === undefined) {
+      if (made.current === undefined) {
+        const answer = await switchWay.add(entry);
+        if (!answer.ok) {
+          setFailure(answer.message);
+          return undefined;
+        }
+        if (answer.value === "offered") return undefined;
+        made.current = answer.value;
+        addedHere(answer.value);
+      }
+      held = await hold(made.current);
+      if (gone.current) return undefined;
+    }
+    const account = held?.app.accounts.find((candidate) => candidate.accountId === held?.accountId);
+    if (held === undefined || account === undefined) return held;
+    const failed = await applyOptions(client, workspaceId, held.app.appId, account, chosen.current);
+    if (failed !== undefined) {
+      setFailure(failed);
+      return undefined;
+    }
+    chosen.current = {};
+    return held;
+  };
   /** Personal or Shared is the account's own choice: written once the account is known. */
-  const finish = async (done: {
-    readonly accountId: string;
-    readonly identity?: string | undefined;
-    readonly keyUnchecked?: boolean;
-  }): Promise<void> => {
+  const finish = async (
+    done: { readonly accountId: string; readonly identity?: string | undefined; readonly keyUnchecked?: boolean },
+    { app }: HeldApp,
+  ): Promise<void> => {
+    unfinished.current = undefined;
     const account = app.accounts.find((candidate) => candidate.accountId === done.accountId);
     if (chose.current && account?.sharing !== sharing) {
       const set = await appActions.sharing(client, workspaceId, app.appId, done.accountId, sharing);
@@ -109,7 +245,7 @@ export function ConnectSheet({
         return;
       }
     }
-    setConnected(done);
+    setConnected({ ...done, appId: app.appId });
     setStep("done");
   };
   const titleOf: Readonly<Record<Step, string>> = {
@@ -128,7 +264,7 @@ export function ConnectSheet({
     (host?.querySelector<HTMLElement>(STEP_START) ?? host)?.focus();
   }, [step]);
   return (
-    <Modal title={t("apps.card.connect", { app: app.name })} wide busy={busy} onClose={onClose}>
+    <Modal title={t("apps.card.connect", { app: app.name })} wide busy={busy} onClose={() => void close()}>
       <ol className="apps-steps" aria-label={t("apps.connect.steps")}>
         {steps.map((each, index) => (
           <li key={each} aria-current={each === step ? "step" : undefined}>
@@ -143,26 +279,37 @@ export function ConnectSheet({
             app={app}
             account={connecting}
             busy={busy}
+            last={access === "done" && app.clientSetup === undefined}
             sharing={sharing}
             onSharing={(next) => {
               chose.current = true;
               setSharing(next);
             }}
             onNext={async (options) => {
-              // What the account turns on is written before it signs in, so the sign-in asks for its access.
-              if (connecting !== undefined) {
-                setBusy(true);
-                setFailure(undefined);
-                const failed = await applyOptions(client, workspaceId, app.appId, connecting, options);
-                setBusy(false);
-                if (failed !== undefined) {
-                  setFailure(failed);
-                  return;
+              chosen.current = options;
+              if (app.clientSetup !== undefined || access !== "done") {
+                // What the account turns on is written before it signs in, so the sign-in asks for its access.
+                if (entry === undefined) {
+                  setBusy(true);
+                  const held = await ensure();
+                  setBusy(false);
+                  if (held === undefined) return;
                 }
+                setStep(app.clientSetup === undefined ? access : "client");
+                return;
               }
-              setStep(app.clientSetup === undefined ? access : "client");
+              // Nothing to sign in to: it is added, and its tools are listed for the review.
+              setBusy(true);
+              const held = await ensure();
+              if (held?.accountId !== undefined) {
+                const tested = await appActions.test(client, workspaceId, held.app.appId, held.accountId);
+                if (!tested.ok) setFailure(t("apps.connect.toolsNotListed", { reason: tested.message }));
+                await finish({ accountId: held.accountId }, held);
+              }
+              setBusy(false);
             }}
-            onClose={onClose}
+            onClose={() => void close()}
+            {...(onOtherWay === undefined ? {} : { onOtherWay: (preset) => void otherWay(preset) })}
           />
         ) : null}
         {step === "client" && app.clientSetup !== undefined ? (
@@ -178,8 +325,12 @@ export function ConnectSheet({
                 return;
               }
               setBusy(true);
-              setFailure(undefined);
-              const saved = await appActions.configure(client, workspaceId, app.appId, values);
+              const held = await ensure();
+              if (held === undefined) {
+                setBusy(false);
+                return;
+              }
+              const saved = await appActions.configure(client, workspaceId, held.app.appId, values);
               setBusy(false);
               if (!saved.ok) {
                 setFailure(saved.message);
@@ -217,24 +368,26 @@ export function ConnectSheet({
             client={client}
             workspaceId={workspaceId}
             app={app}
-            accountId={accountId}
+            ensure={ensure}
             addAccount={addAccount}
+            endsWithSheet={entry !== undefined || addAccount}
+            onAdded={(accountId) => addedHere({ appId: app.appId, accountId })}
             onFailure={setFailure}
             onNeedsClient={(redirect) => {
               setOwnRedirect(redirect);
               setStep("own-client");
             }}
             onBusy={setBusy}
-            onDone={async (done) => {
+            onDone={async (done, held) => {
               // An MCP server's tools are listed once it is signed in, as Save and test lists a keyed one's, so
               // Review its tools opens on them rather than on "Not probed yet".
               if (onReview !== undefined) {
                 setBusy(true);
-                const tested = await appActions.test(client, workspaceId, app.appId, done.accountId);
+                const tested = await appActions.test(client, workspaceId, held.app.appId, done.accountId);
                 setBusy(false);
                 if (!tested.ok) setFailure(t("apps.connect.toolsNotListed", { reason: tested.message }));
               }
-              await finish(done);
+              await finish(done, held);
             }}
           />
         ) : null}
@@ -246,7 +399,7 @@ export function ConnectSheet({
             settings={app.settings.filter((field) => field.required && field.type !== "credential" && !field.advanced)}
             // What its setup waits for (a key not given, or refused), as the list says it.
             note={
-              connecting?.health === "not-set-up"
+              connecting?.health === "not-set-up" && (entry === undefined || added !== undefined)
                 ? (() => {
                     const repair = app.repairs.find(
                       (candidate) => candidate.kind === "finish-setup" && candidate.accountId === connecting.accountId,
@@ -259,23 +412,23 @@ export function ConnectSheet({
             busy={busy}
             onBack={() => setStep("what")}
             onSave={async (values) => {
-              if (connecting === undefined) {
-                setFailure(t("apps.connect.addAgain", { app: app.name }));
+              setBusy(true);
+              const held = await ensure();
+              if (held?.accountId === undefined) {
+                setBusy(false);
                 return;
               }
-              setBusy(true);
-              setFailure(undefined);
-              const at = { accountId: connecting.accountId };
-              const saved = await appActions.configure(client, workspaceId, app.appId, { values, ...at });
+              const at = { accountId: held.accountId };
+              const saved = await appActions.configure(client, workspaceId, held.app.appId, { values, ...at });
               // The key is tested at once: the server is asked for its tools with it.
-              const tested = saved.ok ? await appActions.test(client, workspaceId, app.appId, connecting.accountId) : saved;
+              const tested = saved.ok ? await appActions.test(client, workspaceId, held.app.appId, held.accountId) : saved;
               if (!tested.ok) {
                 setBusy(false);
                 setFailure(saved.ok ? t("apps.connect.testFailed", { reason: tested.message }) : tested.message);
                 return;
               }
               // Busy until who may use it is written too, so the key is not saved and tested twice meanwhile.
-              await finish({ ...at, keyUnchecked: keyUnchecked(tested.value) });
+              await finish({ ...at, keyUnchecked: keyUnchecked(tested.value) }, held);
               setBusy(false);
             }}
           />
@@ -298,7 +451,7 @@ export function ConnectSheet({
               <>
                 <p className="muted">{t("apps.connect.reviewIfAsked")}</p>
                 <div className="actions">
-                  <Button variant="primary" onClick={() => onConnected(connected.accountId)}>
+                  <Button variant="primary" onClick={() => onConnected(connected)}>
                     {t("apps.channel.done")}
                   </Button>
                 </div>
@@ -307,16 +460,17 @@ export function ConnectSheet({
               <>
                 <p className="muted">{t("apps.connect.offeredOnceReviewed")}</p>
                 <div className="actions">
-                  <Button variant="primary" onClick={() => onReview(connected.accountId)}>
+                  <Button variant="primary" onClick={() => onReview(connected)}>
                     {t("apps.connect.reviewItsTools")}
                   </Button>
-                  <Button onClick={() => onConnected(connected.accountId)}>{t("apps.connect.later")}</Button>
+                  <Button onClick={() => onConnected(connected)}>{t("apps.connect.later")}</Button>
                 </div>
               </>
             )}
           </div>
         ) : null}
       </div>
+      {switchWay.dialog}
     </Modal>
   );
 }
@@ -367,18 +521,23 @@ function WhatItCanDo({
   app,
   account,
   busy,
+  last,
   sharing,
   onSharing,
   onNext,
+  onOtherWay,
   onClose,
 }: {
   readonly app: ConnectableApp;
   /** The account being connected, when it exists: its options are offered here. */
   readonly account: AppAccountView | undefined;
   readonly busy: boolean;
+  /** There is nothing to sign in to: this step's button adds the app. */
+  readonly last: boolean;
   readonly sharing: AppSharing;
   readonly onSharing: (sharing: AppSharing) => void;
   readonly onNext: (options: AccountOptions) => void;
+  readonly onOtherWay?: ((preset: AppWayIn["preset"]) => void) | undefined;
   readonly onClose: () => void;
 }) {
   const t = useT();
@@ -394,11 +553,14 @@ function WhatItCanDo({
     <div className="apps-step stack">
       {/* With no access to list, one sentence: never a lead-in to an empty list. */}
       {byAccess.length === 0 ? (
-        <p>
-          {app.tools.length === 0
-            ? t("apps.connect.noTools", { app: app.name })
-            : t("apps.connect.offersTools", { app: app.name, count: app.tools.length })}
-        </p>
+        <>
+          {app.summary === "" ? null : <p>{app.summary}</p>}
+          <p>
+            {app.tools.length === 0
+              ? t("apps.connect.noTools", { app: app.name })
+              : t("apps.connect.offersTools", { app: app.name, count: app.tools.length })}
+          </p>
+        </>
       ) : (
         <>
           <p>{t(authorsWords(app) ? "apps.connect.willBeAbleAuthor" : "apps.connect.willBeAble", { app: app.name })}</p>
@@ -466,12 +628,21 @@ function WhatItCanDo({
           )}
         </fieldset>
       )}
+      {onOtherWay === undefined
+        ? null
+        : (app.otherWays ?? []).map(({ preset, auth }) => (
+            <p key={preset}>
+              <Button variant="link" onClick={() => onOtherWay(preset)}>
+                {t(auth === "api-key" ? "apps.way.token" : "apps.way.signIn")}
+              </Button>
+            </p>
+          ))}
       <div className="actions">
         <Button variant="ghost" onClick={onClose}>
           {t("ui.confirm.cancel")}
         </Button>
         <Button variant="primary" disabled={busy} onClick={() => onNext(definedOnly({ calendar, mailbox, receives }))}>
-          {t("apps.connect.next")}
+          {t(last ? "apps.discover.add" : "apps.connect.next")}
         </Button>
       </div>
     </div>

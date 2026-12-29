@@ -12,7 +12,7 @@ import { calendarAccount, calendarReach } from "../../support/apps.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-/** Connected apps in Bulgarian: the page's tabs, the list's groups and health, and Discover's sections. App names and summaries are the owner's. */
+/** Apps in Bulgarian: the list's groups and health, and the catalog's kinds. App names and summaries are the owner's. */
 
 inBulgarian();
 
@@ -71,18 +71,16 @@ const page = (where: AppsWhere) =>
     </InWorkspace>,
   );
 
-describe("Connected apps in Bulgarian", () => {
-  it("heads the page and its tabs, and offers the kill switch", async () => {
-    const view = await page({ tab: "connected" });
+describe("Apps in Bulgarian", () => {
+  it("heads the page and its groups, and offers the catalog and the pause", async () => {
+    const view = await page({});
     const text = view.textContent ?? "";
-    expect(text).toContain("Приложения");
-    expect(text).toContain("Открий");
-    expect(text).toContain("Аварийно спиране: Изключи всички MCP приложения");
-    for (const word of ["Connected apps", "Discover", "Connected", "The kill switch", "Turn every MCP app off"])
-      expect(text).not.toContain(word);
+    for (const word of ["Приложения", "Свързани", "Намери приложение", "Адрес за входящи съобщения", "Само ти"])
+      expect(text).toContain(word);
+    for (const word of ["Apps", "Find an app", "Connected", "Pause", "Only you"]) expect(text).not.toContain(word);
   });
 
-  it("says a repair's button and cause in Bulgarian from their keys, and a server's own reason as written", async () => {
+  it("says what is wrong and its fix in Bulgarian from their keys", async () => {
     const lapsed: ConnectableApp = {
       ...app,
       health: "needs-sign-in",
@@ -100,27 +98,31 @@ describe("Connected apps in Bulgarian", () => {
       ],
     };
     const repairing: SettingsClient = {
-      request: async (command, payload) =>
-        command === "apps" && (payload as Record<string, unknown>)["action"] === "list"
-          ? ({ ok: true, result: { apps: [lapsed] } } as ClientResponse)
-          : client.request(command, payload),
+      request: async (command, payload) => {
+        const action = (payload as Record<string, unknown>)["action"];
+        if (command === "apps" && action === "list") return { ok: true, result: { apps: [lapsed] } } as ClientResponse;
+        if (command === "apps" && action === "show") return { ok: true, result: { app: lapsed } } as ClientResponse;
+        return await client.request(command, payload);
+      },
     };
-    const view = await mount(
-      <InWorkspace client={repairing} workspaceId="default">
-        <ConnectedApps onOpen={() => undefined} where={{ tab: "connected" }} onWhere={() => undefined} />
-      </InWorkspace>,
-    );
-    const text = view.textContent ?? "";
-    expect(text).toContain("Влез отново в Calendar");
-    expect(text).toContain("входът изтече или беше отменен");
-    expect(text).not.toContain("Sign in to Calendar again");
+    for (const where of [{}, { appId: "calendar-app" }]) {
+      const view = await mount(
+        <InWorkspace client={repairing} workspaceId="default">
+          <ConnectedApps onOpen={() => undefined} where={where} onWhere={() => undefined} />
+        </InWorkspace>,
+      );
+      const text = view.textContent ?? "";
+      expect(text).toContain("Входът изтече или беше отменен.");
+      expect(text.includes("Влез отново в Calendar")).toBe("appId" in where);
+      expect(text).not.toContain("Sign in to Calendar again");
+    }
   });
 
-  it("names Discover's sections", async () => {
-    const view = await page({ tab: "discover" });
+  it("names the catalog's kinds", async () => {
+    const view = await page({ discover: true });
     const text = view.textContent ?? "";
-    expect(text).toContain("Готови от Tavi");
+    expect(text).toContain("Задачи");
     expect(text).toContain("Добави MCP сървър по адрес или npm пакет");
-    for (const word of ["Tavi presets", "Tavi preset", "Remote", "Add an MCP server"]) expect(text).not.toContain(word);
+    for (const word of ["Tasks", "Find an app", "Add an MCP server"]) expect(text).not.toContain(word);
   });
 });

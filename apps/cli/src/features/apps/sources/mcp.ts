@@ -24,9 +24,17 @@ import type { McpReview, McpReviewTool, McpServerRow } from "../../mcp/actions.j
 import { isTaviMcpDescription } from "../../mcp/descriptions.js";
 import { mcpToolSink } from "../../mcp/bridge.js";
 import { mcpOAuthRef } from "../../mcp/oauth-provider.js";
-import { presetOf } from "../../mcp/presets/index.js";
+import { presetOf, waysInOf } from "../../mcp/presets/index.js";
 import { approvedVersionOf, authorPresentation, servedIconOf } from "../builtin.js";
-import { mcpAccountHealth, mcpAccountRepair, nextWeeklySignIn, weeklySignInReminder, type McpAccountFacts } from "../health.js";
+import {
+  detailed,
+  mcpAccountHealth,
+  mcpAccountRepair,
+  nextWeeklySignIn,
+  titled,
+  weeklySignInReminder,
+  type McpAccountFacts,
+} from "../health.js";
 import { toolPolicy } from "../permissions.js";
 import { configPrint, sharingOf, type RefusedKey, type RefusedKeys, type SharingOverrides } from "../sharing.js";
 
@@ -348,8 +356,8 @@ export function mcpApps(input: McpSourceInput): ConnectableApp[] {
         repairs.push({
           kind: "sharing",
           accountId: view.id,
-          title: `${presentation.name} is no longer used by other people`,
-          detail: "People you allowed could use this Personal account; Tavi has stopped that. Mark it shared to let them again.",
+          ...titled("app.repair.sharingEnded", { app: presentation.name }),
+          ...detailed("app.repair.sharingEndedWhy"),
           cli: `tavi apps sharing ${appId} ${view.id} shared`,
         });
       }
@@ -388,6 +396,7 @@ export function mcpApps(input: McpSourceInput): ConnectableApp[] {
       .map(([name, field]) => ({ name: settingOf(name, field, block?.preset, input.t).label, raw: false }));
     // A preset's own presentation names no snapshot icon; an author's is served from the server plugin's snapshot.
     const icon = fromPreset ? undefined : servedIconOf(first.view, first.manifest?.apps?.apps[0]?.icon);
+    const otherWays = waysInOf(block?.preset);
     apps.push({
       appId,
       name: presentation.name,
@@ -418,6 +427,7 @@ export function mcpApps(input: McpSourceInput): ConnectableApp[] {
       health,
       repairs,
       warnings: warnings.slice(0, 8),
+      ...(otherWays.length === 0 ? {} : { otherWays }),
     });
   }
   return apps;

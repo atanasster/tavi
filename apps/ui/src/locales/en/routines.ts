@@ -21,7 +21,7 @@ export const routines = {
   "routines.status.blockedRevoked": "Its owner is no longer allowed in this workspace.",
   "routines.status.revokedTitle": "Owner no longer allowed",
   "routines.status.revokedDetail":
-    "{principal} was removed from People on channels, so this routine no longer runs. Archive it, or allow them again to use it.",
+    "{principal} is no longer in People, so this routine no longer runs. Archive it, or allow them again to use it.",
   "routines.status.setupTitle": "Setup needed",
   "routines.status.setupDetail":
     "The owner could not start this routine's evaluation. Check Health below for what is missing, then restart `tavi serve`.",

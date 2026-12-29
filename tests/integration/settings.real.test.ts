@@ -44,7 +44,12 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
   { at: "memory" },
   { at: "permissions" },
   { at: "people" },
-  { at: "people/channels" },
+  {
+    at: "people",
+    open: async (page) => await page.getByRole("button", { name: /Someone who only writes|Някой, който само пише/u }).click(),
+  },
+  { at: "people/leo" },
+  { at: "people/operator" },
   { at: "access" },
   { at: "models" },
   { at: "instructions" },
@@ -60,7 +65,10 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
   { at: "advanced/keys" },
   { at: "apps" },
   { at: "apps/discover" },
-  { at: "apps/channels" },
+  { at: "apps/discover", open: async (page) => await page.locator(".apps-catalog button", { hasText: "Todoist" }).click() },
+  { at: "apps/incoming" },
+  { at: "apps/telegram" },
+  { at: "apps/telegram", open: unfold },
   { at: "hardware" },
   { at: "hardware", open: async (page) => await page.locator('.setting-row [aria-haspopup="dialog"]').first().click() },
   { at: "hardware/kitchen" },
@@ -70,8 +78,6 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
     at: `hardware/mini-tavi/${part}`,
     open: async (page: Page) => await page.locator('.setting-row [aria-haspopup="dialog"]').last().click(),
   })),
-  { at: "people/channels", open: unfold },
-  { at: "apps/channels", open: unfold },
 ];
 
 async function quiet(page: Page): Promise<void> {

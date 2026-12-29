@@ -165,7 +165,9 @@ describe("the page's address", () => {
       "system-prompt": "/settings/instructions",
       credentials: "/settings/advanced/keys",
       plugins: "/settings/advanced/plugins",
-      messaging: "/settings/apps/channels",
+      messaging: "/settings/apps",
+      "apps/channels": "/settings/apps",
+      "people/channels": "/settings/people",
       household: "/settings/people",
       devices: "/settings/account",
     };
@@ -240,23 +242,23 @@ describe("settingsPath", () => {
   });
 });
 
-describe("Connected apps' routes", () => {
-  it("reads and writes the list, the catalog, an app and its connect sheet", async () => {
+describe("Apps' routes", () => {
+  it("reads and writes the list, its own pages, an app and its connect sheet", async () => {
     const { appsPath } = await import("../../../src/features/shell/route.js");
     const apps = (extra: Partial<PageRoute> = {}): PageRoute => ({ route: "settings", view: "apps", taskId: undefined, ...extra });
     expect(parseRoute("/settings/apps")).toEqual(apps());
-    expect(parseRoute("/settings/apps/discover")).toEqual(apps({ appsTab: "discover" }));
+    for (const page of ["discover", "incoming"]) expect(parseRoute(`/settings/apps/${page}`)).toEqual(apps({ settingsSub: page }));
     expect(parseRoute("/settings/apps/google-calendar")).toEqual(apps({ appId: "google-calendar" }));
     expect(parseRoute("/settings/apps/mcp.gcal/connect")).toEqual(apps({ appId: "mcp.gcal", appConnect: true }));
     // A fourth segment that is not the sheet is no route of the apps view.
     expect(parseRoute("/settings/apps/x/y").route).toBe("chat");
-    for (const where of [{}, { tab: "discover" as const }, { appId: "mcp.gcal" }, { appId: "mcp.gcal", connect: true }]) {
+    for (const where of [{}, { appId: "mcp.gcal" }, { appId: "mcp.gcal", connect: true }]) {
       expect(appsPath(where)).toBe(routePath(parseRoute(appsPath(where))));
     }
     expect(appsPath({ appId: "a b" })).toBe("/settings/apps/a%20b");
   });
 
-  it("sends an old MCP review link to Connected apps, naming the server in the query", () => {
+  it("sends an old MCP review link to Apps, naming the server in the query", () => {
     expect(mcpReviewPath("mcp.gcal")).toBe("/settings/apps?review=mcp.gcal");
   });
 

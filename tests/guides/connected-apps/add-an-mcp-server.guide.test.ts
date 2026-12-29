@@ -6,6 +6,7 @@ import { expect } from "vitest";
 import { addNotes, notesApp, notesHome, openNotesReview, toolStates } from "../support/mcp.js";
 import { newChat } from "../support/browser-site.js";
 import { allowOnce, askForApproval, chats, send } from "../support/steps.js";
+import { settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 interface Pending {
@@ -34,15 +35,14 @@ walkGuide("connected-apps/add-an-mcp-server", {
     "approve-it": async (walk) => {
       const page = await walk.page();
       await page.getByRole("dialog").getByRole("button", { name: "Approve 1.0.0" }).click();
-      const turnOn = page.getByRole("button", { name: "Turn notes on" }).first();
-      await turnOn.waitFor();
+      await page.getByRole("button", { name: /^Turn on: / }).waitFor();
       expect(toolStates(walk)).toEqual({ add_note: "approved", list_notes: "approved", read_note: "approved" });
-      await walk.shot(page.locator("header.apps-head"));
+      await walk.shot(settingGroup(page, "Paused"));
     },
     "turn-it-on": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: "Turn notes on" }).first().click();
-      const section = page.getByRole("region", { name: "What it can do" });
+      await page.getByRole("button", { name: /^Turn on: / }).click();
+      const section = settingGroup(page, "What it reads");
       await page.getByText("Used in your chats in default.").waitFor();
       expect(walk.tavi("config", "get", "mcp.servers")).toContain("mcp.notes");
       await section.scrollIntoViewIfNeeded();

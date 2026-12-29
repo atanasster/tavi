@@ -6,6 +6,7 @@ import { Command } from "../../ui/Command.js";
 import { Notice, PageHead } from "../../ui/Parts.js";
 import { withParts } from "../../ui/with-parts.js";
 import { ConnectedApps, type AppsWhere } from "../apps/ConnectedApps.js";
+import { IncomingAddress } from "../apps/IncomingAddress.js";
 import { IdeasSettings } from "../ideas/IdeasSettings.js";
 import type { AccountActions } from "../shell/account.js";
 import { SETTINGS_VIEWS, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
@@ -14,7 +15,6 @@ import { Abilities } from "./Abilities.js";
 import { Access } from "./Access.js";
 import { Advanced } from "./Advanced.js";
 import { WebBrowserSettings } from "./BrowserSettings.js";
-import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
 import { FlightsSettings } from "./FlightsSettings.js";
 import { Hardware } from "./Hardware.js";
@@ -23,7 +23,7 @@ import { InstructionsSettings } from "./InstructionsSettings.js";
 import { MemorySettings } from "./MemorySettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
 import { MyAccount } from "./MyAccount.js";
-import { People } from "./People.js";
+import { People, PeopleOnChannels } from "./People.js";
 import { PermissionsSettings } from "./PermissionsSettings.js";
 import { PluginsSettings } from "./PluginsSettings.js";
 import { PricesSettings } from "./PricesSettings.js";
@@ -40,7 +40,7 @@ export function Settings({
   sub: namedSub,
   find,
   ruleId,
-  apps = { tab: "connected" },
+  apps = {},
   onApps = () => undefined,
   onOpen = () => undefined,
   onOpenTask,
@@ -67,7 +67,7 @@ export function Settings({
   readonly find?: { readonly name: string } | undefined;
   /** A rule Permissions points out: the one an approval's "Always" row linked to. */
   readonly ruleId?: string | undefined;
-  /** Where Apps is (its tab, an app, its connect sheet), and how to go elsewhere in it. */
+  /** Where Apps is (an app, its connect sheet), and how to go elsewhere in it. */
   readonly apps?: AppsWhere;
   readonly onApps?: (where: AppsWhere) => void;
   /** Opens another page of Settings. */
@@ -143,7 +143,7 @@ export function Settings({
             asking={asking}
             {...(waiting === undefined ? {} : { waiting })}
             onOpen={onOpen}
-            onApp={(appId) => onApps({ tab: "connected", appId })}
+            onApp={(appId) => onApps({ appId })}
           />
         );
       case "account":
@@ -151,8 +151,8 @@ export function Settings({
       case "memory":
         return <MemorySettings key={workspaceId} offered={memory} connected={connected} onOpen={onOpen} onMemory={onMemory} />;
       case "people":
-        return account === undefined || sub === "channels" ? (
-          <ChannelsSettings key={`${workspaceId}:people`} people solo={account === undefined} />
+        return account === undefined ? (
+          <PeopleOnChannels key={workspaceId} onOpen={onOpen} />
         ) : (
           <People key={sub ?? ""} account={account} personId={sub} onOpen={onOpen} />
         );
@@ -194,13 +194,13 @@ export function Settings({
           <Abilities key={workspaceId} ideas={ideas} onOpen={onOpen} />
         );
       case "apps":
-        return sub === "channels" ? (
-          <ChannelsSettings key={`${workspaceId}:channels`} />
+        return sub === "incoming" ? (
+          <IncomingAddress key={workspaceId} />
         ) : (
           <ConnectedApps
             key={workspaceId}
             revision={pluginRevision}
-            where={apps}
+            where={{ ...apps, discover: sub === "discover" }}
             onWhere={onApps}
             onOpenTask={onOpenTask}
             onOpen={onOpen}
@@ -218,8 +218,9 @@ export function Settings({
         );
     }
   };
-  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page and a device's have their own.
-  const hasOwnUp = apps.appId !== undefined || (view === "hardware" && sub !== undefined);
+  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page, a device's
+  // and a person's have their own.
+  const hasOwnUp = apps.appId !== undefined || ((view === "hardware" || view === "people") && sub !== undefined);
   const up = under !== undefined ? view : phone && view !== "overview" && !hasOwnUp ? "overview" : undefined;
   return (
     <>

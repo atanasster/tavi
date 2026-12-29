@@ -21,7 +21,7 @@ type PeopleNames = Readonly<Record<string, string>>;
 const PeopleContext = createContext<PeopleNames | undefined>(undefined);
 
 /** The workspace's time zone (its settings' `timezone`); undefined until known, which formats in the browser's own. */
-export const TimeZoneContext = createContext<string | undefined>(undefined);
+const TimeZoneContext = createContext<string | undefined>(undefined);
 
 /** The client, the workspace, its time zone, its people, whom the page acts for and whether they are an admin, for every view under it: the shell provides them once. */
 export function WorkspaceProvider({

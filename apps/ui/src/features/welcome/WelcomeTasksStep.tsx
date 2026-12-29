@@ -5,7 +5,7 @@ import { DEFAULT_TASKS_HOME, MCP_PLUGIN_PREFIX, TasksHomeSchema, type Connectabl
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { useT } from "../../lib/i18n.js";
 import { ConnectSheet } from "../apps/ConnectSheet.js";
-import { appActions } from "../apps/apps-api.js";
+import { appActions, type PreviewRef } from "../apps/apps-api.js";
 import { workspaceSettingsActions } from "../settings/workspace-api.js";
 import { completeStep, loadStatus } from "./onboarding-api.js";
 import { type StepProps, Working } from "./WelcomeStepParts.js";
@@ -19,11 +19,11 @@ import { Command } from "../../ui/Command.js";
  * Setup's "Where do you keep tasks?" on the canvas, the terminal's
  * `tasksStep` here: Tavi's own list, which needs nothing set (the step is
  * marked done, and a home saved before is cleared), or a task app — one
- * already connected, or Todoist, its preset, added and signed in with the
- * Apps page's connect sheet — saved as `tasks.home: mcp:<server>`.
+ * already connected, or Todoist, its preset, which the Apps page's connect
+ * sheet adds as it is signed in — saved as `tasks.home: mcp:<server>`.
  */
 
-/** The Todoist preset's app, as Connected apps lists it once added. */
+/** The Todoist preset's app, as Apps lists it once added. */
 const TODOIST = "todoist";
 
 /** The task home an MCP account is: `mcp.todoist` → `mcp:todoist`; undefined for one that is not a server. */
@@ -38,15 +38,15 @@ export function TasksStep(props: StepProps) {
   const t = useT();
   const [working, setWorking] = useState<string>();
   const [problem, setProblem] = useState<string>();
-  const [connecting, setConnecting] = useState<ConnectableApp>();
+  const [connecting, setConnecting] = useState<{ readonly app: ConnectableApp; readonly entry?: PreviewRef }>();
   const items = props.status.steps.find((step) => step.kind === "tasks")?.items ?? [];
   const connected = items.filter((item) => item.state === "connected");
-  // Todoist as Connected apps has it: absent until it is added.
+  // Todoist as Apps has it: absent until it is added.
   const readApps = useCallback(async (): Promise<ConnectableApp | undefined> => {
     const listed = await appActions.list(client, workspaceId);
     return listed.ok ? listed.value.apps.find((app) => app.appId === TODOIST) : undefined;
   }, [client, workspaceId]);
-  const { data: todoist, replace: setTodoist } = useLoaded(async () => ({ ok: true, value: await readApps() }) as const, [readApps]);
+  const { data: todoist } = useLoaded(async () => ({ ok: true, value: await readApps() }) as const, [readApps]);
 
   const refresh = async (): Promise<void> => {
     const read = await loadStatus(client, workspaceId);
@@ -80,23 +80,15 @@ export function TasksStep(props: StepProps) {
     }
     props.onDone();
   };
-  /** Todoist added from its preset when it is not yet, then the Apps page's sheet to sign in. */
+  /** The Apps page's sheet to sign in to Todoist, which adds it from its preset when it is not there yet. */
   const connectTodoist = async (): Promise<void> => {
     setProblem(undefined);
-    let app = todoist ?? (await readApps());
-    if (app === undefined) {
-      setWorking(t("welcome.tasks.adding"));
-      const added = await appActions.add(client, workspaceId, { kind: "preset", id: TODOIST });
-      if (!added.ok) {
-        setWorking(undefined);
-        return setProblem(t("welcome.tasks.notAdded", { message: added.message }));
-      }
-      app = await readApps();
-      setWorking(undefined);
-      if (app === undefined) return setProblem(t("welcome.tasks.notListed"));
-    }
-    setTodoist(app);
-    setConnecting(app);
+    const app = todoist ?? (await readApps());
+    if (app !== undefined) return setConnecting({ app });
+    const entry: PreviewRef = { kind: "preset", id: TODOIST };
+    const shown = await appActions.preview(client, workspaceId, entry);
+    if (!shown.ok) return setProblem(t("welcome.tasks.notAdded", { message: shown.message }));
+    setConnecting({ app: shown.value.app, entry });
   };
   const todoistConnected = connected.some((item) => item.id === `mcp:${TODOIST}`);
   return (
@@ -152,16 +144,16 @@ export function TasksStep(props: StepProps) {
         <ConnectSheet
           client={client}
           workspaceId={workspaceId}
-          app={connecting}
+          {...connecting}
           onClose={() => {
             setConnecting(undefined);
             void refresh();
           }}
-          onConnected={(accountId) => {
+          onConnected={({ accountId }) => {
             setConnecting(undefined);
             const home = homeOfAccount(accountId);
             if (home === undefined) return void refresh();
-            void choose(home, t("welcome.tasks.saving", { app: connecting.name }));
+            void choose(home, t("welcome.tasks.saving", { app: connecting.app.name }));
           }}
         />
       )}

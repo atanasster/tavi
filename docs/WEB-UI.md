@@ -102,24 +102,33 @@ folders, or the device beside it ([SECURITY-MODEL.md](SECURITY-MODEL.md#in-a-hou
 ### People
 
 Settings → **People** is an admin's, and there while the hub is on: everyone who
-signs in, on how many devices, and the invites nobody answered yet.
+signs in or writes to this Tavi. **At home** are those with an account and the
+invites nobody answered yet; **Only on a channel** are those who write on a
+messaging channel and have no account. Each person's row opens a page of their own.
 
-- **Invite someone** asks for a name and a role, and makes a link. Copy it, or
-  let the person scan its QR code off your screen; it works once, for seven
-  days. When this Tavi has an address at home and one over Tailscale, choose
-  which the link carries: a Tailscale one opens only on a device that is in your
-  Tailscale network. The link is shown once. **New link** on the list makes
+- **Someone who lives here** → **Invite…** asks for a name and a role, and makes a
+  link. Copy it, or let the person scan its QR code off your screen; it works once,
+  for seven days. When this Tavi has an address at home and one over Tailscale,
+  choose which the link carries: a Tailscale one opens only on a device that is in
+  your Tailscale network. The link is shown once. **New link** on the list makes
   another in place of a lost one, which stops working.
-- Somebody you allowed on a messaging channel is on the list too, as *Known from
-  a channel only*. **Invite** makes their account: they keep the chats and
-  memory they have from that channel.
+- **Someone who only writes to Tavi** → **Pair with a code…** lets a person write on a
+  channel, with no account here ([below](#who-writes-on-a-channel)). **Invite…** on
+  their page makes their account later: they keep the chats and memory they have
+  from that channel.
 - Whoever opens the link says what they are called, chooses a password and is in
   their own Tavi. The link's token leaves the address bar before anything is
   asked for. A link already used, cancelled or past its time says so.
-- **Manage** beside a person lists their devices, each signed out from there, and
-  gives them another role, a link for a new password (good once, for an hour) or
-  takes them out. A new role and a removal sign them out everywhere. The main
-  admin, who set Tavi up, keeps their role and cannot be removed.
+- A person's page (`/settings/people/<id>`) has:
+  - **What they may do**: their role;
+  - **How they reach Tavi**: the devices they are signed in on, each signed out from
+    there, and the channels they write on, each with **Unlink…**; **Another channel**
+    pairs one more;
+  - **Account**: **Send a reset link…** for a new password (good once, for an hour),
+    and **Remove**.
+
+  A new role and a removal sign them out everywhere. The main admin, who set Tavi up,
+  keeps their role and cannot be removed.
 - Somebody taken out stays on the list with the day what they left here is
   erased, 30 days later. Until then `tavi people export` on Tavi's computer
   makes a copy for them ([PRIVACY.md](PRIVACY.md#somebody-who-leaves-the-household)).
@@ -134,8 +143,31 @@ signs in, on how many devices, and the invites nobody answered yet.
   first is away or has lost their phone.
 
 `tavi people` does the same in a terminal ([CLI.md](CLI.md#tavi-people)).
-**People on channels**, a page under it, is where a sender on a messaging
-channel is allowed as one of these people, or as somebody new.
+
+#### Who writes on a channel
+
+A channel answers nobody until you let them write. **Pair with a code** spares
+finding out their id there. It asks:
+- **Where they write**, when there are two connections or more;
+- **Who is this?**: **Me**, one of the people Tavi knows, or **Someone new**, with their
+  name. The first ever to write is taken for you. What you write there joins your own
+  chats (and Home, with `chat.home-dm`), and you approve what Tavi asks right in that
+  chat.
+
+**Get a code** then shows a one-time code to send on the channel
+(`/link XXXX-XXXX`), and on Telegram also a QR code and an **Open in Telegram** link
+(`https://t.me/<bot>?start=XXXX-XXXX`). Once it arrives, the page says who sent it, and
+nobody is let in before you confirm. **Allow without a code**, folded, takes the
+sender's id instead, if you know it.
+
+Somebody new uses the workspace's tools and models and keeps a memory of their own. A
+round of approvals in their task is shown to them as waiting for you, and only you
+decide it (in the app, with `tavi approvals`, or by its token from your own chat). A
+question the agent asks them, they answer in their chat, or you answer for them from
+the inbox (or `tavi approvals answer`).
+
+Where nobody signs in, the page is this list alone, **Who writes to Tavi**, with
+**Somebody else** to pair the next one.
 
 ### Access
 
@@ -1524,7 +1556,7 @@ waits. On a phone the overview is the list itself, and each page has a link back
 to it.
 
 **Search settings** finds a page or a setting by its name, its help or another
-word for it ("api key" finds Stored keys, "bot" finds Channels), in the page's
+word for it ("api key" finds Stored keys, "bot" finds Find an app), in the page's
 language, and opens the page with the setting marked.
 
 A member's list has Account, Memory and Permissions only: the address of any
@@ -1541,9 +1573,9 @@ other page opens Account, and a search finds nothing of the others. The pages:
   workspace's settings, also what is kept without asking, how memories are
   found, the digest and tidy-ups, the limits, and who keeps them
   ([MEMORY.md](MEMORY.md#b3-the-memory-settings-section)).
-- **People**: [who signs in](#people), what everyone starts with (the language
-  and time zone of whoever chose none), and **People on channels**. Where nobody
-  signs in, the page is the people on channels.
+- **People**: [who signs in](#people) and [who writes on a
+  channel](#who-writes-on-a-channel), a page for each person, and what everyone starts
+  with (the language and time zone of whoever chose none).
 - **Home devices**, the small devices around the home ([below People](#access)), and **[Access](#access)**.
 - **Models**: roles first, the workspace default and each role, saying whether
   it has its own model, uses the default, or is not set. **Set** opens one
@@ -1628,10 +1660,30 @@ other page opens Account, and a search finds nothing of the others. The pages:
     uploads are kept ([VIDEO.md](VIDEO.md)).
   - **Ideas** (when the owner offers it): whether Tavi looks for ideas, what they
     may read, and all that you hid, to bring back. See [IDEAS.md](IDEAS.md).
-- **Apps**: the apps Tavi can use, their accounts, sites and tool decisions, with
-  a **Discover** catalog (`/settings/apps`, `/settings/apps/discover`,
-  `/settings/apps/<app>`), and the way to **Channels**. See [APPS.md](APPS.md)
-  and [MCP.md](MCP.md).
+- **Apps**: the apps and channels Tavi works with, those that need you first, each with
+  a page of its own: its accounts, what each may be used for, its sites and what each
+  tool may do. Below them **Find an app**, by kind, and the **Address for incoming
+  messages**. See [APPS.md](APPS.md) and [MCP.md](MCP.md). A channel (Telegram, Mailgun
+  email, Gmail, and any channel a plugin adds) is an app here too
+  ([CHANNELS.md](CHANNELS.md#managing-connections)):
+  - Its page says when it last took a message in and sent one, and what is wrong when
+    something is. It has who may write there, its rooms, a form drawn from the channel's
+    own description, **Test message** and **Remove…**. A save applies at once, with no
+    restart. Settings are saved in the database and secrets in the credential store.
+  - A channel that signs in with OAuth uses its plugin's OAuth app or one of your
+    own, entered once per channel, and is signed in with **Connect with …** in a
+    window of its own, once credentials are encrypted (**Encrypt credentials**
+    in place). The owner refreshes its token; signing in again must be the same
+    account, and changing the channel's OAuth app asks each of its connections
+    to connect again.
+  - **Test message** offers the people allowed on the connection, each reached in their
+    own chat (a Telegram user's private chat is at their user ID), or a target
+    typed in, and remembers the last one in this browser; a target it reached
+    that is also a sender ID can be allowed as a person right there.
+  - **Remove…** revokes the people allowed on the connection and settles a send
+    left pending on it as uncertain.
+  - While a message's turn runs, the channel shows the agent typing (Telegram,
+    Discord).
 - **Stored keys**, under **Advanced**: the stored references, each with what it is for where its
   name says so ("ollama API key", "Channel token") above the reference itself;
   set a value through a masked form
@@ -1640,55 +1692,6 @@ other page opens Account, and a search finds nothing of the others. The pages:
   `tavi credentials key` does: "Encrypted; key in the macOS Keychain" (or the
   Secret Service keyring, or `credentials.key` in the data directory), or "Not
   encrypted: run `tavi credentials encrypt`".
-- **Channels**, under **Apps**, and **People on channels**: the workspace's channel connections
-  (Telegram, Mailgun email, Gmail, and any channel a plugin adds) and who may
-  chat with the agent through each. See [CHANNELS.md](CHANNELS.md).
-  - Each connection shows its status (when it last took a message in or sent
-    one, and why its last send failed), a form drawn from the channel's own
-    description, **Test** and **Remove**; the page also holds the shared webhook
-    port and public address. A save applies at once, with no restart. Settings
-    are saved in the database and secrets in the credential store; a connection
-    set by `tavi serve` flags is shown read-only.
-  - Each connection's row says who is allowed on it, or **No one allowed**,
-    since it answers no one until someone is; its **People** button allows,
-    pairs and revokes people on that connection alone. Adding a connection opens
-    it straight away. A channel's page in Connected apps lists the same
-    connections with their settings, which secrets are saved and the people
-    allowed.
-  - A channel that signs in with OAuth uses its plugin's OAuth app or one of your
-    own, entered once per channel, and is signed in with **Connect with …** in a
-    window of its own, once credentials are encrypted (**Encrypt credentials**
-    in place). The owner refreshes its token; signing in again must be the same
-    account, and changing the channel's OAuth app asks each of its connections
-    to connect again.
-  - Your own account on a channel is allowed with **This is me** in People
-    on channels (shown as *you*): it acts as whoever is signed in, so its chats
-    join yours in the app (and Home, with `chat.home-dm`) and you approve its
-    rounds with the buttons in that chat. An account already allowed under
-    another ID is first revoked (**Revoke access**), then allowed again.
-  - A connection is named with its channel (*Work · Telegram*), once when the
-    connection is named after the channel (*Parrot*). Not knowing what to
-    enter as the channel's sender field (its own label, as written), **Pair
-    with a code** asks the person to send a code instead.
-  - A person allowed under a Person ID of their own uses the workspace's tools
-    and models and keeps their own memory; a round of approvals in their task is
-    shown to them as waiting for you, and only you decide it (in the app, with
-    `tavi approvals`, or by its token from your own chat). A question the agent
-    asks them, they answer in their chat, or you answer for them from the inbox
-    (or `tavi approvals answer`).
-  - **Pair with a code** gives a one-time code for the person to send on the
-    channel (`/link XXXX-XXXX`), and on Telegram also renders a QR code and an
-    **Open in Telegram** deep link (`https://t.me/<bot>?start=XXXX-XXXX`); you
-    confirm who sent it before they are allowed.
-  - **Test** offers the people allowed on the connection, each reached in their
-    own chat (a Telegram user's private chat is at their user ID), or a target
-    typed in, and remembers the last one in this browser; a target it reached
-    that is also a sender ID can be allowed as a person right there.
-  - **Remove** revokes the people allowed on the connection and settles a send
-    left pending on it as uncertain. One whose channel is not installed shows
-    *provider missing* until the channel is back.
-  - While a message's turn runs, the channel shows the agent typing (Telegram,
-    Discord).
 - **Advanced**: things you rarely need. **Setup**, whose **Run setup again** goes
   through every setup step again (the model, about you, apps, channels, search
   and first ideas), keeping what is set up unless you change it
@@ -1751,8 +1754,9 @@ the main column until the chat or page is ready:
 | `/ideas` | The Ideas tab |
 | `/welcome`, `/welcome/<stepId>` | Setup's Welcome, at that step (`?all=1` walks every step) |
 | `/settings` | Settings' overview; an unknown page of Settings opens it too |
-| `/settings/<page>[/<part>]` | A page of Settings (`account`, `memory`, `people`, `hardware`, `access`, `models`, `instructions`, `abilities`, `apps`, `permissions`, `advanced`) and a page under it (`abilities/web-search`, `abilities/browser`, `abilities/ideas`, `apps/channels`, `people/channels`, `advanced/plugins`, `advanced/keys`). The addresses from before (`general`, `system-prompt`, `search`, `credentials`, `messaging`, `plugins`, `ideas`, `household`, `devices`) open the page that has their content now, and the address bar is corrected |
+| `/settings/<page>[/<part>]` | A page of Settings (`account`, `memory`, `people`, `hardware`, `access`, `models`, `instructions`, `abilities`, `apps`, `permissions`, `advanced`) and a page under it (`abilities/web-search`, `abilities/browser`, `abilities/ideas`, `apps/discover`, `apps/incoming`, `advanced/plugins`, `advanced/keys`). The addresses from before (`general`, `system-prompt`, `search`, `credentials`, `messaging`, `plugins`, `ideas`, `household`, `devices`, `apps/channels`, `people/channels`) open the page that has their content now, and the address bar is corrected |
 | `/settings/apps/<app>[/connect]` | A connected app's page, and its connect sheet |
+| `/settings/people/<id>` | A person's page |
 
 `/routines`, `/routines/<routineId>[/runs/<runId>]` and `/settings/schedules`
 open the same pages under Schedule, and the address bar is corrected to the new
@@ -1881,6 +1885,6 @@ page follows it again.
 | **Shell, Startup & Welcome** | `apps/ui/src/features/shell/*`, `apps/ui/src/features/startup/*`, `apps/ui/src/features/welcome/*` | Top-level 3-zone layout, route handling, theme/token CSS enforcement, first-run `/welcome` setup wizard (`ConnectSteps.tsx`), and Home setup checklist. |
 | **Chat, Sessions & Transcript** | `apps/ui/src/features/chat/*`, `apps/ui/src/features/chat-panel/*`, `apps/ui/src/features/sessions/*`, `apps/ui/src/features/transcript/*`, `apps/ui/src/features/workers/*` | Chats rail (**Needs you** / **Working** / **Stopped** / **Failed** / **Completed**), composer + model picker, Markdown/KaTeX transcript with each turn's steps, workers' cards and read-only view, and the right-hand chat panel (Activity with what is coming up, Files, and Setup: instructions, memory, other chats, details) (`Activity`, `Files`, `Setup`, with `Schedule`, `Memory`, `Instructions`, `Reach` and `Details` inside them). |
 | **Command Center, Ideas & Overlays** | `apps/ui/src/features/center/*`, `apps/ui/src/features/needs/*`, `apps/ui/src/features/routines/*`, `apps/ui/src/features/ideas/*`, `apps/ui/src/features/takeover/*`, `apps/ui/src/features/plugin-host/*` | Command Center sections (`activity`, `approvals`, `schedule`, `heartbeat`, `identity`, `browser`), routine/reminder/schedule detail pages, `/ideas` tab, interactive browser takeover modal, and sandboxed plugin iframe host (`tavi.ui/1`). |
-| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings' overview, list and search (`SettingsOverview.tsx`, `SettingsList.tsx`, `settings-index.ts`), its pages (`SettingsPage.tsx`) and QR-code / deep-link channel pairing (`ChannelsSettings.tsx`, `QrCode.tsx`). |
+| **Settings & Connected Apps** | `apps/ui/src/features/settings/*`, `apps/ui/src/features/apps/*`, `apps/ui/src/ui/QrCode.tsx` | Settings' overview, list and search (`SettingsOverview.tsx`, `SettingsList.tsx`, `settings-index.ts`), its pages (`SettingsPage.tsx`) and the people and their QR-code / deep-link channel pairing (`People.tsx`, `PersonPage.tsx`, `ChannelPeople.tsx`, `QrCode.tsx`); apps and channels, a page each (`ConnectedApps.tsx`, `AppDetail.tsx`, `ChannelAccount.tsx`). |
 
 See [ARCHITECTURE.md](ARCHITECTURE.md) and [TERMINAL-UI.md#architecture](TERMINAL-UI.md#architecture) for how the web canvas and terminal UI share `@tavi/client`.

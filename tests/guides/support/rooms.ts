@@ -7,6 +7,7 @@ import { expect, onTestFinished } from "vitest";
 import type { Locator, Page } from "../../../scripts/docs/browser.mjs";
 import { cli } from "../../../scripts/docs/session.mjs";
 import { ready, toolsCalled } from "./extend.js";
+import { pressRow } from "./settings.js";
 import { restartOwner, turnEnded } from "./steps.js";
 import { account, askUser, hidePersonal, secretPath } from "./user.js";
 
@@ -32,7 +33,7 @@ export const DISCORD_VERSION = "0.1.3";
 /** The room's own name in Tavi, as the pages give it. */
 export const ROOM_LABEL = "general";
 /** The name the pictures show for the person: the display name the walks give them. */
-export const YOU = "Ana";
+const YOU = "Ana";
 
 export interface Connection {
   readonly connectionId: string;
@@ -139,39 +140,39 @@ async function discordWithRoom(walk: Walk): Promise<string> {
 }
 
 /**
- * People on channels, on the canvas: asks for a one-time code for the person of the connection named `label` — yourself (`me`), or someone
- * with an ID of their own — and has the person send it (`how`, an instruction naming the code). Returns the pairing
- * panel once a message claimed the code, its sender's platform name replaced, for the step's picture; confirming it
- * is the caller's.
+ * The dialog that lets somebody write, opened from Settings → People for the connection named `label` (asked only where
+ * there is more than one): for yourself, or for someone new with a `name` of their own.
+ */
+export async function pairDialog(walk: Walk, label: string, name?: string): Promise<{ page: Page; dialog: Locator }> {
+  const page = await walk.open("/settings/people");
+  await pressRow(page, "Somebody else", "Pair with a code…");
+  const dialog = page.getByRole("dialog");
+  const where = dialog.getByRole("combobox", { name: "Where they write" });
+  if (await where.isVisible()) await pick(page, where, new RegExp(label));
+  await pick(page, dialog.getByRole("combobox", { name: "Who is this?" }), name === undefined ? "Me" : "Someone new");
+  if (name !== undefined) await dialog.getByRole("textbox", { name: "Their name" }).fill(name);
+  return { page, dialog };
+}
+
+/**
+ * Asks for a one-time code for yourself on the connection named `label`, and has the person send it (`how`, an
+ * instruction naming the code). Returns the pairing panel once a message claimed the code, its sender's platform name
+ * replaced, for the step's picture; confirming it is the caller's.
  */
 export async function pairingClaimed(
   walk: Walk,
   guide: string,
-  options: {
-    readonly connectionId: string;
-    readonly label: string;
-    readonly me?: boolean;
-    readonly principal?: string;
-    readonly name: string;
-    how(code: string): string;
-  },
+  options: { readonly label: string; how(code: string): string },
 ): Promise<{ page: Page; panel: Locator }> {
-  const page = await walk.open("/settings/people");
-  const form = page.locator("form", { has: page.getByRole("heading", { name: "Allow a person" }) });
-  await pick(page, form.getByRole("combobox", { name: "Person connection" }), options.label);
-  if (options.me === true) await form.getByRole("checkbox", { name: "This is me" }).check();
-  else await form.getByRole("textbox", { name: "Person ID" }).fill(options.principal ?? "");
-  await form.getByRole("textbox", { name: "Display name" }).fill(options.name);
-  await form.getByRole("button", { name: "Pair with a code" }).click();
+  const { page, dialog } = await pairDialog(walk, options.label);
+  await dialog.getByRole("button", { name: "Get a code" }).click();
   const panel = page.getByRole("region", { name: "Pairing" });
   const code = ((await panel.locator("[data-pairing-code]").textContent({ timeout: 15_000 })) ?? "").trim();
   expect(code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
   const claimed = panel.getByText("carried the code");
   await askUser(guide, options.how(code), () => claimed.isVisible(), 10 * 60_000);
   // The question names the sender as their platform calls them: the picture says only whose account it was.
-  await claimed
-    .locator("strong")
-    .evaluate((who, name) => (who.textContent = name), options.me === true ? "your own account" : "their account");
+  await claimed.locator("strong").evaluate((who) => (who.textContent = "your own account"));
   return { page, panel };
 }
 
@@ -297,20 +298,17 @@ export async function gmailSignedIn(walk: Walk, guide: string): Promise<string> 
   return connectionId;
 }
 
-/** Allows the person's own address on the connection named `label` from People on channels, as themselves: the form, for its picture. */
+/** The person's own `address` typed for the connection named `label`, for themselves: the dialog, for its picture. */
 export async function allowYourAddress(walk: Walk, label: string, address: string): Promise<{ page: Page; form: Locator }> {
-  const page = await walk.open("/settings/people");
-  const form = page.locator("form", { has: page.getByRole("heading", { name: "Allow a person" }) });
-  await pick(page, form.getByRole("combobox", { name: "Person connection" }), label);
-  await form.getByRole("textbox", { name: "Email address" }).fill(address);
-  await form.getByRole("checkbox", { name: "This is me" }).check();
-  await form.getByRole("textbox", { name: "Display name" }).fill(YOU);
-  return { page, form };
+  const { page, dialog } = await pairDialog(walk, label);
+  await dialog.getByText("Details", { exact: true }).last().click();
+  await dialog.getByRole("textbox", { name: "Email address" }).fill(address);
+  return { page, form: dialog };
 }
 
-/** Saves the Allow a person form, and waits until the address is allowed. */
-export async function allowPerson(walk: Walk, form: Locator, connectionId: string): Promise<void> {
-  await form.getByRole("button", { name: "Allow person" }).click();
+/** Allows whom the dialog holds without a code, and waits until they are allowed. */
+export async function allowPerson(walk: Walk, dialog: Locator, connectionId: string): Promise<void> {
+  await dialog.getByRole("button", { name: "Allow without a code" }).click();
   await expect.poll(() => walk.tavi("channels", "people", connectionId), { timeout: 15_000 }).toContain("operator");
 }
 

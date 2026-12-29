@@ -1,50 +1,67 @@
 import { useEffect, useState } from "react";
 
-import type { CatalogEntry, CatalogRef } from "@tavi/contracts";
+import type { AppCategory, CatalogEntry, CatalogRef, ConnectableApp } from "@tavi/contracts";
 
-import { LoadState, PageNote, SearchField } from "../../ui/Parts.js";
-import { useT } from "../../lib/i18n.js";
-import type { UiKey } from "../../locales/en.js";
-import { Select } from "../../ui/Select.js";
-import { mcpActions } from "../settings/plugins-api.js";
-import { ChannelSheet } from "./ChannelSheet.js";
-import { appActions } from "./apps-api.js";
-import { mapOutcome } from "../../lib/ipc.js";
-import { AddServerForm, DiscoverPanel } from "../settings/McpServers.js";
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
-import { BADGE_WORDS, monogram } from "./model.js";
-import { Empty } from "../../ui/Empty.js";
+import { translateCore, useT } from "../../lib/i18n.js";
+import { mapOutcome, type Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
-import { Confirm } from "../../ui/Confirm.js";
+import { Empty } from "../../ui/Empty.js";
+import { Icon } from "../../ui/Icon.js";
+import { LoadState, PageHead, PageNote, SearchField } from "../../ui/Parts.js";
+import { AddServerForm, DiscoverPanel } from "../settings/McpServers.js";
+import { mcpActions } from "../settings/plugins-api.js";
+import { useChannelNames } from "../shell/ChannelNames.js";
 import { useWorkspace } from "../shell/Workspace.js";
+import { AppIcon } from "./AppIcon.js";
+import { appActions, type PreviewRef } from "./apps-api.js";
+import { ChannelSheet } from "./ChannelSheet.js";
+import { ConnectSheet, type ConnectedAccount } from "./ConnectSheet.js";
+import { CATEGORY_WORDS } from "./model.js";
 
 /**
- * Discover: Tavi's presets,
- * installed apps not yet set up, the channels, then the MCP Registry for
- * words typed. A plain visit sends nothing out; the registry's listings are
- * marked as unreviewed, because each tool is reviewed only when added.
+ * *Find an app*: every app Tavi knows how to connect, by what it is for. A press shows what the app would do and
+ * asks what setting it up needs; nothing is added until that is done. A server of somebody else's, from the public
+ * registry or by its address, is added by its own button, each of its tools reviewed before Tavi may use it. A plain
+ * visit sends nothing out.
  */
 
-const SECTION_TITLES = {
-  presets: "apps.discover.presets",
-  installed: "apps.discover.installed",
-  channels: "apps.discover.channels",
-  registry: "apps.discover.registry",
-} as const satisfies Readonly<Record<string, UiKey>>;
+/** The order the kinds are listed in: what a home connects first comes first. */
+const CATEGORY_ORDER: readonly AppCategory[] = [
+  "chat",
+  "calendar",
+  "email",
+  "tasks",
+  "notes",
+  "files",
+  "home",
+  "business",
+  "search",
+  "dev",
+  "other",
+];
 
 /** How long typing settles before the catalog is asked again. */
 const SEARCH_SETTLE_MS = 350;
 
+/** The sheet that is open: an app as it would be, or a channel by its keys. */
+type Sheet =
+  | { readonly kind: "app"; readonly app: ConnectableApp; readonly entry: PreviewRef }
+  | { readonly kind: "channel"; readonly providerId: string; readonly name: string };
+
+const canPreview = (ref: CatalogRef): ref is PreviewRef => ref.kind === "preset" || ref.kind === "channel";
+
 export function Discover({
   initialQuery = "",
-  onOpen,
+  onOpenApp,
 }: {
   readonly initialQuery?: string | undefined;
-  readonly onOpen: (appId: string, connect: boolean) => void;
+  readonly onOpenApp: (appId: string, how?: { readonly connect?: boolean; readonly review?: string }) => void;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
+  const names = useChannelNames();
   const [typed, setTyped] = useState(initialQuery);
   const [query, setQuery] = useState(initialQuery);
   useEffect(() => {
@@ -53,35 +70,30 @@ export function Discover({
   }, [typed]);
   // Tavi's own entries come from the owner's catalog, filtered here; the registry is searched by its own panel below.
   const { data, error, loading, reload } = useLoaded(() => appActions.catalog(client, workspaceId, ""));
-  const { busy, note, tone, run } = useAction(reload);
+  const { busy: running, note, tone, run } = useAction(reload);
+  const busy = running !== undefined;
+  const [sheet, setSheet] = useState<Sheet>();
   const words = query.trim().toLowerCase();
-  const sections = (data?.catalog.sections ?? [])
+  const entries = (data?.catalog.sections ?? [])
     .filter((section) => section.section !== "registry")
-    .map((section) => ({
-      ...section,
-      entries: section.entries.filter((entry) => words === "" || `${entry.name} ${entry.summary}`.toLowerCase().includes(words)),
-    }));
-  const [channelSheet, setChannelSheet] = useState<{ readonly providerId: string; readonly name: string }>();
-  // A second way into a server already added, offered as a switch before anything is removed.
-  const [switching, setSwitching] = useState<SwitchOffer & { readonly ref: CatalogRef }>();
-  const add = (entry: CatalogEntry, option?: string): void => {
-    // A channel set up with keys is added in its own sheet: its keys typed and tested, then paired.
-    if (entry.ref.kind === "channel" && entry.auth !== "oauth") {
-      setChannelSheet({ providerId: entry.ref.providerId, name: entry.name });
-      return;
-    }
-    void run(`add:${entry.name}`, async () => {
-      const ref = entry.ref.kind === "registry" && option !== undefined ? { ...entry.ref, option } : entry.ref;
-      const added = await appActions.add(client, workspaceId, ref);
-      if (added.ok) onOpen(added.value.added.appId, true);
-      // Another way into a server already added (Todoist's sign-in or token): the switch is offered, not an error.
-      const offer = added.ok ? undefined : switchOfferOf(added.details);
-      if (offer !== undefined) {
-        setSwitching({ ...offer, ref });
-        return { ok: true, value: undefined };
-      }
-      return mapOutcome(added, () => undefined);
-    });
+    .flatMap((section) => section.entries)
+    .filter((entry) => words === "" || `${entry.name} ${entry.summary}`.toLowerCase().includes(words));
+  const kinds = CATEGORY_ORDER.map((category) => ({ category, entries: entries.filter((entry) => entry.category === category) })).filter(
+    (kind) => kind.entries.length > 0,
+  );
+
+  const show = async (entry: PreviewRef): Promise<Outcome<undefined>> => {
+    const shown = await appActions.preview(client, workspaceId, entry);
+    if (shown.ok) setSheet({ kind: "app", app: shown.value.app, entry });
+    return mapOutcome(shown, () => undefined);
+  };
+  const press = (entry: CatalogEntry): void => {
+    const { ref } = entry;
+    if (entry.installed && entry.appId !== undefined) return onOpenApp(entry.appId);
+    // A channel set up with keys has a sheet of its own: its keys typed and tested, then the person paired.
+    if (ref.kind === "channel" && entry.auth !== "oauth")
+      return setSheet({ kind: "channel", providerId: ref.providerId, name: entry.name });
+    if (canPreview(ref)) void run(`show:${entry.name}`, () => show(ref), { reload: false });
   };
   // A server added here opens on the app the owner made of it, found by its plugin id.
   const addServer = async (slug: string, form: Parameters<typeof mcpActions.add>[2]): Promise<boolean> => {
@@ -97,156 +109,100 @@ export function Discover({
     const app = listed.ok
       ? listed.value.apps.find((candidate) => pluginId !== undefined && candidate.source.pluginIds.includes(pluginId))
       : undefined;
-    if (app !== undefined) onOpen(app.appId, true);
+    // One with nothing to sign in to goes straight to the review of its tools.
+    if (app !== undefined) onOpenApp(app.appId, app.auth.kind === "none" ? { review: pluginId } : { connect: true });
     return true;
   };
+  const connected = ({ appId }: ConnectedAccount, review?: string): void => {
+    names.refresh();
+    onOpenApp(appId, review === undefined ? {} : { review });
+  };
   return (
-    <div className="apps-discover">
-      <SearchField value={typed} placeholder={t("apps.discover.searchPlaceholder")} label={t("apps.discover.search")} onChange={setTyped} />
+    <section className="settings settings-column apps-discover">
+      <PageHead className="settings-head" title={translateCore("nav.apps.discover")} description={t("apps.discover.about")} />
+      <SearchField value={typed} placeholder={t("apps.discover.search")} label={t("apps.discover.search")} onChange={setTyped} />
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>
-      {data !== undefined && sections.every((section) => section.entries.length === 0) ? (
-        <Empty>{t("apps.discover.noMatch", { query })}</Empty>
-      ) : null}
-      {sections
-        .filter((section) => section.entries.length > 0)
-        .map((section) => (
-          <section key={section.section} aria-labelledby={`apps-section-${section.section}`} className="apps-catalog-section">
-            <h2 id={`apps-section-${section.section}`} className="settings-section-title">
-              {t(SECTION_TITLES[section.section])}
-            </h2>
-            <ul className="apps-grid">
-              {section.entries.map((entry) => (
-                <li key={`${entry.ref.kind}:${entry.name}`}>
-                  <CatalogCard
-                    entry={entry}
-                    busy={busy !== undefined}
-                    onAdd={(option) => add(entry, option)}
-                    onOpen={() => entry.appId !== undefined && onOpen(entry.appId, false)}
-                  />
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      <section aria-labelledby="apps-section-registry" className="apps-catalog-section">
-        <h2 id="apps-section-registry" className="settings-section-title">
-          {t("apps.discover.registry")}
-        </h2>
-        <p className="muted">{t("apps.discover.registryNote")}</p>
-        <DiscoverPanel busy={busy !== undefined} onAdd={addServer} />
+      {data !== undefined && kinds.length === 0 ? <Empty>{t("apps.discover.noMatch", { query })}</Empty> : null}
+      {kinds.map(({ category, entries: members }) => (
+        <section key={category} aria-labelledby={`apps-kind-${category}`} className="setting-group">
+          <h2 id={`apps-kind-${category}`}>{t(CATEGORY_WORDS[category])}</h2>
+          <ul className="setting-rows list-reset apps-catalog">
+            {members.map((entry) => (
+              <li key={`${entry.ref.kind}:${entry.name}`}>
+                <CatalogRow entry={entry} busy={busy} onPress={() => press(entry)} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+      <section aria-labelledby="apps-registry" className="setting-group">
+        <h2 id="apps-registry">{t("apps.discover.registry")}</h2>
+        <p className="setting-help">{t("apps.discover.registryNote")}</p>
+        <DiscoverPanel busy={busy} onAdd={addServer} />
+        <details className="apps-by-address">
+          <summary className="disclosure">{t("apps.discover.byAddress")}</summary>
+          <AddServerForm busy={busy} onAdd={addServer} />
+        </details>
       </section>
-      <details className="apps-by-address">
-        <summary className="disclosure">{t("apps.discover.byAddress")}</summary>
-        <AddServerForm busy={busy !== undefined} onAdd={addServer} />
-      </details>
-      {switching === undefined ? null : (
-        <Confirm
-          title={t("apps.discover.switchTitle", { from: switching.name, to: switching.toName })}
-          message={t("apps.discover.switchMessage", {
-            app: switching.toName.replace(/ \(.*\)$/, ""),
-            plugins: switching.pluginIds.join(", "),
-            to: switching.toName,
-          })}
-          action={t("apps.discover.switchAction", { to: switching.toName })}
-          onClose={() => setSwitching(undefined)}
-          onConfirm={async () => {
-            const { ref } = switching;
-            await run(`add:${switching.toName}`, async () => {
-              const added = await appActions.add(client, workspaceId, ref, true);
-              if (added.ok) onOpen(added.value.added.appId, true);
-              return mapOutcome(added, () => undefined);
+      {sheet === undefined ? null : sheet.kind === "app" ? (
+        <ConnectSheet
+          key={sheet.entry.kind === "preset" ? sheet.entry.id : sheet.entry.providerId}
+          client={client}
+          workspaceId={workspaceId}
+          app={sheet.app}
+          entry={sheet.entry}
+          onOtherWay={(preset) => show({ kind: "preset", id: preset })}
+          onClose={() => {
+            setSheet(undefined);
+            reload();
+          }}
+          onConnected={connected}
+          {...(sheet.entry.kind === "preset" ? { onReview: (done) => connected(done, done.accountId) } : {})}
+        />
+      ) : (
+        <ChannelSheet
+          client={client}
+          workspaceId={workspaceId}
+          providerId={sheet.providerId}
+          name={sheet.name}
+          onClose={() => setSheet(undefined)}
+          onDone={(connectionId) => {
+            setSheet(undefined);
+            void appActions.list(client, workspaceId).then((listed) => {
+              const app = listed.ok
+                ? listed.value.apps.find(({ accounts }) => accounts.some(({ accountId }) => accountId === connectionId))
+                : undefined;
+              if (app === undefined) reload();
+              else connected({ appId: app.appId, accountId: connectionId });
             });
           }}
         />
       )}
-      {channelSheet === undefined ? null : (
-        <ChannelSheet
-          client={client}
-          workspaceId={workspaceId}
-          providerId={channelSheet.providerId}
-          name={channelSheet.name}
-          onClose={() => setChannelSheet(undefined)}
-          onDone={() => {
-            setChannelSheet(undefined);
-            void reload();
-          }}
-        />
-      )}
-    </div>
+    </section>
   );
 }
 
-function CatalogCard({
-  entry,
-  busy,
-  onAdd,
-  onOpen,
-}: {
-  readonly entry: CatalogEntry;
-  readonly busy: boolean;
-  readonly onAdd: (option?: string) => void;
-  readonly onOpen: () => void;
-}) {
+/** One app of the catalog: the whole row opens it, or what it would be. */
+function CatalogRow({ entry, busy, onPress }: { readonly entry: CatalogEntry; readonly busy: boolean; readonly onPress: () => void }) {
   const t = useT();
-  const [option, setOption] = useState(entry.options[0]);
+  const there = entry.installed && entry.appId !== undefined;
   return (
-    <article className="card-flat apps-card" aria-label={entry.name}>
-      <span className="apps-icon" aria-hidden="true">
-        {monogram(entry.name)}
+    <Button
+      variant="bare"
+      className="setting-row setting-link"
+      disabled={busy}
+      aria-haspopup={there ? undefined : "dialog"}
+      onClick={onPress}
+    >
+      <AppIcon category={entry.category} icon={entry.icon} />
+      <span className="setting-words">
+        <span className="setting-name">{entry.name}</span>
+        <span className="setting-help">{entry.summary}</span>
       </span>
-      <h3>{entry.name}</h3>
-      <p className="muted">{entry.summary}</p>
-      <p className="apps-badges">
-        {entry.badges.map((badge) => (
-          <span key={badge} className="badge">
-            {t(BADGE_WORDS[badge])}
-          </span>
-        ))}
-      </p>
-      <div className="actions">
-        {entry.installed && entry.appId !== undefined ? (
-          <Button size="sm" onClick={onOpen}>
-            {t(entry.ref.kind === "installed" ? "apps.discover.setUp" : "apps.discover.open")}
-          </Button>
-        ) : entry.ref.kind === "registry" && entry.options.length > 1 ? (
-          <>
-            <Select
-              aria-label={t("apps.discover.howToAdd", { app: entry.name })}
-              value={option ?? ""}
-              onChange={(event) => setOption(event.target.value)}
-            >
-              {entry.options.map((each) => (
-                <option key={each} value={each}>
-                  {each}
-                </option>
-              ))}
-            </Select>
-            <Button variant="primary" size="sm" disabled={busy} onClick={() => onAdd(option)}>
-              {t("apps.discover.add")}
-            </Button>
-          </>
-        ) : (
-          <Button variant="primary" size="sm" disabled={busy} onClick={() => onAdd(option)}>
-            {t("apps.discover.add")}
-          </Button>
-        )}
-      </div>
-    </article>
+      {there ? <span className="setting-value">{t(entry.notSetUp === true ? "apps.health.notSetUp" : "apps.discover.added")}</span> : null}
+      <Icon name="chevron-down" />
+    </Button>
   );
-}
-
-/** What a refused add offers to switch: the app added by the other way in, and the preset that would replace it. */
-interface SwitchOffer {
-  readonly name: string;
-  readonly pluginIds: readonly string[];
-  readonly toName: string;
-}
-
-function switchOfferOf(details: Readonly<Record<string, unknown>> | undefined): SwitchOffer | undefined {
-  const offer = details?.["switch"] as Partial<SwitchOffer> | undefined;
-  return typeof offer?.name === "string" && typeof offer.toName === "string" && Array.isArray(offer.pluginIds)
-    ? { name: offer.name, toName: offer.toName, pluginIds: offer.pluginIds.filter((id): id is string => typeof id === "string") }
-    : undefined;
 }

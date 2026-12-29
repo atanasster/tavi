@@ -366,6 +366,7 @@
             ],
             "installed": true,
             "appId": "mcp.docs",
+            "notSetUp": true,
             "options": []
           },
           {
@@ -382,6 +383,7 @@
             ],
             "installed": true,
             "appId": "example.weather",
+            "notSetUp": true,
             "options": []
           }
         ]

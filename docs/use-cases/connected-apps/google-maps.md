@@ -5,11 +5,11 @@ Let Tavi ground answers about places, routes and weather in Google Maps, with yo
 > **Uses:** Google Maps Grounding Lite (`mcp.gmaps`: `search_places`, `compute_routes`, `search_along_route`, `lookup_weather`) · **Settings → Apps** · the credential store (`tavi credentials list`)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Google account, for Google's Maps Demo Key or a Maps Platform API key (the sheet links where to get each)
 
-## 1. Add Google Maps
+## 1. Pick Google Maps
 
-Open **Settings → Apps → Discover** and choose **Add** on **Google Maps**. Its sheet says where the calls go (`mapstools.googleapis.com`), that what comes back is treated as untrusted content, and asks whether the key is yours alone or one others you allowed may use too; its tools are listed once you review them. **Shared** only makes lending possible: people you allowed use it once you tick **People you allowed may use it** on its page, and every call they make is billed to your key, so keep a key you pay for **Personal** unless you mean to lend it. Choose **Next**.
+Open **Settings → Apps → Find an app** and pick **Google Maps**. Its sheet says where the calls go (`mapstools.googleapis.com`), that what comes back is treated as untrusted content, and asks whether the key is yours alone or one others you allowed may use too; its tools are listed once you review them. **Shared** only makes lending possible: people you allowed use it once you turn on **People on channels too** on its page, and every call they make is billed to your key, so keep a key you pay for **Personal** unless you mean to lend it. Choose **Next**.
 
-![Connect Google Maps: What it can do, with where the calls go, Personal or Shared, and Next](../../assets/use-cases/connected-apps/google-maps/01-add-google-maps.webp)
+![Connect Google Maps: What it can do, with where the calls go, Personal or Shared, and Next](../../assets/use-cases/connected-apps/google-maps/01-pick-google-maps.webp)
 
 ## 2. Paste your key
 
@@ -25,9 +25,9 @@ Once its tools are listed, choose **Review its tools**: all six only read. Some 
 
 ## 4. Turn it on
 
-Choose **Approve 1.0.0**, then **Turn Google Maps on**. **What it can do** lists the six tools under **Reads**, each set to **Allow**, **Ask** or **Block**.
+Choose **Approve 1.0.0**, then **Turn on**. **What it reads** lists the six tools, each set to **Allow**, **Ask** or **Block**.
 
-![Google Maps, connected: What it can do lists Search places, Look up weather, Compute a route, Search along a route, Find a place by name and Read a Google Maps link under Reads](../../assets/use-cases/connected-apps/google-maps/04-turn-it-on.webp)
+![Google Maps, connected: What it reads lists Search places, Look up weather, Compute a route, Search along a route, Find a place by name and Read a Google Maps link, each set to Allow](../../assets/use-cases/connected-apps/google-maps/04-turn-it-on.webp)
 
 ## 5. Ask about a place
 

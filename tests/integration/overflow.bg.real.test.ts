@@ -84,7 +84,7 @@ const ROUTES = [
   "/settings/apps",
   "/settings/apps/discover",
   "/settings/advanced/keys",
-  "/settings/apps/channels",
+  "/settings/apps/incoming",
   "/settings/people",
   "/settings/hardware",
   "/settings/advanced/plugins",

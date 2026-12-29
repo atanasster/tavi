@@ -20,7 +20,7 @@ export async function composeAccess(composed: BrowserContext) {
       principalIds: workspacePrincipals(workspace.principalId, access.peopleOf(workspace.workspaceId)),
     }));
   /**
-   * The people of each workspace, as People on channels binds them and as their
+   * The people of each workspace, as Settings → People binds them and as their
    * accounts make them: each acts with the workspace's grant under a principal
    * of their own. Read at start, before each admission from a channel, and
    * after every change made through the owner.
@@ -49,7 +49,7 @@ export async function composeAccess(composed: BrowserContext) {
         // failure is logged, never the failure of the read (an allow or revoke that did happen).
         if (options.workspaces.some((grant) => workerPeople.get(grant.workspaceId) !== peopleKey(grant.workspaceId))) {
           await peopleChanged.current().catch((error: unknown) =>
-            logger.warn("the routine worker could not take the change in People on channels; it is tried again on the next change", {
+            logger.warn("the routine worker could not take the change in Settings → People; it is tried again on the next change", {
               error: errorMessage(error),
             }),
           );

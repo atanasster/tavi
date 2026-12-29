@@ -1164,7 +1164,7 @@ Its text and tool cards stream in as the terminal shows them, folded by the
 same reducer; after an owner restart a suspended run is read back from its
 record; and Stop aborts the turn a run is taking. Beside the chat, the
 settings views work on the live owner through the same IPC families the CLI
-uses: **Instructions**, **Channels** and **People on channels**
+uses: **Instructions**, **People** and **Apps**, channels among them
 (each described with its command), **Models** (the connections' discovered models, searchable and
 filterable, each one made the default, bound to a role, or tested; Discover
 asks a connection what it offers), **Web search** (the configured providers, enabled, disabled, tested, removed, or added through a
@@ -1731,8 +1731,8 @@ tavi bindings <action> [options]
   - `--connection <id>` *(required)*: Messaging connection ID, as `tavi channels list` shows it (`<provider>-<8 hex>`, e.g. `telegram-5bf25bcd`).
   - `--sender <id>` *(required)*: External sender ID, checked and normalized as the connection's channel names a sender (`tavi channels types`; an email address is case-folded). One that is not a sender there is refused (exit 2). A connection the data directory has no record of takes the id as given, an email address case-folded.
   - `--principal <id>` *(required)*: Application principal to associate with.
-  - `--name <text>`: What the Command Center calls this person (at most 80 characters), in place of the principal id. Binding the same sender to the same principal again with another `--name` renames them; a name is the person's, so it is written to every binding of that principal in the workspace. Somebody with an account keeps the name they chose for it. The canvas's **People on channels** form has the same optional **Display name** field, sent as IPC `channels { action: "allow", …, name? }`.
-  - `--trust-unverified <yes|no>`: On a channel that checks each message's sender itself (email), admit this person's messages that fail that check (`yes`), or hold them again (`no`); the same as *Trust this person's unverified messages* in People on channels, and its **Stop trusting unverified**. Anyone can then send as them, and an unverified message never decides an approval.
+  - `--name <text>`: What the Command Center calls this person (at most 80 characters), in place of the principal id. Binding the same sender to the same principal again with another `--name` renames them; a name is the person's, so it is written to every binding of that principal in the workspace. Somebody with an account keeps the name they chose for it. Settings → People asks for it as **Their name** for someone new, sent as IPC `channels { action: "allow", …, name? }`.
+  - `--trust-unverified <yes|no>`: On a channel that checks each message's sender itself (email), admit this person's messages that fail that check (`yes`), or hold them again (`no`); the same as *Trust this person's unverified messages* where Settings → People pairs somebody, and **Stop trusting unverified** on their page. Anyone can then send as them, and an unverified message never decides an approval.
   - `--approved-by <text>`: Audit identifier of approving operator (default: `operator`).
 - `unbind`: Remove an identity mapping.
   - `--connection <id>` *(required)*, `--sender <id>` *(required)*.
@@ -3168,8 +3168,8 @@ tavi apps remove <app>
 
 #### Actions
 - `list`: Each app with its health and accounts, and its fix with the command for it. `--needs-you` shows only the apps that need you.
-- `catalog`: Tavi's presets, the apps installed but not set up, and the channels, each with the command that adds it. Words also search the MCP Registry.
-- `add`: Adds a preset by its id, or a registry entry by `<name>@<version>` and one way in, as `tavi mcp add --registry` does. It then names the next step: `tavi apps connect <app>` for an app that signs in, or, for one that takes a key or token (Google Maps, Todoist (API token), Home Assistant), Connected apps' sheet or the `tavi credentials set plugins.<plugin>.<key> --file <file>` and `tavi plugins config <plugin> --set <key>=…` that store it. Todoist's two presets (`todoist`, signing in, and `todoist-token`) reach one server, and Tavi keeps one: adding the other is refused with the switch to use, and `--switch` removes the one there (its sign-in or token, its approval) and adds the other as the same `mcp.todoist`, to be reviewed again.
+- `catalog`: Tavi's presets, the apps installed but not set up, and the channels, each with the command that adds it, and, for an app with two ways in (Todoist), the command for the other. Words also search the MCP Registry.
+- `add`: Adds a preset by its id, or a registry entry by `<name>@<version>` and one way in, as `tavi mcp add --registry` does. It then names the next step: `tavi apps connect <app>` for an app that signs in, or, for one that takes a key or token (Google Maps, Todoist with a token, Home Assistant), the connect sheet in Settings → Apps or the `tavi credentials set plugins.<plugin>.<key> --file <file>` and `tavi plugins config <plugin> --set <key>=…` that store it. Todoist's two presets (`todoist`, signing in, and `todoist-token`) are two ways into one app, `todoist`, and Tavi keeps one: adding the other is refused with the switch to use, and `--switch` removes the one there (its sign-in or token, its approval) and adds the other as the same `mcp.todoist`, to be reviewed again.
 - `show`: One app: its accounts, what each tool may do, where its calls go, and what it returns.
 - `connect`: Signs an MCP account in, or in again, as `tavi mcp login` does:
   - with no flag, the browser comes back to this computer, on any free port (`--port` names one, for a tunnel);

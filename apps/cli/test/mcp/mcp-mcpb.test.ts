@@ -8,7 +8,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { parseArgs } from "../../src/cli/parse.js";
 import { EXIT, main } from "../../src/main.js";
-import { mcpAddManifest } from "../../src/features/mcp/add.js";
+import { mcpAddManifest } from "../../src/features/mcp/manifest.js";
 import { McpConnection } from "../../src/features/mcp/client.js";
 import { stdioLaunch } from "../../src/features/mcp/launcher.js";
 import { ownerConfinement } from "../../src/features/sandbox/host.js";

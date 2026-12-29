@@ -2,7 +2,7 @@
 
 A channel plugin adds a way to talk to the agent: a chat app, a mailbox, SMS. Once it is installed, it works like the built-in Telegram and email channels:
 - You add its connections in Settings → Apps, from a form drawn from the plugin's own description.
-- You allow people on it in People on channels.
+- You allow people on it in Settings → People.
 - The agent is told about it each turn, replies on it, and sends to it with `messaging.send_to`.
 - Approvals and questions reach people through it.
 
@@ -28,7 +28,7 @@ The reference for every field is [PLUGINS.md → Channel plugins](PLUGINS.md#cha
 flowchart LR
   P[Provider] -- webhook --> I[Tavi ingress<br/>caps, rate limits, replay]
   I --> V[your verify] --> H[your handle] --> E[events]
-  E --> A[People on channels?] -- yes --> T[agent turn]
+  E --> A[allowed to write?] -- yes --> T[agent turn]
   T -- messaging.send / send_to --> S[your send] --> P
   O[Settings → Apps] --> C[your descriptor's form]
 ```
@@ -111,7 +111,7 @@ The entry must be plain ES-module JavaScript. Bare package imports (`import x fr
       "media": { "inboundMaxBytes": 16777216, "mimeTypes": ["image/*", "audio/*", "application/pdf"] },
       "sendRate": { "perMinute": 600, "perTargetPerMinute": 60 },
       "account": { "setting": "phoneNumberId" },
-      "setupHelp": "In Meta's developer console, add WhatsApp to an app, create a system user with a permanent token, and point the app's webhook at the address shown under Webhooks."
+      "setupHelp": "In Meta's developer console, add WhatsApp to an app, create a system user with a permanent token, and point the app's webhook at the address shown under Address for incoming messages."
     }
   ],
   "tools": [],
@@ -127,7 +127,7 @@ What each choice does:
 - **`settings`.** Non-secret fields: the operator's form shows them, and your code receives them as `config`. `pattern` is matched against the whole value.
 - **`auth.kind: "secrets"`.** These become masked fields kept in the credential store. Your code reads them with `credentials.get(key)`.
 - **`sender` and `target`.** These say what a person's id and a send target look like.
-  - `normalize: "e164"` turns `+1 (555) 123-4567` into `+15551234567` everywhere: in People on channels, in `send_to` and in the allowlist.
+  - `normalize: "e164"` turns `+1 (555) 123-4567` into `+15551234567` everywhere: in Settings → People, in `send_to` and in the allowlist.
   - `authentication: "provider"` means Meta vouches for each sender. Email uses `per-message`; see Part 2.
 - **`ingress`.**
   - Meta sends every number's events to one address per app, so the route is **provider-scoped**: `/hooks/p/whatsapp/webhook`.
@@ -135,8 +135,8 @@ What each choice does:
   - Tavi enforces the methods and the body cap before your code runs.
 - **`media`, `sendRate`.** `media` sets the most an inbound attachment may weigh and the types accepted. `sendRate` is the provider's pace; Tavi queues sends to stay inside it.
 - **`account`.** This names the setting that identifies the connection's account. The webhook below uses it to route an event to the right connection.
-- **`setupHelp` and `setupLinks`** (optional). What setting the channel up takes, in your words, and up to three pages it starts at (`{ label, url }`, https). Discover's sheet for the channel shows each as a button, but only on a host the descriptor declares in `hosts` or its `pairing` link, so a descriptor sends nobody elsewhere.
-- **`app`** (optional). How the channel presents in Connected apps ([APPS.md](APPS.md)), in your words. Without it, the channel's app is named from `label` and `description`. Core names no channel: the built-in Gmail, Telegram and Mailgun present through this same field.
+- **`setupHelp` and `setupLinks`** (optional). What setting the channel up takes, in your words, and up to three pages it starts at (`{ label, url }`, https). The sheet that adds the channel in Settings → Apps → **Find an app** shows each as a button, but only on a host the descriptor declares in `hosts` or its `pairing` link, so a descriptor sends nobody elsewhere.
+- **`app`** (optional). How the channel presents in Settings → Apps ([APPS.md](APPS.md)), in your words. Without it, the channel's app is named from `label` and `description`. Core names no channel: the built-in Gmail, Telegram and Mailgun present through this same field.
   - `name`, `summary`, `category` (`chat`, `email`, …) and `publisher`.
   - `scopes`: the access it asks for, each `{ scope, says, access }`.
   - `dataClass: "personal"` for mail, whose accounts then start *Personal*. Its `dataClass` is never `public`: a plugin's accounts start *Personal* at most.
@@ -437,28 +437,28 @@ Restart `tavi serve`: enabling takes effect on the owner's next start. The plugi
 
 ### Step 9: add a connection and point the provider at it
 
-In **Settings → Apps**, choose **WhatsApp**, then **Add connection**. Fill in the phone number ID and the three secrets, then save; the connection opens at once. Or from a terminal, with each secret read from a file:
+In **Settings → Apps**, choose **Find an app**, then **WhatsApp**. Fill in the phone number ID and the three secrets, then save; the connection opens at once. Or from a terminal, with each secret read from a file:
 
 ```bash
 tavi channels add whatsapp --phoneNumberId 1029384756 --secret-file accessToken=./token --secret-file appSecret=./app-secret --secret-file verifyToken=./verify-token
 ```
 
-Webhooks need a public HTTPS address in front of Tavi's listener, which binds to `127.0.0.1`. Set it under **Webhooks** on the same page, or:
+Webhooks need a public HTTPS address in front of Tavi's listener, which binds to `127.0.0.1`. Set it in Settings → Apps → **Address for incoming messages**, or:
 
 ```bash
 tavi channels ingress --port 8025 --public-url https://hooks.example.com/tavi
 ```
 
-Then, in Meta's app settings, set the webhook callback URL to `https://hooks.example.com/tavi/hooks/p/whatsapp/webhook` with the same verify token, and subscribe to `messages`. Meta's verification GET should succeed at once. **Test** on the connection's row sends a short message to a number you give.
+Then, in Meta's app settings, set the webhook callback URL to `https://hooks.example.com/tavi/hooks/p/whatsapp/webhook` with the same verify token, and subscribe to `messages`. Meta's verification GET should succeed at once. **Test message** on WhatsApp's page sends a short message to a number you give.
 
 ### Step 10: allow people and talk to it
 
-Nobody can reach the agent until you allow them. In **Settings → People**:
-1. Choose the WhatsApp connection.
-2. Enter the person's number, which is normalized to E.164.
-3. Enter a person ID: `operator` for yourself, or an ID of their own for anyone else. Someone with their own ID keeps their own memory, and you decide their approvals.
+Nobody can reach the agent until you allow them. In **Settings → People**, under **Someone who only writes to Tavi** (**Somebody else** where nobody signs in), press **Pair with a code…**:
+1. Choose the WhatsApp connection, if you have another channel too.
+2. Say who it is: **Me**, somebody Tavi knows, or **Someone new** with their name. Someone new keeps their own memory, and you decide their approvals.
+3. Press **Get a code**. The person proves the number is theirs by sending that one-time code, and you confirm it was them.
 
-**Pair with a code** lets the person prove the number is theirs by sending a one-time code.
+**Allow without a code**, in the same dialog, takes the number itself, which is normalized to E.164.
 
 Now send a WhatsApp message to the business number: it starts a turn, and the agent replies in the same chat. For the agent to message someone first with `messaging.send_to`, allowlist the target:
 
@@ -468,7 +468,7 @@ tavi serve --messaging-allow-destination '*:+15551234567'
 
 ### Step 11: ship updates
 
-An installed version never changes. Bump `version`, then install, approve and enable the new version (`enable acme.whatsapp --version 1.1.0`), and restart. Disabling the plugin withdraws the channel: its connections close and show *provider missing* until it's back. Their settings, secrets and allowed people are kept.
+An installed version never changes. Bump `version`, then install, approve and enable the new version (`enable acme.whatsapp --version 1.1.0`), and restart. Disabling the plugin withdraws the channel: its connections close, *provider missing* in `tavi channels list` and no longer installed in **Settings → Apps**, until it's back. Their settings, secrets and allowed people are kept.
 
 ## Part 2: a Gmail-style channel (OAuth and polling)
 
@@ -517,7 +517,7 @@ The OAuth settings that need a choice:
 - **`extraAuthorizeParams`** may add parameters such as `prompt`, but never the flow's own (`state`, `code_challenge`, …).
 - **`issuer`** (optional), the provider's issuer identifier, for a provider that names itself in its redirect (RFC 9207's `iss`). Every channel shares the owner's one `/oauth/callback`, so with it declared a redirect, or a pasted-back address, that names another issuer or none is refused before its code is exchanged. Leave it out for a provider that does not send `iss`.
 - **`deviceAuthorizationUrl`** (optional), for a provider that allows the device flow (RFC 8628). The channel then signs in with a code instead:
-  - its app's page in Connected apps shows the code, with a copy button, and the address to enter it at, on any phone or computer;
+  - the connect sheet on its app's page in Settings → Apps shows the code, with a copy button, and the address to enter it at, on any phone or computer;
   - the owner asks the provider for the token at the interval it gives (at least five seconds), five seconds longer after each `slow_down`, server error or unanswered request, until the code is entered, refused or lapses (ten minutes at most);
   - the address must be https, and an address with the code already in it is used only on that same site;
   - nothing comes back to a redirect, so `redirect` is not used for it;
@@ -602,7 +602,7 @@ A channel whose platform has rooms — servers' channels, group chats — is bui
 
 **The descriptor** gains:
 - `groups: { unboundSenders, unlistedRooms, defaultTrigger }`. `unboundSenders: "drop"` drops a room message from someone nobody allowed before anything of it is stored (`"hold"` keeps it for the operator, as Telegram does). `unlistedRooms: "drop"` drops a room nobody listed and tells the operator (`"admit"` takes it in). `defaultTrigger` is what addresses the agent in a new room: a subset of what you report.
-- `hosts`: the hosts the channel reaches (`"api.example"`, `"*.example"`, at most 16). They are its Connected apps egress and its review's address list.
+- `hosts`: the hosts the channel reaches (`"api.example"`, `"*.example"`, at most 16). They are what **Data and privacy** on its page in Settings → Apps says it reaches, and its review's address list.
 - `retention`: `"purge-on-remove"` when the platform's terms say an app's data goes when it stops; removing a connection then erases what it brought in 24 hours later ([CHANNELS.md](CHANNELS.md#removal-and-purge)). Absent means `"keep"`. The review shows the choice.
 
 **The capabilities** gain `groups`: `addressing` (the address kinds you report: `mention`, `reply`, `thread`, `command`, `picked`), `directToSender`, `listRooms`, `membershipEvents`, `leaveRoom`, and optionally `recentHistory`, `polls` and `events`. Each method below exists exactly when its capability says so; the conformance suite checks it.

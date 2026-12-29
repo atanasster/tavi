@@ -1,36 +1,40 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import type { InviteForPerson, PeopleLinkResult, PeopleListResult, Person, PersonRole, SignIn } from "@tavi/contracts";
+import type { InviteForPerson, PeopleLinkResult, PeopleListResult, Person, PersonRole } from "@tavi/contracts";
 
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import { ask, mapOutcome, type Outcome } from "../../lib/ipc.js";
 import { localDay, when } from "../../lib/time.js";
+import type { UiKey } from "../../locales/en.js";
 import { Avatar } from "../../ui/Avatar.js";
-import { Button } from "../../ui/Button.js";
-import { Confirm } from "../../ui/Confirm.js";
 import { LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
-import { RowAction } from "../../ui/RowAction.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow, ValueRow } from "../../ui/SettingRow.js";
 import type { AccountActions } from "../shell/account.js";
 import { usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
-import { DeviceRows } from "./DeviceRows.js";
-import { deviceName } from "./device-name.js";
-import { useHousehold } from "./household-api.js";
+import { ChannelSenders, PairRow } from "./ChannelSenders.js";
+import { load } from "./channels-api.js";
 import { HomeDefaults } from "./HomeDefaults.js";
-import { InviteDialog, LinkDialog, RoleSelect } from "./InviteDialog.js";
+import { useHousehold } from "./household-api.js";
+import { InviteDialog } from "./InviteDialog.js";
+import { PersonPage } from "./PersonPage.js";
 import { SettingsLink, type OpenSettings } from "./SettingsLink.js";
 
-/** What is open over the page. */
-type Open =
-  /** Asked for a name and a role, or, with a `link`, showing the one just made. */
-  | { readonly what: "invite"; readonly person?: Person; readonly link?: PeopleLinkResult }
-  | { readonly what: "reset"; readonly link: PeopleLinkResult }
-  | { readonly what: "role"; readonly person: Person; readonly role: PersonRole }
-  | { readonly what: "remove"; readonly person: Person };
+/** What somebody is here, in a word. */
+export const roleWord = (person: Pick<Person, "primary" | "role">): UiKey =>
+  person.primary ? "settings.household.mainAdmin" : ROLE_WORDS[person.role];
 
-/** Settings → People: everyone who signs in to this Tavi, for an admin to invite, change and remove. */
+const ROLE_WORDS: Readonly<Record<PersonRole, UiKey>> = {
+  admin: "settings.household.admin",
+  member: "settings.household.member",
+};
+
+/** Whether somebody has an account here, rather than being known from a channel alone. */
+export const hasAccount = (person: Pick<Person, "primary" | "state">): boolean => person.primary || person.state === "active";
+
+/** Settings → People: everyone who signs in or writes to this Tavi, each with a page of their own. */
 export function People({
   account,
   origin,
@@ -39,258 +43,210 @@ export function People({
 }: {
   readonly account: AccountActions;
   readonly origin?: string;
-  /** Whose part of the page is open as it opens. */
+  /** Whose page it is; absent, everyone's. */
   readonly personId?: string | undefined;
   readonly onOpen: OpenSettings;
 }) {
+  const { client, workspaceId } = useWorkspace();
+  const household = useLoaded(() => ask<PeopleListResult>(client, "people", { action: "list" }));
+  // Who writes on channels is said where it could be read; the page holds without it.
+  const channels = useLoaded(() => load(client, workspaceId, true));
+  // What taking somebody out had to say: their page is gone, so everyone's says it.
+  const [left, setLeft] = useState<string>();
+  const reload = (): void => {
+    household.reload();
+    channels.reload();
+  };
+  const shared = { household, channels, reload, origin, onOpen };
+  return personId === undefined ? (
+    <Everyone {...shared} left={left} />
+  ) : (
+    <PersonPage {...shared} account={account} personId={personId} onGone={setLeft} />
+  );
+}
+
+/** What the pages of People are drawn from. */
+export interface PeopleData {
+  readonly household: ReturnType<typeof useLoaded<PeopleListResult>>;
+  readonly channels: ReturnType<typeof useLoaded<Awaited<ReturnType<typeof load>> extends Outcome<infer T> ? T : never>>;
+  readonly reload: () => void;
+  readonly origin: string | undefined;
+  readonly onOpen: OpenSettings;
+}
+
+function Everyone({
+  household: { data, error, loading },
+  channels,
+  reload,
+  origin,
+  onOpen,
+  left,
+}: PeopleData & { readonly left: string | undefined }) {
   const t = useT();
-  const { client } = useWorkspace();
   const timeZone = useTimeZone();
   const me = usePerson();
-  const { data, error, loading, reload } = useLoaded(() => ask<PeopleListResult>(client, "people", { action: "list" }));
-  const { busy, note, tone, run } = useAction(reload);
+  const { busy: running, note, tone, run, say } = useAction(reload);
+  useEffect(() => say(left), [say, left]);
+  const busy = running !== undefined;
   const { askHousehold, dialog } = useHousehold();
-  const [open, setOpen] = useState<Open>();
-  const [unfolded, setUnfolded] = useState(personId);
-  const close = (): void => setOpen(undefined);
-
-  const end = async (person: Person, device: SignIn): Promise<void> =>
-    await run(`end:${device.id}`, async () =>
-      device.id === data?.current
-        ? await account.signOut()
-        : mapOutcome(await askHousehold({ action: "end-sign-in", signInId: device.id }), () =>
-            translateNow("settings.household.deviceEnded", { device: deviceName(translateNow, device.label), name: person.name }),
-          ),
-    );
+  const [invite, setInvite] = useState<{ readonly link?: PeopleLinkResult }>();
   /** A link is said only when it is made: for one that was lost, another takes its place. */
   const renew = async ({ id, name, role, principalId }: InviteForPerson): Promise<Outcome<undefined>> => {
-    const personId = principalId === null ? {} : { personId: principalId };
-    const made = await askHousehold<PeopleLinkResult>({ action: "invite", name, role, ...personId, replaces: id });
-    if (made.ok) setOpen({ what: "invite", link: made.value });
+    const whose = principalId === null ? {} : { personId: principalId };
+    const made = await askHousehold<PeopleLinkResult>({ action: "invite", name, role, ...whose, replaces: id });
+    if (made.ok) setInvite({ link: made.value });
     return mapOutcome(made, () => undefined);
   };
-  const everyone = data?.people ?? [];
-  const accounts = everyone.filter(({ person }) => person.primary || person.state === "active");
-  const known = everyone.filter(({ person }) => !person.primary && person.state !== "active");
   const invites = data?.invites ?? [];
-  const waits = (person: Person): boolean => invites.some((invite) => invite.principalId === person.principalId);
-  const mainAdmin = accounts.find(({ person }) => person.primary)?.person;
-  const admins = accounts.filter(({ person }) => person.role === "admin");
+  const home = (data?.people ?? []).filter(({ person }) => hasAccount(person));
+  const writers = (data?.people ?? []).filter(
+    ({ person }) => !hasAccount(person) && !invites.some((waiting) => waiting.principalId === person.principalId),
+  );
+  const mainAdmin = home.find(({ person }) => person.primary)?.person;
+  const removed = data?.removed ?? [];
   return (
-    <section className="settings">
-      <PageHead className="settings-head" title={t("settings.household.title")} description={t("settings.household.description")}>
-        <Button variant="primary" onClick={() => setOpen({ what: "invite" })}>
-          {t("settings.household.invite")}
-        </Button>
-      </PageHead>
+    <section className="settings settings-column">
+      <PageHead className="settings-head" title={t("settings.household.title")} description={t("settings.household.description")} />
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>
-      {admins.length === 1 ? <Notice>{t("settings.household.nameSecond")}</Notice> : null}
-      <ul className="rows">
-        {accounts.map(({ person, signIns }) => {
-          const you = person.principalId === me;
-          const { name } = person;
-          const [latest] = signIns;
-          const shown = unfolded === person.principalId;
-          const detail = `person-${person.principalId}`;
-          return (
-            <li key={person.principalId} className="row household-person">
-              <Avatar name={name} />
-              <span className="credential-name">
-                <strong>
-                  {name}
-                  {you ? <span className="muted"> {t("settings.household.you")}</span> : null}
-                </strong>
-                <span className="meta-sm">
-                  {t(
-                    person.primary
-                      ? "settings.household.mainAdmin"
-                      : person.role === "admin"
-                        ? "settings.household.admin"
-                        : "settings.household.member",
-                  )}
-                  {" · "}
-                  {latest === undefined
+      {data === undefined ? null : (
+        <>
+          {home.filter(({ person }) => person.role === "admin").length === 1 ? <Notice>{t("settings.household.nameSecond")}</Notice> : null}
+          <SettingGroup title={t("settings.household.atHome")} about={t("settings.household.privateAbout")}>
+            {home.map(({ person, signIns: [latest] }) => (
+              <SettingsLink
+                key={person.principalId}
+                to={["people", person.principalId]}
+                icon={<Avatar name={person.name} />}
+                label={person.name}
+                help={[
+                  t(roleWord(person)),
+                  latest === undefined
                     ? t("settings.household.noDevice")
-                    : t("settings.household.devices", { count: signIns.length, when: when(latest.lastSeenAt, timeZone) })}
-                </span>
-              </span>
-              {person.primary && signIns.length === 0 ? null : (
-                <span className="actions">
-                  <RowAction
-                    aria-expanded={shown}
-                    aria-controls={detail}
-                    aria-label={t("settings.household.manageLabel", { name })}
-                    onClick={() => setUnfolded(shown ? undefined : person.principalId)}
-                  >
-                    {t(shown ? "settings.household.fold" : "settings.household.manage")}
-                  </RowAction>
-                </span>
-              )}
-              {shown ? (
-                <div className="household-detail" id={detail}>
-                  <DeviceRows
-                    signIns={signIns}
-                    current={data?.current}
-                    busy={busy !== undefined}
-                    onEnd={(device) => void end(person, device)}
-                  />
-                  {person.primary ? null : (
-                    <div className="actions">
-                      <RoleSelect
-                        role={person.role}
-                        label={t("settings.household.roleOf", { name })}
-                        disabled={busy !== undefined}
-                        onRole={(role) => (role === person.role ? undefined : setOpen({ what: "role", person, role }))}
-                      />
-                      <Button
-                        disabled={busy !== undefined}
-                        onClick={() =>
-                          void run(`reset:${person.principalId}`, async () => {
-                            const made = await askHousehold<PeopleLinkResult>({ action: "reset-link", personId: person.principalId });
-                            if (made.ok) setOpen({ what: "reset", link: made.value });
-                            return mapOutcome(made, () => undefined);
-                          })
-                        }
-                      >
-                        {t("settings.household.resetLink")}
-                      </Button>
-                      <Button variant="danger" disabled={busy !== undefined} onClick={() => setOpen({ what: "remove", person })}>
-                        {t("settings.household.remove", { name })}
-                      </Button>
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-        {known
-          .filter(({ person }) => !waits(person))
-          .map(({ person }) => (
-            <li key={person.principalId} className="row household-person">
-              <Avatar name={person.name} />
-              <span className="credential-name">
-                <strong>{person.name}</strong>
-                <span className="meta-sm">{t("settings.household.fromChannel")}</span>
-              </span>
-              <span className="actions">
-                <RowAction
-                  aria-label={t("settings.household.inviteLabel", { name: person.name })}
-                  onClick={() => setOpen({ what: "invite", person })}
-                >
-                  {t("settings.household.inviteThem")}
-                </RowAction>
-              </span>
-            </li>
-          ))}
-        {invites.map((invite) => (
-          <li key={invite.id} className="row household-person">
-            <Avatar name={invite.name} />
-            <span className="credential-name">
-              <strong>{invite.name}</strong>
-              <span className="meta-sm">{t("settings.household.invited", { date: localDay(invite.expiresAt, timeZone) })}</span>
-            </span>
-            <span className="actions">
-              <RowAction
-                aria-label={t("settings.household.newLinkLabel", { name: invite.name })}
-                disabled={busy !== undefined}
-                onClick={() => void run(`renew:${invite.id}`, async () => await renew(invite))}
-              >
-                {t("settings.household.newLink")}
-              </RowAction>
-              <RowAction
-                aria-label={t("settings.household.cancelLabel", { name: invite.name })}
-                disabled={busy !== undefined}
-                onClick={() =>
-                  void run(`cancel:${invite.id}`, async () =>
-                    mapOutcome(await askHousehold({ action: "cancel-invite", inviteId: invite.id }), () =>
-                      translateNow("settings.household.cancelled", { name: invite.name }),
-                    ),
-                  )
-                }
-              >
-                {t("settings.household.cancelInvite")}
-              </RowAction>
-            </span>
-          </li>
-        ))}
-        {(data?.removed ?? []).map(({ person, erasedAt }) => (
-          <li key={person.principalId} className="row household-person">
-            <Avatar name={person.name} />
-            <span className="credential-name">
-              <strong>{person.name}</strong>
-              <span className="meta-sm">{t("settings.household.erasedOn", { date: localDay(erasedAt, timeZone) })}</span>
-            </span>
-          </li>
-        ))}
-      </ul>
-      {mainAdmin === undefined ? null : (
-        <p className="settings-description">{t("settings.household.sharedDevice", { name: mainAdmin.name })}</p>
+                    : t("settings.household.lastSeen", { when: when(latest.lastSeenAt, timeZone) }),
+                ].join(" · ")}
+                {...(person.principalId === me ? { value: t("settings.household.you") } : {})}
+                onOpen={onOpen}
+              />
+            ))}
+            {invites.map((waiting) => (
+              <ActionRow
+                key={waiting.id}
+                icon={<Avatar name={waiting.name} />}
+                label={waiting.name}
+                help={t("settings.household.invited", { date: localDay(waiting.expiresAt, timeZone) })}
+                busy={busy}
+                deeds={[
+                  {
+                    label: t("settings.household.newLink"),
+                    name: t("settings.household.newLinkLabel", { name: waiting.name }),
+                    asks: true,
+                    onPress: () => void run(`renew:${waiting.id}`, async () => await renew(waiting)),
+                  },
+                  {
+                    label: t("settings.household.cancelInvite"),
+                    name: t("settings.household.cancelLabel", { name: waiting.name }),
+                    onPress: () =>
+                      void run(`cancel:${waiting.id}`, async () =>
+                        mapOutcome(await askHousehold({ action: "cancel-invite", inviteId: waiting.id }), () =>
+                          translateNow("settings.household.cancelled", { name: waiting.name }),
+                        ),
+                      ),
+                  },
+                ]}
+              />
+            ))}
+            {removed.map(({ person, erasedAt }) => (
+              <ValueRow
+                key={person.principalId}
+                icon={<Avatar name={person.name} />}
+                label={person.name}
+                help={t("settings.household.erasedOn", { date: localDay(erasedAt, timeZone) })}
+              />
+            ))}
+          </SettingGroup>
+          {writers.length === 0 ? null : (
+            <SettingGroup title={t("settings.household.onChannels")} about={t("settings.household.onChannelsAbout")}>
+              {writers.map(({ person }) => (
+                <SettingsLink
+                  key={person.principalId}
+                  to={["people", person.principalId]}
+                  icon={<Avatar name={person.name} />}
+                  label={person.name}
+                  onOpen={onOpen}
+                />
+              ))}
+            </SettingGroup>
+          )}
+          <SettingGroup title={t("settings.household.add")}>
+            <ActionRow
+              label={t("settings.household.livesHere")}
+              help={t("settings.household.livesHereHelp")}
+              busy={busy}
+              deeds={[{ label: t("settings.household.inviteThem"), asks: true, onPress: () => setInvite({}) }]}
+            />
+            {channels.data === undefined ? (
+              <LoadState error={channels.error} reload={channels.reload} loading={false} />
+            ) : (
+              <PairRow
+                data={channels.data}
+                label={t("settings.household.writesOnly")}
+                help={t("settings.household.writesOnlyHelp")}
+                onAllowed={(said) => {
+                  say(said);
+                  reload();
+                }}
+                onOpen={onOpen}
+              />
+            )}
+          </SettingGroup>
+        </>
       )}
-      <dl className="summary-grid household-about">
-        {(
-          [
-            ["settings.household.members", "settings.household.membersMay"],
-            ["settings.household.admins", "settings.household.adminsMay"],
-            ["settings.household.private", "settings.household.privateAbout"],
-          ] as const
-        ).map(([title, about]) => (
-          <div key={title}>
-            <dt>{t(title)}</dt>
-            <dd>{t(about)}</dd>
-          </div>
-        ))}
-      </dl>
-      {open?.what === "invite" ? (
-        <InviteDialog person={open.person} link={open.link} askHousehold={askHousehold} origin={origin} onMade={reload} onClose={close} />
-      ) : null}
-      {open?.what === "reset" ? <LinkDialog link={open.link} origin={origin} onClose={close} /> : null}
-      {open?.what === "role" ? (
-        <Confirm
-          title={t(open.role === "admin" ? "settings.household.makeAdminTitle" : "settings.household.makeMemberTitle", {
-            name: open.person.name,
-          })}
-          message={t(open.role === "admin" ? "settings.household.makeAdmin" : "settings.household.makeMember", { name: open.person.name })}
-          action={t(open.role === "admin" ? "settings.household.makeAdminYes" : "settings.household.makeMemberYes")}
-          onClose={close}
-          onConfirm={async () =>
-            await run(`role:${open.person.principalId}`, async () =>
-              mapOutcome(await askHousehold({ action: "role", personId: open.person.principalId, role: open.role }), () =>
-                translateNow(open.role === "admin" ? "settings.household.nowAdmin" : "settings.household.nowMember", {
-                  name: open.person.name,
-                }),
-              ),
-            )
-          }
-        />
-      ) : null}
-      {open?.what === "remove" ? (
-        <Confirm
-          title={t("settings.household.removeTitle", { name: open.person.name })}
-          message={t("settings.household.removeAbout", { name: open.person.name })}
-          action={t("settings.household.remove", { name: open.person.name })}
-          onClose={close}
-          onConfirm={async () =>
-            await run(`remove:${open.person.principalId}`, async () =>
-              mapOutcome(await askHousehold({ action: "remove", personId: open.person.principalId }), () =>
-                translateNow("settings.household.removed", { name: open.person.name }),
-              ),
-            )
-          }
-        />
-      ) : null}
-      <SettingGroup title={t("settings.channelsPage.title")}>
-        <SettingsLink
-          to={["people", "channels"]}
-          label={t("settings.channelsPage.peopleTitle")}
-          help={t("settings.channelsPage.peopleDescription")}
-          onOpen={onOpen}
-        />
-      </SettingGroup>
       <HomeDefaults household />
+      {mainAdmin === undefined ? null : <p className="setting-help">{t("settings.household.sharedDevice", { name: mainAdmin.name })}</p>}
+      {invite === undefined ? null : (
+        <InviteDialog link={invite.link} askHousehold={askHousehold} origin={origin} onMade={reload} onClose={() => setInvite(undefined)} />
+      )}
       {dialog}
+    </section>
+  );
+}
+
+/** Settings → People where nobody signs in: those who may write to this Tavi on a channel. */
+export function PeopleOnChannels({ onOpen }: { readonly onOpen: OpenSettings }) {
+  const t = useT();
+  const { client, workspaceId } = useWorkspace();
+  const { data, error, loading, reload } = useLoaded(() => load(client, workspaceId, true));
+  const { busy, note, tone, run, say } = useAction(reload);
+  return (
+    <section className="settings settings-column">
+      <PageHead className="settings-head" title={t("settings.household.title")} description={t("settings.people.description")} />
+      <LoadState error={error} reload={reload} loading={loading && data === undefined}>
+        <PageNote tone={tone} note={note} />
+      </LoadState>
+      {data === undefined ? null : (
+        <SettingGroup title={t("settings.people.writers")}>
+          <ChannelSenders
+            data={data}
+            senders={data.people}
+            by="person"
+            icon={(sender) => <Avatar name={sender.displayName ?? sender.principalId} />}
+            busy={busy !== undefined}
+            run={run}
+          />
+          <PairRow
+            data={data}
+            label={t("settings.people.addWriter")}
+            help={t("settings.household.writesOnlyHelp")}
+            onAllowed={(said) => {
+              say(said);
+              reload();
+            }}
+            onOpen={onOpen}
+          />
+        </SettingGroup>
+      )}
     </section>
   );
 }

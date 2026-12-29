@@ -521,7 +521,7 @@ export const errors = {
   "error.apps.signsInWithSettings": "{app} signs in with its settings",
   "error.apps.signsInWithKey": "{app} signs in with a key: set it in its settings",
   "error.apps.needsPageAddress": "a sign-in here needs the page's own address to come back to",
-  "error.apps.oneAccount": "{app} has one account: add it again from Discover for another",
+  "error.apps.oneAccount": "{app} has one account: add it again from Find an app for another",
   "error.apps.disconnectInChannels": `disconnect {app} in ${navPathIn(nav, "nav.route.settings", "nav.settings.apps")}`,
   "error.apps.nothingToDisconnect": "{app} has no sign-in to disconnect; remove it instead",
   "error.apps.connectInChannels": `connect {app} in ${navPathIn(nav, "nav.route.settings", "nav.settings.apps")} (\`tavi channels connect\`)`,

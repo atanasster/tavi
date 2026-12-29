@@ -525,7 +525,7 @@ export const errors = {
   "error.apps.signsInWithSettings": "{app} влиза с настройките си",
   "error.apps.signsInWithKey": "{app} влиза с ключ: въведи го в настройките му",
   "error.apps.needsPageAddress": "За вход оттук ми трябва адресът на страницата, към който да се върна",
-  "error.apps.oneAccount": "{app} има един акаунт: за друг го добави пак от „Открий“",
+  "error.apps.oneAccount": "{app} има един акаунт: за друг го добави пак от „Намери приложение“",
   "error.apps.disconnectInChannels": `Прекъсни {app} от ${navPathIn(nav, "nav.route.settings", "nav.settings.apps")}`,
   "error.apps.nothingToDisconnect": "{app} няма вход за прекъсване: премахни го",
   "error.apps.connectInChannels": `Свържи {app} от ${navPathIn(nav, "nav.route.settings", "nav.settings.apps")} (\`tavi channels connect\`)`,

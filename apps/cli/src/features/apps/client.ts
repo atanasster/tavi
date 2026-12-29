@@ -119,11 +119,10 @@ export async function appsCli(options: AppsCommandOptions & { readonly dataDirec
 /** An answer in words; an add that switched a server's way in says so first, since its old sign-in or key is gone. */
 export function appsAddedText(payload: AppsPayload, result: unknown, options: { readonly needsYou?: boolean } = {}): string {
   const text = appsAnswerText(payload, result, options);
-  const switched = (result as { readonly added?: { readonly switched?: { readonly from: string; readonly pluginIds: readonly string[] } } })
-    .added?.switched;
-  return switched === undefined
+  const switched = (result as { readonly added?: { readonly switched?: { readonly pluginIds: readonly string[] } } }).added?.switched;
+  return switched === undefined || payload.action !== "add" || payload.entry.kind !== "preset"
     ? text
-    : `switched ${switched.pluginIds.join(", ")} from ${switched.from}: its old way in was removed; review its tools again once it is set up\n${text}`;
+    : `switched ${switched.pluginIds.join(", ")} to ${payload.entry.id}: its old way in was removed; review its tools again once it is set up\n${text}`;
 }
 
 /** The owner, as `tavi apps connect` and `test` ask it; `channels` carries a sign-in's callback back (`runMcpLogin`). */

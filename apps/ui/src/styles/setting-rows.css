@@ -161,6 +161,18 @@
   margin: 0 0 var(--space-1);
 }
 
+/* A field folded away in a form, and its button under it. */
+.form > .setting-details > div {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-block-start: var(--space-3);
+}
+
+.form > .setting-details .field-block {
+  width: 100%;
+}
+
 /* Something to choose before the rest of the page does anything: it stands over the groups. */
 .setting-asks {
   margin-block-end: var(--space-7);
@@ -230,6 +242,12 @@
   }
 
   .setting-details > summary {
+    min-height: var(--size-touch);
+    padding-block: var(--space-3);
+  }
+
+  /* What is folded out keeps clear of the line that folds it. */
+  .setting-details > div {
     padding-block: var(--space-3);
   }
 

@@ -199,9 +199,7 @@ export const welcome = {
 
   "welcome.tasks.savingOwn": "Запазвам списъка на Tavi като място за задачите ти…",
   "welcome.tasks.saving": "Запазвам {app} като място за задачите ти…",
-  "welcome.tasks.adding": "Добавям Todoist…",
   "welcome.tasks.notAdded": "Не успях да добавя Todoist: {message}",
-  "welcome.tasks.notListed": `Todoist е добавен, но още не се вижда: отвори ${navPathIn(CORE_CANVAS_BG, "nav.route.settings", "nav.settings.apps")}.`,
   "welcome.tasks.ownTitle": "Списъкът на Tavi",
   "welcome.tasks.ownBody": "Работи във всеки чат и канал, без нищо за настройване: помоли Tavi да добави, покаже или отметне задача.",
   "welcome.tasks.useOwn": "Ползвай списъка на Tavi",

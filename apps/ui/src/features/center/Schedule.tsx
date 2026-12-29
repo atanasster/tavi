@@ -167,7 +167,7 @@ export function Schedule({
     else openReminder(id);
   };
   const people = summary?.people;
-  // A person is named once more than one has reminders or routines (a person from People on channels owns theirs).
+  // A person is named once more than one has reminders or routines (a person from Settings → People owns theirs).
   const showPerson =
     new Set([
       ...(reminders.data?.reminders ?? []).map((reminder) => reminder.principalId),

@@ -312,7 +312,7 @@ describe("the page's address in the shell", () => {
     expect(page.querySelector(".setting-found")).toBeNull();
   });
 
-  it("on a phone, has no list beside a page but a way back to it, which an app's page has of its own", async () => {
+  it("on a phone, has no list beside a page but a way back to it, and from an app's page one way, to Apps", async () => {
     vi.stubGlobal("matchMedia", (media: string) => ({
       matches: media.includes("720px"),
       addEventListener: () => undefined,
@@ -328,7 +328,7 @@ describe("the page's address in the shell", () => {
     expect(page.querySelectorAll("main .settings-item").length).toBeGreaterThan(5);
     const app = fakeNavigation("/settings/apps/mail");
     const other = await mount(<App store={store} client={silent} workspaceId="default" navigation={app.navigation} />);
-    expect(other.querySelector(".settings-up")).toBeNull();
+    expect([...other.querySelectorAll(".settings-up a")].map((link) => link.getAttribute("href"))).toEqual(["/settings/apps"]);
   });
 
   it("redirects the old Routines and Settings → Schedules addresses to Schedule, replacing the entry", async () => {

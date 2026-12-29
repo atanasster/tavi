@@ -312,8 +312,8 @@ they never count as instructions.
 
 When the open sources run out, the agent may use the browser on a platform's
 own pages, under a site profile in `packages/external/places-open/sites/`. Each
-profile is reviewed and dated, and is off until you turn it on in Connected
-apps → Places → "Sites this app may browse". The browser's rules hold on
+profile is reviewed and dated, and is off until you turn it on in Settings →
+Apps → Places → "Sites this app may browse". The browser's rules hold on
 every profiled host: your own session, page budgets, robots.txt, and a
 refusal before the final step of any form. What each mode allows:
 
@@ -340,7 +340,7 @@ platform's subdomains too (Resy's booking widgets, for instance).
 ## places.care: health providers
 
 `places.care` (in `packages/external/places-care`) is a second plugin, kept
-apart because it is about health. It shows in Connected apps as **Places:
+apart because it is about health. It shows in **Settings → Apps** as **Places:
 health**, a Personal app: the household rule offers it only in its
 operator's own one-to-one chats, and its results are personal data.
 

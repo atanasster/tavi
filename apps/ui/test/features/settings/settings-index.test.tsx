@@ -15,6 +15,7 @@ import { Settings } from "../../../src/features/settings/SettingsPage.js";
 import { SETTINGS_SUBS, type SettingsView } from "../../../src/features/shell/route.js";
 import { setLocale, translateNow } from "../../../src/lib/i18n.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
+import { calendarReach } from "../../support/apps.js";
 import { mountSettled, unmountAll } from "../../support/dom.js";
 import { HALL } from "../../support/hardware.js";
 import { InWorkspace } from "../../support/workspace.js";
@@ -31,6 +32,22 @@ const SOLO: SettingsOffer = { admin: true, accounts: false, ideas: true };
 const MEMBER: SettingsOffer = { admin: false, accounts: true, ideas: true };
 
 const PERSON = { principalId: "p1", name: "Ana", role: "admin", primary: true, state: "active", signInName: "ana" };
+
+/** An app whose tools a server gives: what "Pause every app" stops. */
+const NOTES = {
+  appId: "mcp.notes",
+  name: "Notes",
+  summary: "Notes.",
+  category: "notes",
+  source: { kind: "mcp", pluginIds: ["mcp.notes"], verified: "tavi-preset", isolation: "remote" },
+  auth: { kind: "none" },
+  tools: [],
+  ...calendarReach,
+  accounts: [],
+  health: "ready",
+  repairs: [],
+  warnings: [],
+};
 
 /** An owner with everything, so that each page shows every setting it can. */
 const ANSWERS: Readonly<Record<string, unknown>> = {
@@ -67,6 +84,10 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
     followed: true,
     admin: { name: "Ana", hasPassword: true },
   },
+  "apps/list": { apps: [NOTES] },
+  "channels/catalog": { channels: [] },
+  "channels/list": { connections: [], ingress: { host: "127.0.0.1", port: 8025 } },
+  "channels/people": { people: [], household: [] },
   "credentials/list": { credentials: [], unusable: [] },
   "mcp/list": { servers: { enabled: true, workspaceId: "default", servers: [] } },
   "models/list": [
@@ -170,7 +191,7 @@ describe("a search in Settings", () => {
 
   it("finds a page or a setting by its name, or by what else people call it", () => {
     expect(first("api key")).toEqual(["advanced", "keys", "Stored keys"]);
-    expect(first("telegram bot")).toEqual(["apps", "channels", "Channels"]);
+    expect(first("telegram bot")?.[0]).toBe("apps");
     expect(first("system prompt")).toEqual(["instructions", undefined, "Instructions"]);
     expect(first("flights")).toEqual(["abilities", "flights", "Flights"]);
     expect(first("time zone")?.[2]).toBe("Timezone");

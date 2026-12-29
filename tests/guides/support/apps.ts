@@ -1,6 +1,6 @@
 /**
  * What the account-backed connected-apps and desktop walks share: an app read back as `tavi apps show` has it, the
- * person's Google client given from its file, the address of a sign-in the canvas opened (handed to the person, who
+ * person's Google client given to the connect sheet, the address of a sign-in the canvas opened (handed to the person, who
  * signs in in their own browser, never in the walk's), and the desktop helper the person built once.
  */
 import { spawn, spawnSync } from "node:child_process";
@@ -13,6 +13,7 @@ import { expect } from "vitest";
 import type { Locator, Page } from "../../../scripts/docs/browser.mjs";
 import { allowUntilAnswered, newChat, newestTask, toolCalls } from "./browser-site.js";
 import { pick } from "./rooms.js";
+import { settingRow } from "./settings.js";
 import { allowOnce, restartOwner, send } from "./steps.js";
 import { account, accountsFolder, askFile, askUser, secretPath } from "./user.js";
 
@@ -63,12 +64,14 @@ export function firstAccount(walk: Walk, appId: string): AppAccount {
 }
 
 /**
- * Hands every Google app the person's own client, as `tavi apps client --file` does: the Desktop app client's JSON as
- * the console downloads it, from the person's secrets folder, read by the CLI and never by the walk. The data
- * directory's credentials must be encrypted.
+ * Gives the sheet's **Your client** step the person's own client, as a reader does: the Desktop app client's JSON as
+ * the console downloads it, from the person's secrets folder. The page hands it to the owner, which keeps it
+ * encrypted, and shows its file's name alone. The app is there from now on, until the sheet closes unfinished.
  */
-export function googleClient(walk: Walk, appId: string): string {
-  return walk.tavi("apps", "client", appId, "--file", secretPath("google-oauth-client.json"));
+export async function giveGoogleClient(sheet: Locator): Promise<void> {
+  await sheet.locator('input[type="file"]').setInputFiles(secretPath("google-oauth-client.json"));
+  await sheet.getByRole("button", { name: "Save and next" }).click();
+  await sheet.getByRole("button", { name: "Sign in to Google" }).waitFor({ timeout: 30_000 });
 }
 
 /**
@@ -156,13 +159,13 @@ const abortPressedMarker = (slug: string): string => join(accountsFolder, `press
 /** The connect sheet (or any dialog) open on the page. */
 export const dialogOf = (page: Page): Locator => page.getByRole("dialog");
 
-/** Opens Discover and returns the card of the preset `name`, its Add button drawn. */
-export async function discoverCard(page: Page, name: string): Promise<Locator> {
-  // Exact: "Google" is also the start of "Google Maps".
-  const card = page.getByRole("article", { name, exact: true });
-  await card.getByRole("button", { name: "Add", exact: true }).waitFor({ timeout: 30_000 });
-  await card.scrollIntoViewIfNeeded();
-  return card;
+/** The row of the preset `name` in the catalog (`/settings/apps/discover`), in view: pressing it shows what it could do. */
+export async function catalogRow(page: Page, name: string): Promise<Locator> {
+  // By its whole name: "Google" is also the start of "Google Maps".
+  const row = settingRow(page, name);
+  await row.waitFor({ timeout: 30_000 });
+  await row.scrollIntoViewIfNeeded();
+  return row;
 }
 
 /**
@@ -195,22 +198,13 @@ export async function googleAccountSignedIn(
 ): Promise<void> {
   walk.tavi("credentials", "encrypt");
   const page = await walk.open("/settings/apps/discover");
-  const card = await discoverCard(page, "Google");
-  await card.getByRole("button", { name: "Add", exact: true }).click();
+  await (await catalogRow(page, "Google")).click();
   const sheet = dialogOf(page);
   await sheet.getByLabel("Let the agent use your calendar").check();
   if (options.mailbox === true) await sheet.getByLabel("Let the agent read and draft in your mailbox").check();
-  await sheet.getByLabel("Reach Tavi through this account").uncheck();
+  await sheet.getByLabel("Write to Tavi through it").uncheck();
   await sheet.getByRole("button", { name: "Next" }).click();
-  await sheet.getByText("Drop the client's JSON file here").waitFor();
-  expect(googleClient(walk, "gmail")).toMatch(/OAuth client is saved/);
-  await page.keyboard.press("Escape");
-  await sheet.waitFor({ state: "detached" });
-  await page
-    .locator(".apps-account")
-    .getByRole("button", { name: /^(Sign in|Reconnect)$/ })
-    .first()
-    .click();
+  await giveGoogleClient(sheet);
   await personSignsIn(walk, page, "gmail", "Sign in to Google", slug, who);
   // Only the test account: a browser signed in to another (the person's own) must not let a walk read it.
   const signedInAs = firstAccount(walk, "gmail").identity?.toLowerCase();
@@ -229,15 +223,15 @@ export async function reviewFromSheet(page: Page): Promise<Locator> {
   return dialog;
 }
 
-/** Approves the review open in the dialog, then turns the app on from its page's head. */
-export async function approveAndTurnOn(page: Page, appName: string): Promise<void> {
+/** Approves the review open in the dialog, then turns the app on from the row that says it waits for that. */
+export async function approveAndTurnOn(page: Page): Promise<void> {
   await dialogOf(page)
     .getByRole("button", { name: /^Approve / })
     .click();
-  const turnOn = page.getByRole("button", { name: `Turn ${appName} on` }).first();
+  const turnOn = page.getByRole("button", { name: /^Turn on: / }).first();
   await turnOn.waitFor({ timeout: 30_000 });
   await turnOn.click();
-  await page.getByRole("region", { name: "What it can do" }).waitFor({ timeout: 30_000 });
+  await settingRow(page, "Pause this app").waitFor({ timeout: 30_000 });
 }
 
 /** The completed calls of `tool` in the newest chat. */

@@ -14,17 +14,17 @@ Run `tavi credentials encrypt`. A Google sign-in keeps a refresh token, and your
   <img src="../../assets/use-cases/connected-apps/connect-google-calendar/01-encrypt-your-credentials.svg" alt="tavi credentials encrypt: created the key in the data directory, and the advice to keep the key apart from any copy of the credentials">
 </picture>
 
-## 2. Add Google from Discover
+## 2. Pick Google
 
-Open **Settings → Apps**, then **Discover**, and choose **Add** on **Google**. Tavi adds a Google account and opens its connect sheet.
+Open **Settings → Apps → Find an app** and pick **Google**. Its sheet says what it could do; nothing is added until you go through with it.
 
-![Settings → Apps → Discover: the channels, Google among them with its Add button](../../assets/use-cases/connected-apps/connect-google-calendar/02-add-google-from-discover.webp)
+![Settings → Apps → Find an app: Google's row, with what it is for](../../assets/use-cases/connected-apps/connect-google-calendar/02-pick-google.webp)
 
 ## 3. Turn on its calendar
 
-The first step lists what each part may do. Tick **Let the agent use your calendar**, untick **Reach Tavi through this account** (this guide is about the calendar), keep **Personal**, and choose **Next**. The sign-in will ask Google only for what you ticked.
+The first step lists what each part may do. Tick **Let the agent use your calendar**, untick **Write to Tavi through it** (this guide is about the calendar), keep **Personal**, and choose **Next**. The sign-in will ask Google only for what you ticked.
 
-![Connect Google, step 1 What it can do: Let the agent use your calendar ticked, the mailbox boxes and Reach Tavi through this account unticked, and Personal chosen](../../assets/use-cases/connected-apps/connect-google-calendar/03-turn-on-its-calendar.webp)
+![Connect Google, step 1 What it can do: Let the agent use your calendar ticked, the mailbox boxes and Write to Tavi through it unticked, and Personal chosen](../../assets/use-cases/connected-apps/connect-google-calendar/03-turn-on-its-calendar.webp)
 
 ## 4. Set up Google
 

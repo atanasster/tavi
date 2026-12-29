@@ -25,7 +25,7 @@ Run `tavi channels list`. Your bot's row says **running** once Telegram has acce
 
 ## 3. Pair your account
 
-Open **Settings → People**, tick **This is me**, give yourself a **Display name**, and choose **Pair with a code**. Send the code to your bot within ten minutes: scan the QR code with your phone, tap **Open in Telegram**, or send `/link` and the code. From a terminal, `tavi channels link telegram` does the same.
+Open **Settings → People** and choose **Pair with a code…** beside **Somebody else**. The first person to write is you, so **Who is this?** says **Me**: choose **Get a code**. Send the code to your bot within ten minutes: scan the QR code with your phone, tap **Open in Telegram**, or send `/link` and the code. From a terminal, `tavi channels link telegram` does the same.
 
 <!-- cover -->
 ![The pairing panel: the code to send, valid until a time, the QR code, the /link command, Open in Telegram, and Cancel and Check now](../../assets/use-cases/channels/pair-telegram/03-pair-your-account.webp)
@@ -34,7 +34,7 @@ Open **Settings → People**, tick **This is me**, give yourself a **Display nam
 
 Tavi shows who sent the code and asks **Is this you?** Choose **Yes, it's me** if it was. You're listed under your display name, marked **you**, with your Telegram user ID.
 
-![People on channels: you, with your Telegram user ID and the Telegram connection, and Revoke access](../../assets/use-cases/channels/pair-telegram/04-confirm-it-was-you.webp)
+![Settings → People, Who writes to Tavi: you, on Telegram](../../assets/use-cases/channels/pair-telegram/04-confirm-it-was-you.webp)
 
 ## 5. Say hello
 

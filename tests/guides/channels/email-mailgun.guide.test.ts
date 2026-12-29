@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 
 import { allowPerson, allowYourAddress, connection, opened, optionalAccount } from "../support/rooms.js";
+import { settingRow } from "../support/settings.js";
 import { dismissChecklist } from "../support/steps.js";
 import { account, secretPath } from "../support/user.js";
 import { walkGuide } from "../support/walk.js";
@@ -41,13 +42,9 @@ walkGuide(GUIDE, {
       expect(screen.join("\n")).toContain("saved");
     },
     "route-your-mail-to-tavi": async (walk) => {
-      const page = await walk.open("/settings/apps/channels");
+      const page = await walk.open("/settings/apps/incoming");
       await dismissChecklist(page);
-      // The row names the connection by its address, not its id (step 1 printed that).
-      await page
-        .locator("li.row", { hasText: connection(walk, "mailgun").accountIdentity })
-        .first()
-        .waitFor();
+      await settingRow(page, "Port on Tavi's computer").waitFor();
       await walk.shot();
     },
     "allow-your-own-address": async (walk) => {

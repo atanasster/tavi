@@ -1508,7 +1508,7 @@ describe.each([groupLikeChannel(), discordChannel()])("the group-chat seam over 
     );
     expect(signals.find((signal) => signal.key === `app:${saved.connectionId}`)).toMatchObject({
       title: repair?.title,
-      source: "Connected apps",
+      source: "Apps",
     });
     // Its grants go with it.
     await channels({
@@ -1703,7 +1703,7 @@ describe.each([groupLikeChannel(), discordChannel()])("the group-chat seam over 
       );
       expect(signals.find((signal) => signal.key === `app:${connectionId}`)).toMatchObject({
         title: repair?.title,
-        source: "Connected apps",
+        source: "Apps",
       });
       // Its token saved again, as after a reset: it opens and runs.
       await channels<ChannelsSaveAnswer>({

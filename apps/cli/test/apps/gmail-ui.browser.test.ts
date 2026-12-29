@@ -9,15 +9,13 @@ import { builtCanvasDirectory } from "../../src/canvas-directory.js";
 import type { CliIo } from "../../src/cli/io.js";
 import { serve, type ServeHandle } from "../../src/server/serve.js";
 import { startUiBridge, type UiBridge } from "../../src/server/ui-bridge.js";
-import { chooseOption } from "../support/select.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
 
 /**
  * Gmail end to end through the UI: in
- * Chromium, the operator adds a Gmail connection, allows a person, turns on
- * encryption, enters their OAuth app and connects — Google's sign-in page
- * stood in for by the browser, its token and Gmail API by fakes the owner
- * calls. The labelled mail then starts a turn; the agent, told of the channel
+ * Chromium, the operator picks Google in the catalog, enters their OAuth
+ * app, allows a person and signs in — Google's sign-in page stood in for by
+ * the browser, its token and Gmail API by fakes the owner calls. The labelled mail then starts a turn; the agent, told of the channel
  * in its prompt, replies in the thread and sends with `send_to`.
  *
  * Without Chromium, or without a built canvas, the test skips.
@@ -187,14 +185,20 @@ describe("Gmail through the UI", () => {
     await page.goto(bridge.mintLink());
     await page.waitForSelector(".canvas", { timeout: 20_000 });
 
-    // Added from the catalog, with its label.
-    await page.goto(`${bridge.origin}/settings/apps/channels`);
-    await chooseOption(page.getByLabel("New connection channel"), "gmail");
-    await page.getByRole("button", { name: "Add connection" }).click();
-    await page.getByLabel("Label to read").fill("tavi");
-    await page.getByRole("button", { name: "Save connection" }).click();
-    await expect.poll(connectionIdOf, { timeout: 20_000 }).not.toBe("");
+    // Picked from the catalog; its account is made once the operator's OAuth app is given (the store is encrypted from
+    // the directory's first open).
+    await page.goto(`${bridge.origin}/settings/apps/discover`);
+    await page.locator(".apps-catalog button", { hasText: "Google" }).first().click();
+    const sheet = page.getByRole("dialog");
+    await sheet.getByRole("button", { name: "Next" }).click();
+    await sheet.getByText("More: paste the client id and secret instead").click();
+    await sheet.getByLabel("Client id").fill("operator-client.apps.googleusercontent.com");
+    await sheet.getByLabel(/^Client secret/u).fill("operator-secret");
+    await sheet.getByRole("button", { name: "Save and next" }).click();
+    const signIn = sheet.getByRole("button", { name: "Sign in to Google" });
+    await signIn.waitFor({ timeout: 20_000 });
     const connectionId = await connectionIdOf();
+    expect(connectionId).not.toBe("");
 
     // The agent's script, now that it can name the connection: reply in the thread, then send to Bo.
     turns.splice(
@@ -211,25 +215,26 @@ describe("Gmail through the UI", () => {
       { text: "done" },
     );
 
-    // Ana allowed, before any mail of hers is read.
-    await page.goto(`${bridge.origin}/settings/people`);
-    await chooseOption(page.getByLabel("Person connection"), connectionId);
-    await page.getByLabel("Email address").fill("ana@example.com");
-    await page.getByLabel("Person ID").fill("ana");
-    await page.getByLabel("Display name").fill("Ana");
-    await page.getByRole("button", { name: "Allow person" }).click();
-    await page.getByText("ana@example.com ·").waitFor({ timeout: 20_000 });
+    // Ana allowed in a tab beside the open sheet, before any mail of hers is read.
+    const people = await context.newPage();
+    await people.goto(bridge.mintLink());
+    await people.waitForSelector(".canvas", { timeout: 20_000 });
+    await people.goto(`${bridge.origin}/settings/people`);
+    await people.getByRole("button", { name: /Pair with a code…/u }).click();
+    const pairing = people.getByRole("dialog");
+    await pairing.getByRole("combobox", { name: "Who is this?" }).click();
+    await people.getByRole("option", { name: "Someone new" }).click();
+    await pairing.getByRole("textbox", { name: "Their name" }).fill("Ana");
+    await pairing.getByText("Details", { exact: true }).last().click();
+    await pairing.getByRole("textbox", { name: "Email address" }).fill("ana@example.com");
+    await pairing.getByRole("button", { name: "Allow without a code" }).click();
+    await pairing.waitFor({ state: "detached", timeout: 20_000 });
+    await people.close();
 
-    // Signed in: the operator's OAuth app (the store is encrypted from the directory's first open), then Google.
-    await page.goto(`${bridge.origin}/settings/apps/channels`);
-    await page.getByRole("button", { name: /Edit Gmail/ }).click();
-    await page.getByLabel("OAuth client ID").fill("operator-client.apps.googleusercontent.com");
-    await page.getByLabel("OAuth client secret").fill("operator-secret");
-    await page.getByRole("button", { name: "Save OAuth app" }).click();
     const popup = context.waitForEvent("page");
-    await page.getByRole("button", { name: "Connect with Gmail" }).click();
+    await signIn.click();
     await (await popup).waitForLoadState();
-    await page.getByText(`Connected as ${ACCOUNT}.`).first().waitFor({ timeout: 20_000 });
+    await sheet.getByText(`Connected Google as ${ACCOUNT}.`).first().waitFor({ timeout: 20_000 });
     expect(authorized[0]?.searchParams.get("client_id")).toBe("operator-client.apps.googleusercontent.com");
     expect(authorized[0]?.searchParams.get("code_challenge_method")).toBe("S256");
     expect(token).toEqual({ exchanges: 1, clientId: "operator-client.apps.googleusercontent.com" });

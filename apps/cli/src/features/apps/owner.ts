@@ -26,7 +26,9 @@ import { appsCatalog, projectApps, resultOf, type AppsContext } from "./registry
 import { sharedProviderOf } from "../channels/oauth.js";
 import { oauthClientCredentialRefs, parseClientFile, saveSharedOAuthClient } from "./oauth-clients.js";
 import { pageRuleId, resolvePermission } from "./permissions.js";
-import { otherWaysIn, presetOf } from "../mcp/presets/index.js";
+import { previewApp, settingDefaults } from "./preview.js";
+import { nextSlug, PRESET_SLUGS } from "./slugs.js";
+import { otherWaysIn, presetAuth, presetOf } from "../mcp/presets/index.js";
 import {
   APPS_CALENDAR_SETTING,
   APPS_MAILBOX_SETTING,
@@ -50,33 +52,6 @@ import { returnAddress } from "../oauth/return-address.js";
  * meets there; the only rules it writes are its own, never an allow.
  */
 
-/** The plugin slug each preset is added under (`mcp.<slug>`); another account of it takes the next free one (`todoist2` …). */
-export const PRESET_SLUGS: Readonly<Record<string, string>> = {
-  "google-maps": "gmaps",
-  homeassistant: "homeassistant",
-  todoist: "todoist",
-  "todoist-token": "todoist",
-  linear: "linear",
-  notion: "notion",
-  sentry: "sentry",
-  stripe: "stripe",
-  figma: "figma",
-};
-
-export function nextSlug(base: string, taken: ReadonlySet<string>): string {
-  const stem =
-    base
-      .replace(/[^a-z0-9]/g, "")
-      .replace(/^[^a-z]+/, "")
-      .slice(0, 16) || "app";
-  if (!taken.has(`mcp.${stem}`)) return stem;
-  for (let n = 2; n < 1000; n += 1) {
-    const slug = `${stem}${String(n)}`;
-    if (!taken.has(`mcp.${slug}`)) return slug;
-  }
-  throw new TaviError("CONFLICT", `no free server name for ${stem}`);
-}
-
 async function appOf(context: AppsContext, appId: string, workspaceId: string): Promise<ConnectableApp> {
   const app = (await projectApps(context, workspaceId)).find((candidate) => candidate.appId === appId);
   if (app === undefined) throw keyedError("NOT_FOUND", "error.apps.notFound", { appId });
@@ -93,10 +68,14 @@ async function noteRefusal(context: AppsContext, pluginId: string, refused: bool
   await context.setMeta(APPS_REFUSED_SETTING, JSON.stringify(after));
 }
 
+async function approvedVersion(context: AppsContext, pluginId: string): Promise<ReturnType<typeof approvedVersionOf>> {
+  const view = (await context.views()).find((candidate) => candidate.id === pluginId);
+  return view === undefined ? undefined : approvedVersionOf(view);
+}
+
 /** The site note ids of a plugin's approved version: one awaiting review switches no note on. */
 async function approvedSiteNoteIds(context: AppsContext, pluginId: string): Promise<readonly string[]> {
-  const view = (await context.views()).find((candidate) => candidate.id === pluginId);
-  const approved = view === undefined ? undefined : approvedVersionOf(view);
+  const approved = await approvedVersion(context, pluginId);
   return approved === undefined ? [] : (context.siteNotesOf?.(pluginId, approved) ?? []);
 }
 
@@ -125,6 +104,36 @@ async function removeApp(context: AppsContext, app: ConnectableApp): Promise<voi
   }
 }
 
+/** One of a server app's accounts goes, its other accounts left: its plugin, the page's rules for its tools, and who may use it. */
+async function removeServerAccount(context: AppsContext, app: ConnectableApp, accountId: string): Promise<void> {
+  resultOf(await context.plugins({ action: "remove", pluginId: accountId }));
+  for (const tool of app.tools.filter((candidate) => candidate.toolId.startsWith(`${accountId}.`)))
+    await context.rules.remove("*", pageRuleId(tool.toolId));
+  const overrides = { ...parseSharing(await context.getMeta(APPS_SHARING_SETTING)) };
+  delete overrides[accountId];
+  await context.setMeta(APPS_SHARING_SETTING, JSON.stringify(overrides));
+}
+
+/**
+ * Takes back an account that was added only so that it could sign in, or be given its key, and never was. Decided here
+ * and not on the page: a sign-in may have come back since the page last looked.
+ */
+async function discardAccount(context: AppsContext, input: Extract<AppsPayload, { readonly action: "discard" }>): Promise<boolean> {
+  const app = (await projectApps(context, input.workspaceId)).find((candidate) => candidate.appId === input.appId);
+  const account = app?.accounts.find((candidate) => candidate.accountId === input.accountId);
+  if (app === undefined || account?.health !== "not-set-up") return false;
+  if (app.source.kind === "channel") {
+    if (context.channels === undefined) return false;
+    const workspaceId = account.workspaces[0] ?? input.workspaceId;
+    resultOf(await context.channels({ action: "delete", workspaceId, connectionId: account.accountId }));
+  } else if (app.source.kind !== "mcp") return false;
+  // One whose tools were approved was set up once, though it is signed out now.
+  else if ((await approvedVersion(context, account.accountId)) !== undefined) return false;
+  else if (app.accounts.length === 1) await removeApp(context, app);
+  else await removeServerAccount(context, app, account.accountId);
+  return true;
+}
+
 /** The app a preset's other way into the same server added (Todoist's sign-in for its token, or the reverse), if any. */
 async function otherWayIn(context: AppsContext, preset: McpPresetId, workspaceId: string): Promise<ConnectableApp | undefined> {
   const others: readonly string[] = otherWaysIn(preset);
@@ -143,12 +152,23 @@ function wayInWords(app: ConnectableApp): { readonly how: string; readonly what:
 
 /** The refusal that offers the switch: one server per way in, so the person chooses to replace it. */
 function switchOffer(app: ConnectableApp, preset: McpPresetId): TaviError {
-  const toName = presetOf(preset)?.name ?? preset;
+  const to = presetOf(preset);
+  const toName = to?.name ?? preset;
   const { how, what } = wayInWords(app);
   return new TaviError(
     "CONFLICT",
     `${app.source.pluginIds.join(", ")} ${app.source.pluginIds.length === 1 ? "is" : "are"} already added as ${app.name}, which reaches the same server ${how}: Tavi keeps one. Switch it to ${toName} with \`tavi apps add ${preset} --switch\`: ${what} and its tools are reviewed again`,
-    { details: { switch: { appId: app.appId, name: app.name, pluginIds: app.source.pluginIds, to: preset, toName } } },
+    {
+      details: {
+        switch: {
+          appId: app.appId,
+          name: app.name,
+          pluginIds: app.source.pluginIds,
+          to: preset,
+          ...(to === undefined ? {} : { auth: presetAuth(to) }),
+        },
+      },
+    },
   );
 }
 
@@ -160,6 +180,8 @@ async function run(context: AppsContext, input: AppsPayload): Promise<unknown> {
       return { app: await appOf(context, input.appId, input.workspaceId) };
     case "catalog":
       return { catalog: await appsCatalog(context, input) };
+    case "preview":
+      return { app: await previewApp(context, input) };
     case "add": {
       const { entry } = input;
       if (entry.kind === "installed") {
@@ -206,6 +228,8 @@ async function run(context: AppsContext, input: AppsPayload): Promise<unknown> {
         },
       };
     }
+    case "discard":
+      return { discarded: await discardAccount(context, input) };
     case "configure": {
       const app = await appOf(context, input.appId, input.workspaceId);
       const account = accountOf(app, input.accountId);
@@ -510,14 +534,7 @@ async function run(context: AppsContext, input: AppsPayload): Promise<unknown> {
           : { hadGrant: false, confirmed: false };
       // A second account goes with its sign-in when asked, leaving no empty instance; the first one never does.
       const removing = input.remove && app.accounts.length > 1 && app.accounts[0]?.accountId !== account.accountId;
-      if (removing) {
-        resultOf(await context.plugins({ action: "remove", pluginId: account.accountId }));
-        for (const tool of app.tools.filter((candidate) => candidate.toolId.startsWith(`${account.accountId}.`)))
-          await context.rules.remove("*", pageRuleId(tool.toolId));
-        const overrides = { ...parseSharing(await context.getMeta(APPS_SHARING_SETTING)) };
-        delete overrides[account.accountId];
-        await context.setMeta(APPS_SHARING_SETTING, JSON.stringify(overrides));
-      }
+      if (removing) await removeServerAccount(context, app, account.accountId);
       return {
         disconnected: {
           appId: app.appId,
@@ -758,9 +775,7 @@ async function addChannelAccount(
   if (descriptor === undefined) throw keyedError("NOT_FOUND", "error.apps.noChannel", { providerId });
   if (descriptor.auth.kind !== "oauth2" || context.channels === undefined)
     throw keyedError("UNSUPPORTED", "error.apps.addInChannels", { channel: descriptor.label });
-  const settings = Object.fromEntries(
-    descriptor.settings.flatMap((field) => (field.default === undefined ? [] : [[field.key, field.default]])),
-  );
+  const settings = settingDefaults(descriptor);
   const saved = resultOf<ChannelsSaveAnswer>(await context.channels({ action: "save", workspaceId, providerId, enabled: true, settings }));
   return {
     appId: channelPresentationOf(descriptor)?.id ?? providerId,

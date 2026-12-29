@@ -3,11 +3,50 @@ import { useId, useState } from "react";
 import type { AppSettingField } from "@tavi/contracts";
 
 import { useT } from "../../lib/i18n.js";
+import type { Outcome } from "../../lib/ipc.js";
 import { PasswordInput } from "../settings/PasswordInput.js";
 import { Button } from "../../ui/Button.js";
+import { Modal } from "../../ui/Modal.js";
+import { Failure } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 
 type Value = string | number | boolean;
+
+/** An app's settings over its page, for one of its accounts: closed once they are saved. */
+export function SettingsDialog({
+  title,
+  fields,
+  onSave,
+  onSaved,
+  onClose,
+}: {
+  readonly title: string;
+  readonly fields: readonly AppSettingField[];
+  readonly onSave: (values: Readonly<Record<string, Value>>) => Promise<Outcome<unknown>>;
+  readonly onSaved: () => void;
+  readonly onClose: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<string>();
+  return (
+    <Modal title={title} busy={busy} onClose={onClose}>
+      <Failure message={failure} />
+      <SettingsForm
+        fields={fields}
+        busy={busy}
+        onSave={(values) => {
+          setBusy(true);
+          setFailure(undefined);
+          void onSave(values).then((saved) => {
+            setBusy(false);
+            if (saved.ok) onSaved();
+            else setFailure(saved.message);
+          });
+        }}
+      />
+    </Modal>
+  );
+}
 
 /**
  * An app's settings, whatever kind of app it is:
@@ -16,7 +55,7 @@ type Value = string | number | boolean;
  * here by its type. Only the fields changed are saved; an advanced one is
  * folded under *More settings*.
  */
-export function SettingsForm({
+function SettingsForm({
   fields,
   busy,
   onSave,
@@ -51,7 +90,6 @@ export function SettingsForm({
       onSubmit={(event) => {
         event.preventDefault();
         onSave(values);
-        setValues({});
       }}
     >
       {fields.filter((each) => !each.advanced).map(field)}

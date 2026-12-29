@@ -82,13 +82,13 @@ function said(key: CanvasCoreKey, params: TextRefParams | undefined, max: number
 }
 
 /** A repair's title (its button) by key. */
-function titled(key: CanvasCoreKey, params?: TextRefParams): { readonly title: string; readonly titleRef: TextRef } {
+export function titled(key: CanvasCoreKey, params?: TextRefParams): { readonly title: string; readonly titleRef: TextRef } {
   const words = said(key, params, 120);
   return { title: words.text, titleRef: words.ref };
 }
 
 /** A repair's detail (its cause) by key. */
-function detailed(key: CanvasCoreKey, params?: TextRefParams): { readonly detail: string; readonly detailRef: TextRef } {
+export function detailed(key: CanvasCoreKey, params?: TextRefParams): { readonly detail: string; readonly detailRef: TextRef } {
   const words = said(key, params, 300);
   return { detail: words.text, detailRef: words.ref };
 }
@@ -289,7 +289,7 @@ export function channelAccountRepair(appName: string, health: AppHealth, connect
         kind: "sign-in",
         ...account,
         ...titled("app.repair.reconnect", { app: appName }),
-        ...detailed("app.repair.signInLapsedSentence"),
+        ...detailed("app.repair.signInLapsed"),
         cli: `tavi channels connect ${connectionId}`,
       };
     case "needs-access":

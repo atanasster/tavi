@@ -712,7 +712,7 @@ describe("apps that need signing in again", () => {
     const scope = { workspaceId: "default", principalId: "alice", now: AT, timezone: "UTC", signal: new AbortController().signal };
     const signals = await listed(source.collect(scope));
     expect(signals).toEqual([
-      expect.objectContaining({ key: "app:mail", hash: "needs-sign-in:mail:2", title: "Reconnect Gmail", source: "Connected apps" }),
+      expect.objectContaining({ key: "app:mail", hash: "needs-sign-in:mail:2", title: "Reconnect Gmail", source: "Apps" }),
       expect.objectContaining({
         key: "app:mcp.gcal",
         hash: `ready:mcp.gcal:${new Date(Date.parse(AT) - 150 * 3_600_000).toISOString()}`,

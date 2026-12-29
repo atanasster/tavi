@@ -158,7 +158,7 @@ export const plugins = {
   "plugins.mailgun.signingKey.help": "Mailgun → Webhooks → HTTP webhook signing key: a separate secret from the API key.",
   "plugins.mailgun.address": "Email address",
   "plugins.mailgun.setupHelp":
-    "Add a Mailgun inbound route that forwards to this connection's webhook address (behind your https reverse proxy), and allow each sender's address in People on channels.",
+    "Add a Mailgun inbound route that forwards to this connection's webhook address (behind your https reverse proxy), and allow each sender's address in Settings → People.",
 
   // ——— The guard (`tavi.guard`): what its hook discloses, and why it asks, as an approval card says it.
   "plugins.guard.disclosure": "Asks before a shell command that deletes or overwrites files, and says what it would touch.",

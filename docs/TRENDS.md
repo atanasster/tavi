@@ -40,7 +40,7 @@ secret, which go Base64-encoded in its token request), and the heartbeat
 signal source it adds (`spikes`). Every other key reaches the worker only as
 the proxy's placeholder. It refuses to start beside the owner.
 
-It appears in Connected apps as **Trends** (category Search), a Shared app:
+It appears in **Settings → Apps** as **Trends** (category Search), a Shared app:
 what it reads is public data. Its results are still untrusted third-party
 text, so a send or a save a result asks for is asked first. Your topics are
 kept apart by person and workspace.
@@ -163,7 +163,7 @@ topics a person.
 ## Sites this app may browse
 
 Some trending lists exist only in a browser. The plugin ships a profile for
-each, every one off until you turn it on in Connected apps under *Sites this
+each, every one off until you turn it on in **Settings → Apps** under *Sites this
 app may browse*.
 
 Two are read for you: `baidu-index` (you sign in) and `daum-realtime` (Daum's

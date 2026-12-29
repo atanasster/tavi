@@ -1,19 +1,21 @@
 import { useCallback, useState } from "react";
 
-import type { ChannelDescriptor, ChannelsCatalogAnswer, ChannelsPeopleAnswer } from "@tavi/contracts";
+import type { ChannelDescriptor, ChannelsCatalogAnswer, ChannelsListAnswer, ChannelsPeopleAnswer } from "@tavi/contracts";
 
 import { translateNow, useT } from "../../lib/i18n.js";
 import type { SettingsClient } from "../../lib/ipc.js";
 import { Modal } from "../../ui/Modal.js";
 import { Failure, Pending } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
+import { ConnectionForm } from "../settings/ChannelConnectionForm.js";
 import { type Added, ChannelForm, PairOperator, channels, simple, useLatest } from "../welcome/channel-setup.js";
 
 /**
- * A channel set up with keys, added from Discover in one sheet: its setup
+ * A channel set up with keys, added in one sheet: its setup
  * help and the pages it starts at, its keys typed and tested, then — for a
  * channel that pairs — the person pairs themself with a one-time code; for
- * one that does not, what its check said setting it up still asks. Every
+ * one that does not, what its check said setting it up still asks. One that
+ * asks for more than keys gets its whole form. Every
  * word about the channel comes from its descriptor and its check.
  */
 export function ChannelSheet({
@@ -27,40 +29,47 @@ export function ChannelSheet({
   readonly client: SettingsClient;
   readonly workspaceId: string;
   readonly providerId: string;
-  /** The channel's name as Discover lists it. */
+  /** The channel's name as the catalog lists it. */
   readonly name: string;
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  readonly onDone: (connectionId: string) => void;
 }) {
   const read = useCallback(async () => {
-    const [catalog, people] = await Promise.all([
+    const [catalog, people, list] = await Promise.all([
       channels<ChannelsCatalogAnswer>(client, { action: "catalog", workspaceId }),
       channels<ChannelsPeopleAnswer>(client, { action: "people", workspaceId }),
+      channels<ChannelsListAnswer>(client, { action: "list", workspaceId }),
     ]);
     if (!catalog.ok) return catalog;
     if (!people.ok) return people;
+    if (!list.ok) return list;
     const descriptor = catalog.value.channels.find((candidate) => candidate.providerId === providerId);
     return descriptor === undefined
       ? { ok: false as const, message: translateNow("apps.channel.notInstalled", { channel: name }) }
-      : { ok: true as const, value: { descriptor, me: people.value.me } };
+      : { ok: true as const, value: { descriptor, me: people.value.me, encrypted: list.value.credentialsEncrypted } };
   }, [client, workspaceId, providerId, name]);
   const t = useT();
   const { value: loaded } = useLatest(read);
   const [added, setAdded] = useState<Added>();
   const [paired, setPaired] = useState(false);
+  if (loaded?.ok === true && !simple(loaded.value.descriptor))
+    return (
+      <ConnectionForm
+        descriptor={loaded.value.descriptor}
+        connection={undefined}
+        oauthClient={undefined}
+        encrypted={loaded.value.encrypted}
+        onOAuthClientChanged={() => undefined}
+        onClose={onClose}
+        onSaved={(_note, connectionId) => onDone(connectionId)}
+      />
+    );
   return (
-    <Modal title={t("apps.channel.add", { channel: name })} wide onClose={added === undefined ? onClose : onDone}>
+    <Modal title={t("apps.channel.add", { channel: name })} wide onClose={added === undefined ? onClose : () => onDone(added.connectionId)}>
       {loaded === undefined ? (
         <Pending className="notice" status />
       ) : !loaded.ok ? (
         <Failure>{loaded.message}</Failure>
-      ) : !simple(loaded.value.descriptor) ? (
-        <div className="apps-step stack">
-          <p role="status">{t("apps.channel.notSimple", { channel: name })}</p>
-          <div className="actions">
-            <Button onClick={onClose}>{t("apps.channel.close")}</Button>
-          </div>
-        </div>
       ) : added === undefined ? (
         <ChannelForm client={client} workspaceId={workspaceId} descriptor={loaded.value.descriptor} onBack={onClose} onAdded={setAdded} />
       ) : (
@@ -72,7 +81,7 @@ export function ChannelSheet({
           client={client}
           workspaceId={workspaceId}
           onPaired={() => setPaired(true)}
-          onDone={onDone}
+          onDone={() => onDone(added.connectionId)}
         />
       )}
     </Modal>

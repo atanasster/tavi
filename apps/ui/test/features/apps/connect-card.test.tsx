@@ -133,7 +133,9 @@ async function chat(cards: readonly ToolCard[], apps?: readonly ConnectableApp[]
       <ConnectCardContext.Provider
         value={{ client, workspaceId: "default", onContinue: (text) => continued.push(text), onDiscover: (name) => discovered.push(name) }}
       >
-        <ToolGroup cards={cards} failovers={[]} />
+        <InWorkspace client={client}>
+          <ToolGroup cards={cards} failovers={[]} />
+        </InWorkspace>
       </ConnectCardContext.Provider>,
     ),
   );
@@ -240,10 +242,10 @@ describe("the connect card", () => {
     const card = await waitCard(client, {
       kind: "wait",
       waitId: "w1",
-      request: { appName: "Calendar", accountId: "mcp.cal", reason: "its sign-in expired", health: "needs-sign-in" },
+      request: { appName: "Calendar", accountId: "mcp.cal", reason: "Its sign-in expired.", health: "needs-sign-in" },
       deadlineAt: "2026-10-16T09:30:00.000Z",
     });
-    expect(card.textContent).toContain("needs you to sign in again before Tavi can go on: its sign-in expired.");
+    expect(card.textContent).toContain("needs you to sign in again before Tavi can go on. Its sign-in expired.");
     // How long it waits.
     expect(card.textContent).toMatch(/Waits until .+, then goes on without it\./);
     await click(button(card, "Not now"));
@@ -358,7 +360,9 @@ describe("the connect card and setup", () => {
               onSetup: (stepId) => void opened.push(stepId),
             }}
           >
-            <ConnectCard ask={{ kind: "sign-in", pluginId: "mcp.cal" }} />
+            <InWorkspace client={client}>
+              <ConnectCard ask={{ kind: "sign-in", pluginId: "mcp.cal" }} />
+            </InWorkspace>
           </ConnectCardContext.Provider>,
         ),
       );
@@ -416,7 +420,9 @@ describe("the connect card and setup", () => {
           <ConnectCardContext.Provider
             value={{ client, workspaceId: "default", onContinue: () => {}, onDiscover: () => {}, onSetup: () => {} }}
           >
-            <ConnectCard ask={{ kind: "sign-in", pluginId: "mcp.cal" }} />
+            <InWorkspace client={client}>
+              <ConnectCard ask={{ kind: "sign-in", pluginId: "mcp.cal" }} />
+            </InWorkspace>
           </ConnectCardContext.Provider>,
         ),
       );

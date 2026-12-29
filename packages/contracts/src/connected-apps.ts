@@ -46,6 +46,10 @@ export function worseHealth(a: AppHealth, b: AppHealth): AppHealth {
   return APP_HEALTH.indexOf(a) <= APP_HEALTH.indexOf(b) ? a : b;
 }
 
+/** Another way into the same app (a sign-in, or a token of the person's own): adding it takes the place of the one there. */
+const AppWayInSchema = z.strictObject({ preset: z.enum(MCP_PRESET_IDS), auth: z.enum(APP_AUTH_KINDS) });
+export type AppWayIn = z.infer<typeof AppWayInSchema>;
+
 /** A generated form field: the union of the plugin, channel and provider field schemas. */
 export const AppSettingFieldSchema = z.strictObject({
   /** A plugin's (up to 64), a channel's or a provider's setting name (which may hold `-`). */
@@ -434,6 +438,8 @@ export const ConnectableAppSchema = z.strictObject({
       ready: z.boolean(),
     })
     .optional(),
+  /** The other ways into it: absent for an app with one. */
+  otherWays: z.array(AppWayInSchema).max(4).optional(),
 });
 export type ConnectableApp = z.infer<typeof ConnectableAppSchema>;
 
@@ -466,8 +472,12 @@ export const CatalogEntrySchema = z.strictObject({
   installed: z.boolean(),
   /** The installed app it is, when it is. */
   appId: z.string().max(128).optional(),
+  /** Installed, but its sign-in or key was never given. */
+  notSetUp: z.boolean().optional(),
   /** The other ways to add a registry entry (its options). */
   options: z.array(z.string().max(32)).max(16).default([]),
+  /** The other ways to add the same app, which the catalog lists once. */
+  otherWays: z.array(AppWayInSchema).max(4).optional(),
 });
 export type CatalogEntry = z.infer<typeof CatalogEntrySchema>;
 
@@ -533,6 +543,21 @@ export const AppsPayloadSchema = z.discriminatedUnion("action", [
     switch: z.literal(true).optional(),
     workspaceId: IdSchema.default("default"),
   }),
+  /**
+   * The app a catalog entry would add, as the list would show it, with nothing added: what its sheet says before the
+   * person agrees. Its one account stands for the one to come: its id may be that of an app already there, so nothing is
+   * done with it.
+   */
+  z.strictObject({
+    action: z.literal("preview"),
+    entry: z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("preset"), id: z.enum(MCP_PRESET_IDS) }),
+      z.strictObject({ kind: z.literal("channel"), providerId: z.string().min(1).max(48) }),
+    ]),
+    workspaceId: IdSchema.default("default"),
+  }),
+  /** Takes back an account just added whose sheet was closed: removed only while it was never set up. */
+  z.strictObject({ action: z.literal("discard"), appId, accountId, workspaceId: IdSchema.default("default") }),
   z.strictObject({
     action: z.literal("configure"),
     appId,

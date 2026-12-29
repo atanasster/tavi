@@ -5,21 +5,21 @@ Connect Todoist by pasting your own Todoist API token instead of signing in thro
 > **Uses:** Todoist (`mcp.todoist`: `add-tasks`, `find-tasks`) · **Settings → Apps** · the credential store (`tavi credentials list`) · the task home (`tasks.home`) · approvals
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · credentials encrypted (`tavi credentials encrypt`, [Store and rotate API keys](../run-and-maintain/credentials.md#6-encrypt-an-older-store)) · a Todoist account, connected one way: with a token here, or by signing in ([Connect your own task app](connect-your-task-app.md)), not both
 
-## 1. Add Todoist (API token)
+## 1. Pick Todoist, with a token
 
-Open **Settings → Apps → Discover** and choose **Add** on **Todoist (API token)**. It reaches the same server as **Todoist**, Doist's own, but with a token you paste rather than a sign-in. If you signed in with **Todoist** already, **Add** asks first: **Switch to Todoist (API token)** removes that sign-in and adds this one as `mcp.todoist`, its tools to review again. Choose **Next**.
+Open **Settings → Apps → Find an app**, pick **Todoist**, and choose **Use a token instead**. It reaches the same server as signing in, Doist's own, but with a token you paste. If you signed in to Todoist already, open its page instead: **Use a token instead**, under **Other ways to connect**, asks first, then removes that sign-in and adds this one as `mcp.todoist`, its tools to review again. Choose **Next**.
 
-![Connect Todoist (API token): What it can do, with where the calls go, Personal or Shared, and Next](../../assets/use-cases/connected-apps/connect-todoist-with-a-token/01-add-todoist-api-token.webp)
+![Connect Todoist (API token): What it can do, with where the calls go, Personal or Shared, Sign in with your account, and Next](../../assets/use-cases/connected-apps/connect-todoist-with-a-token/01-pick-todoist-with-a-token.webp)
 
 ## 2. Paste your token
 
-In Todoist, open **Settings → Integrations → Developer** and copy your API token; the sheet's **Open Todoist's settings** goes there. Paste it and choose **Save and test**: Tavi stores it encrypted, never shows it again, and asks Todoist's server for its tools with it. `tavi credentials set plugins.mcp.todoist.apiToken --file todoist-token.txt`, then `tavi plugins config mcp.todoist --set apiToken=plugins.mcp.todoist.apiToken` and `tavi mcp probe mcp.todoist`, does the same ([MCP.md](../../MCP.md#todoist) has the commands that approve and turn it on). If the test says the server refused its credentials, check the token and paste it again: until one works, Connected apps shows Todoist (API token) as **Not set up**, and **Finish setting up** brings you back to this step.
+In Todoist, open **Settings → Integrations → Developer** and copy your API token; the sheet's **Open Todoist's settings** goes there. Paste it and choose **Save and test**: Tavi stores it encrypted, never shows it again, and asks Todoist's server for its tools with it. `tavi credentials set plugins.mcp.todoist.apiToken --file todoist-token.txt`, then `tavi plugins config mcp.todoist --set apiToken=plugins.mcp.todoist.apiToken` and `tavi mcp probe mcp.todoist`, does the same ([MCP.md](../../MCP.md#todoist) has the commands that approve and turn it on). If the test says the server refused its credentials, check the token and paste it again: until one works Todoist is not added, and closing the sheet leaves nothing behind.
 
 ![Connect Todoist (API token): Your key, with Open Todoist's settings, the Your Todoist API token field, and Save and test](../../assets/use-cases/connected-apps/connect-todoist-with-a-token/02-paste-your-token.webp)
 
 ## 3. Review and turn on its tools
 
-Once the test answers, choose **Review its tools**. Todoist offers about fifty tools. Finding and reading only read; changing and completing tasks stay in your own account; adding tasks, comments or reminders Todoist itself marks as reaching outside it (**external**); and deleting a task, project, section or comment (`delete-object`) keeps a **high** floor. Some say **FLAGGED: its description reads like instructions**, with their **Effect** on **Choose…**, because their descriptions name Todoist's other tools: read each, and when it only does that, take its **(suggested)** effect. Choose **Approve**, then **Turn Todoist (API token) on**.
+Once the test answers, choose **Review its tools**. Todoist offers about fifty tools. Finding and reading only read; changing and completing tasks stay in your own account; adding tasks, comments or reminders Todoist itself marks as reaching outside it (**external**); and deleting a task, project, section or comment (`delete-object`) keeps a **high** floor. Some say **FLAGGED: its description reads like instructions**, with their **Effect** on **Choose…**, because their descriptions name Todoist's other tools: read each, and when it only does that, take its **(suggested)** effect. Choose **Approve**, then **Turn on**.
 
 ![Review mcp.todoist@1.0.0: complete-tasks and delete-object, each with its suggested effect and floor, delete-object's high, and Approve 1.0.0](../../assets/use-cases/connected-apps/connect-todoist-with-a-token/03-review-and-turn-on-its-tools.webp)
 
@@ -45,6 +45,6 @@ The token reaches your whole Todoist account and does not expire on its own: Tav
 
 ## Related
 
-- [Connect your own task app (e.g. Todoist)](connect-your-task-app.md): the other way in; Tavi keeps one, and **Add** on it offers to switch
+- [Connect your own task app (e.g. Todoist)](connect-your-task-app.md): the other way in; Tavi keeps one, and Todoist's page offers to switch
 - [Connect Google Maps](google-maps.md)
 - Reference: [MCP.md](../../MCP.md#todoist), [APPS.md](../../APPS.md), [CONFIGURATION.md](../../CONFIGURATION.md)

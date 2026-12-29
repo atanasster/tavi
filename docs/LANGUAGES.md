@@ -133,7 +133,7 @@ card, the flight search's approval card (in the language of the workspace the
 search runs in), and the frame of the daily brief's PDF.
 The Discord, Jobs, Trends, Places and Places: health plugins ship Bulgarian
 language packs; Discord's status and setup notes in Settings → Apps come
-from its pack. The MCP presets (Discover, each preset's page, its key and the
+from its pack. The MCP presets (Find an app, each preset's page, its key and the
 steps to get one) and the setup steps of Google's shared client are in the
 `presets` part of the core catalogue. A third-party console's buttons and
 menus are named as that console shows them. What the model reads (tool descriptions, tool answers and refusals, the guard's

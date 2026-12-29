@@ -104,7 +104,7 @@ A chat is its person's alone until they share it: **Share** at its top adds some
 people, or everyone at home. They read all of it, what was there before included,
 and write in it. Each message carries its sender's name. Nobody's private memory,
 Personal accounts or signed-in browser is used there; an account set to **Shared**
-in Connected apps can be ([WEB-UI.md](WEB-UI.md#sharing-a-chat)). Home stays yours
+in Apps can be ([WEB-UI.md](WEB-UI.md#sharing-a-chat)). Home stays yours
 alone: start another chat to share.
 
 ## Who sees what

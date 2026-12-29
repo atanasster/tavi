@@ -16,7 +16,7 @@ Run `tavi mcp add notes --dir ./notes-server -- node server.mjs`. Tavi copies th
 
 ## 2. Review its tools
 
-Open **Settings → Apps**, then **notes**, and choose **Review notes' tools**. The review shows what runs and what it reaches, then every tool with the effect Tavi suggests from what the server says about it: `list_notes` and `read_note` only read, `add_note` changes something.
+Open **Settings → Apps**, then **notes**, and choose **Review tools…** beside **Its tools**. The review shows what runs and what it reaches, then every tool with the effect Tavi suggests from what the server says about it: `list_notes` and `read_note` only read, `add_note` changes something.
 
 ![Review mcp.notes@1.0.0: proposed, sandboxed, the command and no network, and the tools add_note (mutating), list_notes and read_note (read-only) with Approve 1.0.0](../../assets/use-cases/connected-apps/add-an-mcp-server/02-review-its-tools.webp)
 
@@ -24,13 +24,13 @@ Open **Settings → Apps**, then **notes**, and choose **Review notes' tools**. 
 
 Choose **Approve 1.0.0**. A tool that claims to only read but has a name that writes, or whose description reads like instructions, keeps Approve off until you choose its effect or leave it out. `tavi mcp approve mcp.notes 1.0.0` does the same in the terminal.
 
-![The notes app, approved and paused: It is turned off; its tools aren't offered, with Turn notes on](../../assets/use-cases/connected-apps/add-an-mcp-server/03-approve-it.webp)
+![The notes app's page, Paused: Turn notes on, It is turned off; its tools aren't offered, with Turn on](../../assets/use-cases/connected-apps/add-an-mcp-server/03-approve-it.webp)
 
 ## 4. Turn it on
 
-Choose **Turn notes on** (or run `tavi plugins enable mcp.notes`). Its tools are offered in your chats from the next message, with no restart. Under **What it can do**, a tool that only reads can be set to **Allow**, **Ask** or **Block**; one that changes something asks, or is blocked (allowing it without asking is a CLI rule, `tavi permissions add --tool mcp.notes.add_note --decision allow`).
+Choose **Turn on** (or run `tavi plugins enable mcp.notes`). Its tools are offered in your chats from the next message, with no restart. Under **What it reads**, each tool can be set to **Allow**, **Ask** or **Block**; under **What it changes**, one asks, or is blocked (allowing it without asking is a CLI rule, `tavi permissions add --tool mcp.notes.add_note --decision allow`).
 
-![The notes app, connected: What it can do lists List notes and Read a note under Reads, and Add a note under Changes, each with Allow, Ask and Block, Allow off for Add a note](../../assets/use-cases/connected-apps/add-an-mcp-server/04-turn-it-on.webp)
+![The notes app, connected: What it reads lists List notes and Read a note, each set to Allow](../../assets/use-cases/connected-apps/add-an-mcp-server/04-turn-it-on.webp)
 
 ## 5. Ask about your notes
 

@@ -58,7 +58,7 @@ export const DISCORD_CHANNEL_DESCRIPTOR: ChannelDescriptor = {
   // Discord's Developer Terms s.5(b): what a removed app brought in goes.
   retention: "purge-on-remove",
   setupHelp:
-    "Create an application at discord.com/developers, add a bot, turn Public Bot off, paste its token. Open the invite link Tavi shows, DM the bot, allow your user ID in People on channels, then add rooms.",
+    "Create an application at discord.com/developers, add a bot, turn Public Bot off, paste its token. Open the invite link Tavi shows, DM the bot, allow your user ID in Settings → People, then add rooms.",
   setupLinks: [{ label: "Open the Developer Portal", url: "https://discord.com/developers/applications" }],
 };
 

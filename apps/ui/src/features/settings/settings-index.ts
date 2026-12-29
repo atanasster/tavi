@@ -56,6 +56,12 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.memory.provider", help: "settings.memory.builtInHint", words: "settings.find.memoryPlugin", admin: true },
   ]),
   ...on("people", undefined, [
+    {
+      label: "settings.household.livesHere",
+      help: "settings.household.livesHereHelp",
+      words: "settings.find.livesHere",
+      where: "accounts",
+    },
     { label: "settings.language.label", help: "settings.home.about", words: "settings.find.language", where: "accounts" },
     { label: "settings.general.timezone", help: "settings.home.about", words: "settings.find.timezone", where: "accounts" },
   ]),
@@ -111,6 +117,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "ideas.settings.source.brief", help: "ideas.settings.source.briefHint" },
     { label: "ideas.settings.forget", help: "ideas.settings.forgetHint" },
   ]),
+  ...on("apps", undefined, [{ label: "apps.pause.title", help: "apps.pause.help", words: "settings.find.pauseApps" }]),
+  ...on("apps", "incoming", [{ label: "apps.incoming.address", help: "apps.incoming.addressHelp" }, { label: "apps.incoming.port" }]),
   ...on("permissions", undefined, [
     { label: "settings.permissions.untrusted", words: "settings.find.untrusted", admin: true },
     { label: "settings.redact.title", help: "settings.redact.help", words: "settings.find.redact", admin: true },
@@ -148,8 +156,8 @@ const SUB_PAGES: Readonly<Record<string, UiKey>> = {
   "abilities/ideas": "settings.find.ideas",
   "advanced/plugins": "settings.find.plugins",
   "advanced/keys": "settings.find.keys",
-  "apps/channels": "settings.find.channels",
-  "people/channels": "settings.find.channelPeople",
+  "apps/discover": "settings.find.discover",
+  "apps/incoming": "settings.find.incoming",
 };
 
 /** One line on what a page of Settings holds. */
@@ -163,8 +171,8 @@ export const offeredSettings = (offer: SettingsOffer): readonly Exclude<Settings
   );
 
 /** Whether `offer` has the page `sub` under `view`. */
-export const offersSub = (view: SettingsView, sub: string, { ideas, accounts }: SettingsOffer): boolean =>
-  view === "abilities" && sub === "ideas" ? ideas : view === "people" && sub === "channels" ? accounts : true;
+export const offersSub = (view: SettingsView, sub: string, { ideas }: Pick<SettingsOffer, "ideas">): boolean =>
+  !(view === "abilities" && sub === "ideas") || ideas;
 
 /** What a search found: a page, or a setting on one. */
 export interface FoundSetting {

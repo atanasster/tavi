@@ -59,10 +59,7 @@ walkGuide("photos-and-video/local-media-generation", {
     },
     "connect-a-dedicated-local-media-server": async (walk) => {
       const page = await walk.open("/settings/apps");
-      await page
-        .getByText(/MCP|Connected apps/i)
-        .first()
-        .waitFor({ timeout: 15_000 });
+      await page.getByRole("link", { name: /Find an app/ }).waitFor({ timeout: 15_000 });
       await walk.shot();
     },
   },

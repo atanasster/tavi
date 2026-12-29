@@ -69,7 +69,7 @@ describe("menu paths from the nav's labels", () => {
     expect(englishOf(textRef("app.connect.need.notSetUp", { app: "Maps" }))).toBe(
       "Maps isn't signed in yet. Open Tavi on your computer → Settings → Apps.",
     );
-    expect(MEMORY_CARD_OPEN_HINT).toBe("Open Tavi to review: Center → Soul & memory.");
+    expect(MEMORY_CARD_OPEN_HINT).toBe("Open Tavi to review: Center → Memory & skills.");
   });
 
   it("says a keyed error's path in Bulgarian", () => {
@@ -97,8 +97,8 @@ describe("menu paths from the nav's labels", () => {
   it("finds a path the nav does not have, at any hop, a label matched whole", () => {
     expect(strayMenuPaths("Open Settings → Models.", CORE_EN)).toEqual([]);
     expect(strayMenuPaths("Open Center → Waiting on you → Servers", CORE_EN)).toEqual([]);
-    expect(strayMenuPaths("Open Command Center → Soul & memory.", CORE_EN)).toEqual([]);
-    expect(strayMenuPaths("Отвори Команден център → Душа и памет.", CORE_BG)).toEqual([]);
+    expect(strayMenuPaths("Open Command Center → Memory & skills.", CORE_EN)).toEqual([]);
+    expect(strayMenuPaths("Отвори Команден център → Памет и умения.", CORE_BG)).toEqual([]);
     expect(strayMenuPaths("Open Settings → Search.", CORE_EN)).toHaveLength(1);
     expect(strayMenuPaths("Open Settings → Heartbeat.", CORE_EN)).toHaveLength(1);
     expect(strayMenuPaths("Open Center → Models.", CORE_EN)).toHaveLength(1);

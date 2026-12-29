@@ -11,7 +11,7 @@ import {
   type MessagingSetup,
   type ToolRule,
 } from "@tavi/contracts";
-import type { CoreT } from "@tavi/contracts/locales/core";
+import { coreEnglish, type CoreT } from "@tavi/contracts/locales/core";
 import { hostAllowed } from "@tavi/runtime";
 
 import { signsInByCode } from "../../channels/oauth.js";
@@ -29,8 +29,8 @@ import { accessOf } from "./mcp.js";
 /**
  * Channel connections as app accounts.
  * One that signs in (OAuth) is connected, reconnected and disconnected from
- * its app's page; one with keys, and every channel's settings, stay
- * in Settings → Apps.
+ * its app's page; one with keys, and every channel's settings, are
+ * changed there through the `channels` command.
  */
 
 export interface ChannelSourceInput {
@@ -177,6 +177,41 @@ function authOf(descriptor: ChannelDescriptor, provider: string | undefined, sco
   return { kind: "none" };
 }
 
+/** Connections whose channel is no longer installed: what is left of them, so that they are seen and can be removed. */
+function goneChannelApp(providerId: string, records: readonly MessagingConnectionRecord[], t: CoreT): ConnectableApp {
+  const accounts = records.map((record) => ({
+    accountId: record.connectionId,
+    label: (record.label ?? record.accountIdentity).slice(0, 120),
+    owner: { kind: "owner" as const },
+    health: record.enabled ? ("error" as const) : ("paused" as const),
+    grantedScopes: [],
+    missingScopes: [],
+    expiresWeekly: false,
+    workspaces: [record.workspaceId],
+    people: false,
+    sharing: "personal" as const,
+    readOnly: true,
+  }));
+  return {
+    appId: providerId,
+    name: records.find((record) => record.label !== undefined)?.label?.slice(0, 120) ?? providerId,
+    summary: t("app.channel.gone"),
+    summaryByTavi: true,
+    category: "chat",
+    source: { kind: "channel", pluginIds: [], verified: "unreviewed", isolation: "in-process" },
+    auth: { kind: "none" },
+    tools: [],
+    egress: { hosts: [], lan: false, anyNetwork: false },
+    credentials: [],
+    settings: [],
+    trust: { output: "untrusted", source: "chat-other", confidentiality: "personal" },
+    accounts,
+    health: accounts.reduce((worst, account) => worseHealth(worst, account.health), "ready" as ConnectableApp["health"]),
+    repairs: [],
+    warnings: [],
+  };
+}
+
 /** One app per channel provider that has a connection in the workspace. */
 export function channelApps(input: ChannelSourceInput): ConnectableApp[] {
   const byProvider = new Map<string, MessagingConnectionRecord[]>();
@@ -187,7 +222,10 @@ export function channelApps(input: ChannelSourceInput): ConnectableApp[] {
   const apps: ConnectableApp[] = [];
   for (const [providerId, records] of byProvider) {
     const descriptor = input.descriptorOf(providerId);
-    if (descriptor === undefined) continue;
+    if (descriptor === undefined) {
+      apps.push(goneChannelApp(providerId, records, input.t ?? coreEnglish));
+      continue;
+    }
     const presentation = channelPresentationOf(descriptor);
     const appId = presentation?.id ?? providerId;
     const name = presentation?.name ?? descriptor.label;

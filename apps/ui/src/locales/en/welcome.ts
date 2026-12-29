@@ -195,9 +195,7 @@ export const welcome = {
 
   "welcome.tasks.savingOwn": "Saving Tavi's own list as where your to-dos go…",
   "welcome.tasks.saving": "Saving {app} as where your to-dos go…",
-  "welcome.tasks.adding": "Adding Todoist…",
   "welcome.tasks.notAdded": "Todoist was not added: {message}",
-  "welcome.tasks.notListed": `Todoist was added but is not listed yet: open ${navPathIn(CORE_CANVAS_EN, "nav.route.settings", "nav.settings.apps")}.`,
   "welcome.tasks.ownTitle": "Tavi’s own list",
   "welcome.tasks.ownBody": "Works in every chat and channel with nothing to set up: ask Tavi to add, list or tick off a to-do.",
   "welcome.tasks.useOwn": "Use Tavi’s list",

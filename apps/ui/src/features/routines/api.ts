@@ -132,7 +132,7 @@ export async function requestList<T extends object>(
 
 /**
  * Routine delivery targets (`routines targets`): the operator's, or — naming a
- * routine — that routine's owner's, a person's own from People on channels included.
+ * routine — that routine's owner's, a person's own from Settings → People included.
  * A reminder said in a chat picks from the operator's too.
  */
 export async function listDeliveryTargets(

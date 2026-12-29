@@ -77,7 +77,7 @@ function ReconnectLink({ item }: { readonly item: NonNullable<CenterSummaryAnswe
   const channels = useChannelNames();
   const name = item.label ?? channels.label(item.providerId) ?? item.providerId;
   return (
-    <AppLink href={settingsPath("apps", "channels")} className="center-need" onFollow={undefined}>
+    <AppLink href={settingsPath("apps")} className="center-need" onFollow={undefined}>
       <span className="center-need-icon" aria-hidden="true">
         <Icon name="info" size="sm" />
       </span>

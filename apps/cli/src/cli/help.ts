@@ -66,7 +66,7 @@ Usage:
   tavi search <action>          Configure the web search providers web_search uses
   tavi plugins <action>         List, install, review, enable and configure plugins
   tavi mcp <action>             Add MCP servers (they are plugins: see tavi plugins) [mcp]
-  tavi apps <action>            Connected apps: every account and app, its health and its fix
+  tavi apps <action>            Every account and app, its health and its fix
   tavi permissions <action>     Tool rules, chat grants and the untrusted-content (taint) check
   tavi system-prompt <action>   Edit and preview the default system prompt
   tavi config <action>          Read and change workspace settings (timezone, summaries, browser thumbnails)
