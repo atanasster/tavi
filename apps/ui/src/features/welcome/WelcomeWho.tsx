@@ -134,6 +134,7 @@ export function WhoStep({
             : t("welcome.who.hubNext")
           : withParts(t(hub.mode === "hub" ? "welcome.who.soloOff" : "welcome.who.soloNext"), { command: <Command>tavi hub on</Command> })}
       </p>
+      {picked === "hub" ? <DevicesThen devices={hub.devices} /> : null}
       {refused}
       <div className="actions">
         <Button variant="primary" onClick={onward}>
@@ -141,6 +142,28 @@ export function WhoStep({
         </Button>
       </div>
     </section>
+  );
+}
+
+/** What the devices here answer as once people have accounts: said before that is agreed to. */
+function DevicesThen({ devices = [] }: Pick<HubStatus, "devices">) {
+  const t = useT();
+  if (devices.length === 0) return null;
+  return (
+    <div className="notice">
+      <p>{t("welcome.who.devices")}</p>
+      <ul>
+        {devices.map(({ name, of }) => {
+          const device = name ?? t("welcome.who.device.own");
+          return (
+            <li key={name ?? ""}>
+              {of === undefined ? t("welcome.who.device.everyone", { device }) : t("welcome.who.device.of", { device, name: of })}
+            </li>
+          );
+        })}
+      </ul>
+      <p>{t("welcome.who.devicesLater")}</p>
+    </div>
   );
 }
 

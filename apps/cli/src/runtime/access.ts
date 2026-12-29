@@ -45,6 +45,16 @@ export async function composeAccess(composed: BrowserContext) {
   /** The people the routine worker was last configured with, per workspace: what a change is measured against. */
   const workerPeople = new Map<string, string>();
   const peopleKey = (workspaceId: string): string => [...access.peopleOf(workspaceId)].sort().join("\u0000");
+  /** Whether the household has a reminder yet to come: one goes on when the last device that was everybody's is a person's. */
+  const householdReminded = async (): Promise<boolean> => {
+    const { reminders } = await persistencePort.repositories.reminders.list({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      principalId: HOUSEHOLD_PRINCIPAL_ID,
+      statuses: ["active", "paused"],
+      limit: 1,
+    });
+    return reminders.length > 0;
+  };
   const refreshPeople = (workspaceIds: readonly string[] = options.workspaces.map((grant) => grant.workspaceId)): Promise<void> => {
     // One read at a time, so an older read never lands after a newer one.
     const read = peopleRead
@@ -59,8 +69,9 @@ export async function composeAccess(composed: BrowserContext) {
             ...(await accountHolders(store, persistencePort.repositories.people, workspaceId)),
           ];
           access.setPeople(workspaceId, people);
-          // Looked after as a person is, once a device answers as it: a home without one has nobody more than before.
-          if (workspaceId === DEFAULT_WORKSPACE_ID && holders.anyHousehold())
+          // Looked after as a person is, once a device answers as it, and for as long as it is reminded of anything: a home
+          // without either has nobody more than before.
+          if (workspaceId === DEFAULT_WORKSPACE_ID && (holders.anyHousehold() || (await householdReminded())))
             access.setPeople(workspaceId, [...people, HOUSEHOLD_PRINCIPAL_ID]);
         }
         // Their routines run with bindings of their own, and stop once they are not allowed. Measured against what the

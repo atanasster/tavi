@@ -53,6 +53,8 @@ async function home() {
   const { chromium } = setup;
   const directory = directories.create();
   const shared = await sharedHomeOf(directory, running, true);
+  // The chat that it spoke in while Tavi was one person's.
+  const { taskId: before } = await shared.say("Hello there, how are things?");
   await shared.letIn();
   await shared.ask("people", { action: "set-password", name: "Sam", next: PASSWORD });
   await shared.say("Put milk on the list", ["todos.add", { text: "milk", operationKey: "milk" }]);
@@ -76,7 +78,7 @@ async function home() {
     await page.locator('input[type="password"]').waitFor({ state: "detached" });
     return page;
   };
-  return { ...shared, open, holder: () => shared.runtime.holders.of(DEVICE) };
+  return { ...shared, before, open, holder: () => shared.runtime.holders.of(DEVICE) };
 }
 
 describe("a device in a shared room, in a browser", () => {
@@ -102,6 +104,37 @@ describe("a device in a shared room, in a browser", () => {
     await page.keyboard.press("Enter");
     await waitFor(() => holder() === HOUSEHOLD_PRINCIPAL_ID);
     await page.getByText("Admins can read what is said to it").waitFor();
+  }, 90_000);
+
+  it("says that it became the household's and offers it what was set there, until that is answered", async ({ skip }) => {
+    if (setup.skip !== undefined) skip(setup.skip);
+    const { before, open, runtime } = await home();
+    const { reminders } = runtime.store.asPort().repositories;
+    const now = new Date();
+    await reminders.create({
+      workspaceId: "default",
+      principalId: "operator",
+      reminderId: "rem-bins",
+      text: "Take the bins out",
+      when: { kind: "once", at: new Date(now.getTime() + 3_600_000).toISOString() },
+      timezone: "Europe/Sofia",
+      deliverTo: { kind: "app" },
+      createdBy: "agent",
+      originTaskId: before,
+      operationKey: "bins",
+      now: now.toISOString(),
+    });
+    const page = await open("Admin", `/settings/hardware/${DEVICE}`);
+    await page.getByText("Kitchen answers as the household").waitFor();
+    await page.getByText("Take the bins out").waitFor();
+    expect(await faults(page)).toEqual([]);
+    await page.getByRole("button", { name: "Give it to the household" }).tap();
+    await page.getByText("Take the bins out").waitFor({ state: "detached" });
+    expect((await reminders.get("rem-bins"))?.principalId).toBe(HOUSEHOLD_PRINCIPAL_ID);
+    await page.getByRole("button", { name: "Keep it for everyone" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByText("Kitchen answers as the household").waitFor({ state: "detached" });
+    await waitFor(() => runtime.devices.get(DEVICE)?.belongsTo === HOUSEHOLD_PRINCIPAL_ID);
   }, 90_000);
 
   it("has what the household knows, and its to-dos, shown to an admin to change and to a member to read", async ({ skip }) => {

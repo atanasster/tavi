@@ -39,6 +39,9 @@ import { ServerNameSchema, UnitIdSchema, WaitingUnitSchema } from "./units.js";
 const said = z.string().max(256);
 const homeKinds = z.array(HomeReadingKindSchema).max(HOME_READING_KINDS.length + HOME_OTHERS_MAX);
 
+/** The most reminders that one device's page offers to give away at once. */
+export const LEFT_REMINDERS_MAX = 100;
+
 export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
   /** One of them, with the manifests it sent as a person reviews them. */
@@ -53,6 +56,11 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
    * name; null for nobody's in particular.
    */
   z.strictObject({ action: z.literal("belongs"), id: said, to: said.nullable() }),
+  /**
+   * Gives the household those reminders of the asker's that were set at this device, which is the household's now and says them no
+   * more. Each is named: one set since is given by nobody who did not see it.
+   */
+  z.strictObject({ action: z.literal("give-reminders"), id: said, reminders: z.array(said).min(1).max(LEFT_REMINDERS_MAX) }),
   /** What it is, in the household's own words, kept beside its maker's sentence; null for none. */
   z.strictObject({ action: z.literal("about"), id: said, about: z.string().max(1_024).nullable() }),
   /**
@@ -458,6 +466,14 @@ export const HardwareShownSchema = z.strictObject({
   /** Everybody who could be given a permit for it: each admin, each other device, and itself. */
   permits: z.array(HardwarePermitSchema).readonly(),
   whose: DeviceWhoseSchema,
+  /**
+   * The asker's own reminders that were set at it and that it does not say, for being the household's; `prompt` is what one
+   * has an agent do, which everybody at home could read once it was given. Absent from an older owner.
+   */
+  left: z
+    .array(z.strictObject({ reminderId: z.string(), text: z.string(), prompt: z.string().optional() }))
+    .readonly()
+    .optional(),
 });
 export type HardwareShown = z.infer<typeof HardwareShownSchema>;
 /** What every action that changes a device answers: the device as it is now, or as it was when it was taken out. */

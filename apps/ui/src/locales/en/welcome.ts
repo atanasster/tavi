@@ -36,6 +36,11 @@ export const welcome = {
   "welcome.who.hub.own": "Each person has a private Home chat and memory",
   "welcome.who.hub.share": "Share a chat with the family when you choose to",
   "welcome.who.hub.invite": "You invite people and keep charge of settings",
+  "welcome.who.devices": "Your devices then answer like this:",
+  "welcome.who.device.everyone": "{device}: shared by everyone at home, with nothing of your memory, reminders or private accounts",
+  "welcome.who.device.of": "{device}: {name}'s",
+  "welcome.who.device.own": "This computer's speaker",
+  "welcome.who.devicesLater": "You can change whose a device is later, on its page in Settings.",
   "welcome.who.hubNext": "Next you create the first account. It is the admin: the one who invites people and changes settings.",
   "welcome.who.hubKnown": "{name} has an account here already, and signs in with it.",
 

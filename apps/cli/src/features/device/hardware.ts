@@ -6,6 +6,7 @@ import {
   deviceKey,
   freeDeviceHandle,
   freeDeviceName,
+  HOUSEHOLD_PRINCIPAL_ID,
   isHousehold,
   keyedError,
   makersDeviceName,
@@ -31,6 +32,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 
 import { socketPathTooLong } from "../../server/device-endpoint.js";
+import type { LeftReminders } from "./left-reminders.js";
 import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../../shared/ipc-decisions.js";
 import type { Door } from "../door/owner.js";
 import { voicesSetUp } from "../door/speech-files.js";
@@ -85,6 +87,8 @@ export interface HardwareDependencies {
   /** Joins units that are on the home network; undefined as `pair` is. */
   readonly joiner: UnitJoiner | undefined;
   readonly repositories: PermitRepositories;
+  /** What was set at a device by whoever had it before the household did. */
+  readonly left?: LeftReminders;
   /** Whom the devices answer as. */
   readonly whose: {
     readonly holderOf: (device: DeviceRecord) => string;
@@ -177,6 +181,9 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         .map(({ principalId: id, name }) => ({ id, name })),
     };
   };
+  /** One that comes while people have accounts is the household's by that: nobody's in particular is what it was before they had. */
+  const sharedFromTheStart = async (device: DeviceRecord): Promise<DeviceRecord> =>
+    (await deps.whose.accountsOn()) ? await registry.belongs(device.id, HOUSEHOLD_PRINCIPAL_ID) : device;
   /** Whom a person means: `household`, or one of those by their id or name. One nobody has is refused when it is given. */
   const meant = async (who: string): Promise<string> => {
     const { people } = await takers();
@@ -287,7 +294,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       ...place,
       into: { id: idOf(asked.id, name), name, area: asked.area, about: asked.about, by: deps.by },
     });
-    const given = belongs === undefined ? device : await registry.belongs(device.id, belongs);
+    const given = belongs === undefined ? await sharedFromTheStart(device) : await registry.belongs(device.id, belongs);
     return { ok: true, result: { device: await shown(given), board } };
   };
   /** The devices a person approved the description for that a unit says it has. */
@@ -358,6 +365,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
               .sort(),
             permits: await permitsOf(deps.repositories, registry.list(), device.id),
             whose: { ...(await takers()), answersAs: deps.whose.holderOf(device) },
+            left: deps.by === undefined ? [] : ((await deps.left?.left(device.id, deps.by)) ?? []),
           },
         };
       }
@@ -442,7 +450,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       case "add": {
         const { id, name } = payload;
         if (id === undefined && name === undefined) return refuseKeyed("INVALID_INPUT", "error.hardware.badName");
-        return await changed(registry.add(idOf(id, name ?? ""), name, deps.by));
+        return await changed(registry.add(idOf(id, name ?? ""), name, deps.by).then(sharedFromTheStart));
       }
       case "rename":
         return await changed(registry.rename(payload.id, payload.name));
@@ -456,6 +464,16 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         // `meant` found them here, or it was refused.
         const given = giveDevice({ registry, isHere: () => true, answersNow }, id, to === null ? null : await meant(to));
         return await changed(given);
+      }
+      case "give-reminders": {
+        const { id, reminders } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        if (deps.left === undefined || deps.by === undefined) return refuseKeyed("UNAVAILABLE", "error.settings.needOwner");
+        // Given to a person since its page was read: nothing is the household's to say there.
+        if (!isHousehold(deps.whose.holderOf(device))) return refuseKeyed("CONFLICT", "error.hardware.notShared", { name: device.name });
+        await deps.left.give(id, deps.by, reminders);
+        return await changed(Promise.resolve(device));
       }
       case "speech": {
         const { id, language, voice, tools } = payload;

@@ -40,6 +40,11 @@ export const welcome = {
   "welcome.who.hub.own": "Всеки има личен чат „Начало“ и лична памет",
   "welcome.who.hub.share": "Споделяш чат със семейството, когато решиш",
   "welcome.who.hub.invite": "Ти каниш хората и държиш настройките",
+  "welcome.who.devices": "Тогава устройствата ти отговарят така:",
+  "welcome.who.device.everyone": "{device}: на всички вкъщи, без нищо от твоята памет, напомняния или лични акаунти",
+  "welcome.who.device.of": "{device}: на {name}",
+  "welcome.who.device.own": "Колонката на този компютър",
+  "welcome.who.devicesLater": "Чие е едно устройство се променя и после, на страницата му в Настройки.",
   "welcome.who.hubNext": "Следва първият профил. Той е на администратора: човека, който кани другите и променя настройките.",
   "welcome.who.hubKnown": "{name} вече има профил тук и влиза с него.",
 

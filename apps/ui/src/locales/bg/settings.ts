@@ -698,6 +698,21 @@ export const settings = {
   "settings.hardware.everyday": "Всекидневно",
   "settings.hardware.whose": "Чие е?",
   "settings.hardware.whose.everyone": "На всички вкъщи",
+  "settings.hardware.whose.new":
+    "{name} отговаря като домакинството. Не използва нищо от твоята памет, напомняния или лични акаунти, защото всеки в стаята може да му говори. Ако го направиш свое, всички в стаята ги чуват.",
+  "settings.hardware.whose.makeMine": "Да е мое",
+  "settings.hardware.whose.keepShared": "Да остане за всички",
+  "settings.hardware.left": {
+    one: "Тук има {count} твое напомняне. Продължаваш да го получаваш, а {name} вече не го казва.",
+    other: "Тук има {count} твои напомняния. Продължаваш да ги получаваш, а {name} вече не ги казва.",
+  },
+  "settings.hardware.leftWhich": "Кои да са на домакинството",
+  "settings.hardware.leftStarts": "Когато му дойде времето, Tavi прави това: {prompt}",
+  "settings.hardware.leftHint": {
+    one: "Ако го дадеш на домакинството, {name} пак го казва, всички вкъщи го виждат и ти вече не го получаваш.",
+    other: "Тези, които дадеш на домакинството, {name} пак казва. Всички вкъщи ги виждат и ти вече не ги получаваш.",
+  },
+  "settings.hardware.leftGive": { one: "Дай го на домакинството", other: "Дай ги на домакинството" },
   "settings.hardware.whose.me": "Мое",
   "settings.hardware.whose.everyoneHint":
     "За обща стая. Отговаря от това, което знае домакинството, а не от нечия лична памет, напомняния или акаунти. Администраторите могат да четат какво му се казва.",
@@ -1145,7 +1160,7 @@ export const settings = {
   "settings.household.writesOnlyHelp": "Изпраща кратък код на Tavi по канал, а ти потвърждаваш, че е този човек.",
   "settings.household.mainAdmin": "Главен администратор",
   "settings.household.sharedDevice":
-    "Колонка или екран към Tavi говори от името на {name}, който и да му говори: отговаря с това, което Tavi помни за {name}, и казва на глас напомнянията, зададени през устройството.",
+    "Колонка или екран до Tavi отговаря като домакинството, който и да му говори, и не използва нищо от ничия лична памет, напомняния или лични акаунти. На страницата на устройството в „Домашни устройства“ можеш да го дадеш на един човек.",
   "settings.household.admin": "Администратор",
   "settings.household.member": "Член",
   "settings.household.noDevice": "Няма устройство с достъп",

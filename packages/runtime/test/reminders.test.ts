@@ -116,6 +116,29 @@ describe("creating reminders", () => {
 });
 
 describe("changing reminders", () => {
+  it("gives one to somebody else, with its times and where it was set, and only for whoever has it", () => {
+    const { store, create, port } = fixture();
+    try {
+      const { reminder } = create({ kind: "repeat", times: ["21:00"] }, { operationKey: "said-once" });
+      const { reminderId } = reminder;
+      expect(refusal(() => port.reminders.give({ reminderId, from: "p-sam", to: "household", now: NOW }))?.code).toBe("NOT_FOUND");
+      const given = port.reminders.give({ reminderId, from: "operator", to: "household", now: at(NOW, 1) });
+      expect(given).toMatchObject({
+        principalId: "household",
+        when: reminder.when,
+        nextFireAt: reminder.nextFireAt,
+        deliverTo: { kind: "app" },
+      });
+      expect(refusal(() => port.reminders.give({ reminderId, from: "operator", to: "household", now: NOW }))?.code).toBe("NOT_FOUND");
+      // Asked for again by the same words, theirs is another.
+      expect(create({ kind: "repeat", times: ["21:00"] }, { operationKey: "said-once" }).reminder.reminderId).not.toBe(reminderId);
+      const { claimed } = port.reminders.claimDue({ now: at(NOW, 9 * 60 + 1), limit: 10 });
+      expect(claimed.map((one) => one.reminder.principalId).sort()).toEqual(["household", "operator"]);
+    } finally {
+      store.close();
+    }
+  });
+
   it("updates under compare-and-set, reschedules, and pauses, resumes and cancels", () => {
     const { store, create, port } = fixture();
     try {

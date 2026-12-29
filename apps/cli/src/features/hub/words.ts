@@ -24,6 +24,18 @@ export async function askAccount(
   return { name, password: await typedPassword(prompter, t, name) };
 }
 
+/** What the devices here answer as once the hub is on; nothing where there are none. */
+export const devicesText = ({ devices = [] }: Pick<HubStatus, "devices">, t: CoreT): string | undefined =>
+  devices.length === 0
+    ? undefined
+    : [
+        t("cli.hub.devices"),
+        ...devices.map(({ name, of }) => {
+          const device = name ?? t("cli.hub.deviceOwn");
+          return of === undefined ? t("cli.hub.deviceEveryone", { device }) : t("cli.hub.deviceOf", { device, name: of });
+        }),
+      ].join("\n");
+
 /** Why none of the addresses answers, at an owner. */
 export const unanswered = ({ followed, port }: HubStatus, t: CoreT): string =>
   followed ? t("cli.hub.notOpened", { port: String(port) }) : t("cli.hub.notServed");

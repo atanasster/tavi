@@ -66,6 +66,8 @@ export interface HubOptions {
   readonly signIns: SignIns;
   /** Told once the hub is turned on or off, before the answer: who may act in the home has changed. */
   readonly onMode?: () => Promise<void>;
+  /** What the devices here answer as once the hub is on, as `HubStatus.devices` says it. */
+  readonly devices?: () => Promise<HubStatus["devices"]>;
   readonly onError: (message: string, error: unknown) => void;
   readonly host?: HostAddresses;
   readonly tailscale?: Tailscale;
@@ -205,6 +207,7 @@ export async function openHub(options: HubOptions): Promise<Hub> {
               }
             : {}),
           home: settings.home,
+          devices: settings.mode === "solo" ? await options.devices?.() : undefined,
         }),
         admin: { name: admin.name, hasPassword },
       },

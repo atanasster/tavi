@@ -31,7 +31,8 @@ import {
   voiceMissingWords,
 } from "@tavi/contracts";
 import { DEFAULT_LOCALE, LOCALE_NAMES, SUPPORTED_LOCALES, isLocale } from "@tavi/contracts/i18n";
-import { askAccount, statusText } from "../hub/words.js";
+import { terminalText } from "../../shared/terminal-text.js";
+import { askAccount, devicesText, statusText } from "../hub/words.js";
 import { wslKeepRunningHint } from "../sandbox/wsl-keep-running.js";
 import { sleep, WSL1_UNSUPPORTED, WSL_KEEP_RUNNING, wslVersion, type WslVersion } from "@tavi/node-kit";
 
@@ -244,6 +245,9 @@ export async function householdStep(context: Pick<StepContext, "transport" | "pr
       prompter.say(`${GLYPHS.done} ${t("cli.household.solo")}. ${t("cli.household.later")}`);
       return;
     }
+    // Before anything is asked: whoever turns it on may still think again.
+    const devices = devicesText(now, t);
+    if (devices !== undefined) prompter.say(terminalText(devices));
     const account = now.admin.hasPassword ? {} : await askAccount(prompter, t, now.admin.name);
     const on = await transport.request<HubStatus>("hub", { action: "on", ...account });
     prompter.say(`${GLYPHS.done} ${statusText(on, t, { justTurned: true, atOwner: transport.attached })}`);

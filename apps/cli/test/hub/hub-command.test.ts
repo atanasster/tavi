@@ -12,6 +12,7 @@ import { peopleCliCommand } from "../../src/features/people/client.js";
 import { startUiBridge } from "../../src/server/ui-bridge.js";
 import { addressOf, connectTo } from "../support/household.js";
 import { hubOwner, PASSWORD } from "../support/hub-owner.js";
+import { addDevices } from "../support/named-devices.js";
 
 const directories = temporaryDirectories({ prefix: "tavi-hub-command-" });
 const running: (() => unknown)[] = [];
@@ -68,6 +69,16 @@ describe("tavi hub", () => {
     const directory = directories.create();
     await hub(directory, { action: "on", home: "The Hill", listen: LISTEN, passwordStdin: true }, PASSWORD);
     expect(JSON.parse((await hub(directory, { action: "status", format: "json" })).out)).toMatchObject({ mode: "hub", home: "The Hill" });
+  });
+
+  it.each([true, false])("says what each device becomes, before it asks for anything; with an owner running: %s", async (atOwner) => {
+    const directory = directories.create();
+    await addDevices(directory, [["kitchen", "Kitchen"]]);
+    if (atOwner) await hubOwner(directory, running);
+    const { err } = await hub(directory, { action: "on", listen: LISTEN, passwordStdin: true }, PASSWORD);
+    expect(err).toContain("Kitchen: shared by everyone at home, with nothing of your memory, reminders or private accounts");
+    // On already: nothing changes for them.
+    expect((await hub(directory, { action: "on", listen: LISTEN, home: "The Hill" })).err).not.toContain("Kitchen:");
   });
 
   it.each(["with no owner running", "at a running owner"])("turns on, says where, and turns off, %s", async (where) => {

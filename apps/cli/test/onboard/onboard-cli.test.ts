@@ -17,6 +17,7 @@ import type { OwnerModelTarget } from "../../src/features/run/owner.js";
 import { serve } from "../../src/server/serve.js";
 import { startOnboardingStub } from "../support/onboarding-stub.js";
 import { fixtureServeOptions } from "../support/serve-fixture.js";
+import { addDevices } from "../support/named-devices.js";
 
 /**
  * `tavi onboard` and `tavi setup`, driven
@@ -230,9 +231,10 @@ describe("tavi onboard on a fresh store", () => {
     expect(await statusOf(home)).toMatchObject({ mode: "hub" });
     await tavi(["setup", "--data-dir", home], [LANGUAGE, "1", "y"]);
     expect(await statusOf(home)).toMatchObject({ mode: "solo", admin: { hasPassword: true } });
-    // On again, with the password it has.
+    // On again, with the password it has, once it said what the devices there become.
+    await addDevices(home, [["kitchen", "Kitchen"]]);
     const back = await tavi(["setup", "--data-dir", home], [LANGUAGE, "2"]);
-    expect(back.out).toContain("✓ The hub is on: Ana signs in");
+    expect(back.out).toMatch(/Kitchen: shared by everyone at home.*✓ The hub is on: Ana signs in/su);
   });
 
   it("stops at the language question when the input ends, as at every question", async () => {

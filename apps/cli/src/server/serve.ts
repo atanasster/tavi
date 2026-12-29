@@ -78,7 +78,8 @@ import {
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
 import { PAGES_TOOL_ID } from "../features/device/page-tool.js";
-import { OWN_DEVICE } from "../features/device/holder.js";
+import { devicesOnceOn, OWN_DEVICE } from "../features/device/holder.js";
+import { leftReminders } from "../features/device/left-reminders.js";
 import { peersOf } from "../features/device/peers.js";
 import { createHomeLive, type HomeLive } from "../features/device/home-live.js";
 import { createReads } from "../features/device/reads.js";
@@ -893,6 +894,7 @@ export async function serve(
         newId: (prefix) => runtime.clock.newId(prefix),
         onError: (message, error) => runtime.logger.warn(message, { error: errorMessage(error) }),
         onMode: async () => await peopleReadAgain(runtime, "the hub was turned on or off"),
+        devices: async () => await devicesOnceOn(runtime.store.asPort().repositories, runtime.memoryProfile.deviceProfile),
         onPeople: async () => {
           await peopleReadAgain(runtime, "a change to the people with an account");
           await stopOutsiders(runtime, DEFAULT_WORKSPACE_ID);
@@ -4765,7 +4767,7 @@ async function dispatchCommand(
   const isOfHousehold = (value: object): boolean => "household" in value && value.household === true;
   const whoseOf = (value: object): typeof principalOf =>
     isOfHousehold(value)
-      ? (workspaceId) => (workspaceId === DEFAULT_WORKSPACE_ID && runtime.holders.anyHousehold() ? HOUSEHOLD_PRINCIPAL_ID : undefined)
+      ? (workspaceId) => (runtime.access.actsIn(workspaceId, HOUSEHOLD_PRINCIPAL_ID) ? HOUSEHOLD_PRINCIPAL_ID : undefined)
       : principalOf;
   const named = (parsed.value as { readonly workspaceId?: unknown } | null)?.workspaceId;
   const commandWorkspace = typeof named === "string" ? named : undefined;
@@ -5578,7 +5580,9 @@ async function dispatchCommand(
             principalOf,
             ownOnly,
             household: withHousehold(viewer),
-            ofHousehold: runtime.holders.anyHousehold() ? { admin: caller.role === "admin" } : undefined,
+            ofHousehold: runtime.access.actsIn(DEFAULT_WORKSPACE_ID, HOUSEHOLD_PRINCIPAL_ID)
+              ? { admin: caller.role === "admin" }
+              : undefined,
             now: () => new Date(runtime.clock.now()),
             repairs: caller.role === "admin",
             appRepairs: async (workspaceId) => {
@@ -5847,6 +5851,7 @@ async function dispatchCommand(
               return chat !== undefined && (await repositories.executions.current(chat))?.state === "active";
             },
           },
+          left: leftReminders({ repositories, holderOf: (id) => runtime.holders.of(id), now: () => runtime.clock.now() }),
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
           watches: homeWatches({ ...ofHome, states }),

@@ -1,13 +1,23 @@
-import { HOUSEHOLD_PRINCIPAL_ID, isHousehold, type DeviceTakers, type DeviceWhose } from "@tavi/contracts";
-import type { ReactNode } from "react";
+import {
+  HOUSEHOLD_PRINCIPAL_ID,
+  isHousehold,
+  type DeviceTakers,
+  type DeviceWhose,
+  type HardwareShown,
+  type ServedDeviceInfo,
+} from "@tavi/contracts";
+import { useState, type ReactNode } from "react";
 
 import { useSetting } from "../../hooks/use-setting.js";
 import { useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
+import { Button } from "../../ui/Button.js";
+import { CheckList } from "../../ui/CheckList.js";
 import { Field } from "../../ui/Field.js";
+import { Failure, Notice } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { ChoiceRow } from "../../ui/SettingRow.js";
-import { usePerson } from "../shell/Workspace.js";
+import { MAIN_ADMIN, usePerson } from "../shell/Workspace.js";
 
 /** Everybody at home, then each person, the reader as "me": the `<option>`s of a select, which reads them itself. */
 function useTakers({ people }: Pick<DeviceTakers, "people">): readonly ReactNode[] {
@@ -72,4 +82,92 @@ export function DeviceWhoseField({
       )}
     </Field>
   );
+}
+
+/**
+ * Said to whoever set Tavi up of a device that became the household's though nobody chose that, until they do: it answered from
+ * what is theirs before.
+ */
+export function DeviceBecameShared({
+  device: { name, belongsTo },
+  whose: { accountsOn, answersAs },
+  give,
+}: {
+  readonly device: Pick<ServedDeviceInfo, "name" | "belongsTo">;
+  readonly whose: DeviceWhose;
+  readonly give: (to: string) => Promise<Outcome<unknown>>;
+}) {
+  const t = useT();
+  const me = usePerson();
+  const { busy, failed, run } = useDeed();
+  if (!accountsOn || belongsTo !== null || !isHousehold(answersAs) || me !== MAIN_ADMIN) return null;
+  return (
+    <Notice as="div" className="hardware-asks">
+      <p>{t("settings.hardware.whose.new", { name })}</p>
+      <Failure message={failed} />
+      <div className="actions">
+        <Button disabled={busy} onClick={() => run(async () => await give(me))}>
+          {t("settings.hardware.whose.makeMine")}
+        </Button>
+        <Button variant="ghost" disabled={busy} onClick={() => run(async () => await give(HOUSEHOLD_PRINCIPAL_ID))}>
+          {t("settings.hardware.whose.keepShared")}
+        </Button>
+      </div>
+    </Notice>
+  );
+}
+
+/** The reader's reminders that were set at a device before it was the household's: those they leave ticked can be given to it. */
+export function DeviceLeftReminders({
+  name,
+  left,
+  give,
+}: {
+  readonly name: string;
+  readonly left: NonNullable<HardwareShown["left"]>;
+  readonly give: (reminders: string[]) => Promise<Outcome<unknown>>;
+}) {
+  const t = useT();
+  const { busy, failed, run } = useDeed();
+  const [kept, setKept] = useState<readonly string[]>([]);
+  const count = left.length;
+  if (count === 0) return null;
+  const all = left.map(({ reminderId }) => reminderId);
+  const given = all.filter((id) => !kept.includes(id));
+  return (
+    <Notice as="div" className="hardware-asks">
+      <p>{t("settings.hardware.left", { count, name })}</p>
+      <CheckList
+        label={t("settings.hardware.leftWhich")}
+        options={left.map(({ reminderId, text, prompt }) => ({
+          value: reminderId,
+          label: text,
+          help: prompt === undefined ? undefined : t("settings.hardware.leftStarts", { prompt }),
+        }))}
+        chosen={given}
+        onChange={(chosen) => setKept(all.filter((id) => !chosen.includes(id)))}
+      />
+      <p>{t("settings.hardware.leftHint", { count, name })}</p>
+      <Failure message={failed} />
+      <div className="actions">
+        <Button disabled={busy || given.length === 0} onClick={() => run(async () => await give(given))}>
+          {t("settings.hardware.leftGive", { count: given.length || count })}
+        </Button>
+      </div>
+    </Notice>
+  );
+}
+
+/** One thing asked at a time, and why it was refused. */
+function useDeed() {
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const run = (deed: () => Promise<Outcome<unknown>>): void => {
+    setBusy(true);
+    void deed().then((done) => {
+      setBusy(false);
+      setFailed(done.ok ? undefined : done.message);
+    });
+  };
+  return { busy, failed, run };
 }

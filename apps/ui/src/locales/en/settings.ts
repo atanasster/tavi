@@ -697,6 +697,21 @@ export const settings = {
   "settings.hardware.everyday": "Everyday",
   "settings.hardware.whose": "Whose is it?",
   "settings.hardware.whose.everyone": "Everyone at home",
+  "settings.hardware.whose.new":
+    "{name} answers as the household. It uses nothing of your memory, reminders or private accounts, since anybody in the room can speak to it. If you make it yours, everyone in the room hears them.",
+  "settings.hardware.whose.makeMine": "Make it mine",
+  "settings.hardware.whose.keepShared": "Keep it for everyone",
+  "settings.hardware.left": {
+    one: "{count} reminder of yours was set here. It still comes to you, and {name} no longer says it.",
+    other: "{count} reminders of yours were set here. They still come to you, and {name} no longer says them.",
+  },
+  "settings.hardware.leftWhich": "What the household is to have",
+  "settings.hardware.leftStarts": "When it is due, Tavi does this: {prompt}",
+  "settings.hardware.leftHint": {
+    one: "If you give it to the household, {name} says it again, everyone at home sees it, and it no longer comes to you.",
+    other: "Those you give to the household {name} says again. Everyone at home sees them, and they no longer come to you.",
+  },
+  "settings.hardware.leftGive": { one: "Give it to the household", other: "Give them to the household" },
   "settings.hardware.whose.me": "Mine",
   "settings.hardware.whose.everyoneHint":
     "For a shared room. It answers from what the household knows and from no one's own memory, reminders or private accounts. Admins can read what is said to it.",
@@ -1138,7 +1153,7 @@ export const settings = {
   "settings.household.writesOnlyHelp": "They send a short code to Tavi on a channel, and you confirm it was them.",
   "settings.household.mainAdmin": "Main admin",
   "settings.household.sharedDevice":
-    "A speaker or a screen beside Tavi speaks as {name}, whoever talks to it: it answers from {name}'s memory, and says aloud the reminders set on it.",
+    "A speaker or a screen beside Tavi answers as the household, whoever talks to it, and uses nothing of anyone’s own memory, reminders or private accounts. You can give a device to one person on its page in Home devices.",
   "settings.household.admin": "Admin",
   "settings.household.member": "Member",
   "settings.household.noDevice": "Signed in on no device",

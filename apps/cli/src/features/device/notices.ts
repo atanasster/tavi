@@ -44,6 +44,15 @@ const SAID_FILE = "said.json";
 const SAID_MAX = 64;
 const SaidSchema = z.array(DeviceNoticeIdSchema);
 
+/** The device whose chat a reminder was set in. */
+export async function deviceSetOn(
+  tasks: Pick<PersistencePort["repositories"]["tasks"], "get">,
+  { originTaskId, originKept }: Pick<Reminder, "originTaskId" | "originKept">,
+): Promise<string | undefined> {
+  const chat = originTaskId === undefined ? undefined : await tasks.get(originTaskId);
+  return chat === undefined ? originKept?.deviceId : deviceOfChat(chat);
+}
+
 export interface DeviceNoticesDependencies {
   readonly dataDirectory: string;
   readonly repositories: Pick<PersistencePort["repositories"], "reminders" | "tasks">;
@@ -100,11 +109,7 @@ export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNoti
     }
   };
 
-  /** The device whose chat a reminder was set in. */
-  const deviceOf = async (reminder: Reminder): Promise<string | undefined> => {
-    const chat = reminder.originTaskId === undefined ? undefined : await tasks.get(reminder.originTaskId);
-    return chat === undefined ? reminder.originKept?.deviceId : deviceOfChat(chat);
-  };
+  const deviceOf = async (reminder: Reminder): Promise<string | undefined> => await deviceSetOn(tasks, reminder);
 
   const noticeOf = async (deviceId: string, reminder: Reminder, fire: ReminderFire, noticeId: string): Promise<DeviceNotice> => {
     const text = reminderText(reminder, fire);

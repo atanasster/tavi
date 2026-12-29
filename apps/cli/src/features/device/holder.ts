@@ -1,4 +1,13 @@
-import { HOUSEHOLD_PRINCIPAL_ID, isHousehold, keyedError, type DeviceRecord } from "@tavi/contracts";
+import {
+  DEFAULT_WORKSPACE_ID,
+  HOUSEHOLD_PRINCIPAL_ID,
+  isHousehold,
+  keyedError,
+  type DeviceRecord,
+  type HubStatus,
+  type PersistencePort,
+} from "@tavi/contracts";
+import { definedOnly } from "@tavi/contracts/util";
 
 import type { DeviceRegistry } from "./registry.js";
 
@@ -36,6 +45,27 @@ export function holderOfDevice({ belongsTo }: Pick<DeviceRecord, "belongsTo">, {
  * It is in no list of devices, so nobody can say that it is one person's.
  */
 export const holderOfOwn = ({ mainPerson, accountsOn }: HomeNow): string => (accountsOn ? HOUSEHOLD_PRINCIPAL_ID : mainPerson);
+
+/**
+ * What each device here answers as once people have accounts, as `HubStatus.devices` has it: said before they do. Only an
+ * owner that runs knows whether Tavi has a device of its own (`hasOwn`).
+ */
+export async function devicesOnceOn(
+  { devices, people }: Pick<PersistencePort["repositories"], "devices" | "people">,
+  hasOwn = false,
+): Promise<NonNullable<HubStatus["devices"]>> {
+  const here = (await people.list(DEFAULT_WORKSPACE_ID)).filter(({ primary, state }) => primary || state === "active");
+  const nameOf = (id: string): string | undefined => here.find(({ principalId }) => principalId === id)?.name;
+  const then: HomeNow = {
+    mainPerson: here.find(({ primary }) => primary)?.principalId ?? "",
+    accountsOn: true,
+    isHere: (id) => nameOf(id) !== undefined,
+  };
+  return [
+    ...(await devices.list()).map((device) => ({ name: device.name, ...definedOnly({ of: nameOf(holderOfDevice(device, then)) }) })),
+    ...(hasOwn ? [{}] : []),
+  ];
+}
 
 /** Whom each device answers as, as it is at each call. */
 export interface DeviceHolders {

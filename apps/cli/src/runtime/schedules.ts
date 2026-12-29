@@ -25,7 +25,9 @@ import { STOPPED_LATE, createDeviceCalls } from "../features/device/calls.js";
 import { createDeviceCatalogs } from "../features/device/catalogs.js";
 import { createDeviceCards } from "../features/device/cards.js";
 import { cardGridsOf } from "../features/device/declared.js";
-import { noticeWaitingManifests } from "../features/device/manifest-notice.js";
+import { noticeHouseholdDevice } from "../features/device/holder-notice.js";
+import { OWN_DEVICE } from "../features/device/holder.js";
+import { type ManifestNoticeDependencies, noticeWaitingManifests } from "../features/device/manifest-notice.js";
 import { createDeviceNotices } from "../features/device/notices.js";
 import { finnhubReader } from "../features/prices/finnhub.js";
 import { pricePages } from "../features/prices/shown.js";
@@ -71,6 +73,7 @@ export function composeSchedules(composed: RoutinesContext) {
     late,
     liveModelReady,
     logger,
+    memoryProfile,
     materializeArtifact,
     mayUseHost,
     messaging,
@@ -375,20 +378,19 @@ export function composeSchedules(composed: RoutinesContext) {
     },
   });
   registerPageTool(tools, { pages: devicePages });
+  /** What is said in the Home of whoever set Tavi up. */
+  const toMainPerson = {
+    postAlert: (input) => chatNotices.postAlert(input),
+    people: () =>
+      access.workspaceIds().flatMap((workspaceId) => {
+        const principalId = access.resolveWorkspace(workspaceId)?.principalId;
+        return principalId === undefined ? [] : [{ workspaceId, principalId }];
+      }),
+    warn: (message, fields) => logger.warn(message, fields),
+  } satisfies ManifestNoticeDependencies;
   devices.onChange(({ kind, device }) => {
     if (kind === "changed") {
-      void noticeWaitingManifests(
-        {
-          postAlert: (input) => chatNotices.postAlert(input),
-          people: () =>
-            access.workspaceIds().flatMap((workspaceId) => {
-              const principalId = access.resolveWorkspace(workspaceId)?.principalId;
-              return principalId === undefined ? [] : [{ workspaceId, principalId }];
-            }),
-          warn: (message, fields) => logger.warn(message, fields),
-        },
-        device,
-      );
+      void noticeWaitingManifests(toMainPerson, device);
       return;
     }
     deviceCards.talked(device.id);
@@ -396,8 +398,28 @@ export function composeSchedules(composed: RoutinesContext) {
     deviceLive.forget(device.id);
     devicePages.forget(device.id);
   });
+  /** As that, in a Home that is started for it: whoever turned accounts on from a terminal may have none yet. */
+  const inTheirHome: ManifestNoticeDependencies = {
+    ...toMainPerson,
+    postAlert: async (input) => {
+      await startHome(input);
+      return await chatNotices.postAlert(input);
+    },
+  };
+  let householdTold: Promise<void> = Promise.resolve();
+  /** Told of a device that answers as the household though nobody said so, as this owner starts and from then on. */
+  const tellHousehold = (deviceId: string): void => {
+    if (!isHousehold(holders.of(deviceId))) return;
+    const device = deviceId === OWN_DEVICE ? ("own" as const) : devices.get(deviceId);
+    if (device === undefined || (device !== "own" && device.belongsTo !== null)) return;
+    // One after another: the first starts the Home that the others are said in.
+    householdTold = householdTold.then(async () => await noticeHouseholdDevice(inTheirHome, device));
+  };
+  for (const { id } of devices.list()) tellHousehold(id);
+  if (memoryProfile.deviceProfile) tellHousehold(OWN_DEVICE);
   // A device that somebody else has from now on: what the one before kept there goes at once.
   holders.onChange((deviceId) => {
+    tellHousehold(deviceId);
     deviceCards.talked(deviceId);
     deviceLive.heldAnew(deviceId);
     devicePages.heldAnew(deviceId);

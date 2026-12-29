@@ -21,6 +21,7 @@ import type { DevicePart } from "../shell/route.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { DeviceAbout } from "./DeviceAbout.js";
 import { DeviceChats } from "./DeviceChats.js";
+import { DeviceBecameShared, DeviceLeftReminders } from "./DeviceWhose.js";
 import { DeviceEveryday } from "./DeviceEveryday.js";
 import { DeviceNow } from "./DeviceNow.js";
 import { DevicePermits } from "./DevicePermits.js";
@@ -123,6 +124,7 @@ function Main(props: Props) {
   const { client } = useWorkspace();
   const rules = useLoaded(() => ask<HardwareRules>(client, "hardware", { action: "rules", id }), [id]).data?.rules.length;
   const change = changes(props);
+  const give = async (to: string) => await change({ action: "belongs", id, to });
   const waiting = shown.data?.reviews.filter(({ state }) => state !== "approved") ?? [];
   const screen = screenOf(inHome.home, id);
   const shows = screen === undefined ? 0 : new Set([...screen.shows, ...screen.asked]).size;
@@ -160,13 +162,28 @@ function Main(props: Props) {
       ))}
       {device.manifests.length === 0 ? <Notice>{t("settings.hardware.saidNothing")}</Notice> : null}
       {inHome.home?.reads === false || !watched.reads ? <Notice>{t("settings.device.notRead")}</Notice> : null}
+      {shown.data === undefined ? null : (
+        <>
+          {/* An older owner says nothing of either. */}
+          {shown.data.whose === undefined ? null : <DeviceBecameShared device={device} whose={shown.data.whose} give={give} />}
+          <DeviceLeftReminders
+            name={device.name}
+            left={shown.data.left ?? []}
+            give={async (reminders) => {
+              const given = await change({ action: "give-reminders", id, reminders });
+              if (given.ok) shown.reload();
+              return given;
+            }}
+          />
+        </>
+      )}
       <DeviceNow device={device} watches={watched.watches} isAway={watched.isAway} />
       <DeviceEveryday
         device={device}
         home={inHome.home}
         settings={settings}
         whose={shown.data?.whose}
-        give={async (to) => await change({ action: "belongs", id, to })}
+        give={give}
         rename={async (name) => await change({ action: "rename", id, name })}
         stand={async (area) => await change({ action: "area", id, area })}
         changeHome={inHome.change}

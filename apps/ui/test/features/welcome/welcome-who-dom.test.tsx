@@ -127,6 +127,19 @@ async function welcome(
 }
 
 describe("who will use Tavi here", () => {
+  it("says what each device becomes before others are let in, and nothing of it to one person", async () => {
+    const { view, card } = await welcome({ ...HUB, devices: [{ name: "Kitchen" }, { name: "Desk", of: "Maya" }, {}] });
+    const lines = () => [...view.querySelectorAll(".notice li")].map((line) => line.textContent);
+    expect(lines()).toEqual([]);
+    await clickSettled(card("My household"));
+    expect(lines()).toEqual([
+      "Kitchen: shared by everyone at home, with nothing of your memory, reminders or private accounts",
+      "Desk: Maya's",
+      "This computer's speaker: shared by everyone at home, with nothing of your memory, reminders or private accounts",
+    ]);
+    expect((await axe.run(view, { rules: { "color-contrast": { enabled: false } } })).violations).toEqual([]);
+  });
+
   it("is asked before the steps of a first run, and one person goes on to them", async () => {
     const { view, sent, steps, loaded, heading, press, card } = await welcome(HUB);
     expect(heading()).toBe("Who will use Tavi here?");

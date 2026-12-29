@@ -190,6 +190,7 @@ export const errors = {
   "error.hardware.badTools": "What its chat may use is 1 to {most} tool ids, such as reminders.list",
   "error.hardware.nobodyToGive": "Nobody with an account here has that name",
   "error.hardware.answering": "{name} is answering somebody now. Try again once it has finished",
+  "error.hardware.notShared": "{name} is one person's now, so nothing was given to the household",
   "error.hardware.badArea": "A place is 1 to 40 characters on one line",
   "error.hardware.nothingWaits": `Nothing of {id} waits for you: see ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `That description of {id} does not wait: it is approved, or another came since. See ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")}, or \`tavi device show {id}\``,

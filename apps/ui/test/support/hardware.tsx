@@ -90,6 +90,8 @@ export interface HardwareState {
   numbers: string[];
   server: HardwareServer;
   reads: { rules: number; settings: number };
+  /** The reader's reminders that were set at the device before it was the household's. */
+  left: NonNullable<HardwareShown["left"]>;
 }
 
 export async function hardware({
@@ -110,6 +112,7 @@ export async function hardware({
   voices = [],
   permits = [],
   takers = { accountsOn: false, people: [{ id: "operator", name: "Maya" }] },
+  left = [],
   named = [],
   rules = { rules: [], offers: { when: [], suggested: [], asks: false, devices: [], chats: [] } },
   settings = { settings: [], connected: true },
@@ -121,6 +124,7 @@ export async function hardware({
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
   door?: HardwareList["door"];
+  left?: HardwareState["left"];
   /** The device a code is answered with, when the page's list is older. */
   answered?: ServedDeviceInfo;
   refuse?: Partial<Record<HardwarePayload["action"], { code: string; message: string }>>;
@@ -160,7 +164,7 @@ export async function hardware({
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
   const asked: HardwarePayload[] = [];
-  const state: HardwareState = shares ?? { devices, waiting, asking, numbers, server, reads: { rules: 0, settings: 0 } };
+  const state: HardwareState = shares ?? { devices, waiting, asking, numbers, server, reads: { rules: 0, settings: 0 }, left };
   const answersAs = ({ belongsTo }: ServedDeviceInfo): string => belongsTo ?? (takers.accountsOn ? "household" : "operator");
   const request = async (command: string, given?: unknown) => {
     if (command === "chats") {
@@ -183,10 +187,12 @@ export async function hardware({
           tools,
           permits,
           whose: { ...takers, answersAs: answersAs(one) },
+          left: state.left,
         },
       };
     if (payload.action === "belongs" && refuse.belongs === undefined)
       state.devices = state.devices.map((each) => (each.id === payload.id ? { ...each, belongsTo: payload.to } : each));
+    if (payload.action === "give-reminders") state.left = state.left.filter(({ reminderId }) => !payload.reminders.includes(reminderId));
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
     if (payload.action === "rules" || payload.action === "settings") state.reads[payload.action] += 1;
     if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };

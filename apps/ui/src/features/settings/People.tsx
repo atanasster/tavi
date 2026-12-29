@@ -213,7 +213,7 @@ function Everyone({
         </>
       )}
       <HomeDefaults household />
-      {mainAdmin === undefined ? null : <p className="setting-help">{t("settings.household.sharedDevice", { name: mainAdmin.name })}</p>}
+      {mainAdmin === undefined ? null : <p className="setting-help">{t("settings.household.sharedDevice")}</p>}
       {invite === undefined ? null : (
         <InviteDialog link={invite.link} askHousehold={askHousehold} origin={origin} onMade={reload} onClose={() => setInvite(undefined)} />
       )}

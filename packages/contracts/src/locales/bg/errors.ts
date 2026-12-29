@@ -190,6 +190,7 @@ export const errors = {
   "error.hardware.badTools": "Разговорът му може да ползва от 1 до {most} инструмента, посочени с имената им, например reminders.list",
   "error.hardware.nobodyToGive": "Тук няма човек с такова име и собствен профил",
   "error.hardware.answering": "{name} в момента отговаря на някого. Опитай отново, след като приключи",
+  "error.hardware.notShared": "{name} вече е на един човек, затова нищо не беше дадено на домакинството",
   "error.hardware.badArea": "Мястото е от 1 до 40 знака на един ред",
   "error.hardware.nothingWaits": `Нищо от {id} не чака одобрение: виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,
   "error.hardware.anotherWaits": `Това описание на {id} не чака: одобрено е или междувременно дойде друго. Виж ${navPathIn(nav, "nav.route.settings", "nav.settings.hardware")} или \`tavi device show {id}\``,

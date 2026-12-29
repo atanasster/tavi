@@ -509,6 +509,10 @@ export const terminal = {
   "cli.door.notOpened":
     "`tavi door serve` is running but could not open these: another program may be using port {port}, or the addresses are not this computer's. It says why in its terminal.",
   "cli.hub.asks": "Other devices sign in with your name and a password. Choose them now.",
+  "cli.hub.devices": "Once people have accounts, your devices answer like this:",
+  "cli.hub.deviceEveryone": "  {device}: shared by everyone at home, with nothing of your memory, reminders or private accounts",
+  "cli.hub.deviceOf": "  {device}: {name}'s",
+  "cli.hub.deviceOwn": "This computer's speaker",
   "cli.hub.yourName": "Your name",
   "cli.hub.badName": "A name has up to 80 characters, on one line.",
   "cli.hub.on": "The hub is on: {name} signs in at",

@@ -257,6 +257,7 @@ export const REPOSITORY_METHODS = methodTable<AsyncPersistenceRepositories>()({
     "list",
     "update",
     "transition",
+    "give",
     "snooze",
     "acknowledge",
     "fires",

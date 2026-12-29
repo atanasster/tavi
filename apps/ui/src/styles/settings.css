@@ -285,6 +285,11 @@
   margin-top: var(--space-3);
 }
 
+/* What the page asks its reader about a device, above its groups: as far from them as they are from each other. */
+.hardware-asks {
+  margin-bottom: var(--space-7);
+}
+
 .hardware-code code {
   font-size: var(--text-2xl);
   letter-spacing: var(--space-1);

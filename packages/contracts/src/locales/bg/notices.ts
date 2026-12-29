@@ -64,6 +64,11 @@ export const notices = {
   "notice.routine.delivery.fix.credentials": "Свържи канала отново и доставката ще продължи сама",
   "notice.routine.delivery.fix.failures":
     "Поправи канала, после пусни доставката отново от доставките на пускането в {path} или пусни рутината отново",
+  "notice.device.household.title": "{name} отговаря като домакинството",
+  "notice.device.household.text":
+    "Не използва нищо от твоята памет, напомняния или лични акаунти, защото всеки в стаята може да му говори. Можеш да го направиш свое в {path}",
+  "notice.device.household.ownTitle": "Колонката на този компютър отговаря като домакинството",
+  "notice.device.household.own": "Не използва нищо от твоята памет, напомняния или лични акаунти, защото всеки в стаята може да му говори",
   "notice.device.manifest.title": "{name} каза какво е",
   "notice.device.manifest.pending":
     "Разгледай го в {path} или с `tavi device show {id}` и го одобри, ако е вярно. Дотогава нищо от описанието не се използва",

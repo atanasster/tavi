@@ -732,6 +732,10 @@ export interface SnoozeReminderResult {
   readonly followUp: ReminderFire;
 }
 
+/** One person's reminder becomes another's, or the household's: said and shown as theirs from its next time on. */
+export const GiveReminderInputSchema = z.strictObject({ reminderId: IdSchema, from: IdSchema, to: IdSchema, now: TimestampSchema });
+export type GiveReminderInput = z.infer<typeof GiveReminderInputSchema>;
+
 export const AcknowledgeReminderFireInputSchema = z.strictObject({ reminderId: IdSchema, fireAt: TimestampSchema, now: TimestampSchema });
 export type AcknowledgeReminderFireInput = z.infer<typeof AcknowledgeReminderFireInputSchema>;
 
@@ -935,6 +939,11 @@ interface ReminderRepositoryPortDefinition {
   list(input: ListRemindersInput): ListRemindersResult;
   update(input: UpdateReminderInput): Reminder;
   transition(input: TransitionReminderInput): Reminder;
+  /**
+   * Gives a reminder that is `from`'s to `to`. It keeps its times and the chat it was set in, and is delivered in the app: a
+   * chat of `from`'s on a messaging app is no place for what is `to`'s.
+   */
+  give(input: GiveReminderInput): Reminder;
   snooze(input: SnoozeReminderInput): SnoozeReminderResult;
   acknowledge(input: AcknowledgeReminderFireInput): ReminderFire;
   fires(input: ListReminderFiresInput): readonly ReminderFireView[];

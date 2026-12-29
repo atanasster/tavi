@@ -37,6 +37,7 @@ import {
   type TodoStatus,
   SnoozeReminderInputSchema,
   TaviError,
+  GiveReminderInputSchema,
   TransitionReminderInputSchema,
   UpdateReminderInputSchema,
   checkReminderSchedule,
@@ -65,6 +66,7 @@ import {
   type ReminderStatus,
   type SnoozeReminderInput,
   type SnoozeReminderResult,
+  type GiveReminderInput,
   type TransitionReminderInput,
   type UpdateReminderInput,
   parseOrThrow,
@@ -509,6 +511,26 @@ export class SqliteReminderRepository implements ReminderRepositoryPort {
           return next === null ? set("done", null, now) : set("active", next, now);
         }
       }
+    });
+  }
+
+  give(input: GiveReminderInput): Reminder {
+    const request = parsed(GiveReminderInputSchema, input, "reminder's new holder");
+    return this.#store.transactionImmediate(() => {
+      const current = this.#current(request.reminderId);
+      if (current.principalId !== request.from || current.kind === "todo")
+        throw new TaviError("NOT_FOUND", `Reminder ${request.reminderId} does not exist`);
+      // The key is unique among its holder's, and names what `from` asked for: a retry of that makes theirs anew, never finds this.
+      this.#db
+        .prepare("UPDATE tavi_reminders SET principal_id = ?, deliver_to_json = ?, operation_key = ?, updated_at = ? WHERE reminder_id = ?")
+        .run(
+          request.to,
+          JSON.stringify({ kind: "app" }),
+          `given:${current.reminderId}`,
+          nextStamp(iso(request.now), current.updatedAt),
+          current.reminderId,
+        );
+      return this.#require(current.reminderId);
     });
   }
 

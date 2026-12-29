@@ -16,7 +16,7 @@ import { readStdin } from "../people/client.js";
 import { hostCaller } from "../people/caller.js";
 import { withAccounts } from "../people/offline.js";
 import type { HubCommandOptions } from "./parse.js";
-import { askAccount, statusText, unanswered } from "./words.js";
+import { devicesText, askAccount, statusText, unanswered } from "./words.js";
 
 /** `tavi hub`: at the owner, or on its database when none is running. */
 export async function hubCliCommand(options: ResolvedDataDirectory<HubCommandOptions>, io: CliIo, typed: TypedAt = {}): Promise<number> {
@@ -74,11 +74,15 @@ export async function hubCliCommand(options: ResolvedDataDirectory<HubCommandOpt
 /** What turns the hub on: with the name and the password asked for when the main admin has none yet. */
 async function turnOnPayload(
   options: HubCommandOptions,
-  { admin }: HubStatus,
+  status: HubStatus,
   io: CliIo,
   typed: TypedAt,
   t: CoreT,
 ): Promise<Extract<HubPayload, { action: "on" }> | number> {
+  const { admin } = status;
+  // Before anything is asked: whoever turns it on may still think again.
+  const devices = devicesText(status, t);
+  if (devices !== undefined) io.stderr(`${terminalText(devices)}\n`);
   const given = definedOnly({
     name: options.name,
     home: options.home,

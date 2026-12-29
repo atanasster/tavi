@@ -111,5 +111,13 @@ export const HubStatusSchema = z.strictObject({
   /** What the home is called, once it was named. */
   home: PersonNameSchema.optional(),
   admin: z.strictObject({ name: PersonNameSchema, hasPassword: z.boolean() }).readonly(),
+  /**
+   * While the hub is off, what each device answers as once it is on: a person by name, or everybody at home without one. With no
+   * `name` of its own it is the speaker of the computer that Tavi runs on. An owner that runs says of that one; a command with none running does not know of it.
+   */
+  devices: z
+    .array(z.strictObject({ name: z.string().optional(), of: z.string().optional() }))
+    .readonly()
+    .optional(),
 });
 export type HubStatus = Readonly<z.infer<typeof HubStatusSchema>>;

@@ -103,6 +103,59 @@ describe("Settings → Home devices, a device's page", () => {
     expect(refused.view.textContent).toContain("Another is called so");
   });
 
+  it("says once that it became the household's, until whoever set Tavi up says whose it is", async () => {
+    const takers = { accountsOn: true, people: [{ id: "operator", name: "Maya" }] };
+    const SAID = "Hall answers as the household";
+    const { view, asked } = await hardware({ at: "hall", takers });
+    expect(view.textContent).toContain(SAID);
+    expect(view.textContent).toContain("everyone in the room hears them");
+    await clickSettled(button(view, "Make it mine"));
+    expect(asked).toEqual([{ action: "belongs", id: "hall", to: "operator" }]);
+    expect(view.textContent).not.toContain(SAID);
+    const kept = await hardware({ at: "hall", takers });
+    await clickSettled(button(kept.view, "Keep it for everyone"));
+    expect(kept.asked).toEqual([{ action: "belongs", id: "hall", to: "household" }]);
+    expect(kept.view.textContent).not.toContain(SAID);
+    const busy = await hardware({
+      at: "hall",
+      takers,
+      refuse: { belongs: { code: "CONFLICT", message: "Hall is answering somebody now" } },
+    });
+    await clickSettled(button(busy.view, "Make it mine"));
+    expect(busy.view.textContent).toContain("Hall is answering somebody now");
+    expect(busy.view.textContent).toContain(SAID);
+    // With no accounts nothing changed.
+    expect((await hardware({ at: "hall" })).view.textContent).not.toContain(SAID);
+  });
+
+  it("offers the household the reminders that were set at it, each by its name", async () => {
+    const takers = { accountsOn: true, people: [{ id: "operator", name: "Maya" }] };
+    const left = [
+      { reminderId: "rem-1", text: "Take the bins out" },
+      { reminderId: "rem-2", text: "Water the plants", prompt: "Look up which plants" },
+    ];
+    const { view, asked } = await hardware({ at: "hall", takers, left });
+    expect(view.textContent).toContain("2 reminders of yours were set here");
+    for (const { text } of left) expect(view.textContent).toContain(text);
+    expect(view.textContent).toContain("Tavi does this: Look up which plants");
+    // One of them is to stay the reader's own.
+    const [bins] = [...view.querySelectorAll<HTMLInputElement>(".hardware-asks input")];
+    await clickSettled(bins);
+    await clickSettled(button(view, "Give it to the household"));
+    expect(asked).toEqual([{ action: "give-reminders", id: "hall", reminders: ["rem-2"] }]);
+    expect(view.textContent).toContain("1 reminder of yours was set here");
+  });
+
+  it("says why nothing was given", async () => {
+    const takers = { accountsOn: true, people: [{ id: "operator", name: "Maya" }] };
+    const left = [{ reminderId: "rem-1", text: "Take the bins out" }];
+    const refuse = { "give-reminders": { code: "CONFLICT", message: "Hall is one person's now" } } as const;
+    const { view } = await hardware({ at: "hall", takers, left, refuse });
+    await clickSettled(button(view, "Give it to the household"));
+    expect(view.textContent).toContain("Hall is one person's now");
+    expect(view.textContent).toContain("Take the bins out");
+  });
+
   it("says whose it is and what that comes to, and is given to somebody else", async () => {
     const takers = {
       accountsOn: true,

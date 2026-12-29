@@ -311,7 +311,7 @@ describe("Settings → People", () => {
     expect(rowIn(view, "Role").textContent).toContain("Main admin");
     expect(choiceOf(view, "Role")).toBeNull();
     for (const label of ["Remove…", "Send a reset link…"]) expect(button(view, label)).toBeUndefined();
-    expect((await household()).view.textContent).toContain("A speaker or a screen beside Tavi speaks as Maya");
+    expect((await household()).view.textContent).toContain("A speaker or a screen beside Tavi answers as the household");
   });
 
   it("asks an admin's own password again when the owner wants it, and does nothing without it", async () => {

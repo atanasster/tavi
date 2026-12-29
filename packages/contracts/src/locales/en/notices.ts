@@ -64,6 +64,11 @@ export const notices = {
   "notice.routine.delivery.why.failures": { other: "{n} sends failed in a row" },
   "notice.routine.delivery.fix.credentials": "Reconnect the channel and delivery resumes on its own",
   "notice.routine.delivery.fix.failures": "Fix the channel, then resume delivery on the run's deliveries in {path}, or resume the routine",
+  "notice.device.household.title": "{name} answers as the household",
+  "notice.device.household.text":
+    "It uses nothing of your memory, reminders or private accounts, since anybody in the room can speak to it. You can make it yours in {path}",
+  "notice.device.household.ownTitle": "This computer's speaker answers as the household",
+  "notice.device.household.own": "It uses nothing of your memory, reminders or private accounts, since anybody in the room can speak to it",
   "notice.device.manifest.title": "{name} says what it is",
   "notice.device.manifest.pending":
     "Look at it in {path}, or with `tavi device show {id}`, and approve it if it is right. Until then nothing it declares is used",
