@@ -10,22 +10,22 @@ import {
 } from "@tavi/contracts";
 
 import { translateNow, useT } from "../../lib/i18n.js";
+import { TickTable } from "../../ui/TickTable.js";
 
 const WORDS = {
   send: "chatPermits.send",
   wake: "chatPermits.wake",
   ask: "chatPermits.ask",
 } as const satisfies Record<ChatPermitName, string>;
-/** Each message to a device is answered there at once: there is no turn of its own to wait for. */
-const OF_A_DEVICE = { send: "chatPermits.tell", ask: "chatPermits.ask" } as const;
-
 /** Whom `from`, a chat or a device, may write to without anybody being asked: each of the reader's other named chats and each device. */
 export function ChatPermits({
+  label,
   from,
   answer,
   busy,
   change,
 }: {
+  readonly label: string;
   readonly from: ChatEnd;
   readonly answer: Pick<ChatsAnswer, "chats" | "devices" | "permits">;
   readonly busy: boolean;
@@ -47,42 +47,34 @@ export function ChatPermits({
       more: name.toLowerCase() === handle ? undefined : name,
     })),
   ].filter(({ end }) => !sameChatEnd(end, from));
+  const canOf = (end: ChatEnd): readonly ChatPermitName[] =>
+    answer.permits.find((one) => sameChatEnd(one.from, from) && sameChatEnd(one.to, end))?.can ?? [];
+  const permit = (to: string, one: ChatPermitName, on: boolean): void => {
+    const other = others.find(({ end }) => end.id === to);
+    if (other === undefined) return;
+    const can = canOf(other.end);
+    // A message that begins a turn is a message left. To a device each is answered there at once: it has no turn to wait for.
+    const next = on ? chatPermitsWhole([...can, one]) : can.filter((had) => had !== one && !(one === "send" && had === "wake"));
+    change({ action: "permit", from: from.id, to, can: [...next] }, () => translateNow("chatPermits.permitted", { name: other.handle }));
+  };
   return (
-    <>
-      {others.map(({ end, handle, label, more }) => {
-        const can = answer.permits.find((one) => sameChatEnd(one.from, from) && sameChatEnd(one.to, end))?.can ?? [];
-        const words: Partial<Record<ChatPermitName, (typeof WORDS)[ChatPermitName] | "chatPermits.tell">> =
-          end.kind === "device" ? OF_A_DEVICE : WORDS;
-        const permit = (one: ChatPermitName, on: boolean): void => {
-          // A message that begins a turn is a message left.
-          const next = on ? chatPermitsWhole([...can, one]) : can.filter((had) => had !== one && !(one === "send" && had === "wake"));
-          change({ action: "permit", from: from.id, to: end.id, can: [...next] }, () =>
-            translateNow("chatPermits.permitted", { name: handle }),
-          );
-        };
-        return (
-          <fieldset className="choices" key={`${end.kind}:${end.id}`}>
-            <legend>
-              {label}
-              {more === undefined ? null : <span className="muted"> · {more}</span>}
-            </legend>
-            {CHAT_PERMITS.map((one) => {
-              const word = words[one];
-              return word === undefined ? null : (
-                <label key={one}>
-                  <input
-                    type="checkbox"
-                    checked={can.includes(one)}
-                    disabled={busy}
-                    onChange={({ target }) => permit(one, target.checked)}
-                  />
-                  {t(word)}
-                </label>
-              );
-            })}
-          </fieldset>
-        );
-      })}
-    </>
+    <TickTable
+      label={label}
+      who={t("chatPermits.who")}
+      columns={CHAT_PERMITS.map((key) => ({ key, label: t(WORDS[key]) }))}
+      rows={others.map(({ end, label: name, more }) => ({
+        key: end.id,
+        name,
+        more,
+        ticks: Object.fromEntries(
+          CHAT_PERMITS.filter((one) => end.kind === "chat" || one !== "wake").map((one) => [
+            one,
+            { on: canOf(end).includes(one), ...(end.kind === "device" && one === "send" ? { label: t("chatPermits.tell") } : {}) },
+          ]),
+        ),
+      }))}
+      busy={busy}
+      onTick={permit}
+    />
   );
 }

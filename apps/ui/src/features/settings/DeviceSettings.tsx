@@ -1,55 +1,53 @@
-import type { HardwarePayload, HardwareSettings, ServedDeviceInfo, ShownDeviceSetting } from "@tavi/contracts";
+import { isSetFromAfar, SETTING_LEVELS, stricterLevel, type SettingLevel, type ShownDeviceSetting } from "@tavi/contracts";
 
-import { useAction } from "../../hooks/use-action.js";
-import { useLoaded } from "../../hooks/use-loaded.js";
-import { LIVE_POLL_MS, usePoll } from "../../hooks/use-poll.js";
+import { useSetting } from "../../hooks/use-setting.js";
 import { useT } from "../../lib/i18n.js";
-import { ask, mapOutcome } from "../../lib/ipc.js";
-import { LoadState, PageNote } from "../../ui/Parts.js";
-import { useWorkspace } from "../shell/Workspace.js";
-import { DeviceSetting, nameOf, type Change } from "./DeviceSetting.js";
+import { LoadState, Notice } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ChoiceRow, SwitchRow } from "../../ui/SettingRow.js";
+import { DeviceSettingRow, nameOf } from "./DeviceSettingRow.js";
+import { useDeviceSettings, type ChangeSetting } from "./use-device-settings.js";
 
-/** What a device is set to: what it says is in force, and what a person wants of it. */
-export function DeviceSettings({ device: { id, name } }: { readonly device: Pick<ServedDeviceInfo, "id" | "name"> }) {
+/** Everything a device can be set to, each with who may change it. */
+export function DeviceSettings({ id }: { readonly id: string }) {
   const t = useT();
-  const { client } = useWorkspace();
-  const { data, error, loading, reload, replace } = useLoaded(
-    () => ask<HardwareSettings>(client, "hardware", { action: "settings", id } satisfies HardwarePayload),
-    [id],
-    { serial: true },
-  );
-  // What waits is taken, and what is set off happens, while somebody looks.
-  usePoll(reload, LIVE_POLL_MS);
-  const { busy, note, tone, run } = useAction(() => undefined);
-  if (data !== undefined && data.settings.length === 0) return null;
-  const change = async (one: ShownDeviceSetting, asked: Change): Promise<void> =>
-    await run("setting", async () => {
-      const answer = await ask<HardwareSettings>(client, "hardware", {
-        action: "set",
-        id,
-        setting: one.id,
-        ...(one.board === null ? {} : { board: one.board }),
-        ...asked,
-      } satisfies HardwarePayload);
-      if (answer.ok) replace(answer.value);
-      return mapOutcome(answer, () => t("settings.device.saved", { setting: nameOf(t, one) }));
-    });
+  const { data, error, loading, reload, change } = useDeviceSettings(id);
   return (
-    <section aria-label={t("settings.device.of", { name })}>
-      <h4>{t("settings.device.title")}</h4>
-      <p className="settings-description">{t("settings.device.hint")}</p>
-      <LoadState error={error} reload={reload} loading={loading && data === undefined}>
-        <PageNote tone={tone} note={note} />
-      </LoadState>
-      {data === undefined || data.connected ? null : <p className="meta-sm">{t("settings.device.away")}</p>}
+    <>
+      <LoadState error={error} reload={reload} loading={loading} />
+      {data === undefined || data.connected ? null : <Notice>{t("settings.device.away")}</Notice>}
       {data?.settings.map((one) => (
-        <DeviceSetting
-          key={`${one.board ?? ""}/${one.id}`}
-          setting={one}
-          busy={busy !== undefined}
-          change={async (asked) => await change(one, asked)}
-        />
+        <SettingGroup key={`${one.board ?? ""}/${one.id}`} title={nameOf(t, one)}>
+          <DeviceSettingRow setting={one} label={t("settings.device.value")} change={change} />
+          {isSetFromAfar(one.level) && !one.held ? <Pinned setting={one} change={change} /> : null}
+          <Level setting={one} change={change} />
+        </SettingGroup>
       ))}
-    </section>
+    </>
+  );
+}
+
+interface Its {
+  readonly setting: ShownDeviceSetting;
+  readonly change: ChangeSetting;
+}
+
+function Pinned({ setting, change }: Its) {
+  const t = useT();
+  const pinned = useSetting(setting.pinned, async (next) => await change(setting, { pinned: next }));
+  return <SwitchRow label={t("settings.device.pin")} help={t("settings.device.pinHint")} setting={pinned} />;
+}
+
+function Level({ setting, change }: Its) {
+  const t = useT();
+  const level = useSetting<string>(setting.level, async (next) => await change(setting, { level: next as SettingLevel }));
+  return (
+    <ChoiceRow label={t("settings.device.level")} setting={level}>
+      {SETTING_LEVELS.filter((one) => stricterLevel(one, setting.leastLevel) === one).map((one) => (
+        <option key={one} value={one}>
+          {t(`settings.device.level.${one}`)}
+        </option>
+      ))}
+    </ChoiceRow>
   );
 }

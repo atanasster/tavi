@@ -35,6 +35,7 @@ async function served(
       unproven: async () => undefined,
       door: async () => undefined,
       doorRuns: async () => false,
+      tools: () => [],
       ports: NO_PORTS,
       listening: undefined,
       repositories,

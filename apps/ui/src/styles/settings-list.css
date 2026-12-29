@@ -76,6 +76,11 @@
   font-size: var(--text-control);
 }
 
+/* Over a page that is a column of its own (a device's), it is on that column's edge already. */
+.settings-column > .settings-up {
+  padding-inline: 0;
+}
+
 /* The setting that a search found: it has the keyboard, and keeps its mark when that moves on. */
 .setting-found {
   outline: var(--focus-width) solid hsl(var(--primary));

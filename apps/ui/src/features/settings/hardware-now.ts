@@ -1,4 +1,4 @@
-import { figureWords, gatewayOf, readingName, type DeviceButton, type HardwareReport } from "@tavi/contracts";
+import { figureWords, gatewayOf, readingName, type DeviceButton, type HardwareReport, type ServedDeviceInfo } from "@tavi/contracts";
 import type { Locale } from "@tavi/contracts/i18n";
 import { definedOnly } from "@tavi/contracts/util";
 
@@ -59,49 +59,126 @@ function toldApart({ id, quantity, title }: NamedReading, all: readonly NamedRea
   return [title === undefined || alike.some((other) => other.title === title) ? id : title];
 }
 
-/**
- * What a board last measured and how it is: "21.5 °C · humidity 41% · measured 14:02 · battery 80%". The time is the oldest
- * figure's; one too old to go by, and the battery of a board that is away, say their own.
- */
-export function nowWords(
+/** The unit of a room's quantity, for a reading that says none. */
+const UNITS: Readonly<Record<string, string | undefined>> = {
+  temperatureC: "Cel",
+  humidityPct: "%",
+  illuminanceLux: "lx",
+  co2Ppm: "ppm",
+  noiseDb: "dB",
+  pressureHpa: "hPa",
+};
+
+type Shown = HardwareReport["readings"][number] & { readonly id: string };
+const withIds = ({ readings }: HardwareReport): readonly Shown[] => readings.map((one) => ({ ...one, id: one.id ?? one.quantity }));
+const namedOf = (all: readonly Shown[]) => all.map(({ id, quantity, title }) => ({ board: null, id, quantity, title }));
+
+/** One reading in words, with its unit: "21.5 °C", "humidity 41%". */
+function readingWords(t: Translate, locale: Locale, { id, quantity, title, unit, value }: Shown, all: readonly Shown[]): string {
+  const named = namedOf(all);
+  return Object.hasOwn(READINGS, quantity)
+    ? [
+        // Two of the same are told apart by what its manifest calls them.
+        ...toldApart({ id, quantity, title }, named),
+        t(READINGS[quantity as keyof typeof READINGS], { value: formatCount(Math.round(value * 10) / 10) }),
+      ].join(" ")
+    : `${readingName(locale, { board: null, id, quantity, title }, named)} ${figureWords(locale, value, unit)}`;
+}
+
+/** The few readings that say most of a device, for its line in a list: the first of those that are not too old to go by. */
+export const mainReadings = (t: Translate, locale: Locale, reports: readonly HardwareReport[]): readonly string[] =>
+  reports
+    .flatMap((report) => {
+      const all = withIds(report);
+      return all.filter(({ stale }) => !stale).map((one) => readingWords(t, locale, one, all));
+    })
+    .slice(0, 2);
+
+interface Charge {
+  readonly pct: number;
+  readonly charging?: boolean | undefined;
+  /** When it was said, of a board that does not say how it is now. */
+  readonly at?: string;
+}
+const chargeOf = ({ battery, health }: HardwareReport): Charge | undefined =>
+  health?.batteryPct === undefined ? battery : { pct: health.batteryPct, ...definedOnly({ charging: health.charging }) };
+
+/** What a board measured last and how it is, a row for each with when that was. */
+export function nowRows(
   t: Translate,
   locale: Locale,
   timeZone: string | undefined,
-  { readings, noticed = [], pressed, battery, lists = [], health }: HardwareReport,
-): readonly string[] {
-  const named = readings.map(({ quantity, id = quantity, title }) => ({ board: null, id, quantity, title }));
-  const shown = readings.map(
-    ({ quantity, id = quantity, unit, title, value, at, stale }): { readonly words: string; readonly at?: string } => {
-      const words = Object.hasOwn(READINGS, quantity)
-        ? [
-            // Two of the same are told apart by what its manifest calls them.
-            ...toldApart({ id, quantity, title }, named),
-            t(READINGS[quantity as keyof typeof READINGS], { value: formatCount(Math.round(value * 10) / 10) }),
-          ].join(" ")
-        : `${readingName(locale, { board: null, id, quantity, title }, named)} ${figureWords(locale, value, unit)}`;
-      return stale ? { words: t("settings.hardware.tooOld", { reading: words, when: when(at, timeZone) }) } : { at, words };
-    },
-  );
-  const oldest = shown.flatMap(({ at }) => at ?? []).toSorted()[0];
-  const charge = health?.batteryPct === undefined ? battery : { pct: health.batteryPct, ...definedOnly({ charging: health.charging }) };
-  const charged = (now: { readonly pct: number; readonly charging?: boolean | undefined; readonly at?: string }): string => {
-    const words = t(now.charging === true ? "settings.hardware.charging" : "settings.hardware.battery", { value: formatCount(now.pct) });
-    return now.at === undefined ? words : t("settings.hardware.saidAt", { what: words, when: when(now.at, timeZone) });
-  };
+  report: HardwareReport,
+): readonly { readonly key: string; readonly label: string; readonly value: string; readonly help?: string }[] {
+  const { noticed = [], pressed, lists = [], health } = report;
+  const all = withIds(report);
+  const named = namedOf(all);
+  const charge = chargeOf(report);
+  const told = (at: string): string => t("settings.hardware.toldAt", { when: when(at, timeZone) });
   return [
-    ...shown.map(({ words }) => words),
-    ...(oldest === undefined ? [] : [t("settings.hardware.measured", { when: when(oldest, timeZone) })]),
-    ...noticed.map((one) => t("settings.hardware.saidAt", { what: noticedWords(t, one), when: when(one.at, timeZone) })),
-    ...(charge === undefined ? [] : [charged(charge)]),
-    ...(pressed === undefined ? [] : [t("settings.hardware.pressed", { button: pressed.button, when: when(pressed.at, timeZone) })]),
-    ...lists.map(({ name, entries, added, changedAt }) => {
-      const held = `${name}: ${entries.join(", ") || "–"}`;
-      if (changedAt === undefined) return held;
-      const what = added.length === 0 ? held : t("settings.hardware.listNew", { list: held, added: added.join(", ") });
-      return t("settings.hardware.saidAt", { what, when: when(changedAt, timeZone) });
-    }),
-    ...(health?.rssi === undefined ? [] : [t("settings.hardware.signal", { value: formatCount(health.rssi) })]),
+    ...all.map(({ id, quantity, title, unit, value, at, stale }) => ({
+      key: `reading ${id}`,
+      label: readingName(locale, { board: null, id, quantity, title }, named),
+      value: figureWords(locale, Math.round(value * 100) / 100, unit ?? UNITS[quantity]),
+      help: t(stale ? "settings.hardware.measuredLong" : "settings.hardware.measuredAt", { when: when(at, timeZone) }),
+    })),
+    ...noticed.map((one) => ({
+      key: `noticed ${one.kind}`,
+      label: t("settings.hardware.noticedIs"),
+      value: noticedWords(t, one),
+      help: told(one.at),
+    })),
+    ...(pressed === undefined
+      ? []
+      : [{ key: "pressed", label: t("settings.hardware.lastPress"), value: pressed.button, help: told(pressed.at) }]),
+    ...lists.map(({ name, entries, added, changedAt }) => ({
+      key: `list ${name}`,
+      label: name,
+      value: entries.join(", ") || "–",
+      ...(changedAt === undefined
+        ? {}
+        : {
+            help:
+              added.length === 0
+                ? told(changedAt)
+                : t("settings.hardware.listAdded", { added: added.join(", "), when: when(changedAt, timeZone) }),
+          }),
+    })),
+    ...(charge === undefined
+      ? []
+      : [
+          {
+            key: "battery",
+            label: t("settings.hardware.batteryIs"),
+            value: t(charge.charging === true ? "settings.hardware.pctCharging" : "settings.hardware.pct", {
+              value: formatCount(charge.pct),
+            }),
+            ...(charge.at === undefined ? {} : { help: told(charge.at) }),
+          },
+        ]),
+    ...(health?.rssi === undefined
+      ? []
+      : [{ key: "signal", label: t("settings.hardware.signalIs"), value: `${formatCount(health.rssi)}\u00a0dBm` }]),
   ];
+}
+
+/** When a device was last heard, by whatever it said: undefined of one that never was. */
+export const lastHeard = ({ parts, reports }: Pick<ServedDeviceInfo, "parts" | "reports">): string | undefined =>
+  [
+    ...parts.flatMap(({ seenAt }) => seenAt ?? []),
+    ...reports.flatMap(({ readings, noticed = [], pressed, battery, health }) => [
+      ...readings.map(({ at, saidAt }) => saidAt ?? at),
+      ...noticed.map(({ at }) => at),
+      ...[pressed, battery, health].flatMap((one) => one?.at ?? []),
+    ]),
+  ]
+    .toSorted()
+    .at(-1);
+
+/** Whether a device is connected now; `new` while nothing of it ever was. */
+export function presenceOf(device: ServedDeviceInfo): "online" | "away" | "new" {
+  if (device.connected) return "online";
+  return device.parts.length === 0 && device.manifests.length === 0 ? "new" : "away";
 }
 
 export const buttonWords = (t: Translate, { button, say, on }: DeviceButton): string =>

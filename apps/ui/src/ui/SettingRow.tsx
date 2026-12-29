@@ -204,6 +204,7 @@ export function TextRow({
   setting,
   name,
   autoComplete,
+  maxLength,
   inputMode,
   disabled = false,
   valid = (value) => value !== "",
@@ -212,8 +213,9 @@ export function TextRow({
   readonly setting: Setting<string>;
   readonly name?: string;
   readonly autoComplete?: string;
+  readonly maxLength?: number;
   /** The keyboard a phone shows for it. */
-  readonly inputMode?: "numeric";
+  readonly inputMode?: "numeric" | "decimal";
   readonly disabled?: boolean;
   /** Whether it may be saved, of what was typed without the spaces around it. */
   readonly valid?: (value: string) => boolean;
@@ -252,6 +254,7 @@ export function TextRow({
             id={ids.field}
             name={name}
             autoComplete={autoComplete}
+            maxLength={maxLength}
             inputMode={inputMode}
             aria-describedby={ids.described}
             aria-invalid={setting.error === undefined ? undefined : true}

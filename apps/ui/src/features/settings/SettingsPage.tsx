@@ -8,8 +8,7 @@ import { withParts } from "../../ui/with-parts.js";
 import { ConnectedApps, type AppsWhere } from "../apps/ConnectedApps.js";
 import { IdeasSettings } from "../ideas/IdeasSettings.js";
 import type { AccountActions } from "../shell/account.js";
-import { AppLink } from "../shell/AppLink.js";
-import { SETTINGS_VIEWS, settingsPath, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
+import { SETTINGS_VIEWS, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
 import { Abilities, WebBrowserSettings } from "./Abilities.js";
 import { Access } from "./Access.js";
@@ -25,7 +24,7 @@ import { MyAccount } from "./MyAccount.js";
 import { People } from "./People.js";
 import { PermissionsSettings } from "./PermissionsSettings.js";
 import { PluginsSettings } from "./PluginsSettings.js";
-import type { OpenSettings } from "./SettingsLink.js";
+import { SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import type { SettingsWaiting } from "./SettingsList.js";
 import { SettingsOverview } from "./SettingsOverview.js";
 import { usePointedSetting } from "./use-pointed-setting.js";
@@ -154,7 +153,7 @@ export function Settings({
           <People key={sub ?? ""} account={account} personId={sub} onOpen={onOpen} />
         );
       case "hardware":
-        return <Hardware key={sub ?? ""} deviceId={sub} />;
+        return <Hardware key={workspaceId} sub={sub} onOpen={onOpen} />;
       case "access":
         return accounts ? (
           <Access />
@@ -209,17 +208,17 @@ export function Settings({
         );
     }
   };
-  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page has its own.
-  const up = under !== undefined ? view : phone && view !== "overview" && apps.appId === undefined ? "overview" : undefined;
+  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page and a device's have their own.
+  const hasOwnUp = apps.appId !== undefined || (view === "hardware" && sub !== undefined);
+  const up = under !== undefined ? view : phone && view !== "overview" && !hasOwnUp ? "overview" : undefined;
   return (
     <>
       {up === undefined ? null : (
-        <nav className="settings-up" aria-label={t("settings.page.up")}>
-          <AppLink className="back-link" href={settingsPath(up)} onFollow={() => onOpen(up)}>
-            <span aria-hidden="true">←</span>{" "}
-            {up === "overview" ? t("settings.overview.title") : SETTINGS_VIEWS.find(({ value }) => value === up)?.label}
-          </AppLink>
-        </nav>
+        <SettingsUp
+          to={[up]}
+          label={up === "overview" ? t("settings.overview.title") : SETTINGS_VIEWS.find(({ value }) => value === up)?.label}
+          onOpen={onOpen}
+        />
       )}
       {page()}
     </>

@@ -105,6 +105,7 @@ export function Reach({ client, taskId, reach }: { readonly client: SettingsClie
           <p className="muted">{t("chatPanel.reach.mayHint")}</p>
           {answer === undefined ? null : (
             <ChatPermits
+              label={t("chatPanel.reach.label")}
               from={{ kind: "chat", id: taskId }}
               answer={answer}
               busy={busy !== undefined}

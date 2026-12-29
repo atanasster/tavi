@@ -64,6 +64,11 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.access.home", help: "settings.access.homeAbout", words: "settings.find.homeNetwork", where: "accounts" },
     { label: "settings.access.tailscale", help: "settings.access.tailscaleAbout", words: "settings.find.tailscale", where: "accounts" },
   ]),
+  ...on("hardware", undefined, [
+    { label: "settings.device.remember", help: "settings.device.rememberHint", words: "settings.find.readings" },
+    { label: "settings.device.comfortable", help: "settings.device.comfortableHint", words: "settings.find.comfort" },
+    { label: "settings.hardware.server.title", words: "settings.find.serverName" },
+  ]),
   ...on("models", undefined, [
     { label: "settings.modelsPage.default", help: "settings.modelsPage.defaultPurpose", words: "settings.find.models" },
     { label: "settings.modelsPage.connections", words: "settings.find.providers" },

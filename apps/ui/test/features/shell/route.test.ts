@@ -17,6 +17,7 @@ import {
   SETTINGS_VIEWS,
   type CenterSection,
   type PageRoute,
+  deviceOfSub,
 } from "../../../src/features/shell/route.js";
 import { mcpReviewPath } from "../../../src/features/settings/McpServers.js";
 import { TASK_STATUS_LABELS } from "../../../src/features/shell/shell.js";
@@ -142,6 +143,17 @@ describe("the page's address", () => {
       }
     for (const view of ["hardware", "people", "models"] as const)
       expect(parseRoute(`/settings/${view}/some%20id`)).toEqual({ ...settings(view), settingsSub: "some id" });
+  });
+
+  it("opens a part of a device's page, and none that there is not", () => {
+    const part = { ...settings("hardware"), settingsSub: "hall/screen" };
+    expect(parseRoute("/settings/hardware/hall/screen")).toEqual(part);
+    expect(routePath(part)).toBe("/settings/hardware/hall/screen");
+    expect(deviceOfSub("hall/screen")).toEqual({ id: "hall", part: "screen" });
+    expect(deviceOfSub("hall")).toEqual({ id: "hall", part: undefined });
+    expect(deviceOfSub(undefined)).toBeUndefined();
+    expect(parseRoute("/settings/hardware/hall/cellar").settingsSub).toBeUndefined();
+    expect(parseRoute("/settings/people/ana/screen").settingsSub).toBeUndefined();
   });
 
   it("sends every address Settings had to where its content is now", () => {

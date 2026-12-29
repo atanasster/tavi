@@ -59,7 +59,14 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
   { at: "apps/discover" },
   { at: "apps/channels" },
   { at: "hardware" },
-  { at: "hardware", open: async (page) => await page.locator(`[aria-controls="hardware-mini-tavi"]`).click() },
+  { at: "hardware", open: async (page) => await page.locator('.setting-row [aria-haspopup="dialog"]').first().click() },
+  { at: "hardware/kitchen" },
+  { at: "hardware/mini-tavi" },
+  ...["screen", "voice", "who", "rules", "settings", "about"].map((part) => ({ at: `hardware/mini-tavi/${part}` })),
+  ...["who", "rules"].map((part) => ({
+    at: `hardware/mini-tavi/${part}`,
+    open: async (page: Page) => await page.locator('.setting-row [aria-haspopup="dialog"]').last().click(),
+  })),
   { at: "people/channels", open: unfold },
   { at: "apps/channels", open: unfold },
 ];

@@ -1,0 +1,516 @@
+// @vitest-environment jsdom
+import type { DeviceReading, DeviceWatch, HardwareHome, ShownDeviceSetting } from "@tavi/contracts";
+import { act } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+import { LIVE_POLL_MS } from "../../../src/hooks/use-poll.js";
+import { close, offered, offeredWords, open, pick } from "../../pick.js";
+import { button, clickSettled, fill, settle } from "../../support/dom.js";
+import { AT, device, DIGEST, ear, GREENHOUSE, HALL, hardware, listed } from "../../support/hardware.js";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const AIR: DeviceReading = { board: null, id: "air", quantity: "temperatureC", unit: "Cel", is: "temperature" };
+const homeOf = (readings: readonly DeviceReading[], over: Partial<HardwareHome> = {}): Omit<HardwareHome, "device"> => ({
+  readings: [...readings],
+  rooms: ["Garden", "Bath"],
+  comfortable: {},
+  otherwise: [],
+  screens: [],
+  reads: true,
+  ...over,
+});
+/** The rows of the page, by what each is called. */
+const rowOf = (view: HTMLElement, name: string, group?: string): HTMLElement => {
+  const groups = [...view.querySelectorAll<HTMLElement>(".setting-group")];
+  const within = group === undefined ? view : groups.find((one) => one.querySelector("h2")?.textContent === group);
+  const row = [...(within?.querySelectorAll<HTMLElement>(".setting-row") ?? [])].find(
+    (one) => one.querySelector(".setting-name")?.firstChild?.textContent === name,
+  );
+  if (row === undefined) throw new Error(`no row is called ${name}`);
+  return row;
+};
+const says = (view: HTMLElement, name: string, group?: string) =>
+  [".setting-value", ".setting-help"].map((part) => rowOf(view, name, group).querySelector(part)?.textContent);
+const combo = (view: HTMLElement, name: string, group?: string) => rowOf(view, name, group).querySelector('[role="combobox"]');
+/** What is picked last: another one than those offered. */
+const pickLast = async (choice: Element | null): Promise<void> => {
+  await open(choice);
+  const last = offered().at(-1)?.[0] ?? "";
+  await close();
+  await pick(choice, last);
+};
+
+describe("Settings → Home devices, a device's page", () => {
+  it("says what its boards measure, each on a line of its own", async () => {
+    const eye = { ...ear, part: "eye" };
+    const { view } = await hardware({
+      at: "greenhouse",
+      devices: [
+        {
+          ...GREENHOUSE,
+          parts: [ear, eye],
+          reports: [
+            {
+              board: "eye",
+              readings: [],
+              noticed: [
+                { kind: "range.distance", distanceMm: 812, at: AT },
+                { kind: "motion.tap", at: AT },
+              ],
+              battery: { pct: 9, at: AT },
+            },
+            {
+              board: "ear",
+              readings: [
+                { quantity: "temperatureC", value: 21.46, at: AT, stale: false },
+                { quantity: "humidityPct", value: 41, at: AT, stale: true },
+                { quantity: "soilMoisture", id: "soil", unit: "%", title: "Soil of the bed", value: 31.5, at: AT, stale: false },
+              ],
+              pressed: { button: "top", at: AT },
+              lists: [
+                { name: "Poses", entries: ["Wave", "Rest"], added: ["Rest"], changedAt: AT },
+                { name: "Rooms", entries: [], added: [] },
+              ],
+              health: { uptime: 60, batteryPct: 80, charging: true, rssi: -61, at: AT },
+            },
+          ],
+        },
+      ],
+    });
+    const now = [...view.querySelectorAll(".setting-group")].find((one) => one.querySelector("h2")?.textContent === "Now");
+    const rows = [...(now?.querySelectorAll(".setting-row") ?? [])].map((row) =>
+      [".setting-name", ".setting-value", ".setting-help"].map((part) => row.querySelector(part)?.textContent),
+    );
+    expect(rows).toEqual([
+      ["Last noticed, on eye", expect.stringContaining("nearest thing 81\u00a0cm away"), expect.stringMatching(/^Said /u)],
+      ["Last noticed, on eye", "tapped", expect.stringMatching(/^Said /u)],
+      ["Battery, on eye", "9%", expect.stringMatching(/^Said /u)],
+      ["Temperature, on ear", "21.46\u00a0°C", expect.stringMatching(/^Measured /u)],
+      ["Humidity, on ear", "41%", expect.stringMatching(/^Measured .+, which is too long ago to go by$/u)],
+      ["Soil of the bed, on ear", "31.5%", expect.stringMatching(/^Measured /u)],
+      ["Last button pressed, on ear", "top", expect.stringMatching(/^Said /u)],
+      ["Poses, on ear", "Wave, Rest", expect.stringMatching(/^Added at the device: Rest, /u)],
+      ["Rooms, on ear", "–", undefined],
+      ["Battery, on ear", "80%, charging", undefined],
+      ["Wi-Fi signal, on ear", "-61\u00a0dBm", undefined],
+    ]);
+  });
+
+  it("is named as it is typed, and keeps what was refused", async () => {
+    const { view, asked, press } = await hardware({ at: "hall" });
+    await fill(view.querySelector('input[name="name"]'), "Оранжерия");
+    await press("Save");
+    expect(asked).toEqual([{ action: "rename", id: "hall", name: "Оранжерия" }]);
+    const refused = await hardware({ at: "hall", refuse: { rename: { code: "CONFLICT", message: "Another is called so" } } });
+    await fill(refused.view.querySelector('input[name="name"]'), "Greenhouse");
+    await refused.press("Save");
+    expect(refused.view.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Greenhouse");
+    expect(refused.view.textContent).toContain("Another is called so");
+  });
+
+  it("offers what somebody is to look at first, and leads to every part of it", async () => {
+    const { view, follow, where } = await hardware({ at: "greenhouse" });
+    const review = view.querySelector(".hardware-review") as HTMLElement;
+    const first = [...view.querySelectorAll(".setting-group")].find(
+      (group) => !review.contains(group) && !group.contains(review),
+    ) as Element;
+    expect(review.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const links = [...view.querySelectorAll('a[href^="/settings/hardware/greenhouse/"] .setting-name')].map((one) => one.textContent);
+    // It has no screen that shows the home, and nothing to be set.
+    expect(links).toEqual(["Voice", "Who can use it", "Rules", "About this device"]);
+    await follow("Rules");
+    expect(where.now).toBe("greenhouse/rules");
+    expect(view.querySelector("h1")?.textContent).toBe("Rules");
+    await follow("Greenhouse");
+    expect(where.now).toBe("greenhouse");
+  });
+
+  it("has its volume and brightness on its page, and everything else on another", async () => {
+    const lets = { level: "preference", leastLevel: "preference", restarts: false, pinned: false, waits: false, held: false } as const;
+    const settings: ShownDeviceSetting[] = [
+      { ...lets, board: null, id: "volume", type: "integer", min: 0, max: 100, unit: "%", wanted: 60 },
+      { ...lets, board: null, id: "colour", title: "Glow", type: "string", values: ["warm", "cold"], default: "warm" },
+    ];
+    const { view, asked } = await hardware({ at: "hall", settings: { connected: true, settings } });
+    const slider = rowOf(view, "Volume", "Everyday").querySelector('input[type="range"]') as HTMLInputElement;
+    expect(slider.value).toBe("60");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(slider, "35");
+      slider.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // It is set once it is let go, not at each step on the way.
+    expect(asked).toEqual([]);
+    await act(async () => slider.dispatchEvent(new Event("change", { bubbles: true })));
+    await settle();
+    expect(asked).toEqual([{ action: "set", id: "hall", setting: "volume", value: 35 }]);
+    expect(view.textContent).not.toContain("Glow");
+    expect(view.querySelector('a[href="/settings/hardware/hall/settings"]')).not.toBeNull();
+  });
+
+  describe("its room", () => {
+    it("is one there is, a new one or none, of the device and of what it measures at once", async () => {
+      const { view, asked, press, dialog } = await hardware({ at: "hall", home: homeOf([AIR]) });
+      expect(says(view, "Room")[1]).toContain("Choose one, and its readings");
+      await open(combo(view, "Room"));
+      expect(offeredWords()).toEqual(["No room", "Garden", "Bath", "A new room…"]);
+      await close();
+      await pick(combo(view, "Room"), "Bath");
+      await pickLast(combo(view, "Room"));
+      const name = () => dialog().querySelector<HTMLInputElement>('input[name="room"]');
+      // One that has stood nowhere yet may give the room its own name.
+      expect(name()?.value).toBe("Hall");
+      await fill(name(), "Terrace");
+      await press("Add the room");
+      expect(asked).toEqual([
+        { action: "room", id: "hall", room: "Bath" },
+        { action: "area", id: "hall", area: "Bath" },
+        { action: "room", id: "hall", room: "Terrace" },
+        { action: "area", id: "hall", area: "Terrace" },
+      ]);
+    });
+
+    it.each([
+      ["Balcony", "Balcony"],
+      ["A place whose name is longer than a room's", ""],
+    ])("may be a new one called as where it stands: %s", async (area, room) => {
+      const { view, dialog } = await hardware({ at: "hall", devices: [{ ...HALL, area }], home: homeOf([AIR]) });
+      expect(says(view, "Room")[1]).toContain(`It stands in “${area}”.`);
+      await pickLast(combo(view, "Room"));
+      expect(dialog().querySelector<HTMLInputElement>('input[name="room"]')?.value).toBe(room);
+    });
+
+    it("is where a device stands that measures nothing", async () => {
+      const { view, asked } = await hardware({ at: "greenhouse", home: homeOf([]) });
+      expect(combo(view, "Room")?.textContent).toBe("Garden");
+      await pick(combo(view, "Room"), "");
+      expect(asked).toEqual([{ action: "area", id: "greenhouse", area: null }]);
+    });
+
+    it("asks before it is left, where that deletes what is remembered", async () => {
+      const home = homeOf([{ ...AIR, room: "Garden" }], { history: { kinds: ["temperature"], keep: "year" } });
+      const { view, asked, inDialog, dialog } = await hardware({ at: "greenhouse", home });
+      await pick(combo(view, "Room"), "");
+      expect(dialog().textContent).toContain("Take it out of its room?");
+      expect(asked).toEqual([]);
+      await inDialog("Delete it");
+      expect(asked).toEqual([
+        { action: "room", id: "greenhouse", room: null },
+        { action: "area", id: "greenhouse", area: null },
+      ]);
+    });
+
+    it("is one for each reading where they are not all in one, or two are of a kind", async () => {
+      const { view, asked } = await hardware({
+        at: "hall",
+        home: homeOf([
+          { ...AIR, room: "Garden" },
+          { ...AIR, id: "bottom" },
+        ]),
+      });
+      expect(says(view, "Room")[1]).toBe("Where it stands.");
+      expect(combo(view, "Room of Temperature (air)")?.textContent).toBe("Garden");
+      expect(combo(view, "Room of Temperature (bottom)")?.textContent).toBe("No room");
+      await pick(combo(view, "Room of Temperature (bottom)"), "Bath");
+      expect(asked).toEqual([{ action: "room", id: "hall", reading: "bottom", room: "Bath" }]);
+    });
+
+    it("names what was left out of it, and what Tavi keeps in another unit", async () => {
+      const moss: DeviceReading = { board: null, id: "moss", quantity: "moss", title: "Moss", unit: "%", is: "of:moss" };
+      const steam: DeviceReading = { board: null, id: "steam", quantity: "temperatureC", title: "Steam", unit: "[degF]" };
+      const { view, dialog, inDialog } = await hardware({ at: "hall", home: homeOf([moss, steam]) });
+      expect(view.textContent).toContain("Tavi keeps them in another unit: Temperature (°F).");
+      await pickLast(combo(view, "Room"));
+      await fill(dialog().querySelector('input[name="room"]'), "Terrace");
+      await inDialog("Add the room");
+      // The room was saved: only what it left out is said, on the page.
+      expect(view.querySelector("dialog")).toBeNull();
+      expect(view.querySelector('[role="alert"]')).toBeNull();
+      expect(view.textContent).toContain("Not in that room: Moss. Another sensor measures the same there");
+      const all = await hardware({ at: "hall", home: homeOf([{ ...moss, room: "BATH" }]) });
+      await pick(combo(all.view, "Room"), "Bath");
+      expect(all.view.textContent).not.toContain("Not in that room");
+    });
+  });
+
+  it("keeps a place that is no room when a room is chosen, and has it changed by itself", async () => {
+    const { view, asked, press } = await hardware({ at: "hall", devices: [{ ...HALL, area: "By the window" }], home: homeOf([AIR]) });
+    await pick(combo(view, "Room"), "Bath");
+    await fill(rowOf(view, "Where it stands").querySelector("input"), "On the shelf");
+    await press("Save");
+    expect(asked).toEqual([
+      { action: "room", id: "hall", room: "Bath" },
+      { action: "area", id: "hall", area: "On the shelf" },
+    ]);
+  });
+
+  it("says why a room was refused, whole or half, and keeps asking where that deletes something", async () => {
+    const no = { code: "UNAVAILABLE", message: "Not now." };
+    const half = await hardware({ at: "hall", home: homeOf([AIR]), refuse: { area: no } });
+    await pick(combo(half.view, "Room"), "Bath");
+    expect(half.asked.map(({ action }) => action)).toEqual(["room", "area"]);
+    expect(half.view.textContent).toContain("Not now.");
+    const home = homeOf([{ ...AIR, room: "Garden" }], { history: { kinds: ["temperature"], keep: "year" } });
+    const whole = await hardware({ at: "greenhouse", home, refuse: { room: no } });
+    await pick(combo(whole.view, "Room"), "");
+    await whole.inDialog("Delete it");
+    expect(whole.dialog().textContent).toContain("Not now.");
+    expect(whole.asked.map(({ action }) => action)).toEqual(["room"]);
+  });
+
+  it("knows what a board measures as soon as it is approved here", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval"] });
+    try {
+      const home = homeOf([]);
+      const { view, asked, state } = await hardware({ at: "greenhouse", home });
+      expect(says(view, "Room")[1]).toBe("Where it stands.");
+      Object.assign(home, { readings: [AIR] });
+      state.devices = [{ ...GREENHOUSE, manifests: [{ ...listed, state: "approved" }] }];
+      await act(async () => await vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+      await settle();
+      await pick(combo(view, "Room"), "Bath");
+      expect(asked).toEqual([
+        { action: "room", id: "greenhouse", room: "Bath" },
+        { action: "area", id: "greenhouse", area: "Bath" },
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says who can use it, another device too", async () => {
+    const itself = { holder: { kind: "device", id: "hall" }, name: "Hall", can: ["see", "read"] } as const;
+    const nobody = await hardware({ at: "hall", permits: [itself] });
+    expect(says(nobody.view, "Who can use it")[0]).toBe("Only its own chat");
+    const other = { holder: { kind: "device", id: "greenhouse" }, name: "Greenhouse", can: ["see"] } as const;
+    const one = await hardware({ at: "hall", permits: [itself, other] });
+    expect(says(one.view, "Who can use it")[0]).toBe("1 other device");
+    const ada = { holder: { kind: "person", id: "operator" }, name: "Ada", can: ["see"] } as const;
+    const both = await hardware({ at: "hall", permits: [itself, other, ada] });
+    expect(says(both.view, "Who can use it")[0]).toBe("1 person · 1 other device");
+  });
+
+  it("has a volume typed while nobody has said what it is, and a figure below zero typed on any keyboard", async () => {
+    const lets = { level: "preference", leastLevel: "preference", restarts: false, pinned: false, waits: false, held: false } as const;
+    const settings: ShownDeviceSetting[] = [
+      { ...lets, board: null, id: "volume", type: "integer", min: 0, max: 100, unit: "%" },
+      { ...lets, board: null, id: "offset", title: "Offset", type: "number", min: -10, max: 10, default: 0 },
+    ];
+    const { view, asked, press } = await hardware({ at: "hall", settings: { connected: true, settings } });
+    const volume = rowOf(view, "Volume", "Everyday").querySelector("input") as HTMLInputElement;
+    expect([volume.type, volume.inputMode, volume.value]).toEqual(["text", "decimal", ""]);
+    await fill(volume, "0");
+    await press("Save");
+    expect(asked).toEqual([{ action: "set", id: "hall", setting: "volume", value: 0 }]);
+    const all = await hardware({ at: "hall/settings", settings: { connected: true, settings } });
+    expect(rowOf(all.view, "Set to", "Offset").querySelector("input")?.inputMode).toBe("");
+  });
+
+  describe("what a device watches", () => {
+    const said = { since: "2026-12-28T08:00:00.000Z", heard: "2026-12-28T09:30:00.000Z", on: false, lost: false };
+    const SINK: DeviceWatch = { board: null, id: "sink", is: "water", said };
+    type Refusals = Record<string, { code: string; message: string }>;
+    const watching = async (watches: DeviceWatch[], refuse: Refusals = {}) => await hardware({ at: "hall", watches, refuse });
+    const LEAK = "Leak sensor";
+    const beat = async (ms = LIVE_POLL_MS): Promise<void> => {
+      await act(async () => await vi.advanceTimersByTimeAsync(ms));
+      await settle();
+    };
+
+    it("is said as each sensor said last, and never as well of one that is not heard", async () => {
+      const lost = { ...said, lost: true };
+      const { view } = await watching([
+        SINK,
+        { board: null, id: "tub", is: "water", said: lost },
+        { board: null, id: "boiler", is: "co", name: "Boiler", said: { ...lost, on: true } },
+        { board: null, id: "way", is: "door", said: { ...lost, on: true } },
+        { board: null, id: "pane", is: "window" },
+        { board: null, id: "radar", is: "presence" },
+      ]);
+      const names = ["Leak sensor (sink)", "Leak sensor (tub)", "Boiler", "Door", "Window", "Presence sensor"];
+      expect(names.map((name) => says(view, name, "Now")[0])).toEqual([
+        "No leak.",
+        expect.stringMatching(/^Not heard since .+ How it is now is not known\.$/u),
+        expect.stringMatching(/^Carbon monoxide, since .+ Not heard since .+: it counts as an alarm until/u),
+        expect.stringMatching(/^Not heard since /u),
+        "Not heard yet. How it is now is not known.",
+        "It senses whether somebody is there, which is not shown here.",
+      ]);
+      expect(view.textContent).toContain("This is no certified alarm.");
+    });
+
+    it("is not known while Tavi is not reached, and an alarm that sounded stays one", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval"] });
+      try {
+        const refuse: Refusals = {};
+        const { view } = await watching([SINK, { board: null, id: "boiler", is: "co", said: { ...said, on: true } }], refuse);
+        const both = () => [LEAK, "Carbon monoxide alarm"].map((name) => says(view, name, "Now")[0]);
+        expect(both()).toEqual(["No leak.", expect.stringMatching(/^Carbon monoxide, since [^N]+$/u)]);
+        refuse["watches"] = { code: "UNAVAILABLE", message: "Tavi is not there" };
+        await beat();
+        expect(both()).toEqual([expect.stringMatching(/^Not heard since /u), expect.stringMatching(/^Carbon .+ it counts as an alarm/u)]);
+        delete refuse["watches"];
+        await beat();
+        expect(both()[0]).toBe("No leak.");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is not known either once Tavi hangs, and is looked at at once when the page is shown again", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "Date"] });
+      try {
+        const refuse: Refusals = {};
+        const { view } = await watching([SINK], refuse);
+        const leak = () => says(view, LEAK, "Now")[0];
+        expect(leak()).toBe("No leak.");
+        // The computer slept, and no beat came meanwhile.
+        vi.setSystemTime(Date.now() + 3_600_000);
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        await settle();
+        expect(leak()).toBe("No leak.");
+        refuse["watches"] = { code: "HANGS", message: "" };
+        await beat(3 * LIVE_POLL_MS);
+        expect(leak()).toMatch(/^Not heard since /u);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is not left standing as the page is shown again and Tavi says nothing", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval", "Date"] });
+      try {
+        const refuse: Refusals = {};
+        const { view } = await watching([SINK], refuse);
+        refuse["watches"] = { code: "HANGS", message: "" };
+        vi.setSystemTime(Date.now() + 3_600_000);
+        await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+        expect(says(view, LEAK, "Now")[0]).toMatch(/^Not heard since /u);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("has a room and a name, and a door may be a window", async () => {
+      const { view, asked, press } = await watching([
+        { ...SINK, board: "near" },
+        { board: null, id: "way", is: "door", room: "Kitchen" },
+      ]);
+      expect(view.textContent).not.toContain("certified");
+      await pick(combo(view, "Room", LEAK), "Kitchen");
+      await fill(rowOf(view, "Its name", LEAK).querySelector("input"), "Under the sink");
+      await press("Save");
+      await pick(combo(view, "It is a", "Door"), "window");
+      expect(asked).toEqual([
+        { action: "place", id: "hall", sensor: "sink", board: "near", room: "Kitchen" },
+        { action: "place", id: "hall", sensor: "sink", board: "near", name: "Under the sink" },
+        { action: "place", id: "hall", sensor: "way", is: "window" },
+      ]);
+    });
+
+    it("keeps a name that was refused, and says why", async () => {
+      const { view, press } = await watching([SINK], { place: { code: "CONFLICT", message: "The home is full" } });
+      const name = rowOf(view, "Its name", LEAK).querySelector("input") as HTMLInputElement;
+      await fill(name, "Under the sink");
+      await press("Save");
+      expect(view.textContent).toContain("The home is full");
+      expect(name.value).toBe("Under the sink");
+    });
+  });
+
+  describe("about it", () => {
+    it("says what it is in the household's words, and gives its maker's back", async () => {
+      const { view, asked, press } = await hardware({ at: "hall/about", devices: [{ ...HALL, about: "Watches the coats." }] });
+      const about = () => view.querySelector('input[name="about"]') as HTMLInputElement;
+      expect(about().value).toBe("Watches the coats.");
+      await fill(about(), " Watches the door. ");
+      await press("Save");
+      await fill(about(), "");
+      await press("Save");
+      expect(asked).toEqual([
+        { action: "about", id: "hall", about: "Watches the door." },
+        { action: "about", id: "hall", about: null },
+      ]);
+    });
+
+    it("tells of each board, what its buttons ask, and what of its maker's was approved", async () => {
+      const eye = { ...ear, part: "eye" };
+      const { view, press, dialog } = await hardware({
+        at: "greenhouse/about",
+        devices: [
+          {
+            ...GREENHOUSE,
+            manifests: [{ ...listed, state: "approved" }],
+            parts: [
+              ear,
+              eye,
+              { ...eye, part: "uno", cable: { port: "/dev/ttyACM0", baud: 115_200 } },
+              { ...eye, part: "mega", cable: { port: "greenhouse/eye/m1", baud: 115_200 } },
+            ],
+            reports: [
+              { board: "ear", readings: [], health: { uptime: 60, at: AT } },
+              { board: "uno", readings: [], names: DIGEST },
+            ],
+            buttons: [{ button: "top", say: "What is next?", lang: null, on: "hold" }],
+          },
+        ],
+        review: { ...listed, state: "approved", texts: [], manifest: {}, alsoOn: [] },
+      });
+      expect(says(view, "ear")[1]).toBe("Connected now");
+      expect(says(view, "eye")[1]).toMatch(/^Last connected /u);
+      expect(says(view, "uno")[1]).toMatch(/ · On the cable at \/dev\/ttyACM0 · Its description is not here yet/u);
+      expect(says(view, "mega")[1]).toContain(" · Plugged into greenhouse/eye, which calls it m1");
+      // One on a cable is replaced by plugging another in.
+      expect(view.querySelector('[aria-label="Replace eye with a new board"]')).not.toBeNull();
+      expect(view.querySelector('[aria-label="Replace uno with a new board"]')).toBeNull();
+      expect(view.textContent).toContain("The button top asks “What is next?” when it is held.");
+      expect(view.querySelector(".hardware-review")?.textContent).toContain("Comfort coach");
+      expect(button(view, "Approve")).toBeUndefined();
+      await press("More for uno");
+      await press("Take out uno");
+      expect(dialog().textContent).toContain("once its port is given again");
+    });
+
+    it("puts a reading right by what a better instrument shows, and says by how much", async () => {
+      const surface: DeviceReading = { ...AIR, id: "surface", measureMs: 5_000, correctedBy: "trim" };
+      const { view, asked, press, dialog, inDialog } = await hardware({ at: "hall/about", home: homeOf([surface]) });
+      expect(view.textContent).toContain("Readings from before stay as they were.");
+      const other = () => dialog().querySelector("input");
+      await press("Correct Temperature");
+      expect(dialog().textContent).toContain("Temperature: this device shows 21.34\u00a0°C now.");
+      await fill(other(), "22");
+      expect(dialog().textContent).toContain("Once corrected, it will show about 0.66\u00a0°C more.");
+      await fill(other(), "18,6");
+      expect(dialog().textContent).toContain("Once corrected, it will show about 2.74\u00a0°C less.");
+      await clickSettled(dialog().querySelector('button[type="submit"]'));
+      expect(view.textContent).toContain("Temperature showed 21.34\u00a0°C. From now on it is corrected by -2.7\u00a0°C.");
+      await press("Correct Temperature");
+      await inDialog("Back to uncorrected");
+      expect(view.textContent).toContain("Temperature is no longer corrected.");
+      expect(asked).toEqual([
+        { action: "measure", id: "hall", reading: "surface" },
+        { action: "correct", id: "hall", reading: "surface", shows: 18.6 },
+        { action: "measure", id: "hall", reading: "surface" },
+        { action: "correct", id: "hall", reading: "surface", shows: null },
+      ]);
+      const refused = await hardware({
+        at: "hall/about",
+        home: homeOf([surface]),
+        refuse: { correct: { code: "UNAVAILABLE", message: "hall is not connected now." } },
+      });
+      await refused.press("Correct Temperature");
+      await fill(refused.dialog().querySelector("input"), "18.6");
+      await clickSettled(refused.dialog().querySelector('button[type="submit"]'));
+      expect(refused.dialog().textContent).toContain("hall is not connected now.");
+      expect(refused.dialog().querySelector("input")?.value).toBe("18.6");
+    });
+  });
+
+  it("goes back to the list once it is removed", async () => {
+    const { view, press, inDialog, where } = await hardware({ at: "hall/about", devices: [HALL, device("attic", "Attic")] });
+    await press("Remove…");
+    await inDialog("Remove Hall");
+    expect(where.now).toBeUndefined();
+    expect(view.textContent).toContain("Hall is removed. Its chat stays.");
+  });
+});

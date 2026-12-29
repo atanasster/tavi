@@ -9,9 +9,8 @@ import { ask, type Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
 import { Modal } from "../../ui/Modal.js";
-import { Failure, Notice } from "../../ui/Parts.js";
-import { RowAction } from "../../ui/RowAction.js";
-import { withParts } from "../../ui/with-parts.js";
+import { Failure } from "../../ui/Parts.js";
+import { ActionRow } from "../../ui/SettingRow.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import type { AskHardware } from "./units.js";
 
@@ -32,18 +31,25 @@ export function ServerName({
   // Only a help: the page does without it where it could not be read.
   if (data === undefined) return null;
   return (
-    <div className="hardware-server">
-      <p className="muted">
-        {withParts(t("settings.hardware.server.name"), { name: <strong>{data.name}</strong> })}
-        {data.addresses.length === 0
-          ? null
-          : ` ${t("settings.hardware.server.at", { where: data.addresses.map((address) => hostAndPort(address, data.port)).join(", ") })}`}
-      </p>
-      <RowAction aria-label={t("settings.hardware.server.changeLabel")} onClick={() => setChanging(true)}>
-        {t("settings.hardware.server.change")}
-      </RowAction>
-      {data.addresses.length === 0 ? <Notice>{t("settings.hardware.server.nowhere")}</Notice> : null}
-      {data.hidden === undefined ? null : <Notice>{t(`settings.hardware.server.hidden.${data.hidden}`)}</Notice>}
+    <>
+      <ActionRow
+        label={t("settings.hardware.server.title")}
+        help={
+          data.addresses.length === 0
+            ? t("settings.hardware.server.nowhere")
+            : t("settings.hardware.server.at", { where: data.addresses.map((address) => hostAndPort(address, data.port)).join(", ") })
+        }
+        state={data.name}
+        {...(data.hidden === undefined ? {} : { error: t(`settings.hardware.server.hidden.${data.hidden}`) })}
+        deeds={[
+          {
+            label: t("settings.hardware.server.change"),
+            name: t("settings.hardware.server.changeLabel"),
+            asks: true,
+            onPress: () => setChanging(true),
+          },
+        ]}
+      />
       {changing ? (
         <RenameServer
           server={data}
@@ -55,7 +61,7 @@ export function ServerName({
           onClose={() => setChanging(false)}
         />
       ) : null}
-    </div>
+    </>
   );
 }
 

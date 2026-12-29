@@ -6,6 +6,7 @@ import {
   DEVICE_PARTS_MAX,
   IPC_PASSWORD_NEEDED,
   type HardwareAsking,
+  type HardwareList,
   type HardwarePayload,
   type HardwareShown,
   type JoinUnit,
@@ -41,6 +42,7 @@ const HOUSE = {
   unproven: async () => undefined,
   door: async () => "on",
   doorRuns: async () => true,
+  tools: () => ["web_search", "chats.send", "Not one a chat can be held to"],
   ports: NO_PORTS,
   listening: undefined,
   server: undefined,
@@ -276,11 +278,30 @@ describe("the devices of a home, from a page", () => {
     });
   });
 
+  it("are connected while a board of theirs says how it is, or a sidecar of their own is there", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry, repositories) => {
+      await registry.add("hall", "Hall");
+      await registry.add("cellar", "Cellar");
+      await registry.admit("hall", "ear", DIGEST);
+      const isConnected = async (over: Partial<HardwareDependencies>) => {
+        const deps = { ...HOUSE, registry, repositories, dataDirectory: directory, ...over } as unknown as HardwareDependencies;
+        const answer = (await hardwareCommand(deps, { action: "list" }, hostCaller(true))) as { result: HardwareList };
+        return Object.fromEntries(answer.result.devices.map(({ id, connected }) => [id, connected]));
+      };
+      const reportOf = (health: object) => async () => [{ board: "ear", readings: [], ...health }] as never;
+      expect(await isConnected({ reports: reportOf({}) })).toEqual({ hall: false, cellar: false });
+      expect(await isConnected({ reports: reportOf({ health: { uptime: 1, at: nowTimestamp() } }) })).toMatchObject({ hall: true });
+      // What serves a device's boards is no board of its own.
+      expect(await isConnected({ reports: reportOf({}), hasSidecar: () => true })).toEqual({ hall: false, cellar: true });
+    });
+  });
+
   it("speak as the household says, in a voice that is set up where their boards are heard", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry, repositories) => {
       await registry.add("hall", "Hall");
-      const deps = { registry, repositories, dataDirectory: directory } as unknown as HardwareDependencies;
+      const deps = { registry, repositories, dataDirectory: directory, tools: HOUSE.tools } as unknown as HardwareDependencies;
       const reports = async () => [];
       const ask = async (payload: HardwarePayload) =>
         await hardwareCommand({ ...deps, reports, answers: async () => true, hasSidecar: () => false }, payload, hostCaller(true));
@@ -308,7 +329,10 @@ describe("the devices of a home, from a page", () => {
       );
       expect(await speech({ voice: "maria" })).toMatchObject(refusedWith("hardware.noVoice", "INVALID_INPUT"));
       expect(await speech({ voice: "ivan" })).toMatchObject({ result: { device: { voice: "ivan" } } });
-      expect(await ask({ action: "show", id: "hall" })).toMatchObject({ result: { voices: [{ name: "ivan", lang: "bg" }] } });
+      expect(await ask({ action: "show", id: "hall" })).toMatchObject({
+        // `chats.send` too, which a schedule may not list.
+        result: { voices: [{ name: "ivan", lang: "bg" }], tools: ["chats.send", "web_search"] },
+      });
       expect(await speech({ language: null, voice: null, tools: null })).toMatchObject({
         result: { device: { language: null, voice: null, voiceCore: null } },
       });
@@ -394,6 +418,7 @@ describe("the devices of a home, from a page", () => {
         states: undefined,
         reports: async () => [],
         doorRuns: async () => false,
+        tools: () => [],
         ports: NO_PORTS,
         listening: undefined,
         ticket: undefined,

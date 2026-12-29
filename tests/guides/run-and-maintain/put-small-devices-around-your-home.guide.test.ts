@@ -63,10 +63,8 @@ walkGuide("run-and-maintain/put-small-devices-around-your-home", {
       const page = await walk.open("/settings/hardware");
       await page.getByText("Kitchen", { exact: true }).first().waitFor();
       await page.getByText("Desk", { exact: true }).first().waitFor();
-      await page
-        .getByRole("button", { name: /^Manage/ })
-        .first()
-        .click();
+      await page.locator('a[href="/settings/hardware/kitchen"]').click();
+      await page.getByRole("heading", { name: "Everyday" }).waitFor();
       await page.getByText("21.5", { exact: false }).first().waitFor();
       await walk.shot();
       expect(walk.tavi("device", "pages", "desk")).toBeTruthy();

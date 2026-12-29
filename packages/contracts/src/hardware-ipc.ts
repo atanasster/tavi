@@ -397,6 +397,8 @@ export const ServedDeviceSchema = DeviceRecordSchema.extend({
   folder: z.string(),
   /** Its endpoint is open. */
   answers: z.boolean(),
+  /** A board of it, or its sidecar, is connected now. */
+  connected: z.boolean(),
 });
 export type ServedDeviceInfo = z.infer<typeof ServedDeviceSchema>;
 
@@ -418,6 +420,8 @@ export const HardwareShownSchema = z.strictObject({
   reviews: z.array(HardwareManifestReviewSchema).readonly(),
   /** The voices that are set up for the door beside each language's own. */
   voices: z.array(z.strictObject({ name: DeviceVoiceSchema, lang: z.enum(SUPPORTED_LOCALES) })).readonly(),
+  /** The tools its own chat could be held to (`speech`); none with no owner. */
+  tools: z.array(z.string()).readonly(),
   /** Everybody who could be given a permit for it: each admin, each other device, and itself. */
   permits: z.array(HardwarePermitSchema).readonly(),
 });

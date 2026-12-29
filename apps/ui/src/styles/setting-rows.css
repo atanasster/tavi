@@ -67,6 +67,11 @@
   font-weight: var(--weight-medium);
 }
 
+/* The label of a field to type in, as large as any other row's name. */
+.setting-name > label {
+  font-size: inherit;
+}
+
 .setting-help,
 .setting-value,
 .setting-error,
@@ -115,6 +120,17 @@
   max-width: 45%;
   text-align: end;
   overflow-wrap: anywhere;
+}
+
+/* Beside a button, or alone in a row that has none now: it has all of the control's room. */
+.setting-control > .setting-value {
+  max-width: none;
+}
+
+/* What a maker says of its device, as far in as a row's words. */
+.setting-rows > .hardware-review {
+  margin: 0;
+  padding: var(--space-4);
 }
 
 .setting-text > input {
@@ -171,6 +187,21 @@
   .setting-control > .select-trigger {
     flex: 1;
   }
+
+  /* How it is now goes under the words with its button, not into a narrow column between the two. */
+  .setting-row:has(> .setting-control > .setting-value + *) {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .setting-control:has(> .setting-value + *) {
+    max-width: none;
+  }
+
+  .setting-control > .setting-value:not(:last-child) {
+    flex: 1;
+    text-align: start;
+  }
 }
 
 /* What a thumb presses is at least a touch target high. */
@@ -188,5 +219,132 @@
     width: auto;
     height: auto;
     transform: none;
+  }
+}
+
+/* ---------- Who may do what (ui/TickTable), and several of a list (ui/CheckList) ---------- */
+
+.tick-table {
+  container-type: inline-size;
+}
+
+.tick-table > table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-meta);
+}
+
+.tick-table th,
+.tick-table label {
+  padding: var(--space-2) var(--space-4);
+  text-align: center;
+}
+
+.tick-table td {
+  padding: 0;
+}
+
+.tick-table th:first-child {
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.tick-table thead th {
+  color: hsl(var(--muted-foreground));
+  font-weight: var(--weight-regular);
+  vertical-align: bottom;
+}
+
+.tick-table tbody th {
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+}
+
+.tick-table tbody tr {
+  border-top: var(--border-width) solid var(--line-soft);
+}
+
+/* The whole of the cell is pressed, not the box alone. */
+.tick-table label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+}
+
+.tick-words {
+  display: none;
+}
+
+/* No room for the columns: each row is a list of its own, a tick to a line with its words. */
+@container (max-width: 560px) {
+  .tick-table thead {
+    display: none;
+  }
+
+  .tick-table :is(tbody, tr, th, td) {
+    display: block;
+  }
+
+  .tick-table tr {
+    padding-block: var(--space-2);
+  }
+
+  .tick-table label {
+    justify-content: flex-start;
+    padding-block: 0;
+  }
+
+  .tick-table .tick-none {
+    display: none;
+  }
+
+  .tick-words {
+    display: inline;
+    text-align: start;
+  }
+}
+
+.check-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: var(--height-scroll);
+  margin: var(--space-2) calc(-1 * var(--space-4)) var(--space-3);
+  border: 0;
+  padding: 0;
+  overflow-y: auto;
+}
+
+/* Out to the dialog's edge, with its tick where the other fields begin: a thumb beside the tick presses it too. */
+.check-list > label {
+  padding-inline: var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-height);
+  overflow-wrap: anywhere;
+}
+
+.check-list .setting-help {
+  display: block;
+}
+
+/* From and to, side by side. */
+.comfort-range {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.comfort-range > .button {
+  justify-self: start;
+}
+
+/* After the lists' own heights, so that a thumb's is the one that holds. */
+@media (hover: none) and (pointer: coarse) {
+  :is(.tick-table, .check-list) label {
+    min-height: var(--size-touch);
   }
 }

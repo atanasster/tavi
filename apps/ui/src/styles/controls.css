@@ -709,34 +709,8 @@ summary.disclosure {
   margin-top: var(--space-3);
 }
 
-/* A named group of choices: each on a line of its own, its words beside its box and never run into the next one's. */
-.choices {
-  display: grid;
-  gap: var(--space-2);
-  min-width: 0;
-  margin: 0 0 var(--space-3);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius);
-  padding: var(--space-3);
-}
-
-.choices > legend {
-  padding: 0 var(--space-1);
-  font-weight: var(--weight-medium);
-}
-
-.choices > p {
-  margin: 0;
-}
-
-.choices > label:has(> input[type="checkbox"]) {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-}
-
 /* As wide as its words, at its label's edge: not stretched, nor in the middle of the column. */
-:is(.choices, .form, .field-block) > .select-trigger {
+:is(.form, .field-block) > .select-trigger {
   align-self: flex-start;
   justify-self: start;
   max-width: 100%;

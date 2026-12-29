@@ -127,7 +127,7 @@ signs in, on how many devices, and the invites nobody answered yet.
   password link, an invite of another admin and a channel sender allowed as
   somebody else's account ask for your password again. So does turning Tailscale on or
   off, and the home network off, in [Access](#access), and letting a board in,
-  approving one, or taking one out in [Hardware](#hardware).
+  approving one, or taking one out in [Home devices](#hardware).
 - A speaker or a screen beside Tavi is the main admin's, whoever talks to it
   ([DEVICE.md](DEVICE.md#in-a-household)); the page says so under the list.
 - With one admin only, the page suggests naming a second, who can help when the
@@ -167,7 +167,9 @@ needs a link from `tavi ui`.
 **Show QR code** opens an address on a phone. An invite, a password link and a
 pairing code carry the address that reaches furthest, and let you choose another.
 
-### Hardware
+<a id="hardware"></a>
+
+### Home devices
 
 **Settings → Home devices**, for an admin, is the home's own small devices and the
 boards they are made of ([DEVICE.md](DEVICE.md#devices-by-name)). Those that wait
@@ -205,53 +207,58 @@ for you come first.
   board's place if you like, name it, and **Let it in**; or **Turn it away**.
 - **Add a device** asks what the home calls it. Once you approve what it is, its chat is among yours, a
   sensor's too, unless it has nothing to be asked, as a box of buttons.
-- **Let a board in** gives a six-digit code for one board, says where the board
-  connects and until when the code is good, and tells you when the board has joined.
-  The page says so when boards cannot join yet: the door is turned on at Tavi's
-  computer, with `tavi door on` and `tavi door serve`
-  ([CLI.md](CLI.md#tavi-door)).
-- **Look at it** opens a device that waits: what it says it is, what it has and can
+- **For the whole home** has what holds for every room and every screen at once: which readings are
+  remembered and for how long, and from where to where a room is comfortable, until you say otherwise for one
+  room, or that a room is outside. It asks before anything remembered is deleted.
+
+Each device is one line of the list, with what it last measured and whether it is online, away or waits for
+you. The line opens the device's own page, which has an address of its own (`/settings/hardware/kitchen`):
+
+- **What waits for you** is at the top: what the device or a new board of it says it is, what it has and can
   do, every text its maker wrote, and what is different from the one you approved.
   **Approve** puts in force what you see, and nothing that came since. A text that
   reads like an instruction, or hid characters, is marked, and you say that you have
   read it first.
-- An opened device also shows what each of its boards measured last and when, or that it
-  is too old to go by, its last button press, its battery, its signal while it is connected,
-  and what its buttons ask. That is set at Tavi's
-  computer, with `tavi device button`. A board on a cable says which port it is on.
-- **Manage** also changes its name, where it stands and what it is in your own words,
-  kept beside its maker's sentence, the language and the voice it speaks with and the only
-  tools its chat may use ([DEVICE.md](DEVICE.md#how-it-speaks)), gives a new board the place
-  of an old one (**Replace**), takes a board out, or removes the device. Its chat
-  stays. While an alarm of it sounds, the page names that sensor and asks once more before it takes the
-  device or the board out. **What it watches** lists its doors and windows and its leak, smoke and carbon
-  monoxide sensors, each as it was last heard, with its room and a name of your own ("Under the sink").
-  A sensor of whether somebody is there is listed too, with its room; what it says is not shown. One that
-  is not heard is never called closed or quiet ([DEVICE.md](DEVICE.md#doors-and-alarms-of-your-own-devices)). **What it measures**, for a device that does, puts its readings in a room, one there is
-  or a new one (each reading in its own, where the device has two of one kind), and says which
-  kinds of reading your home remembers and for how long, which screens show them, and from where to
-  where a room is comfortable. What is remembered and shown is for every room. What is comfortable is
-  too, until you say otherwise for one room, or that a room is outside. The page asks before anything
-  remembered is deleted. **Correct a reading** takes what an instrument
-  you trust shows beside it, has the device measure once more if it can, and sets its correction to
-  the difference; one that cannot is corrected by its last report, and not twice by the same. What
-  was remembered before is not changed, and **Back to uncorrected** takes the correction away
-  ([DEVICE-MANIFEST.md](DEVICE-MANIFEST.md)). **How it is set** shows each setting the device has, such as its volume: the value it
-  says is in force, what was wanted where that is another, and a control to change it, also
-  while the device is away. You can pin a value, so that it comes back when it is changed at the
-  device, and say who may change it. What keeps somebody safe or unseen is only shown
-  ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)). Under **Whose chats are told of it** you say, for each admin and each other
-  device, whether their chats know the device is there, read what it measures, have it
-  say, show and do things without asking you first, look through its camera without asking
-  you first (where it has one), change its preferences without asking you first (where it has
-  settings), and learn whether it senses somebody there; each tick is saved as you make it
-  ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Under **What its own chat may write
-  to** you say which other devices, and which chats with a short name, it may tell or ask something
-  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)). **What it sets off** has a button of it, somebody
-  arriving, or a fall do one thing with no agent asked, such as stopping another device
-  ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)); what its maker suggests is listed to fill the form in.
-  A board that was reset says since when it is gone, and is offered its old
-  place when it joins again.
+- **Now**: how each door, window and alarm of it is, what each of its boards measured last and when, or that it
+  is too old to go by, its last button press, its battery, and its signal while it is connected. A sensor that is
+  not heard is never called closed or quiet
+  ([DEVICE.md](DEVICE.md#doors-and-alarms-of-your-own-devices)), and what a sensor of whether somebody is there
+  says is not shown.
+- **Everyday**: its name, its **Room** (one there is or a new one, and each reading in its own where the device has
+  two of one kind), its volume and its brightness. Each is saved as you change it. A place that is no room, as "By the window", stays
+  when you choose a room, and has a line of its own.
+- **Each door, window, leak, smoke or carbon monoxide sensor** has a group of its own, with its room and a name you
+  give it ("Under the sink"). A sensor of whether somebody is there has a room.
+- **Screen**, for a device that has one: for each kind of reading in your home, whether its screen shows it always,
+  when somebody asks, or never.
+- **Voice**: the language and the voice it speaks with ([DEVICE.md](DEVICE.md#how-it-speaks)).
+- **Who can use it**: a table with a line for each admin and each other device, where you tick whether their chats
+  know the device is there, read what it measures, have it say, show and do things without asking you first, look
+  through its camera without asking you first (where it has one), change its preferences without asking you first
+  (where it has settings), and learn whether it senses somebody there
+  ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Below it are the only tools its own chat may use, and which
+  other devices, and which chats with a short name, that chat may tell or ask something
+  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
+- **Rules** has a button of it, somebody arriving, or a fall do one thing with no agent asked, such as stopping
+  another device ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)); what its maker suggests is listed to
+  fill the form in.
+- **All its settings** has every setting of the device: the value it says is in force, what was wanted where that is
+  another, and a control to change it, also while the device is away. You can pin a value, so that it comes back when
+  it is changed at the device, and say who may change it. What keeps somebody safe or unseen is only shown
+  ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)).
+- **About this device** has what it is in your own words, kept beside its maker's sentence, its program, what its
+  buttons ask (set at Tavi's computer, with `tavi device button`), its boards and what its maker says.
+  **Correct…** beside a reading takes what an instrument you trust shows, has the device measure once more if it
+  can, and sets its correction to the difference; one that cannot is corrected by its last report, and not twice by
+  the same. What was remembered before is not changed, and **Back to uncorrected** takes the correction away
+  ([DEVICE-MANIFEST.md](DEVICE-MANIFEST.md)).
+  **Let a board in** gives a six-digit code for one board, says where the board connects and until when the code is
+  good, and tells you when the board has joined. The page says so when boards cannot join yet: the door is turned on
+  at Tavi's computer, with `tavi door on` and `tavi door serve` ([CLI.md](CLI.md#tavi-door)). **Replace** gives a new
+  board the place of an old one, and taking a board out is behind **⋯**. A board on a cable says which port it is on.
+  One that was reset says since when it is gone, and is offered its old place when it joins again. **Remove…** is last:
+  its chat stays. While an alarm of the device sounds, the page names that sensor and asks once more before it takes
+  the device or the board out.
 
 Which devices may approve something on their own screen is not here: that is said at
 Tavi's computer, with `tavi device approvals`. `tavi device` does the rest too

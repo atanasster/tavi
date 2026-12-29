@@ -5,6 +5,7 @@ import { useLoaded } from "../../hooks/use-loaded.js";
 import { useT } from "../../lib/i18n.js";
 import { ask, mapOutcome } from "../../lib/ipc.js";
 import { LoadState, PageNote } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ChatPermits } from "../chat/ChatPermits.js";
 import { useWorkspace } from "../shell/Workspace.js";
 
@@ -21,14 +22,13 @@ export function DeviceChats({ device: { id, name } }: { readonly device: Pick<Se
   // One that answers nobody, measures nothing and does nothing has no chat.
   if (data !== undefined && !data.devices.some((one) => one.id === id)) return null;
   return (
-    <section aria-label={t("settings.hardware.chatsOf", { name })}>
-      <h4>{t("settings.hardware.chats")}</h4>
-      <p className="settings-description">{t(alone ? "settings.hardware.chatsNone" : "settings.hardware.chatsHint")}</p>
+    <SettingGroup title={t("settings.hardware.chats")} about={t(alone ? "settings.hardware.chatsNone" : "settings.hardware.chatsHint")}>
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>
-      {data === undefined ? null : (
+      {data === undefined || alone ? null : (
         <ChatPermits
+          label={t("settings.hardware.chatsOf", { name })}
           from={{ kind: "device", id }}
           answer={data}
           busy={busy !== undefined}
@@ -41,6 +41,6 @@ export function DeviceChats({ device: { id, name } }: { readonly device: Pick<Se
           }
         />
       )}
-    </section>
+    </SettingGroup>
   );
 }

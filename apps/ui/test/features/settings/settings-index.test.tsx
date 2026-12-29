@@ -16,6 +16,7 @@ import { SETTINGS_SUBS, type SettingsView } from "../../../src/features/shell/ro
 import { setLocale, translateNow } from "../../../src/lib/i18n.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { mountSettled, unmountAll } from "../../support/dom.js";
+import { HALL } from "../../support/hardware.js";
 import { InWorkspace } from "../../support/workspace.js";
 
 /** Search in Settings: what it finds, for whom, and that what it lists is what the pages show. */
@@ -100,6 +101,11 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
     providers: [{ id: "tavi.memoryprovider", kind: "builtin", index: "host", capabilities: [], receives: [] }],
     pendingRemovals: 0,
   },
+  "hardware/list": { devices: [HALL], door: "on" },
+  "hardware/units": { units: [] },
+  "hardware/asking": { units: [] },
+  "hardware/server": { name: "Tavi 0123", given: false, door: "on", port: 9443, addresses: ["192.168.1.5"] },
+  "hardware/home": { device: HALL, readings: [], rooms: [], comfortable: {}, otherwise: [], screens: [], reads: true },
   "permissions/rules": { rules: [] },
   "permissions/grants": { grants: [] },
 };
@@ -167,6 +173,7 @@ describe("a search in Settings", () => {
     expect(first("telegram bot")).toEqual(["apps", "channels", "Channels"]);
     expect(first("system prompt")).toEqual(["instructions", undefined, "Instructions"]);
     expect(first("time zone")?.[2]).toBe("Timezone");
+    expect(first("humidity")).toEqual(["hardware", undefined, "Remember readings"]);
     expect(first("wipe")).toEqual(["advanced", undefined, "Reset instance"]);
     expect(findSettings("  ", ADMIN)).toEqual([]);
     expect(findSettings("zzz", ADMIN)).toEqual([]);

@@ -25,7 +25,8 @@
       [REACH, 0],
     ].filter(([x, y]) => {
       const hit = document.elementFromPoint(middle.x + x, middle.y + y);
-      return hit === null || !control.contains(hit);
+      // A tick is pressed by its words too.
+      return hit === null || !(control.closest("label") ?? control).contains(hit);
     });
     if (missed.length === 0) continue;
     findings.push({

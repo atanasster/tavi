@@ -45,11 +45,11 @@ const shown = async (client: SettingsClient, reach = { name: true, writes: true 
       <Reach client={client} taskId="t1" reach={reach} />
     </InWorkspace>,
   );
-const box = (page: HTMLElement, chat: string, what: string): HTMLInputElement => {
-  const group = [...page.querySelectorAll("fieldset")].find((one) => one.querySelector("legend")?.textContent?.includes(chat));
-  const label = [...(group?.querySelectorAll("label") ?? [])].find((one) => one.textContent?.includes(what));
-  return label?.querySelector("input") as HTMLInputElement;
-};
+const box = (page: HTMLElement, chat: string, what: string): HTMLInputElement =>
+  [...page.querySelectorAll<HTMLInputElement>("table input")].find((one) => {
+    const [who = "", does] = one.getAttribute("aria-label")?.split(": ") ?? [];
+    return who.startsWith(chat) && does === what;
+  }) as HTMLInputElement;
 
 describe("how a chat reaches the reader's others", () => {
   it("is given a short name, or none, and says why one was refused", async () => {
@@ -81,12 +81,12 @@ describe("how a chat reaches the reader's others", () => {
     const client = owner({ chats: [HOME, TRIP], devices: [], permits: [] });
     const page = await shown(client);
     expect(page.textContent).toContain("trip (Sam)");
-    await clickSettled(box(page, "trip", "begin that turn"));
+    await clickSettled(box(page, "trip", "Begins its turn at once"));
     expect(client.sent.at(-1)).toEqual({ action: "permit", workspaceId: "default", from: "t1", to: "t-trip", can: ["send", "wake"] });
-    expect(box(page, "trip", "Leave it a message").checked).toBe(true);
-    await clickSettled(box(page, "trip", "Leave it a message"));
+    expect(box(page, "trip", "Leaves it a message").checked).toBe(true);
+    await clickSettled(box(page, "trip", "Leaves it a message"));
     expect(client.sent.at(-1)).toMatchObject({ can: [] });
-    expect(box(page, "home", "Ask it something").checked).toBe(false);
+    expect(box(page, "home", "Asks it, and is answered").checked).toBe(false);
   });
 
   it("lets it tell and ask a device, which has no next turn to wait for", async () => {
@@ -95,10 +95,10 @@ describe("how a chat reaches the reader's others", () => {
     const page = await shown(client);
     expect(page.textContent).toContain("kitchen (a device) · Kitchen speaker");
     expect(page.textContent).toContain("A device says or shows its answers where it stands.");
-    expect(box(page, "kitchen", "begin that turn")).toBeUndefined();
-    await clickSettled(box(page, "kitchen", "Tell it something"));
+    expect(box(page, "kitchen", "Begins its turn at once")).toBeUndefined();
+    await clickSettled(box(page, "kitchen", "Tells it something"));
     expect(client.sent).toEqual([{ action: "permit", workspaceId: "default", from: "t1", to: "d-kitchen", can: ["send"] }]);
-    expect(box(page, "kitchen", "Tell it something").checked).toBe(true);
+    expect(box(page, "kitchen", "Tells it something").checked).toBe(true);
   });
 
   it("names no Home, and lets a chat others are in write to none", async () => {
@@ -106,7 +106,7 @@ describe("how a chat reaches the reader's others", () => {
     expect(home.textContent).toContain("Your other chats call this one home.");
     expect(home.querySelector("input[type=text]")).toBeNull();
     const shared = await shown(owner({ chats: [HOME, TRIP], devices: [], permits: [] }), { name: true, writes: false });
-    expect(shared.querySelector("fieldset")).toBeNull();
+    expect(shared.querySelector("table")).toBeNull();
     expect(shared.textContent).toContain("Others are in this chat too");
   });
 

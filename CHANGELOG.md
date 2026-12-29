@@ -39,6 +39,10 @@ change behaviour or stored data.
 - Settings → **Memory** has every setting of memory, each saved as you change it: what is learned and kept without asking, how
   memories are found, the digest, the limits and who keeps them. They were in the Command Center
   ([MEMORY.md](docs/MEMORY.md#b3-the-memory-settings-section)).
+- Settings → **Home devices** is a list, and each device has a page of its own: how it is now, its name, room and volume, then its
+  screen, its voice, who can use it, its rules, all its settings and what it is, each a page. Everything is saved as you change
+  it. Which readings are remembered and what is comfortable are on the list's page, since they hold for the whole home
+  ([WEB-UI.md](docs/WEB-UI.md#hardware)).
 - Settings → **Instructions** has the personas and the layers a chat starts with beside your prompt. The Command Center's **Soul &
   memory** is now **Memory & skills**: what Tavi remembers, the chats' notes and its skills.
 
