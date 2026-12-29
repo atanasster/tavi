@@ -76,6 +76,12 @@ export interface HomeSensorState extends HomeSensorNow {
   readonly sinceMs: number;
 }
 
+/** A door or an alarm of the home's, by its sensor. */
+export interface HomeStateSensor {
+  readonly sensor: string;
+  readonly is: "contact" | HomeAlarmKind;
+}
+
 export interface HomeLedger {
   heard(sign: HomeSensorSign): void;
   /** Their home system says that it cannot reach them, or that it does not know how they are. */
@@ -88,6 +94,10 @@ export interface HomeLedger {
   silentAfter(sensor: string, silence: StateSilence | undefined): void;
   /** Forgets what those that `which` picks said: they are others now, or gone. */
   forget(which: (sensor: string, is: HomeSensorFact["is"]) => boolean): void;
+  /** These are there: one that never says anything is not heard. */
+  expect(sensors: readonly HomeStateSensor[]): void;
+  /** The doors and the alarms read through `source` that are not heard now, of which none sounds. */
+  unheard(source: string): readonly HomeStateSensor[];
   now(sensor: string, is: HomeSensorFact["is"]): HomeSensorNow | undefined;
   /** How the sensors are that are read through `source`. */
   of(source: string): readonly HomeSensorState[];
@@ -149,6 +159,8 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
   /** Since when each sensor's home system is away. */
   const downSince = new Map<string, Moment>();
   const silences = new Map<string, StateSilence>();
+  /** Those that are known to be there, by the key of their fact. */
+  const expected = new Map<string, HomeStateSensor>();
   const listeners = new Set<() => void>();
   const changed = (): void => {
     for (const listener of listeners) listener();
@@ -268,11 +280,24 @@ export function createHomeLedger(options: HomeLedgerOptions): HomeLedger {
       else silences.set(sensor, silence);
     },
     forget(which) {
+      for (const [key, { sensor, is }] of expected) if (which(sensor, is)) expected.delete(key);
       const gone = [...facts].filter(([, { sensor, fact }]) => which(sensor, fact.is));
       for (const [key] of gone) facts.delete(key);
       for (const [, { sensor }] of gone)
         if (ofSensor(sensor).length === 0) for (const known of [silences, downSince, silent]) known.delete(sensor);
       if (gone.length > 0) changed();
+    },
+    expect(sensors) {
+      for (const one of sensors) expected.set(keyOf(one.sensor, one.is), one);
+    },
+    unheard(source) {
+      const isOf = ({ sensor }: { readonly sensor: string }): boolean => sensor.startsWith(`${source}:`);
+      const fellSilent = [...facts.values()].filter(isOf).flatMap((kept): HomeStateSensor[] => {
+        const { sensor, fact } = kept;
+        const isIt = fact.is === "contact" || ("on" in fact && !fact.on);
+        return isIt && nowOf(kept).lost ? [{ sensor, is: fact.is }] : [];
+      });
+      return [...fellSilent, ...[...expected].flatMap(([key, one]) => (isOf(one) && !facts.has(key) ? [one] : []))];
     },
     now(sensor, is) {
       const kept = facts.get(keyOf(sensor, is));

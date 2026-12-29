@@ -5,6 +5,7 @@ import type { SensorHub, VisualSlice, WorldSnapshot } from "@tavi/sensors";
 import { z } from "zod";
 
 import type { RuntimeWorldPort } from "../../runtime/types.js";
+import { ALARM_SENSORS } from "./reach.js";
 
 /**
  * What the owner's sensors say, for whoever reads them beside the device: the `sensors.snapshot` tool, Home's step
@@ -51,6 +52,12 @@ export function snapshotForModel(world: WorldSnapshot, nowMs: number): Record<st
       open: ambient.open.map((source) => ({ source, forSeconds: secondsSince(ambient.openSince[source] ?? nowMs, nowMs) })),
       closed: ambient.closed,
       alarms: ambient.alarms,
+      ...(ambient.unheard.length === 0
+        ? {}
+        : {
+            notHeard: ambient.unheard.map(({ source, is }) => ({ source, is: is === "contact" ? "door or window" : ALARM_SENSORS[is] })),
+            note: "How those under notHeard are now is not known: say so, and do not say that all is closed or that there is no alarm.",
+          }),
     },
     device: {
       ...rest,

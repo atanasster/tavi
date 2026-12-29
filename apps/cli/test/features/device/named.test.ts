@@ -104,6 +104,14 @@ describe("the devices served by name", () => {
     expect(() => parseDevice(["approvals", "mini-tavi", "always"])).toThrow("takes on or off");
     expect(() => parseDevice(["approvals", "mini-tavi"])).toThrow("on or off");
     expect(() => parseDevice(["remove", "a", "b"])).toThrow("takes the device's id only");
+    for (const taken of [
+      ["remove", "cellar"],
+      ["forget", "cellar", "floor"],
+    ]) {
+      expect(parseDevice([...taken, "--sounding"])).toMatchObject({ device: { action: taken[0], sounding: true } });
+      expect(parseDevice(taken)).not.toHaveProperty("device.sounding", true);
+    }
+    expect(() => parseDevice(["rename", "a", "b", "--sounding"])).toThrow("--sounding");
     expect(() => parseDevice(["list", "a"])).toThrow("takes no positional arguments");
     expect(() => parseDevice(["plug", "a"])).toThrow("needs the port its board is on");
     expect(() => parseDevice(["plug", "a", "COM3"])).toThrow("needs a serial port, such as /dev/ttyACM0");

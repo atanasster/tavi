@@ -149,6 +149,8 @@ export const errors = {
   "error.hardware.idTaken": "There is a device {id} already",
   "error.hardware.nameTaken": "{id} is already called {name}: its chat could not be told from this one's",
   "error.hardware.hasSidecar": "{id} has a sidecar of its own, connected now: boards are for a device without one",
+  "error.hardware.alarmSounds":
+    "An alarm of {id} is sounding now: {sensors}. Look there first. Once it is taken out, Tavi no longer tells you of it: at a terminal, --sounding takes it out all the same",
   "error.hardware.noBoard": "{id} has no board {board}: see `tavi device show {id}`",
   "error.hardware.badBoard": "A board's name is 1 to 32 letters, digits, dots, hyphens or underscores",
   "error.hardware.portTaken": "{port} is {board}'s: take that board out first, with `tavi device forget`",

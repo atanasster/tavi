@@ -9,7 +9,7 @@ import { describedForModel, offersOf } from "./declared.js";
 import { takesOfSetting } from "./declared-settings.js";
 import { toolForModel } from "./declared-tools.js";
 import { doesForChat } from "./does.js";
-import { declaredBy, isAsked, readable, readDevice, reachedAs, type DeviceReach, type ReachedDevice } from "./reach.js";
+import { declaredBy, isAsked, readable, readDevice, reachedAs, STATES_READ, type DeviceReach, type ReachedDevice } from "./reach.js";
 import { settable, toldSettings } from "./set-tool.js";
 import type { StandingSetting } from "./settings.js";
 
@@ -31,7 +31,7 @@ const ReadSchema = z.strictObject({
   reading: said
     .optional()
     .describe(
-      'What to read: "all", or, where one thing alone was asked for, that one, as "temperatureC", "battery" or "presence". Left out: all',
+      'What to read: "all", or, where one thing alone was asked for, that one, as "temperatureC", "battery", "doors", "alarms" or "presence". Left out: all',
     ),
 });
 const DescribeSchema = z.strictObject({ device: DeviceSchema });
@@ -122,7 +122,7 @@ export function registerReachTools(
     ...common,
     id: DEVICES_READ_TOOL_ID,
     description:
-      "Read what one of the home's devices last measured, with its unit and how long ago, and open the page of it on this device's screen, where it has one: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, whether it senses somebody there, and what it is set to (how loud, how bright), as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now.",
+      "Read what one of the home's devices last measured, with its unit and how long ago, and open the page of it on this device's screen, where it has one: temperature, humidity, air, light, whatever else it measures (soil moisture, a weight), its battery, whether a door or a window of its is open, whether its leak, smoke or carbon monoxide sensor sounds, whether it senses somebody there, and what it is set to (how loud, how bright), as far as this chat may. Use it for any question about how warm, damp, stuffy or bright a room is, about anything else a device measures, or how a device is. What it calls stale or unavailable is not known now.",
     voiceFiller: "checking",
     inputSchema: ReadSchema,
     offered: offered((one) => readable(one).length > 0 || readableSettings(one).length > 0),
@@ -156,7 +156,7 @@ export function registerReachTools(
                 name: found.device.name,
                 ...(reading === undefined ? {} : { quantity: first.quantity }),
               });
-        const told = new Set(measured.map(({ quantity }) => quantity));
+        const told = new Set([...measured.map(({ quantity }) => quantity), ...STATES_READ.filter((name) => name in read)]);
         const others = reading === undefined ? [] : readable(found).filter((name) => !told.has(name) && name !== reading.toLowerCase());
         return { ...read, ...(others.length === 0 ? {} : { notRead: notRead(others) }), ...definedOnly({ onScreenNow }) };
       }

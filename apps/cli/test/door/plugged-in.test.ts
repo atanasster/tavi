@@ -143,6 +143,7 @@ async function home(registry: DeviceRegistry, directory: string, board: ReturnTy
         platform: "darwin",
         answers: async () => true,
         hasSidecar: () => false,
+        states: undefined,
         reports: async () => [],
         unproven: async () => undefined,
         door: async () => door.state(),

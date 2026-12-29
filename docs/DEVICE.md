@@ -365,7 +365,7 @@ A chat is told of a device only as far as you let it: whose chats those are, and
 | May | Is told |
 | :--- | :--- |
 | `see` | That the device is there, by its name and place, and what it is, as you approved it |
-| `read` | What it measures and how its battery is, each with its unit and how long ago |
+| `read` | What it measures, how its doors and alarm sensors are, and how its battery is, each with how long ago |
 | `operate` | What `see` tells, and may have the device say, show and do things without asking you first |
 | `look` | What `see` tells, and may look through the device's camera without asking you first |
 | `configure` | What `see` tells, and may change its preferences, such as how loud it is, without asking you first |

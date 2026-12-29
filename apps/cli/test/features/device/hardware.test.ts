@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { hardwareCommand, type HardwareDependencies } from "../../../src/features/device/hardware.js";
 import { SPEECH_SETUP_FILE, speechDirectory } from "../../../src/features/door/speech-files.js";
 import { hostCaller } from "../../../src/features/people/caller.js";
+import type { StateNow } from "../../../src/features/sensor/states.js";
 import { refuseKeyed } from "../../../src/shared/ipc-decisions.js";
 import { NO_PORTS, withDevices } from "../../support/named-devices.js";
 
@@ -44,6 +45,7 @@ describe("the devices of a home, from a page", () => {
         platform: "linux",
         answers: async () => true,
         hasSidecar: () => false,
+        states: undefined,
         reports: async () => [],
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "on",
@@ -94,6 +96,43 @@ describe("the devices of a home, from a page", () => {
     });
   });
 
+  it("takes out a device or a board whose alarm sounds only from somebody who was told of it", async () => {
+    const directory = directories.create();
+    await withDevices(directory, async (registry, repositories) => {
+      await registry.add("cellar", "Cellar");
+      for (const [part, digit] of [
+        ["floor", "a"],
+        ["hatch", "b"],
+      ] as const)
+        await registry.admit("cellar", part, digit.repeat(64));
+      const sink = { board: "floor", id: "sink", sensor: "device:cellar/floor/sink", is: "water", room: "Cellar", silentMs: 1 } as const;
+      const said = { on: true, lost: true, sinceMs: 1, heardMs: 1 };
+      let states: readonly StateNow[] = [{ ...sink, said }];
+      const deps = {
+        registry,
+        dataDirectory: directory,
+        repositories,
+        unproven: async () => undefined,
+        reports: async () => [],
+        answers: async () => true,
+        hasSidecar: () => false,
+        states: async () => states,
+      } as unknown as HardwareDependencies;
+      const ask = async (payload: HardwarePayload) => await hardwareCommand(deps, payload, hostCaller(true));
+      const refused = { ok: false, error: { code: "CONFLICT", message: expect.stringContaining("floor/sink, Cellar") as string } };
+      expect(await ask({ action: "remove", id: "cellar" })).toMatchObject(refused);
+      expect(await ask({ action: "forget", id: "cellar", board: "floor" })).toMatchObject(refused);
+      // Its other board has no part in it.
+      expect(await ask({ action: "forget", id: "cellar", board: "hatch" })).toMatchObject({ ok: true });
+      expect(await ask({ action: "forget", id: "cellar", board: "floor", sounding: true })).toMatchObject({ ok: true });
+      states = [
+        { ...sink, said: { ...said, on: false } },
+        { ...sink, id: "hatch", is: "door", said },
+      ];
+      expect(await ask({ action: "remove", id: "cellar" })).toMatchObject({ ok: true });
+    });
+  });
+
   it("has no ports to look at on Windows, nor without an owner that has a door", async () => {
     const directory = directories.create();
     await withDevices(directory, async (registry, repositories) => {
@@ -106,6 +145,7 @@ describe("the devices of a home, from a page", () => {
             platform,
             answers: async () => true,
             hasSidecar: () => false,
+            states: undefined,
             reports: async () => [],
             unproven: async () => undefined,
             door: async () => "on",
@@ -148,6 +188,7 @@ describe("the devices of a home, from a page", () => {
         platform: "linux",
         answers: async () => true,
         hasSidecar: () => false,
+        states: undefined,
         reports: async () => [],
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "off",
@@ -311,6 +352,7 @@ describe("the devices of a home, from a page", () => {
         platform: "linux",
         answers: async () => true,
         hasSidecar: () => false,
+        states: undefined,
         reports: async () => [],
         unproven: async () => undefined,
         door: async () => "on",
@@ -379,6 +421,7 @@ describe("the devices of a home, from a page", () => {
         platform: "linux" as const,
         answers: async () => true,
         hasSidecar: () => false,
+        states: undefined,
         reports: async () => [],
         doorRuns: async () => false,
         ports: NO_PORTS,
@@ -425,6 +468,7 @@ describe("the devices of a home, from a page", () => {
         platform: "linux",
         answers: async () => true,
         hasSidecar: (id) => id === "cellar",
+        states: undefined,
         reports: async () => [],
         unproven: async (password) => (password === "right" ? undefined : refuseKeyed(IPC_PASSWORD_NEEDED, "error.people.passwordAgain")),
         door: async () => "on",
@@ -584,6 +628,7 @@ describe("the devices of a home, from a page", () => {
         platform: "linux",
         answers: async () => true,
         hasSidecar: (id) => id === "cellar",
+        states: undefined,
         reports: async () => [],
         unproven: async () => undefined,
         door: async () => "off",

@@ -4,6 +4,9 @@ import { capture, waitFor } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
 
 import { EXIT } from "../../src/cli/exit.js";
+import type { ResolvedDataDirectory } from "../../src/cli/store.js";
+import { deviceCliCommand } from "../../src/features/device/client.js";
+import { type DeviceCliOptions, parseDevice } from "../../src/features/device/parse.js";
 import { loadedSensorHub } from "../../src/features/device/sensors.js";
 import { readSensorSetting, saveSensorSetting } from "../../src/features/sensor/setting.js";
 import { homeWith, programOf } from "../support/device-calls.js";
@@ -81,6 +84,44 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
     await says("hatch", false, again);
     await says("floor", false, again);
     await waitFor(() => line() === undefined);
+  });
+
+  it("is not heard from the start until its sensors speak, and is taken out while it sounds only by who knows that", async () => {
+    const { says, runtime, line, terminal, directory } = await home();
+    const world = () => loadedSensorHub(runtime)?.world.ambient();
+    // The owner knows of them by what was approved, before a word of theirs.
+    await waitFor(() => runtime.tools.has("sensors.snapshot"));
+    expect(world()?.unheard).toEqual([
+      { source: "device:cellar/floor", is: "water" },
+      { source: "device:cellar/hatch", is: "contact" },
+    ]);
+    expect(line()).toBeUndefined();
+    await says("floor", false);
+    await waitFor(() => world()?.unheard.length === 1);
+    await says("floor", true);
+    await waitFor(() => line() === "Sounding: a water leak alarm.");
+    const remove = async (more: object) => await terminal.ask("hardware", { action: "remove", id: "cellar", ...more });
+    expect(await remove({})).toMatchObject({ ok: false, error: { code: "CONFLICT", message: expect.stringContaining("floor") as string } });
+    // From a terminal, as from a page.
+    const taken = async (...more: string[]) => {
+      const { io, stderr } = capture();
+      const parsed = parseDevice(["remove", "cellar", ...more]) as { readonly device: DeviceCliOptions };
+      const code = await deviceCliCommand({ ...parsed.device, dataDirectory: directory } as ResolvedDataDirectory<DeviceCliOptions>, io);
+      return { isDone: code === EXIT.ok, err: stderr() };
+    };
+    expect(await taken()).toMatchObject({ isDone: false, err: expect.stringContaining("floor") as string });
+    expect(await taken("--sounding")).toEqual({ isDone: true, err: "" });
+    await waitFor(() => line() === undefined);
+    expect(world()?.unheard).toEqual([]);
+  });
+
+  it("ends with what its device was before it was made of boards", async () => {
+    const { says, line, runtime } = await home();
+    await says("floor", true);
+    await waitFor(() => line() === "Sounding: a water leak alarm.");
+    await runtime.devices.admit("cellar", "ear", "a".repeat(64));
+    await waitFor(() => line() === undefined);
+    expect(loadedSensorHub(runtime)?.world.ambient().unheard).toEqual([]);
   });
 
   it("does not end by the word of new firmware, which may have made a door of the leak sensor, before that is known", async () => {

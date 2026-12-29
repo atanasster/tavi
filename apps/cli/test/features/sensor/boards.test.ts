@@ -321,6 +321,22 @@ describe("a door, an alarm or presence of a device's own", () => {
     expect(await sounds(true)).toBe(true);
   });
 
+  it("is waited for from the start, and is not heard while it never says a word", async () => {
+    const { boards, now, hub } = told();
+    const unheard = () => hub.world.ambient().unheard.map(({ source }) => source);
+    await boards.described("cellar");
+    expect(unheard()).toEqual(["device:cellar/near/sink", "device:cellar/near/way", "device:cellar/far/sink"]);
+    await boards.reported("cellar", "near", says("sink", false));
+    expect(unheard()).toEqual(["device:cellar/near/way", "device:cellar/far/sink"]);
+    // Its door is gone from what a person approved, and then all of it.
+    now.known = known(new Map([["near", { ...WATCHES, events: [{ id: "sink", kind: "safety.water" }] }]]));
+    await boards.described("cellar");
+    expect(unheard()).toEqual([]);
+    now.known = undefined;
+    await boards.described("cellar");
+    expect(hub.home.of("device")).toEqual([]);
+  });
+
   it("goes away with its board, also where that goes as the last of it is still looked up", async () => {
     const { boards, now, water, pass } = told();
     let goOn = (): void => undefined;

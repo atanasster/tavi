@@ -329,10 +329,12 @@ Actions:
   describe <unit> <file>     The same, for a board that waits
   replace <id> <board>       A code for a new board to take the place of one,
                              with what you approved of it
-  forget <id> <board>        Take one board out of a device: it is let go at
+  forget <id> <board> [--sounding]
+                             Take one board out of a device: it is let go at
                              once, and has to be paired again to come back
-  remove <id>                Serve a device no longer: its endpoint closes at
-                             once. Its chat stays
+  remove <id> [--sounding]   Serve a device no longer: its endpoint closes at
+                             once. Its chat stays. While an alarm of its sounds,
+                             both ask for --sounding
   join [<address>]           Bring in a unit, a board with an id of its own that
                              is new or was reset: it is found on your network, or
                              is at that address, or on a cable (--cable). It asks
@@ -550,6 +552,8 @@ export interface DeviceCliOptions {
   readonly tap?: true;
   /** (approve, accept) The start of the digest of the one the person looked at. */
   readonly digest?: string;
+  /** (forget, remove) Also while an alarm of its sounds. */
+  readonly sounding?: true;
   /** (approve, accept) The person saw the texts that are marked. */
   readonly marked?: true;
   /** (approvals) Whether that device may approve on its screen. */
@@ -809,23 +813,25 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         ? ["--decisions"]
         : action === "approve" || action === "accept"
           ? ["--marked"]
-          : action === "setting"
-            ? ["--pin", "--unpin"]
-            : action === "button"
-              ? ["--tap"]
-              : action === "simulate"
-                ? ["--cues", "--measured-track", "--partials"]
-                : action === "check-controller"
-                  ? ["--reboot"]
-                  : action === "check-sidecar"
-                    ? ["--unattended"]
-                    : action === "check-link"
-                      ? ["--unattended", "--join"]
-                      : action === "simulate-controller"
-                        ? ["--screen-only", "--touch"]
-                        : action === "simulate-clock"
-                          ? ["--reset"]
-                          : [],
+          : action === "forget" || action === "remove"
+            ? ["--sounding"]
+            : action === "setting"
+              ? ["--pin", "--unpin"]
+              : action === "button"
+                ? ["--tap"]
+                : action === "simulate"
+                  ? ["--cues", "--measured-track", "--partials"]
+                  : action === "check-controller"
+                    ? ["--reboot"]
+                    : action === "check-sidecar"
+                      ? ["--unattended"]
+                      : action === "check-link"
+                        ? ["--unattended", "--join"]
+                        : action === "simulate-controller"
+                          ? ["--screen-only", "--touch"]
+                          : action === "simulate-clock"
+                            ? ["--reset"]
+                            : [],
     unknown: (name) => `device ${action} does not accept ${name}`,
     positional: (token, taken) =>
       NAMED_DEVICE_ARGUMENTS[action] !== undefined
@@ -1063,6 +1069,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         tap: switches.has("--tap") ? (true as const) : undefined,
         digest: digestStart(flags.get("--digest")),
         marked: switches.has("--marked") ? (true as const) : undefined,
+        sounding: switches.has("--sounding") ? (true as const) : undefined,
         deviceApprovals: action === "approvals" ? positionals[1] === "on" : undefined,
         controllerPath: action === "check-controller" || action === "check-display" ? positionals[0] : undefined,
         manifestFile: action === "check-manifest" ? positionals[0] : action === "describe" ? positionals[waits ? 1 : 2] : undefined,

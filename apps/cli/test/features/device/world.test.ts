@@ -116,6 +116,14 @@ describe("what the sensors say beside the device", () => {
       presence: { state: "present", forSeconds: 30 },
       ambient: { alarms: ["safety.smoke"] },
     });
+    expect(JSON.stringify(snapshotForModel(hub.world.snapshot(), now()))).not.toContain("notHeard");
+    hub.home.expect([{ sensor: "device:cellar/floor", is: "water" }]);
+    expect(snapshotForModel(hub.world.snapshot(), now())).toMatchObject({
+      ambient: {
+        notHeard: [{ source: "device:cellar/floor", is: "leak sensor" }],
+        note: expect.stringContaining("do not say that all is closed") as string,
+      },
+    });
   });
 
   it("gives the model what the camera sees, and a look its detector's line", () => {

@@ -178,8 +178,8 @@ export interface BoardSensorsDependencies {
   readonly home: () => HomeSensors | undefined;
   /** Undefined of a device that was taken out. */
   readonly known: (deviceId: string) => Promise<KnownBoards | undefined>;
-  readonly ledger: () => Promise<Pick<HomeLedger, "heard" | "down" | "silent" | "silentAfter" | "forget" | "now" | "of">>;
-  /** A door, an alarm or presence of a device's was told to it. */
+  readonly ledger: () => Promise<Pick<HomeLedger, "heard" | "down" | "silent" | "silentAfter" | "forget" | "now" | "of" | "expect">>;
+  /** It has a door, an alarm or presence of a device's, heard or waited for. */
   readonly onState: () => void;
   readonly monotonicMs: () => number;
   readonly warn: (message: string, fields: Record<string, unknown>) => void;
@@ -196,7 +196,11 @@ export interface BoardSensors {
   readonly connected: (deviceId: string, here: readonly (string | undefined)[]) => Promise<void>;
   /** A setting of `board` may be another now, and how often it measures with it. */
   readonly set: (deviceId: string, board: string | null) => Promise<void>;
-  /** What a person approved of the device may be another now, or it was taken out: what it says of a sensor that watches something else is not that one's, nor what a board said that another took the place of, one of `replaced`. */
+  /**
+   * What the device is by what a person approved of it, as the owner starts and whenever that may be another now or it was
+   * taken out: its doors and alarms are waited for, and what it says of a sensor that watches something else is not that
+   * one's, nor what a board said that another took the place of, one of `replaced`.
+   */
   readonly described: (deviceId: string, replaced?: readonly string[]) => Promise<void>;
 }
 
@@ -207,7 +211,7 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
   const letsAlarm = new Map<string, (nowMs: number) => boolean>();
   /** Which boards of each device were there when that was last said, and when it was. */
   const lastHere = new Map<string, { readonly atMs: number; readonly here: readonly (string | undefined)[] }>();
-  /** The devices whose doors, alarms or presence it was told of. */
+  /** The devices whose doors, alarms or presence it knows of. */
   const said = new Set<string>();
   /** Whether it was told of any, or is about to be. */
   const saysStates = (deviceId: string): boolean => said.has(deviceId) || telling.has(deviceId);
@@ -298,15 +302,25 @@ export function boardSensors({ home, known, ledger, onState, monotonicMs, warn }
       });
     },
     described: async (deviceId, replaced = []) => {
-      if (!saysStates(deviceId)) return;
       await inOrder(deviceId, async () => {
-        const [boards, { forget, silent }] = await Promise.all([known(deviceId), ledger()]);
+        const boards = await known(deviceId);
         const states = boards === undefined ? [] : statesOf(deviceId, boards);
+        if (states.length === 0 && !said.has(deviceId)) return;
+        const { expect, forget, silent } = await ledger();
         const its = new Set(states.map(({ sensor, is }) => `${sensor} ${homeFactOf(is)}`));
         forget((sensor, is) => deviceOfSensor(sensor) === deviceId && !isReadingKind(is) && !its.has(`${sensor} ${is}`));
         for (const alarm of letsAlarm.keys())
           if (deviceOfSensor(alarm.split(" ")[0] ?? "") === deviceId && !its.has(alarm)) letsAlarm.delete(alarm);
+        expect(
+          states.flatMap(({ sensor, is }) =>
+            is === "presence" ? [] : [{ sensor, is: is === "door" || is === "window" ? "contact" : is }],
+          ),
+        );
         if (states.length === 0) said.delete(deviceId);
+        else {
+          said.add(deviceId);
+          onState();
+        }
         if (boards === undefined) lastHere.delete(deviceId);
         // An alarm that sounds stays one while a person has not said yes to what its sensor is from now on, and until the new board speaks.
         const isOther = ({ board, id }: BoardState): boolean =>

@@ -953,7 +953,9 @@ export function worldAnswer(kind: "world.presence" | "world.door", world: WorldS
     return world.presence.count !== undefined && world.presence.count > 1 ? "command.world.several" : "command.world.someone";
   }
   if (world.ambient.open.length > 0) return world.ambient.open.length > 1 ? "command.world.openSeveral" : "command.world.open";
-  return world.ambient.closed.length > 0 ? "command.world.closed" : undefined;
+  // One of them that is not heard may be open: then that they are closed is not known.
+  const isKnown = !world.ambient.unheard.some(({ is }) => is === "contact");
+  return isKnown && world.ambient.closed.length > 0 ? "command.world.closed" : undefined;
 }
 
 /** What `tavi device status` shows of the sensors: each source's counts, the quiet hours in force, the sidecar's kinds. */

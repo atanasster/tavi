@@ -47,6 +47,7 @@ async function served(
         await hardwareCommand(
           {
             ...deps,
+            states: undefined,
             server: undefined,
             pair: undefined,
             ticket: undefined,

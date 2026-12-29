@@ -54,6 +54,10 @@ describe("the device command model", () => {
     expect(worldAnswer("world.presence", world.snapshot())).toBeUndefined();
     seen("contact.closed", "ha:binary_sensor.front");
     expect(worldAnswer("world.door", world.snapshot())).toBe("command.world.closed");
+    // With another door that is not heard, that they are closed is not known.
+    seen("contact.closed", "ha:binary_sensor.shed");
+    world.down(["ha:binary_sensor.shed"]);
+    expect(worldAnswer("world.door", world.snapshot())).toBeUndefined();
     seen("contact.opened", "ha:binary_sensor.back");
     expect(worldAnswer("world.door", world.snapshot())).toBe("command.world.open");
   });

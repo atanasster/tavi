@@ -29,7 +29,7 @@ import type { WatchedDevice } from "./last-heard.js";
 import { movesAtAll, type Movement, type Movers } from "./movers.js";
 import { confirmButtons } from "./manifest-text.js";
 import { isOfKind } from "./peers.js";
-import { readable, readDevice, somebodyIsAt } from "./reach.js";
+import { readable, readDevice, somebodyIsAt, STATES_READ } from "./reach.js";
 import { RULE_KEY } from "./device-chats.js";
 import type { DeviceRegistry } from "./registry.js";
 
@@ -479,7 +479,7 @@ export function deviceRules(deps: DeviceRulesDependencies): DeviceRules {
               id,
               name,
               does: [...acts.filter((one) => one !== "look"), ...simple.map(({ tool }) => tool.name)],
-              readings: reads.filter((one) => one !== "presence"),
+              readings: reads.filter((one) => !STATES_READ.includes(one)),
               senses: reads.includes("presence"),
               answers: by === deps.mainPerson() && id !== device.id && (await converses(id)),
             },

@@ -67,18 +67,16 @@ const standingOf = (home: Pick<HomeLedger, "of">): readonly StandingState[] =>
     return "on" in fact && fact.on ? [{ source, kind: `safety.${fact.is}`, sinceMs }] : [];
   });
 
-/** The doors and the alarms of theirs that are not heard, of which nothing is known now. */
-const unheardOf = (home: Pick<HomeLedger, "of">): readonly string[] =>
-  home
-    .of(BOARD_SENSOR_SOURCE)
-    .flatMap(({ sensor, fact, lost }) => (lost && (fact.is === "contact" || ("on" in fact && !fact.on)) ? [sensor] : []));
-
 export function createSensorHub(options: { readonly monotonicMs: () => number; readonly wallMs?: () => number }): SensorHub {
   const limiter = createKindLimiter();
   const quiet = createQuietHabits();
   const recorder = createHomeRecorder({ ...options, quiet });
   const home = createHomeLedger({ ...options, quiet, recorder });
-  const world = createWorldState({ ...options, standing: () => standingOf(home), unheard: () => unheardOf(home) });
+  const world = createWorldState({
+    ...options,
+    standing: () => standingOf(home),
+    unheard: () => home.unheard(BOARD_SENSOR_SOURCE).map(({ sensor: source, is }) => ({ source, is })),
+  });
   return {
     ingress: createSensorIngress(options),
     world,

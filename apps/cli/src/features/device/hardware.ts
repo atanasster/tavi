@@ -28,6 +28,7 @@ import { refusalFrom, refuseKeyed, type IpcAnswer, type IpcRefusal } from "../..
 import type { Door } from "../door/owner.js";
 import { voicesSetUp } from "../door/speech-files.js";
 import type { UnitJoiner } from "../join/owner.js";
+import { soundingOf, type StateNow } from "../sensor/states.js";
 import { isPage, type Caller } from "../people/caller.js";
 import type { HomePart } from "./home-part.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
@@ -48,6 +49,8 @@ export interface HardwareDependencies {
   readonly unproven: (password: string | undefined) => Promise<IpcRefusal | undefined>;
   /** What it, or each of its boards, says now. */
   readonly reports: (device: DeviceRecord) => Promise<ServedDeviceInfo["reports"]>;
+  /** How device `id`'s doors and alarms are now; undefined as `pair` is. */
+  readonly states: ((id: string) => Promise<readonly StateNow[]>) | undefined;
   /** Whether boards can dial in; undefined with no owner. */
   readonly door: () => Promise<HardwareList["door"]>;
   readonly ports: {
@@ -104,6 +107,26 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
   if (payload.action === "approvals" && isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.terminalOnly");
   // A port is a file of this computer's, and what is on it is trusted for being there.
   if (payload.action === "plug" && isPage(caller)) return refuseKeyed("NOT_AUTHORIZED", "error.hardware.plugAtTerminal");
+  /** Why a device, or a board of one, is not taken out before whoever asks was told of an alarm of its that sounds. */
+  const stillSounds = async ({
+    id,
+    board,
+    sounding,
+  }: {
+    readonly id: string;
+    readonly board?: string;
+    readonly sounding?: true | undefined;
+  }): Promise<IpcRefusal | undefined> => {
+    if (sounding === true || registry.get(id) === undefined) return undefined;
+    const sounds = soundingOf((await deps.states?.(id)) ?? []).filter((one) => board === undefined || one.board === board);
+    const isOfSeveral = (registry.get(id)?.parts.length ?? 0) > 1;
+    const sensors = sounds
+      .map(({ board: on, id: sensor, name, room }) =>
+        [name ?? (isOfSeveral && on !== null ? `${on}/${sensor}` : sensor), ...(room === undefined ? [] : [room])].join(", "),
+      )
+      .join("; ");
+    return sounds.length === 0 ? undefined : refuseKeyed("CONFLICT", "error.hardware.alarmSounds", { id, sensors });
+  };
   const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => ({
     ...device,
     manifests: await manifestsOf(registry, device),
@@ -373,9 +396,13 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       case "approvals":
         return await changed(registry.setApprovals(payload.id, payload.on));
       case "remove":
-        return (await deps.unproven(payload.password)) ?? (await changed(registry.remove(payload.id)));
+        return (await stillSounds(payload)) ?? (await deps.unproven(payload.password)) ?? (await changed(registry.remove(payload.id)));
       case "forget":
-        return (await deps.unproven(payload.password)) ?? (await changed(registry.removeBoard(payload.id, payload.board)));
+        return (
+          (await stillSounds(payload)) ??
+          (await deps.unproven(payload.password)) ??
+          (await changed(registry.removeBoard(payload.id, payload.board)))
+        );
       case "plug": {
         if (deps.platform === "win32" && gatewayOf(payload.cable.port) === undefined)
           return refuseKeyed("UNSUPPORTED", "error.hardware.noCables");

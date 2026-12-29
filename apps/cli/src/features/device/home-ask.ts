@@ -24,6 +24,8 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import type { HomeMonth, HomeSpan, HomeYear } from "@tavi/sensors";
 
+import { ALARM_SENSORS } from "./reach.js";
+
 /**
  * A question about the home's sensors ("how is the bedroom?", "show the air today", "and the kitchen?"): what it is about,
  * the page of a screen that answers it, and the answer itself in plain numbers. No clock, no sensor and no screen in it:
@@ -376,9 +378,10 @@ export function homeNow({ home, may }: HomeView, { room, what, kinds }: HomeMean
       ? {
           alarms: home.alarms.map(({ name, is, state, heard, since, battery }) => ({
             name,
-            is: is === "water" ? "leak sensor" : is === "smoke" ? "smoke alarm" : "carbon monoxide alarm",
+            is: ALARM_SENSORS[is],
             state: state === "lost" ? "not heard" : state === "alarm" ? "ALARM" : "no alarm",
-            ...(state === "lost" ? { lastHeardMinutesAgo: minutesSince(heard, now) } : {}),
+            // Also of one that sounds: it is an alarm until its sensor says otherwise, however long ago that was heard.
+            ...(state !== "fine" ? { lastHeardMinutesAgo: minutesSince(heard, now) } : {}),
             ...(since === undefined ? {} : { soundsForMinutes: minutesSince(since, now) }),
             ...(battery === undefined ? {} : { batteryPct: battery }),
           })),

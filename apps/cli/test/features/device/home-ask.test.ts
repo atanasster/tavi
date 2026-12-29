@@ -223,7 +223,7 @@ describe("the answer", () => {
     });
     expect(homeNow(viewOf(), meant({ what: "alarms" }), NOW)).toEqual({
       alarms: [
-        { name: "Under the sink", is: "leak sensor", state: "ALARM", soundsForMinutes: 3, batteryPct: 60 },
+        { name: "Under the sink", is: "leak sensor", state: "ALARM", lastHeardMinutesAgo: 1, soundsForMinutes: 3, batteryPct: 60 },
         { name: "Hall", is: "smoke alarm", state: "not heard", lastHeardMinutesAgo: 400 },
       ],
     });

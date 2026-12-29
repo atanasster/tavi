@@ -144,6 +144,44 @@ describe("the owner's home sensor sources", () => {
     stopSensorSources(runtime);
   });
 
+  it("does not say of one sensor that is unavailable that it is closed, nor that its alarm is over", async () => {
+    const runtime = {};
+    let handlers: Parameters<SensorSource["start"]>[0] | undefined;
+    const [door, smoke] = ["ha:binary_sensor.front_door", "ha:binary_sensor.kitchen_smoke"];
+    await startSensorSources(
+      runtime,
+      { "home-assistant": { ...HOME, entities: ["binary_sensor.front_door", "binary_sensor.kitchen_smoke"] } },
+      {
+        now: () => new Date(),
+        monotonicMs: () => 0,
+        readSecret: async () => "token",
+        onNoted: () => {},
+        make: async () => ({
+          id: "ha",
+          kinds: ["safety.smoke", "contact.closed"],
+          start: async (given, abort) => {
+            handlers = given;
+            await new Promise<void>((resolve) => abort.addEventListener("abort", () => resolve(), { once: true }));
+          },
+          status: () => ({ state: "connected", sensors: 2 }),
+        }),
+      },
+    );
+    await waitFor(() => handlers !== undefined);
+    const ambient = () => loadedSensorHub(runtime)?.world.ambient();
+    handlers?.emit({ eventId: "e1", kind: "contact.closed", sensor: door });
+    handlers?.emit({ eventId: "e2", kind: "safety.smoke", sensor: smoke });
+    handlers?.silent?.([door, smoke]);
+    expect(ambient()).toMatchObject({ closed: [], alarms: ["safety.smoke"], unheard: [{ source: door, is: "contact" }] });
+    // It is there again, and as it was.
+    handlers?.back?.([door]);
+    expect(ambient()).toMatchObject({ closed: [door], unheard: [] });
+    handlers?.silent?.([door]);
+    handlers?.heard?.({ sensor: door, fact: { is: "contact", open: false }, ageMs: 0 });
+    expect(ambient()).toMatchObject({ closed: [door], unheard: [] });
+    stopSensorSources(runtime);
+  });
+
   it("counts an alarm that a source says again as it is started again only once", async () => {
     const runtime = {};
     let source = drivenSource();

@@ -175,6 +175,7 @@ import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
 import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boards.js";
+import { statesNow, type StateNow } from "../features/sensor/states.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
 import { deviceStagesLog, readDeviceStages, timedSpeech, type DeviceStagesLine } from "../features/device/stages.js";
@@ -1639,6 +1640,8 @@ const replacedSources = new WeakMap<ServedDevice, Set<string>>();
  * whose new firmware makes another thing of a reading or a sensor, what was said of the old one.
  */
 function forgetBoardsGone(runtime: TaviRuntime): () => void {
+  // One that says nothing from the start is not heard, and is not to be missed for that.
+  for (const { id } of runtime.devices.list()) void homeBoardsOf(runtime).described(id);
   const boardsOf = new Map(runtime.devices.list().map(({ id, parts }) => [id, parts]));
   return runtime.devices.onChange(({ kind, device }) => {
     const { id, handle, parts } = device;
@@ -1678,6 +1681,10 @@ function forgetBoardsGone(runtime: TaviRuntime): () => void {
   });
 }
 
+/** How the doors and the alarms of `device` are now, as the home has them. */
+const statesOn = (runtime: TaviRuntime, id: string, approved: AskedDevice["approved"]): readonly StateNow[] =>
+  statesNow(id, { approved }, namedHomes.get(runtime), loadedSensorHub(runtime)?.home, Date.now());
+
 /** `device` as it is asked after: what it last said, and what is approved of it. */
 async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<AskedDevice> {
   const served = servedDevices.get(runtime)?.get(device.id);
@@ -1693,9 +1700,11 @@ async function askedAfter(runtime: TaviRuntime, device: DeviceRecord): Promise<A
 /** The same, with which of its boards are connected now, and when each was last heard. */
 async function watchedNow(runtime: TaviRuntime, state: DispatchState, device: DeviceRecord): Promise<WatchedDevice> {
   const door = await doorOf(runtime, state);
+  const asked = await askedAfter(runtime, device);
   return {
-    ...(await askedAfter(runtime, device)),
+    ...asked,
     device,
+    states: statesOn(runtime, device.id, asked.approved),
     health: door.healthOf(device.id),
     connected: (await state.namedEndpoints)?.has(device.id) === true && runtime.deviceCards.watched(device.id),
     changedTools: await changedToolsOf(runtime.devices, device),
@@ -5599,6 +5608,10 @@ async function dispatchCommand(
           platform: process.platform,
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           hasSidecar: (id) => runtime.deviceCards.watched(id),
+          states: async (id) => {
+            const device = runtime.devices.get(id);
+            return device === undefined ? [] : statesOn(runtime, id, await approvedOf(runtime.devices, device));
+          },
           unproven: async (password) =>
             caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined,
           reports,

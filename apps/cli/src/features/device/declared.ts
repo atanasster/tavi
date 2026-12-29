@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import {
   DEVICE_CONFIRMS_MAX,
+  isDeviceStateKind,
   isRoomQuantity,
   isRoomUnit,
   manifestBodies,
@@ -156,12 +157,17 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
   return { approved, changed, changedStates, changedTools, changedSettings };
 }
 
+/** The boards `device` is made of, null for one that is a single thing. */
+const boardsIn = ({ parts }: DeviceRecord): readonly (string | null)[] => (parts.length === 0 ? [null] : parts.map(({ part }) => part));
+
 /** What is in force of each board, read once for each state of its device's record. */
 const inForce = new WeakMap<DeviceRecord, Promise<ReadManifests>>();
 async function manifestsOf(registry: Pick<DeviceRegistry, "manifests">, device: DeviceRecord): Promise<ReadManifests> {
   let known = inForce.get(device);
   if (known === undefined) {
-    known = registry.manifests(device.id).then(readManifests);
+    // One that was a single thing and is made of boards now is no longer what was approved of it before.
+    const boards = boardsIn(device);
+    known = registry.manifests(device.id).then((texts) => readManifests(texts.filter(({ part }) => boards.includes(part))));
     inForce.set(device, known);
     known.catch(() => inForce.delete(device));
   }
@@ -226,7 +232,7 @@ function screenOf(manifests: readonly DeviceManifest[]): TurnDevice["screen"] {
 
 /** The boards `device` is made of, null for one that is a single thing, and what is in force of them. A device made of boards is what they are; one with a sidecar of its own is what that one says. */
 function manifestsInForce(device: DeviceRecord, approved: ReadonlyMap<string | null, DeviceManifest>) {
-  const boards = device.parts.length === 0 ? [null] : device.parts.map(({ part }) => part);
+  const boards = boardsIn(device);
   return { boards, manifests: boards.flatMap((board) => approved.get(board) ?? []) };
 }
 
@@ -322,8 +328,10 @@ export function describedForModel(
           title: flags.has("/device/title") ? undefined : manifest.device.title,
         }),
         ...Object.fromEntries(
-          manifestBodies(manifest).flatMap(({ capabilities, readings, events }, index): (readonly [string, unknown])[] => {
+          manifestBodies(manifest).flatMap(({ capabilities, readings, events = [] }, index): (readonly [string, unknown])[] => {
             const { hears, speaks, shows, sees, moves, inputs, power, reach } = capabilities ?? {};
+            const watches = events.filter(({ kind }) => isDeviceStateKind(kind));
+            const notices = events.filter((event) => !watches.includes(event));
             const does = {
               ...definedOnly({
                 hears: hears === undefined ? undefined : hears.trigger,
@@ -340,7 +348,9 @@ export function describedForModel(
                   // A room's quantity says its unit itself.
                   ...definedOnly({ unit: isRoomQuantity(quantity) && isRoomUnit(quantity, unit) ? undefined : unit, min, max }),
                 })),
-                notices: events?.map(({ kind }) => kind),
+                notices: notices.length === 0 ? undefined : notices.map(({ kind }) => kind),
+                // How each is now is read by its id (`devices.read`): a device may have two of one kind.
+                watches: watches.length === 0 ? undefined : watches.map(({ id, kind }) => ({ id, kind })),
               }),
             };
             if (Object.keys(does).length === 0) return [];
@@ -376,7 +386,7 @@ const hasSomethingToAsk = (manifest: DeviceManifest): boolean =>
     ({ readings = [], events = [], tools = [], capabilities = {} }) =>
       readings.length > 0 ||
       tools.length > 0 ||
-      events.some(({ kind }) => PRESENCE_KINDS.includes(kind)) ||
+      events.some(({ kind }) => PRESENCE_KINDS.includes(kind) || isDeviceStateKind(kind)) ||
       capabilities.speaks !== undefined ||
       capabilities.shows !== undefined ||
       capabilities.sees !== undefined ||

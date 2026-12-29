@@ -5,6 +5,7 @@ import {
   isSafetyKind,
   visualZoneKey,
   type CameraZone,
+  type HomeAlarmKind,
   type MotionTelemetryEvent,
   type VisualObjectLabel,
 } from "@tavi/contracts";
@@ -77,6 +78,8 @@ export interface AmbientSlice {
   readonly alarms: readonly string[];
   /** Each of them by its sensor, with since when it sounds. */
   readonly sounding: readonly StandingState[];
+  /** The doors and the alarm sensors that are not heard: how these are now, nobody knows. */
+  readonly unheard: readonly UnheardState[];
 }
 
 /** One kind of object the camera sees now (`visual.objects`): its label from the fixed list, how many, and where. */
@@ -186,6 +189,19 @@ export interface StandingState {
   readonly sinceMs: number;
 }
 
+/** A door or an alarm sensor that is not heard. */
+export interface UnheardState {
+  readonly source: string;
+  readonly is: "contact" | HomeAlarmKind;
+}
+const UNHEARD_OF = {
+  "contact.opened": "contact",
+  "contact.closed": "contact",
+  "safety.water": "water",
+  "safety.smoke": "smoke",
+  "safety.co": "co",
+} as const satisfies Record<StandingState["kind"], UnheardState["is"]>;
+
 export interface WorldState {
   /** An observation that passed the ingress. */
   observe(observation: StampedObservation): void;
@@ -195,6 +211,8 @@ export interface WorldState {
   expect(source: string, intervalMs: number): void;
   /** Sources whose connection dropped: what they said is stale until they report again. */
   down(sources: readonly string[]): void;
+  /** Sources that are there again, and have nothing new to say: what they said last holds. */
+  back(sources: readonly string[]): void;
   /** Sources that are gone: what they said is forgotten, and is not theirs again when one of that name comes. */
   forget(sources: readonly string[]): void;
   /** Forgets the reports that `is` picks, of sources that stay. */
@@ -304,14 +322,7 @@ function tiltOf(entry: Entry | undefined): DeviceSlice["tilt"] {
 
 const isZone = (value: unknown): value is CameraZone => typeof value === "string" && (CAMERA_ZONES as readonly string[]).includes(value);
 
-const STANDING_KINDS: ReadonlySet<string> = new Set<StandingState["kind"]>([
-  "contact.opened",
-  "contact.closed",
-  "safety.water",
-  "safety.smoke",
-  "safety.co",
-]);
-const isStanding = (kind: string): kind is StandingState["kind"] => STANDING_KINDS.has(kind);
+const isStanding = (kind: string): kind is StandingState["kind"] => Object.hasOwn(UNHEARD_OF, kind);
 
 interface Entry {
   readonly source: string;
@@ -329,8 +340,8 @@ export function createWorldState(options: {
   readonly monotonicMs: () => number;
   /** What stands now beside what was observed. */
   readonly standing?: () => readonly StandingState[];
-  /** The sources of such states that are not heard now. */
-  readonly unheard?: () => readonly string[];
+  /** Such states of which that is not known now. */
+  readonly unheard?: () => readonly UnheardState[];
 }): WorldState {
   const { standing = () => [], unheard = () => [] } = options;
   const entries = new Map<string, Entry>();
@@ -497,6 +508,9 @@ export function createWorldState(options: {
       // Only sources heard from, so the set stays within the sources kept.
       for (const source of sources) if (lastSeen.has(source)) downSources.add(source);
     },
+    back(sources) {
+      for (const source of sources) downSources.delete(source);
+    },
     forget(sources) {
       const gone = new Set(sources);
       for (const [id, { source }] of entries) if (gone.has(source)) entries.delete(id);
@@ -583,6 +597,12 @@ export function createWorldState(options: {
         openSince: Object.fromEntries(opened.map(({ source, sinceMs }) => [source, sinceMs])),
         alarms: [...new Set(sounding.map(({ kind }) => kind))],
         sounding,
+        unheard: [
+          ...[...entries.values()].flatMap(({ source, observation: { kind } }) =>
+            isStanding(kind) && stale(source, nowMs) ? [{ source, is: UNHEARD_OF[kind] }] : [],
+          ),
+          ...unheard(),
+        ],
       };
     },
     device() {
@@ -672,7 +692,7 @@ export function createWorldState(options: {
         visual: world.visual(),
         sources: {
           live: [...sources.filter((source) => !stale(source, nowMs)), ...new Set(standing().map(({ source }) => source))],
-          stale: [...sources.filter((source) => stale(source, nowMs)), ...unheard()],
+          stale: [...sources.filter((source) => stale(source, nowMs)), ...unheard().map(({ source }) => source)],
         },
       };
     },

@@ -261,7 +261,7 @@ export async function deviceCliCommand(
           options,
           io,
           host,
-          { action: "forget", id, board },
+          { action: "forget", id, board, ...definedOnly({ sounding: options.sounding }) },
           () =>
             `${board} is no longer a board of ${id}: ${was.unitId === null ? "pair it again, or plug it in, to let it back" : `join it again to let it back\n  ${ERASES}`}\n`,
         );
@@ -289,7 +289,7 @@ export async function deviceCliCommand(
             : `${device.id} approves nothing: what waits for you is decided in the web UI\n`,
         );
       case "remove":
-        return await changeDevice(options, io, host, { action: "remove", id }, (device) => {
+        return await changeDevice(options, io, host, { action: "remove", id, ...definedOnly({ sounding: options.sounding }) }, (device) => {
           const units = device.parts.filter(({ unitId }) => unitId !== null).map(({ part }) => part);
           return `removed ${device.id}: its chat stays\n${units.length === 0 ? "" : `  ${units.join(", ")}: ${ERASES}\n`}`;
         });
@@ -444,6 +444,7 @@ async function changeHardware(
           dataDirectory,
           platform: host.platform,
           answers: async () => false,
+          states: undefined,
           hasSidecar: () => false,
           reports: async () => [],
           unproven: async () => undefined,

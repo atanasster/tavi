@@ -5,6 +5,7 @@ import {
   deviceOfChat,
   manifestBodies,
   TaviError,
+  type HomeAlarmKind,
   type InvocationContext,
   type Permit,
   type PermitHolder,
@@ -14,6 +15,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 import { quantityGivesOrder } from "@tavi/runtime";
 
+import { isAlarmSensor, type StateNow } from "../sensor/states.js";
 import { isTold } from "./declared-settings.js";
 import { PRESENCE_KINDS } from "./declared.js";
 import { doesForChat } from "./does.js";
@@ -113,7 +115,20 @@ export function declaredBy(watched: WatchedDevice): readonly Declared[] {
   });
 }
 
-/** The boards that were approved to say whether somebody is there. */
+const DOORS = ["door", "window"] as const;
+/** What each alarm sensor is called, for a model. */
+export const ALARM_SENSORS = {
+  water: "leak sensor",
+  smoke: "smoke alarm",
+  co: "carbon monoxide alarm",
+} as const satisfies Record<HomeAlarmKind, string>;
+/** What is read of a device by name and is no number. */
+export const STATES_READ: readonly string[] = ["doors", "alarms", "presence"];
+const isDoor = ({ is }: StateNow): boolean => (DOORS as readonly string[]).includes(is);
+const isPresence = ({ is }: StateNow): boolean => is === "presence";
+const statesOf = ({ states = [] }: WatchedDevice, which: (one: StateNow) => boolean): readonly StateNow[] => states.filter(which);
+
+/** The boards that were approved to say who came and who left. */
 const sensing = (watched: WatchedDevice): readonly (string | null)[] =>
   boardsOf(watched).filter((board) => {
     const manifest = watched.approved.get(board);
@@ -133,13 +148,15 @@ export function somebodyIsAt(watched: WatchedDevice): boolean | undefined {
   return known.length > 0 && known.length === all.length ? false : undefined;
 }
 
-/** What whoever holds `can` may read of a device, by name: quantities, `battery`, `presence`. */
+/** What whoever holds `can` may read of a device, by name: quantities, `battery`, `doors`, `alarms`, `presence`. */
 export function readable(reached: ReachedDevice): readonly string[] {
   const { can, approved } = reached;
   return [
     ...(can.includes("read") ? new Set(declaredBy(reached).map(({ quantity }) => quantity)) : []),
     ...(can.includes("read") && boardsOf(reached).some((board) => runsOnBattery(approved.get(board))) ? ["battery"] : []),
-    ...(can.includes("presence") && sensing(reached).length > 0 ? ["presence"] : []),
+    ...(can.includes("read") && statesOf(reached, isDoor).length > 0 ? ["doors"] : []),
+    ...(can.includes("read") && statesOf(reached, isAlarmSensor).length > 0 ? ["alarms"] : []),
+    ...(can.includes("presence") && sensing(reached).length + statesOf(reached, isPresence).length > 0 ? ["presence"] : []),
   ];
 }
 
@@ -178,7 +195,41 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
     return [{ ...onBoard(board), pct: Math.round(pct), ...definedOnly({ charging }), status: "ok" }];
   });
 
-  const presence = (can.includes("presence") && wants("presence") ? sensing(reached) : []).map((board) => {
+  const called = ({ board, id, name, room }: StateNow) => ({ ...onBoard(board), sensor: id, ...definedOnly({ name, room }) });
+  const wantsState = ({ id, is, name }: StateNow, all: string): boolean => wants(all, id, is, ...(name === undefined ? [] : [name]));
+  const doors = (can.includes("read") ? statesOf(reached, isDoor) : [])
+    .filter((one) => wantsState(one, "doors"))
+    .map((one) => {
+      const what = { ...called(one), is: one.is };
+      const { said } = one;
+      if (said === undefined) return { ...what, status: "unavailable" };
+      if (said.lost) return { ...what, status: "stale", lastHeard: agoOf(said.heardMs) };
+      const since = said.on ? { openSince: agoOf(said.sinceMs) } : {};
+      return { ...what, state: said.on ? "open" : "closed", ...since, heard: agoOf(said.heardMs), status: "ok" };
+    });
+  const alarmSensors = can.includes("read") ? (reached.states ?? []).filter(isAlarmSensor) : [];
+  // One that sounds is told whatever else was asked of its device.
+  const alarms = alarmSensors
+    .filter((one) => one.said?.on === true || wantsState(one, "alarms"))
+    .map((one) => {
+      const what = { ...called(one), is: ALARM_SENSORS[one.is] };
+      const { said } = one;
+      if (said === undefined) return { ...what, status: "unavailable" };
+      // One that sounded and then fell silent may stand in the water: it is an alarm until its sensor says otherwise.
+      if (said.on) return { ...what, state: "ALARM", soundsSince: agoOf(said.sinceMs), lastHeard: agoOf(said.heardMs), status: "ok" };
+      if (said.lost) return { ...what, status: "stale", lastHeard: agoOf(said.heardMs) };
+      return { ...what, state: "no alarm", heard: agoOf(said.heardMs), status: "ok" };
+    });
+
+  const rooms = (can.includes("presence") ? statesOf(reached, isPresence) : [])
+    .filter((one) => wantsState(one, "presence"))
+    .map((one) => {
+      const { said } = one;
+      if (said === undefined) return { ...called(one), status: "unavailable" };
+      if (said.lost) return { ...called(one), status: "stale", lastHeard: agoOf(said.heardMs) };
+      return { ...called(one), somebodyThere: said.on, since: agoOf(said.sinceMs), heard: agoOf(said.heardMs), status: "ok" };
+    });
+  const arrivals = (can.includes("presence") && wants("presence") ? sensing(reached) : []).map((board) => {
     const last = saidBy(reached, board)
       .filter(({ kind }) => PRESENCE_KINDS.includes(kind))
       .toSorted((one, other) => one.ageMs - other.ageMs)[0];
@@ -187,6 +238,7 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
     if (!last.holds || !isHere(reached, board)) return { ...onBoard(board), status: "stale", lastHeard: agoOf(last.ageMs) };
     return { ...onBoard(board), somebodyThere: last.kind === "presence.entered", heard: agoOf(last.ageMs), status: "ok" };
   });
+  const presence = [...arrivals, ...rooms];
 
   const settings = (can.includes("read") ? (reached.settings ?? []).filter(isTold) : [])
     .filter(({ setting }) => wants(setting.id))
@@ -198,8 +250,10 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
       return said === undefined ? { ...what, ...waits, status: "unknown" } : { ...what, inForce: said.value, ...waits };
     });
 
-  if (only !== undefined && readings.length + battery.length + presence.length + settings.length === 0) return undefined;
-  const old = [...readings, ...battery, ...presence].some(({ status }) => status !== "ok");
+  const found = [...readings, ...battery, ...doors, ...alarms, ...presence];
+  const isKnown = found.length > alarms.length || settings.length > 0 || alarmSensors.some((one) => wantsState(one, "alarms"));
+  if (only !== undefined && !isKnown) return undefined;
+  const old = found.some(({ status }) => status !== "ok");
   return {
     device: device.handle,
     name: device.name,
@@ -207,11 +261,13 @@ export function readDevice(reached: ReachedDevice, only?: string): Record<string
     ...(can.includes("read") ? { connected: boardsOf(reached).some((board) => isHere(reached, board)) } : {}),
     readings,
     ...(battery.length === 0 ? {} : { battery }),
+    ...(doors.length === 0 ? {} : { doors }),
+    ...(alarms.length === 0 ? {} : { alarms }),
     ...(presence.length === 0 ? {} : { presence }),
     ...(settings.length === 0 ? {} : { settings }),
     ...(old
       ? {
-          note: "What is stale or unavailable is not known now: say so, and when it was last heard. Give no figure for it, nor one from before.",
+          note: "What is stale or unavailable is not known now: say so, and when it was last heard. Give no figure for it, nor one from before, and do not say that it is closed or that there is no alarm.",
         }
       : {}),
   };
@@ -223,7 +279,7 @@ export const REACH_MAX_CHARS = 400;
 /** How much of that the names of what one device measures take, where there are more of them than anybody asks after. */
 const READS_MAX_CHARS = 160;
 
-const isMakers = (name: string): boolean => !isRoomQuantity(name) && name !== "battery" && name !== "presence";
+const isMakers = (name: string): boolean => !isRoomQuantity(name) && !["battery", ...STATES_READ].includes(name);
 /** What is read of a device, as the line says it: those of any room first where all are too many, and a name that reads like an order left out. */
 function readsWords(names: readonly string[]): string {
   const said = names.filter((name) => !quantityGivesOrder(name));
@@ -338,11 +394,11 @@ export function deviceReach({ registry, repositories, look }: ReachDependencies)
       const measured = reached.filter(
         ({ can, device }) => can.includes("read") && (isHome || (context.chatTaskId === undefined && device.id === asker.forDeviceId)),
       );
-      // What a device measures of a room itself is told above; what its maker named, and whether somebody is there, are not.
+      // What a device measures of a room itself is told above; what its maker named, its doors and alarms, and whether somebody is there, are not.
       const named = reached.filter(
         (one) =>
           one.device.id !== asker.forDeviceId ||
-          one.can.includes("presence") ||
+          readable(one).some((name) => STATES_READ.includes(name)) ||
           declaredBy(one).some(({ quantity }) => !isRoomQuantity(quantity)),
       );
       return definedOnly({ devices: measuredLine(measured), reach: reachLine(named), acts: actsLine(reached, itself) });

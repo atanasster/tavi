@@ -19,10 +19,13 @@ import {
   REACH_MAX_CHARS,
   reachedAs,
   reachLine,
+  readable,
   readDevice,
+  somebodyIsAt,
   type ReachedDevice,
   type ReachDependencies,
 } from "../../../src/features/device/reach.js";
+import type { StateNow } from "../../../src/features/sensor/states.js";
 import { registerReachTools } from "../../../src/features/device/reach-tools.js";
 import { chatsTold, type ReachedChat } from "../../../src/features/chats/reach.js";
 
@@ -205,6 +208,65 @@ describe("what a chat reads of a device", () => {
     expect(readDevice(reachedWith(greenhouse(named), "see", "presence"))).toMatchObject({ presence: [{ somebodyThere: true }] });
   });
 
+  it("tells of a door and an alarm only what their sensors said, and of one that sounded that it still does", () => {
+    const state = (id: string, is: StateNow["is"], more: Partial<StateNow> = {}): StateNow => ({
+      board: null,
+      id,
+      sensor: `device:greenhouse/${id}`,
+      is,
+      silentMs: HOUR / 2,
+      ...more,
+    });
+    const at = (on: boolean, lost = false) => ({ said: { on, lost, sinceMs: 2 * HOUR, heardMs: lost ? HOUR : 0 } });
+    const watched = greenhouse([], {
+      approved: new Map([[null, { manifest: 1, device: { model: "x" } } as DeviceManifest]]),
+      states: [
+        state("hatch", "window", { ...at(true), name: "Roof", room: "Garden" }),
+        state("gate", "door", at(false, true)),
+        state("sink", "water", at(false)),
+        state("floor", "water", at(true, true)),
+        state("hall", "smoke"),
+        state("who", "presence", at(true)),
+      ],
+    });
+    const reads = reachedWith(watched, "see", "read");
+    expect(readable(reads)).toEqual(["doors", "alarms"]);
+    expect(readable(reachedWith(watched, "see", "presence"))).toEqual(["presence"]);
+    expect(readDevice(reads)).toMatchObject({
+      doors: [
+        { sensor: "hatch", name: "Roof", room: "Garden", is: "window", state: "open", openSince: "2 h ago", heard: "now", status: "ok" },
+        { sensor: "gate", is: "door", lastHeard: "1 h ago", status: "stale" },
+      ],
+      alarms: [
+        { sensor: "sink", is: "leak sensor", state: "no alarm", heard: "now", status: "ok" },
+        { sensor: "floor", is: "leak sensor", state: "ALARM", soundsSince: "2 h ago", lastHeard: "1 h ago", status: "ok" },
+        { sensor: "hall", is: "smoke alarm", status: "unavailable" },
+      ],
+      note: expect.stringContaining("do not say that it is closed") as string,
+    });
+    const said = JSON.stringify(readDevice(reads));
+    expect(said).not.toContain('"state":"closed"');
+    expect(said).not.toContain("who");
+    // By its kind, its id, what a person calls it, or all of them.
+    const ids = (only: string) =>
+      Object.values(readDevice(reads, only) ?? {}).flatMap((all) =>
+        Array.isArray(all) ? all.map((one: { readonly sensor: string }) => one.sensor) : [],
+      );
+    // One that sounds is told whatever was asked, and makes nothing known that is not.
+    expect([ids("water"), ids("roof"), ids("hall"), ids("doors")]).toEqual([
+      ["sink", "floor"],
+      ["hatch", "floor"],
+      ["floor", "hall"],
+      ["hatch", "gate", "floor"],
+    ]);
+    expect(readDevice(reads, "attic")).toBeUndefined();
+    expect(readDevice(reachedWith(watched, "see", "presence"))).toMatchObject({
+      presence: [{ sensor: "who", somebodyThere: true, since: "2 h ago", heard: "now", status: "ok" }],
+    });
+    expect(somebodyIsAt(watched)).toBe(true);
+    expect(somebodyIsAt({ ...watched, states: [state("who", "presence", at(false, true))] })).toBeUndefined();
+  });
+
   it("tells its boards apart, and one thing alone when that is asked", () => {
     const device = record("greenhouse", "Greenhouse", { parts: [board("ear"), board("eye")] });
     const last = [
@@ -282,6 +344,7 @@ function home(
   const tasks = new Map<string, Partial<TaskRecord>>([
     ["chat", {}],
     ["hall-chat", { creationOperationKey: "device:hall:u1" }],
+    ["greenhouse-chat", { creationOperationKey: "device:greenhouse:u1" }],
   ]);
   const deps: ReachDependencies = {
     registry: { list: () => devices.map(({ device }) => device) },
@@ -354,6 +417,16 @@ describe("which devices a chat reaches", () => {
     expect(await itself.reach.told(itself.context({ runId: "hall-chat" }), false)).toEqual({
       devices: '"Hall": 19 °C, now.',
       reach: "hall reads temperatureC, co2Ppm, soilMoisture, battery, presence",
+    });
+    // Its doors and alarms are in no line but this.
+    const shed = { approved: new Map([[null, { manifest: 1, device: { model: "x" } } as DeviceManifest]]), last: [], health: [] };
+    const states = [{ board: null, id: "sink", sensor: "device:greenhouse/sink", is: "water", silentMs: HOUR }];
+    const alarmed = home([{ holder: { kind: "device", id: "greenhouse" }, device: "greenhouse", can: ["see", "read"] }], [], {
+      ...shed,
+      states,
+    });
+    expect(await alarmed.reach.told(alarmed.context({ runId: "greenhouse-chat" }), false)).toMatchObject({
+      reach: "greenhouse reads alarms",
     });
     // One who may read nothing is told nothing.
     expect(await reach.told(context({ principalId: "ada" }), true)).toEqual({});
@@ -437,6 +510,22 @@ describe("the tools that read devices", () => {
     // By the maker's own name for it, and in any case of letters.
     expect(await others("SOIL")).toEqual(["temperatureC", "co2Ppm", "battery"]);
     expect(await others("Battery")).toEqual(["temperatureC", "co2Ppm", "soilMoisture"]);
+    // A door or an alarm that is told is not said to be unknown beside it.
+    const said = { on: true, lost: false, sinceMs: 0, heardMs: 0 };
+    const states = [
+      { board: null, id: "sink", sensor: "device:greenhouse/sink", is: "water", silentMs: HOUR, said },
+      { board: null, id: "roof", sensor: "device:greenhouse/roof", is: "window", silentMs: HOUR, said },
+    ];
+    const wet = home(given, [], { states });
+    for (const [reading, left] of [
+      ["sink", ["temperatureC", "co2Ppm", "soilMoisture", "battery", "doors"]],
+      ["roof", ["temperatureC", "co2Ppm", "soilMoisture", "battery"]],
+      ["soil", ["temperatureC", "co2Ppm", "battery", "doors"]],
+    ] as const)
+      expect(await wet.call(DEVICES_READ_TOOL_ID, { device: "greenhouse", reading })).toMatchObject({
+        alarms: [{ sensor: "sink", state: "ALARM" }],
+        notRead: { readings: left },
+      });
     // One that has a single reading left nothing out.
     const single = {
       ...COACH,

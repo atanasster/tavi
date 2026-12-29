@@ -116,7 +116,7 @@ describe("the world state", () => {
     expect(world.snapshot()).toEqual({
       presence: { state: "unknown" },
       attention: {},
-      ambient: { readings: {}, open: [], closed: [], openSince: {}, alarms: [], sounding: [] },
+      ambient: { readings: {}, open: [], closed: [], openSince: {}, alarms: [], sounding: [], unheard: [] },
       device: {},
       visual: { objects: [] },
       sources: { live: [], stale: [] },
@@ -289,6 +289,7 @@ describe("the world state", () => {
       openSince: { "ha:binary_sensor.door": time.monotonicMs() },
       alarms: ["safety.smoke"],
       sounding: [{ source: "ha:binary_sensor.smoke", kind: "safety.smoke", sinceMs: time.monotonicMs() }],
+      unheard: [],
     });
     expect(world.device()).toEqual({ muted: true, cameraAttached: true, batteryPct: 12, onBattery: true });
     world.observe(stamped(time, "contact.closed", { source: "ha:binary_sensor.door" }));
@@ -452,11 +453,35 @@ describe("the doors and alarms of the owner's own devices", () => {
     // One that is not heard is said to be so; one that sounds is live until it is over.
     expect(hub.world.snapshot().sources.stale).toEqual(["device:shed/gate"]);
     expect(hub.world.snapshot().sources.live).toContain("device:shed/sink");
+    expect(hub.world.ambient().unheard).toEqual([{ source: "device:shed/gate", is: "contact" }]);
     time.advance(24 * 60 * MINUTE);
     says("device:shed/tub", { is: "water", on: false });
     expect(hub.digest()).toBe("Sounding: a water leak alarm.");
     says("device:shed/sink", { is: "water", on: false });
     expect(hub.digest()).toBeUndefined();
+  });
+
+  it("are not heard while they never said anything, and a home system's while it is away", () => {
+    const { time, hub, says } = hubOf();
+    hub.home.expect([
+      { sensor: "device:shed/sink", is: "water" },
+      { sensor: "device:shed/gate", is: "contact" },
+    ]);
+    says("device:shed/gate", { is: "contact", open: false });
+    expect(hub.world.ambient()).toMatchObject({ closed: ["device:shed/gate"], unheard: [{ source: "device:shed/sink", is: "water" }] });
+    says("device:shed/sink", { is: "water", on: false });
+    expect(hub.world.ambient().unheard).toEqual([]);
+    hub.home.forget((sensor) => sensor === "device:shed/sink");
+    expect(hub.world.ambient().unheard).toEqual([]);
+    const accepted = hub.ingress.accept(observation("contact.closed", { source: "ha:binary_sensor.door" }), AT);
+    if (accepted.ok) hub.world.observe(accepted.observation);
+    expect(hub.world.ambient().closed).toContain("ha:binary_sensor.door");
+    hub.world.down(["ha:binary_sensor.door"]);
+    time.advance(MINUTE);
+    expect(hub.world.ambient()).toMatchObject({
+      closed: ["device:shed/gate"],
+      unheard: [{ source: "ha:binary_sensor.door", is: "contact" }],
+    });
   });
 
   it("keep an alarm that sounds however much else is heard after it", () => {

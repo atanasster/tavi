@@ -7,6 +7,7 @@ import {
   type DeviceRecord,
   type ENV_QUANTITIES,
   type HardwareReport,
+  type HomeAlarmKind,
   type HeartbeatSignal,
   type HeartbeatSignalBatch,
   type HeartbeatSignalSource,
@@ -15,6 +16,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import type { LastReport } from "@tavi/sensors";
 
 import type { BoardHealth } from "../door/owner.js";
+import { isAlarmSensor, type StateNow } from "../sensor/states.js";
 import type { CatalogsOf } from "./catalogs.js";
 import type { StandingSetting } from "./settings.js";
 
@@ -247,6 +249,8 @@ export interface WatchedDevice extends AskedDevice {
   readonly heardAt?: (part: string) => number | undefined;
   /** The tools of each board that its next manifest, which waits, makes another thing of. */
   readonly changedTools?: ReadonlyMap<string | null, ReadonlySet<string>>;
+  /** Its doors, its alarms and its presence sensors, those that it says the state of. */
+  readonly states?: readonly StateNow[];
   /** Its settings, with what is wanted of each and in force; none where a chat is not what asks. */
   readonly settings?: readonly StandingSetting[];
 }
@@ -273,23 +277,65 @@ const wakesEveryMs = (manifest: DeviceManifest | undefined): number =>
     ...(manifest === undefined ? [] : manifestBodies(manifest)).map(({ capabilities }) => capabilities?.reach?.wakes?.everyS ?? 0),
   ) * 1_000;
 
+/** What is said of an alarm sensor that is not heard, by its kind: what nobody would be told of meanwhile. */
+const UNHEARD = {
+  water: "A leak sensor is not heard: a leak there would not be noticed",
+  smoke: "A smoke alarm is not heard: smoke there would not be noticed",
+  co: "A carbon monoxide alarm is not heard: carbon monoxide there would not be noticed",
+} as const satisfies Record<HomeAlarmKind, string>;
+
 /**
- * What the heartbeat should hear of the devices at `nowMs`: a board that has not connected for an hour, or two of the
+ * Its alarm sensors that are not heard. One that was not since anybody could hear it, as after its owner started or the
+ * computer slept, is given as long as any may be silent; one that sounded and then fell silent is an alarm still, which is told as that.
+ */
+function unheardSignals({ device, states = [] }: WatchedDevice, { nowMs, heardSinceMs, startedMs }: Listened) {
+  let incomplete = false;
+  const signals = states.filter(isAlarmSensor).flatMap(({ board, id, sensor, is, name, room, silentMs, said }) => {
+    if (said?.on === true || said?.lost === false) return [];
+    // Boards come by the door; a device that runs its own sidecar does not.
+    const listensMs = board === null ? startedMs : heardSinceMs === undefined ? undefined : Math.max(heardSinceMs, startedMs);
+    const wasHeardSince = said !== undefined && (listensMs === undefined || nowMs - said.heardMs >= listensMs);
+    if (!wasHeardSince && (listensMs === undefined || nowMs - listensMs <= silentMs)) {
+      incomplete = true;
+      return [];
+    }
+    return [
+      {
+        key: `device:unheard:${sensor}`,
+        hash: "unheard",
+        title: UNHEARD[is],
+        data: {
+          device: device.name,
+          ...(board === null || device.parts.length < 2 ? {} : { board }),
+          sensor: name ?? id,
+          ...definedOnly({ room, lastHeard: said === undefined ? undefined : minuteOf(nowMs - said.heardMs) }),
+        },
+      },
+    ];
+  });
+  return { signals, incomplete };
+}
+
+/**
+ * What the heartbeat should hear of the devices at `nowMs`: an alarm sensor that is not heard; a board that has not connected for an hour, or two of the
  * waits it said it sleeps for; one that measured, has stopped and is no longer connected; and a battery nearly empty.
  * Each is one signal while it lasts. None is quiet for a time when nobody was listening. While one that is away cannot
  * be judged, by that or because the owner has just started, what was said of the devices still stands (`incomplete`).
  */
 export function deviceSignals(
   devices: readonly WatchedDevice[],
-  { nowMs, heardSinceMs, startedMs }: Listened,
+  listened: Listened,
 ): { readonly signals: readonly Omit<HeartbeatSignal, "at" | "source">[]; readonly incomplete: boolean } {
+  const { nowMs, heardSinceMs, startedMs } = listened;
   let incomplete = false;
   const isNew = nowMs - startedMs < DAY_MS;
   const found = devices.flatMap((watched) => {
     const { device, health, approved, connected } = watched;
     const lasts = lastOfBoards(watched);
     const boards = device.parts.length === 0 ? [undefined] : device.parts;
-    return boards.flatMap((board) => {
+    const unheard = unheardSignals(watched, listened);
+    if (unheard.incomplete) incomplete = true;
+    const ofBoards = boards.flatMap((board) => {
       const part = board?.part ?? null;
       // It was reset, and is no longer the board it was.
       if (board !== undefined && board.goneAt !== null) return [];
@@ -344,6 +390,7 @@ export function deviceSignals(
       if (isNew && ((runsOnBattery(manifest) && pct === undefined) || (!dials && measures && read === undefined))) incomplete = true;
       return signals;
     });
+    return [...unheard.signals, ...ofBoards];
   });
   return { signals: found, incomplete };
 }
@@ -354,7 +401,7 @@ export function deviceSignalsSource(
 ): HeartbeatSignalSource {
   return {
     id: "devices",
-    offer: "A device in your home that has gone quiet, or whose battery is running out",
+    offer: "A device in your home that has gone quiet or whose battery is running out, or an alarm sensor of one that is not heard",
     async collect({ workspaceId, principalId, now }): Promise<readonly HeartbeatSignal[] | HeartbeatSignalBatch> {
       const seen = await look({ workspaceId, principalId });
       if (seen === undefined) return [];

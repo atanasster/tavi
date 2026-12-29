@@ -151,6 +151,8 @@ export const errors = {
   "error.hardware.idTaken": "Вече има устройство {id}",
   "error.hardware.nameTaken": "{id} вече се казва {name}: разговорът му не би се различавал от този",
   "error.hardware.hasSidecar": "{id} има собствен придружаващ процес, който е свързан сега: платките са за устройство без такъв",
+  "error.hardware.alarmSounds":
+    "В момента звучи аларма на {id}: {sensors}. Първо провери там. Щом бъде махнато, Tavi вече няма да ти казва за нея: в терминал --sounding го маха въпреки това",
   "error.hardware.noBoard": "{id} няма платка {board}: виж `tavi device show {id}`",
   "error.hardware.badBoard": "Името на платка е от 1 до 32 латински букви, цифри, точки, тирета или долни черти",
   "error.hardware.portTaken": "На {port} е {board}: първо премахни онази платка с `tavi device forget`",

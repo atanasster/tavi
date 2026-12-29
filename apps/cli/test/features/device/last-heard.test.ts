@@ -213,6 +213,48 @@ describe("what the heartbeat is told of it", () => {
     expect(quiet(watched(asked([], [board("ear", { seenAt: ago(5 * HOUR) })], sleeps)))).toHaveLength(1);
   });
 
+  it("is that an alarm sensor is not heard, by where it is, and never that a door is not", () => {
+    const at = (more: object) => ({
+      board: "ear",
+      id: "floor",
+      sensor: "device:greenhouse/ear/floor",
+      is: "water",
+      silentMs: 30 * MINUTE,
+      ...more,
+    });
+    const heard = { on: false, sinceMs: HOUR, heardMs: 2 * HOUR, lost: true };
+    const of = (state: object, more: Partial<Listened> = {}) => {
+      const { signals: all, incomplete } = looked(
+        { ...watched(asked([], [board("ear")])), health: [well()], states: [at(state) as never] },
+        more,
+      );
+      return { signals: all, incomplete };
+    };
+    expect(of({ said: heard, name: "Under the boiler", room: "Cellar" }).signals).toEqual([
+      {
+        key: "device:unheard:device:greenhouse/ear/floor",
+        hash: "unheard",
+        title: "A leak sensor is not heard: a leak there would not be noticed",
+        data: { device: "Greenhouse", sensor: "Under the boiler", room: "Cellar", lastHeard: ago(2 * HOUR) },
+      },
+    ]);
+    // One that sounded and then fell silent is an alarm still, and is told as one.
+    for (const state of [{ said: { ...heard, lost: false } }, { said: { ...heard, on: true } }, { is: "door", said: heard }])
+      expect(of(state)).toEqual({ signals: [], incomplete: false });
+    // One that never spoke is given its time, since its owner started and since anybody could hear it.
+    expect(of({}).signals).toMatchObject([{ data: { device: "Greenhouse", sensor: "floor" } }]);
+    for (const more of [{ startedMs: NOW - 29 * MINUTE }, { heardSinceMs: NOW - 29 * MINUTE }, { heardSinceMs: undefined }])
+      expect(of({}, more)).toEqual({ signals: [], incomplete: true });
+    // A device that runs its own sidecar does not come by the door.
+    const own = { board: null, sensor: "device:greenhouse/floor" };
+    expect(of(own, { heardSinceMs: undefined }).signals).toHaveLength(1);
+    expect(of(own, { heardSinceMs: undefined, startedMs: NOW - 29 * MINUTE })).toEqual({ signals: [], incomplete: true });
+    // After the computer slept, one that was heard before is given its time again, and one that spoke since is not.
+    expect(of({ said: heard }, { heardSinceMs: NOW - MINUTE })).toEqual({ signals: [], incomplete: true });
+    expect(of({ said: { ...heard, heardMs: 5 * MINUTE } }, { heardSinceMs: NOW - 10 * MINUTE }).signals).toHaveLength(1);
+    expect(of({ said: heard }, { heardSinceMs: undefined }).signals).toHaveLength(1);
+  });
+
   it("is nothing while nobody listened for it", () => {
     const gone = watched(asked([], [board("ear")]));
     // What was said of it before still stands, until it can be judged again.

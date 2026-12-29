@@ -242,13 +242,20 @@ async function changeSources(runtime: object, sources: SensorSources, options: S
             if (entry.controller.signal.aborted) return;
             const { fact } = sign;
             if (fact !== undefined && "on" in fact && !fact.on) sounding.delete(`safety.${fact.is} ${sign.sensor}`);
+            if (sign.ageMs !== undefined) hub.world.back([sign.sensor]);
             hub.home.heard(sign);
           },
           silent: (sensors) => {
-            if (!entry.controller.signal.aborted) hub.home.silent(sensors);
+            if (entry.controller.signal.aborted) return;
+            // An alarm lasts until its own sensor says that it is over: one that is not heard any more may stand in the water.
+            const sounds = (sensor: string): boolean => [...sounding].some((alarm) => alarm.endsWith(` ${sensor}`));
+            hub.world.down(sensors.filter((sensor) => !sounds(sensor)));
+            hub.home.silent(sensors);
           },
           back: (sensors) => {
-            if (!entry.controller.signal.aborted) hub.home.back(sensors);
+            if (entry.controller.signal.aborted) return;
+            hub.world.back(sensors);
+            hub.home.back(sensors);
           },
         },
         entry.controller.signal,

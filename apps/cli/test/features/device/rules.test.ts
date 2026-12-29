@@ -108,6 +108,7 @@ function home(rules: DeviceRule[] = []) {
               connected: !broken.has("away"),
               last: [],
               health: [],
+              states: [{ board: null, id: "sink", sensor: `device:${id}/sink`, is: "water", silentMs: 1 }],
             } as unknown as WatchedDevice),
     workspaceId: () => "default",
     mainPerson: () => "operator",
@@ -336,7 +337,8 @@ describe("a rule of a device", () => {
       when: [RED, { kind: "motion.tilt" }],
       asks: false,
       devices: [
-        { id: "box", does: [], answers: false },
+        // That its leak sensor can be read is nothing to compare with a number.
+        { id: "box", does: [], readings: [], answers: false },
         { id: "hall", does: ["say"], senses: true, answers: true },
       ],
       chats: [{ id: "t1", handle: "garden" }],

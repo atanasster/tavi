@@ -161,9 +161,16 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("remove-page"), id: said, page: DevicePageIdSchema }),
   /** Whether its own screen may approve what stays on this computer. */
   z.strictObject({ action: z.literal("approvals"), id: said, on: z.boolean() }),
-  z.strictObject({ action: z.literal("remove"), id: said, password: AskedAgainSchema }),
-  /** Takes one of its boards out, with what was approved of it. */
-  z.strictObject({ action: z.literal("forget"), id: said, board: said, password: AskedAgainSchema }),
+  /** Serves it no longer. While an alarm of its sounds, only with `sounding`: whoever asks was told of that. */
+  z.strictObject({ action: z.literal("remove"), id: said, sounding: z.literal(true).optional(), password: AskedAgainSchema }),
+  /** Takes one of its boards out, with what was approved of it: `sounding` as for the whole. */
+  z.strictObject({
+    action: z.literal("forget"),
+    id: said,
+    board: said,
+    sounding: z.literal(true).optional(),
+    password: AskedAgainSchema,
+  }),
   /** A code for one board to join it with, at the door: in the place of `replaces`, when that is named. */
   z.strictObject({ action: z.literal("pair"), id: said, replaces: said.optional(), password: AskedAgainSchema }),
   /** Says that a board of its is plugged into this port of the owner's own computer: `board`, or one named here. */
