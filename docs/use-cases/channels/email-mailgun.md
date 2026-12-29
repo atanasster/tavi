@@ -25,16 +25,16 @@ Mail reaches Tavi as Mailgun's webhook, on a listener on this computer only. Cho
 
 ## 3. Route your mail to Tavi
 
-In Mailgun, open **Receiving** and create a route: match the recipient `tavi@mail.example.com`, and forward to `https://tavi.example.com/hooks/<connection-id>/inbound`, with the connection's id as step 1 printed it (`tavi channels list` shows it too). In Tavi, **Settings → Apps** lists the connection by its address; its **Webhooks** section shows the port you set, and the public address once you gave one.
+In Mailgun, open **Receiving** and create a route: match the recipient `tavi@mail.example.com`, and forward to `https://tavi.example.com/hooks/<connection-id>/inbound`, with the connection's id as step 1 printed it (`tavi channels list` shows it too). In Tavi, **Settings → Apps → Address for incoming messages** shows the port you set, and the address on the internet once you gave one.
 
 <!-- cover -->
-![Settings → Apps: the Email connection, running as tavi@mail.example.com, and Webhooks with the local port](../../assets/use-cases/channels/email-mailgun/03-route-your-mail-to-tavi.webp)
+![Settings → Apps → Address for incoming messages: Address on the internet, and Port on Tavi's computer with the port you set](../../assets/use-cases/channels/email-mailgun/03-route-your-mail-to-tavi.webp)
 
 ## 4. Allow your own address
 
-Open **Settings → People**, pick the Email connection, enter the address you write from, tick **This is me** and choose **Allow person**. A message is admitted only when Mailgun verified its sender (SPF and DKIM both pass for your address's domain); anything else is held.
+Open **Settings → People** and choose **Pair with a code…** beside **Somebody else**. **Who is this?** says **Me**, as nobody writes yet. Open **Details**, enter the address you write from and choose **Allow without a code**. A message is admitted only when Mailgun verified its sender (SPF and DKIM both pass for your address's domain); anything else is held.
 
-![Allow a person: the Email connection, the address you@example.com, This is me ticked, a display name, and Allow person](../../assets/use-cases/channels/email-mailgun/04-allow-your-own-address.webp)
+![Pair with a code: Who is this? Me, and under Details the address you@example.com and Allow without a code](../../assets/use-cases/channels/email-mailgun/04-allow-your-own-address.webp)
 
 ## 5. Send yourself a test
 

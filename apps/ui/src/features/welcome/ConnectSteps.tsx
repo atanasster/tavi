@@ -169,7 +169,7 @@ export function ChannelsStep(props: ConnectStepProps) {
   const paired = pairedOn ?? ofFeatured.find((connection) => bound.has(connection.connectionId))?.label;
   const seeAll = (
     <p>
-      <Button variant="link" onClick={() => props.onSettings("apps", "channels")}>
+      <Button variant="link" onClick={() => props.onSettings("apps", "discover")}>
         {t("welcome.channels.seeAll")}
       </Button>
     </p>
@@ -218,7 +218,7 @@ export function ChannelsStep(props: ConnectStepProps) {
                     {candidate.label}
                   </Button>
                 ) : (
-                  <Button key={candidate.providerId} className="welcome-choice" onClick={() => props.onSettings("apps", "channels")}>
+                  <Button key={candidate.providerId} className="welcome-choice" onClick={() => props.onSettings("apps", "discover")}>
                     {t("welcome.channels.inSettings", { channel: candidate.label })}
                   </Button>
                 ),

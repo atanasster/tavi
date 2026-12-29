@@ -57,7 +57,7 @@ export const safety = {
   "provenance.why.tainted": "This chat read content Tavi does not trust, which may be steering this call.",
   "permissions.note.sandboxReadOnly": "Commands that only read inside the working folder and print (ls, cat, rg, git status, git diff, …)",
   "permissions.note.messagingSend": "Replies go only to the conversation the task came from",
-  "permissions.note.askUser": "Asking the operator needs no approval of its own",
+  "permissions.note.askUser": "A question to you needs no approval of its own",
   "permissions.note.browserVision": "Acting in the browser by sight is asked about each time, even when the browser is allowed",
   "permissions.note.motionStop": "Stopping a device's motors needs no approval",
   "permissions.note.browserSubmit": "A browser submit is asked about each time, even when the browser is allowed",

@@ -24,6 +24,3 @@ export function RowAction({
 }: Omit<ComponentProps<typeof Button>, "variant" | "size"> & { readonly tone?: RowActionTone }) {
   return <Button size="sm" variant={VARIANT[tone]} {...props} />;
 }
-
-/** A row's action that goes somewhere (an `AppLink`), drawn as a plain `RowAction` is. */
-export const ROW_LINK_CLASS = "button-sm ghost";

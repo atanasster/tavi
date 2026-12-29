@@ -298,6 +298,12 @@ describe("the Models page", () => {
     await click(byText("Add connection"));
     await click([...document.querySelectorAll(".provider-tile")].find((tile) => tile.textContent?.startsWith("OpenRouter")));
 
+    // Each step has the focus: the provider's key first, and on the way back the provider left.
+    expect(document.activeElement).toBe(byLabel("Model API key"));
+    await click(byText("← All providers"));
+    expect(document.activeElement?.textContent).toContain("OpenRouter");
+    await click(document.activeElement);
+
     // Beside the documentation, a link to where an OpenRouter key is made.
     const create = [...document.querySelectorAll<HTMLAnchorElement>("a")].find((link) => link.textContent === "Create a key at OpenRouter");
     expect(create?.href).toBe("https://openrouter.ai/settings/keys");
@@ -546,7 +552,7 @@ describe("the Models page", () => {
     const dialog = document.querySelector(".modal");
     expect(dialog?.querySelector("h2")?.textContent).toBe("Replace a with c?");
     expect([...(dialog?.querySelectorAll(".replace-uses li") ?? [])].map((item) => item.textContent)).toEqual([
-      "The main role",
+      "The main job",
       "2 chats that chose it",
     ]);
     expect(fake.writes.some((write) => write.payload["action"] === "replace")).toBe(false);
@@ -607,13 +613,11 @@ describe("the Models page", () => {
       </InWorkspace>,
     );
     await click(byLabel("Manage Local"));
-    const box = [...document.querySelectorAll("label")]
-      .find((label) => label.textContent?.includes("Local only: chats on this server never go to a cloud model"))
-      ?.querySelector("input");
-    expect(box?.checked).toBe(true);
+    const localOnly = byLabel("Local only: chats on this server never go to a cloud model");
+    expect(localOnly?.getAttribute("aria-checked")).toBe("true");
     // Nothing changed: there is nothing to save yet.
     expect(byText("Save")?.disabled).toBe(true);
-    await click(box ?? null);
+    await click(localOnly);
     await click(byText("Save"));
     expect(fake.writes.at(-1)?.payload).toMatchObject({ action: "add", connectionId: "local", localOnly: false });
   });

@@ -615,17 +615,15 @@ summary.disclosure {
   margin-top: var(--space-1-5);
 }
 
-.plugins-core > summary,
-.plugins-builtin > summary,
-.rules-shipped > summary {
-  margin-block: var(--space-4) var(--space-2);
-  font-weight: var(--weight-semibold);
+/* What a plugin declares, a line for each: under its row, in its review, and before it is turned off. */
+.plugin-lines {
+  margin: var(--space-1) 0;
+  padding-left: var(--space-4);
+  overflow-wrap: anywhere;
 }
 
-/* A plugin's long tool list, one tool a line under its count. */
-.plugin-tools ul {
-  margin: var(--space-1) 0 0;
-  padding-left: var(--space-4);
+.plugin-review-part > h3 {
+  margin: var(--space-3) 0 0;
 }
 
 /* Tabs over a panel: plain labels on a hairline, the current one underlined. */
@@ -734,8 +732,6 @@ summary.disclosure {
 .need-footer,
 .takeover-bar,
 .fill-review-download,
-.apps-filters,
-.apps-tool-choice,
 .pairing-command,
 .skill-viewer > header,
 .skill-actions {
@@ -751,8 +747,6 @@ summary.disclosure {
 .composer-box,
 .empty-state,
 .apps-connect-card,
-.apps-card,
-.apps-empty,
 .idea-card,
 .welcome-detected,
 .welcome-card,
@@ -813,7 +807,6 @@ summary.disclosure {
 .chat-panel-waiting ul,
 .memory-card-items,
 .memory-used-items,
-.apps-grid,
 .welcome-cards {
   margin: 0;
   padding: 0;

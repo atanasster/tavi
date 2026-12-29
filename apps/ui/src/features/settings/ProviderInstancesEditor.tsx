@@ -1,3 +1,7 @@
+import { useState } from "react";
+
+import { useWorkspace } from "../shell/Workspace.js";
+import { DEFAULT_WORKSPACE_ID } from "@tavi/contracts";
 import type { ProviderDeclaration, ProviderInstanceConfig } from "@tavi/contracts";
 import { useRowKeys } from "../../hooks/use-row-keys.js";
 import { useT } from "../../lib/i18n.js";
@@ -16,6 +20,11 @@ export function ProviderInstancesEditor({
 }) {
   // The ID is typed into, so it cannot be the key: each row's is carried to its edited copy.
   const t = useT();
+  const { workspaceId } = useWorkspace();
+  // Shown to whoever has more than the default one: settled as the form opens, not by what is being typed into it.
+  const [named] = useState(
+    () => workspaceId !== DEFAULT_WORKSPACE_ID || instances.some((instance) => instance.workspaceId !== DEFAULT_WORKSPACE_ID),
+  );
   const { keyOf, carry } = useRowKeys<ProviderInstanceConfig>();
   const update = (index: number, patch: Partial<ProviderInstanceConfig>) =>
     onChange(instances.map((instance, at) => (at === index ? carry(instance, { ...instance, ...patch }) : instance)));
@@ -63,16 +72,18 @@ export function ProviderInstancesEditor({
               </Select>
             </label>
             <p>{declaration?.disclosure}</p>
-            <label>
-              {t("settings.instances.workspace")}
-              <input
-                aria-label={t("settings.instances.workspaceLabel", { number })}
-                required
-                maxLength={128}
-                value={instance.workspaceId}
-                onChange={(event) => update(index, { workspaceId: event.target.value })}
-              />
-            </label>
+            {named ? (
+              <label>
+                {t("settings.instances.workspace")}
+                <input
+                  aria-label={t("settings.instances.workspaceLabel", { number })}
+                  required
+                  maxLength={128}
+                  value={instance.workspaceId}
+                  onChange={(event) => update(index, { workspaceId: event.target.value })}
+                />
+              </label>
+            ) : null}
             <label>
               {t("settings.instances.account")}
               <input
@@ -154,7 +165,7 @@ export function ProviderInstancesEditor({
         onClick={() => {
           const first = declarations[0];
           if (first !== undefined)
-            onChange([...instances, { id: "", factory: first.id, workspaceId: "default", accountId: "", settings: {}, credentials: {} }]);
+            onChange([...instances, { id: "", factory: first.id, workspaceId, accountId: "", settings: {}, credentials: {} }]);
         }}
       >
         {t("settings.instances.add")}

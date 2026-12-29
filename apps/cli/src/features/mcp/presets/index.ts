@@ -4,6 +4,7 @@ import {
   type AppAuth,
   type AppClientSetupStep,
   type AppPresentation,
+  type AppWayIn,
   type McpBlock,
   type McpPresetId,
   type PluginConfigField,
@@ -93,6 +94,19 @@ function presetsIn(t: CoreT): Readonly<Partial<Record<McpPresetId, McpPreset>>> 
 export function otherWaysIn(id: string | undefined): readonly McpPresetId[] {
   const server = presetOf(AVAILABLE_PRESETS.find((candidate) => candidate === id))?.wayInto;
   return server === undefined ? [] : AVAILABLE_PRESETS.filter((candidate) => candidate !== id && PRESETS[candidate]?.wayInto === server);
+}
+
+/** How a preset's server is signed in to. */
+export function presetAuth(preset: McpPreset): AppAuth["kind"] {
+  return preset.block.auth === "oauth" ? "oauth" : preset.block.auth === "headers" ? "api-key" : "none";
+}
+
+/** The other ways into this preset's app, as its page and the catalog offer them. */
+export function waysInOf(id: string | undefined): AppWayIn[] {
+  return otherWaysIn(id).flatMap((preset) => {
+    const other = presetOf(preset);
+    return other === undefined ? [] : [{ preset, auth: presetAuth(other) }];
+  });
 }
 
 /**

@@ -8,6 +8,7 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { AppsStep, ChannelsStep, scopeSentence } from "../../../src/features/welcome/ConnectSteps.js";
 import { PAIRING_POLL_MS } from "../../../src/features/welcome/channel-setup.js";
 import { flush, settledBy, unmountAll } from "../../support/dom.js";
+import { InWorkspace } from "../../support/workspace.js";
 
 /**
  * Setup's apps and channels steps: the
@@ -171,13 +172,15 @@ describe("the apps step", () => {
       "onboarding:status": STATUS,
     });
     const page = await mount(
-      <AppsStep
-        client={client}
-        workspaceId="default"
-        step={{ ...APPS_STEP, featured: ["gmail"] }}
-        onStatus={onStatus}
-        onSettings={() => {}}
-      />,
+      <InWorkspace client={client}>
+        <AppsStep
+          client={client}
+          workspaceId="default"
+          step={{ ...APPS_STEP, featured: ["gmail"] }}
+          onStatus={onStatus}
+          onSettings={() => {}}
+        />
+      </InWorkspace>,
     );
     await click(button(page, "Connect"));
     expect(document.body.textContent).toContain("Connect Gmail");
@@ -367,7 +370,7 @@ describe("the channels step", () => {
     expect(page.querySelector("[role='alert']")?.textContent).toContain("It could not be removed (locked): remove it in Settings → Apps.");
   });
 
-  it("says a code can't reach a bot that isn't running in the canvas's words, linking to Channels (QA 2033)", async () => {
+  it("says a code can't reach a bot that isn't running in the canvas's words, linking to Apps (QA 2033)", async () => {
     const { client } = channelOwner({
       "channels:list": {
         connections: [{ connectionId: "tg-1", providerId: "telegram", label: "My bot", enabled: true }],
@@ -390,7 +393,7 @@ describe("the channels step", () => {
     expect(alert?.textContent).toBe(
       "Telegram isn't running, so a code sent to it could not arrive. Fix it in Settings → Apps, which says why.",
     );
-    expect(alert?.querySelector('a[href="/settings/apps/channels"]')).not.toBeNull();
+    expect(alert?.querySelector('a[href="/settings/apps"]')).not.toBeNull();
   });
 
   it("offers a new code once one expired, and says when a check fails", async () => {
@@ -462,7 +465,7 @@ describe("the channels step", () => {
     // Said once, by the step: not again under the choices.
     expect(page.textContent).not.toContain("Strangers are never answered");
     await click(button(page, "Telegram (in Settings)"));
-    expect(onSettings).toHaveBeenCalledWith("apps", "channels");
+    expect(onSettings).toHaveBeenCalledWith("apps", "discover");
     unmountAll();
     const nobody = channelOwner({ "channels:people": { people: [], household: [] } });
     const alone = await mount(

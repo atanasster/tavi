@@ -1,7 +1,7 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { MAX_STREAM_TIMEOUT_SECONDS, MODEL_PROVIDER_PRESETS, presetNote, type ModelProviderPreset } from "@tavi/contracts";
 
-import { hostOf } from "../../lib/format.js";
+import { siteOf } from "../../lib/format.js";
 import { translateCore, useT } from "../../lib/i18n.js";
 import { withCodeSpans, withParts } from "../../ui/with-parts.js";
 import {
@@ -22,7 +22,7 @@ import { SECRET_INPUT } from "./PasswordInput.js";
 import { BusyFieldset, Failure } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { Command } from "../../ui/Command.js";
+import { SwitchField } from "../../ui/SwitchField.js";
 
 /** The preset's own id, or the first `id-N` no connection has taken. */
 function freeName(id: string, taken: readonly string[]): string {
@@ -51,6 +51,8 @@ export function AddConnectionModal({
 }) {
   const t = useT();
   const [preset, setPreset] = useState<ModelProviderPreset | undefined>();
+  // The one gone back from, which has the focus again.
+  const [left, setLeft] = useState<ModelProviderPreset | undefined>();
   return (
     <Modal
       title={preset === undefined ? t("settings.connection.addTitle") : t("settings.connection.connectTitle", { name: preset.name })}
@@ -58,13 +60,16 @@ export function AddConnectionModal({
       onClose={onClose}
     >
       {preset === undefined ? (
-        <ProviderChoice onChoose={setPreset} />
+        <ProviderChoice left={left} onChoose={setPreset} />
       ) : (
         <ConnectionDetails
           key={preset.id}
           preset={preset}
           taken={taken}
-          onBack={() => setPreset(undefined)}
+          onBack={() => {
+            setLeft(preset);
+            setPreset(undefined);
+          }}
           onAdded={onAdded}
           onClose={onClose}
         />
@@ -73,18 +78,26 @@ export function AddConnectionModal({
   );
 }
 
-function ProviderChoice({ onChoose }: { readonly onChoose: (preset: ModelProviderPreset) => void }) {
+function ProviderChoice({
+  left,
+  onChoose,
+}: {
+  readonly left: ModelProviderPreset | undefined;
+  readonly onChoose: (preset: ModelProviderPreset) => void;
+}) {
   const t = useT();
+  const last = useRef<HTMLButtonElement>(null);
+  useEffect(() => last.current?.focus(), []);
   return (
     <>
       <p className="picker-intro">{t("settings.connection.choose")}</p>
       <ul className="provider-grid list-reset">
         {MODEL_PROVIDER_PRESETS.map((preset) => (
           <li key={preset.id}>
-            <Button className="provider-tile" onClick={() => onChoose(preset)}>
+            <Button ref={preset.id === left?.id ? last : undefined} className="provider-tile" onClick={() => onChoose(preset)}>
               <span className="provider-tile-name">{preset.name}</span>
               <span className="provider-tile-meta">
-                {preset.baseUrl === "" ? t("settings.connection.yourEndpoint") : hostOf(preset.baseUrl)}
+                {preset.baseUrl === "" ? t("settings.connection.yourEndpoint") : siteOf(preset.baseUrl)}
               </span>
               <span className="provider-tile-tags">
                 {preset.localOnly ? <span className="badge">{t("settings.badge.local")}</span> : null}
@@ -129,6 +142,9 @@ function ConnectionDetails({
   const [saving, setSaving] = useState(false);
   const [failure, setFailure] = useState<string | undefined>();
   const keyId = useId();
+  // The provider pressed is gone, and the focus with it.
+  const keyField = useRef<HTMLInputElement>(null);
+  useEffect(() => keyField.current?.focus(), []);
   const form = { connectionId, label, baseUrl, localOnly, key, requiresKey, streamFirstByteSeconds };
   const problem = connectionProblem(form);
   // A problem in a folded field opens the fold, so the message points at something visible.
@@ -171,6 +187,7 @@ function ConnectionDetails({
         <label htmlFor={keyId} className="connection-key">
           {requiresKey ? t("settings.connection.apiKey") : t("settings.connection.apiKeyOptional")}
           <input
+            ref={keyField}
             id={keyId}
             aria-label={t("settings.connection.apiKeyLabel")}
             {...SECRET_INPUT}
@@ -221,7 +238,7 @@ function ConnectionDetails({
             <label>
               {t("settings.connection.firstByteTimeout")}
               <input
-                aria-label={t("settings.connection.firstByteTimeoutLabel")}
+                aria-label={t("settings.connection.firstByteTimeout")}
                 type="number"
                 min={1}
                 max={MAX_STREAM_TIMEOUT_SECONDS}
@@ -232,14 +249,8 @@ function ConnectionDetails({
               />
             </label>
             <div className="connection-flags">
-              <label>
-                <input type="checkbox" checked={requiresKey} onChange={(event) => setRequiresKey(event.target.checked)} />{" "}
-                {t("settings.connection.requiresKey")}
-              </label>
-              <label>
-                <input type="checkbox" checked={localOnly} onChange={(event) => setLocal(event.target.checked)} />{" "}
-                {t("settings.connection.localOnly")}
-              </label>
+              <SwitchField label={t("settings.connection.requiresKey")} on={requiresKey} onToggle={() => setRequiresKey(!requiresKey)} />
+              <SwitchField label={t("settings.connection.localOnly")} on={localOnly} onToggle={() => setLocal(!localOnly)} />
             </div>
           </div>
         </details>
@@ -315,12 +326,7 @@ export function ManageConnectionModal({
           onChange={(event) => setKey(event.target.value)}
         />
       </label>
-      {newKey ? (
-        <label>
-          <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />{" "}
-          {t("settings.connection.replaceStored")}
-        </label>
-      ) : null}
+      {newKey ? <SwitchField label={t("settings.connection.replaceStored")} on={replace} onToggle={() => setReplace(!replace)} /> : null}
     </>
   );
   return (
@@ -366,7 +372,7 @@ export function ManageConnectionModal({
           <label>
             {t("settings.connection.firstByteTimeout")}
             <input
-              aria-label={t("settings.connection.firstByteTimeoutLabel")}
+              aria-label={t("settings.connection.firstByteTimeout")}
               type="number"
               min={1}
               max={MAX_STREAM_TIMEOUT_SECONDS}
@@ -378,10 +384,7 @@ export function ManageConnectionModal({
             />
           </label>
           {/* Shown and changed here, as `tavi models add --local-only` sets it (SER8 UI-20). */}
-          <label>
-            <input type="checkbox" checked={localOnly} onChange={(event) => setLocalOnly(event.target.checked)} />{" "}
-            {t("settings.connection.localOnly")}
-          </label>
+          <SwitchField label={t("settings.connection.localOnly")} on={localOnly} onToggle={() => setLocalOnly(!localOnly)} />
           <details className="connection-advanced">
             <summary className="disclosure">{t("settings.connection.reference")}</summary>
             <div className="settings-fields">
@@ -396,7 +399,7 @@ export function ManageConnectionModal({
                   onChange={(event) => setReference(event.target.value)}
                 />
               </label>
-              <p>{withParts(t("settings.connection.rebindHint"), { command: <Command>tavi models add</Command> })}</p>
+              <p>{t("settings.connection.rebindHint")}</p>
             </div>
           </details>
           <section className="danger-zone">

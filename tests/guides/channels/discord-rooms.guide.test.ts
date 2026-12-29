@@ -11,12 +11,11 @@ import {
   messageAnswered,
   opened,
   pairingClaimed,
-  pick,
   ROOM_LABEL,
   rooms,
   chatPage,
-  YOU,
 } from "../support/rooms.js";
+import { settingGroup, settingRow } from "../support/settings.js";
 import { dismissChecklist } from "../support/steps.js";
 import { account, askUser } from "../support/user.js";
 import { walkGuide } from "../support/walk.js";
@@ -41,10 +40,9 @@ walkGuide(GUIDE, {
       await installDiscord(walk, { install: true, approve: true });
     },
     "create-your-bot": async (walk) => {
-      const page = await walk.open("/settings/apps/channels");
+      const page = await walk.open("/settings/apps/discover");
       await dismissChecklist(page);
-      await pick(page, page.getByRole("combobox", { name: "New connection channel" }), "Discord");
-      await page.getByRole("button", { name: "Add connection" }).click();
+      await settingRow(page, "Discord").click();
       const dialog = page.getByRole("dialog");
       await dialog.getByText("Turn Public Bot off", { exact: false }).first().waitFor();
       await walk.shot(dialog);
@@ -62,14 +60,13 @@ walkGuide(GUIDE, {
       expect(screen.join("\n")).toContain(connectionId);
     },
     "invite-the-bot-to-your-server": async (walk) => {
-      const page = await walk.open("/settings/apps/channels");
-      await page.locator("li.row", { hasText: "Discord" }).first().getByRole("link", { name: "Open app" }).click();
+      const page = await walk.open("/settings/apps");
+      await settingRow(page, "Discord").click();
       const invite = page.getByRole("link", { name: "Invite the bot to a server" });
       await invite.waitFor({ timeout: 60_000 });
       const href = (await invite.getAttribute("href")) ?? "";
       expect(href).toMatch(/^https:\/\/discord\.com\/(api\/)?oauth2\/authorize\?/);
-      const row = page.locator(".apps-account-setup").locator("xpath=ancestor::li[1]");
-      await walk.shot(row);
+      await walk.shot(settingGroup(page, "Account"));
       // The bot is in the server once the platform lists the room's channel among the ones it can see.
       await askUser(GUIDE, `Open ${href} in your browser, choose your test server (id ${account("discordGuildId")}) and Authorize`, () =>
         (rooms(walk, connectionId).candidates ?? []).some((room) => room.id === account("discordChannelId")),
@@ -77,10 +74,7 @@ walkGuide(GUIDE, {
     },
     "allow-yourself": async (walk) => {
       const { panel } = await pairingClaimed(walk, GUIDE, {
-        connectionId,
         label: "Discord",
-        me: true,
-        name: YOU,
         how: (code) => `In Discord, open a DM with your bot and send it: ${code}`,
       });
       await walk.shot(panel);

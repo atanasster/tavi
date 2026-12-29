@@ -2,11 +2,11 @@ import { expect } from "vitest";
 
 import {
   askInNewChat,
+  catalogRow,
   completedCalls,
   dialogOf,
-  discoverCard,
   firstAccount,
-  googleClient,
+  giveGoogleClient,
   personSignsIn,
   waitingTools,
 } from "../support/apps.js";
@@ -27,24 +27,21 @@ walkGuide(GUIDE, {
       // A new data directory is encrypted from the start: the command confirms it (an older one gets its key here).
       expect(screen.join("\n")).toMatch(/created the key|already encrypted/);
     },
-    "add-google-from-discover": async (walk) => {
+    "pick-google": async (walk) => {
       const page = await walk.open("/settings/apps/discover");
-      const card = await discoverCard(page, "Google");
-      await walk.shot(card);
-      await card.getByRole("button", { name: "Add", exact: true }).click();
+      const row = await catalogRow(page, "Google");
+      await walk.shot(row);
+      await row.click();
       await dialogOf(page).getByText("What it can do").first().waitFor();
-      expect(firstAccount(walk, "gmail").receives).toBe(true);
     },
     "turn-on-its-calendar": async (walk) => {
       const page = await walk.page();
       const sheet = dialogOf(page);
-      await sheet.getByLabel("Let the agent use your calendar").check();
-      await sheet.getByLabel("Reach Tavi through this account").uncheck();
+      await sheet.getByLabel("Let Tavi use your calendar").check();
+      await sheet.getByLabel("Write to Tavi through it").uncheck();
       await expect(sheet.getByRole("radio", { name: /^Personal/ }).isChecked()).resolves.toBe(true);
       await walk.shot(sheet);
       await sheet.getByRole("button", { name: "Next" }).click();
-      await expect.poll(() => firstAccount(walk, "gmail").calendar, { timeout: 30_000 }).toBe(true);
-      expect(firstAccount(walk, "gmail").receives).toBe(false);
     },
     "set-up-google": async (walk) => {
       const page = await walk.page();
@@ -54,18 +51,10 @@ walkGuide(GUIDE, {
       await sheet.getByText("Drop the client's JSON file here").waitFor();
       await walk.shot(sheet);
       walk.needsUser("google");
-      // The file holds the client's secret: the walk gives it as `tavi apps client --file` does, never through the page.
-      walk.unwalked("dropping the client's file: the walk gives it with tavi apps client --file, read from the person's secrets folder");
-      expect(googleClient(walk, "gmail")).toMatch(/OAuth client is saved/);
-      // The sheet opened before the client was set: opened again from the account, it goes straight to the sign-in.
+      await giveGoogleClient(sheet);
       await page.setViewportSize({ width: 1280, height: 800 });
-      await page.keyboard.press("Escape");
-      await sheet.waitFor({ state: "detached" });
-      await page
-        .locator(".apps-account")
-        .getByRole("button", { name: /^(Sign in|Reconnect)$/ })
-        .first()
-        .click();
+      // The account is there from now on, with what the first step turned on.
+      expect(firstAccount(walk, "gmail")).toMatchObject({ calendar: true, receives: false });
     },
     "sign-in-to-google": async (walk) => {
       const page = await walk.page();

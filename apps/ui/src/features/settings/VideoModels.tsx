@@ -7,6 +7,7 @@ import type { VideoStatus } from "./video-api.js";
 import { Card } from "../../ui/Card.js";
 import { Failure } from "../../ui/Parts.js";
 import { Button } from "../../ui/Button.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /**
  * A connection's native-video switches: each model its catalog or a probe says reads video can be sent whole
@@ -135,7 +136,12 @@ export function VideoAnalyzerStatus({
             {status.confinement === undefined ? "" : ` · ${t("settings.video.runs", { confinement: status.confinement })}`}
           </p>
           {status.detail !== undefined ? <p className="muted">{status.detail}</p> : null}
-          {status.enabled === false ? <Failure alert={false}>{t("settings.video.toolsOff")}</Failure> : null}
+          {status.enabled === false ? (
+            <>
+              <Failure alert={false}>{t("settings.video.toolsOff")}</Failure>
+              <CommandDetails of={t("settings.video.analysers")} command="tavi config set video.enabled on" />
+            </>
+          ) : null}
           {status.offIn !== undefined ? (
             <p className="muted">{t("settings.video.offIn", { workspaces: status.offIn.join(", ") })}</p>
           ) : null}

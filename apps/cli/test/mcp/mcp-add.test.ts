@@ -7,7 +7,8 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { UsageError, parseArgs } from "../../src/cli/parse.js";
 import { EXIT, main } from "../../src/main.js";
-import { mcpAddManifest, parseHeader } from "../../src/features/mcp/add.js";
+import { mcpAddManifest } from "../../src/features/mcp/manifest.js";
+import { parseHeader } from "../../src/features/mcp/specs.js";
 import { capture } from "../support/attached-owner.js";
 
 /** `tavi mcp add`: a server becomes a proposed plugin version; nothing runs. */
@@ -207,7 +208,7 @@ describe("tavi mcp add, offline", () => {
 });
 
 describe("only the operator adds a server", () => {
-  it("no module but the CLI's entry and the operator's mcp command imports the add path", () => {
+  it("no module but the CLI's entry and the operator's mcp command imports what writes a server", () => {
     const src = resolve(dirname(fileURLToPath(import.meta.url)), "../../src");
     const importers: string[] = [];
     const walk = (directory: string): void => {
@@ -221,7 +222,7 @@ describe("only the operator adds a server", () => {
     walk(src);
     // The CLI, and the owner's `mcp` IPC handler (`add` from Settings → Advanced → Plugins): both the operator's only, by
     // the owner's socket and token; no tool, chat, channel, hook or model output reaches either.
-    expect(importers.sort()).toEqual(["features/mcp/actions.ts", "features/mcp/cli-command.ts", "features/mcp/parse.ts"]);
+    expect(importers.sort()).toEqual(["features/mcp/actions.ts", "features/mcp/cli-command.ts"]);
   });
 });
 

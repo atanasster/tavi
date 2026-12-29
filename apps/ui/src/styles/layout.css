@@ -35,9 +35,12 @@ kbd {
   hyphens: auto;
 }
 
-/* A command shown inline (`Command`) wraps between its words, never at a flag's hyphen. */
+/* A command shown inline (`Command`) wraps between its words, never at a flag's hyphen, and breaks a word
+   only where it is longer than the line. */
 .command-word {
-  white-space: nowrap;
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 /* A short file name in prose (`web-providers.json`) stays whole rather than breaking at its hyphen. */

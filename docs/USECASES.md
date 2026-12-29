@@ -189,7 +189,7 @@ What you can do in the web canvas:
 - **Live Browser & Takeover**: Watch Tavi's Chromium tab in real time, and click **Take over** when a login, MFA challenge, CAPTCHA, or final checkout/application review needs your own hands.
 - **Command Center**: Review global **Activity**, **Schedule** (routines, cron jobs, reminders), **Heartbeat**, pending **Approvals**, **Memory & skills**, and **Browser** sessions.
 - **Ideas Tab**: Browse personalized workflow suggestions backed by your enabled capabilities (`Try it`, `Pin`, `Make it recurring…`, `Remind me…`).
-- **Settings**: an overview and a search over **Account**, **Memory**, **People**, **Home devices**, **Access**, **Models**, **Instructions**, **Abilities** (web search, web browser, Ideas), **Apps** (with channels, including Telegram one-time pairing codes and QR codes), **Permissions**, and **Advanced** (plugins, stored keys).
+- **Settings**: an overview and a search over **Account**, **Memory**, **People** (a page for each person, and pairing somebody on a channel with a one-time code or QR code), **Home devices**, **Access**, **Models**, **Instructions**, **Abilities** (web search, web browser, flights, share prices, video, Ideas), **Apps** (channels among them, each app with a page of its own), **Permissions**, and **Advanced** (plugins, stored keys).
 
 See [WEB-UI.md](WEB-UI.md) and [ONBOARDING.md](ONBOARDING.md).
 
@@ -351,7 +351,7 @@ Each walkthrough below shows how to run a real workflow across Tavi's surfaces, 
   # Connect a Telegram bot token
   tavi channels add telegram
 
-  # Mint a 10-minute one-time pairing code (or scan the QR code in tavi ui → Settings → Apps)
+  # Mint a 10-minute one-time pairing code (or scan the QR code in tavi ui → Settings → People)
   tavi channels link telegram
   # In Telegram, tap "Open in Telegram" or send: /link XXXX-XXXX
 

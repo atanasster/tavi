@@ -6,15 +6,14 @@ import { useLoaded } from "../../hooks/use-loaded.js";
 import { useT } from "../../lib/i18n.js";
 import { ask } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
-import { Command } from "../../ui/Command.js";
 import { Field } from "../../ui/Field.js";
 import { Modal } from "../../ui/Modal.js";
 import { LoadState, Notice } from "../../ui/Parts.js";
 import { RowAction } from "../../ui/RowAction.js";
-import { withParts } from "../../ui/with-parts.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { PluggedPorts } from "./PluggedPorts.js";
 import { titleOf, unitFacts, type AskHardware } from "./units.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /** Finds the units that can be joined over the home network, for the person to pick one; and the boards on this server's cables. */
 export function FindUnits({
@@ -100,9 +99,8 @@ export function FindUnits({
         <Field label={t("settings.hardware.find.address")} hint={t("settings.hardware.find.addressHint")}>
           <input name="address" value={typed} autoComplete="off" inputMode="url" onChange={(event) => setTyped(event.target.value)} />
         </Field>
-        <p className="muted">
-          {withParts(t("settings.hardware.find.cable"), { command: <Command>{"tavi device join --cable <port>"}</Command> })}
-        </p>
+        <p className="muted">{t("settings.hardware.find.cable")}</p>
+        <CommandDetails of={t("settings.hardware.find.address")} command="tavi device join --cable <port>" />
         <div className="actions">
           <Button type="submit" disabled={loading}>
             {t(typed.trim() === "" ? "settings.hardware.find.again" : "settings.hardware.find.ask")}

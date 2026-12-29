@@ -28,7 +28,7 @@ export const nav = {
   "nav.settings.apps": "Apps",
   "nav.settings.permissions": "Permissions",
   "nav.settings.advanced": "Advanced",
-  // The pages under Abilities, Advanced, Apps and People.
+  // The pages under Abilities, Advanced and Apps.
   "nav.abilities.search": "Web search",
   "nav.abilities.browser": "Web browser",
   "nav.abilities.flights": "Flights",
@@ -37,8 +37,8 @@ export const nav = {
   "nav.abilities.ideas": "Ideas",
   "nav.advanced.plugins": "Plugins",
   "nav.advanced.keys": "Stored keys",
-  "nav.apps.channels": "Channels",
-  "nav.people.channels": "People on channels",
+  "nav.apps.discover": "Find an app",
+  "nav.apps.incoming": "Address for incoming messages",
   // The Command Center's sections, and the rail's.
   "nav.center.activity": "Activity",
   "nav.center.approvals": "Approvals",

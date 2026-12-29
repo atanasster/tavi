@@ -30,7 +30,7 @@ import {
 } from "@tavi/contracts";
 import { channelsCommand, newlySpokenFor } from "../features/channels/owner.js";
 import { channelWords, workspaceLocaleOf } from "../features/channels/channel-words.js";
-import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled } from "../features/plugins/catalog.js";
+import { BROWSER_ENGINE_PLUGIN_ID, builtinInstalled, builtinViewIn } from "../features/plugins/catalog.js";
 import { browserNotInstalled } from "../features/browser/lazy.js";
 import { commandsIn } from "../features/plugins/command-words.js";
 import { canvasPluginLocale, localizedChannelDescriptors, pluginSnapshots } from "../features/plugins/localized.js";
@@ -44,6 +44,8 @@ import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type C
 import { connectionOf, holderOf } from "../features/people/connection.js";
 import { refusedLevel } from "../features/people/levels.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
+import { namedTools } from "../features/apps/named-tools.js";
+import { credentialUses, type CredentialUsers } from "../features/credentials/uses.js";
 import { PRICE_TOOL_ID } from "../features/prices/tools.js";
 import { WEATHER_TOOL_ID } from "../features/weather/tools.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
@@ -292,6 +294,7 @@ import {
   VOICE_LEARN_WINDOW_DAYS,
   type VoiceSector,
   type MemoryActor,
+  type NamedTools,
   inSensorQuietHours,
   sensorQuietHoursOf,
   type SensorQuietHours,
@@ -420,7 +423,7 @@ import { refusalFrom, refuseKeyed, type IpcRefusal } from "../shared/ipc-decisio
 import type { CliIo } from "../cli/io.js";
 import { onboardingCommand, type OnboardingCommandDependencies } from "../features/onboard/owner.js";
 import { ownerOnboardingDependencies } from "../features/onboard/owner-dependencies.js";
-import { calendarKitOf, channelDescriptors, channelGrantsOf, mailboxKitOf } from "../features/channels/catalog.js";
+import { calendarKitOf, channelDescriptorOf, channelDescriptors, channelGrantsOf, mailboxKitOf } from "../features/channels/catalog.js";
 
 // Kept importable from here: it moved to a module of its own so attached commands need not load this one.
 export { findLiveOwner } from "../cli/live-owner.js";
@@ -2573,9 +2576,57 @@ function channelsDependencies(runtime: TaviRuntime, caller: Caller): Parameters<
 }
 
 /** The workspace's Connected apps as the owner projects them, or undefined when it cannot now. */
-async function appsOfWorkspace(runtime: TaviRuntime, workspaceId: string): Promise<readonly ConnectableApp[] | undefined> {
-  const answer = await appsOwnerCommand(runtime, { action: "list", workspaceId }, operatorActor(false));
+async function appsOfWorkspace(
+  runtime: TaviRuntime,
+  workspaceId: string,
+  /** Who reads their words, and in which language; the workspace's own without it. */
+  reader?: Pick<NonNullable<Parameters<typeof appsOwnerCommand>[3]>, "readerOf" | "locale">,
+): Promise<readonly ConnectableApp[] | undefined> {
+  const answer = await appsOwnerCommand(runtime, { action: "list", workspaceId }, operatorActor(false), reader);
   return answer.ok ? (answer.result as { readonly apps: readonly ConnectableApp[] }).apps : undefined;
+}
+
+/** Everything on this owner that may name a stored key, in every workspace. */
+async function credentialUsers(runtime: TaviRuntime, launched: readonly string[], locale: Locale | undefined): Promise<CredentialUsers> {
+  const { repositories } = runtime.store.asPort();
+  const workspaces = runtime.access.workspaceIds();
+  const [connections, search, channels, plugins, apps, settings, projects, collectors, routed] = await Promise.all([
+    runtime.store.services.modelConfig.listConnections(),
+    repositories.searchProviders.list(),
+    repositories.messagingConnections.list(),
+    runtime.plugins.registry.list(undefined, locale),
+    Promise.all(
+      workspaces.map((workspaceId) =>
+        appsOfWorkspace(runtime, workspaceId, {
+          readerOf: (id) => runtime.access.resolveWorkspace(id)?.principalId,
+          ...(locale === undefined ? {} : { locale }),
+        }),
+      ),
+    ),
+    Promise.all(workspaces.map(async (workspaceId) => (await repositories.workspaceSettings.get(workspaceId)).settings)),
+    Promise.all(workspaces.map(async (workspaceId) => (await repositories.projects.list(workspaceId)).projects)),
+    Promise.all(workspaces.map((workspaceId) => repositories.projects.getSettings(workspaceId))),
+    runtime.routerRepository.selections(),
+  ]);
+  const routing = await Promise.all(
+    routed.map(
+      async ({ workspaceId, principalId }) => (await runtime.routerRepository.configuration({ workspaceId, principalId })).settings,
+    ),
+  );
+  return {
+    connections,
+    searchProviders: search.providers,
+    channels,
+    channelName: (providerId) => channelDescriptorOf(providerId)?.label ?? providerId,
+    // A built-in by its own name in the reader's language, as Settings → Advanced → Plugins calls it.
+    plugins: plugins.map((plugin) => builtinViewIn(plugin, locale === undefined ? coreEnglish : coreIn(locale))),
+    apps: apps.flatMap((of) => of ?? []),
+    homes: settings.flatMap(({ sensorSources }) => (sensorSources === undefined ? [] : [sensorSources])),
+    routing: routing.map(({ providerSettings }) => providerSettings),
+    projects: projects.flat(),
+    collectors,
+    launched,
+  };
 }
 
 /**
@@ -4575,7 +4626,7 @@ async function dispatchCommand(
         runtime.logger.error("providers could not be read again after a configuration change", { error: errorMessage(error) }),
       );
   // A page names no principal: a routine it names is addressed as its owner's —
-  // the workspace's, or a person's from People on channels — and a list is the workspace's.
+  // the workspace's, or a person's from Settings → People — and a list is the workspace's.
   let routinesOfWorkspace = false;
   let routineOwnerRevoked = false;
   if (command === "routines" && isRecord(payload) && ownOnly) {
@@ -5281,7 +5332,7 @@ async function dispatchCommand(
       } finally {
         await refreshAccountTools(runtime);
         // Allowing, revoking, pairing or removing a connection changes who acts in the workspace, even part way.
-        if (PEOPLE_ACTIONS.has(value.action)) await peopleReadAgain(runtime, "a change to People on channels");
+        if (PEOPLE_ACTIONS.has(value.action)) await peopleReadAgain(runtime, "a change to Settings → People");
       }
     },
     "ui-preferences": async (value) => {
@@ -5293,7 +5344,21 @@ async function dispatchCommand(
       return await uiPreferencesCommand(runtime.dataDirectory, value, exists, principalId);
     },
     credentials: async (input) => {
-      const answer = await credentialsCommand(configDependencies(runtime, state, state.target, caller), input);
+      const answer = await credentialsCommand(
+        {
+          ...configDependencies(runtime, state, state.target, caller),
+          // A key is still listed, by its reference, when what uses it cannot be read.
+          credentialUses: async (references) => {
+            try {
+              return credentialUses(references, await credentialUsers(runtime, state.launcherBindings, await pluginLocaleOf()));
+            } catch (error) {
+              runtime.logger.warn("what uses each stored key could not be read", { error: errorMessage(error) });
+              return undefined;
+            }
+          },
+        },
+        input,
+      );
       if (answer.ok && input.action !== "list") await refreshProvidersAfterWrite();
       return answer;
     },
@@ -5318,6 +5383,24 @@ async function dispatchCommand(
           rulesInForce: runtime.toolRulesInForce,
           now: () => runtime.clock.now(),
           chatGrants: runtime.chatGrants,
+          // A rule for an app's tool is shown by the app's name and the tool's, in the reader's language; by its
+          // pattern when the apps cannot be read, as a rule can be taken back without its name.
+          appTools: async (patterns) => {
+            const unread = (error: string): NamedTools => {
+              runtime.logger.warn("connected apps could not be read to name their tools in the rules", { error });
+              return {};
+            };
+            try {
+              const locale = await pluginLocaleOf(value.workspaceId);
+              const apps = await appsOfWorkspace(runtime, value.workspaceId, {
+                readerOf: principalOf,
+                ...(locale === undefined ? {} : { locale }),
+              });
+              return apps === undefined ? unread("the listing was refused") : namedTools(apps, patterns);
+            } catch (error) {
+              return unread(errorMessage(error));
+            }
+          },
           principalId: listedFor(viewer, value.workspaceId),
           removesOwnOnly: caller.via === "sign-in" && caller.role !== "admin",
           fromBridge: isPage(caller),
@@ -5360,6 +5443,8 @@ async function dispatchCommand(
       } finally {
         // A mailbox opt-in, or a connection added or signed out, changes which accounts have tools.
         await refreshAccountTools(runtime);
+        // A channel's connection taken back unlinks whoever was allowed on it.
+        if (value.action === "discard") await peopleReadAgain(runtime, "an app was taken back");
       }
     },
     "system-prompt": async (value) => {

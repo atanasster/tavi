@@ -6,8 +6,11 @@ export function Avatar({ name, large = false }: { readonly name: string; readonl
   const letters = [...name.trim()];
   const look = letters.reduce((sum, letter) => sum + (letter.codePointAt(0) ?? 0), 0) % LOOKS;
   return (
-    <span className={`avatar avatar-${String(look)}${large ? " avatar-lg" : ""}`} aria-hidden="true">
-      {(letters[0] ?? "").toLocaleUpperCase()}
-    </span>
+    <span
+      className={`avatar avatar-${String(look)}${large ? " avatar-lg" : ""}`}
+      // Drawn by the stylesheet: a picture, and no part of the words of what holds it.
+      data-initial={(letters[0] ?? "").toLocaleUpperCase()}
+      aria-hidden="true"
+    />
   );
 }

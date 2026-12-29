@@ -190,7 +190,7 @@ export function TestSend({
     </Modal>
   );
 }
-/** Allowing the sender a test just reached, as People on channels does, so they can chat with the agent too. */
+/** Allowing the sender a test just reached, as Settings → People does, so they can chat with the agent too. */
 function AllowFromTest({
   connectionId,
   sender,

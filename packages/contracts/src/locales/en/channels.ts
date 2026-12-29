@@ -408,7 +408,7 @@ export const channels = {
   "channel.room.flood": "I'm getting a lot of messages here, so I'm skipping some. I'll pick up again in a minute.",
   /** Said once a day to a bound person whose mail the provider could not verify. */
   "channel.mail.unverified":
-    "Your message arrived, but it could not be verified as coming from you (its sender authentication did not pass), so it was not acted on. If your mail provider is set up correctly this was not you; otherwise ask the operator to trust your unverified mail in People on channels.",
+    "Your message arrived, but it could not be verified as coming from you (its sender authentication did not pass), so it was not acted on. If your mail provider is set up correctly this was not you; otherwise ask the operator to trust your unverified mail in Settings → People.",
   /** A connection's test, when the person gave no words of their own. */
   "channel.test.message": "This is a test message from Tavi: the connection works.",
   // What a room is told when it is added, and when its context becomes `recent`.

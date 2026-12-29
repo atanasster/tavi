@@ -1276,9 +1276,9 @@ export const center = {
   "center.skillsApi.noChat": "Тази версия не е предложена в чат: няма къде да изпратя отзива.",
   "center.skills.title": "Умения",
   "center.skills.description":
-    "Процедури, които агентът зарежда, когато са нужни (skills.read). Предлагам само одобрена, активна версия; умението не дава никакви разрешения.",
+    "Какво съм се научил да правя стъпка по стъпка. Ползвам само одобреното от теб, а умението само по себе си не разрешава нищо.",
   "center.skills.listFailed": "Не успях да покажа уменията: {error}",
-  "center.skills.empty": "Още няма умения. Внеси някое с `tavi skills import`.",
+  "center.skills.empty": "Още няма умения. Мога да предложа такова след успешна задача или когато ме помолиш.",
   "center.skills.waiting": "Чакат преглед",
   "center.skills.fromChat": "предложено от Tavi в чат",
   "center.skills.fromArchive": "внесено от {source}, от друг автор",

@@ -56,6 +56,12 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "settings.memory.provider", help: "settings.memory.builtInHint", words: "settings.find.memoryPlugin", admin: true },
   ]),
   ...on("people", undefined, [
+    {
+      label: "settings.household.livesHere",
+      help: "settings.household.livesHereHelp",
+      words: "settings.find.livesHere",
+      where: "accounts",
+    },
     { label: "settings.language.label", help: "settings.home.about", words: "settings.find.language", where: "accounts" },
     { label: "settings.general.timezone", help: "settings.home.about", words: "settings.find.timezone", where: "accounts" },
   ]),
@@ -111,17 +117,32 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
     { label: "ideas.settings.source.brief", help: "ideas.settings.source.briefHint" },
     { label: "ideas.settings.forget", help: "ideas.settings.forgetHint" },
   ]),
+  ...on("apps", undefined, [{ label: "apps.pause.title", help: "apps.pause.help", words: "settings.find.pauseApps" }]),
+  ...on("apps", "incoming", [{ label: "apps.incoming.address", help: "apps.incoming.addressHelp" }, { label: "apps.incoming.port" }]),
   ...on("permissions", undefined, [
-    { label: "settings.permissions.untrusted", words: "settings.find.untrusted", admin: true },
+    { label: "settings.permissions.always", words: "settings.find.rules" },
+    { label: "settings.permissions.untilTomorrow", words: "settings.find.grants" },
+    { label: "settings.permissions.orders", help: "settings.permissions.ordersHelp", words: "settings.find.untrusted", admin: true },
+    { label: "settings.permissions.detector", help: "settings.permissions.detectorHelp", words: "settings.find.detector", admin: true },
     { label: "settings.redact.title", help: "settings.redact.help", words: "settings.find.redact", admin: true },
-    { label: "settings.permissions.rules", words: "settings.find.rules" },
-    { label: "settings.permissions.grants", words: "settings.find.grants" },
+    { label: "settings.permissions.held", words: "settings.find.held" },
+    { label: "settings.permissions.shipped", help: "settings.permissions.shippedAbout" },
   ]),
-  ...on("advanced", "plugins", [{ label: "settings.plugins.installed" }]),
+  ...on("advanced", "plugins", [
+    { label: "settings.plugins.fromFolder", help: "settings.plugins.fromFolderHelp" },
+    { label: "settings.canvas.browserView", help: "settings.canvas.browserViewHelp" },
+    { label: "settings.plugins.builtIn", help: "settings.plugins.builtInAbout" },
+    { label: "settings.plugins.core", help: "settings.plugins.coreAbout" },
+  ]),
+  ...on("advanced", "keys", [
+    { label: "settings.keys.stored" },
+    { label: "settings.keys.encryption" },
+    { label: "settings.keys.add", help: "settings.keys.addHelp" },
+  ]),
   ...on("advanced", undefined, [
     { label: "settings.general.setup", help: "settings.general.setupHint", words: "settings.find.setup" },
     { label: "settings.tools.deferral.title", help: "settings.tools.deferral.help", words: "settings.find.deferral" },
-    { label: "settings.reset.title", words: "settings.find.reset" },
+    { label: "settings.reset.title", help: "settings.reset.help", words: "settings.find.reset" },
   ]),
 ];
 
@@ -148,8 +169,8 @@ const SUB_PAGES: Readonly<Record<string, UiKey>> = {
   "abilities/ideas": "settings.find.ideas",
   "advanced/plugins": "settings.find.plugins",
   "advanced/keys": "settings.find.keys",
-  "apps/channels": "settings.find.channels",
-  "people/channels": "settings.find.channelPeople",
+  "apps/discover": "settings.find.discover",
+  "apps/incoming": "settings.find.incoming",
 };
 
 /** One line on what a page of Settings holds. */
@@ -163,8 +184,8 @@ export const offeredSettings = (offer: SettingsOffer): readonly Exclude<Settings
   );
 
 /** Whether `offer` has the page `sub` under `view`. */
-export const offersSub = (view: SettingsView, sub: string, { ideas, accounts }: SettingsOffer): boolean =>
-  view === "abilities" && sub === "ideas" ? ideas : view === "people" && sub === "channels" ? accounts : true;
+export const offersSub = (view: SettingsView, sub: string, { ideas }: Pick<SettingsOffer, "ideas">): boolean =>
+  !(view === "abilities" && sub === "ideas") || ideas;
 
 /** What a search found: a page, or a setting on one. */
 export interface FoundSetting {
@@ -228,12 +249,15 @@ export function findSettings(typed: string, offer: SettingsOffer): readonly Foun
     .map(({ entry }) => entry);
 }
 
-/** What on a page is a setting's name: a row's, a heading's, a step's. A row that leads to another page of Settings is that page's. */
+/**
+ * What on a page is a setting's name: a row's, a heading's, a step's, or the title of a group whose rows are a list of
+ * what is there. A row that leads to another page of Settings is that page's.
+ */
 const NAMES = [
-  '.setting-name:not(a[href^="/settings/"] *)',
+  '.setting-name:not(a[href^="/settings/"] *, .setting-list *)',
   ".role-name",
   ".access-step-head strong",
-  ".settings :is(h2, h3.eyebrow):not(.setting-group > h2, .visually-hidden)",
+  ".settings :is(h2, h3.eyebrow):not(.setting-group:not(.setting-list) > h2, .visually-hidden)",
 ].join(", ");
 
 /** The names of the settings that `page` shows now, with the element of each. */

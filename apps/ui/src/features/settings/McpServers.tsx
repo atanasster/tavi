@@ -14,7 +14,7 @@ import {
 import { BusyFieldset, Failure, LoadState, Notice } from "../../ui/Parts.js";
 import { reviewStateLabel } from "../../lib/format.js";
 import type { UiKey } from "../../locales/en.js";
-import { effectLabel } from "../chat/ApprovalParts.js";
+import { CommandDetails } from "./CommandDetails.js";
 import { Select } from "../../ui/Select.js";
 import { Modal } from "../../ui/Modal.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
@@ -24,6 +24,8 @@ import { RowAction } from "../../ui/RowAction.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { translateCore, translateNow, useT } from "../../lib/i18n.js";
 import { withParts } from "../../ui/with-parts.js";
+import { SwitchField } from "../../ui/SwitchField.js";
+import { Switch } from "../../ui/Switch.js";
 
 /**
  * An MCP server's own pieces, which Connected apps embeds: adding one by
@@ -33,6 +35,11 @@ import { withParts } from "../../ui/with-parts.js";
  */
 
 const EFFECTS = ["read-only", "mutating", "external"] as const;
+const EFFECT_NAMES = {
+  "read-only": "settings.mcp.effect.reads",
+  mutating: "settings.mcp.effect.changes",
+  external: "settings.mcp.effect.reaches",
+} as const satisfies Readonly<Record<(typeof EFFECTS)[number], UiKey>>;
 const FLOORS = ["low", "medium", "high", "critical"] as const;
 /** A risk floor as its picker names it; the lowest is no floor at all. */
 const FLOOR_KEYS = {
@@ -190,12 +197,8 @@ export function AddServerForm({
                 onChange={(event) => setUrl(event.target.value)}
               />
             </label>
-            <label>
-              <input type="checkbox" checked={token} onChange={(event) => setToken(event.target.checked)} /> {t("settings.mcp.add.token")}
-            </label>
-            <label>
-              <input type="checkbox" checked={lan} onChange={(event) => setLan(event.target.checked)} /> {t("settings.mcp.add.lan")}
-            </label>
+            <SwitchField label={t("settings.mcp.add.token")} on={token} onToggle={() => setToken(!token)} />
+            <SwitchField label={t("settings.mcp.add.lan")} on={lan} onToggle={() => setLan(!lan)} />
           </>
         ) : (
           <label htmlFor={`${id}-spec`} className="mcp-add-wide">
@@ -456,7 +459,7 @@ export function McpReviewModal({
                       ? t("settings.mcp.review.nested")
                       : t("settings.mcp.review.notSandboxed"),
               }),
-              { state: <strong>{review.reviewState}</strong> },
+              { state: <strong>{reviewStateLabel(review.reviewState)}</strong> },
             )}
             {review.serverInfo === undefined ? null : (
               <span className="muted">
@@ -558,8 +561,8 @@ export function McpReviewModal({
                           {EFFECTS.map((effect) => (
                             <option key={effect} value={effect}>
                               {effect === tool.suggestedEffect
-                                ? t("settings.mcp.review.suggested", { effect: effectLabel(effect) })
-                                : effectLabel(effect)}
+                                ? t("settings.mcp.review.suggested", { effect: t(EFFECT_NAMES[effect]) })
+                                : t(EFFECT_NAMES[effect])}
                             </option>
                           ))}
                         </Select>
@@ -582,11 +585,11 @@ export function McpReviewModal({
                         </Select>
                       </td>
                       <td>
-                        <input
-                          type="checkbox"
-                          aria-label={t("settings.mcp.review.leaveOutLabel", { name: tool.shown.name })}
-                          checked={choice.disabled ?? tool.state === "disabled"}
-                          onChange={(event) => choose(tool.name, { disabled: event.target.checked })}
+                        <Switch
+                          label={t("settings.mcp.review.leaveOutLabel", { name: tool.shown.name })}
+                          on={choice.disabled ?? tool.state === "disabled"}
+                          disabled={false}
+                          onToggle={() => choose(tool.name, { disabled: !(choice.disabled ?? tool.state === "disabled") })}
                         />
                       </td>
                     </tr>
@@ -605,15 +608,15 @@ export function McpReviewModal({
           </table>
           {blocked ? <Notice>{t("settings.mcp.review.blocked")}</Notice> : null}
           {weaker ? (
-            <Notice>
-              {withParts(t(review.sandboxState === "none" ? "settings.mcp.review.probedUnsandboxed" : "settings.mcp.review.probedNested"), {
-                command: (
-                  <code>
-                    tavi mcp approve {review.pluginId} {review.version} --{review.sandboxState === "none" ? "unsandboxed" : "nested"}
-                  </code>
-                ),
-              })}
-            </Notice>
+            <>
+              <Notice>
+                {t(review.sandboxState === "none" ? "settings.mcp.review.probedUnsandboxed" : "settings.mcp.review.probedNested")}
+              </Notice>
+              <CommandDetails
+                of={review.pluginId}
+                command={`tavi mcp approve ${review.pluginId} ${review.version} --${review.sandboxState === "none" ? "unsandboxed" : "nested"}`}
+              />
+            </>
           ) : null}
           {failure === undefined ? null : <Failure>{failure}</Failure>}
           <div className="actions">

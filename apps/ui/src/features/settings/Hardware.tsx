@@ -23,11 +23,9 @@ import { translateNow, useLocale, useT } from "../../lib/i18n.js";
 import { ask, mapOutcome, type AskOptions, type Outcome } from "../../lib/ipc.js";
 import { when } from "../../lib/time.js";
 import { Button } from "../../ui/Button.js";
-import { Command } from "../../ui/Command.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
-import { withParts } from "../../ui/with-parts.js";
 import { deviceOfSub } from "../shell/route.js";
 import { useTimeZone, useWorkspace } from "../shell/Workspace.js";
 import { AddHardware } from "./AddHardware.js";
@@ -43,6 +41,7 @@ import { ServerName } from "./ServerName.js";
 import { SettingsLink, SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import { isSameUnit, titleOf } from "./units.js";
 import { WaitingUnits, type LetIn } from "./WaitingUnits.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /** What is open over the page. */
 type Open =
@@ -255,11 +254,10 @@ export function Hardware({
             <PageNote tone={tone} note={note} />
           </LoadState>
           {data?.door === "off" || data?.door === "unheard" ? (
-            <Notice>
-              {withParts(t(data.door === "off" ? "settings.hardware.doorOff" : "settings.hardware.doorUnheard"), {
-                command: <Command>{data.door === "off" ? "tavi door on" : "tavi door serve"}</Command>,
-              })}
-            </Notice>
+            <>
+              <Notice>{t(data.door === "off" ? "settings.hardware.doorOff" : "settings.hardware.doorUnheard")}</Notice>
+              <CommandDetails of={t("settings.hardware.add")} command={data.door === "off" ? "tavi door on" : "tavi door serve"} />
+            </>
           ) : null}
           <LoadState error={asking.error} reload={asking.reload} loading={false} />
           <AskingUnits

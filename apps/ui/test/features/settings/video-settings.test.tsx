@@ -193,16 +193,16 @@ describe("native video per model", () => {
     const fake = owner([vllm, openai]);
     await browse(fake.client);
     expect(byLabel("Send whole videos to llama")).toBeNull();
-    await click(byLabel("Probe whether llama watches video"));
+    await click(byLabel("Test whether llama watches video"));
     expect(fake.writes.at(-1)).toMatchObject({ action: "probe", probe: "video", connectionId: "vllm", model: "llama" });
-    expect(announced()).toContain("llama read the probe clip");
+    expect(announced()).toContain("llama read the test clip");
     // Passed and recorded: its switch is there now.
     expect(byLabel("Send whole videos to llama")?.getAttribute("aria-checked")).toBe("false");
     // A probe that did not pass says the owner's reason, not that the model misread it.
-    await click(byLabel("Probe whether dud watches video"));
+    await click(byLabel("Test whether dud watches video"));
     // A refusal is the page's alert, said at once, not a polite note.
     expect(document.querySelector('.page-note[role="alert"]')?.textContent).toBe(
-      "The video probe of dud did not pass: it gave no answer within 60 s",
+      "dud did not pass the video test: it gave no answer within 60 s",
     );
     // OpenAI's preset takes no video: frames only, so no switch is offered.
     expect(byLabel("Send whole videos to gpt-x")).toBeNull();
@@ -252,7 +252,7 @@ describe("the video analysers' status", () => {
   it("lists each capability's chain from doctor when asked", async () => {
     await browse(owner([openrouter]).client);
     const card = document.querySelector('[aria-labelledby="video-analysers-title"]');
-    expect(card?.textContent).toContain("Check to see which can run here.");
+    expect(card?.textContent).toContain("Check which can run here.");
     await click(byText("Check"));
     expect(card?.textContent).toContain("FFmpeg: 9.0.2 · runs: srt");
     expect(card?.textContent).toContain("rtmpose (builtin): not-installed, its add-on is not installed");

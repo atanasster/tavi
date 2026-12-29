@@ -67,15 +67,17 @@ walkGuide("extend/write-a-mod", {
       await card.getByLabel(/Why deny/).fill("Keep the build folder.");
       await card.getByRole("button", { name: "Deny", exact: true }).click();
       await turnEnded(page);
-      const recent = walk.taviJson<Shown>("plugins", "show", ID).hookActivity?.recent ?? [];
-      expect(recent.some((row) => row.event === "tool.check" && /deletes files recursively/.test(row.detail))).toBe(true);
+      const decided = walk.taviJson<Shown>("plugins", "show", ID).hookActivity?.recent ?? [];
+      expect(decided.some((row) => row.event === "tool.check" && /deletes files recursively/.test(row.detail))).toBe(true);
       await walk.open("/settings/advanced/plugins");
       const row = page.locator(`[id="plugin-row-${ID}"]`);
-      await row.getByRole("button", { name: `Hook activity for ${ID}` }).click();
-      await row.getByRole("list", { name: `Recent hook activity for ${ID}` }).waitFor();
+      await row.getByText("Details", { exact: true }).click();
+      await row.getByRole("button", { name: "What its hooks did: Guard" }).click();
+      const recent = row.getByRole("list", { name: "What the hooks of Guard did last" });
+      await recent.waitFor();
       expect(plugin(walk, ID)?.enabled).toBe(true);
       // The decision's time changes with every walk.
-      await walk.shot(row, { mask: [row.getByRole("list", { name: `Recent hook activity for ${ID}` })] });
+      await walk.shot(row, { mask: [recent] });
     },
   },
 });

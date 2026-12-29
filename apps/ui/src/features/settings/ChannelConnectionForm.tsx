@@ -23,6 +23,7 @@ import { type SettingValue, request } from "./channels-api.js";
 import { SETTINGS_BOUNDS } from "./common.js";
 import { SECRET_INPUT } from "./PasswordInput.js";
 import { Button } from "../../ui/Button.js";
+import { SwitchField } from "../../ui/SwitchField.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 
@@ -128,15 +129,7 @@ export function ConnectionForm({
         <BusyFieldset busy={saving} className="settings-fields">
           <p className="settings-description">{descriptor.description}</p>
           {descriptor.setupHelp === undefined ? null : <p className="settings-description">{descriptor.setupHelp}</p>}
-          <label>
-            <input
-              type="checkbox"
-              aria-label={t("settings.connectionForm.enabled")}
-              checked={enabled}
-              onChange={(event) => setEnabled(event.target.checked)}
-            />{" "}
-            {t("settings.connectionForm.enabled")}
-          </label>
+          <SwitchField label={t("settings.connectionForm.enabled")} on={enabled} onToggle={() => setEnabled((on) => !on)} />
           <label>
             {t("settings.connectionForm.nameOptional")}
             <input
@@ -494,13 +487,7 @@ function SettingInput({
   const t = useT();
   const help = field.help === undefined ? null : <span className="settings-description">{field.help}</span>;
   if (field.type === "boolean")
-    return (
-      <label>
-        <input type="checkbox" aria-label={field.label} checked={value === true} onChange={(event) => onChange(event.target.checked)} />{" "}
-        {field.label}
-        {help}
-      </label>
-    );
+    return <SwitchField label={field.label} hint={field.help} on={value === true} onToggle={() => onChange(value !== true)} />;
   if (field.type === "choice") {
     return (
       <label>

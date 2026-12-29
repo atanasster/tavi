@@ -94,7 +94,7 @@ describe("Settings → Home devices", () => {
     });
     expect(view.querySelector(".hardware-changes")?.textContent).toBe("device.firmware: 1.0.0 → 1.1.0");
     expect(button(view, "Approve")?.disabled).toBe(true);
-    await clickSettled(view.querySelector('.hardware-review input[type="checkbox"]') as HTMLElement);
+    await clickSettled(view.querySelector('.hardware-review [role="switch"]'));
     await press("Approve");
     expect(asked).toMatchObject([{ action: "approve", marked: true }]);
   });
@@ -147,7 +147,8 @@ describe("Settings → Home devices", () => {
 
   it("says how to open the door while it is off", async () => {
     const { view } = await hardware({ devices: [], door: "off" });
-    expect(view.textContent).toContain("Turn it on at the computer Tavi runs on, with tavi door on");
+    expect(view.textContent).toContain("Turn it on at Tavi's computer.");
+    expect(view.querySelector("details")?.textContent).toContain("tavi door on");
     expect(view.textContent).toContain("No device yet");
   });
 
@@ -235,7 +236,8 @@ describe("Settings → Home devices", () => {
 
   it("says that nothing listens while the door is on and unheard", async () => {
     const { view } = await hardware({ door: "unheard" });
-    expect(view.textContent).toContain("Run tavi door serve at the computer Tavi runs on");
+    expect(view.textContent).toContain("nothing listens for them on Tavi's computer");
+    expect(view.querySelector("details")?.textContent).toContain("tavi door serve");
   });
 });
 
@@ -314,7 +316,9 @@ describe("Settings → Home devices, a new board", () => {
     const { asked, press, dialog, inDialog } = await hardware();
     await press("Find a new board");
     expect(dialog().textContent).toContain("Nothing on your network says it can join.");
-    expect(dialog().textContent).toMatch(/no cable and no Bluetooth.*tavi device join --cable <port> at the computer it is plugged into/u);
+    expect(dialog().textContent).toMatch(
+      /no cable and no Bluetooth.*joins at the computer it is plugged into.*tavi device join --cable <port>/u,
+    );
     await inDialog("Look again");
     await fill(dialog().querySelector('input[name="address"]') as HTMLInputElement, " 192.168.1.40 ");
     await inDialog("Ask that address");
@@ -472,7 +476,7 @@ describe("Settings → Home devices, a new board", () => {
     expect(view.querySelector(".notice")?.textContent).toContain("1 device waits for you");
     expect(view.textContent).not.toContain("No device yet");
     expect(button(view, "Let it in")?.disabled).toBe(true);
-    await clickSettled(view.querySelector('.hardware-review input[type="checkbox"]') as HTMLElement);
+    await clickSettled(view.querySelector('.hardware-review [role="switch"]'));
     const field = (name: string) => view.querySelector(`input[name="${name}"]`) as HTMLInputElement;
     expect(field("name").value).toBe("Comfort coach");
     await fill(field("name"), "Hall coach");

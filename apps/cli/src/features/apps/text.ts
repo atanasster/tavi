@@ -1,10 +1,9 @@
 import {
-  MCP_PRESET_IDS,
   type AppsActivityAnswer,
   type AppsCatalogAnswer,
   type AppsPayload,
+  type CatalogRef,
   type ConnectableApp,
-  type McpPresetId,
   englishOf,
   navPath,
 } from "@tavi/contracts";
@@ -56,7 +55,7 @@ function appText(app: ConnectableApp): string {
   for (const tool of app.tools)
     lines.push(`  tool ${tool.toolId}: ${tool.access}, ${tool.decision}${tool.state === "offered" ? "" : ` (${tool.state})`}`);
   lines.push(
-    `  calls go to: ${app.egress.anyNetwork ? "any network" : app.egress.hosts.length === 0 ? "nowhere off this computer" : app.egress.hosts.join(", ")}`,
+    `  calls go to: ${app.egress.anyNetwork ? "any network" : app.egress.hosts.length > 0 ? app.egress.hosts.join(", ") : app.source.isolation === "remote" ? "the address you give it" : "nowhere off this computer"}`,
   );
   lines.push(`  what it returns: ${app.trust.output}${app.trust.confidentiality === "personal" ? ", personal data" : ""}`);
   for (const repair of app.repairs) lines.push(`  fix: ${repair.title}: ${repair.cli}`);
@@ -72,16 +71,21 @@ function catalogText(catalog: AppsCatalogAnswer): string {
           `${section.section}:`,
           ...section.entries.map((entry) => {
             const add =
-              entry.ref.kind === "preset"
-                ? `tavi apps add ${entry.ref.id}`
-                : entry.ref.kind === "registry"
-                  ? `tavi apps add ${entry.ref.name}@${entry.ref.version} --option ${entry.ref.option}`
-                  : entry.ref.kind === "channel"
-                    ? `tavi channels connect`
-                    : entry.appId === undefined
-                      ? ""
-                      : `tavi apps connect ${entry.appId}`;
-            return `  ${entry.name}${entry.installed ? " (added)" : ""}: ${entry.summary}${add === "" ? "" : `\n    ${add}`}`;
+              entry.notSetUp === true && entry.appId !== undefined
+                ? `tavi apps connect ${entry.appId}`
+                : entry.ref.kind === "preset"
+                  ? `tavi apps add ${entry.ref.id}`
+                  : entry.ref.kind === "registry"
+                    ? `tavi apps add ${entry.ref.name}@${entry.ref.version} --option ${entry.ref.option}`
+                    : entry.ref.kind === "channel"
+                      ? `tavi channels connect`
+                      : entry.appId === undefined
+                        ? ""
+                        : `tavi apps connect ${entry.appId}`;
+            const others = (entry.otherWays ?? []).map(
+              (way) => `\n    or ${way.auth === "api-key" ? "with a key or token" : "by signing in"}: tavi apps add ${way.preset}`,
+            );
+            return `  ${entry.name}${entry.notSetUp === true ? " (added, not set up)" : entry.installed ? " (added)" : ""}: ${entry.summary}${add === "" ? "" : `\n    ${add}`}${others.join("")}`;
           }),
         ],
   );
@@ -108,8 +112,8 @@ function activityText(activity: AppsActivityAnswer, appId: string): string {
  * What to do after an app is added: sign in for one that signs in; set its settings for one that takes a key or token
  * (its credentials stored first, then named in its config), as Connected apps' sheet asks for them.
  */
-function addedText(appId: string, pluginId: string): string {
-  const preset = (MCP_PRESET_IDS as readonly string[]).includes(appId) ? presetOf(appId as McpPresetId) : undefined;
+function addedText(entry: CatalogRef, appId: string, pluginId: string): string {
+  const preset = entry.kind === "preset" ? presetOf(entry.id) : undefined;
   const fields = Object.entries(preset?.config ?? {}).filter(([, field]) => field.required === true);
   if (preset === undefined || preset.block.auth === "oauth" || fields.length === 0)
     return `added ${appId} (${pluginId}); connect it: tavi apps connect ${appId}\n`;
@@ -137,7 +141,7 @@ export function appsAnswerText(payload: AppsPayload, result: unknown, options: {
       return activityText(answer["activity"] as AppsActivityAnswer, payload.appId);
     case "add": {
       const added = answer["added"] as { readonly appId: string; readonly pluginId: string };
-      return addedText(added.appId, added.pluginId);
+      return addedText(payload.entry, added.appId, added.pluginId);
     }
     case "permission":
       return `${payload.toolId}: ${payload.target === "allow" ? "allowed" : payload.target === "ask" ? "asks first" : "blocked"}\n`;

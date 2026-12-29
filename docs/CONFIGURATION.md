@@ -43,7 +43,7 @@ noted below.
 
 ## Credentials
 
-![Settings → Advanced → Stored keys: one stored reference, openrouter, with Replace and Delete, and Set a credential; values are never shown](assets/screens/settings-credentials.png)
+![Settings → Advanced → Stored keys: each key named by what uses it, with Replace…, how the keys are encrypted, and Add a key by name; values are never shown](assets/screens/settings-credentials.png)
 
 ```bash
 tavi credentials set <ref> --file <path>      # store a value (from a 0600 file, not a symlink)
@@ -388,7 +388,7 @@ sees a video through at most three still images.
   time it is viewed) and turns it on only with `--yes`. In the canvas,
   Settings → Models lists each connection's models under **Native video**: a
   switch for each model that reads video, which shows the same words and asks
-  before it turns on, and **Probe** for any other. The picker badges a model
+  before it turns on, and **Test** for any other. The picker badges a model
   that reads video, and **Video analysers**' **Check** shows what `doctor` says
   of FFmpeg and the analyser chains.
 - **What it keeps.** The setting stays across edits of the connection, and goes

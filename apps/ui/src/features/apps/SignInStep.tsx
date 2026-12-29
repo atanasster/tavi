@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { signInAtHostOnly, signsIn, type AppDeviceCode, type ConnectableApp } from "@tavi/contracts";
 
@@ -8,6 +8,7 @@ import { useCopied, usePhone } from "../../hooks/page.js";
 import { usePoll } from "../../hooks/use-poll.js";
 import { Notice } from "../../ui/Parts.js";
 import { appActions } from "./apps-api.js";
+import type { HeldApp } from "./ConnectSheet.js";
 import type { SettingsClient } from "../../lib/ipc.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { comesBackTo, tunnelCommand } from "./model.js";
@@ -64,8 +65,10 @@ export function SignInStep({
   client,
   workspaceId,
   app,
-  accountId,
+  ensure,
   addAccount,
+  endsWithSheet,
+  onAdded,
   onFailure,
   onNeedsClient,
   onBusy,
@@ -74,13 +77,18 @@ export function SignInStep({
   readonly client: SettingsClient;
   readonly workspaceId: string;
   readonly app: ConnectableApp;
-  readonly accountId: string | undefined;
+  /** The app and the account to sign in, there from now on; absent, the sheet said why not. */
+  readonly ensure: () => Promise<HeldApp | undefined>;
   readonly addAccount: boolean;
+  /** A sign-in still waiting ends with the sheet: its app is taken back too. */
+  readonly endsWithSheet: boolean;
+  /** Another account that a sign-in made: there from now on, and set up once that sign-in is done. */
+  readonly onAdded: (accountId: string) => void;
   readonly onFailure: (message: string | undefined) => void;
   /** The server registers no clients itself: one of the person's own is needed, with this address as its redirect. */
   readonly onNeedsClient?: ((redirect: string) => void) | undefined;
   readonly onBusy: (busy: boolean) => void;
-  readonly onDone: (done: { readonly accountId: string; readonly identity?: string | undefined }) => Promise<void>;
+  readonly onDone: (done: { readonly accountId: string; readonly identity?: string | undefined }, held: HeldApp) => Promise<void>;
 }) {
   const t = useT();
   const timeZone = useTimeZone();
@@ -88,6 +96,7 @@ export function SignInStep({
   const pasteField = useId();
   const [flow, setFlow] = useState<{
     readonly flowId: string;
+    readonly held: HeldApp;
     readonly authorizeUrl: string;
     readonly redirectUri: string;
     readonly accountId: string;
@@ -110,6 +119,13 @@ export function SignInStep({
   // A new account is added once, by the first sign-in started: a second try reconnects that one.
   const added = useRef<string | undefined>(undefined);
   const [starting, setStarting] = useState(false);
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => {
+      left.current = true;
+    };
+  }, []);
 
   const start = async (via: "here" | "public" | "paste"): Promise<void> => {
     onFailure(undefined);
@@ -119,8 +135,14 @@ export function SignInStep({
     setFlow(undefined);
     setStarting(true);
     onBusy(true);
-    const target = added.current ?? accountId;
-    const started = await appActions.connect(client, workspaceId, app.appId, {
+    const held = await ensure();
+    if (held === undefined) {
+      onBusy(false);
+      setStarting(false);
+      return;
+    }
+    const target = added.current ?? (addAccount ? undefined : held.accountId);
+    const started = await appActions.connect(client, workspaceId, held.app.appId, {
       via,
       ...(via === "public" ? {} : { origin }),
       ...(target === undefined ? { addAccount } : { accountId: target }),
@@ -134,9 +156,18 @@ export function SignInStep({
       return;
     }
     const answer = started.value.connect;
-    if (addAccount) added.current = answer.accountId;
+    if (addAccount && added.current === undefined) {
+      added.current = answer.accountId;
+      onAdded(answer.accountId);
+    }
+    // Left while it was starting: no window opens over the page the person went to.
+    if (left.current) {
+      void appActions.cancel(client, answer.flowId, workspaceId);
+      return;
+    }
     setFlow({
       flowId: answer.flowId,
+      held,
       authorizeUrl: answer.authorizeUrl,
       redirectUri: answer.redirectUri,
       accountId: answer.accountId,
@@ -152,7 +183,7 @@ export function SignInStep({
   usePoll(
     (alive) => {
       if (flow === undefined) return;
-      const { flowId, accountId: flowAccount } = flow;
+      const { flowId, held, accountId: flowAccount } = flow;
       void appActions.status(client, flowId, workspaceId).then(async (status) => {
         if (!alive()) return;
         if (!status.ok) {
@@ -163,13 +194,22 @@ export function SignInStep({
         const now = status.value.status;
         if (now.state === "pending") return;
         setWaiting(false);
-        if (now.state === "done") await onDone({ accountId: now.accountId ?? flowAccount, identity: now.identity });
+        if (now.state === "done") await onDone({ accountId: now.accountId ?? flowAccount, identity: now.identity }, held);
         else onFailure(now.state === "expired" ? t("apps.signIn.expired") : (now.message ?? t("apps.signIn.unfinished")));
       });
     },
     SIGN_IN_POLL_MS,
     { enabled: waiting && flow !== undefined },
     [flow?.flowId],
+  );
+
+  const ending = useRef<string>(undefined);
+  ending.current = endsWithSheet && waiting ? flow?.flowId : undefined;
+  useEffect(
+    () => () => {
+      if (ending.current !== undefined) void appActions.cancel(client, ending.current, workspaceId);
+    },
+    [client, workspaceId],
   );
 
   return (

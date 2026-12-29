@@ -21,7 +21,7 @@ export function ChannelNotRunning({ label }: { readonly label: string }) {
     <>
       {withParts(t("settings.channels.notRunning", { label }), {
         link: (
-          <AppLink href={settingsPath("apps", "channels")} onFollow={undefined}>
+          <AppLink href={settingsPath("apps")} onFollow={undefined}>
             {t("settings.channels.notRunningLink")}
           </AppLink>
         ),

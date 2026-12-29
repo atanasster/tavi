@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { expect } from "vitest";
 
 import type { Page } from "../../../scripts/docs/browser.mjs";
-import { spanning } from "../support/automation.js";
 import { fixtureSite, newChat, nextCard, sendPrompt } from "../support/browser-site.js";
 import { example, plugin, pluginFolder } from "../support/extend.js";
+import { pressRow, settingRow } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 const ID = "my.browserview";
@@ -33,7 +33,7 @@ function copyTheExample(): string {
   return dir;
 }
 
-/** The plugin's row under Settings → Advanced → Plugins → Installed. */
+/** The plugin's row under Settings → Advanced → Plugins → You added. */
 const row = (page: Page) => page.locator(`[id="plugin-row-${ID}"]`);
 
 walkGuide("extend/write-a-ui-plugin", {
@@ -49,39 +49,30 @@ walkGuide("extend/write-a-ui-plugin", {
     },
     "review-what-it-receives": async (walk) => {
       const page = await walk.open("/settings/advanced/plugins");
-      await row(page).getByText("awaits review", { exact: true }).waitFor();
-      await expect(row(page).textContent()).resolves.toContain("receives browser.live");
-      await walk.shot(row(page));
+      await pressRow(page, "My browser view 1.0.0", "Review…");
+      const review = page.getByRole("dialog");
+      await expect.poll(() => review.textContent()).toContain("receives browser.live");
+      await walk.shot(review);
     },
     "approve-and-enable-it": async (walk) => {
       const page = await walk.page();
-      await row(page)
-        .getByRole("button", { name: `Approve 1.0.0 of ${ID}`, exact: true })
-        .click();
+      await page.getByRole("dialog").getByRole("button", { name: "Approve 1.0.0", exact: true }).click();
       await expect.poll(() => plugin(walk, ID)?.versions[0]?.reviewState, { timeout: 15_000 }).toBe("approved");
-      await row(page)
-        .getByRole("button", { name: `Enable ${ID}` })
-        .click();
+      await row(page).getByRole("switch").click();
       await expect.poll(() => plugin(walk, ID)?.enabled, { timeout: 15_000 }).toBe(true);
-      await row(page)
-        .getByRole("button", { name: `Disable ${ID}` })
-        .waitFor();
-      // It only adds to the canvas: it applies at once, so no badge asks for a restart.
-      await expect(row(page).textContent()).resolves.not.toContain("loads at next start");
+      await row(page).locator('[role="switch"][aria-checked="true"]').waitFor();
+      // It only adds to the canvas: it applies at once, so its row asks for no restart.
+      await expect(row(page).textContent()).resolves.not.toContain("next start");
       await walk.shot(row(page));
     },
     "choose-it-as-the-browser-view": async (walk) => {
       const page = await walk.page();
-      const canvas = page.locator(".canvas-plugins");
-      await canvas.scrollIntoViewIfNeeded();
-      await canvas.getByRole("combobox", { name: "Browser view", exact: true }).click();
-      await page.getByRole("option", { name: ID }).click();
-      const confirm = canvas.getByRole("alertdialog");
-      await confirm.getByRole("button", { name: `Use ${ID}` }).waitFor();
-      const span = await spanning(page, canvas.locator(".settings-fields").first(), confirm);
-      await walk.shot(span.box);
-      await span.remove();
-      await confirm.getByRole("button", { name: `Use ${ID}` }).click();
+      await settingRow(page, "Browser view").getByRole("combobox").click();
+      await page.getByRole("option", { name: "My browser view" }).click();
+      const confirm = page.getByRole("dialog");
+      await confirm.getByText("Let My browser view see the browser?").waitFor();
+      await walk.shot(confirm);
+      await confirm.getByRole("button", { name: "Allow", exact: true }).click();
       await expect.poll(() => walk.taviJson<Roles>("plugins", "ui", "list").roles["browser-view"], { timeout: 15_000 }).toBe(ID);
     },
     "watch-a-page-in-it": async (walk) => {

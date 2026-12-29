@@ -3,9 +3,9 @@ import { expect } from "vitest";
 import {
   addTodoistTask,
   approveAndTurnOn,
+  catalogRow,
   chooseSuggestedForFlagged,
   dialogOf,
-  discoverCard,
   hideIdentity,
   personSignsIn,
   reviewFromSheet,
@@ -22,15 +22,14 @@ walkGuide(GUIDE, {
   model: true,
   timeoutMs: 1_800_000,
   steps: {
-    "add-todoist-from-discover": async (walk) => {
+    "pick-todoist": async (walk) => {
       // Before you start: credentials encrypted, as a sign-in's token is kept only there.
       walk.tavi("credentials", "encrypt");
       const page = await walk.open("/settings/apps/discover");
-      const card = await discoverCard(page, "Todoist");
-      await walk.shot(page.locator(".apps-catalog-section").first());
-      await card.getByRole("button", { name: "Add", exact: true }).click();
+      const row = await catalogRow(page, "Todoist");
+      await walk.shot(page.locator(".setting-group", { has: row }).first());
+      await row.click();
       await dialogOf(page).getByText("What it can do").first().waitFor();
-      expect(shownApp(walk, "todoist").accounts.map((each) => each.accountId)).toEqual(["mcp.todoist"]);
     },
     "sign-in-to-todoist": async (walk) => {
       walk.needsUser("todoist");
@@ -53,7 +52,7 @@ walkGuide(GUIDE, {
       await chooseSuggestedForFlagged(page, dialog);
       await showToolRow(dialog, "mcp.todoist.delete_object");
       await walk.shot(dialog);
-      await approveAndTurnOn(page, "Todoist");
+      await approveAndTurnOn(page);
       await page.setViewportSize({ width: 1280, height: 800 });
       expect(shownApp(walk, "todoist").accounts[0]?.on).toBe(true);
     },

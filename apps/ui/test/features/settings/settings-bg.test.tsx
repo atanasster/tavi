@@ -1,13 +1,12 @@
 // @vitest-environment jsdom
-import { act } from "react";
 import { describe, expect, it } from "vitest";
 import type { ChannelDescriptor } from "@tavi/contracts";
 
-import { ChannelsSettings } from "../../../src/features/settings/ChannelsSettings.js";
+import { PeopleOnChannels } from "../../../src/features/settings/People.js";
 import { lifecycleNotice, type BrowsedModel } from "../../../src/features/settings/models-api.js";
 import { translateNow } from "../../../src/lib/i18n.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
-import { mount } from "../../support/dom.js";
+import { button, fill, mountSettled, pageOf } from "../../support/dom.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { inBulgarian } from "../../support/bulgarian.js";
 
@@ -81,7 +80,7 @@ describe("Settings in Bulgarian", () => {
         credentialsEncrypted: true,
         ingress: { host: "127.0.0.1", port: 8025 },
       },
-      people: { people: [], me: "operator", household: [] },
+      people: { people: [], household: [] },
       pair: { pairingId: "00000000-0000-4000-8000-000000000001", code: "ABCDEFGH", expiresAt: "2026-10-09T10:10:00.000Z" },
       pairing: { state: "claimed", sender: "+15550123", connectionId: "pager-1", principalId: "bo" },
     };
@@ -91,23 +90,21 @@ describe("Settings in Bulgarian", () => {
         return { ok: true, result: answers[action] ?? { ok: true } };
       },
     };
-    const host = await mount(
+    const host = await mountSettled(
       <InWorkspace client={client} workspaceId="default">
-        <ChannelsSettings people />
+        <PeopleOnChannels onOpen={() => undefined} />
       </InWorkspace>,
     );
-    const input = host.querySelector<HTMLInputElement>('[aria-label="ID на човека"]');
-    if (input === null) throw new Error("no person ID field");
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "bo");
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    const button = (text: string): HTMLButtonElement | undefined =>
-      [...host.querySelectorAll("button")].find((candidate) => candidate.textContent === text);
-    await act(async () => button("Свържи с код")?.click());
-    await act(async () => button("Провери сега")?.click());
-    expect(host.textContent).toContain("Съобщение от +15550123 в Pager съдържаше кода. Да разреша ли този човек като bo?");
-    expect(button("Не е този човек")).toBeDefined();
+    const { press, dialog, inDialog } = pageOf(host);
+    await press("Свържи с код…: Някой друг");
+    const named = [...dialog().querySelectorAll("label")].find(
+      (label) => label.textContent === translateNow("settings.household.theirName"),
+    );
+    await fill(dialog().querySelector(`[id="${named?.htmlFor}"]`), "Боби");
+    await inDialog("Вземи код");
+    await inDialog("Провери сега");
+    expect(host.textContent).toContain("Съобщение от +15550123 в Pager съдържаше кода. Да разреша ли този човек като Боби?");
+    expect(button(dialog(), "Не е този човек")).toBeDefined();
     expect(host.textContent).not.toContain("Не е той");
   });
 });

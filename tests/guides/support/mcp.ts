@@ -8,6 +8,7 @@ import { join } from "node:path";
 
 import type { Locator, Page } from "../../../scripts/docs/browser.mjs";
 import { cli, withDataDir } from "../../../scripts/docs/session.mjs";
+import { pressRow } from "./settings.js";
 
 /** The notes server's folder, relative to the repository (where `walk.terminal` runs `tavi`). */
 const NOTES_SERVER = "tests/guides/fixtures/add-an-mcp-server/notes-server";
@@ -52,13 +53,13 @@ export const toolStates = (walk: { taviJson<T>(...args: string[]): T }): Record<
 /** Opens the notes app's page in Settings → Apps, settled on its heading. */
 export async function notesApp(walk: { open(route: string): Promise<Page> }): Promise<Page> {
   const page = await walk.open("/settings/apps/mcp.notes");
-  await page.locator("header.apps-head h1", { hasText: "notes" }).waitFor();
+  await page.getByRole("heading", { level: 1, name: "notes" }).waitFor();
   return page;
 }
 
 /** Opens the notes server's review from its app's page: the dialog, its tools' table drawn. */
 export async function openNotesReview(page: Page): Promise<Locator> {
-  await page.getByRole("button", { name: "Review notes' tools" }).first().click();
+  await pressRow(page, "Its tools", "Review tools…");
   const dialog = page.getByRole("dialog");
   await dialog.locator("table.mcp-tools").waitFor();
   return dialog;

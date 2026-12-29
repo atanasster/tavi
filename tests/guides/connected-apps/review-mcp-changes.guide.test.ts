@@ -5,6 +5,7 @@ import { expect } from "vitest";
 
 import { spanning } from "../support/automation.js";
 import { addNotes, notesApp, notesHome, notesReview, toolStates } from "../support/mcp.js";
+import { pressRow, settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 /**
@@ -28,7 +29,7 @@ walkGuide("connected-apps/review-mcp-changes", {
       mkdirSync(notesHome(walk.dataDir), { recursive: true });
       writeFileSync(join(notesHome(walk.dataDir), "update.json"), JSON.stringify(UPDATE));
       const app = await notesApp(walk);
-      await app.getByRole("button", { name: "Test", exact: true }).click();
+      await pressRow(app, "notes", "Test");
       await expect.poll(() => toolStates(walk), { timeout: 30_000 }).toMatchObject({ read_note: "withheld", fetch_page: "pending" });
       const page = await walk.open("/center");
       const waiting = page.locator("aside.center-rail section", { has: page.getByRole("heading", { name: "Waiting on you" }) });
@@ -41,7 +42,7 @@ walkGuide("connected-apps/review-mcp-changes", {
       const dialog = page.getByRole("dialog");
       await dialog.locator("table.mcp-tools").waitFor();
       const row = dialog.locator("tr", { hasText: "mcp.notes.read_note" });
-      await expect(row.getByText("CHANGED since it was approved", { exact: true }).isVisible()).resolves.toBe(true);
+      await expect(row.getByText("Changed since you approved it", { exact: true }).isVisible()).resolves.toBe(true);
       // What changed, field by field, folded in the full-width row under the tool until opened.
       const changes = row.locator("xpath=following-sibling::tr[1]");
       await changes.locator("details", { hasText: "What changed since it was approved" }).evaluate((details: HTMLDetailsElement) => {
@@ -69,7 +70,7 @@ walkGuide("connected-apps/review-mcp-changes", {
     "leave-out-what-you-don-t-trust": async (walk) => {
       const page = await walk.page();
       const dialog = page.getByRole("dialog");
-      for (const tool of ["read_note", "fetch_page"]) await dialog.getByRole("checkbox", { name: `Leave out ${tool}` }).check();
+      for (const tool of ["read_note", "fetch_page"]) await dialog.getByRole("switch", { name: `Leave out ${tool}` }).click();
       const approve = dialog.getByRole("button", { name: "Approve 1.0.0" });
       await expect(approve.isEnabled()).resolves.toBe(true);
       const table = dialog.locator("table.mcp-tools");
@@ -82,10 +83,10 @@ walkGuide("connected-apps/review-mcp-changes", {
     },
     "check-what-it-offers-now": async (walk) => {
       const page = await notesApp(walk);
-      const section = page.getByRole("region", { name: "What it can do" });
-      await section.scrollIntoViewIfNeeded();
-      await expect(section.getByText(/^Left out by its review/).count()).resolves.toBe(2);
-      await walk.shot(section);
+      const reads = settingGroup(page, "What it reads");
+      await reads.scrollIntoViewIfNeeded();
+      await expect(page.getByText("Not offered", { exact: true }).count()).resolves.toBe(2);
+      await walk.shot(reads);
     },
   },
 });

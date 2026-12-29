@@ -7,7 +7,7 @@ export interface RoutineWorkerConfiguration {
   readonly modelBindings?: Readonly<Record<string, Readonly<Record<string, Readonly<Record<string, string>>>>>>;
   readonly ownerEpoch: string;
   readonly workspaces: readonly WorkspaceGrant[];
-  /** The people allowed in each workspace besides its principal (People on channels): they own routines too. */
+  /** The people allowed in each workspace besides its principal (Settings → People): they own routines too. */
   readonly people?: Readonly<Record<string, readonly string[]>>;
   readonly toolPermissions: Readonly<Record<string, readonly string[]>>;
   /** The plugin tools a routine's research may be granted (`routinePluginReads`). */

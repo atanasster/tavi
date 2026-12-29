@@ -10,7 +10,7 @@ import {
 
 import type { ParsedCommand } from "../../cli/parse.js";
 import { UsageError, dataDirectoryFlag, parseFlags } from "../../cli/argv.js";
-import type { McpAddForm } from "./add.js";
+import type { McpAddForm } from "./manifest.js";
 import { AVAILABLE_PRESETS } from "./presets/index.js";
 import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
 

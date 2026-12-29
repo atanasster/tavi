@@ -60,7 +60,15 @@
 /* The way up from a page: over it, on its column's left edge, and there while the page scrolls. */
 .settings-up {
   flex: none;
-  padding: var(--space-3) var(--space-6) 0;
+  /* It keeps the scrollbar's room as the page under it does, so both columns start at one edge. */
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  padding: var(--space-6) var(--space-6) 0;
+}
+
+/* The page under it needs no second step of room above its name. */
+.settings-up + .settings {
+  padding-block-start: var(--space-2);
 }
 
 .settings-up:has(+ .settings-column) {
@@ -78,7 +86,8 @@
 
 /* Over a page that is a column of its own (a device's), it is on that column's edge already. */
 .settings-column > .settings-up {
-  padding-inline: 0;
+  overflow: visible;
+  padding: 0;
 }
 
 /* The setting that a search found: it has the keyboard, and keeps its mark when that moves on. */

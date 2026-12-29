@@ -665,7 +665,7 @@ describe("composeTaviRuntime — Telegram groups as rooms", () => {
 describe("composeTaviRuntime — connections saved in Settings", () => {
   const base = (directory: string) => fixtureRuntimeOptions(directory, { approvalRequiredFor: [] });
 
-  /** Saves an enabled Telegram connection the way Settings → Apps → Channels does, then lets the owner go. */
+  /** Saves an enabled Telegram connection the way Settings → Apps does, then lets the owner go. */
   async function saveTelegram(directory: string): Promise<void> {
     const runtime = await composeTaviRuntime(base(directory), { requireModelTransport: false });
     try {

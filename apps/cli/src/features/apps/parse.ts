@@ -23,9 +23,8 @@ import { DATA_DIR_DEFAULT_HELP } from "../../shared/data-directory.js";
  */
 export const APPS_USAGE = `tavi apps <action> [options]
 
-Connected apps (docs/APPS.md): every account and app Tavi works with — MCP
-servers, channel connections and plugins — as the canvas's Settings →
-Connected apps shows them. Needs a running owner (\`tavi serve\`).
+Apps (docs/APPS.md): every account and app Tavi works with — MCP servers,
+channel connections and plugins — as Settings → Apps shows them. Needs a running owner (\`tavi serve\`).
 
 Actions:
   list [--needs-you]           Every app, its health, its accounts, and its fix

@@ -134,7 +134,7 @@ describe("MCP servers through the canvas", () => {
     if (skip !== undefined) return ctx.skip();
     const runtime = the().owner.handle.runtime;
     const repositories = the().owner.repositories();
-    // MCP servers are apps: added from Discover, set up on their page.
+    // MCP servers are apps: added from Find an app, set up on their page.
     const page = await canvasAt("/settings/apps/discover");
     try {
       // Add the HTTP fake with a token, on the local network.
@@ -156,20 +156,23 @@ describe("MCP servers through the canvas", () => {
       await page.keyboard.press("Escape");
       await sheet.waitFor({ state: "hidden", timeout: 20_000 });
       // Its token: written once on its page, kept in the credential store, its reference in the server's settings.
-      await page.getByLabel(/^token/).fill("fake-token");
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: /^Change…: kb/u }).click();
+      const settings = page.getByRole("dialog");
+      await settings.getByLabel(/^token/).fill("fake-token");
+      await settings.getByRole("button", { name: "Save", exact: true }).click();
+      await settings.waitFor({ state: "hidden", timeout: 20_000 });
       await until(
         async () => (await runtime.plugins.registry.show("mcp.kb")).config["token"],
         (value) => value === "plugins.mcp.kb.token",
       );
       expect(await createLocalCredentialStore(the().owner.directory).getSecret("plugins.mcp.kb.token")).toBe("fake-token");
-      await page.getByRole("button", { name: "Test", exact: true }).click();
+      await page.getByRole("button", { name: /^Test: kb/u }).click();
       await until(
         async () => (await repositories.mcp.listTools("mcp.kb")).length,
         (count) => count === 3,
       );
       // The review: clear_cache claims read-only with a write name, so Approve waits for a choice.
-      await page.getByRole("button", { name: "Review tools" }).click();
+      await page.getByRole("button", { name: /^Review…: /u }).click();
       const review = page.getByRole("dialog", { name: /Review mcp\.kb/ });
       await review.getByText("DOUBTFUL: claims read-only but has a write name").waitFor({ timeout: 20_000 });
       expect(await review.getByRole("button", { name: "Approve 1.0.0" }).isDisabled()).toBe(true);
@@ -184,7 +187,7 @@ describe("MCP servers through the canvas", () => {
         (await repositories.mcp.listTools("mcp.kb", "1.0.0")).map((tool) => [tool.name, tool.decision?.effect]),
       );
       expect(decided).toEqual({ clear_cache: "mutating", echo: "read-only", note: "external" });
-      await page.getByRole("button", { name: "Turn kb on" }).first().click();
+      await page.getByRole("button", { name: /^Turn on: /u }).click();
       await until(
         async () => runtime.tools.get("mcp.kb.note") !== undefined,
         (registered) => registered,
@@ -246,7 +249,7 @@ describe("MCP servers through the canvas", () => {
       // Turned off from its page, the tool is gone for the next turn.
       await page.reload();
       await page.waitForSelector(".canvas", { timeout: 20_000 });
-      await page.getByRole("button", { name: "Turn kb off" }).click();
+      await page.getByRole("button", { name: /^Turn off: /u }).click();
       await until(
         async () => runtime.tools.list().filter((tool) => tool.id.startsWith("mcp.kb.")).length,
         (left) => left === 0,

@@ -7,7 +7,8 @@ import { Composer } from "../../src/features/chat/Composer.js";
 import { ProviderInstancesEditor } from "../../src/features/settings/ProviderInstancesEditor.js";
 import { useResetOnChange } from "../../src/hooks/use-reset-on-change.js";
 import { Select } from "../../src/ui/Select.js";
-import { mount, rerender, unmountAll } from "../support/dom.js";
+import { fill, mount, rerender, unmountAll } from "../support/dom.js";
+import { InWorkspace } from "../support/workspace.js";
 
 /** A list's rows keep their own controls when one is removed, a prop's change resets state in one render, and a timer ends with its owner. */
 
@@ -23,19 +24,29 @@ const buttonNamed = (page: ParentNode, name: string): HTMLButtonElement | undefi
   [...page.querySelectorAll("button")].find((each) => each.textContent === name || each.getAttribute("aria-label") === name);
 
 const DECLARATION = { id: "mail", kind: "channel", disclosure: "", settings: {}, credentials: [] } as unknown as ProviderDeclaration;
-const instance = (id: string): ProviderInstanceConfig => ({
+const instance = (id: string, workspaceId = "default"): ProviderInstanceConfig => ({
   id,
   factory: "mail",
-  workspaceId: "default",
+  workspaceId,
   accountId: "",
   settings: {},
   credentials: {},
 });
 
-function Instances() {
-  const [instances, setInstances] = useState<ProviderInstanceConfig[]>([instance("first"), instance("second"), instance("third")]);
-  return <ProviderInstancesEditor declarations={[DECLARATION]} instances={instances} onChange={setInstances} />;
+function Instances({
+  opened = [instance("first"), instance("second"), instance("third")],
+}: {
+  readonly opened?: ProviderInstanceConfig[];
+}) {
+  const [instances, setInstances] = useState<ProviderInstanceConfig[]>(opened);
+  return (
+    <InWorkspace>
+      <ProviderInstancesEditor declarations={[DECLARATION]} instances={instances} onChange={setInstances} />
+    </InWorkspace>
+  );
 }
+
+const workspaceField = (page: ParentNode) => page.querySelector<HTMLInputElement>('[aria-label="Account 1: workspace"]');
 
 describe("a removable list's keys", () => {
   it("keeps each provider instance's fieldset with its own row when an earlier one is removed or a row is edited", async () => {
@@ -51,12 +62,21 @@ describe("a removable list's keys", () => {
     });
     expect(sets()[1]).toBe(second);
     expect(idOf(sets()[1])).toBe("second-edited");
-    await act(async () => buttonNamed(page, "Remove instance 1")?.click());
+    await act(async () => buttonNamed(page, "Remove account 1")?.click());
     // The same nodes, not equal-looking ones: `toEqual` would compare DOM nodes by their content.
     expect(sets()).toHaveLength(2);
     expect(sets()[0]).toBe(second);
     expect(sets()[1]).toBe(third);
     expect(sets().map(idOf)).toEqual(["second-edited", "third"]);
+  });
+
+  it("asks for an account's workspace only of whoever has another than the default, and goes on asking as it is typed", async () => {
+    const plain = await mount(<Instances />);
+    expect(workspaceField(plain)).toBeNull();
+
+    const page = await mount(<Instances opened={[instance("first", "lab")]} />);
+    await fill(workspaceField(page), "default");
+    expect(workspaceField(page)?.value).toBe("default");
   });
 
   it("keeps each attachment's row with its own file when another one is removed", async () => {

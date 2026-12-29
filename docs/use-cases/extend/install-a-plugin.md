@@ -25,9 +25,9 @@ Run `tavi plugins show acme.units` to see what you'd be trusting: its tools, eac
 
 ## 3. Approve and enable it
 
-Open **Settings → Advanced → Plugins**. The plugin is listed under **Installed** as **awaits review**, with what the version declares. Choose **Approve 0.1.0**, then **Enable**. It runs as a confined worker that can only reach its own folder.
+Open **Settings → Advanced → Plugins**. The plugin stands first, under **To review**. Choose **Review…** to see what the version adds, how it runs and what it asks you to set, then **Approve 0.1.0**, and turn it on under **You added**. It runs apart from Tavi, in a sandbox that reaches only its own folder.
 
-![Settings → Advanced → Plugins: Units, acme.units, awaits review, version 0.1.0 declaring the read-only tool acme.units.convert, with Approve 0.1.0, Reject, Enable and Remove](../../assets/use-cases/extend/install-a-plugin/03-approve-and-enable-it.webp)
+![Review Units 0.1.0: it adds the read-only tool acme.units.convert and runs apart from Tavi, with Approve 0.1.0, Reject and Cancel](../../assets/use-cases/extend/install-a-plugin/03-approve-and-enable-it.webp)
 
 ## 4. Restart Tavi
 
@@ -47,9 +47,9 @@ Start a new chat and ask something only the tool answers well, such as `How many
 
 ## 6. Turn it off or remove it
 
-Back in **Settings → Advanced → Plugins**, **Disable** withdraws its tools at once. **Remove** then deletes every installed version and its settings; your own copy of the folder is untouched. From the terminal, it's `tavi plugins disable acme.units` and `tavi plugins remove acme.units`.
+Back in **Settings → Advanced → Plugins**, turning Units off says first what stops, and **Turn off** withdraws its tools at once. **Remove…**, in its **⋯** menu, deletes every installed version and its settings; your own copy of the folder is untouched. From the terminal, it's `tavi plugins disable acme.units` and `tavi plugins remove acme.units`.
 
-![The confirmation: Remove Units? Every installed version of acme.units and its settings are deleted, with Cancel and Remove](../../assets/use-cases/extend/install-a-plugin/06-turn-it-off-or-remove-it.webp)
+![Turn off Units? These stop: Convert units, with Cancel and Turn off](../../assets/use-cases/extend/install-a-plugin/06-turn-it-off-or-remove-it.webp)
 
 ## What Tavi will and won't do
 

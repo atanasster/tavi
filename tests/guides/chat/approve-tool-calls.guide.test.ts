@@ -117,10 +117,10 @@ walkGuide("chat/approve-tool-calls", {
         .rules.find((entry) => entry.source === "operator" && entry.decision === "allow" && entry.toolPattern === "fs.write");
       expect(rule).toBeDefined();
       const row = page.locator(`#rule-${rule?.ruleId}`);
-      await row.getByRole("button", { name: "Remove" }).waitFor();
+      await row.getByRole("button", { name: /^Ask again/ }).waitFor();
       await row.scrollIntoViewIfNeeded();
       await walk.shot(row);
-      await row.getByRole("button", { name: "Remove" }).click();
+      await row.getByRole("button", { name: /^Ask again/ }).click();
       await expect
         .poll(() => walk.taviJson<Rules>("permissions", "list").rules.some((entry) => entry.ruleId === rule?.ruleId), { timeout: 15_000 })
         .toBe(false);

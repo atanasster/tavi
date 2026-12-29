@@ -240,7 +240,7 @@ describe("the model browser's data", () => {
     const { fake, sent } = client(() => ({ ok: true, result: { result: {}, restartRequired: true } }));
     expect(await modelActions.setDefault(fake, "default", "openai", "gpt-5")).toMatchObject({
       ok: true,
-      value: expect.stringContaining("restart"),
+      value: expect.stringContaining("until it starts again"),
     });
     expect(await modelActions.setRole(fake, "default", "fast", "openai", "gpt-5-mini")).toMatchObject({ ok: true });
     const tested = client(() => ({ ok: true, result: { ok: false, message: "the model refused tools" } }));
@@ -327,7 +327,7 @@ describe("the web search form", () => {
       baseUrl: "ignored",
       apiKey: "  bsk-123  ",
     });
-    expect(saved).toMatchObject({ ok: true, value: expect.stringContaining("Restart") });
+    expect(saved).toMatchObject({ ok: true, value: expect.stringContaining("when Tavi starts again") });
     const writes = sent.filter((request) => request.payload["action"] === "set" || request.payload["action"] === "add");
     expect(writes).toEqual([
       { command: "credentials", payload: { action: "set", reference: "search.brave", value: "bsk-123" } },
@@ -438,7 +438,7 @@ describe("the web search form", () => {
     );
     expect(await searchActions.setEnabled(fake, "default", HOME, true, undefined)).toEqual({
       ok: true,
-      value: expect.stringContaining("Restart"),
+      value: expect.stringContaining("when Tavi starts again"),
     });
     expect(await searchActions.setEnabled(fake, "default", HOME, false, undefined)).toEqual({ ok: true, value: "SearXNG (home) is off." });
     expect(await searchActions.test(fake, "home", "SearXNG (home)")).toEqual({
@@ -504,7 +504,7 @@ describe("the running owner's target beside the saved choice", () => {
     const target = (loaded as { value: OwnerTarget }).value;
     // The picker shows the choice just made; the notice says it is not yet running.
     expect(chosenTarget(target)).toBe("other/next");
-    expect(targetNotice(target)).toBe("The owner runs openai/gpt-4.1-mini until `tavi serve` is restarted; then it runs other/next.");
+    expect(targetNotice(target)).toBe("Tavi uses openai/gpt-4.1-mini until it starts again, then other/next.");
   });
 
   it("says nothing while the owner runs what was chosen", async () => {
@@ -535,7 +535,7 @@ describe("the running owner's target beside the saved choice", () => {
     ).value;
     expect(chosen).toEqual({ running: undefined, unconfigured: true, afterRestart: "openrouter/openai/gpt-4.1", restartRequired: true });
     expect(chosenTarget(chosen)).toBe("openrouter/openai/gpt-4.1");
-    expect(targetNotice(chosen)).toContain("Restart `tavi serve` to run openrouter/openai/gpt-4.1.");
+    expect(targetNotice(chosen)).toContain("When it starts again, it uses openrouter/openai/gpt-4.1.");
     const none = (
       (await loadTarget(
         answering({ activeTarget: null, restartTarget: null, restartRequired: false, workspaceDefault: null, resolved: [] }).fake,
@@ -600,7 +600,7 @@ describe("a chat's own model", () => {
     expect(defaultPickNote(picked, made, "or/gpt-4.1")).toEqual(made);
     expect(defaultPickNote(picked, made, "or/main")).toEqual({
       ok: true,
-      value: "gpt-4.1 is the default, but new chats run or/main, which role main or the owner's own flags choose.",
+      value: "gpt-4.1 is the default, but new chats use or/main: the main job has a model of its own, or Tavi was started with one.",
     });
     expect(defaultPickNote(picked, refused, undefined)).toEqual(refused);
   });

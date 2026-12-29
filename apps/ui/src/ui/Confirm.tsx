@@ -8,6 +8,7 @@ import { Button } from "./Button.js";
 export function Confirm({
   title,
   message,
+  more,
   action,
   working: workingLabel,
   grave = true,
@@ -17,6 +18,8 @@ export function Confirm({
 }: {
   readonly title: string;
   readonly message: ReactNode;
+  /** What the message goes on to say, lines of it: read out with it as the dialog opens. */
+  readonly more?: ReactNode;
   /** A choice the confirm also asks, under its message. */
   readonly children?: ReactNode;
   readonly action: string;
@@ -33,7 +36,14 @@ export function Confirm({
   const messageId = useId();
   return (
     <Modal title={title} busy={working} describedBy={messageId} onClose={onClose}>
-      <p id={messageId}>{message}</p>
+      {more === undefined ? (
+        <p id={messageId}>{message}</p>
+      ) : (
+        <div id={messageId}>
+          <p>{message}</p>
+          {more}
+        </div>
+      )}
       {children}
       <div className="actions">
         <Button variant="ghost" disabled={working} onClick={onClose}>

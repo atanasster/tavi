@@ -39,10 +39,22 @@ type Props = Omit<ComponentProps<"button">, "type"> & {
   readonly size?: ButtonSize | readonly ButtonSize[] | undefined;
   /** `button` unless it submits (or resets) its form. */
   readonly type?: "button" | "submit" | "reset" | undefined;
+  /**
+   * At work: a press does nothing, but it keeps the focus of whoever pressed it, which a `disabled` button drops, and a
+   * dialog that it then opens can give it back.
+   */
+  readonly busy?: boolean | undefined;
 };
 
 /** The canvas's button: one place that turns a variant and a size into the classes the stylesheet draws. */
-export function Button({ variant, size, className, type = "button", ...props }: Props) {
+export function Button({ variant, size, className, type = "button", busy = false, ...props }: Props) {
   const classes = buttonClass(variant, size, className);
-  return <button type={type} className={classes === "" ? undefined : classes} {...props} />;
+  return (
+    <button
+      type={type}
+      className={classes === "" ? undefined : classes}
+      {...props}
+      {...(busy ? { "aria-disabled": true, onClick: (event) => event.preventDefault() } : {})}
+    />
+  );
 }

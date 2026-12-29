@@ -147,13 +147,6 @@
   gap: var(--space-2);
 }
 
-/* Settings → Permissions: the rule an approval's "Always" row linked to. */
-.rule-pointed {
-  border-radius: var(--radius);
-  outline: var(--outline-width-thin) solid hsl(var(--primary) / var(--alpha-half));
-  background: hsl(var(--primary) / var(--tint-subtle));
-}
-
 /* The sessions that opened no page, folded under the visited ones. */
 .browser-blank {
   margin-top: var(--space-4);

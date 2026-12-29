@@ -5,11 +5,10 @@ import type { apps as en } from "../en/apps.js";
 /** The `core` words for Connected apps' repairs and an MCP server's questions, in Bulgarian. */
 export const apps = {
   "app.repair.stopped": "{app} спря да работи",
-  "app.repair.restarting": "рестартира се след грешка",
-  "app.repair.failedRepeatedly": "не успя няколко пъти поред",
+  "app.repair.restarting": "Спря с грешка и се стартира отново.",
+  "app.repair.failedRepeatedly": "Спря с грешка няколко пъти поред.",
   "app.repair.signInAgain": "Влез отново в {app}",
   "app.repair.signInAgainBy": "Влез отново в {app} до {date}",
-  "app.repair.signInLapsed": "входът изтече или беше отменен",
   "app.repair.weeklyLearned":
     "Входът се прекрати 7 дни след влизането, както става с приложение в режим Testing. Сега Tavi очаква влизане всяка седмица и ще ти напомни ден по-рано.",
   "app.repair.weeklyDue": "Време е за седмичното влизане: доставчикът прекратява входа на приложение в режим Testing на всеки 7 дни.",
@@ -37,12 +36,15 @@ export const apps = {
   "app.repair.turnOn": "Включи {app}",
   "app.repair.offNoTools": "Изключено е; инструментите му не се предлагат.",
   "app.repair.off": "Изключено е.",
+  "app.repair.sharingEnded": "Другите хора вече не ползват {app}",
+  "app.repair.sharingEndedWhy":
+    "Сега е лично, затова хората, на които позволи достъп, вече не могат да го ползват. Отбележи го като споделено, за да им позволиш отново.",
   "app.repair.mcpOn": "Включи MCP",
   "app.repair.mcpOff": "Всички MCP приложения са изключени.",
   "app.repair.pasteToken": "Постави нов токен за {app}",
   "app.repair.tokenRefused": "Токенът беше отказан: отменен е или е сменен при доставчика.",
   "app.repair.reconnect": "Свържи {app} отново",
-  "app.repair.signInLapsedSentence": "Входът изтече или беше отменен.",
+  "app.repair.signInLapsed": "Входът изтече или беше отменен.",
   "app.repair.fixSettings": "Оправи настройките на {app} при доставчика",
   "app.repair.fixSettingsS": "Оправи настройките на {app} при доставчика",
   "app.repair.providerRefused": "Доставчикът отказа настройка, която каналът иска, например интент или разрешение, изключено за бота му.",
@@ -50,6 +52,7 @@ export const apps = {
   "app.repair.connectionOff": "Връзката е изключена.",
   "app.repair.connectionFailed": "Връзката се провали.",
   "app.repair.failedToStart": "Не успя да се зареди или да стартира.",
+  "app.channel.gone": "Този канал вече не е инсталиран и не отговарям на никого по него. Инсталирай го пак или го премахни тук.",
   "mcp.elicit.decline": "Откажи",
   "mcp.elicit.done": "Готово",
   "mcp.elicit.accept": "Приеми",

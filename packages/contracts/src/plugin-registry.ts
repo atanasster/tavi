@@ -1214,12 +1214,22 @@ export function pluginToolViews(record: Pick<PluginVersionRecord, "pluginId" | "
   });
 }
 
+/** A built-in in a person's words. */
+export interface BuiltinPluginWords {
+  readonly name: string;
+  readonly does: string;
+  /** What is missing while it is off; absent for a core one, which cannot be turned off. */
+  readonly stops?: string;
+}
+
 export interface PluginView {
   readonly id: string;
   /** `mcp`: an MCP server's plugin, which runs no owner code. */
   readonly kind: "builtin" | "external" | "mcp";
   readonly name: string;
   readonly description: string;
+  /** A built-in as Settings says it, in the reader's language: every other plugin's own words are its name and description. */
+  readonly words?: BuiltinPluginWords;
   readonly enabled: boolean;
   /**
    * False for a built-in whose package (`BuiltinPluginInfo.package`) is not installed beside Tavi: it cannot be

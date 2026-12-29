@@ -1,5 +1,6 @@
 import { expect } from "vitest";
 
+import { pairDialog } from "../support/rooms.js";
 import { allowOnce, askForApproval, dismissChecklist, restartOwner } from "../support/steps.js";
 import { addBot, lastSend, person, sendCodeFrom, sentSince } from "../support/telegram.js";
 import { walkGuide } from "../support/walk.js";
@@ -7,7 +8,7 @@ import { walkGuide } from "../support/walk.js";
 const SLUG = "channels/message-someone-by-name";
 
 /**
- * Ana is played by the person's own Telegram account, paired under a person ID of its own: the one message the walk
+ * Ana is played by the person's own Telegram account, paired as somebody new, whose ID Tavi makes from the name: the one message the walk
  * sends goes to the person themselves, nobody else.
  */
 const ANA = { principal: "ana", name: "Ana" };
@@ -26,12 +27,9 @@ walkGuide(SLUG, {
     "allow-them-with-a-name": async (walk) => {
       // Where the page starts: the person's bot added.
       connection = await addBot(walk);
-      const page = await walk.open("/settings/people");
-      const form = page.locator("form", { has: page.getByRole("heading", { name: "Allow a person" }) });
-      await form.getByRole("textbox", { name: "Person ID" }).fill(ANA.principal);
-      await form.getByRole("textbox", { name: "Display name" }).fill(ANA.name);
-      await walk.shot(form);
-      await form.getByRole("button", { name: "Pair with a code" }).click();
+      const { page, dialog } = await pairDialog(walk, "Telegram", ANA.name);
+      await walk.shot(dialog);
+      await dialog.getByRole("button", { name: "Get a code" }).click();
       const pairing = page.getByRole("region", { name: "Pairing" });
       await pairing.getByRole("img", { name: /QR code/ }).waitFor();
       await sendCodeFrom(pairing, pairing.getByRole("button", { name: "Allow them" }), SLUG);

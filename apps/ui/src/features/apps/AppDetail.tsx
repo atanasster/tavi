@@ -1,52 +1,66 @@
 import { useCallback, useState } from "react";
 
-import { signsIn, type AppToolView, type ConnectableApp } from "@tavi/contracts";
+import { signsIn, type AppAccountView, type AppRepair, type ConnectableApp } from "@tavi/contracts";
 
-import { AppLink } from "../shell/AppLink.js";
-import { BackLink, LoadState, Notice, PageNote, Section } from "../../ui/Parts.js";
-import { Select } from "../../ui/Select.js";
-import { settingsPath } from "../shell/route.js";
-import { mcpActions, pluginActions } from "../settings/plugins-api.js";
-import { appActions } from "./apps-api.js";
+import { useAction } from "../../hooks/use-action.js";
+import { useLoaded } from "../../hooks/use-loaded.js";
+import { usePoll } from "../../hooks/use-poll.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import { mapOutcome } from "../../lib/ipc.js";
 import type { UiKey } from "../../locales/en.js";
-import { ChannelAppConnections } from "../settings/ChannelsSettings.js";
 import { Confirm } from "../../ui/Confirm.js";
+import { LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow, ValueRow } from "../../ui/SettingRow.js";
+import { load, request } from "../settings/channels-api.js";
+import { CommandDetails } from "../settings/CommandDetails.js";
 import { McpLogsModal, McpReviewModal } from "../settings/McpServers.js";
-import { useAction } from "../../hooks/use-action.js";
-import { useLoaded } from "../../hooks/use-loaded.js";
-import { AccountRow } from "./AccountRow.js";
-import { ConnectSheet } from "./ConnectSheet.js";
-import { RecentActivity } from "./RecentActivity.js";
+import { mcpActions, pluginActions } from "../settings/plugins-api.js";
+import { SettingsUp, type OpenSettings } from "../settings/SettingsLink.js";
+import { useChannelNames } from "../shell/ChannelNames.js";
+import { useWorkspace } from "../shell/Workspace.js";
+import { AccountRows, Option } from "./AccountRows.js";
 import { AppIcon } from "./AppIcon.js";
+import { appActions } from "./apps-api.js";
+import {
+  channelAccountOf,
+  ChannelDialogs,
+  ChannelRows,
+  connectionTrouble,
+  setConnectionEnabled,
+  useActivityWords,
+  type ChannelAccountView,
+  type ChannelDialog,
+} from "./ChannelAccount.js";
+import { ChannelSheet } from "./ChannelSheet.js";
+import { ConnectSheet } from "./ConnectSheet.js";
 import {
   authorsWords,
-  HEALTH_BADGE,
+  groupOf,
+  GROUP_TITLES,
   isolationWords,
   keptByWords,
   lendingAccess,
   pageFix,
-  primaryRepair,
+  rawDetail,
   repairDetail,
+  repairsOf,
   repairTitle,
   testedWords,
+  type PageFix,
 } from "./model.js";
-import { SettingsForm } from "./SettingsForm.js";
+import { RecentActivity } from "./RecentActivity.js";
+import { SettingsDialog } from "./SettingsForm.js";
 import { ToolDecisions } from "./ToolDecisions.js";
-import { Empty } from "../../ui/Empty.js";
-import { Button } from "../../ui/Button.js";
-import { withParts } from "../../ui/with-parts.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { useSwitchWay } from "./use-switch-way.js";
 
 /**
- * One app's page: its accounts,
- * what it can do with Allow / Ask / Block, its data and privacy, its settings,
- * the source behind it, and removing it. Drawn from the owner's read model
- * alone, so any app shows here the same way.
+ * One app's page: what to put right first, then each account it is connected with, what Tavi may do with it, what it
+ * did, and where its data goes. A channel's own settings stand on it too. Drawn from the owner's read model alone, so
+ * any app shows here the same way.
  */
 
-/** What a site profile lets the agent do there, in a few words. */
+/** What a site profile lets Tavi do there, in a few words. */
 const SITE_MODE_WORDS: Readonly<Record<"read" | "assist-only" | "stage" | "none" | "person-opens", UiKey>> = {
   read: "apps.site.read",
   "assist-only": "apps.site.assistOnly",
@@ -57,13 +71,42 @@ const SITE_MODE_WORDS: Readonly<Record<"read" | "assist-only" | "stage" | "none"
 
 /** The lending question, by what the account's tools do. */
 const LEND_MESSAGE = { read: "apps.lend.messageRead", change: "apps.lend.messageChange", send: "apps.lend.messageSend" } as const;
+
+/** What a repair's button says: the row's name has the rest. */
+const FIX_WORDS: Readonly<Record<PageFix, UiKey>> = {
+  connect: "apps.fix.connect",
+  review: "apps.fix.review",
+  enable: "apps.fix.enable",
+  test: "apps.fix.test",
+  sharing: "apps.fix.sharing",
+  settings: "apps.fix.settings",
+  connection: "apps.fix.settings",
+};
+
+/** A key that is missing or refused is given, not signed in with. */
+const fixWord = (app: ConnectableApp, repair: AppRepair, how: PageFix): UiKey =>
+  how === "connect" && repair.kind === "finish-setup" && app.auth.kind === "api-key" ? "apps.fix.setup" : FIX_WORDS[how];
+
+/** How often a channel is read again while its page is open: it stops and starts by itself. */
+const CHANNEL_REFRESH_MS = 15_000;
+
+/** The dialog open over the page, and whose it is. */
+type Open =
+  | { readonly kind: "review" | "logs"; readonly pluginId: string }
+  | { readonly kind: "disconnect" | "lend" | "settings"; readonly accountId: string }
+  | { readonly kind: "channel"; readonly accountId: string; readonly dialog: ChannelDialog }
+  | { readonly kind: "add-channel"; readonly providerId: string }
+  | { readonly kind: "remove" };
+
 export function AppDetail({
   appId,
   connecting,
   review,
   onConnect,
-  onBack,
   onOpenTask,
+  onOpen,
+  onOpenApp,
+  onGone,
 }: {
   readonly appId: string;
   /** The connect sheet is open (`/connect`), for this account or a new one. */
@@ -71,361 +114,252 @@ export function AppDetail({
   /** A plugin whose review opens on arrival (an old Center link's `?review=`). */
   readonly review?: string | undefined;
   readonly onConnect: (connect: { readonly accountId?: string; readonly addAccount?: boolean } | undefined) => void;
-  readonly onBack: () => void;
   /** Opens a chat in place; absent, its link loads the page. */
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
+  readonly onOpen: OpenSettings;
+  /** Opens another app's page, connecting: the one that took this one's place. */
+  readonly onOpenApp: (appId: string) => void;
+  /** The app is no longer there, with what taking it out had to say. */
+  readonly onGone: (said: string | undefined) => void;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
-  const loaded = useLoaded(() => appActions.show(client, appId, workspaceId));
-  const { data, error, loading } = loaded;
-  // A channel's connections are read apart from the app: each reload after the connect sheet reads them again too.
-  const [appRevision, setAppRevision] = useState(0);
+  const names = useChannelNames();
+  const shown = useLoaded(() => appActions.show(client, appId, workspaceId));
+  const app = shown.data?.app;
+  const isChannel = app?.source.kind === "channel";
+  const channels = useLoaded(() => load(client, workspaceId, false), [], { enabled: isChannel });
   const reload = useCallback(() => {
-    loaded.reload();
-    setAppRevision((revision) => revision + 1);
-  }, [loaded.reload]);
-  const { busy, note, tone, run } = useAction(reload);
-  const [reviewing, setReviewing] = useState<string | undefined>(review);
-  const [logs, setLogs] = useState<string | undefined>();
-  const [disconnecting, setDisconnecting] = useState<string | undefined>();
-  const [removeToo, setRemoveToo] = useState(false);
-  const [lending, setLending] = useState<string | undefined>();
-  const [settingsAccount, setSettingsAccount] = useState<string | undefined>();
-  const [removing, setRemoving] = useState(false);
-  const app = data?.app;
-  const settingsAccountId =
-    app?.accounts.find((account) => account.accountId === settingsAccount)?.accountId ?? app?.accounts[0]?.accountId;
-  // An app's first account is never removed by a disconnect: only another of its accounts may go with its sign-in.
-  const lent = app?.accounts.find((account) => account.accountId === lending);
-  const secondary =
-    app !== undefined && disconnecting !== undefined && app.accounts.length > 1 && app.accounts[0]?.accountId !== disconnecting;
-  const busyNow = busy !== undefined;
+    shown.reload();
+    channels.reload();
+  }, [shown.reload, channels.reload]);
+  usePoll(reload, CHANNEL_REFRESH_MS, { enabled: isChannel }, [reload]);
+  const { busy: running, note, tone, run, say } = useAction(reload);
+  const busy = running !== undefined;
+  const [open, setOpen] = useState<Open | undefined>(review === undefined ? undefined : { kind: "review", pluginId: review });
+  const close = (): void => setOpen(undefined);
+  const switchWay = useSwitchWay(({ appId: switched }) => onOpenApp(switched));
+
+  const accountNamed = (accountId: string | undefined): AppAccountView | undefined =>
+    app?.accounts.find((candidate) => candidate.accountId === accountId);
+  const channelOf = (accountId: string): ChannelAccountView | undefined =>
+    isChannel ? channelAccountOf(channels.data, accountId) : undefined;
+
+  /** Turns an account on or off; off, it keeps everything. */
+  const setOn = (app: ConnectableApp, accountId: string, on: boolean): Promise<void> =>
+    run(`${on ? "enable" : "disable"}:${accountId}`, async () => {
+      const connection = channelOf(accountId)?.connection;
+      if (connection !== undefined)
+        return mapOutcome(await request<unknown>(client, setConnectionEnabled(connection, on)), () =>
+          t(on ? "apps.detail.turnedOn" : "apps.detail.turnedOff", { app: connection.label }),
+        );
+      return app.source.kind === "mcp"
+        ? mcpActions.setEnabled(client, accountId, on, workspaceId)
+        : pluginActions.setEnabled(client, { id: accountId, name: app.name }, on);
+    });
+  const test = (app: ConnectableApp, accountId: string, who: string): void =>
+    void run(`test:${accountId}`, async () =>
+      mapOutcome(await appActions.test(client, workspaceId, app.appId, accountId), (value) => testedWords(who, value)),
+    );
+  const fix = (app: ConnectableApp, repair: AppRepair, how: PageFix): void => {
+    const target = repair.accountId ?? app.accounts[0]?.accountId ?? app.source.pluginIds[0];
+    if (how === "connect") return onConnect(repair.accountId === undefined ? {} : { accountId: repair.accountId });
+    if (target === undefined) return;
+    switch (how) {
+      case "review":
+        return setOpen({ kind: "review", pluginId: target });
+      case "settings":
+        return setOpen({ kind: "settings", accountId: target });
+      case "connection":
+        return setOpen({ kind: "channel", accountId: target, dialog: "settings" });
+      case "enable":
+        return void setOn(app, target, true);
+      case "test":
+        return test(app, target, app.name);
+      case "sharing":
+        return void run(`sharing:${target}`, async () =>
+          mapOutcome(await appActions.sharing(client, workspaceId, app.appId, target, "shared"), () =>
+            t("apps.detail.sharedAgain", { app: app.name }),
+          ),
+        );
+    }
+  };
+
   return (
-    <section className="settings apps-detail">
-      <BackLink label={t("apps.page.title")} onBack={onBack} />
-      <LoadState error={error} reload={reload} loading={loading && data === undefined}>
+    <section className="settings settings-column">
+      <SettingsUp to={["apps"]} label={t("apps.page.title")} onOpen={onOpen} />
+      <LoadState error={shown.error} reload={reload} loading={shown.loading && app === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>
       {app === undefined ? null : (
         <>
-          <AppHead
-            app={app}
-            busy={busyNow}
-            onRepair={() => {
-              const repair = primaryRepair(app);
-              const fix = pageFix(app, repair);
-              if (repair === undefined || fix === undefined) return;
-              const target = repair.accountId ?? app.source.pluginIds[0];
-              if (fix === "connect") onConnect(repair.accountId === undefined ? {} : { accountId: repair.accountId });
-              else if (fix === "review") setReviewing(target);
-              else if (fix === "settings") {
-                // The account whose setup is unfinished, not the first one.
-                if (repair.accountId !== undefined) setSettingsAccount(repair.accountId);
-                document.getElementById("section-settings")?.scrollIntoView({ block: "start" });
-              } else if (fix === "enable" && target !== undefined)
-                void run(`enable:${target}`, () =>
-                  app.source.kind === "mcp"
-                    ? mcpActions.setEnabled(client, target, true, workspaceId)
-                    : pluginActions.setEnabled(client, target, true),
-                );
-              else if (fix === "test" && repair.accountId !== undefined) {
-                const accountId = repair.accountId;
-                void run(`test:${accountId}`, async () => {
-                  const tested = await appActions.test(client, workspaceId, app.appId, accountId);
-                  return mapOutcome(tested, (value) => testedWords(app.name, value));
-                });
-              } else if (fix === "sharing" && repair.accountId !== undefined) {
-                const accountId = repair.accountId;
-                void run(`sharing:${accountId}`, async () => {
-                  const shared = await appActions.sharing(client, workspaceId, app.appId, accountId, "shared");
-                  return mapOutcome(shared, () => t("apps.detail.sharedAgain", { app: app.name }));
-                });
-              }
-            }}
+          <PageHead
+            className="settings-head"
+            title={
+              <span className="apps-page-title">
+                <AppIcon category={app.category} icon={app.icon} /> {app.name}
+              </span>
+            }
+            description={
+              authorsWords(app) && app.summaryByTavi !== true ? (
+                <span data-source="author">{t("apps.detail.authorSays", { summary: app.summary })}</span>
+              ) : (
+                app.summary
+              )
+            }
           />
           {app.warnings.map((warning) => (
             <Notice key={warning}>{warning}</Notice>
           ))}
-          <Section title={t("apps.detail.accounts")}>
-            {app.accounts.length === 0 ? <Empty>{t("apps.detail.notConnected")}</Empty> : null}
-            <ul className="rows">
-              {app.accounts.map((account) => (
-                <AccountRow
-                  key={account.accountId}
+          {app.repairs.length === 0 ? null : (
+            <SettingGroup title={t(GROUP_TITLES[groupOf(app.health) === "paused" ? "paused" : "needs-you"])}>
+              {repairsOf(app).map((repair) => {
+                const how = pageFix(app, repair);
+                const title = repairTitle(repair);
+                const raw =
+                  rawDetail(repair) ??
+                  (repair.accountId === undefined ? undefined : connectionTrouble(channelOf(repair.accountId)?.connection)) ??
+                  accountNamed(repair.accountId)?.lastError?.message;
+                return (
+                  <ActionRow
+                    key={`${repair.kind}:${repair.accountId ?? ""}`}
+                    label={title}
+                    help={how === undefined ? `${repairDetail(repair)} ${t("apps.fix.onComputer")}` : repairDetail(repair)}
+                    busy={busy}
+                    deeds={
+                      how === undefined
+                        ? []
+                        : [
+                            {
+                              label: t(fixWord(app, repair, how)),
+                              name: `${t(fixWord(app, repair, how))}: ${title}`,
+                              asks: how !== "enable" && how !== "test" && how !== "sharing",
+                              onPress: () => fix(app, repair, how),
+                            },
+                          ]
+                    }
+                    details={
+                      <CommandDetails of={title} command={repair.cli}>
+                        {raw}
+                      </CommandDetails>
+                    }
+                  />
+                );
+              })}
+            </SettingGroup>
+          )}
+          {app.accounts.map((account) => {
+            const { accountId } = account;
+            const channel = channelOf(accountId);
+            const setUp = !app.repairs.some((repair) => repair.kind === "finish-setup" && repair.accountId === accountId);
+            const signedOut =
+              app.source.kind === "mcp" && app.auth.kind === "oauth" ? account.signedInAt === undefined : account.health === "not-set-up";
+            return (
+              <SettingGroup
+                key={accountId}
+                title={app.accounts.length === 1 ? t("apps.detail.account") : (account.identity ?? account.label)}
+              >
+                <Account
+                  app={app}
                   account={account}
-                  appName={app.name}
-                  signsIn={signsIn(app.auth)}
-                  busy={busyNow}
-                  canDisconnect={
-                    app.source.kind === "channel"
-                      ? signsIn(app.auth) && account.health !== "not-set-up"
-                      : app.source.kind === "mcp" &&
-                        (app.auth.kind === "oauth" ? account.signedInAt !== undefined : app.accounts.length > 1)
-                  }
-                  // A server that signs in to nothing and asks for no keys has nothing to reconnect.
-                  onReconnect={app.auth.kind === "none" ? undefined : () => onConnect({ accountId: account.accountId })}
+                  channel={channel}
+                  busy={busy}
+                  // A server that signs in to nothing and asks for no keys has nothing to reconnect; a channel's keys are in its settings.
+                  onReconnect={app.auth.kind === "none" || account.readOnly ? undefined : () => onConnect({ accountId })}
                   // A key not given yet, or refused, has nothing to test until it is given again.
-                  onTest={
-                    app.source.kind === "mcp" &&
-                    !app.repairs.some((repair) => repair.kind === "finish-setup" && repair.accountId === account.accountId)
-                      ? () =>
-                          void run(`test:${account.accountId}`, async () => {
-                            const tested = await appActions.test(client, workspaceId, app.appId, account.accountId);
-                            return mapOutcome(tested, (value) => testedWords(account.identity ?? account.label, value));
-                          })
+                  onTest={app.source.kind === "mcp" && setUp ? () => test(app, accountId, account.identity ?? account.label) : undefined}
+                  onDisconnect={
+                    (signsIn(app.auth) && !signedOut) || (app.source.kind === "mcp" && app.auth.kind !== "oauth" && app.accounts.length > 1)
+                      ? () => setOpen({ kind: "disconnect", accountId })
                       : undefined
                   }
-                  onDisconnect={() => setDisconnecting(account.accountId)}
-                  onMailbox={
-                    account.mailbox === undefined
-                      ? undefined
-                      : (mailbox) =>
-                          void run(`mailbox:${account.accountId}`, async () => {
-                            const set = await appActions.mailbox(client, workspaceId, app.appId, account.accountId, mailbox);
-                            return mapOutcome(set, () =>
-                              t(
-                                mailbox === "off"
-                                  ? "apps.detail.mailboxOff"
-                                  : mailbox === "read"
-                                    ? "apps.detail.mailboxRead"
-                                    : "apps.detail.mailboxSend",
-                              ),
-                            );
-                          })
+                  onLend={() => setOpen({ kind: "lend", accountId })}
+                  onSettings={
+                    app.settings.length === 0 || isChannel || account.readOnly ? undefined : () => setOpen({ kind: "settings", accountId })
                   }
-                  onReceive={
-                    account.receives === undefined
-                      ? undefined
-                      : (on) =>
-                          void run(`receive:${account.accountId}`, async () => {
-                            const set = await appActions.receive(client, workspaceId, app.appId, account.accountId, on);
-                            return mapOutcome(set, () => t(on ? "apps.detail.receiveOn" : "apps.detail.receiveOff"));
-                          })
-                  }
-                  onCalendar={
-                    account.calendar === undefined
-                      ? undefined
-                      : (on) =>
-                          void run(`calendar:${account.accountId}`, async () => {
-                            const set = await appActions.calendar(client, workspaceId, app.appId, account.accountId, on);
-                            return mapOutcome(set, () => t(on ? "apps.detail.calendarOn" : "apps.detail.calendarOff"));
-                          })
-                  }
-                  onPeople={
-                    app.source.kind === "mcp" && account.sharing === "shared"
-                      ? (on) => {
-                          // Lending an account is asked first, saying whose it is; taking it back is not.
-                          if (on) setLending(account.accountId);
-                          else
-                            void run(`people:${account.accountId}`, () => mcpActions.people(client, account.accountId, false, workspaceId));
-                        }
-                      : undefined
-                  }
-                  onSharing={(sharing) =>
-                    void run(`sharing:${account.accountId}`, async () => {
-                      const set = await appActions.sharing(client, workspaceId, app.appId, account.accountId, sharing);
-                      return mapOutcome(set, () =>
-                        t(sharing === "personal" ? "apps.detail.sharingPersonal" : "apps.detail.sharingShared", {
-                          account: account.identity ?? account.label,
-                        }),
-                      );
-                    })
-                  }
+                  onDialog={(dialog) => setOpen({ kind: "channel", accountId, dialog })}
+                  onOpen={onOpen}
+                  reload={reload}
+                />
+              </SettingGroup>
+            );
+          })}
+          <Ways
+            app={app}
+            busy={busy}
+            // A channel that is no longer installed takes no other account.
+            canAdd={
+              !isChannel ||
+              channels.data === undefined ||
+              app.accounts.some((account) => channelOf(account.accountId)?.descriptor !== undefined)
+            }
+            onAdd={() =>
+              signsIn(app.auth)
+                ? onConnect({ addAccount: true })
+                : setOpen({
+                    kind: "add-channel",
+                    providerId: channelOf(app.accounts[0]?.accountId ?? "")?.connection.providerId ?? app.appId,
+                  })
+            }
+            onSwitch={(preset) =>
+              void run(`switch:${preset}`, async () => mapOutcome(await switchWay.add({ kind: "preset", id: preset }), () => undefined), {
+                reload: false,
+              })
+            }
+          />
+          {app.sites === undefined || app.sites.length === 0 ? null : (
+            <SettingGroup title={t("apps.detail.sites")} about={t("apps.detail.sitesNote")}>
+              {app.sites.map((site) => (
+                <Option
+                  key={site.siteId}
+                  label={site.name}
+                  help={[
+                    `${t(SITE_MODE_WORDS[site.navigate ? site.mode : "person-opens"])} (${site.hosts.join(", ")}).`,
+                    site.reason,
+                    ...(site.watchable ? [t("apps.detail.siteWatchable")] : []),
+                  ].join(" ")}
+                  on={site.on}
+                  save={async (on) => {
+                    const set = await appActions.sites(client, workspaceId, app.appId, site.siteId, on);
+                    if (set.ok) reload();
+                    return set;
+                  }}
                 />
               ))}
-            </ul>
-            {(app.auth.kind === "oauth" && app.source.preset !== undefined) || (signsIn(app.auth) && app.source.kind === "channel") ? (
-              <Button size="sm" disabled={busyNow} onClick={() => onConnect({ addAccount: true })}>
-                {t("apps.detail.addAccount")}
-              </Button>
-            ) : null}
-          </Section>
-          {/* A channel's connections: their settings and who may reach the agent through each. */}
-          {app.source.kind !== "channel" ? null : (
-            <Section title={t("apps.detail.connections")}>
-              {/* Read again whenever the app is, so a choice the connect sheet saved shows at once. */}
-              <ChannelAppConnections key={appRevision} providerId={app.appId} />
-            </Section>
+            </SettingGroup>
           )}
-          {app.sites === undefined || app.sites.length === 0 ? null : (
-            <Section title={t("apps.detail.sites")}>
-              <p className="muted">{t("apps.detail.sitesNote")}</p>
-              <ul className="rows">
-                {app.sites.map((site) => (
-                  <li key={site.siteId} className="row apps-account">
-                    <span className="apps-account-info">
-                      <strong>{site.name}</strong>{" "}
-                      <span className="badge">{t(SITE_MODE_WORDS[site.navigate ? site.mode : "person-opens"])}</span>
-                      <span className="meta-sm">{site.hosts.join(", ")}</span>
-                      <span className="meta-sm">
-                        {site.reason}
-                        {/* Its own sentence after the site's reason. */}
-                        {site.watchable ? ` ${t("apps.detail.siteWatchable")}` : ""}
-                      </span>
-                    </span>
-                    <span className="actions">
-                      <label className="apps-check">
-                        <input
-                          type="checkbox"
-                          checked={site.on}
-                          disabled={busyNow}
-                          onChange={(event) =>
-                            void run(`sites:${site.siteId}`, async () => {
-                              const set = await appActions.sites(client, workspaceId, app.appId, site.siteId, event.target.checked);
-                              return mapOutcome(set, () =>
-                                t(event.target.checked ? "apps.detail.siteOn" : "apps.detail.siteOff", { site: site.name }),
-                              );
-                            })
-                          }
-                        />{" "}
-                        {t("apps.detail.on")}
-                      </label>
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </Section>
-          )}
-          <Section title={t("apps.detail.tools")}>
-            <ToolDecisions
-              tools={app.tools}
-              busy={busyNow}
-              {...(app.source.kind === "mcp"
-                ? {
-                    onReview: (tool: AppToolView) =>
-                      setReviewing(app.source.pluginIds.find((pluginId) => tool.toolId.startsWith(`${pluginId}.`))),
-                  }
-                : {})}
-              onPick={(tool, target) =>
-                void run(`permission:${tool.toolId}`, async () => {
-                  const set = await appActions.permission(client, workspaceId, app.appId, tool.toolId, target);
-                  return mapOutcome(set, () =>
-                    t(
-                      target === "allow"
-                        ? "apps.detail.toolAllowed"
-                        : target === "ask"
-                          ? "apps.detail.toolAsks"
-                          : "apps.detail.toolBlocked",
-                      { tool: tool.title },
-                    ),
-                  );
-                })
-              }
-            />
-            {/* Only while an account takes messages in: one that only carries its mailbox or calendar is no way to reach Tavi. */}
-            {app.channel === undefined || !app.accounts.some((account) => account.receives !== false) ? null : (
-              <p className="muted">{t("apps.detail.alsoChannel")}</p>
-            )}
-          </Section>
-          <Section title={t("apps.detail.activity")}>
-            <RecentActivity appId={app.appId} onOpenTask={onOpenTask} />
-          </Section>
-          <Section title={t("apps.detail.privacy")}>
-            <DataAndPrivacy app={app} />
-          </Section>
-          {/* A channel's settings stay in Settings → Apps. */}
-          {app.settings.length > 0 && app.source.kind !== "channel" && app.accounts[0] !== undefined && !app.accounts[0].readOnly ? (
-            <Section title={t("apps.detail.settings")} anchor="settings">
-              {/* Each account has its own settings: the one chosen is the one saved. */}
-              {app.accounts.length > 1 ? (
-                <label className="apps-field">
-                  {t("apps.detail.account")}{" "}
-                  <Select
-                    aria-label={t("apps.detail.accountToSetUp")}
-                    value={settingsAccountId ?? ""}
-                    onChange={(event) => setSettingsAccount(event.target.value)}
-                  >
-                    {app.accounts.map((account) => (
-                      <option key={account.accountId} value={account.accountId}>
-                        {account.label}
-                      </option>
-                    ))}
-                  </Select>
-                </label>
-              ) : null}
-              <SettingsForm
-                key={settingsAccountId}
-                fields={app.settings}
-                busy={busyNow}
-                onSave={(values) =>
-                  void run("configure", async () => {
-                    const saved = await appActions.configure(client, workspaceId, app.appId, {
-                      values,
-                      ...(settingsAccountId === undefined ? {} : { accountId: settingsAccountId }),
-                    });
-                    return mapOutcome(saved, () => t("apps.detail.saved"));
-                  })
+          <ToolDecisions
+            tools={app.tools}
+            {...(app.source.kind === "mcp"
+              ? {
+                  onReview: ({ toolId }) => {
+                    const pluginId = app.source.pluginIds.find((candidate) => toolId.startsWith(`${candidate}.`));
+                    if (pluginId !== undefined) setOpen({ kind: "review", pluginId });
+                  },
                 }
-              />
-            </Section>
-          ) : null}
-          <Section title={t("apps.detail.advanced")}>
-            <p className="muted">
-              {t(
-                app.source.kind === "mcp"
-                  ? "apps.detail.sourceMcp"
-                  : app.source.kind === "channel"
-                    ? "apps.detail.sourceChannel"
-                    : "apps.detail.sourcePlugin",
-                {
-                  plugins: app.source.pluginIds.length === 0 ? "" : ` (${app.source.pluginIds.join(", ")})`,
-                  verified:
-                    app.source.verified === "tavi-preset"
-                      ? t("apps.detail.sourcePreset")
-                      : app.source.verified === "unreviewed"
-                        ? t("apps.detail.sourceUnreviewed")
-                        : "",
-                },
-              )}
-            </p>
-            {app.source.kind === "mcp" ? (
-              <div className="actions">
-                {app.source.pluginIds.map((pluginId) => (
-                  <span key={pluginId}>
-                    <Button size="sm" onClick={() => setReviewing(pluginId)}>
-                      {app.source.pluginIds.length > 1 ? t("apps.detail.reviewPlugin", { plugin: pluginId }) : t("apps.detail.reviewTools")}
-                    </Button>{" "}
-                    <Button size="sm" onClick={() => setLogs(pluginId)}>
-                      {app.source.pluginIds.length > 1 ? t("apps.detail.viewLogOf", { plugin: pluginId }) : t("apps.detail.viewLog")}
-                    </Button>
-                  </span>
-                ))}
-              </div>
-            ) : null}
-            {/* Turned off, its tools are not offered and it keeps everything: Turn it on again from the fix above. */}
-            {app.accounts.some((account) => account.on === true) || app.source.kind !== "channel" ? (
-              <div className="actions">
-                {app.accounts
-                  .filter((account) => account.on === true)
-                  .map((account) => (
-                    <Button
-                      size="sm"
-                      key={account.accountId}
-                      disabled={busyNow}
-                      onClick={() =>
-                        void run(`disable:${account.accountId}`, () =>
-                          app.source.kind === "mcp"
-                            ? mcpActions.setEnabled(client, account.accountId, false, workspaceId)
-                            : pluginActions.setEnabled(client, account.accountId, false),
-                        )
-                      }
-                    >
-                      {t("apps.detail.turnOff", { name: app.accounts.length > 1 ? account.label : app.name })}
-                    </Button>
-                  ))}
-                {/* A channel is removed from Settings → Apps. */}
-                {app.source.kind === "channel" ? null : (
-                  <Button size="sm" variant="danger" disabled={busyNow} onClick={() => setRemoving(true)}>
-                    {t("apps.detail.remove", { app: app.name })}
-                  </Button>
-                )}
-              </div>
-            ) : null}
-            {app.repairs.length === 0 ? null : (
-              <p className="meta-sm">{withParts(t("apps.detail.sameFix"), { command: <code>{app.repairs[0]?.cli}</code> })}</p>
-            )}
-          </Section>
+              : {})}
+            onPick={async (tool, target) => {
+              const set = await appActions.permission(client, workspaceId, app.appId, tool.toolId, target);
+              if (set.ok) reload();
+              return set;
+            }}
+          />
+          <RecentActivity appId={app.appId} onOpenTask={onOpenTask} />
+          <DataAndPrivacy app={app} />
+          <Advanced
+            app={app}
+            busy={busy}
+            canTurnOff={({ accountId, on }) => {
+              const channel = channelOf(accountId);
+              // A connection whose channel is no longer installed is only removed.
+              if (channel !== undefined && channel.descriptor === undefined) return false;
+              return channel?.connection.enabled ?? on === true;
+            }}
+            onReview={(pluginId) => setOpen({ kind: "review", pluginId })}
+            onLogs={(pluginId) => setOpen({ kind: "logs", pluginId })}
+            onTurnOff={(accountId) => void setOn(app, accountId, false)}
+            onRemove={() => setOpen({ kind: "remove" })}
+          />
           {connecting === undefined ? null : (
             <ConnectSheet
               client={client}
@@ -443,193 +377,390 @@ export function AppDetail({
               }}
               {...(app.source.kind === "mcp"
                 ? {
-                    onReview: (accountId: string) => {
+                    onReview: ({ accountId }) => {
                       onConnect(undefined);
                       reload();
-                      setReviewing(accountId);
+                      setOpen({ kind: "review", pluginId: accountId });
                     },
                   }
                 : {})}
             />
           )}
-          {reviewing === undefined ? null : (
-            <McpReviewModal
-              pluginId={reviewing}
-              onClose={() => setReviewing(undefined)}
-              onDone={() => {
-                setReviewing(undefined);
-                reload();
-              }}
-            />
-          )}
-          {logs === undefined ? null : <McpLogsModal pluginId={logs} onClose={() => setLogs(undefined)} />}
-          {disconnecting === undefined ? null : (
-            <Confirm
-              title={t("apps.disconnect.title", {
-                account: app.accounts.find((account) => account.accountId === disconnecting)?.identity ?? disconnecting,
-              })}
-              message={disconnectWords(
-                app,
-                app.accounts.find((account) => account.accountId === disconnecting),
-              )}
-              action={t("apps.disconnect.action")}
-              onClose={() => {
-                setDisconnecting(undefined);
-                setRemoveToo(false);
-              }}
-              onConfirm={() =>
-                run(`disconnect:${disconnecting}`, async () => {
-                  const out = await appActions.disconnect(client, workspaceId, app.appId, disconnecting, secondary && removeToo);
-                  return mapOutcome(out, () => t(secondary && removeToo ? "apps.disconnect.doneRemoved" : "apps.disconnect.done"));
-                })
-              }
-            >
-              {/* The first account only signs out; another may go with it, if the person says so. */}
-              {secondary ? (
-                <label className="apps-remove-too">
-                  <input type="checkbox" checked={removeToo} onChange={(event) => setRemoveToo(event.target.checked)} />{" "}
-                  {t("apps.disconnect.removeToo")}
-                </label>
-              ) : null}
-            </Confirm>
-          )}
-          {lending === undefined ? null : (
-            <Confirm
-              title={t("apps.lend.title", { account: lent?.identity ?? app.name })}
-              message={t(LEND_MESSAGE[lendingAccess(app)], {
-                app: app.name,
-                identity: lent?.identity === undefined ? "" : ` (${lent.identity})`,
-                with: app.auth.kind === "api-key" ? t("apps.lend.withKey") : signsIn(app.auth) ? t("apps.lend.withSignIn") : "",
-              })}
-              action={t("apps.lend.action")}
-              onClose={() => setLending(undefined)}
-              onConfirm={() => run(`people:${lending}`, () => mcpActions.people(client, lending, true, workspaceId))}
-            />
-          )}
-          {removing ? (
-            <Confirm
-              title={t("apps.removeApp.title", { app: app.name })}
-              message={t("apps.removeApp.message", { app: app.name })}
-              action={t("apps.removeApp.action")}
-              onClose={() => setRemoving(false)}
-              onConfirm={() =>
-                run("remove", async () => {
-                  const out = await appActions.remove(client, workspaceId, app.appId);
-                  if (out.ok) onBack();
-                  return mapOutcome(out, () => t("apps.removeApp.done", { app: app.name }));
-                })
-              }
-            />
-          ) : null}
+          {switchWay.dialog}
+          <Dialogs
+            app={app}
+            open={open}
+            channel={open?.kind === "channel" ? channelOf(open.accountId) : undefined}
+            run={run}
+            onSaved={(said) => {
+              close();
+              say(said);
+              names.refresh();
+              reload();
+            }}
+            onClose={close}
+            reload={reload}
+            onGone={(said) => {
+              names.refresh();
+              onGone(said);
+            }}
+          />
         </>
       )}
     </section>
   );
 }
 
-/** What a disconnect does, said before it is done: one revoke can end other apps' sign-ins, so it waits for the last. */
-function disconnectWords(app: ConnectableApp, account: ConnectableApp["accounts"][number] | undefined): string {
-  const kept = account?.keptBy ?? [];
-  const revoke = kept.length === 0 ? translateNow("apps.disconnect.revoked") : keptByWords(kept, app.publisher);
-  return translateNow(app.accounts.length > 1 ? "apps.disconnect.messageRemoved" : "apps.disconnect.message", { app: app.name, revoke });
+/** An account's rows, and its channel's after them. */
+function Account({
+  channel,
+  onDialog,
+  onOpen,
+  ...account
+}: Omit<Parameters<typeof AccountRows>[0], "said" | "onRemove"> & {
+  readonly channel: ChannelAccountView | undefined;
+  readonly onDialog: (dialog: ChannelDialog) => void;
+  readonly onOpen: OpenSettings;
+}) {
+  const said = useActivityWords(channel?.connection.status);
+  return (
+    <>
+      <AccountRows {...account} said={said} onRemove={channel === undefined ? undefined : () => onDialog("remove")} />
+      {channel === undefined ? null : <ChannelRows view={channel} busy={account.busy} onDialog={onDialog} onOpen={onOpen} />}
+    </>
+  );
 }
 
-function AppHead({ app, busy, onRepair }: { readonly app: ConnectableApp; readonly busy: boolean; readonly onRepair: () => void }) {
+/** Another account beside the ones there, or the same one reached another way. */
+function Ways({
+  app,
+  busy,
+  canAdd,
+  onAdd,
+  onSwitch,
+}: {
+  readonly app: ConnectableApp;
+  readonly busy: boolean;
+  readonly canAdd: boolean;
+  readonly onAdd: () => void;
+  readonly onSwitch: (preset: NonNullable<ConnectableApp["otherWays"]>[number]["preset"]) => void;
+}) {
   const t = useT();
-  const badge = HEALTH_BADGE[app.health];
-  const repair = primaryRepair(app);
-  const fix = pageFix(app, repair);
+  const adds = canAdd && (app.source.kind === "channel" || (app.auth.kind === "oauth" && app.source.preset !== undefined));
+  const ways = app.otherWays ?? [];
+  if (!adds && ways.length === 0) return null;
   return (
-    <header className="settings-head apps-head">
-      <div>
-        <h1>
-          <AppIcon name={app.name} icon={app.icon} /> {app.name} <span className={`badge badge-${badge.tone}`}>{t(badge.textKey)}</span>
-        </h1>
-        <p className="settings-description">
-          {authorsWords(app) && app.summaryByTavi !== true ? (
-            <span data-source="author">{t("apps.detail.authorSays", { summary: app.summary })}</span>
-          ) : (
-            app.summary
-          )}
-          {app.publisher === undefined ? "" : ` · ${app.publisher}`}
-          {app.source.verified === "tavi-preset" ? ` · ${t("apps.badge.taviPreset")}` : ""}
-        </p>
-        {repair === undefined ? null : <p className="muted">{repairDetail(repair)}</p>}
-      </div>
-      {fix === undefined ? (
-        repair === undefined ? null : (
-          <p className="meta-sm">{withParts(t("apps.detail.fixFromTerminal"), { command: <code>{repair.cli}</code> })}</p>
-        )
-      ) : fix === "channels" ? (
-        <AppLink href={settingsPath("apps", "channels")} className="button-primary" onFollow={undefined}>
-          {t("apps.detail.inChannels", { action: repair === undefined ? app.name : repairTitle(repair) })}
-        </AppLink>
-      ) : (
-        <Button variant="primary" disabled={busy} onClick={onRepair}>
-          {repair === undefined ? undefined : repairTitle(repair)}
-        </Button>
-      )}
-    </header>
+    <SettingGroup title={t("apps.detail.ways")}>
+      {adds ? (
+        <ActionRow
+          label={t("apps.detail.another")}
+          help={t("apps.detail.anotherHelp")}
+          busy={busy}
+          deeds={[{ label: t("apps.detail.addAccount"), asks: true, onPress: onAdd }]}
+        />
+      ) : null}
+      {ways.map(({ preset, auth }) => (
+        <ActionRow
+          key={preset}
+          label={t(auth === "api-key" ? "apps.way.token" : "apps.way.signIn")}
+          help={t(auth === "api-key" ? "apps.way.tokenHelp" : "apps.way.signInHelp")}
+          busy={busy}
+          deeds={[{ label: t("apps.way.use"), asks: true, onPress: () => onSwitch(preset) }]}
+        />
+      ))}
+    </SettingGroup>
   );
+}
+
+function Advanced({
+  app,
+  busy,
+  canTurnOff,
+  onReview,
+  onLogs,
+  onTurnOff,
+  onRemove,
+}: {
+  readonly app: ConnectableApp;
+  readonly busy: boolean;
+  readonly canTurnOff: (account: AppAccountView) => boolean;
+  readonly onReview: (pluginId: string) => void;
+  readonly onLogs: (pluginId: string) => void;
+  readonly onTurnOff: (accountId: string) => void;
+  readonly onRemove: () => void;
+}) {
+  const t = useT();
+  const { source } = app;
+  const several = app.accounts.length > 1;
+  return (
+    <SettingGroup title={t("apps.detail.advanced")}>
+      <ValueRow
+        label={t("apps.detail.source")}
+        help={[
+          t(
+            source.kind === "mcp"
+              ? "apps.detail.sourceMcp"
+              : source.kind === "channel"
+                ? "apps.detail.sourceChannel"
+                : "apps.detail.sourcePlugin",
+          ),
+          ...(source.verified === "tavi-preset"
+            ? [t("apps.detail.sourcePreset")]
+            : source.verified === "unreviewed"
+              ? [t("apps.detail.sourceUnreviewed")]
+              : []),
+        ].join(" ")}
+        {...(source.pluginIds.length === 0 ? {} : { value: <code>{source.pluginIds.join(", ")}</code> })}
+      />
+      {source.kind !== "mcp"
+        ? null
+        : source.pluginIds.map((pluginId) => (
+            <ActionRow
+              key={pluginId}
+              label={source.pluginIds.length > 1 ? t("apps.detail.toolsOf", { plugin: pluginId }) : t("apps.detail.itsTools")}
+              help={t("apps.detail.itsToolsHelp")}
+              busy={busy}
+              deeds={[
+                { label: t("apps.detail.reviewTools"), asks: true, onPress: () => onReview(pluginId) },
+                { label: t("apps.detail.viewLog"), asks: true, onPress: () => onLogs(pluginId) },
+              ]}
+            />
+          ))}
+      {app.accounts.filter(canTurnOff).map((account) => {
+        const label = several ? t("apps.detail.pauseOne", { name: account.identity ?? account.label }) : t("apps.detail.pause");
+        return (
+          <ActionRow
+            key={account.accountId}
+            label={label}
+            help={t(source.kind === "channel" ? "apps.detail.pauseChannelHelp" : "apps.detail.pauseHelp")}
+            busy={busy}
+            deeds={[
+              {
+                label: t("apps.detail.turnOff"),
+                name: `${t("apps.detail.turnOff")}: ${label}`,
+                onPress: () => onTurnOff(account.accountId),
+              },
+            ]}
+          />
+        );
+      })}
+      {/* A channel's accounts are removed one by one, each saying what goes with it. */}
+      {source.kind === "channel" ? null : (
+        <ActionRow
+          label={t("apps.detail.remove", { app: app.name })}
+          help={t("apps.detail.removeHelp")}
+          busy={busy}
+          deeds={[{ label: t("apps.removeApp.open"), asks: true, danger: true, onPress: onRemove }]}
+        />
+      )}
+    </SettingGroup>
+  );
+}
+
+/** The dialog that is open over the page, if one is. */
+function Dialogs({
+  app,
+  open,
+  channel,
+  run,
+  onSaved,
+  onClose,
+  onGone,
+  reload,
+}: {
+  readonly app: ConnectableApp;
+  readonly open: Open | undefined;
+  readonly channel: ChannelAccountView | undefined;
+  readonly run: ReturnType<typeof useAction>["run"];
+  /** Something was saved in the dialog, which closes. */
+  readonly onSaved: (note: string) => void;
+  readonly onClose: () => void;
+  readonly onGone: (said: string | undefined) => void;
+  readonly reload: () => void;
+}) {
+  const t = useT();
+  const { client, workspaceId } = useWorkspace();
+  if (open === undefined) return null;
+  const account = "accountId" in open ? app.accounts.find((candidate) => candidate.accountId === open.accountId) : undefined;
+  switch (open.kind) {
+    case "review":
+      return (
+        <McpReviewModal
+          pluginId={open.pluginId}
+          onClose={onClose}
+          onDone={() => {
+            onClose();
+            reload();
+          }}
+        />
+      );
+    case "logs":
+      return <McpLogsModal pluginId={open.pluginId} onClose={onClose} />;
+    case "settings":
+      return account === undefined ? null : (
+        <SettingsDialog
+          title={t("apps.settings.title", { name: app.accounts.length > 1 ? (account.identity ?? account.label) : app.name })}
+          fields={app.settings}
+          onSave={(values) => appActions.configure(client, workspaceId, app.appId, { values, accountId: account.accountId })}
+          onSaved={() => onSaved(t("apps.detail.saved"))}
+          onClose={onClose}
+        />
+      );
+    case "add-channel":
+      return (
+        <ChannelSheet
+          client={client}
+          workspaceId={workspaceId}
+          providerId={open.providerId}
+          name={app.name}
+          onClose={onClose}
+          onDone={() => onSaved(t("apps.channel.added", { channel: app.name }))}
+        />
+      );
+    case "channel":
+      return channel === undefined ? null : (
+        <ChannelDialogs
+          view={channel}
+          dialog={open.dialog}
+          onClose={onClose}
+          onSaved={onSaved}
+          onRemove={(work) =>
+            run(`remove:${open.accountId}`, async () => {
+              const removed = await work();
+              // The last one takes the page with it: the list says what is left.
+              if (removed.ok && app.accounts.length === 1) onGone(removed.value);
+              return removed;
+            })
+          }
+          reload={reload}
+        />
+      );
+    case "disconnect":
+      return account === undefined ? null : <Disconnect app={app} account={account} run={run} onClose={onClose} />;
+    case "lend":
+      return account === undefined ? null : (
+        <Confirm
+          title={t("apps.lend.title", { account: account.identity ?? app.name })}
+          message={t(LEND_MESSAGE[lendingAccess(app)], {
+            app: app.name,
+            identity: account.identity === undefined ? "" : ` (${account.identity})`,
+            with: app.auth.kind === "api-key" ? t("apps.lend.withKey") : signsIn(app.auth) ? t("apps.lend.withSignIn") : "",
+          })}
+          action={t("apps.lend.action")}
+          grave={false}
+          onClose={onClose}
+          onConfirm={() => run(`people:${account.accountId}`, () => mcpActions.people(client, account.accountId, true, workspaceId))}
+        />
+      );
+    case "remove":
+      return (
+        <Confirm
+          title={t("apps.removeApp.title", { app: app.name })}
+          message={t("apps.removeApp.message", { app: app.name })}
+          action={t("apps.removeApp.action")}
+          onClose={onClose}
+          onConfirm={() =>
+            run("remove", async () => {
+              const out = mapOutcome(await appActions.remove(client, workspaceId, app.appId), () =>
+                t("apps.removeApp.done", { app: app.name }),
+              );
+              if (out.ok) onGone(out.value);
+              return out;
+            })
+          }
+        />
+      );
+  }
+}
+
+/** Signing an account out. An app's first account stays, to be signed in again; another may go with its sign-in. */
+function Disconnect({
+  app,
+  account,
+  run,
+  onClose,
+}: {
+  readonly app: ConnectableApp;
+  readonly account: AppAccountView;
+  readonly run: ReturnType<typeof useAction>["run"];
+  readonly onClose: () => void;
+}) {
+  const t = useT();
+  const { client, workspaceId } = useWorkspace();
+  const [removeToo, setRemoveToo] = useState(false);
+  const secondary = app.accounts.length > 1 && app.accounts[0]?.accountId !== account.accountId;
+  return (
+    <Confirm
+      title={t("apps.disconnect.title", { account: account.identity ?? account.label })}
+      message={disconnectWords(app, account)}
+      action={t("apps.disconnect.action")}
+      onClose={onClose}
+      onConfirm={() =>
+        run(`disconnect:${account.accountId}`, async () => {
+          const out = await appActions.disconnect(client, workspaceId, app.appId, account.accountId, secondary && removeToo);
+          return mapOutcome(out, () => t(secondary && removeToo ? "apps.disconnect.doneRemoved" : "apps.disconnect.done"));
+        })
+      }
+    >
+      {secondary ? (
+        <label className="apps-remove-too">
+          <input type="checkbox" checked={removeToo} onChange={(event) => setRemoveToo(event.target.checked)} />{" "}
+          {t("apps.disconnect.removeToo")}
+        </label>
+      ) : null}
+    </Confirm>
+  );
+}
+
+/** What a disconnect does, said before it is done: one revoke can end other apps' sign-ins, so it waits for the last. */
+function disconnectWords(app: ConnectableApp, account: AppAccountView): string {
+  const kept = account.keptBy ?? [];
+  const revoke = kept.length === 0 ? translateNow("apps.disconnect.revoked") : keptByWords(kept, app.publisher);
+  return translateNow("apps.disconnect.message", { app: app.name, revoke });
+}
+
+/** Where an app's calls go. One whose address is not given yet goes nowhere so far, which is not the same as staying here. */
+function whereCallsGo(app: ConnectableApp): string {
+  const where = app.egress.anyNetwork
+    ? translateNow("apps.privacy.anyNetwork")
+    : app.egress.hosts.length > 0
+      ? app.egress.hosts.join(", ")
+      : translateNow(app.source.isolation === "remote" ? "apps.connect.callsGoYours" : "apps.privacy.nowhere");
+  return app.egress.lan ? translateNow("apps.privacy.andLan", { where }) : where;
 }
 
 function DataAndPrivacy({ app }: { readonly app: ConnectableApp }) {
   const t = useT();
-  const scopes = app.auth.kind === "oauth" || app.auth.kind === "device" ? app.auth.scopes : [];
+  const scopes = signsIn(app.auth) ? app.auth.scopes : [];
   const missing = new Set(app.accounts.flatMap((account) => account.missingScopes));
   return (
-    <dl className="summary-grid">
-      <div>
-        <dt>{t(authorsWords(app) ? "apps.privacy.accessAuthor" : "apps.privacy.access")}</dt>
-        <dd>
-          {scopes.length === 0
-            ? t("apps.privacy.noAccess")
-            : scopes
-                .map((scope) => (missing.has(scope.scope) ? t("apps.privacy.notAllowed", { scope: scope.says }) : scope.says))
-                .join(" · ")}
-        </dd>
-      </div>
-      <div>
-        <dt>{t("apps.privacy.where")}</dt>
-        <dd>
-          {(() => {
-            const where = app.egress.anyNetwork
-              ? t("apps.privacy.anyNetwork")
-              : app.egress.hosts.length === 0
-                ? t("apps.privacy.nowhere")
-                : app.egress.hosts.join(", ");
-            return app.egress.lan ? t("apps.privacy.andLan", { where }) : where;
-          })()}
-        </dd>
-      </div>
-      <div>
-        <dt>{t("apps.privacy.runs")}</dt>
-        <dd>{isolationWords(app)}</dd>
-      </div>
-      <div>
-        <dt>{t("apps.privacy.credentials")}</dt>
-        <dd>
-          {app.credentials.length === 0
-            ? t("apps.privacy.none")
-            : app.credentials
-                .map((credential) => (credential.raw ? t("apps.privacy.raw", { credential: credential.name }) : credential.name))
-                .join(", ")}
-        </dd>
-      </div>
-      <div>
-        <dt>{t("apps.privacy.returns")}</dt>
-        <dd>
-          {t(
-            app.trust.output === "untrusted"
-              ? app.trust.confidentiality === "personal"
-                ? "apps.privacy.untrustedPersonal"
-                : "apps.privacy.untrusted"
-              : app.trust.confidentiality === "personal"
-                ? "apps.privacy.trustedPersonal"
-                : "apps.privacy.trusted",
-          )}
-        </dd>
-      </div>
-    </dl>
+    <SettingGroup title={t("apps.detail.privacy")}>
+      {scopes.length === 0 ? null : (
+        <ValueRow
+          label={t(authorsWords(app) ? "apps.privacy.accessAuthor" : "apps.privacy.access")}
+          help={scopes
+            .map((scope) => (missing.has(scope.scope) ? t("apps.privacy.notAllowed", { scope: scope.says }) : scope.says))
+            .join(" · ")}
+        />
+      )}
+      <ValueRow label={t("apps.privacy.where")} help={whereCallsGo(app)} />
+      <ValueRow label={t("apps.privacy.runs")} help={isolationWords(app)} />
+      {app.credentials.length === 0 ? null : (
+        <ValueRow
+          label={t("apps.privacy.credentials")}
+          help={app.credentials
+            .map((credential) => (credential.raw ? t("apps.privacy.raw", { credential: credential.name }) : credential.name))
+            .join(", ")}
+        />
+      )}
+      <ValueRow
+        label={t("apps.privacy.returns")}
+        help={[
+          t(app.trust.output === "untrusted" ? "apps.privacy.untrusted" : "apps.privacy.trusted"),
+          ...(app.trust.confidentiality === "personal" ? [t("apps.privacy.personal")] : []),
+          t("apps.privacy.kept"),
+        ].join(" ")}
+      />
+    </SettingGroup>
   );
 }

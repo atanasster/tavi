@@ -12,7 +12,6 @@ import { withParts } from "../../ui/with-parts.js";
 import { LayerRow } from "../center/LayerRow.js";
 import { listAgents, loadPromptPreview, type AgentSummary } from "../center/memory-api.js";
 import { useWorkspace } from "../shell/Workspace.js";
-import { workspaceWords } from "./common.js";
 import { PersonaEditor, usePersonaEditor } from "./PersonaEditor.js";
 import { SystemPromptEditor, useSystemPromptEditor } from "./SystemPromptEditor.js";
 
@@ -47,11 +46,7 @@ export function InstructionsSettings({
   const saved = useCallback((): void => setSaves((value) => value + 1), []);
   return (
     <section className="settings settings-column">
-      <PageHead
-        className="settings-head"
-        title={t("settings.systemPrompt.title")}
-        description={t("settings.systemPrompt.description", { workspace: workspaceWords(workspaceId) })}
-      />
+      <PageHead className="settings-head" title={t("settings.systemPrompt.title")} description={t("settings.systemPrompt.description")} />
       {listed.error === undefined ? null : (
         <LoadError error={t("settings.instructions.agentsFailed", { error: listed.error })} reload={listed.reload} />
       )}

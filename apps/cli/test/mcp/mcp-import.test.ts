@@ -6,7 +6,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { parseArgs } from "../../src/cli/parse.js";
 import { EXIT, main } from "../../src/main.js";
-import { mcpAddManifest, type McpAddForm } from "../../src/features/mcp/add.js";
+import { mcpAddManifest, type McpAddForm } from "../../src/features/mcp/manifest.js";
 import {
   npmResolver,
   parseJsonc,

@@ -68,7 +68,7 @@
   margin-inline: calc(max(0%, (100% - var(--width-page)) / 2) - var(--space-2)) auto;
 }
 
-/* A section's lone text button (Forget all recipes, Reset instance…): its words on the
+/* A section's lone text button (Forget all recipes, Delete…): its words on the
    column's edge with the paragraph above it, its padding outside it. */
 .settings > .actions > :is(.ghost, .button-danger-ghost):only-child,
 .danger-zone-actions > .button-danger-ghost:only-child {
@@ -117,7 +117,6 @@
 .role-label,
 .role-target,
 .connection-info,
-.rule-info,
 .item-main {
   display: flex;
   flex-direction: column;
@@ -182,8 +181,7 @@
 .memory-proposals,
 .reminder-card,
 .handoff-card,
-.center-health,
-.credential-encryption-off {
+.center-health {
   border: var(--border-width) solid hsl(var(--warning) / var(--alpha-faint));
   border-radius: var(--radius-lg);
   background: hsl(var(--warning) / var(--tint-soft));
@@ -261,16 +259,6 @@
 .household-detail {
   flex-basis: 100%;
   min-width: 0;
-}
-
-/* What each role may do, under the people: help, at the page's own size and a section's step below them. */
-.settings > .household-about {
-  margin-top: var(--space-6);
-}
-
-.settings > .household-about dd {
-  font-size: var(--text-control);
-  line-height: var(--leading-relaxed);
 }
 
 /* Its parts stand apart, each under its own heading and close to its words. */
@@ -393,12 +381,6 @@
   gap: var(--space-2) var(--space-4);
 }
 
-/* An address is one long word that must not widen the page. */
-.access-addresses .command-word {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
 /* An invite's link: one long word that must not widen the dialog. */
 .link-shown {
   overflow-wrap: anywhere;
@@ -473,8 +455,3 @@
   overflow-wrap: anywhere;
 }
 
-/* Credentials kept in the clear: a warning, said in its colour. */
-.credential-encryption-off {
-  padding: var(--space-2-5) var(--space-3-5);
-  color: hsl(var(--warning));
-}

@@ -24,11 +24,11 @@ import {
   datesIn,
   namesPhrase,
   optionLabelStatus,
-  pdfPasswordRef,
   readPictureText,
   registerPdfTools,
   supports,
 } from "../../src/features/pdf/tools.js";
+import { pdfPasswordRef } from "../../src/features/pdf/password-ref.js";
 
 const context: InvocationContext = { workspaceId: "w1", principalId: "operator", runId: "task-1", caller: "test" };
 const sha256 = (bytes: Uint8Array | string): string => createHash("sha256").update(bytes).digest("hex");

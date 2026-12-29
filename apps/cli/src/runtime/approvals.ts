@@ -19,7 +19,7 @@ import { memoryReachOf } from "./chat-scope.js";
 import type { RunEventsContext } from "./run-events.js";
 
 /** The credential a critical round's link page asks for: `tavi credentials set approvals.pin`. */
-const APPROVAL_PIN_CREDENTIAL_REF = "approvals.pin";
+export const APPROVAL_PIN_CREDENTIAL_REF = "approvals.pin";
 
 /** Connect waits, browser handoffs, approval rounds on channels, and the channels' buttons and memory cards. */
 export function composeApprovals(composed: RunEventsContext) {
@@ -174,7 +174,7 @@ export function composeApprovals(composed: RunEventsContext) {
     localeOf: workspaceLocaleOf(persistencePort.repositories.workspaceSettings),
     reachOf: (taskId) => memoryReachOf(persistencePort.repositories, taskId),
     readPin: async () => (await secrets.getSecret(APPROVAL_PIN_CREDENTIAL_REF)) ?? undefined,
-    // The rounds of someone without an account are the workspace operator's to decide (People on channels).
+    // The rounds of someone without an account are the workspace operator's to decide (Settings → People).
     operatorOf: (workspaceId) => access.resolveWorkspace(workspaceId)?.principalId,
     hasAccount: (workspaceId, principalId) => readMemos.hasAccount(workspaceId, principalId),
     onDiagnostic: (message, fields) => logger.warn(message, fields),

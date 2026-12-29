@@ -9,11 +9,11 @@ import { stylesheet } from "../css.js";
 afterEach(unmountAll);
 
 describe("a command shown inline", () => {
-  it("reads and copies as typed, and breaks only between its words", async () => {
+  it("reads and copies as typed, and breaks between its words, inside one only when it is longer than its line", async () => {
     const page = await mount(<Command>tavi reset --yes</Command>);
     const code = page.querySelector("code.command");
     expect(code?.textContent).toBe("tavi reset --yes");
     expect([...(code?.querySelectorAll(".command-word") ?? [])].map((word) => word.textContent)).toEqual(["tavi", "reset", "--yes"]);
-    expect(stylesheet("layout.css")).toMatch(/\.command-word\s*\{\s*white-space:\s*nowrap;/);
+    expect(stylesheet("layout.css")).toMatch(/\.command-word\s*\{\s*display:\s*inline-block;/);
   });
 });

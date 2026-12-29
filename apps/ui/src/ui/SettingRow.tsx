@@ -21,6 +21,16 @@ interface Words {
   readonly help?: ReactNode;
 }
 
+/** A picture of whose row it is, before the words: decoration, as the name says it. */
+interface Pictured {
+  readonly icon?: ReactNode;
+}
+
+/** A row that an address can name (`#<id>`), and whether it is the one named now. */
+interface Marked {
+  readonly mark?: { readonly id: string; readonly pointed: boolean };
+}
+
 /** The ids that a row's control is named and described by. */
 interface RowIds {
   readonly label: string;
@@ -32,27 +42,36 @@ interface RowIds {
 
 /** The row itself: the words, how the last change went, and the control given `ids` to be named by. */
 function Row({
+  icon,
   label,
   help,
   saved = false,
   error,
   details,
   field = false,
+  mark,
   children,
-}: Words & {
-  /** Its control is a field to type in: a press on the name goes to it. */
-  readonly field?: boolean;
-  readonly saved?: boolean;
-  readonly error?: string | undefined;
-  /** Folded away under the words (`Details`). */
-  readonly details?: ReactNode;
-  readonly children: (ids: RowIds) => ReactNode;
-}) {
+}: Words &
+  Pictured &
+  Marked & {
+    /** Its control is a field to type in: a press on the name goes to it. */
+    readonly field?: boolean;
+    readonly saved?: boolean;
+    readonly error?: string | undefined;
+    /** Folded away under the words (`Details`). */
+    readonly details?: ReactNode;
+    readonly children: (ids: RowIds) => ReactNode;
+  }) {
   const t = useT();
   const id = useId();
   const described = [...(help === undefined ? [] : [`${id}-help`]), ...(error === undefined ? [] : [`${id}-error`])].join(" ");
   return (
-    <div className="setting-row">
+    <div
+      id={mark?.id}
+      className={mark?.pointed === true ? "setting-row setting-pointed" : "setting-row"}
+      aria-current={mark?.pointed === true ? true : undefined}
+    >
+      {icon}
       <div className="setting-words">
         <span className="setting-name">
           {field ? <label htmlFor={`${id}-field`}>{label}</label> : <span id={`${id}-label`}>{label}</span>}
@@ -86,13 +105,25 @@ function Row({
 export function SwitchRow({
   setting,
   disabled = false,
+  state,
+  more = [],
   details,
   ...words
-}: Words & { readonly setting: Setting<boolean>; readonly disabled?: boolean; readonly details?: ReactNode }) {
+}: Words &
+  Marked & {
+    readonly setting: Setting<boolean>;
+    readonly disabled?: boolean;
+    /** What else there is to know of how it is now, before its switch. */
+    readonly state?: ReactNode;
+    readonly more?: readonly MenuItem[];
+    readonly details?: ReactNode;
+  }) {
+  const t = useT();
   return (
     <Row {...words} saved={setting.saved} error={setting.error} details={details}>
       {(ids) => (
         <span className="setting-control">
+          {state === undefined ? null : <span className="setting-value">{state}</span>}
           <Switch
             on={setting.value}
             label={words.label}
@@ -100,6 +131,11 @@ export function SwitchRow({
             disabled={disabled}
             onToggle={() => setting.set(!setting.value)}
           />
+          {more.length === 0 ? null : (
+            <Menu label={t("ui.setting.moreFor", { name: words.label })} items={more} disabled={disabled}>
+              <Icon name="ellipsis" />
+            </Menu>
+          )}
         </span>
       )}
     </Row>
@@ -288,11 +324,15 @@ export function TextRow({
   );
 }
 
-/** Something to read, not to set: how a thing is now. */
-export function ValueRow({ value, details, ...words }: Words & { readonly value: ReactNode; readonly details?: ReactNode }) {
+/** Something to read, not to set: how a thing is now, beside its name or, when it takes a sentence, as its help. */
+export function ValueRow({
+  value,
+  details,
+  ...words
+}: Words & Pictured & Marked & { readonly value?: ReactNode; readonly details?: ReactNode }) {
   return (
     <Row {...words} details={details}>
-      {() => <span className="setting-value">{value}</span>}
+      {() => (value === undefined ? null : <span className="setting-value">{value}</span>)}
     </Row>
   );
 }
@@ -319,15 +359,17 @@ export function ActionRow({
   error,
   details,
   ...words
-}: Words & {
-  /** How it is now, before its buttons. */
-  readonly state?: ReactNode;
-  readonly deeds: readonly [] | readonly [RowDeed] | readonly [RowDeed, RowDeed];
-  readonly more?: readonly MenuItem[];
-  readonly busy?: boolean;
-  readonly error?: string | undefined;
-  readonly details?: ReactNode;
-}) {
+}: Words &
+  Pictured &
+  Marked & {
+    /** How it is now, before its buttons. */
+    readonly state?: ReactNode;
+    readonly deeds: readonly [] | readonly [RowDeed] | readonly [RowDeed, RowDeed];
+    readonly more?: readonly MenuItem[];
+    readonly busy?: boolean;
+    readonly error?: string | undefined;
+    readonly details?: ReactNode;
+  }) {
   const t = useT();
   return (
     <Row {...words} error={error} details={details}>
@@ -342,7 +384,8 @@ export function ActionRow({
               aria-label={deed.name}
               aria-haspopup={deed.asks === true ? "dialog" : undefined}
               aria-describedby={ids.described}
-              disabled={busy || deed.disabled}
+              busy={busy}
+              disabled={deed.disabled}
               onClick={deed.onPress}
             >
               {deed.label}
@@ -361,18 +404,21 @@ export function ActionRow({
 
 /** A page under this one: the whole row opens it. `link` draws the anchor, as the app's own links are followed in place. */
 export function LinkRow({
+  icon,
   label,
   help,
   value,
   link,
-}: Words & {
-  /** How it is now, in a few words. */
-  readonly value?: ReactNode;
-  readonly link: (className: string, children: ReactNode) => ReactNode;
-}) {
+}: Words &
+  Pictured & {
+    /** How it is now, in a few words. */
+    readonly value?: ReactNode;
+    readonly link: (className: string, children: ReactNode) => ReactNode;
+  }) {
   return link(
     "setting-row setting-link",
     <>
+      {icon}
       <span className="setting-words">
         <span className="setting-name">{label}</span>
         {help === undefined ? null : <span className="setting-help">{help}</span>}

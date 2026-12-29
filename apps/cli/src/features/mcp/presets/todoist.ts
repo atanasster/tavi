@@ -97,9 +97,10 @@ export function todoistTokenPreset(t: CoreT = coreEnglish): McpPreset {
       auth: "headers",
       exposure: "auto",
     },
+    // The same app as the sign-in's, reached another way.
     app: {
-      id: "todoist-token",
-      name: t("mcp.preset.todoistToken.name"),
+      id: "todoist",
+      name: signIn.name,
       summary: t("mcp.preset.todoistToken.summary"),
       category: "tasks",
       publisher: "Doist",

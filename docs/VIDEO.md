@@ -319,7 +319,7 @@ turn's result is sent byte for byte as before.
 - **Turning it on.** `tavi models video <connection-id> --enable <model> --yes`, after
   reading what it means. In the canvas, Settings → Models lists each
   connection's models under **Native video**, with a switch that shows the same
-  words and asks before it turns on, and **Probe** for any other model.
+  words and asks before it turns on, and **Test** for any other model.
 - **When it is used.** The model is handed the whole clip, with its sound, only
   when all of these hold:
   - the video is MP4, MOV or WebM;

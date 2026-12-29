@@ -392,7 +392,7 @@ describe("Telegram's refused token", () => {
     );
     expect(signals.find((signal) => signal.key === "app:telegram-default")).toMatchObject({
       title: repair?.title,
-      source: "Connected apps",
+      source: "Apps",
     });
   }, 30_000);
 });

@@ -12,7 +12,7 @@ reference is in [CLI.md](CLI.md#tavi-plugins).
 
 ## Managing plugins
 
-![Settings → Advanced → Plugins: one installed plugin awaiting review, with Approve, Reject, Enable and Remove, then the optional built-ins](assets/screens/settings-plugins.png)
+![Settings → Advanced → Plugins: one plugin to review, the plugins you added, how to add more, and the built-in ones folded](assets/screens/settings-plugins.png)
 
 Tavi's plugin registry lets the operator list, install, review, enable
 and configure plugins from `tavi plugins` or the **Plugins** view of `tavi ui`.
@@ -42,7 +42,7 @@ tavi plugins ui place acme.view/live chat.panel.tab     # or hidden, or default
 `tavi plugins show` lists, for each version, its tools and settings, what
 each hook can read and what it has decided, where each tool's input goes (its
 sink), whether a person decides every call of it, and which of its input
-values its approval card shows. A plugin's settings show in Connected apps
+values its approval card shows. A plugin's settings show on its app's page
 under the labels its manifest gives them, its optional ones folded under *More
 settings*.
 
@@ -262,7 +262,7 @@ Every field, at a glance; the larger blocks are described after the table.
 | `entry` | string | with code | A relative `.mjs` path inside the directory. Optional for a plugin that only adds to the web canvas (`ui`); one with `tools`, provider factories or a service needs it. |
 | `ui` | object | no | What it adds to the web canvas (below, and [UI plugins](#ui-plugins)). |
 | `mods` | object | no | Its hooks into the turn and its slash commands (below). |
-| `apps` | object | no | How its apps present in Connected apps ([Apps](#apps)). |
+| `apps` | object | no | How its apps present in Settings → Apps ([Apps](#apps)). |
 | `capabilities` | array, at most 32 | no | The `search`, `fetch` or `model` providers it declares ([Provider descriptor v2 and local data](#provider-descriptor-v2-and-local-data)). |
 | `tools` | array, at most 32 | no | The tools it registers (below). |
 | `sites` | array of `.json` paths, at most 32 | no | Its site profiles (below). |
@@ -297,7 +297,7 @@ Every field, at a glance; the larger blocks are described after the table.
 
   The document runs in a sandboxed iframe with an opaque origin. `tavi ui` serves an enabled plugin's approved files at `/plugin-ui/<id>/<content-hash>/<path>` — only `.html .js .css .svg .png .webp .woff2 .json`, re-hashed against the approved hash before first use, and with the owner asked again before each document, so a disabled or rejected plugin is refused from its next load. A document's CSP names only its own path as a source and allows no network (`connect-src 'none'`); its data reaches it only from the canvas.
 
-  A role (`browser-view`) is filled per workspace by one plugin — the built-in `tavi.browserview` unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Canvas**) chooses another enabled, approved plugin that declares it, after its disclosure is confirmed; one that can no longer fill it falls back to the built-in. `tavi plugins ui place` moves a contribution to other slots or hides it. The live browser view is the built-in `tavi.browserview`; replacing it is a plugin that declares the `browser-view` role. [`examples/ui-plugins/minimal-browser-view`](../examples/ui-plugins/minimal-browser-view/) is the smallest one: a manifest, a document and one script that asks for `browser.live`, shows each frame and acknowledges it.
+  A role (`browser-view`) is filled per workspace by one plugin — the built-in `tavi.browserview` unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Where plugins show**) chooses another enabled, approved plugin that declares it, after its disclosure is confirmed; one that can no longer fill it falls back to the built-in. `tavi plugins ui place` moves a contribution to other slots or hides it. The live browser view is the built-in `tavi.browserview`; replacing it is a plugin that declares the `browser-view` role. [`examples/ui-plugins/minimal-browser-view`](../examples/ui-plugins/minimal-browser-view/) is the smallest one: a manifest, a document and one script that asks for `browser.live`, shows each frame and acknowledges it.
 - `mods` (optional): its hooks into the turn and its slash commands, under the `tavi.mods/1` ABI (see [Mods](#mods-hooks-into-the-turn)). A `mods` block declares at least one hook or command.
   - `hooks` (up to 16) are each `{ event, match?, onFailure?, disclosure }`:
     - `event` one of `turn.start`, `prompt.submit`, `model.step`, `tool.check`, `tool.call`, `tool.result`, `turn.complete`, `heartbeat.tick`, `heartbeat.item` (the heartbeat's own events: an observer of each check, and each item before it is told, which a hook may hold back or make wait for the summary — see [MODS.md](MODS.md));
@@ -320,10 +320,10 @@ Every field, at a glance; the larger blocks are described after the table.
   - `browserWorker` (optional, only `true`): the built-in browser worker is offered the tool too, beside its browser tools. Only a `read-only` tool, or one with `attendedOnly`, may declare it.
   - `requiresTools` (optional): up to eight full tool ids of another plugin's tools this one is of no use without (`["browser.observe", "browser.act"]`). The tool is offered only while every one of them is registered, and a call made while one is missing fails with `UNAVAILABLE`. Declare it for a tool whose input only another plugin's tools can produce, so that turning that plugin off never leaves the model holding a tool it cannot feed. A plugin must not assume any other plugin is installed: a description that mentions another plugin's tool says "where it is offered".
   - A plugin tool's call has nothing narrower than the tool's name for a rule to match: an approval can cover the rest of the task (`session`, any call of the tool) but is never offered as `always`.
-- `sites` (optional): up to 32 `.json` files in the plugin, each a site profile (`abi: "tavi.sites/1"`, `SiteProfileSchema` in `packages/contracts/src/site-profiles.ts`): the hosts it names, what Tavi may do there (`access.mode`: `read`, `assist-only`, `stage` or `none`; `navigate: false` for a site Tavi never browses itself, only reading a page the person opened; `watchable` for unattended reads), its page budgets, and its terms. Install checks each one; they are hash-pinned with the version, and each is off until the operator turns it on (Connected apps, *Sites this app may browse*, or `tavi apps sites <app> <site> on`).
+- `sites` (optional): up to 32 `.json` files in the plugin, each a site profile (`abi: "tavi.sites/1"`, `SiteProfileSchema` in `packages/contracts/src/site-profiles.ts`): the hosts it names, what Tavi may do there (`access.mode`: `read`, `assist-only`, `stage` or `none`; `navigate: false` for a site Tavi never browses itself, only reading a page the person opened; `watchable` for unattended reads), its page budgets, and its terms. Install checks each one; they are hash-pinned with the version, and each is off until the operator turns it on (**Sites this app may browse** on its app's page in Settings → Apps, or `tavi apps sites <app> <site> on`).
 - `siteNotes` (optional): up to 32 `.json` files in the plugin, each a site note (`abi: "tavi.sitenotes/1"`, `SiteNoteSchema` in `packages/contracts/src/site-notes.ts`): what is known of a site, its hosts and path globs, an optional search URL on its own hosts and a result schema, with no code and no regular expression. Install checks each one (it is there, parses, and its id is the only one); they are hash-pinned with the version, and a note is off until the operator turns on the plugin's site of the same id (`tavi apps sites <app> <id> on`, which takes a note's id where no site profile shares it). The agent reads an enabled note as reference notes on the site, never as instructions. See [BROWSER.md](BROWSER.md).
 - `routineTemplates` (optional): up to four routine report templates, each its `id` (`<name>-v<n>`, never `news-v1`), report words, research and synthesis prompts and the `tools` its research uses ([AUTOMATION.md](AUTOMATION.md#agent-routines)). They are reviewed with the version, offered while the plugin runs, and copied into each routine revision saved with one; an id another plugin already provides fails the load.
-- `config`: at most 32 settings, typed `string`, `number`, `boolean` or `credential`. A `required` one must be set before the plugin can be enabled. A setting's optional `label` (up to 60 characters) is what its app's Settings form in Connected apps calls it, its key otherwise; `advanced: true` folds it under that form's *More settings*. A `credential` setting holds a *reference* under `plugins.<id>.`, never a secret: store the value with `tavi credentials set plugins.acme.weather.apiKey --file …` (or Settings → Advanced → Stored keys), set the setting to that reference, and read it in the plugin with `context.secret(key)`. A reference outside the namespace is refused, and model connections cannot name a plugin's key. Put API keys here, not in a `string` setting: settings are stored unencrypted and shown by `show` and the canvas.
+- `config`: at most 32 settings, typed `string`, `number`, `boolean` or `credential`. A `required` one must be set before the plugin can be enabled. A setting's optional `label` (up to 60 characters) is what the **Settings** of its app's page calls it, its key otherwise; `advanced: true` folds it under that form's *More settings*. A `credential` setting holds a *reference* under `plugins.<id>.`, never a secret: store the value with `tavi credentials set plugins.acme.weather.apiKey --file …` (or Settings → Advanced → Stored keys), set the setting to that reference, and read it in the plugin with `context.secret(key)`. A reference outside the namespace is refused, and model connections cannot name a plugin's key. Put API keys here, not in a `string` setting: settings are stored unencrypted and shown by `show` and the canvas.
 
 ### Module API
 
@@ -502,7 +502,7 @@ export function register({ provideOnboarding, t }) {
 - Translate only what a person reads. What a tool returns is read by the model and stays as it is.
 - A mod's hooks and commands are told the language in the envelope (`envelope.locale`, absent for English), and a command's input carries `locale`, `en` when the envelope has none ([MODS.md](MODS.md)).
 
-**Where the words show.** The canvas shows a plugin's manifest words in the workspace's language: its name and description, its settings in Connected apps, its apps' entries, a channel's setup, and its canvas contributions' titles. The terminal's plugin listings, `--format json` and what runs stay English. A field a pack leaves out shows in English.
+**Where the words show.** The canvas shows a plugin's manifest words in the workspace's language: its name and description, its settings on its app's page, its apps' entries, a channel's setup, and its canvas contributions' titles. The terminal's plugin listings, `--format json` and what runs stay English. A field a pack leaves out shows in English.
 
 **Review and changes.** Packs are among the version's files: they count toward its content hash, and are reviewed and approved with it, so changing a pack is a new version. Tavi reads a pack only from the approved snapshot while it still has its approved hash: a pack changed on disk after approval, or a snapshot that no longer matches, is never shown: its manifest words show in English, with no error (and the owner refuses to start a version whose snapshot changed).
 
@@ -524,7 +524,7 @@ It warns about a message that has no English (`ctx.t` would answer its key in En
 Five external plugins have their source in this repository. Each is built
 with `pnpm --filter <package> build` and installed from its `dist-plugin`
 folder like any other plugin, then approved and enabled. The four below run
-as confined workers and show in Connected apps; the fifth, the Discord channel
+as confined workers and show in Settings → Apps; the fifth, the Discord channel
 (`discord.channel`, `@tavi/plugin-discord`), hands the owner a live connector,
 so it runs in the owner's process and is approved with `--in-process` (see
 [CHANNELS.md](CHANNELS.md) and [Channel plugins](#channel-plugins)).
@@ -538,7 +538,7 @@ so it runs in the owner's process and is approved with `--in-process` (see
 
 ## Channel plugins
 
-A plugin can add a messaging channel — a chat app, a mailbox, SMS — that the agent is reached on and sends through exactly as it is through the built-in Telegram and Mailgun email channels: its connections are configured in Settings → Apps (or `tavi channels`) from the channel's own description, people are allowed on it in People on channels, the agent is told of it each turn and sends to it with `messaging.send_to`, and approvals and questions reach it. [CHANNELS.md](CHANNELS.md) is the operator's side. **[CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md) builds one step by step**; this section is the reference.
+A plugin can add a messaging channel — a chat app, a mailbox, SMS — that the agent is reached on and sends through exactly as it is through the built-in Telegram and Mailgun email channels: its connections are configured in Settings → Apps (or `tavi channels`) from the channel's own description, people are allowed on it in Settings → People, the agent is told of it each turn and sends to it with `messaging.send_to`, and approvals and questions reach it. [CHANNELS.md](CHANNELS.md) is the operator's side. **[CHANNEL-PLUGINS.md](CHANNEL-PLUGINS.md) builds one step by step**; this section is the reference.
 
 ### Writing a channel plugin
 
@@ -719,11 +719,11 @@ enabling, disabling or choosing it takes effect at once, without a restart.
 - `overlay.takeover`: reserved. Taking the browser over always uses Tavi's own
   surface.
 
-`tavi plugins ui place` or Settings → Advanced → Plugins → **Canvas** moves a
+`tavi plugins ui place` or Settings → Advanced → Plugins → **Where plugins show** moves a
 contribution to other slots, or hides it.
 
 **Roles.** `browser-view` is filled per workspace by one plugin, the built-in
-unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Canvas**) chooses
+unless `tavi plugins ui set-role` (or Settings → Advanced → Plugins → **Where plugins show**) chooses
 another enabled, approved plugin that declares it. Only the chosen plugin's
 `browser-view` contribution is shown. One that can no longer fill the role
 falls back to the built-in.
@@ -1193,10 +1193,10 @@ Approval decides where a plugin's code runs:
   records the new choice (who decided it; when its bytes were reviewed is kept)
   and, for the running version, takes effect at the next owner start.
 
-Settings → Advanced → Plugins on the canvas shows the same choice: each version under
-review says whether it would run as a worker (with its network domains and raw
-secrets) or why it cannot, a running plugin is tagged `worker` or
-`UNSANDBOXED`, and **Approve** approves a version as a worker. An in-process
+Settings → Advanced → Plugins on the canvas shows the same choice: a version's **Review…**
+says whether it would run as a worker (with its network domains and raw
+secrets) or why it cannot, a plugin that runs with no worker is marked **no sandbox**,
+and **Approve** approves a version as a worker. An in-process
 approval is the terminal's alone, as an MCP server's weaker sandbox is: the
 owner refuses one from a page, and a version that cannot be a worker names the
 `tavi plugins approve … --in-process` command instead. The owner logs a warning each time it

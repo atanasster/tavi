@@ -47,9 +47,9 @@ Leave the chat that read the web: in `tavi chat`, type `/home`, then ask there, 
 
 ## 6. Check the setting
 
-Open **Settings → Permissions**. **Untrusted content** shows the mode in force: **Ask (enforce)**, the default, holds such calls for you. `tavi permissions taint` prints the same, and `tavi doctor` counts the calls it asked about in the last week.
+Open **Settings → Permissions**. Under **Protection**, **Orders hidden in pages, mail and files** says what happens to such calls: **Asks you**, the default, holds them for you. `tavi permissions taint` prints the same, and `tavi doctor` counts the calls it asked about in the last week.
 
-![Settings, Permissions: Untrusted content, with Mode Ask (enforce) and the injection detector](../../assets/use-cases/chat/why-was-this-blocked/06-check-the-setting.webp)
+![Settings, Permissions: Protection, with orders hidden in pages, mail and files set to Asks you, what it looks for tricks with, and hiding keys and passwords](../../assets/use-cases/chat/why-was-this-blocked/06-check-the-setting.webp)
 
 ## What Tavi will and won't do
 

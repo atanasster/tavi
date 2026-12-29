@@ -21,7 +21,11 @@ const AppsCatalogAnswer = z.object({ catalog: AppsCatalogAnswerSchema });
 const AppsConnectAnswer = z.object({ connect: AppsConnectAnswerSchema });
 const AppsStatusAnswer = z.object({ status: AppsConnectStatusSchema });
 const AppsActivityAnswer = z.object({ activity: AppsActivityAnswerSchema });
+const AppsDiscardAnswer = z.object({ discarded: z.boolean() });
 const AppsAddedAnswer = z.object({ added: z.object({ appId: z.string(), pluginId: z.string(), accountId: z.string().optional() }) });
+
+/** A catalog entry whose sheet opens before it is added. */
+export type PreviewRef = Extract<CatalogRef, { readonly kind: "preset" | "channel" }>;
 
 /**
  * Connected apps: one read model over every source, and the owner's façade
@@ -35,6 +39,12 @@ export const appActions = {
     read(client, "apps", { action: "catalog", workspaceId, query, ...(cursor === undefined ? {} : { cursor }) }, AppsCatalogAnswer, {
       timeoutMs: 60_000,
     }),
+  /** The app a catalog entry would add, with nothing added yet. */
+  preview: (client: SettingsClient, workspaceId: string, entry: PreviewRef) =>
+    read(client, "apps", { action: "preview", workspaceId, entry }, AppsShowAnswer),
+  /** Takes back an account added a moment ago, as long as it was never set up. */
+  discard: (client: SettingsClient, workspaceId: string, appId: string, accountId: string) =>
+    read(client, "apps", { action: "discard", workspaceId, appId, accountId }, AppsDiscardAnswer, { timeoutMs: 120_000 }),
   /** `switchWayIn`: a preset that is another way into a server already added replaces that server (Todoist's sign-in or token). */
   add: (client: SettingsClient, workspaceId: string, entry: CatalogRef, switchWayIn = false) =>
     read(client, "apps", { action: "add", workspaceId, entry, ...(switchWayIn ? { switch: true } : {}) }, AppsAddedAnswer, {

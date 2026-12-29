@@ -1,5 +1,6 @@
 import {
   TaviError,
+  type NamedTools,
   type PermissionsGrantsResult,
   type PermissionsPayload,
   type PermissionsRulesResult,
@@ -31,6 +32,8 @@ export interface PermissionsDependencies {
    * it was made, read on the owner's clock.
    */
   readonly chatGrants: Pick<ChatGrants, "listInForce">;
+  /** What connected apps call their tools among `patterns`; absent offline. */
+  readonly appTools?: (patterns: readonly string[]) => Promise<NamedTools>;
   /** The person whose chats' rules and grants are reached; absent, everybody's in the workspace. */
   readonly principalId?: string | undefined;
   /** Whoever asks may remove their own rules alone, never one that holds for everybody. */
@@ -51,11 +54,24 @@ export type PermissionsAnswer = IpcAnswer<
 
 const refuse = (code: string, message: string): PermissionsAnswer => ({ ok: false, error: { code, message } });
 
+/** Whether a pattern can be a connected app's: one has its app's own id before the tool, Tavi's tools at most a group. */
+const mayBeAnApps = (pattern: string): boolean => pattern.split(".").length > 2;
+
+/** What the apps among `patterns` call their tools, when there is anybody to ask. */
+async function appNames(deps: PermissionsDependencies, patterns: readonly string[]): Promise<{ readonly tools?: NamedTools }> {
+  const ofApps = [...new Set(patterns)].filter(mayBeAnApps);
+  return deps.appTools === undefined || ofApps.length === 0 ? {} : { tools: await deps.appTools(ofApps) };
+}
+
 export async function permissionsCommand(deps: PermissionsDependencies, payload: PermissionsPayload): Promise<PermissionsAnswer> {
   const policy = deps.repositories.toolPolicy;
   switch (payload.action) {
-    case "rules":
-      return { ok: true, result: { rules: await deps.rulesInForce(payload.workspaceId, deps.principalId) } };
+    case "rules": {
+      const rules = await deps.rulesInForce(payload.workspaceId, deps.principalId);
+      // The rules Tavi ships are about its own tools.
+      const patterns = rules.filter(({ source }) => source !== "shipped").map(({ toolPattern }) => toolPattern);
+      return { ok: true, result: { rules, ...(await appNames(deps, patterns)) } };
+    }
     case "add": {
       if (deps.fromBridge) return refuseKeyed("NOT_AUTHORIZED", "error.permissions.pageCannotAdd");
       // As `serve --allow '*'` is: easy to type without meaning it.
@@ -117,6 +133,10 @@ export async function permissionsCommand(deps: PermissionsDependencies, payload:
       return {
         ok: true,
         result: {
+          ...(await appNames(
+            deps,
+            grants.map(({ toolId }) => toolId),
+          )),
           grants: grants.map((grant) => {
             const taskTitle = titles.get(grant.taskId);
             return taskTitle === undefined || taskTitle === "" ? grant : { ...grant, taskTitle };

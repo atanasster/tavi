@@ -1077,7 +1077,7 @@ process and a client of the owner: one IPC connection carries every tab.
 - **What a page may do.** Runs and their streams, approvals (listing and
   deciding), reviews, replies, aborts, cancellations, `tasks`, `agents`, `center`, `memory`, `reminders`, `browser`, the artifact metadata (and `artifacts read` of browser thumbnails, page previews and approved images) and the configuration
   families (`models`, `credentials`, `projects`, `schedules`, `search`), and
-  `reset-instance` (Settings → Advanced → Reset instance; only a terminal's
+  `reset-instance` (Settings → Advanced → Delete everything; only a terminal's
   `tavi reset` while the hub is on). `shutdown`,
   `recover` and `doctor` are refused by the bridge.
 - **The listener.** It binds the loopback literal, and with the hub on also
@@ -1164,7 +1164,7 @@ Its text and tool cards stream in as the terminal shows them, folded by the
 same reducer; after an owner restart a suspended run is read back from its
 record; and Stop aborts the turn a run is taking. Beside the chat, the
 settings views work on the live owner through the same IPC families the CLI
-uses: **Instructions**, **Channels** and **People on channels**
+uses: **Instructions**, **People** and **Apps**, channels among them
 (each described with its command), **Models** (the connections' discovered models, searchable and
 filterable, each one made the default, bound to a role, or tested; Discover
 asks a connection what it offers), **Web search** (the configured providers, enabled, disabled, tested, removed, or added through a
@@ -1731,8 +1731,8 @@ tavi bindings <action> [options]
   - `--connection <id>` *(required)*: Messaging connection ID, as `tavi channels list` shows it (`<provider>-<8 hex>`, e.g. `telegram-5bf25bcd`).
   - `--sender <id>` *(required)*: External sender ID, checked and normalized as the connection's channel names a sender (`tavi channels types`; an email address is case-folded). One that is not a sender there is refused (exit 2). A connection the data directory has no record of takes the id as given, an email address case-folded.
   - `--principal <id>` *(required)*: Application principal to associate with.
-  - `--name <text>`: What the Command Center calls this person (at most 80 characters), in place of the principal id. Binding the same sender to the same principal again with another `--name` renames them; a name is the person's, so it is written to every binding of that principal in the workspace. Somebody with an account keeps the name they chose for it. The canvas's **People on channels** form has the same optional **Display name** field, sent as IPC `channels { action: "allow", …, name? }`.
-  - `--trust-unverified <yes|no>`: On a channel that checks each message's sender itself (email), admit this person's messages that fail that check (`yes`), or hold them again (`no`); the same as *Trust this person's unverified messages* in People on channels, and its **Stop trusting unverified**. Anyone can then send as them, and an unverified message never decides an approval.
+  - `--name <text>`: What the Command Center calls this person (at most 80 characters), in place of the principal id. Binding the same sender to the same principal again with another `--name` renames them; a name is the person's, so it is written to every binding of that principal in the workspace. Somebody with an account keeps the name they chose for it. Settings → People asks for it as **Their name** for someone new, sent as IPC `channels { action: "allow", …, name? }`.
+  - `--trust-unverified <yes|no>`: On a channel that checks each message's sender itself (email), admit this person's messages that fail that check (`yes`), or hold them again (`no`); the same as *Trust this person's unverified messages* where Settings → People pairs somebody, and **Stop trusting unverified** on their page. Anyone can then send as them, and an unverified message never decides an approval.
   - `--approved-by <text>`: Audit identifier of approving operator (default: `operator`).
 - `unbind`: Remove an identity mapping.
   - `--connection <id>` *(required)*, `--sender <id>` *(required)*.
@@ -1963,17 +1963,17 @@ tavi permissions <action> [options]
 ```
 
 #### Actions
-- `list`: Every rule in force — shipped, `serve --allow`, stored — under a `RULE  DECISION  TOOL  SOURCE` header, in padded columns, with each rule's note indented on the lines below it. The source reads `shipped with tavi`, `serve --allow` or `yours` (`, all workspaces` for one of yours that holds in every workspace); `--format json` gives the rules as stored.
+- `list`: Every rule in force — shipped, `serve --allow`, stored — under a `RULE  DECISION  TOOL  SOURCE` header, in padded columns, with each rule's note indented on the lines below it. The source reads `shipped with tavi`, `serve --allow` or `yours` (`, all workspaces` for one of yours that holds in every workspace); `--format json` gives the rules as stored and, while `tavi serve` runs, `tools`: what connected apps call the tools those rules name, by pattern.
 - `add --tool <pattern> --decision <allow|ask|deny> [--match <glob>] [--note <text>] [--match-unparsed]`: Store an operator rule. `<pattern>` is a tool id or a dotted glob (`browser.*`); `--match` (1–512 characters) is a glob over what the call does — a shell command, `POST https://…`, a destination — with `*` and `?` as wildcards and `\` to escape them; `--note` is 1–500 characters. An allow rule for every tool (`--tool '*'` with no `--match`) is refused. A deny or ask rule for `sandbox.run` also matches a command's other spellings (`env curl`, `/usr/bin/curl`, `timeout 5 curl` as `curl`); an allow rule matches only as written, and never covers a line no rule can read (`$(…)`, `eval`, a here-document) unless it is stored with `--match-unparsed` (allow only). An allow glob that starts with `*` is stored with a warning that it matches more than it reads as.
 - `rm <rule-id>` (alias `remove`, `delete`): Remove a stored rule, and name it as `add` does (`removed rule-…: ask browser.*`). A shipped rule is refused (override it with a deny or ask rule), as is a `serve --allow` rule (restart without the flag).
-- `grants [--task <task-id>]`: Chat grants — what an approval with scope `session` allowed for the rest of its chat. A grant in a Home, a messaging chat or the chat of a [device served by name](DEVICE.md#devices-by-name) carries `expiresAt` (a day after it was made) and ends at the chat's next epoch, or when a device's chat begins afresh (its workers' grants with it) or a `/new`, whichever comes first; the listing prints `until <time>`. Each grant names its chat by title, `chat "<title>" (<task-id>)` (`task <task-id>` for a chat with no title yet); the JSON carries it as `taskTitle`. One made there before ends existed is listed with — and lapses at — a day after it was made; a lapsed grant is not listed, and `tavi serve` deletes lapsed grants at start and hourly.
+- `grants [--task <task-id>]`: Chat grants — what an approval with scope `session` allowed for the rest of its chat. A grant in a Home, a messaging chat or the chat of a [device served by name](DEVICE.md#devices-by-name) carries `expiresAt` (a day after it was made) and ends at the chat's next epoch, or when a device's chat begins afresh (its workers' grants with it) or a `/new`, whichever comes first; the listing prints `until <time>`. Each grant names its chat by title, `chat "<title>" (<task-id>)` (`task <task-id>` for a chat with no title yet); the JSON carries it as `taskTitle`, with the same `tools` as `list`. One made there before ends existed is listed with — and lapses at — a day after it was made; a lapsed grant is not listed, and `tavi serve` deletes lapsed grants at start and hourly.
 - `revoke <grant-id>`: Drop a chat grant.
 - `taint [off|observe|enforce]`: Show or set the workspace's `security.taint` — the same setting and output as `tavi config get|set security.taint` (see [`tavi config`](#tavi-config)). `enforce` asks once before a call made after untrusted content that could send data out, use a credential or outlast the chat; `enforce` is the default; `observe` decides as if the taint step were absent and records what it would have asked, which `tavi doctor` reports under `taint`; `off` does neither and is deprecated. `tavi serve` (at start) and `tavi doctor` warn while a workspace has `observe` or `off`. A live owner's `serve --taint-policy` overrides it until the owner restarts without it, and the line says so. Any other mode, or more than one, is a usage error (exit `2`).
 
 #### Options
 - `--workspace <id>` (default `default`), `--format <text|json>`, `--data-dir <path>`, `-h, --help`.
 
-Through the `tavi ui` bridge (the canvas's Settings → Permissions), `add` and the removal of a deny or ask rule are refused `NOT_AUTHORIZED`: either would widen what runs unasked. The canvas lists, revokes grants and removes allow rules only, and shows `security.taint` under *Untrusted content*, where it can only raise it: a write that lowers it is refused `NOT_AUTHORIZED` (use `tavi permissions taint`).
+Through the `tavi ui` bridge (the canvas's Settings → Permissions), `add` and the removal of a deny or ask rule are refused `NOT_AUTHORIZED`: either would widen what runs unasked. The canvas lists, revokes grants and removes allow rules only, and shows `security.taint` under **Protection**, where it can only raise it: a write that lowers it is refused `NOT_AUTHORIZED` (use `tavi permissions taint`).
 
 ---
 
@@ -3028,7 +3028,7 @@ Two kinds are listed:
 
 #### `tavi plugins ui`
 
-Which UI plugin fills each canvas role, and where contributions are shown, for one workspace: the `uiRoles` and `uiPlacements` settings (Settings → Advanced → Plugins → **Canvas** offers the same, with the same checks; `tavi config set ui.placements` writes the JSON as given, without them; `tavi config set ui.roles` accepts only the built-in or `off`). Each write is a compare-and-set on the revision just read. Every open page picks a change up at once; nothing needs a restart.
+Which UI plugin fills each canvas role, and where contributions are shown, for one workspace: the `uiRoles` and `uiPlacements` settings (Settings → Advanced → Plugins → **Where plugins show** offers the same, with the same checks; `tavi config set ui.placements` writes the JSON as given, without them; `tavi config set ui.roles` accepts only the built-in or `off`). Each write is a compare-and-set on the revision just read. Every open page picks a change up at once; nothing needs a restart.
 
 ```bash
 tavi plugins ui list [--workspace <id>] [--format text|json]
@@ -3059,7 +3059,7 @@ An MCP server is a plugin too (kind `mcp`, id `mcp.<name>`): `tavi plugins` list
 
 ### `tavi mcp`
 
-Add, probe, review and approve MCP servers ([MCP.md](MCP.md); also in Settings → Advanced → Plugins → MCP servers). Under a live `tavi serve` each action runs on the owner over IPC; otherwise on the data directory. Only the operator can: no tool, chat or channel reaches these. MCP servers are the `mcp` pack's. Without it, what reaches a server — `add`, `import`, `login`, `probe`, `show`, `approve`, `review`, `line`, `search` — prints `MCP servers are not installed. Install it with: tavi plugins install mcp` and exits `4`; `list` (each saved server `unavailable`, with that reason), `logs`, `verify`, `reject`, `people`, `on`/`off`, `registry`, `logout` and `remove-all` still answer. A sign-out or a removal then deletes the sign-in here without asking the server to revoke it, and says so.
+Add, probe, review and approve MCP servers ([MCP.md](MCP.md); also in Settings → Apps). Under a live `tavi serve` each action runs on the owner over IPC; otherwise on the data directory. Only the operator can: no tool, chat or channel reaches these. MCP servers are the `mcp` pack's. Without it, what reaches a server — `add`, `import`, `login`, `probe`, `show`, `approve`, `review`, `line`, `search` — prints `MCP servers are not installed. Install it with: tavi plugins install mcp` and exits `4`; `list` (each saved server `unavailable`, with that reason), `logs`, `verify`, `reject`, `people`, `on`/`off`, `registry`, `logout` and `remove-all` still answer. A sign-out or a removal then deletes the sign-in here without asking the server to revoke it, and says so.
 
 ```bash
 tavi mcp add <name> --url <url> [--header Name=value|Name=[prefix]@setting]... [--lan] [--oauth]
@@ -3168,8 +3168,8 @@ tavi apps remove <app>
 
 #### Actions
 - `list`: Each app with its health and accounts, and its fix with the command for it. `--needs-you` shows only the apps that need you.
-- `catalog`: Tavi's presets, the apps installed but not set up, and the channels, each with the command that adds it. Words also search the MCP Registry.
-- `add`: Adds a preset by its id, or a registry entry by `<name>@<version>` and one way in, as `tavi mcp add --registry` does. It then names the next step: `tavi apps connect <app>` for an app that signs in, or, for one that takes a key or token (Google Maps, Todoist (API token), Home Assistant), Connected apps' sheet or the `tavi credentials set plugins.<plugin>.<key> --file <file>` and `tavi plugins config <plugin> --set <key>=…` that store it. Todoist's two presets (`todoist`, signing in, and `todoist-token`) reach one server, and Tavi keeps one: adding the other is refused with the switch to use, and `--switch` removes the one there (its sign-in or token, its approval) and adds the other as the same `mcp.todoist`, to be reviewed again.
+- `catalog`: Tavi's presets, the apps installed but not set up, and the channels, each with the command that adds it, and, for an app with two ways in (Todoist), the command for the other. Words also search the MCP Registry.
+- `add`: Adds a preset by its id, or a registry entry by `<name>@<version>` and one way in, as `tavi mcp add --registry` does. It then names the next step: `tavi apps connect <app>` for an app that signs in, or, for one that takes a key or token (Google Maps, Todoist with a token, Home Assistant), the connect sheet in Settings → Apps or the `tavi credentials set plugins.<plugin>.<key> --file <file>` and `tavi plugins config <plugin> --set <key>=…` that store it. Todoist's two presets (`todoist`, signing in, and `todoist-token`) are two ways into one app, `todoist`, and Tavi keeps one: adding the other is refused with the switch to use, and `--switch` removes the one there (its sign-in or token, its approval) and adds the other as the same `mcp.todoist`, to be reviewed again.
 - `show`: One app: its accounts, what each tool may do, where its calls go, and what it returns.
 - `connect`: Signs an MCP account in, or in again, as `tavi mcp login` does:
   - with no flag, the browser comes back to this computer, on any free port (`--port` names one, for a tunnel);
@@ -4239,7 +4239,7 @@ and exits non-zero. A `SIGTERM` or Ctrl-C during the drain still resets, but the
 owner then exits instead of serving again. An owner started with `--connection`
 and no `--model` named a stored connection, which the reset deleted: it serves
 again without `--connection`. With no owner, the directory is reset here under the
-ownership lock. Settings → Advanced → **Reset instance** in `tavi ui` sends the
+ownership lock. Settings → Advanced → **Delete everything** in `tavi ui` sends the
 same request after the person types `reset`; while the hub is on it names this
 command instead.
 

@@ -1,9 +1,7 @@
 // The functions handed to page.evaluate run in the browser, against its DOM.
 /// <reference lib="dom" />
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { type Page, root } from "../../../scripts/docs/browser.mjs";
+import type { Page } from "../../../scripts/docs/browser.mjs";
+import { axe } from "../../support/axe.js";
 
 /**
  * The checks a guide walk runs on every screen it photographs, besides the
@@ -16,8 +14,6 @@ export interface Finding {
   readonly step: string;
   readonly detail: string;
 }
-
-const AXE = join(root, "apps/ui/node_modules/axe-core/axe.min.js");
 
 /** Text a reader should never see: a value that was never filled in, or an object printed as text. */
 const LEAKED = /\[object Object\]|\bundefined\b|\bNaN\b/;
@@ -60,35 +56,6 @@ async function layout(page: Page): Promise<string[]> {
     return found;
   }, LEAKED.source);
   return hits.map((hit) => hit.what);
-}
-
-interface AxeViolation {
-  readonly id: string;
-  readonly impact: string | null;
-  readonly help: string;
-  readonly nodes: readonly { readonly target: readonly string[] }[];
-}
-
-/** An axe-core scan: serious and critical violations only (`rules` narrows it, e.g. to colour contrast). */
-async function axe(page: Page, rules?: readonly string[]): Promise<string[]> {
-  // The canvas's CSP refuses an injected <script>, rightly; evaluating the source runs outside it.
-  if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(readFileSync(AXE, "utf8"));
-  const violations = await page.evaluate(
-    async (only) => {
-      const run = (window as unknown as { axe: { run: (context: Document, options: object) => Promise<{ violations: AxeViolation[] }> } })
-        .axe.run;
-      const options =
-        only === undefined ? { resultTypes: ["violations"] } : { runOnly: { type: "rule", values: only }, resultTypes: ["violations"] };
-      return (await run(document, options)).violations;
-    },
-    rules as string[] | undefined,
-  );
-  return violations
-    .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
-    .map(
-      (violation) =>
-        `${violation.id} (${violation.impact}): ${violation.help} — ${violation.nodes.length} element(s), first ${violation.nodes[0]?.target.join(" ") ?? "?"}`,
-    );
 }
 
 /**

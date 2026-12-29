@@ -46,7 +46,8 @@ import {
 import { createVoiceSetup } from "../features/video/voice-setup.js";
 import { attendedVideoOrigin, registerVideoTools } from "../features/video/tools.js";
 import { registerAudioTools } from "../features/video/audio.js";
-import { pdfPasswordRef, readPictureText, registerPdfTools } from "../features/pdf/tools.js";
+import { pdfPasswordRef } from "../features/pdf/password-ref.js";
+import { readPictureText, registerPdfTools } from "../features/pdf/tools.js";
 import { registerBrowserExtractTool, type BrowserExtractOptions } from "../features/browser/extract.js";
 import { registerBrowserFindTool } from "../features/browser/find.js";
 import { registerBrowserVisionTool } from "../features/browser/vision.js";

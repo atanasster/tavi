@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect } from "vitest";
 
 import { keyHash, type ModelServer, startModelServer, writeKeyFile } from "../support/maintain.js";
+import { settingRow } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 // Made-up keys for a made-up provider, served on this computer: never a real one.
@@ -54,11 +55,10 @@ walkGuide("run-and-maintain/credentials", {
     },
     "see-what-is-stored": async (walk) => {
       const page = await walk.open("/settings/advanced/keys");
-      await page.locator("section.settings").getByText("lumen.apiKey").waitFor();
-      // The store's encryption, in one read-only line: encrypted with its key somewhere, or not with the command that does it.
-      await page
-        .locator(".credential-encryption")
-        .getByText(/^(Encrypted; key in .+|Not encrypted: run tavi credentials encrypt)$/)
+      // Named by the connection that uses it; the reference is under Details.
+      await settingRow(page, "lumen").getByText("Used by Models").waitFor();
+      await settingRow(page, "Encryption")
+        .getByText(/^Encrypted; .+$/)
         .waitFor();
       await walk.shot();
     },

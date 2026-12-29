@@ -99,8 +99,7 @@ export const SETTINGS_SUBS = {
     saidCoreEntry("ideas", "nav.abilities.ideas"),
   ],
   advanced: [saidCoreEntry("plugins", "nav.advanced.plugins"), saidCoreEntry("keys", "nav.advanced.keys")],
-  apps: [saidCoreEntry("channels", "nav.apps.channels")],
-  people: [saidCoreEntry("channels", "nav.people.channels")],
+  apps: [saidCoreEntry("discover", "nav.apps.discover"), saidCoreEntry("incoming", "nav.apps.incoming")],
 } as const satisfies Partial<Record<SettingsView, readonly { readonly value: string; readonly label: string }[]>>;
 
 /** The pages that have one for each thing on them, named by its id. */
@@ -205,13 +204,11 @@ export interface PageRoute {
   readonly panelSection?: SetupSection | undefined;
   /** The address named a tab the panel had before: it is rewritten to the tab it opened. Never written back. */
   readonly panelFormer?: true | undefined;
-  /** In Connected apps: the list or the catalog. */
-  readonly appsTab?: "connected" | "discover" | undefined;
   /** The app whose page the URL names. */
   readonly appId?: string | undefined;
   /** Its connect sheet is open over that page. */
   readonly appConnect?: boolean | undefined;
-  /** Discover opened at an entry, by its words: the page's alone, never in the address. */
+  /** The catalog opened at an entry, by its words: the page's alone, never in the address. */
   readonly appsQuery?: string | undefined;
   /** The Welcome step the URL names. */
   readonly stepId?: string | undefined;
@@ -236,12 +233,14 @@ function segments(pathname: string): readonly string[] {
     });
 }
 
-/** Where Settings' former pages are now, by the address each had; `web-search` is what a reader would guess. */
+/** Where Settings' former pages are now, by the address each had after `/settings/`; `web-search` is what a reader would guess. */
 const FORMER_SETTINGS: ReadonlyMap<string, { readonly view: SettingsView; readonly sub?: string }> = new Map([
   ["general", { view: "overview" }],
   ["devices", { view: "account" }],
   ["household", { view: "people" }],
-  ["messaging", { view: "apps", sub: "channels" }],
+  ["messaging", { view: "apps" }],
+  ["apps/channels", { view: "apps" }],
+  ["people/channels", { view: "people" }],
   ["system-prompt", { view: "instructions" }],
   ["search", { view: "abilities", sub: "web-search" }],
   ["web-search", { view: "abilities", sub: "web-search" }],
@@ -257,7 +256,6 @@ export const settingsPage = (view: SettingsView, sub?: string, find?: string) =>
     view,
     settingsSub: sub,
     settingsFind: find === undefined ? undefined : { name: find },
-    appsTab: undefined,
     appId: undefined,
     appConnect: undefined,
     appsQuery: undefined,
@@ -304,13 +302,11 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
     };
   // Settings → Schedules folded into Schedule.
   if (first === "settings" && second === "schedules" && parts.length === 2) return schedule();
-  // Apps' own pages: the catalog, the channels, an app, and its connect sheet over it.
+  // An app's page, and its connect sheet over it.
   if (first === "settings" && second === "apps" && parts.length >= 3 && parts.length <= 4) {
     const third = parts[2] as string;
-    if (settingsSubLabel("apps", third) !== undefined && parts.length === 3)
-      return { route: "settings", view: "apps", settingsSub: third, taskId: undefined };
-    if (third === "discover" && parts.length === 3) return { route: "settings", view: "apps", taskId: undefined, appsTab: "discover" };
-    if (parts.length === 3) return { route: "settings", view: "apps", taskId: undefined, appId: third };
+    if (parts.length === 3 && settingsSubLabel("apps", third) === undefined && !FORMER_SETTINGS.has(`apps/${third}`))
+      return { route: "settings", view: "apps", taskId: undefined, appId: third };
     if (parts[3] === "connect") return { route: "settings", view: "apps", taskId: undefined, appId: third, appConnect: true };
   }
   // A part of a device's page.
@@ -318,11 +314,11 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
     return { route: "settings", view: "hardware", settingsSub: `${parts[2] as string}/${parts[3] as string}`, taskId: undefined };
   if (first === "settings" && parts.length <= 3) {
     const [, , third] = parts;
-    const former = parts.length === 2 && second !== undefined ? FORMER_SETTINGS.get(second) : undefined;
+    const former = FORMER_SETTINGS.get(parts.slice(1).join("/"));
     const view =
       former?.view ?? (second !== undefined && SETTINGS_VIEW_NAMES.has(second) ? (second as SettingsView) : DEFAULT_SETTINGS_VIEW);
     // A page this build does not have under a view is the view.
-    const sub = former?.sub ?? (third !== undefined && hasSub(view, third) ? third : undefined);
+    const sub = former === undefined ? (third !== undefined && hasSub(view, third) ? third : undefined) : former.sub;
     return { route: "settings", view, ...(sub === undefined ? {} : { settingsSub: sub }), taskId: undefined };
   }
   if (first === "tasks" && parts.length === 2 && second !== undefined) return { ...CHAT, taskId: second };
@@ -367,7 +363,6 @@ export function routePath(page: PageRoute): string {
     return `${page.stepId === undefined ? "/welcome" : `/welcome/${encodeURIComponent(page.stepId)}`}${page.welcomeAll === true ? "?all=1" : ""}`;
   if (page.route === "settings" && page.view === "apps" && page.settingsSub === undefined) {
     if (page.appId !== undefined) return `/settings/apps/${encodeURIComponent(page.appId)}${page.appConnect === true ? "/connect" : ""}`;
-    return page.appsTab === "discover" ? "/settings/apps/discover" : "/settings/apps";
   }
   if (page.route === "settings") {
     if (page.view === DEFAULT_SETTINGS_VIEW) return "/settings";
@@ -401,15 +396,12 @@ export const NO_SCHEDULE_PAGE = {
   scheduleId: undefined,
 } as const satisfies Partial<PageRoute>;
 
-/** Connected apps' addresses: the list, the catalog, an app's page, its connect sheet. */
-export const appsPath = (
-  where: { readonly tab?: "connected" | "discover"; readonly appId?: string; readonly connect?: boolean } = {},
-): string =>
+/** The addresses of Apps: the list, an app's page, its connect sheet. */
+export const appsPath = (where: { readonly appId?: string; readonly connect?: boolean } = {}): string =>
   routePath({
     route: "settings",
     view: "apps",
     taskId: undefined,
-    ...(where.tab === undefined ? {} : { appsTab: where.tab }),
     ...(where.appId === undefined ? {} : { appId: where.appId }),
     ...(where.connect === true ? { appConnect: true } : {}),
   });

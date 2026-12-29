@@ -30,7 +30,7 @@ import type { McpReview, McpServerList, McpServerRow } from "../mcp/actions.js";
 import type { AppsActivitySources } from "./activity.js";
 import type { McpGrantFacts } from "./sources/mcp.js";
 import type { RegistryEntry } from "../mcp/registry.js";
-import { AVAILABLE_PRESETS, presetOf } from "../mcp/presets/index.js";
+import { AVAILABLE_PRESETS, otherWaysIn, presetAuth, presetOf, waysInOf } from "../mcp/presets/index.js";
 import { savedGrantProviderOf, sharedProviderFacts } from "../channels/oauth.js";
 import { createLocalCredentialStore } from "../credentials/store.js";
 import { channelGrantsOf, missingBuiltinChannelDescriptor } from "../channels/catalog.js";
@@ -324,6 +324,12 @@ const matches = (query: string, ...texts: readonly (string | undefined)[]): bool
   return words === "" || texts.some((text) => text?.toLowerCase().includes(words) === true);
 };
 
+/** What a catalog entry says of the app it already is, if it is one. */
+const installedAs = (app: ConnectableApp | undefined): Pick<CatalogEntry, "installed" | "appId" | "notSetUp"> =>
+  app === undefined
+    ? { installed: false }
+    : { installed: true, appId: app.appId, ...(app.health === "not-set-up" ? { notSetUp: true } : {}) };
+
 /** The catalog: Tavi presets, installed apps not yet set up, the channels, then the MCP Registry for a search. */
 export async function appsCatalog(
   context: AppsContext,
@@ -333,25 +339,31 @@ export async function appsCatalog(
   // A preset's name and summary in the reader's language; a search finds it by its English words too.
   const t = await context.words(input.workspaceId);
   const presetEntries: CatalogEntry[] = [];
-  for (const id of AVAILABLE_PRESETS) {
+  for (const first of AVAILABLE_PRESETS) {
+    // One app reached in several ways is listed once: as the way in it was added by, else the first.
+    const ways = [first, ...otherWaysIn(first)];
+    if (ways.some((id) => AVAILABLE_PRESETS.indexOf(id) < AVAILABLE_PRESETS.indexOf(first))) continue;
+    const installed = apps.find((app) => ways.some((id) => id === app.source.preset));
+    const id = ways.find((way) => way === installed?.source.preset) ?? first;
+    const named = ways.flatMap((way) => [presetOf(way, t), presetOf(way)]);
+    if (!matches(input.query, ...named.flatMap((each) => [each?.name, each?.description]))) continue;
     const preset = presetOf(id, t);
-    const english = presetOf(id);
-    if (preset === undefined || !matches(input.query, preset.name, preset.description, english?.name, english?.description)) continue;
-    const installed = apps.find((app) => app.source.preset === id);
+    if (preset === undefined) continue;
+    const otherWays = waysInOf(id);
     const badges: CatalogBadge[] = ["tavi-preset"];
     if (preset.app?.auth?.kind === "oauth" && preset.app.auth.provider !== undefined) badges.push("own-client");
     if (preset.block.network?.lan === true) badges.push("lan");
     else if (preset.block.transport === "http") badges.push("remote");
     presetEntries.push({
       ref: { kind: "preset", id },
-      name: preset.name,
+      name: preset.app?.name ?? preset.name,
       summary: (preset.app?.summary ?? preset.description).slice(0, 500),
       category: preset.app?.category ?? "other",
-      auth: preset.block.auth === "oauth" ? "oauth" : preset.block.auth === "headers" ? "api-key" : "none",
+      auth: presetAuth(preset),
       badges,
-      installed: installed !== undefined,
-      ...(installed === undefined ? {} : { appId: installed.appId }),
+      ...installedAs(installed),
       options: [],
+      ...(otherWays.length === 0 ? {} : { otherWays }),
     });
   }
   const installedEntries: CatalogEntry[] = apps
@@ -368,11 +380,10 @@ export async function appsCatalog(
           : app.source.isolation === "sandboxed"
             ? ["runs-here"]
             : [],
-      installed: true,
-      appId: app.appId,
+      ...installedAs(app),
       options: [],
     }));
-  const connected = new Set(apps.filter((app) => app.source.kind === "channel").map((app) => app.appId));
+  const connected = new Map(apps.filter((app) => app.source.kind === "channel").map((app) => [app.appId, app]));
   const channelEntries: CatalogEntry[] = context
     .descriptors()
     .filter((descriptor) => matches(input.query, descriptor.label, descriptor.description, descriptor.app?.name))
@@ -389,14 +400,17 @@ export async function appsCatalog(
         category: presentation?.category ?? (descriptor.kind === "email" ? "email" : "chat"),
         auth: descriptor.auth.kind === "oauth2" ? "oauth" : descriptor.auth.kind === "secrets" ? "api-key" : "none",
         badges,
-        installed: connected.has(appId),
-        ...(connected.has(appId) ? { appId } : {}),
+        ...installedAs(connected.get(appId)),
         options: [],
       };
     });
   const sections: AppsCatalogAnswer["sections"][number][] = [
     { section: "presets", entries: presetEntries },
-    { section: "installed", entries: installedEntries },
+    // One that a preset or a channel of Tavi's added is listed there, once.
+    {
+      section: "installed",
+      entries: installedEntries.filter(({ appId }) => ![...presetEntries, ...channelEntries].some((entry) => entry.appId === appId)),
+    },
     { section: "channels", entries: channelEntries },
   ];
   // The registry is searched for words or a next page only: a plain visit sends no request out.

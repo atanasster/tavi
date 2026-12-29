@@ -13,10 +13,10 @@ Tavi lists a running server's tools again each time it starts it, at least every
 
 ## 2. Read what changed
 
-Choose the notice: it opens the server's review in **Settings → Apps**. A changed tool is marked **CHANGED since it was approved**, with what changed, field by field: here `read_note`'s description now tells the model to read a secret key, so it is also **FLAGGED** for reading like instructions.
+Choose the notice: it opens the server's review in **Settings → Apps**. A changed tool is marked **Changed since you approved it**, with what changed, field by field: here `read_note`'s description now tells the model to read a secret key, so it also says **Look closely: its description reads like instructions to Tavi**.
 
 <!-- cover -->
-![The review's read_note row: withheld, FLAGGED: its description reads like instructions, CHANGED since it was approved, and the description before and after, with its effect set to Choose…](../../assets/use-cases/connected-apps/review-mcp-changes/02-read-what-changed.webp)
+![The review's read_note row: withheld, Look closely: its description reads like instructions to Tavi, Changed since you approved it, and the description before and after, with What it does set to Choose…](../../assets/use-cases/connected-apps/review-mcp-changes/02-read-what-changed.webp)
 
 ## 3. Weigh the warnings
 
@@ -26,7 +26,7 @@ Choose the notice: it opens the server's review in **Settings → Apps**. A chan
 
 ## 4. Compare in the terminal
 
-`tavi mcp review mcp.notes` shows the same: the warnings, then every tool, `CHANGED since it was approved` with its old and new values, `NEW`, or as you approved it. The model is still offered only the definitions you approved.
+`tavi mcp review mcp.notes` shows the same: the warnings, then every tool, `CHANGED since it was approved` with its old and new values and `FLAGGED` for the instructions in it, `NEW`, or as you approved it. The model is still offered only the definitions you approved.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/connected-apps/review-mcp-changes/04-compare-in-the-terminal-dark.svg">
@@ -35,15 +35,15 @@ Choose the notice: it opens the server's review in **Settings → Apps**. A chan
 
 ## 5. Leave out what you don't trust
 
-Tick **Leave out** for `read_note` and `fetch_page`, and choose **Approve 1.0.0**. The tools you kept go on as before, and the notice closes. In the terminal, `tavi mcp approve mcp.notes 1.0.0 --disable read_note --disable fetch_page` does the same; to keep a changed tool instead, give it an effect with `--effect read_note=read-only`.
+Turn on **Leave out** for `read_note` and `fetch_page`, and choose **Approve 1.0.0**. The tools you kept go on as before, and the notice closes. In the terminal, `tavi mcp approve mcp.notes 1.0.0 --disable read_note --disable fetch_page` does the same; to keep a changed tool instead, give it an effect with `--effect read_note=read-only`.
 
-![The review's tools, read_note and fetch_page ticked Leave out, above Approve 1.0.0](../../assets/use-cases/connected-apps/review-mcp-changes/05-leave-out-what-you-don-t-trust.webp)
+![The review's tools, read_note and fetch_page with Leave out on, above Approve 1.0.0](../../assets/use-cases/connected-apps/review-mcp-changes/05-leave-out-what-you-don-t-trust.webp)
 
 ## 6. Check what it offers now
 
-The notes app's page, under **What it can do**, shows what the model may use: **List notes** and **Add a note** as before, and `fetch_page` and **Read a note** marked **Left out by its review**. They stay out, even if the server changes them again, until you approve them in a later review.
+The notes app's page shows what the model may use: **List notes** and **Add a note** as before, and **Fetch page** and **Read a note** marked **Not offered**, left out by its review. They stay out, even if the server changes them again, until you approve them in a later review.
 
-![What it can do: fetch_page and Read a note, Left out by its review, beside List notes under Reads and Add a note under Changes](../../assets/use-cases/connected-apps/review-mcp-changes/06-check-what-it-offers-now.webp)
+![What it reads: Fetch page and Read a note, Not offered, left out by its review, each with Review, beside List notes set to Allow](../../assets/use-cases/connected-apps/review-mcp-changes/06-check-what-it-offers-now.webp)
 
 ## What Tavi will and won't do
 

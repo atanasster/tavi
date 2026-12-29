@@ -1,3 +1,4 @@
+import type { McpPresetId } from "@tavi/contracts";
 import { describe, expect, it } from "vitest";
 
 import { appsAnswerText } from "../../src/features/apps/text.js";
@@ -13,8 +14,8 @@ describe("apps answer text", () => {
   });
 
   it("sends a keyed app to its key, and only a signed-in app to tavi apps connect", () => {
-    const add = (appId: string, pluginId: string) =>
-      appsAnswerText({ action: "add", workspaceId: "default" } as never, { added: { appId, pluginId } });
+    const add = (appId: McpPresetId, pluginId: string) =>
+      appsAnswerText({ action: "add", entry: { kind: "preset", id: appId }, workspaceId: "default" }, { added: { appId, pluginId } });
     expect(add("google-maps", "mcp.gmaps")).toBe(
       [
         "added google-maps (mcp.gmaps); give it your Maps API key in Settings → Apps, or:",
@@ -36,6 +37,7 @@ describe("apps answer text", () => {
           summary: "s",
           accounts: [],
           tools: [],
+          source: { kind: "mcp" },
           egress: { anyNetwork: false, hosts: [] },
           trust: { output: "untrusted", confidentiality: "public" },
           repairs: [],

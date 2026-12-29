@@ -3,17 +3,34 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it } from "vitest";
 
-import { AppAccountViewSchema } from "@tavi/contracts";
+import { AppAccountViewSchema, type ConnectableApp } from "@tavi/contracts";
 
-import { AccountRow } from "../../../src/features/apps/AccountRow.js";
+import { AccountRows } from "../../../src/features/apps/AccountRows.js";
 import { signInByWords } from "../../../src/features/apps/model.js";
 import { localDayWithYear } from "../../../src/lib/time.js";
-import { TimeZoneContext } from "../../../src/features/shell/Workspace.js";
+import { calendarReach } from "../../support/apps.js";
+import { InWorkspace } from "../../support/workspace.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 // 23:30 UTC on Monday is already Tuesday in Auckland and still Monday in Los Angeles.
 const AT = "2026-10-19T23:30:00.000Z";
+
+const MAIL: ConnectableApp = {
+  appId: "mail",
+  name: "Mail",
+  summary: "",
+  category: "email",
+  publisher: "Example",
+  source: { kind: "mcp", pluginIds: ["mcp.mail"], verified: "tavi-preset", isolation: "remote" },
+  auth: { kind: "oauth", client: "registration", scopes: [], stepUp: [] },
+  tools: [],
+  ...calendarReach,
+  accounts: [],
+  health: "ready",
+  repairs: [],
+  warnings: [],
+};
 
 function rowText(timeZone: string): string {
   const account = AppAccountViewSchema.parse({
@@ -27,21 +44,13 @@ function rowText(timeZone: string): string {
     people: false,
     sharing: "personal",
   });
-  const host = document.createElement("ul");
+  const host = document.createElement("div");
   const root = createRoot(host);
   act(() => {
     root.render(
-      <TimeZoneContext.Provider value={timeZone}>
-        <AccountRow
-          account={account}
-          appName="Mail"
-          busy={false}
-          canDisconnect
-          onReconnect={() => {}}
-          onDisconnect={() => {}}
-          onSharing={() => {}}
-        />
-      </TimeZoneContext.Provider>,
+      <InWorkspace timeZone={timeZone}>
+        <AccountRows app={MAIL} account={account} busy={false} onLend={() => {}} reload={() => {}} />
+      </InWorkspace>,
     );
   });
   const text = host.textContent ?? "";

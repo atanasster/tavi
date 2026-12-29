@@ -265,7 +265,7 @@ one call only (the next page asks again); the email's links allow it for the
 chat. The web inbox's plain **Allow once** (and approving a round that mixes
 browser and other calls on the chat's card) also allows that one call only.
 Settings → Permissions shows a task's browser grant as one row per site, and
-revoking it revokes the browser on that site. A worker inherits what you allowed the task that
+**Ask again** there revokes the browser on that site. A worker inherits what you allowed the task that
 spawned it, so the browser is not asked about again for each worker.
 
 Still asked about on their own, even when the browser is allowed:
@@ -792,7 +792,7 @@ gives you with the fares, and which the browser uses when no source answers.
   [--forget <host> | --forget-all]` and Settings → Abilities → Web browser list and forget them.
 - **Site profiles.** A plugin can ship site profiles for the sites it browses,
   each off until you turn it on (`tavi apps sites <app> <site> on|off`, or the
-  app's page in Connected apps). A profile's hosts open without
+  app's page in Settings → Apps). A profile's hosts open without
   `--browser-allow-host`, and its rules hold in code: pages per task and per day
   at a courtesy interval; a site Tavi never browses itself (`navigate: false`)
   only reads a page you opened; a site read for the chat only (`assist-only`)

@@ -1,4 +1,5 @@
 import { basename, extname, relative } from "node:path";
+import { pdfPasswordRef } from "./password-ref.js";
 
 import {
   DESKTOP_HOST_PREFIX,
@@ -108,9 +109,6 @@ export interface PdfToolOptions {
   /** What a workspace's scanned pages are read in (`ocrLanguageFor` its locale); absent, English. */
   readonly ocrLanguage?: (workspaceId: string) => Promise<OcrLanguage>;
 }
-
-/** The credential that holds a PDF's user password: `pdf.` and its whole sha256, so no other document opens with it. */
-export const pdfPasswordRef = (sha256: string): string => `pdf.${sha256}`;
 
 /** What OCR did for a read, as `pdf.read` and `pdf.view` say it: the pages it read or checked, and notes for what it could not. */
 function ocrSummaryOf(ocr: PdfReadOcr): Record<string, unknown> {

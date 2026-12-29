@@ -308,7 +308,7 @@ tavi plugins enable acme.units                   # runs from the next owner star
 
 Restart `tavi serve`. `tavi plugins list` should show the plugin as `ready`. If it shows `failed`, the error says why ([Part D](#part-d--when-something-goes-wrong)).
 
-**In the canvas:** Settings → Advanced → Plugins → **Install** takes a folder path on the owner's machine. The review shows the same declarations as `show`, then **Approve** and **Enable**. The page says when a restart is needed.
+**In the canvas:** Settings → Advanced → Plugins → **Install…** takes a folder path on the owner's machine. The version then stands under **To review**: **Review…** shows the same declarations as `show`, and for an update first what it asks for beyond the version that runs. **Approve** it, then turn it on under **You added**. For a plugin that is on, **Switch** beside the approved version moves it there. The page says when a restart is needed.
 
 **UI-only plugins** (only a `ui` block) run no owner code, so they enable and disable without a restart.
 
@@ -338,7 +338,7 @@ tavi credentials delete plugins.acme.fx.apiKey   # credentials are yours; remove
 - `reject acme.units 0.1.0` revokes trust in a version without removing it; a rejected version can never be approved again.
 - Built-in plugins cannot be removed, only disabled (`tavi plugins disable tavi.<id>`), and *core* built-ins not even that.
 
-In the canvas: Settings → Advanced → Plugins → the plugin → **Disable**, then **Remove**.
+In the canvas: Settings → Advanced → Plugins → turn the plugin off, which says first what stops, then **Remove…** in its **⋯** menu. **Remove…** on one that is on turns it off itself.
 
 ---
 

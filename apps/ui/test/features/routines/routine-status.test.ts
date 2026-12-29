@@ -117,7 +117,7 @@ describe("a routine's status, as its page presents it", () => {
     expect(routineStatusView(revoked).notice).toMatchObject({
       tone: "warning",
       title: "Owner no longer allowed",
-      detail: expect.stringContaining("ana was removed from People on channels"),
+      detail: expect.stringContaining("ana is no longer in People"),
     });
     // Once archived there is nothing left to do with it.
     expect(routineStatusView({ ...revoked, routine: { ...revoked.routine, status: "archived" } }).archive).toBe(false);

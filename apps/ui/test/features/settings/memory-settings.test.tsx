@@ -377,7 +377,7 @@ describe("finding memories by meaning", () => {
     const personalDisclosure = "Your personal memory is shared by all your workspaces.";
     const { client, writes, answer } = owner({ retrieval: "hybrid", retrievalConnection: "cloud" }, { personalDisclosure });
     const page = await show(client);
-    expect(row(toggle(page, "Personal memory too"))).toContain("Turning this on sends it to cloud too.");
+    expect(row(toggle(page, "Personal memory too"))).toContain("Turning this on sends them to cloud too.");
     await press(toggle(page, "Personal memory too"));
     expect(writes.at(-1)).toMatchObject({ retrievalPersonal: true });
     expect(writes.at(-1)).not.toHaveProperty("confirmed");

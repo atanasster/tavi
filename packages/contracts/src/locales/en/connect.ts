@@ -43,7 +43,7 @@ export const connect = {
   "model.preset.note.lmstudio": "Enter a server token if you enabled authentication; otherwise no cloud key is needed.",
   "model.preset.note.llamacpp":
     "Runs on this computer and needs no key. Start it with `llama-server -m <model.gguf> -c 65536`: -c sets the context a turn needs (48K or more with Tavi's tools, 8K or more with tools.profile compact). It listens on port 9931; an older build on 8080 is added with Custom.",
-  "model.preset.note.custom": "Supply an OpenAI-compatible endpoint. Local servers can be configured without a cloud key.",
+  "model.preset.note.custom": "Give the address of a server that speaks the OpenAI API. One of your own usually takes no key.",
   "model.video.disclosure":
     "With video input on, a chat that views a video sends the whole clip — every frame and its sound — to {provider} for {model}, each time it is viewed. Without it, Tavi sends at most three still images. {provider}'s own retention applies.",
   "pastChats.search.summary": { one: "Searched earlier chats · {found} found", other: "Searched earlier chats · {found} found" },

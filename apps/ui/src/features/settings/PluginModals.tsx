@@ -11,10 +11,12 @@ import { useT } from "../../lib/i18n.js";
 import type { Outcome } from "../../lib/ipc.js";
 import { withParts } from "../../ui/with-parts.js";
 import { Notice } from "../../ui/Parts.js";
+import { pluginName } from "./plugin-words.js";
 import { ProviderInstancesEditor } from "./ProviderInstancesEditor.js";
 import { Modal } from "../../ui/Modal.js";
 import { FormActions, FormFailure } from "./FormParts.js";
 import { Field } from "../../ui/Field.js";
+import { SwitchField } from "../../ui/SwitchField.js";
 import { useFormSubmit } from "../../hooks/use-action.js";
 
 export function InstallPluginModal({
@@ -117,7 +119,7 @@ export function PluginSettingsModal({
     onClose,
   );
   return (
-    <Modal title={t("settings.pluginModals.settingsTitle", { name: plugin.name })} busy={saving} onClose={onClose}>
+    <Modal title={t("settings.pluginModals.settingsTitle", { name: pluginName(plugin) })} busy={saving} onClose={onClose}>
       <form
         className="form"
         autoComplete="off"
@@ -138,23 +140,12 @@ export function PluginSettingsModal({
           return (
             <Fragment key={key}>
               {field.type === "boolean" ? (
-                <>
-                  <label htmlFor={id}>
-                    <input
-                      id={id}
-                      type="checkbox"
-                      checked={values[key] === "true"}
-                      aria-describedby={hint === "" ? undefined : `${id}-hint`}
-                      onChange={(event) => setValues({ ...values, [key]: event.target.checked ? "true" : "false" })}
-                    />{" "}
-                    {field.required === true ? t("settings.instances.required", { key: name }) : name}
-                  </label>
-                  {hint === "" ? null : (
-                    <p id={`${id}-hint`} className="muted">
-                      {hint}
-                    </p>
-                  )}
-                </>
+                <SwitchField
+                  label={field.required === true ? t("settings.instances.required", { key: name }) : name}
+                  hint={hint === "" ? undefined : hint}
+                  on={values[key] === "true"}
+                  onToggle={() => setValues({ ...values, [key]: values[key] === "true" ? "false" : "true" })}
+                />
               ) : (
                 <Field
                   id={id}

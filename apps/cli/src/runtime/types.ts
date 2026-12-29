@@ -313,7 +313,7 @@ export interface TaviRuntimeOptions {
    */
   readonly messagingOpenAttempts?: number;
   /**
-   * Whether this runtime opens the connections saved in Settings → Apps → Channels
+   * Whether this runtime opens the connections saved in Settings → Apps
    * for every workspace it serves, after importing
    * older settings files. Absent: no channel connection opens.
    */
@@ -561,7 +561,7 @@ export interface TaviRuntime {
     readonly failed: readonly { readonly connectionId: string; readonly detail: string }[];
     readonly purgeCancelled: readonly string[];
   }>;
-  /** Reads People on channels again, so a person allowed or revoked through the owner acts, or stops, at once. */
+  /** Reads Settings → People again, so a person allowed or revoked through the owner acts, or stops, at once. */
   readonly refreshPeople: () => Promise<void>;
   /**
    * Takes a `models`, `credentials` or `search` write without a restart:

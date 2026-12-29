@@ -6,12 +6,13 @@ import { describe, expect, it, vi } from "vitest";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { homeOfAccount, TasksStep } from "../../../src/features/welcome/WelcomeTasksStep.js";
 import { flush, settledBy } from "../../support/dom.js";
+import { InWorkspace } from "../../support/workspace.js";
 
 /**
  * Setup's "Where do you keep tasks?" on the canvas: Tavi's own list marks
  * the step done with nothing saved (clearing a task app saved before), a
  * connected task app is saved as `tasks.home: mcp:<server>`, and Todoist is
- * added from its preset and signed in with the Apps page's connect sheet.
+ * added from its preset by the Apps page's connect sheet, as it is signed in.
  */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -79,19 +80,21 @@ const TODOIST = {
 
 async function mount(client: SettingsClient, current: OnboardingStatus, handlers: { onDone?: () => void; onStatus?: () => void } = {}) {
   return mountFlushed(
-    <TasksStep
-      client={client}
-      workspaceId="default"
-      step={STEP}
-      status={current}
-      providerId="tavi.onboarding"
-      appsBefore={new Set()}
-      onStep={() => {}}
-      onLeave={() => {}}
-      onSettings={() => {}}
-      onDone={handlers.onDone ?? (() => {})}
-      onStatus={handlers.onStatus ?? (() => {})}
-    />,
+    <InWorkspace client={client}>
+      <TasksStep
+        client={client}
+        workspaceId="default"
+        step={STEP}
+        status={current}
+        providerId="tavi.onboarding"
+        appsBefore={new Set()}
+        onStep={() => {}}
+        onLeave={() => {}}
+        onSettings={() => {}}
+        onDone={handlers.onDone ?? (() => {})}
+        onStatus={handlers.onStatus ?? (() => {})}
+      />
+    </InWorkspace>,
   );
 }
 
@@ -149,10 +152,11 @@ describe("the tasks step", () => {
     expect(onDone).toHaveBeenCalledOnce();
   });
 
-  it("adds Todoist from its preset when it is not yet, then opens the Apps page's connect sheet", async () => {
+  it("shows what Todoist can do before it is added, and adds it only as it is signed in to", async () => {
     let added = false;
     const { client, sent } = owner({
       "apps:list": () => ({ apps: added ? [TODOIST] : [] }),
+      "apps:preview": { app: TODOIST },
       "apps:add": () => {
         added = true;
         return { added: { appId: "todoist", pluginId: "mcp.todoist" } };
@@ -161,8 +165,25 @@ describe("the tasks step", () => {
     });
     const page = await mount(client, status());
     await click(button(page, "Connect"));
-    expect(sent.find((entry) => entry.payload["action"] === "add")?.payload).toMatchObject({ entry: { kind: "preset", id: "todoist" } });
+    expect(sent.find((entry) => entry.payload["action"] === "preview")?.payload).toMatchObject({
+      entry: { kind: "preset", id: "todoist" },
+    });
     expect(document.body.textContent).toContain("Connect Todoist");
+    // Closed here, nothing was added.
+    await click(button(document.querySelector("dialog") ?? page, "Cancel"));
+    expect(added).toBe(false);
+  });
+
+  it("says why Todoist could not be shown, with nothing opened", async () => {
+    const { client } = owner({
+      "apps:list": { apps: [] },
+      "apps:preview": new Error("the preset could not be read"),
+      "onboarding:status": status(),
+    });
+    const page = await mount(client, status());
+    await click(button(page, "Connect"));
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain("the preset could not be read");
+    expect(document.querySelector("dialog")).toBeNull();
   });
 
   it("names the task home an MCP account is, and none for another", () => {

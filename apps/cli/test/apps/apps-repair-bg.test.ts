@@ -34,9 +34,9 @@ describe("a Connected app's repair in Bulgarian", () => {
   it("keeps the English byte for byte and says the same repair in Bulgarian", () => {
     const repair = mcpAccountRepair("Todoist", "needs-sign-in", facts({ state: "login-required" }));
     expect(repair?.title).toBe("Sign in to Todoist again");
-    expect(repair?.detail).toBe("its sign-in expired or was revoked");
+    expect(repair?.detail).toBe("Its sign-in expired or was revoked.");
     expect(renderTextRef(repair?.titleRef ?? { key: "" }, bg)).toBe("Влез отново в Todoist");
-    expect(renderTextRef(repair?.detailRef ?? { key: "" }, bg)).toBe("входът изтече или беше отменен");
+    expect(renderTextRef(repair?.detailRef ?? { key: "" }, bg)).toBe("Входът изтече или беше отменен.");
   });
 
   it("names every missing setting, joined the Bulgarian way", () => {

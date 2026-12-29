@@ -2,6 +2,7 @@ import type { PermissionsGrantsResult, PermissionsRulesResult, PluginView, Provi
 
 import { translateNow } from "../../lib/i18n.js";
 import { andList } from "../apps/model.js";
+import { pluginName } from "./plugin-words.js";
 import { ask, mapOutcome, type Outcome, type SettingsClient } from "../../lib/ipc.js";
 
 /** A plugins write: what changed, and whether it waits for the owner's next start. */
@@ -252,15 +253,13 @@ export const mcpActions = {
       ...(enabled ? { workspaceId } : {}),
     });
     return mapOutcome(written, () =>
-      enabled
-        ? translateNow("settings.mcpApi.enabledIn", { pluginId, workspaceId })
-        : translateNow("settings.pluginsApi.disabled", { pluginId }),
+      enabled ? translateNow("settings.mcpApi.enabledIn", { pluginId }) : translateNow("settings.pluginsApi.disabled", { name: pluginId }),
     );
   },
   async people(client: SettingsClient, pluginId: string, on: boolean, workspaceId: string): Promise<Outcome<string | undefined>> {
     const set = await ask(client, "mcp", { action: "people", pluginId, on, workspaceId });
     return mapOutcome(set, () =>
-      on ? translateNow("settings.mcpApi.peopleOn", { pluginId, workspaceId }) : translateNow("settings.mcpApi.peopleOff", { pluginId }),
+      on ? translateNow("settings.mcpApi.peopleOn", { pluginId }) : translateNow("settings.mcpApi.peopleOff", { pluginId }),
     );
   },
   async off(client: SettingsClient): Promise<Outcome<string | undefined>> {
@@ -270,6 +269,9 @@ export const mcpActions = {
   logs: (client: SettingsClient, pluginId: string) =>
     ask<{ readonly logs: { readonly lines: readonly string[] } }>(client, "mcp", { action: "logs", pluginId, lines: 200 }),
 };
+
+/** A plugin as its page calls it: what is done is said of its name, and asked by its id. */
+type NamedPlugin = Pick<PluginView, "id" | "name" | "words">;
 
 export const pluginActions = {
   /** The plugins, their words in `workspaceId`'s language (the owner's default workspace's when absent). */
@@ -288,62 +290,64 @@ export const pluginActions = {
   async install(client: SettingsClient, path: string): Promise<Outcome<string | undefined>> {
     const written = await ask<PluginWrite>(client, "plugins", { action: "install", path });
     if (!written.ok) return written;
-    const result = written.value.result as { pluginId?: string; version?: string; created?: boolean } | undefined;
+    const result = written.value.result as { pluginId?: string; name?: string; version?: string; created?: boolean } | undefined;
     if (!result?.pluginId || !result?.version) {
       return { ok: false, message: translateNow("settings.pluginsApi.badInstall") };
     }
-    const { pluginId, version, created = false } = result;
+    const { pluginId, version, name = pluginId, created = false } = result;
     return {
       ok: true,
-      value: translateNow(created ? "settings.pluginsApi.installed" : "settings.pluginsApi.alreadyInstalled", { pluginId, version }),
+      value: translateNow(created ? "settings.pluginsApi.installed" : "settings.pluginsApi.alreadyInstalled", { name, version }),
     };
   },
   /**
    * Approve or reject a version. A page's approval runs it as a confined
    * worker: an in-process one is `tavi plugins approve --in-process`'s alone.
    */
-  async decide(client: SettingsClient, pluginId: string, version: string, approve: boolean): Promise<Outcome<string | undefined>> {
-    const written = await ask<PluginWrite>(client, "plugins", { action: approve ? "approve" : "reject", pluginId, version });
-    if (!written.ok) return written;
-    const isolation = (written.value.result as { isolation?: string } | undefined)?.isolation;
-    const key = approve
-      ? isolation === "process"
-        ? "settings.pluginsApi.approvedWorker"
-        : isolation === "in-process"
-          ? "settings.pluginsApi.approvedInProcess"
-          : "settings.pluginsApi.approved"
-      : isolation === "process"
-        ? "settings.pluginsApi.rejectedWorker"
-        : isolation === "in-process"
-          ? "settings.pluginsApi.rejectedInProcess"
-          : "settings.pluginsApi.rejected";
-    return { ok: true, value: pluginNote(written.value, translateNow(key, { pluginId, version })) };
-  },
-  async setEnabled(client: SettingsClient, pluginId: string, enabled: boolean): Promise<Outcome<string | undefined>> {
-    const written = await ask<PluginWrite>(client, "plugins", { action: enabled ? "enable" : "disable", pluginId });
+  async decide(client: SettingsClient, plugin: NamedPlugin, version: string, approve: boolean): Promise<Outcome<string | undefined>> {
+    const written = await ask<PluginWrite>(client, "plugins", { action: approve ? "approve" : "reject", pluginId: plugin.id, version });
     return mapOutcome(written, (value) =>
-      pluginNote(value, translateNow(enabled ? "settings.pluginsApi.enabled" : "settings.pluginsApi.disabled", { pluginId })),
+      pluginNote(
+        value,
+        translateNow(approve ? "settings.pluginsApi.approved" : "settings.pluginsApi.rejected", { name: pluginName(plugin), version }),
+      ),
+    );
+  },
+  async setEnabled(client: SettingsClient, plugin: NamedPlugin, enabled: boolean): Promise<Outcome<string | undefined>> {
+    const written = await ask<PluginWrite>(client, "plugins", { action: enabled ? "enable" : "disable", pluginId: plugin.id });
+    return mapOutcome(written, (value) =>
+      pluginNote(
+        value,
+        translateNow(enabled ? "settings.pluginsApi.enabled" : "settings.pluginsApi.disabled", { name: pluginName(plugin) }),
+      ),
+    );
+  },
+  /** Moves a plugin that is on to the version approved last, which its owner starts next time. */
+  async switchTo(client: SettingsClient, plugin: NamedPlugin, version: string): Promise<Outcome<string | undefined>> {
+    const written = await ask<PluginWrite>(client, "plugins", { action: "enable", pluginId: plugin.id });
+    return mapOutcome(written, (value) =>
+      pluginNote(value, translateNow("settings.pluginsApi.switched", { name: pluginName(plugin), version })),
     );
   },
   async configure(
     client: SettingsClient,
-    pluginId: string,
+    plugin: NamedPlugin,
     set: Readonly<Record<string, string | number | boolean>>,
     unset: readonly string[],
     instances?: readonly ProviderInstanceConfig[],
   ): Promise<Outcome<string | undefined>> {
     const written = await ask<PluginWrite>(client, "plugins", {
       action: "config",
-      pluginId,
+      pluginId: plugin.id,
       set,
       unset,
       ...(instances === undefined ? {} : { instances }),
     });
-    return mapOutcome(written, (value) => pluginNote(value, translateNow("settings.pluginsApi.configured", { pluginId })));
+    return mapOutcome(written, (value) => pluginNote(value, translateNow("settings.pluginsApi.configured", { name: pluginName(plugin) })));
   },
   /** Confirmed in the page, which says first when a channel's purge is owed. */
-  async remove(client: SettingsClient, pluginId: string): Promise<Outcome<string | undefined>> {
-    const written = await ask<PluginWrite>(client, "plugins", { action: "remove", pluginId, yes: true });
-    return mapOutcome(written, (value) => pluginNote(value, translateNow("settings.pluginsApi.removed", { pluginId })));
+  async remove(client: SettingsClient, plugin: NamedPlugin): Promise<Outcome<string | undefined>> {
+    const written = await ask<PluginWrite>(client, "plugins", { action: "remove", pluginId: plugin.id, yes: true });
+    return mapOutcome(written, (value) => pluginNote(value, translateNow("settings.pluginsApi.removed", { name: pluginName(plugin) })));
   },
 };

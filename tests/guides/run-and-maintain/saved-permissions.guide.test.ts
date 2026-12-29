@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 
 import { spanning } from "../support/automation.js";
+import { pressRow, settingGroup, settingRow } from "../support/settings.js";
 import { askForApproval, dismissChecklist, turnEnded } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
@@ -14,25 +15,27 @@ interface Grants {
 const rules = (walk: { taviJson<T>(...args: string[]): T }) => walk.taviJson<Rules>("permissions", "list").rules;
 const grants = (walk: { taviJson<T>(...args: string[]): T }) => walk.taviJson<Grants>("permissions", "grants").grants;
 
+/** The group of what an approval allowed for a chat. */
+const FOR_NOW = "For one chat, or until tomorrow";
+
 walkGuide("run-and-maintain/saved-permissions", {
   configured: true,
   model: true,
   steps: {
     "open-the-rules": async (walk) => {
       const page = await walk.open("/settings/permissions");
-      const heading = page.getByRole("heading", { name: "Rules" });
-      // Your rules lead; the shipped ones are folded under their count until opened.
-      const own = page.locator("section.settings ul.rows").first().locator("li");
-      await own.first().waitFor();
-      const shipped = page.locator("details.rules-shipped");
-      await shipped.locator("summary").click();
-      const rows = page.locator("section.settings ul.rows").first().locator("li").or(shipped.locator("ul.rows li"));
-      await shipped.locator("ul.rows li").first().waitFor();
-      expect(await rows.count()).toBe(rules(walk).length);
-      // Every rule on one screen: the list is taller than the window.
+      const own = settingGroup(page, "You always allow");
+      await settingRow(page, "Search the web", own).waitFor();
+      // What Tavi comes with is folded under its count until opened.
+      const shipped = page.locator("details.setting-fold");
+      await shipped.locator("> summary").click();
+      await shipped.locator(".setting-row").first().waitFor();
+      const count = (source: string) => rules(walk).filter((rule) => rule.source === source).length;
+      expect(await own.locator(".setting-row").count()).toBe(count("operator"));
+      expect(await shipped.locator(".setting-row").count()).toBe(count("shipped"));
+      // Every rule on one screen: the page is taller than the window.
       await page.setViewportSize({ width: 1280, height: 2400 });
-      await heading.evaluate((element) => element.scrollIntoView({ block: "start" }));
-      const span = await spanning(page, heading, rows.last());
+      const span = await spanning(page, own, shipped);
       await walk.shot(span.box);
       await span.remove();
       await page.setViewportSize({ width: 1280, height: 800 });
@@ -40,12 +43,10 @@ walkGuide("run-and-maintain/saved-permissions", {
     },
     "check-the-untrusted-content-guard": async (walk) => {
       const page = await walk.page();
-      const heading = page.getByRole("heading", { name: "Untrusted content" });
-      await heading.scrollIntoViewIfNeeded();
-      await expect(page.getByLabel("taint mode").textContent()).resolves.toContain("Ask (enforce)");
-      const span = await spanning(page, heading, page.getByText("A likely injection in a page"));
-      await walk.shot(span.box);
-      await span.remove();
+      const protection = settingGroup(page, "Protection");
+      await protection.scrollIntoViewIfNeeded();
+      await expect(settingRow(page, "Orders hidden in pages, mail and files", protection).textContent()).resolves.toContain("Asks you");
+      await walk.shot(protection);
       expect(walk.tavi("permissions", "taint")).toMatch(/security\.taint = enforce/);
     },
     "see-what-a-chat-was-allowed": async (walk) => {
@@ -61,19 +62,16 @@ walkGuide("run-and-maintain/saved-permissions", {
       await turnEnded(page);
       expect(grants(walk).map((grant) => grant.toolId)).toEqual(["fs.write"]);
       await walk.open("/settings/permissions");
-      const heading = page.getByRole("heading", { name: "Chat grants" });
-      const row = page.locator("li").filter({ has: page.getByRole("button", { name: "Revoke" }) });
-      await row.waitFor();
-      await heading.scrollIntoViewIfNeeded();
-      const span = await spanning(page, heading, row);
-      await walk.shot(span.box);
-      await span.remove();
+      const allowed = settingGroup(page, FOR_NOW);
+      await settingRow(page, "Write files in its folders", allowed).waitFor();
+      await allowed.scrollIntoViewIfNeeded();
+      await walk.shot(allowed);
     },
     "revoke-a-grant": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: "Revoke" }).click();
+      await pressRow(page, "Write files in its folders", "Ask again");
       await expect.poll(() => grants(walk).length, { timeout: 15_000 }).toBe(0);
-      await page.getByText("No chat grants.").waitFor();
+      await settingRow(page, "Nothing now", settingGroup(page, FOR_NOW)).waitFor();
       const screen = await walk.terminal({ title: "tavi permissions grants", args: ["permissions", "grants"], lines: 4 });
       expect(screen.join("\n")).toContain("no chat grants");
     },

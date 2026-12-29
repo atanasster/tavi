@@ -160,7 +160,7 @@ describe("apps on the owner", () => {
       ).ok,
     ).toBe(true);
     expect(await ruleIds("other")).not.toContain(pageRuleId("mcp.raw.echo"));
-    expect(logged).toHaveBeenCalledWith("a Connected apps page removed its own tool rule", {
+    expect(logged).toHaveBeenCalledWith("an app's page removed its own tool rule", {
       ruleId: pageRuleId("mcp.raw.echo"),
       workspaceId: "*",
       actor: "operator:ui",

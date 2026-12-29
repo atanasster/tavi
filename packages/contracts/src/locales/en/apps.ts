@@ -2,11 +2,10 @@
 export const apps = {
   // A Connected app's repair: its button (the title) and its cause (the detail), as `apps/health.ts` builds them.
   "app.repair.stopped": "{app} stopped working",
-  "app.repair.restarting": "restarting after a failure",
-  "app.repair.failedRepeatedly": "it failed repeatedly",
+  "app.repair.restarting": "It failed, and is starting again.",
+  "app.repair.failedRepeatedly": "It failed several times in a row.",
   "app.repair.signInAgain": "Sign in to {app} again",
   "app.repair.signInAgainBy": "Sign in to {app} again by {date}",
-  "app.repair.signInLapsed": "its sign-in expired or was revoked",
   "app.repair.weeklyLearned":
     "It was signed out 7 days after signing in, as an app in Testing is. Tavi now expects a weekly sign-in and reminds you a day before.",
   "app.repair.weeklyDue": "Its weekly sign-in is due: its provider signs an app in Testing out every 7 days.",
@@ -19,7 +18,7 @@ export const apps = {
   "app.repair.versionWaits": "Version {versions} waits for your review.",
   "app.repair.aVersionWaits": "A version waits for your review.",
   "app.repair.toolsWaiting": {
-    one: "{n} of its tools are new or changed and won't be used until you review them.",
+    one: "{n} of its tools is new or changed and won't be used until you review it.",
     other: "{n} of its tools are new or changed and won't be used until you review them.",
   },
   "app.repair.finishSetup": "Finish setting up {app}",
@@ -33,12 +32,14 @@ export const apps = {
   "app.repair.turnOn": "Turn {app} on",
   "app.repair.offNoTools": "It is turned off; its tools aren't offered.",
   "app.repair.off": "It is turned off.",
+  "app.repair.sharingEnded": "{app} is no longer used by other people",
+  "app.repair.sharingEndedWhy": "It is Personal now, so the people you allowed can no longer use it. Mark it Shared to let them again.",
   "app.repair.mcpOn": "Turn MCP on",
   "app.repair.mcpOff": "Every MCP app is off.",
   "app.repair.pasteToken": "Paste a new {app} token",
   "app.repair.tokenRefused": "Its token was refused: it was revoked or reset at the provider.",
   "app.repair.reconnect": "Reconnect {app}",
-  "app.repair.signInLapsedSentence": "Its sign-in expired or was revoked.",
+  "app.repair.signInLapsed": "Its sign-in expired or was revoked.",
   "app.repair.fixSettings": "Fix {app}'s settings at its provider",
   "app.repair.fixSettingsS": "Fix {app}' settings at its provider",
   "app.repair.providerRefused":
@@ -47,6 +48,7 @@ export const apps = {
   "app.repair.connectionOff": "The connection is turned off.",
   "app.repair.connectionFailed": "The connection failed.",
   "app.repair.failedToStart": "It failed to load or start.",
+  "app.channel.gone": "This channel is no longer installed, so nobody is answered on it. Install it again, or remove it here.",
   // An MCP server's question during a call (`mcp/elicitation.ts`): its frame, hints and buttons. The server's own words are shown as written.
   "mcp.elicit.decline": "Decline",
   "mcp.elicit.done": "Done",

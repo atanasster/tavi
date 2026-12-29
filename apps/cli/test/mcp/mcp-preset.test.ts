@@ -4,14 +4,14 @@ import { describe, expect, it, afterEach } from "vitest";
 
 import { parseArgs } from "../../src/cli/parse.js";
 import { endpointFor } from "../../src/features/mcp/actions.js";
-import { mcpAddManifest } from "../../src/features/mcp/add.js";
+import { mcpAddManifest } from "../../src/features/mcp/manifest.js";
 import { argumentFloor } from "../../src/features/mcp/bridge.js";
 import { GOOGLE_MAPS_PRESET } from "../../src/features/mcp/presets/google-maps.js";
 import { otherWaysIn } from "../../src/features/mcp/presets/index.js";
 import { EXIT, main } from "../../src/main.js";
 import { capture } from "../support/attached-owner.js";
 import { HOMEASSISTANT_PRESET } from "../../src/features/mcp/presets/homeassistant.js";
-import { PRESET_SLUGS } from "../../src/features/apps/owner.js";
+import { PRESET_SLUGS } from "../../src/features/apps/slugs.js";
 import { TODOIST_PRESET, TODOIST_TOKEN_PRESET } from "../../src/features/mcp/presets/todoist.js";
 import { HOSTED_PRESETS } from "../../src/features/mcp/presets/hosted.js";
 import { decide, observeTools } from "../../src/features/mcp/review.js";

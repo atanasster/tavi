@@ -44,7 +44,7 @@ Each chat has a working folder. With `tavi serve` still stopped, run `tavi tasks
 
 ## 5. Start over
 
-To go back to a fresh install, run `tavi reset --yes`, or choose **Reset instance…** at the bottom of **Settings → Advanced** and type `reset`. Every chat, memory, schedule, setting, saved key and installed plugin is deleted, and nothing is kept, so back up first. Any file of yours in the data directory is left where it is, and named.
+To go back to a fresh install, run `tavi reset --yes`, or choose **Delete…** beside **Delete everything**, last in **Settings → Advanced**, and type `reset`. Every chat, memory, schedule, setting, saved key and installed plugin is deleted, and nothing is kept, so back up first. Any file of yours in the data directory is left where it is, and named.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/run-and-maintain/free-up-space/05-start-over-dark.svg">

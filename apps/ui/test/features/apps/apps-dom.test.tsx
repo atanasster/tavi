@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import axe from "axe-core";
 import { act, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { ClientResponse } from "@tavi/client/browser";
 import type { AppsCatalogAnswer, ConnectableApp } from "@tavi/contracts";
@@ -12,25 +12,14 @@ import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { clickSettled as click, mountSettled as mount, rerender, settle, unmountAll } from "../../support/dom.js";
 import { calendarAccount, calendarReach } from "../../support/apps.js";
+import { choiceOf, choose, groupOf, isOn, rowIn, rowNames, switchOf } from "../../support/setting-rows.js";
+import { close, offeredWords, open, pick } from "../../pick.js";
 
 /** Settings → Apps: what the page shows, and what each control asks the owner. */
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const originalMatchMedia = window.matchMedia;
-const phone = (on: boolean): void => {
-  window.matchMedia = ((query: string) => ({
-    matches: on && query.includes("720px"),
-    media: query,
-    addEventListener: () => undefined,
-    removeEventListener: () => undefined,
-  })) as unknown as typeof window.matchMedia;
-};
-beforeEach(() => phone(false));
-afterEach(() => {
-  window.matchMedia = originalMatchMedia;
-  vi.restoreAllMocks();
-});
+afterEach(() => vi.restoreAllMocks());
 
 async function type(input: Element | null | undefined, value: string): Promise<void> {
   if (!(input instanceof HTMLInputElement)) throw new Error("no input");
@@ -56,6 +45,20 @@ async function axeClean(element: HTMLElement): Promise<void> {
   });
   expect(result.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.html).join(" | ")}`)).toEqual([]);
 }
+
+/** An app of the catalog, by its name. */
+const entryOf = (view: ParentNode, name: string): HTMLElement => {
+  const found = [...view.querySelectorAll<HTMLElement>(".apps-catalog button")].find(
+    (row) => row.querySelector(".setting-name")?.textContent === name,
+  );
+  if (found === undefined) throw new Error(`the catalog has no ${name}`);
+  return found;
+};
+/** The button of the row called `name`, by its words; its first without them. */
+const press = async (view: ParentNode, name: string, words?: string): Promise<void> => {
+  const row = rowIn(view, name);
+  await click(words === undefined ? row.querySelector("button") : button(row, words));
+};
 
 const NOW = "2026-10-16T09:00:00.000Z";
 
@@ -221,6 +224,48 @@ const POST = {
   settings: [{ key: "domain", label: "Domain", required: true }],
 };
 
+/** Todoist as the catalog previews it, and as it is once added: one account, not signed in to yet. */
+const todoistToCome = (keyed = false): ConnectableApp => {
+  const { clientSetup: _setup, ...base } = app();
+  return {
+    ...base,
+    appId: "todoist",
+    name: "Todoist",
+    summary: "Add, find and complete your tasks.",
+    category: "tasks",
+    source: { ...base.source, pluginIds: ["mcp.todoist"], preset: "todoist" },
+    auth: keyed
+      ? { kind: "api-key", fields: [{ key: "apiToken", label: "API token", type: "credential", required: true, advanced: false }] }
+      : { kind: "oauth", client: "registration", scopes: [], stepUp: [] },
+    otherWays: keyed ? [{ preset: "todoist", auth: "oauth" }] : [{ preset: "todoist-token", auth: "api-key" }],
+    tools: [],
+    accounts: [
+      { ...calendarAccount, accountId: "mcp.todoist", label: "Todoist", identity: undefined, signedInAt: undefined, health: "not-set-up" },
+    ],
+    health: "not-set-up",
+  };
+};
+/** A mail channel that signs in, before it does. */
+const mailToCome = (): ConnectableApp => ({
+  ...todoistToCome(),
+  appId: "mail",
+  name: "Mail",
+  category: "email",
+  source: { kind: "channel", pluginIds: [], verified: "built-in", isolation: "in-process" },
+  otherWays: [],
+  accounts: [{ ...calendarAccount, accountId: "mail", label: "Mail", identity: undefined, signedInAt: undefined, health: "not-set-up" }],
+});
+
+/** A calendar app a home set up with a key, in place of a sign-in. */
+const keyedApp = (extra: Partial<ConnectableApp> = {}): ConnectableApp => {
+  const { clientSetup: _setup, ...base } = app();
+  return {
+    ...base,
+    auth: { kind: "api-key", fields: [{ key: "apiKey", label: "API key", type: "credential", required: true, advanced: false }] },
+    ...extra,
+  };
+};
+
 function owner(
   apps: readonly ConnectableApp[],
   options: {
@@ -233,8 +278,12 @@ function owner(
     readonly keyUnchecked?: boolean;
     /** Where the credential store's at-rest key is, as Settings → Advanced → Stored keys reads it; absent, an owner that says nothing. */
     readonly encryption?: "none" | "file" | "keychain";
+    /** Todoist is reached with a token in place of a sign-in. */
+    readonly keyed?: boolean;
     /** A Todoist added already by its other way in: an add without `switch` is refused with the offer. */
     readonly otherWayIn?: boolean;
+    /** What the owner answers in place of the stub's own, for the actions a test is about; `undefined` leaves it to the stub. */
+    readonly answers?: (body: Record<string, unknown>) => Promise<ClientResponse> | ClientResponse | undefined;
   } = {},
 ) {
   const sent: { readonly command: string; readonly payload: Record<string, unknown> }[] = [];
@@ -242,30 +291,47 @@ function owner(
     request: async (command, payload) => {
       const body = payload as Record<string, unknown>;
       sent.push({ command, payload: body });
+      const own = options.answers?.(body);
+      if (own !== undefined) return await own;
       if (command === "apps" && body["action"] === "list") return { ok: true, result: { apps } } as ClientResponse;
       if (command === "credentials" && body["action"] === "list" && options.encryption !== undefined)
         return { ok: true, result: { credentials: [], unusable: [], encryption: { kept: options.encryption } } } as ClientResponse;
       if (command === "apps" && body["action"] === "show")
-        return { ok: true, result: { app: apps.find((candidate) => candidate.appId === body["appId"]) } } as ClientResponse;
+        return {
+          ok: true,
+          result: {
+            app:
+              apps.find((candidate) => candidate.appId === body["appId"]) ??
+              (body["appId"] === "todoist" ? todoistToCome(options.keyed === true) : mailToCome()),
+          },
+        } as ClientResponse;
       if (command === "apps" && body["action"] === "add" && options.otherWayIn === true && body["switch"] !== true)
         return {
           ok: false,
           error: {
             code: "CONFLICT",
-            message: "mcp.todoist is already added as Todoist (API token)",
+            message: "mcp.todoist is already added",
             details: {
               switch: {
-                appId: "todoist-token",
-                name: "Todoist (API token)",
+                appId: "todoist",
+                name: "Todoist",
                 pluginIds: ["mcp.todoist"],
-                to: "todoist",
-                toName: "Todoist",
+                to: (body["entry"] as { readonly id: string }).id,
+                auth: (body["entry"] as { readonly id: string }).id === "todoist" ? "oauth" : "api-key",
               },
             },
           },
         } as ClientResponse;
       if (command === "apps" && body["action"] === "add")
-        return { ok: true, result: { added: { appId: "calendar-app", pluginId: "mcp.cal" } } } as ClientResponse;
+        return { ok: true, result: { added: { appId: "todoist", pluginId: "mcp.todoist" } } } as ClientResponse;
+      if (command === "apps" && body["action"] === "preview") {
+        const { providerId } = body["entry"] as { readonly providerId?: string };
+        return {
+          ok: true,
+          result: { app: providerId === undefined ? todoistToCome(options.keyed === true) : mailToCome() },
+        } as ClientResponse;
+      }
+      if (command === "apps" && body["action"] === "discard") return { ok: true, result: { discarded: true } } as ClientResponse;
       if (command === "apps" && body["action"] === "catalog") return { ok: true, result: { catalog: CATALOG } } as ClientResponse;
       if (command === "channels" && body["action"] === "catalog")
         return { ok: true, result: { channels: [CHAT, ROOMS, POST] } } as ClientResponse;
@@ -356,23 +422,29 @@ function owner(
   return { client, sent };
 }
 
+/** The owner's refusal, in its words. */
+const refused = (message: string): ClientResponse => ({ ok: false, error: { code: "UNAVAILABLE", message } }) as ClientResponse;
+
 /** The page as the shell holds it: where it is lives in state, as the route does. */
 function Harness({
   client,
   start,
   moves,
   opened,
+  pages = [],
 }: {
   readonly client: SettingsClient;
   readonly start: AppsWhere;
   readonly moves: AppsWhere[];
   readonly opened: string[];
+  /** The other pages of Settings that were asked for. */
+  readonly pages?: string[];
 }) {
   const [where, setWhere] = useState(start);
   return (
     <InWorkspace client={client} workspaceId="default">
       <ConnectedApps
-        onOpen={() => undefined}
+        onOpen={(view, sub) => pages.push([view, sub].filter((part) => part !== undefined).join("/"))}
         where={where}
         onOpenTask={(taskId) => opened.push(taskId)}
         onWhere={(next) => {
@@ -384,16 +456,19 @@ function Harness({
   );
 }
 
-async function page(apps: readonly ConnectableApp[], where: AppsWhere = { tab: "connected" }, options: Parameters<typeof owner>[1] = {}) {
+async function page(apps: readonly ConnectableApp[], where: AppsWhere = {}, options: Parameters<typeof owner>[1] = {}) {
   const { client, sent } = owner(apps, options);
   const moves: AppsWhere[] = [];
   const opened: string[] = [];
-  const view = await mount(<Harness client={client} start={where} moves={moves} opened={opened} />);
-  return { view, sent, moves, opened };
+  const pages: string[] = [];
+  const view = await mount(<Harness client={client} start={where} moves={moves} opened={opened} pages={pages} />);
+  /** What was asked of the owner to do: every payload of `action`. */
+  const asked = (action: string) => sent.filter(({ payload }) => payload["action"] === action).map(({ payload }) => payload);
+  return { view, sent, asked, moves, opened, pages };
 }
 
-describe("the Connected list", () => {
-  it("groups apps by health, filters to those that need you, and offers each one's fix", async () => {
+describe("the apps there are", () => {
+  it("groups apps by health, says on each what is wrong or whose it is, and opens its page", async () => {
     const broken = app({
       appId: "mail-app",
       name: "Mail",
@@ -411,24 +486,23 @@ describe("the Connected list", () => {
     });
     const paused = app({ appId: "home-app", name: "Home", health: "paused", accounts: [] });
     const { view, moves } = await page([broken, app(), paused]);
-    const headings = [...view.querySelectorAll("h2")].map((heading) => heading.textContent);
-    expect(headings).toEqual(["Needs you", "Connected", "Paused"]);
-    expect(view.textContent).toContain("work@example.com");
-    expect(view.textContent).toContain("Needs sign-in");
-    await click(button(view, "Needs you only"));
-    expect([...view.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Needs you", "Paused"]);
-    await click(button(view, "Sign in to Mail again"));
-    expect(moves.at(-1)).toEqual({ tab: "connected", appId: "mail-app", connect: true });
+    expect([...view.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Needs you", "Connected", "Paused", "More"]);
+    expect(rowNames(groupOf(view, "Needs you"))).toEqual(["Mail"]);
+    expect(rowIn(view, "Mail").textContent).toContain("Its sign-in expired or was revoked");
+    expect(rowIn(view, "Mail").textContent).toContain("Needs sign-in");
+    // One that works says whose it is, and nothing of how it is: the group does.
+    expect(rowIn(view, "Calendar").textContent).toContain("you@example.com");
+    expect(rowIn(view, "Calendar").querySelector(".setting-value")?.textContent).not.toBe("Connected");
+    expect(rowIn(view, "Mail").getAttribute("href")).toBe("/settings/apps/mail-app");
+    await click(rowIn(view, "Mail"));
+    expect(moves.at(-1)).toEqual({ appId: "mail-app" });
   });
 
   it("takes a keyed app left before its key back to its sheet's key step", async () => {
-    const { clientSetup: _setup, ...base } = app();
-    const maps: ConnectableApp = {
-      ...base,
+    const maps = keyedApp({
       appId: "maps-app",
       name: "Maps",
       health: "not-set-up",
-      auth: { kind: "api-key", fields: [{ key: "apiKey", label: "API key", type: "credential", required: true, advanced: false }] },
       accounts: [{ ...app().accounts[0]!, accountId: "mcp.maps", health: "not-set-up" }],
       repairs: [
         {
@@ -439,75 +513,79 @@ describe("the Connected list", () => {
           cli: "tavi plugins config mcp.maps --set apiKey=…",
         },
       ],
-    };
-    const { view, moves } = await page([maps]);
-    await click(button(view, "Finish setting up Maps"));
-    expect(moves.at(-1)).toEqual({ tab: "connected", appId: "maps-app", connect: true });
+    });
+    const { view, moves } = await page([maps], { appId: "maps-app" });
+    await press(groupOf(view, "Needs you"), "Finish setting up Maps");
+    expect(moves.at(-1)).toEqual({ appId: "maps-app", connect: true });
     expect(view.querySelector("dialog li[aria-current='step']")?.textContent).toContain("Your key");
   });
 
   it("takes a keyed app whose key was refused back to its key step, saying it was refused", async () => {
-    const { clientSetup: _setup, ...base } = app();
     const refused = "Its server refused your Todoist API token: check it and paste it again.";
-    const todoist: ConnectableApp = {
-      ...base,
-      appId: "todoist-token",
-      name: "Todoist (API token)",
+    const todoist = keyedApp({
+      appId: "todoist",
+      name: "Todoist",
       health: "not-set-up",
-      auth: {
-        kind: "api-key",
-        fields: [{ key: "apiToken", label: "Your Todoist API token", type: "credential", required: true, advanced: false }],
-      },
       accounts: [{ ...app().accounts[0]!, accountId: "mcp.todoist", health: "not-set-up" }],
       repairs: [
         {
           kind: "finish-setup",
           accountId: "mcp.todoist",
-          title: "Finish setting up Todoist (API token)",
+          title: "Finish setting up Todoist",
           detail: refused,
+          detailRef: { key: "app.repair.keyRefused", params: { key: "your Todoist API token" } },
           cli: "tavi credentials set plugins.mcp.todoist.apiToken --file … && tavi mcp probe mcp.todoist",
         },
       ],
-    };
-    const { view } = await page([todoist]);
-    await click(button(view, "Finish setting up Todoist (API token)"));
+    });
+    const { view } = await page([todoist], { appId: "todoist" });
+    // Its account finishes its setup, and has no test until a key is given again.
+    const account = [...rowIn(view, "you@example.com").querySelectorAll("button")].map((each) => each.textContent);
+    expect(account).toContain("Finish setting up");
+    expect(account).not.toContain("Sign in");
+    expect(account).not.toContain("Test");
+    await press(groupOf(view, "Needs you"), "Finish setting up Todoist");
     const dialog = view.querySelector("dialog");
     expect(dialog?.querySelector("li[aria-current='step']")?.textContent).toContain("Your key");
     expect(dialog?.querySelector(".apps-step")?.textContent).toContain(refused);
-    // Its page's account row finishes its setup, and has no test until a key is given again.
-    const detail = (await page([todoist], { tab: "connected", appId: "todoist-token" })).view;
-    const labels = [...detail.querySelectorAll(".apps-account button")].map((each) => each.textContent);
-    expect(labels).toContain("Finish setting up");
-    expect(labels).not.toContain("Sign in");
-    expect(labels).not.toContain("Test");
   });
 
-  it("says what to do when nothing is connected", async () => {
-    const { view, moves } = await page([]);
+  it("says what to do when nothing is connected, and leads to the catalog", async () => {
+    const { view, pages } = await page([]);
     expect(view.textContent).toContain("No apps yet. Connect your calendar, to-dos and home so Tavi can plan around your day.");
-    await click(button(view, "Discover apps"));
-    expect(moves.at(-1)).toEqual({ tab: "discover" });
+    expect(rowNames(view)).toEqual(["Find an app", "Address for incoming messages"]);
+    await click(rowIn(view, "Find an app"));
+    await click(rowIn(view, "Address for incoming messages"));
+    expect(pages).toEqual(["apps/discover", "apps/incoming"]);
   });
 
-  it("features Tavi's presets when nothing is connected, each opening Discover on it", async () => {
-    const { view, moves } = await page([]);
-    await click(button(view, "Add Todoist"));
-    expect(moves.at(-1)).toEqual({ tab: "discover", query: "Todoist" });
+  it("pauses every app at once, once that is confirmed", async () => {
+    const { view, sent } = await page([app()]);
+    await press(view, "Pause every app");
+    const dialog = view.querySelector("dialog") as HTMLElement;
+    expect(sent.some(({ command }) => command === "mcp")).toBe(false);
+    await click(button(dialog, "Pause them all"));
+    expect(sent.find(({ command }) => command === "mcp")?.payload).toEqual({ action: "switch", on: false });
+    expect(view.textContent).toContain("Every app is paused.");
+    unmountAll();
+    // Nothing to pause where only channels are connected: they keep answering.
+    const mail = await page([{ ...mailToCome(), health: "ready" }]);
+    expect(rowNames(mail.view)).not.toContain("Pause every app");
   });
 
-  it("filters by category when it lists more than one, and says when each must sign in again", async () => {
+  it("offers a search once there are many, and says when each must sign in again", async () => {
     const weekly = app({ accounts: [{ ...app().accounts[0]!, nextSignInBy: "2026-10-20T09:00:00.000Z" }] });
     const home = app({ appId: "home-app", name: "Home", category: "home", accounts: [] });
-    // A few apps that all work: no search, no filters, and no badge repeating the Connected heading.
     const few = await page([weekly, home]);
     expect(few.view.textContent).toMatch(/Sign in again by /);
-    expect(few.view.querySelector(".apps-filters")).toBeNull();
-    expect(few.view.querySelector(".apps-row .badge")).toBeNull();
+    expect(few.view.querySelector('input[type="search"]')).toBeNull();
     unmountAll();
-    const more = [1, 2, 3, 4].map((index) => app({ appId: `extra-${index}`, name: `Extra ${index}`, accounts: [] }));
+    const more = [1, 2, 3, 4, 5, 6].map((index) => app({ appId: `extra-${index}`, name: `Extra ${index}`, accounts: [] }));
     const { view } = await page([weekly, home, ...more]);
-    await click(button(view, "Home"));
-    expect([...view.querySelectorAll(".apps-row")].map((row) => row.querySelector("button")?.textContent)).toEqual(["Home"]);
+    await type(view.querySelector('input[type="search"]'), "Home");
+    expect(rowNames(groupOf(view, "Connected"))).toEqual(["Home"]);
+    await type(view.querySelector('input[type="search"]'), "nothing");
+    expect(view.textContent).toContain("None of your apps matches “nothing”.");
   });
 
   it("has no WCAG A/AA violations axe can find", async () => {
@@ -524,51 +602,210 @@ describe("the Connected list", () => {
   });
 });
 
-describe("Discover", () => {
-  it("shows Tavi's entries with their badges in words, and adds a preset", async () => {
-    const { view, sent } = await page([], { tab: "discover" });
-    expect(view.textContent).toContain("Tavi presets");
-    expect(view.textContent).toContain("Your own client");
-    expect(view.textContent).toContain("Built in");
+describe("the catalog", () => {
+  it("lists the apps by what they are for, and shows what one could do before anything is added", async () => {
+    const { view, asked } = await page([], { discover: true });
+    expect([...view.querySelectorAll("h2")].map((heading) => heading.textContent)).toEqual(["Chat", "Mail", "Tasks", "MCP Registry"]);
     expect(view.textContent).toContain("Tavi does not review registry listings");
-    await click(
-      [...view.querySelectorAll("article")].find((card) => card.getAttribute("aria-label") === "Todoist")?.querySelector("button"),
-    );
-    expect(sent.find((entry) => entry.payload["action"] === "add")?.payload).toEqual({
-      action: "add",
-      workspaceId: "default",
-      entry: { kind: "preset", id: "todoist" },
-    });
     await axeClean(view);
+    await click(entryOf(view, "Todoist"));
+    expect(asked("preview")).toEqual([{ action: "preview", workspaceId: "default", entry: { kind: "preset", id: "todoist" } }]);
+    const dialog = view.querySelector("dialog") as HTMLElement;
+    expect(dialog.textContent).toContain("Add, find and complete your tasks.");
+    await axeClean(view);
+    await click(button(dialog, "Cancel"));
+    expect(view.querySelector("dialog")).toBeNull();
+    expect(asked("add")).toEqual([]);
+    expect(asked("discard")).toEqual([]);
   });
 
-  it("offers to switch Todoist's way in when the other one is added, and adds nothing until you choose it", async () => {
-    const { view, sent, moves } = await page([], { tab: "discover" }, { otherWayIn: true });
-    const todoist = () => [...view.querySelectorAll("article")].find((card) => card.getAttribute("aria-label") === "Todoist");
-    await click(todoist()?.querySelector("button"));
+  it("adds an app as its sign-in starts, and takes it back when the sheet closes before that is done", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const { view, asked, moves } = await page([], { discover: true }, { status: "pending" });
+    await click(entryOf(view, "Todoist"));
     const dialog = view.querySelector("dialog") as HTMLElement;
-    expect(dialog.textContent).toContain("Switch Todoist (API token) to Todoist?");
-    expect(dialog.textContent).toContain(
-      "Tavi keeps one Todoist. Switching removes mcp.todoist with what it keeps: its token or sign-in, the choices on its page, and who may use it. Todoist is added in its place, and you review its tools again.",
+    await click(button(dialog, "Next"));
+    expect(asked("add")).toEqual([]);
+    await click(button(dialog, "Sign in to Todoist"));
+    expect(asked("add")).toEqual([{ action: "add", workspaceId: "default", entry: { kind: "preset", id: "todoist" } }]);
+    expect(asked("connect")[0]).toMatchObject({ appId: "todoist", accountId: "mcp.todoist" });
+    await click(dialog.querySelector('button[aria-label="Close dialog"]'));
+    expect(asked("discard")).toEqual([{ action: "discard", workspaceId: "default", appId: "todoist", accountId: "mcp.todoist" }]);
+    expect(view.querySelector("dialog")).toBeNull();
+    expect(moves).toEqual([]);
+  });
+
+  it("takes an app back too when its page is left with the sheet open", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const { view, asked } = await page([], { discover: true }, { status: "pending" });
+    await click(entryOf(view, "Todoist"));
+    await click(button(view.querySelector("dialog") as HTMLElement, "Next"));
+    await click(button(view.querySelector("dialog") as HTMLElement, "Sign in to Todoist"));
+    unmountAll();
+    await settle();
+    expect(asked("discard")).toHaveLength(1);
+  });
+
+  it("keeps an app whose key was tested, with who may use it, and opens the review of its tools", async () => {
+    const { view, asked, moves } = await page([], { discover: true }, { keyed: true });
+    await click(entryOf(view, "Todoist"));
+    const dialog = view.querySelector("dialog") as HTMLElement;
+    await click([...dialog.querySelectorAll("label")].find((label) => label.textContent?.includes("Shared:"))?.querySelector("input"));
+    await click(button(dialog, "Next"));
+    await type(labelled(dialog, "API token"), "token-1");
+    await click(button(dialog, "Save and test"));
+    expect(asked("add")).toHaveLength(1);
+    expect(asked("configure")).toEqual([
+      { action: "configure", workspaceId: "default", appId: "todoist", accountId: "mcp.todoist", values: { apiToken: "token-1" } },
+    ]);
+    expect(asked("sharing")).toEqual([
+      { action: "sharing", workspaceId: "default", appId: "todoist", accountId: "mcp.todoist", sharing: "shared" },
+    ]);
+    await click(button(dialog, "Review its tools"));
+    expect(moves.at(-1)).toEqual({ appId: "todoist", connect: false });
+    expect(asked("discard")).toEqual([]);
+  });
+
+  it("adds an app once, though reading it again failed the first time", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    let reads = 0;
+    const { view, asked } = await page(
+      [],
+      { discover: true },
+      { status: "pending", answers: ({ action }) => (action === "show" && ++reads === 1 ? refused("The owner is busy.") : undefined) },
     );
-    await click(button(dialog, "Cancel"));
-    expect(sent.filter((entry) => entry.payload["action"] === "add")).toHaveLength(1);
-    await click(todoist()?.querySelector("button"));
-    await click(button(view.querySelector("dialog") as HTMLElement, "Switch to Todoist"));
-    expect(sent.filter((entry) => entry.payload["action"] === "add").at(-1)?.payload).toEqual({
+    await click(entryOf(view, "Todoist"));
+    const sheet = view.querySelector("dialog") as HTMLElement;
+    await click(button(sheet, "Next"));
+    await click(button(sheet, "Sign in to Todoist"));
+    expect(sheet.textContent).toContain("The owner is busy.");
+    await click(button(sheet, "Sign in to Todoist"));
+    expect(asked("add")).toHaveLength(1);
+    expect(asked("connect")).toHaveLength(1);
+  });
+
+  it("takes back an app that was still being added as the page was left, and opens no window", async () => {
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    let answer: (response: ClientResponse) => void = () => undefined;
+    const added = new Promise<ClientResponse>((resolve) => {
+      answer = resolve;
+    });
+    const { view, asked } = await page(
+      [],
+      { discover: true },
+      { status: "pending", answers: ({ action }) => (action === "add" ? added : undefined) },
+    );
+    await click(entryOf(view, "Todoist"));
+    await click(button(view.querySelector("dialog") as HTMLElement, "Next"));
+    await click(button(view.querySelector("dialog") as HTMLElement, "Sign in to Todoist"));
+    unmountAll();
+    answer({ ok: true, result: { added: { appId: "todoist", pluginId: "mcp.todoist" } } } as ClientResponse);
+    await settle();
+    expect(asked("discard")).toHaveLength(1);
+    expect(asked("connect")).toEqual([]);
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("says when an app could not be taken back, and leaves it there once closed again", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const { view, asked } = await page(
+      [],
+      { discover: true },
+      { status: "pending", answers: ({ action }) => (action === "discard" ? refused("The disk is full.") : undefined) },
+    );
+    await click(entryOf(view, "Todoist"));
+    const sheet = view.querySelector("dialog") as HTMLElement;
+    await click(button(sheet, "Next"));
+    await click(button(sheet, "Sign in to Todoist"));
+    const close = () => click(sheet.querySelector('button[aria-label="Close dialog"]'));
+    await close();
+    expect(sheet.textContent).toContain("Todoist was added, and I could not take it back: The disk is full.");
+    expect(asked("discard")).toHaveLength(1);
+    await close();
+    expect(view.querySelector("dialog")).toBeNull();
+  });
+
+  it("goes over to the other way in after the first one was refused, taking the first back before", async () => {
+    const { view, asked } = await page(
+      [],
+      { discover: true },
+      {
+        testFails: true,
+        answers: ({ action, entry }) =>
+          action === "preview" || action === "show"
+            ? ({
+                ok: true,
+                result: { app: todoistToCome((entry as { readonly id: string } | undefined)?.id !== "todoist-token") },
+              } as ClientResponse)
+            : undefined,
+      },
+    );
+    await click(entryOf(view, "Todoist"));
+    const sheet = () => view.querySelector("dialog") as HTMLElement;
+    await click(button(sheet(), "Next"));
+    await type(labelled(sheet(), "API token"), "token-1");
+    await click(button(sheet(), "Save and test"));
+    expect(asked("add")).toHaveLength(1);
+    await click(button(sheet(), "Back"));
+    await click(button(sheet(), "Sign in with your account"));
+    expect(asked("discard")).toHaveLength(1);
+    expect(asked("preview").at(-1)).toMatchObject({ entry: { kind: "preset", id: "todoist" } });
+  });
+
+  it("says in the sheet that the other way in could not be looked at", async () => {
+    const { view } = await page(
+      [],
+      { discover: true },
+      {
+        answers: ({ action, entry }) =>
+          action === "preview" && (entry as { readonly id: string }).id === "todoist-token" ? refused("The owner is busy.") : undefined,
+      },
+    );
+    await click(entryOf(view, "Todoist"));
+    await click(button(view.querySelector("dialog") as HTMLElement, "Use a token instead"));
+    expect(view.querySelector("dialog")?.textContent).toContain("The owner is busy.");
+  });
+
+  it("offers an app's other way in from its sheet", async () => {
+    const { view, asked } = await page([], { discover: true });
+    await click(entryOf(view, "Todoist"));
+    await click(button(view.querySelector("dialog") as HTMLElement, "Use a token instead"));
+    expect(asked("preview").at(-1)).toMatchObject({ entry: { kind: "preset", id: "todoist-token" } });
+    expect(view.querySelectorAll("dialog")).toHaveLength(1);
+  });
+
+  it("asks before an app takes the place of the same one added another way, and adds nothing until you choose it", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const { view, asked } = await page([], { discover: true }, { otherWayIn: true, status: "pending" });
+    await click(entryOf(view, "Todoist"));
+    const sheet = view.querySelector("dialog") as HTMLElement;
+    await click(button(sheet, "Next"));
+    await click(button(sheet, "Sign in to Todoist"));
+    const question = () => [...view.querySelectorAll("dialog")].at(-1) as HTMLElement;
+    expect(question().textContent).toContain("Sign in to Todoist instead of using a token?");
+    expect(question().textContent).toContain("Todoist is removed first, with its token or sign-in");
+    await click(button(question(), "Cancel"));
+    expect(asked("add")).toHaveLength(1);
+    expect(asked("connect")).toEqual([]);
+    await click(button(sheet, "Sign in to Todoist"));
+    await click(button(question(), "Switch"));
+    expect(asked("add").at(-1)).toEqual({
       action: "add",
       workspaceId: "default",
       entry: { kind: "preset", id: "todoist" },
       switch: true,
     });
-    expect(moves.at(-1)).toMatchObject({ appId: "calendar-app" });
-    await axeClean(view);
+    // What was switched to is there to stay: closing the sheet does not take it back.
+    await click(button(sheet, "Sign in to Todoist"));
+    expect(asked("connect")).toHaveLength(1);
+    await click(sheet.querySelector('button[aria-label="Close dialog"]'));
+    expect(asked("discard")).toEqual([]);
   });
 
   it("adds a channel set up with keys in one sheet: its pages, its token tested, then pairing with a code", async () => {
-    const { view, sent } = await page([], { tab: "discover" });
-    const chat = [...view.querySelectorAll("article")].find((card) => card.getAttribute("aria-label") === "Chat");
-    await click(chat?.querySelector("button"));
+    const { view, sent } = await page([], { discover: true });
+    const chat = entryOf(view, "Chat");
+    await click(chat);
     const dialog = view.querySelector("dialog") as HTMLElement;
     expect(dialog.textContent).toContain("Make a bot with the bot maker and paste its token.");
     // A page on a host the channel declares is linked; one elsewhere is left out.
@@ -589,9 +826,9 @@ describe("Discover", () => {
   });
 
   it("adds a channel that does not pair: its page on a wildcard host, then Done", async () => {
-    const { view, sent } = await page([], { tab: "discover" });
-    const rooms = [...view.querySelectorAll("article")].find((card) => card.getAttribute("aria-label") === "Rooms");
-    await click(rooms?.querySelector("button"));
+    const { view, sent } = await page([], { discover: true });
+    const rooms = entryOf(view, "Rooms");
+    await click(rooms);
     const dialog = view.querySelector("dialog") as HTMLElement;
     expect([...dialog.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toContain("https://portal.rooms.example/apps");
     await type(labelled(dialog, "Bot token"), "t");
@@ -603,105 +840,110 @@ describe("Discover", () => {
     expect(sent.filter((entry) => entry.command === "apps" && entry.payload["action"] === "catalog").length).toBeGreaterThan(catalogs);
   });
 
-  it("sends a channel whose settings the sheet does not ask for to Settings → Apps", async () => {
-    const { view, sent } = await page([], { tab: "discover" });
-    const post = [...view.querySelectorAll("article")].find((card) => card.getAttribute("aria-label") === "Post");
-    await click(post?.querySelector("button"));
+  it("adds a channel that needs more than its keys with the whole of its settings", async () => {
+    const { view, asked } = await page([], { discover: true });
+    await click(entryOf(view, "Post"));
     const dialog = view.querySelector("dialog") as HTMLElement;
-    expect(dialog.textContent).toContain("Post needs settings this sheet does not ask for: add it in Settings → Apps.");
-    expect(dialog.querySelector("input")).toBeNull();
-    expect(sent.some((entry) => entry.command === "channels" && entry.payload["action"] === "save")).toBe(false);
+    expect(dialog.querySelector('[aria-label="Domain"]')).not.toBeNull();
+    expect(asked("save")).toEqual([]);
+    await type(dialog.querySelector('[aria-label="Domain"]'), "example.com");
+    await type(dialog.querySelector('[aria-label="Bot token"]'), "t");
+    await act(async () => dialog.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    await settle();
+    expect(asked("save")).toEqual([
+      {
+        action: "save",
+        workspaceId: "default",
+        providerId: "post",
+        enabled: true,
+        settings: { domain: "example.com" },
+        secrets: { token: "t" },
+      },
+    ]);
+    expect(view.querySelector("dialog")).toBeNull();
   });
 
-  it("adds an account of a channel that signs in right here, to connect from its sheet", async () => {
-    const { view, sent } = await page([], { tab: "discover" });
-    const mail = [...view.querySelectorAll("article")].find((card) => card.getAttribute("aria-label") === "Mail");
-    await click(mail?.querySelector("button"));
-    expect(sent.find((entry) => entry.payload["action"] === "add")?.payload).toEqual({
-      action: "add",
-      workspaceId: "default",
-      entry: { kind: "channel", providerId: "mail" },
-    });
+  it("adds a channel that signs in from the same sheet", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const { view, asked } = await page([], { discover: true }, { status: "pending" });
+    await click(entryOf(view, "Mail"));
+    const dialog = view.querySelector("dialog") as HTMLElement;
+    expect(asked("add")).toEqual([]);
+    await click(button(dialog, "Next"));
+    await click(button(dialog, "Sign in to Mail"));
+    expect(asked("add")).toEqual([{ action: "add", workspaceId: "default", entry: { kind: "channel", providerId: "mail" } }]);
   });
 });
 
-describe("Discover opened at an entry", () => {
+describe("the catalog opened at an entry", () => {
   it("fills its search with the app a chat asked to add", async () => {
-    const { view } = await page([], { tab: "discover", query: "Calendar" });
+    const { view } = await page([], { discover: true, query: "Calendar" });
     expect((view.querySelector('input[aria-label="Search apps"]') as HTMLInputElement).value).toBe("Calendar");
   });
 });
 
 describe("an app's page", () => {
-  it("shows its accounts, what it can do, and its data, and sends a target the person picks", async () => {
-    const { view, sent } = await page([app()], { tab: "connected", appId: "calendar-app" });
-    for (const title of ["Accounts", "What it can do", "Data and privacy", "Advanced"])
-      expect([...view.querySelectorAll("h3")].map((heading) => heading.textContent)).toContain(title);
+  it("shows its account, what it may do tool by tool, and its data, and sends what the person picks", async () => {
+    const { view, asked } = await page([app()], { appId: "calendar-app" });
+    const titles = [...view.querySelectorAll("h2, h3")].map((heading) => heading.textContent);
+    for (const title of ["Account", "What it reads", "What reaches other people", "Data and privacy", "Advanced"])
+      expect(titles).toContain(title);
     expect(view.textContent).toContain("calendar.example.com");
-    expect(view.textContent).toContain("personal data");
-    // An MCP write cannot be allowed here, and the page says why.
-    const create = [...view.querySelectorAll("fieldset")].find((fieldset) => fieldset.textContent?.includes("Create an event"));
-    const allow = create?.querySelector('input[value="allow"]') as HTMLInputElement;
-    expect(allow.disabled).toBe(true);
-    expect(create?.textContent).toContain("allow one chat at a time from the approval card");
-    await click(create?.querySelector('input[value="block"]'));
-    expect(sent.find((entry) => entry.payload["action"] === "permission")?.payload).toEqual({
-      action: "permission",
-      workspaceId: "default",
-      appId: "calendar-app",
-      toolId: "mcp.cal.create_event",
-      target: "block",
-    });
+    // An MCP write cannot be allowed here: that is no choice of the row, and the row says why.
+    const create = rowIn(view, "Create an event");
+    expect(create.textContent).toContain("you can allow one chat at a time as it asks");
+    await open(choiceOf(view, "Create an event"));
+    expect(offeredWords()).toEqual(["Ask", "Block"]);
+    await close();
+    await open(choiceOf(view, "List events"));
+    expect(offeredWords()).toEqual(["Allow", "Ask", "Block"]);
+    await close();
     await axeClean(view);
+    await pick(choiceOf(view, "Create an event"), "block");
+    expect(asked("permission")).toEqual([
+      { action: "permission", workspaceId: "default", appId: "calendar-app", toolId: "mcp.cal.create_event", target: "block" },
+    ]);
   });
 
-  it("asks before lending a Shared account to the people allowed, naming it", async () => {
+  it("asks before lending a shared account to the people allowed, naming it, and takes it back without asking", async () => {
     const shared = app({ accounts: [{ ...app().accounts[0]!, sharing: "shared" }] });
-    const { view, sent } = await page([shared], { tab: "connected", appId: "calendar-app" });
-    await click(
-      [...view.querySelectorAll("label")]
-        .find((label) => label.textContent?.includes("People you allowed may use it"))
-        ?.querySelector("input"),
-    );
-    expect(sent.some((entry) => entry.payload["action"] === "people")).toBe(false);
-    const dialog = view.ownerDocument.querySelector("dialog") as HTMLElement;
+    const { view, asked } = await page([shared], { appId: "calendar-app" });
+    await click(switchOf(view, "People on channels too"));
+    expect(asked("people")).toEqual([]);
+    expect(isOn(view, "People on channels too")).toBe(false);
+    const dialog = view.querySelector("dialog") as HTMLElement;
     expect(dialog.textContent).toContain("read, change and send through your Calendar (you@example.com), with your sign-in.");
     await click(button(dialog, "Let them use it"));
-    expect(sent.find((entry) => entry.payload["action"] === "people")?.payload).toMatchObject({
-      action: "people",
-      pluginId: "mcp.cal",
-      on: true,
-    });
+    expect(asked("people")).toEqual([expect.objectContaining({ pluginId: "mcp.cal", on: true })]);
+    unmountAll();
+    const lent = await page([app({ accounts: [{ ...app().accounts[0]!, sharing: "shared", people: true }] })], { appId: "calendar-app" });
+    await click(switchOf(lent.view, "People on channels too"));
+    expect(lent.asked("people")).toEqual([expect.objectContaining({ on: false })]);
+    unmountAll();
+    // A personal account is lent to nobody.
+    expect(rowNames((await page([app()], { appId: "calendar-app" })).view)).not.toContain("People on channels too");
   });
 
-  it("words a read-only keyed app's lending from what it does, and its sheet's Shared says lending is a tick on its page", async () => {
-    const { clientSetup: _setup, ...base } = app();
-    const maps: ConnectableApp = {
-      ...base,
+  it("words a read-only keyed app's lending from what it does, and its sheet's Shared says lending is on its page", async () => {
+    const maps = keyedApp({
       name: "Maps",
-      auth: { kind: "api-key", fields: [{ key: "apiKey", label: "API key", type: "credential", required: true, advanced: false }] },
       tools: [app().tools[0]!],
       accounts: [{ ...app().accounts[0]!, identity: undefined, sharing: "shared" }],
-    };
-    const { view } = await page([maps], { tab: "connected", appId: "calendar-app", connect: true });
-    const sheet = view.ownerDocument.querySelector("dialog") as HTMLElement;
+    });
+    const { view } = await page([maps], { appId: "calendar-app", connect: true });
+    const sheet = view.querySelector("dialog") as HTMLElement;
     expect(sheet.textContent).toContain("Shared: people you allowed may use it too, once you let them on its page");
     await click(button(sheet, "Cancel"));
-    await click(
-      [...view.querySelectorAll("label")]
-        .find((label) => label.textContent?.includes("People you allowed may use it"))
-        ?.querySelector("input"),
-    );
-    const dialog = view.ownerDocument.querySelector("dialog") as HTMLElement;
-    expect(dialog.textContent).toContain("will be able to ask Tavi to read your Maps, with your key.");
+    await click(switchOf(view, "People on channels too"));
+    expect(view.querySelector("dialog")?.textContent).toContain("will be able to ask Tavi to read your Maps, with your key.");
   });
 
   it("saves settings to the account whose setup is unfinished, not the first", async () => {
     const first = app().accounts[0]!;
-    const unfinished = app({
-      clientSetup: undefined,
+    const unfinished = keyedApp({
+      auth: { kind: "none" },
       settings: [{ key: "url", label: "Address", type: "url", required: true, advanced: false }],
-      accounts: [first, { ...first, accountId: "mcp.cal2", label: "work", health: "not-set-up" }],
+      accounts: [first, { ...first, accountId: "mcp.cal2", label: "work", identity: "work", health: "not-set-up" }],
       health: "not-set-up",
       repairs: [
         {
@@ -713,66 +955,60 @@ describe("an app's page", () => {
         },
       ],
     });
-    const { view, sent } = await page([unfinished], { tab: "connected", appId: "calendar-app" });
-    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: () => undefined });
-    try {
-      await click(button(view, "Finish setting up Calendar"));
-    } finally {
-      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
-    }
-    await type(labelled(view, "Address (required)"), "https://home.example");
-    await click(button(view, "Save"));
-    expect(sent.find((entry) => entry.payload["action"] === "configure")?.payload).toMatchObject({
-      action: "configure",
-      accountId: "mcp.cal2",
-      values: { url: "https://home.example" },
-    });
+    const { view, asked } = await page([unfinished], { appId: "calendar-app" });
+    await press(view, "Finish setting up Calendar");
+    const dialog = view.querySelector("dialog") as HTMLElement;
+    await type(labelled(dialog, "Address (required)"), "https://home.example");
+    await click(button(dialog, "Save"));
+    expect(asked("configure")).toEqual([expect.objectContaining({ accountId: "mcp.cal2", values: { url: "https://home.example" } })]);
+    expect(view.querySelector("dialog")).toBeNull();
+    expect(view.textContent).toContain("Saved.");
   });
 
-  it("sets nothing on a tool waiting for its review, and opens that review from it", async () => {
-    const waiting = app({ tools: [{ ...app().tools[0]!, state: "pending-review" }] });
-    const { view, sent } = await page([waiting], { tab: "connected", appId: "calendar-app" });
-    const choice = [...view.querySelectorAll("fieldset")].find((fieldset) => fieldset.textContent?.includes("List events")) as HTMLElement;
-    expect([...choice.querySelectorAll('input[type="radio"]')].every((radio) => (radio as HTMLInputElement).disabled)).toBe(true);
-    await click([...choice.querySelectorAll("button")].find((candidate) => candidate.textContent === "Review it"));
-    expect(
-      sent.some((entry) => entry.command === "mcp" && entry.payload["action"] === "show" && entry.payload["pluginId"] === "mcp.cal"),
-    ).toBe(true);
+  it("sets nothing on a tool that is not offered: one left out opens its review, one never reviewed waits for the app's", async () => {
+    const [list] = app().tools;
+    const waiting = app({
+      tools: [
+        { ...list!, state: "pending-review" },
+        { ...list!, toolId: "mcp.cal.search", title: "Search", state: "disabled" },
+      ],
+    });
+    const { view, sent } = await page([waiting], { appId: "calendar-app" });
+    for (const name of ["List events", "Search"]) {
+      expect(rowIn(view, name).textContent).toContain("Not offered");
+      expect(choiceOf(view, name)).toBeNull();
+    }
+    expect(rowIn(view, "List events").querySelector("button")).toBeNull();
+    await press(view, "Search", "Review…");
+    expect(sent.find(({ command }) => command === "mcp")?.payload).toMatchObject({ action: "show", pluginId: "mcp.cal" });
   });
 
   it("asks before a second account goes with its disconnect, and never offers the first one's removal", async () => {
     const first = app().accounts[0]!;
     const two = app({ accounts: [first, { ...first, accountId: "mcp.cal2", label: "work@example.com", identity: "work@example.com" }] });
-    const { view, sent } = await page([two], { tab: "connected", appId: "calendar-app" });
-    const disconnects = () => [...view.querySelectorAll("button")].filter((candidate) => candidate.textContent === "Disconnect");
-    // The first account: no choice to remove it.
-    await click(disconnects()[0]);
-    let dialog = view.ownerDocument.querySelector("dialog") as HTMLElement;
+    const { view, asked } = await page([two], { appId: "calendar-app" });
+    // Two accounts: each is a group of its own, called by who it is.
+    await choose(groupOf(view, "you@example.com"), "you@example.com", "Disconnect…");
+    let dialog = view.querySelector("dialog") as HTMLElement;
     expect(dialog.textContent).not.toContain("Also remove this account");
-    await click([...dialog.querySelectorAll("button")].find((candidate) => candidate.textContent === "Disconnect"));
-    expect(sent.filter((entry) => entry.payload["action"] === "disconnect").at(-1)?.payload).toMatchObject({
-      accountId: "mcp.cal",
-      remove: false,
-    });
+    await click(button(dialog, "Disconnect"));
+    expect(asked("disconnect").at(-1)).toMatchObject({ accountId: "mcp.cal", remove: false });
     // The second: removed only when asked.
-    await click(disconnects()[1]);
-    dialog = view.ownerDocument.querySelector("dialog") as HTMLElement;
+    await choose(groupOf(view, "work@example.com"), "work@example.com", "Disconnect…");
+    dialog = view.querySelector("dialog") as HTMLElement;
     await click(
       [...dialog.querySelectorAll("label")]
         .find((label) => label.textContent?.includes("Also remove this account"))
         ?.querySelector("input"),
     );
-    await click([...dialog.querySelectorAll("button")].find((candidate) => candidate.textContent === "Disconnect"));
-    expect(sent.filter((entry) => entry.payload["action"] === "disconnect").at(-1)?.payload).toMatchObject({
-      accountId: "mcp.cal2",
-      remove: true,
-    });
+    await click(button(dialog, "Disconnect"));
+    expect(asked("disconnect").at(-1)).toMatchObject({ accountId: "mcp.cal2", remove: true });
   });
 
   it("turns an account that is on off from its page, and offers no off for one that is off, whatever else it needs", async () => {
     const on = app({ accounts: [{ ...app().accounts[0]!, on: true }] });
-    const { view, sent } = await page([on], { tab: "connected", appId: "calendar-app" });
-    await click(button(view, "Turn Calendar off"));
+    const { view, sent } = await page([on], { appId: "calendar-app" });
+    await press(view, "Pause this app");
     expect(sent.find((entry) => entry.command === "plugins" && entry.payload["action"] === "disable")?.payload).toEqual({
       action: "disable",
       pluginId: "mcp.cal",
@@ -780,36 +1016,28 @@ describe("an app's page", () => {
     unmountAll();
     // Off, and needing its review too: still no off.
     const off = await page([app({ health: "needs-review", accounts: [{ ...app().accounts[0]!, on: false }] })], {
-      tab: "connected",
       appId: "calendar-app",
     });
-    expect([...off.view.querySelectorAll("button")].some((candidate) => candidate.textContent === "Turn Calendar off")).toBe(false);
+    expect(rowNames(off.view)).not.toContain("Pause this app");
   });
 
   it("lists its recent activity, each opening its chat, with more on request", async () => {
-    const { view, sent, opened } = await page([app()], { tab: "connected", appId: "calendar-app" });
-    const section = [...view.querySelectorAll("section")].find(
-      (candidate) => candidate.querySelector("h3")?.textContent === "Recent activity",
-    ) as HTMLElement;
-    expect([...section.querySelectorAll("li a")].map((link) => [link.textContent, link.getAttribute("href")])).toEqual([
+    const { view, asked, opened } = await page([app()], { appId: "calendar-app" });
+    const section = groupOf(view, "Recent activity");
+    const links = () => [...section.querySelectorAll<HTMLElement>("a.setting-row")];
+    expect(links().map((link) => [link.querySelector(".setting-name")?.textContent, link.getAttribute("href")])).toEqual([
       ["Create an event · Chat 1", "/tasks/task-1"],
       ["Create an event · Chat 2", "/tasks/task-2"],
     ]);
     expect(section.textContent).toContain("You allowed it");
     // A chat opens in place, as every other chat link does.
-    await click(section.querySelector("li a"));
+    await click(links()[0]);
     expect(opened).toEqual(["task-1"]);
-    expect(section.textContent).toContain("Calls that only read are listed from when Tavi began recording them; older ones are not.");
     await click(button(section, "Show more"));
-    expect(sent.filter((entry) => entry.payload["action"] === "activity").at(-1)?.payload).toEqual({
-      action: "activity",
-      workspaceId: "default",
-      appId: "calendar-app",
-      cursor: "page-2",
-    });
-    expect(section.querySelectorAll("li")).toHaveLength(4);
+    expect(asked("activity").at(-1)).toEqual({ action: "activity", workspaceId: "default", appId: "calendar-app", cursor: "page-2" });
+    expect(links()).toHaveLength(4);
     // A read is listed as one.
-    expect(section.querySelectorAll("li")[3]?.textContent).toContain("Called");
+    expect(links()[3]?.textContent).toContain("Called");
     expect(section.textContent).toContain("Outcome unknown");
     expect(button(section, "Show more")).toBeUndefined();
     await axeClean(section);
@@ -817,127 +1045,117 @@ describe("an app's page", () => {
 
   it("turns taking messages in off from an account's row", async () => {
     const receiving = app({ accounts: [{ ...app().accounts[0]!, receives: true }] });
-    const { view, sent } = await page([receiving], { tab: "connected", appId: "calendar-app" });
-    await click(
-      [...view.querySelectorAll(".apps-account label")]
-        .find((label) => label.textContent?.includes("Reach Tavi through this account"))
-        ?.querySelector("input"),
-    );
-    expect(sent.find((entry) => entry.payload["action"] === "receive")?.payload).toEqual({
-      action: "receive",
-      workspaceId: "default",
-      appId: "calendar-app",
-      accountId: "mcp.cal",
-      on: false,
-    });
+    const { view, asked } = await page([receiving], { appId: "calendar-app" });
+    await click(switchOf(view, "Write to Tavi through it"));
+    expect(asked("receive")).toEqual([
+      { action: "receive", workspaceId: "default", appId: "calendar-app", accountId: "mcp.cal", on: false },
+    ]);
   });
 
-  it("says it is also a channel only while an account takes messages in, and re-reads its connections when the sheet closes", async () => {
-    const { clientSetup: _setup, ...base } = app();
-    const mail = (receives: boolean): ConnectableApp => ({
-      ...base,
-      appId: "mail",
-      name: "Mail",
-      source: { kind: "channel", pluginIds: [], verified: "built-in", isolation: "in-process" },
-      channel: { kinds: ["email"], receives: true, sends: true },
-      accounts: [{ ...app().accounts[0]!, accountId: "mail-1", receives }],
-    });
-    const off = await page([mail(false)], { tab: "connected", appId: "mail", connect: true });
-    const lists = () => off.sent.filter((entry) => entry.command === "channels" && entry.payload["action"] === "list").length;
-    expect(off.view.textContent).not.toContain("Also a channel");
-    const before = lists();
-    await click(button(off.view.querySelector("dialog") as HTMLElement, "Cancel"));
-    expect(lists()).toBeGreaterThan(before);
-    const on = await page([mail(true)], { tab: "connected", appId: "mail" });
-    expect(on.view.textContent).toContain("Also a channel: people can reach Tavi through it.");
-  });
-
-  it("turns an account's calendar on from its row, and shows no such box for an account with no calendar", async () => {
+  it("turns an account's calendar on from its row, and shows no such row for an account with no calendar", async () => {
     const withCalendar = app({ accounts: [{ ...app().accounts[0]!, calendar: false }] });
-    const { view, sent } = await page([withCalendar], { tab: "connected", appId: "calendar-app" });
-    const box = () =>
-      [...view.querySelectorAll(".apps-account label")]
-        .find((label) => label.textContent?.includes("Let the agent use this calendar"))
-        ?.querySelector("input");
-    await click(box());
-    expect(sent.find((entry) => entry.payload["action"] === "calendar")?.payload).toEqual({
-      action: "calendar",
-      workspaceId: "default",
-      appId: "calendar-app",
-      accountId: "mcp.cal",
-      on: true,
-    });
-    const without = await page([app()], { tab: "connected", appId: "calendar-app" });
-    expect(
-      [...without.view.querySelectorAll(".apps-account label")].some((label) =>
-        label.textContent?.includes("Let the agent use this calendar"),
-      ),
-    ).toBe(false);
+    const { view, asked } = await page([withCalendar], { appId: "calendar-app" });
+    await click(switchOf(view, "Use the calendar"));
+    expect(asked("calendar")).toEqual([
+      { action: "calendar", workspaceId: "default", appId: "calendar-app", accountId: "mcp.cal", on: true },
+    ]);
+    unmountAll();
+    expect(rowNames((await page([app()], { appId: "calendar-app" })).view)).not.toContain("Use the calendar");
   });
 
-  it("turns a mailbox's opt-ins on in order: reading first, then sending what you approve", async () => {
-    const mailbox = app({ accounts: [{ ...app().accounts[0]!, mailbox: "off" }] });
-    const { view, sent } = await page([mailbox], { tab: "connected", appId: "calendar-app" });
-    const send = [...view.querySelectorAll(".apps-account label")]
-      .find((label) => label.textContent?.includes("Send drafts I approve"))
-      ?.querySelector("input") as HTMLInputElement;
-    expect(send.disabled).toBe(true);
-    await click(
-      [...view.querySelectorAll(".apps-account label")]
-        .find((label) => label.textContent?.includes("Let the agent read and draft"))
-        ?.querySelector("input"),
-    );
-    expect(sent.find((entry) => entry.payload["action"] === "mailbox")?.payload).toEqual({
-      action: "mailbox",
-      workspaceId: "default",
-      appId: "calendar-app",
-      accountId: "mcp.cal",
-      mailbox: "read",
-    });
-  });
-
-  it("shows a choice per tool as a select on a phone", async () => {
-    phone(true);
-    const { view } = await page([app()], { tab: "connected", appId: "calendar-app" });
-    expect(view.querySelector('[aria-label="List events: what Tavi does"]')).not.toBeNull();
-    expect(view.querySelector('input[type="radio"][value="allow"]')).toBeNull();
+  it("offers sending what you approve only once a mailbox is read", async () => {
+    const mailbox = (access: "off" | "read") => app({ accounts: [{ ...app().accounts[0]!, mailbox: access }] });
+    const { view, asked } = await page([mailbox("off")], { appId: "calendar-app" });
+    expect(rowNames(view)).not.toContain("Send the drafts you approve");
+    await click(switchOf(view, "Read the mailbox and write drafts"));
+    expect(asked("mailbox")).toEqual([
+      { action: "mailbox", workspaceId: "default", appId: "calendar-app", accountId: "mcp.cal", mailbox: "read" },
+    ]);
+    unmountAll();
+    const read = await page([mailbox("read")], { appId: "calendar-app" });
+    await click(switchOf(read.view, "Send the drafts you approve"));
+    expect(read.asked("mailbox")[0]).toMatchObject({ mailbox: "send" });
   });
 
   it("opens an old link's review once, and going back reaches the list", async () => {
     window.history.replaceState(null, "", "/settings/apps?review=mcp.cal");
     try {
       const other = app({ appId: "other-app", name: "Other", source: { ...app().source, pluginIds: ["mcp.other"] }, accounts: [] });
-      const { view, sent, moves } = await page([app(), other]);
-      expect(moves.at(-1)).toEqual({ tab: "connected", appId: "calendar-app" });
+      const { view, asked, moves, pages } = await page([app(), other]);
+      expect(moves.at(-1)).toEqual({ appId: "calendar-app" });
       expect(window.location.search).toBe("");
-      expect(
-        sent.some((entry) => entry.command === "mcp" && entry.payload["action"] === "show" && entry.payload["pluginId"] === "mcp.cal"),
-      ).toBe(true);
-      await click(button(view, "← Apps"));
-      expect(moves.at(-1)).toEqual({ tab: "connected" });
-      expect([...view.querySelectorAll("h2")].map((heading) => heading.textContent)).toContain("Connected");
-      const reviews = sent.filter((entry) => entry.command === "mcp" && entry.payload["action"] === "show").length;
-      await click(button(view, "Other"));
-      expect(moves.at(-1)).toMatchObject({ tab: "connected", appId: "other-app" });
-      expect(sent.filter((entry) => entry.command === "mcp" && entry.payload["action"] === "show").length).toBe(reviews);
+      const reviews = () => asked("show").filter((payload) => "pluginId" in payload);
+      expect(reviews()).toEqual([expect.objectContaining({ pluginId: "mcp.cal" })]);
+      await click(view.querySelector(".settings-up a"));
+      expect(pages).toEqual(["apps"]);
+      unmountAll();
+      // The address no longer names it: the list opens as a list.
+      const again = await page([app(), other]);
+      expect(again.moves).toEqual([]);
+      await click(rowIn(again.view, "Other"));
+      expect(again.moves).toEqual([{ appId: "other-app" }]);
+      expect(again.asked("show").some((payload) => "pluginId" in payload)).toBe(false);
     } finally {
       window.history.replaceState(null, "", "/");
     }
   });
 
-  it("marks an account Personal or Shared", async () => {
-    const { view, sent } = await page([app()], { tab: "connected", appId: "calendar-app" });
-    const shared = [...view.querySelectorAll(".apps-account label")]
-      .find((label) => label.textContent?.trim() === "Shared")
-      ?.querySelector("input");
-    await click(shared);
-    expect(sent.find((entry) => entry.payload["action"] === "sharing")?.payload).toEqual({
-      action: "sharing",
-      workspaceId: "default",
-      appId: "calendar-app",
-      accountId: "mcp.cal",
-      sharing: "shared",
-    });
+  it("says who may use an account, and changes it as it is picked", async () => {
+    const { view, asked } = await page([app()], { appId: "calendar-app" });
+    expect(rowIn(view, "Who may use it").textContent).toContain("Used in your own chats, and in nobody else's");
+    await pick(choiceOf(view, "Who may use it"), "shared");
+    expect(asked("sharing")).toEqual([
+      { action: "sharing", workspaceId: "default", appId: "calendar-app", accountId: "mcp.cal", sharing: "shared" },
+    ]);
+  });
+
+  it("switches an app to its other way in once that is confirmed, and goes on in its sheet", async () => {
+    const token = { ...todoistToCome(true), health: "ready" as const };
+    let switched = false;
+    const { view, asked, moves } = await page(
+      [token],
+      { appId: "todoist" },
+      {
+        otherWayIn: true,
+        answers: (body) => {
+          if (body["action"] === "add" && body["switch"] === true) switched = true;
+          return body["action"] === "show" && switched ? ({ ok: true, result: { app: todoistToCome() } } as ClientResponse) : undefined;
+        },
+      },
+    );
+    await press(view, "Sign in with your account");
+    expect(asked("add")).toEqual([{ action: "add", workspaceId: "default", entry: { kind: "preset", id: "todoist" } }]);
+    await click(button(view.querySelector("dialog") as HTMLElement, "Switch"));
+    expect(asked("add").at(-1)).toMatchObject({ switch: true });
+    expect(moves.at(-1)).toEqual({ appId: "todoist", connect: true });
+    // The sheet is the sign-in's: the token's app is gone.
+    await settle();
+    const steps = view.querySelector("dialog .apps-steps")?.textContent;
+    expect(steps).toContain("Sign in");
+    expect(steps).not.toContain("Your key");
+  });
+
+  it("takes another account back, its sign-in ended, when the sheet closes before that is done", async () => {
+    vi.spyOn(window, "open").mockReturnValue(null);
+    const { clientSetup: _setup, ...calendar } = app();
+    const { view, asked } = await page([calendar], { appId: "calendar-app" }, { status: "pending" });
+    await press(view, "Another account");
+    const sheet = view.querySelector("dialog") as HTMLElement;
+    await click(button(sheet, "Sign in to Calendar"));
+    await click(sheet.querySelector('button[aria-label="Close dialog"]'));
+    expect(asked("connect-cancel")).toHaveLength(1);
+    expect(asked("discard")).toEqual([{ action: "discard", workspaceId: "default", appId: "calendar-app", accountId: "mcp.cal" }]);
+  });
+
+  it("removes the app once that is confirmed, and goes back to the list", async () => {
+    const { view, asked, moves } = await page([app()], { appId: "calendar-app" });
+    await press(view, "Remove Calendar");
+    expect(asked("remove")).toEqual([]);
+    await click(button(view.querySelector("dialog") as HTMLElement, "Remove"));
+    expect(asked("remove")).toHaveLength(1);
+    expect(moves.at(-1)).toEqual({});
+    // The list says what the app's own page no longer can.
+    expect(view.textContent).toContain("Calendar removed.");
   });
 });
 
@@ -947,7 +1165,7 @@ describe("the connect sheet", () => {
       auth: { kind: "oauth", client: "shared-provider", provider: "example", scopes: [], stepUp: [] },
       clientSetup: { provider: "example", title: "Your client", steps: [{ text: "Make a client." }], ready: true },
     });
-    const { view, sent } = await page([ready], { tab: "connected", appId: "calendar-app", connect: true }, { status: "pending" });
+    const { view, sent } = await page([ready], { appId: "calendar-app", connect: true }, { status: "pending" });
     const dialog = view.querySelector("dialog") as HTMLElement;
     await click(button(dialog, "Next"));
     await click(button(dialog, "Next"));
@@ -969,13 +1187,13 @@ describe("the connect sheet", () => {
       clientSetup: { provider: "example", title: "Your client", steps: [{ text: "Make a client." }], ready: true },
       accounts: [{ ...app().accounts[0]!, calendar: false, mailbox: "off", receives: true }],
     });
-    const { view, sent } = await page([google], { tab: "connected", appId: "calendar-app", connect: true }, { status: "pending" });
+    const { view, sent } = await page([google], { appId: "calendar-app", connect: true }, { status: "pending" });
     const dialog = view.querySelector("dialog") as HTMLElement;
     const box = (words: string) =>
       [...dialog.querySelectorAll(".apps-options label")].find((label) => label.textContent?.includes(words))?.querySelector("input");
     await click(box("use your calendar"));
     await click(box("read and draft in your mailbox"));
-    await click(box("Reach Tavi through this account"));
+    await click(box("Write to Tavi through it"));
     await click(button(dialog, "Next"));
     expect(
       sent.filter((entry) => ["receive", "mailbox", "calendar"].includes(String(entry.payload["action"]))).map((entry) => entry.payload),
@@ -989,7 +1207,7 @@ describe("the connect sheet", () => {
   });
 
   it("sends a client file picked on the client step whole, for the owner to read", async () => {
-    const { view, sent } = await page([app()], { tab: "connected", appId: "calendar-app", connect: true }, { status: "pending" });
+    const { view, sent } = await page([app()], { appId: "calendar-app", connect: true }, { status: "pending" });
     const dialog = view.querySelector("dialog") as HTMLElement;
     await click(button(dialog, "Next"));
     const input = dialog.querySelector('input[type="file"]') as HTMLInputElement;
@@ -1012,7 +1230,7 @@ describe("the connect sheet", () => {
 
   it("walks what it can do, the client's console steps, and the sign-in, with the paste warning and a link for a blocked pop-up", async () => {
     const opened = vi.spyOn(window, "open").mockReturnValue(null);
-    const { view, sent } = await page([app()], { tab: "connected", appId: "calendar-app", connect: true }, { status: "pending" });
+    const { view, sent } = await page([app()], { appId: "calendar-app", connect: true }, { status: "pending" });
     const dialog = view.querySelector("dialog") as HTMLElement;
     expect(dialog.textContent).toContain("See and change events on your calendars");
     expect(dialog.textContent).toContain("Is this your own account, or one your household or team shares?");
@@ -1054,7 +1272,7 @@ describe("the connect sheet", () => {
     dom.reconfigure({ url: "http://192.168.1.20:8130/" });
     try {
       const registers = app({ auth: { kind: "oauth", client: "registration", scopes: [], stepUp: [] }, clientSetup: undefined });
-      const { view, sent } = await page([registers], { tab: "connected", appId: "calendar-app", connect: true });
+      const { view, sent } = await page([registers], { appId: "calendar-app", connect: true });
       const dialog = view.querySelector("dialog") as HTMLElement;
       await click(button(dialog, "Next"));
       expect(dialog.textContent).toContain("Calendar cannot send you back to this address. Open Tavi at its https address");
@@ -1082,7 +1300,7 @@ describe("the connect sheet", () => {
       dom.reconfigure({ url: "https://study.example.ts.net/" });
       try {
         const auth = { kind: "oauth" as const, client, scopes: [], stepUp: [], ...(redirect === undefined ? {} : { redirect }) };
-        const { view } = await page([app({ auth, clientSetup: undefined })], { tab: "connected", appId: "calendar-app", connect: true });
+        const { view } = await page([app({ auth, clientSetup: undefined })], { appId: "calendar-app", connect: true });
         const dialog = view.querySelector("dialog") as HTMLElement;
         await click(button(dialog, "Next"));
         expect(dialog.textContent).toContain(says);
@@ -1105,11 +1323,7 @@ describe("the connect sheet", () => {
       },
     });
     const byCode = app({ auth: { kind: "device", scopes: [] }, clientSetup: undefined });
-    const { view, sent } = await page(
-      [byCode],
-      { tab: "connected", appId: "calendar-app", connect: true },
-      { status: "pending", device: true },
-    );
+    const { view, sent } = await page([byCode], { appId: "calendar-app", connect: true }, { status: "pending", device: true });
     const dialog = view.querySelector("dialog") as HTMLElement;
     await click(button(dialog, "Next"));
     await click(button(dialog, "Get a code to sign in to Calendar"));
@@ -1136,7 +1350,7 @@ describe("the connect sheet", () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const ready = app({ clientSetup: { provider: "example", title: "Your client", steps: [], ready: true } });
-      const { view, sent } = await page([ready], { tab: "connected", appId: "calendar-app", connect: true });
+      const { view, sent } = await page([ready], { appId: "calendar-app", connect: true });
       const dialog = view.querySelector("dialog") as HTMLElement;
       await click([...dialog.querySelectorAll("label")].find((label) => label.textContent?.includes("Shared:"))?.querySelector("input"));
       await click(button(dialog, "Next"));
@@ -1190,9 +1404,7 @@ describe("the connect sheet", () => {
             { ok: false, error: { code: "INVALID_INPUT", message: "That address belongs to another sign-in." } } as ClientResponse)
           : client.request(command, payload),
     };
-    const view = await mount(
-      <Harness client={refusing} start={{ tab: "connected", appId: "calendar-app", connect: true }} moves={[]} opened={[]} />,
-    );
+    const view = await mount(<Harness client={refusing} start={{ appId: "calendar-app", connect: true }} moves={[]} opened={[]} />);
     const dialog = view.querySelector("dialog") as HTMLElement;
     await click(button(dialog, "Next"));
     await click(button(dialog, "Next"));
@@ -1224,7 +1436,7 @@ describe("the connect sheet", () => {
     // A server whose client registers itself: no client step of its own before the sign-in.
     const { clientSetup: _setup, ...base } = app();
     const server: ConnectableApp = { ...base, auth: { kind: "oauth", client: "registration", scopes: [], stepUp: [] } };
-    const { view, sent } = await page([server], { tab: "connected", appId: "calendar-app" }, { needsClient: true, status: "pending" });
+    const { view, sent } = await page([server], { appId: "calendar-app" }, { needsClient: true, status: "pending" });
     await click(button(view, "Reconnect"));
     const dialog = view.querySelector("dialog") as HTMLElement;
     await click(button(dialog, "Sign in to Calendar"));
@@ -1255,7 +1467,7 @@ describe("the connect sheet", () => {
         keySteps: [{ text: "Create a key.", link: { label: "Create a key", url: "https://console.example/keys" } }],
       },
     };
-    const { view, sent } = await page([maps], { tab: "connected", appId: "calendar-app" });
+    const { view, sent } = await page([maps], { appId: "calendar-app" });
     await click(button(view, "Reconnect"));
     const dialog = view.querySelector("dialog") as HTMLElement;
     expect(dialog.textContent).toContain("Your key");
@@ -1288,7 +1500,7 @@ describe("the connect sheet", () => {
         { key: "token", label: "A long-lived access token", type: "credential", required: true, advanced: false },
       ],
     };
-    const { view, sent } = await page([home], { tab: "connected", appId: "calendar-app" });
+    const { view, sent } = await page([home], { appId: "calendar-app" });
     await click(button(view, "Reconnect"));
     const dialog = view.querySelector("dialog") as HTMLElement;
     expect(labelled(dialog, "Its MCP address")).toBeTruthy();
@@ -1313,7 +1525,7 @@ describe("the connect sheet", () => {
       ["none", "Stored by Tavi, not encrypted, never shown again"],
       [undefined, "Stored by Tavi, never shown again"],
     ] as const) {
-      const { view } = await page([maps], { tab: "connected", appId: "calendar-app" }, encryption === undefined ? {} : { encryption });
+      const { view } = await page([maps], { appId: "calendar-app" }, encryption === undefined ? {} : { encryption });
       await click(button(view, "Reconnect"));
       const dialog = view.querySelector("dialog") as HTMLElement;
       expect(labelled(dialog, "API key")?.getAttribute("placeholder")).toBe(words);
@@ -1327,7 +1539,7 @@ describe("the connect sheet", () => {
       ...base,
       auth: { kind: "api-key", fields: [{ key: "apiKey", label: "API key", type: "credential", required: true, advanced: false }] },
     };
-    const { view } = await page([maps], { tab: "connected", appId: "calendar-app" }, { testFails: true });
+    const { view } = await page([maps], { appId: "calendar-app" }, { testFails: true });
     await click(button(view, "Reconnect"));
     const dialog = view.querySelector("dialog") as HTMLElement;
     await type(labelled(dialog, "API key"), "wrong");
@@ -1344,7 +1556,7 @@ describe("the connect sheet", () => {
       name: "Maps",
       auth: { kind: "api-key", fields: [{ key: "apiKey", label: "API key", type: "credential", required: true, advanced: false }] },
     };
-    const { view } = await page([maps], { tab: "connected", appId: "calendar-app" }, { keyUnchecked: true });
+    const { view } = await page([maps], { appId: "calendar-app" }, { keyUnchecked: true });
     await click(button(view, "Reconnect"));
     const dialog = view.querySelector("dialog") as HTMLElement;
     await type(labelled(dialog, "API key"), "any-key");
@@ -1360,7 +1572,7 @@ describe("the connect sheet", () => {
   });
 
   it("keeps focus in the sheet as its steps change, on each step's first item", async () => {
-    const { view } = await page([app()], { tab: "connected", appId: "calendar-app" });
+    const { view } = await page([app()], { appId: "calendar-app" });
     await click(button(view, "Reconnect"));
     const dialog = view.querySelector("dialog") as HTMLElement;
     // Set up your client opens on its first console step's link, not on a Copy button below it.
@@ -1380,7 +1592,7 @@ describe("the connect sheet", () => {
         trust: { output: "untrusted", source: "mcp", confidentiality: "public" },
         clientSetup: { provider: "example", title: "Your client", steps: [], ready: true },
       });
-      const { view, sent } = await page([own], { tab: "connected", appId: "calendar-app" });
+      const { view, sent } = await page([own], { appId: "calendar-app" });
       await click(button(view, "Reconnect"));
       const dialog = view.querySelector("dialog") as HTMLElement;
       await click(button(dialog, "Sign in to Calendar"));
@@ -1408,7 +1620,7 @@ describe("what the page keeps current and says", () => {
       const { client, sent } = owner(apps);
       const at = (revision: number) => (
         <InWorkspace client={client} workspaceId="default">
-          <ConnectedApps onOpen={() => undefined} where={{ tab: "connected" }} onWhere={() => undefined} revision={revision} />
+          <ConnectedApps onOpen={() => undefined} where={{}} onWhere={() => undefined} revision={revision} />
         </InWorkspace>
       );
       const view = await mount(at(1));
@@ -1438,13 +1650,13 @@ describe("what the page keeps current and says", () => {
         },
       ],
     });
-    const { view } = await page([withSetup], { tab: "connected", appId: "calendar-app" });
-    expect(view.textContent).toContain("Public Bot is on: turn it off.");
-    const link = view.querySelector<HTMLAnchorElement>(".apps-account-setup a");
+    const { view } = await page([withSetup], { appId: "calendar-app" });
+    const setup = rowIn(view, "Left to do at the service");
+    expect(setup.textContent).toContain("Public Bot is on: turn it off.");
+    const link = setup.querySelector("a");
     expect(link?.textContent).toBe("Invite the bot to a server");
     expect(link?.getAttribute("href")).toBe("https://discord.com/oauth2/authorize?client_id=1");
     expect(link?.getAttribute("rel")).toBe("noopener noreferrer");
-    unmountAll();
   });
 
   it("marks an author's summary and access as theirs, and names the apps one sign-in also connects", async () => {
@@ -1452,14 +1664,14 @@ describe("what the page keeps current and says", () => {
       source: { kind: "plugin", pluginIds: ["acme.cal"], verified: "reviewed", isolation: "sandboxed" },
       accounts: [{ ...app().accounts[0]!, keptBy: ["Mail"] }],
     });
-    const { view } = await page([theirs], { tab: "connected", appId: "calendar-app" });
+    const { view } = await page([theirs], { appId: "calendar-app" });
     expect(view.querySelector("[data-source=author]")?.textContent).toBe(
       "Its author says: “Read your schedule and add events, asking first.”",
     );
     expect(view.textContent).toContain("Access it asks for, in its author's words");
     expect(view.textContent).toContain("The same sign-in also connects Mail.");
     unmountAll();
-    const ours = await page([app()], { tab: "connected", appId: "calendar-app" });
+    const ours = await page([app()], { appId: "calendar-app" });
     expect(ours.view.querySelector("[data-source=author]")).toBeNull();
   });
 
@@ -1472,7 +1684,7 @@ describe("what the page keeps current and says", () => {
       source: { kind: "mcp", pluginIds: ["mcp.notes"], verified: "reviewed", isolation: "sandboxed" },
       auth: { kind: "none" },
     });
-    const { view } = await page([notes], { tab: "connected", appId: "notes" });
+    const { view } = await page([notes], { appId: "notes" });
     expect(view.querySelector("[data-source=author]")).toBeNull();
     expect(view.textContent).toContain("A local MCP server (notes)");
     expect(view.textContent).not.toContain("Its author says");

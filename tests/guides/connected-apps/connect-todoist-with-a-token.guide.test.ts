@@ -3,9 +3,9 @@ import { expect } from "vitest";
 import {
   addTodoistTask,
   approveAndTurnOn,
+  catalogRow,
   chooseSuggestedForFlagged,
   dialogOf,
-  discoverCard,
   pasteKeyAndTest,
   reviewFromSheet,
   shownApp,
@@ -18,12 +18,12 @@ walkGuide("connected-apps/connect-todoist-with-a-token", {
   configured: true,
   model: true,
   steps: {
-    "add-todoist-api-token": async (walk) => {
+    "pick-todoist-with-a-token": async (walk) => {
       const page = await walk.open("/settings/apps/discover");
-      const card = await discoverCard(page, "Todoist (API token)");
-      await card.getByRole("button", { name: "Add", exact: true }).click();
+      await (await catalogRow(page, "Todoist")).click();
       const sheet = dialogOf(page);
-      await sheet.getByText("What it can do").first().waitFor();
+      await sheet.getByRole("button", { name: "Use a token instead" }).click();
+      await sheet.getByText("Your key").first().waitFor();
       await walk.shot(sheet);
       await sheet.getByRole("button", { name: "Next" }).click();
     },
@@ -39,9 +39,9 @@ walkGuide("connected-apps/connect-todoist-with-a-token", {
       await chooseSuggestedForFlagged(page, dialog);
       await showToolRow(dialog, "mcp.todoist.delete_object");
       await walk.shot(dialog);
-      await approveAndTurnOn(page, "Todoist (API token)");
+      await approveAndTurnOn(page);
       await page.setViewportSize({ width: 1280, height: 800 });
-      expect(shownApp(walk, "todoist-token").accounts[0]?.on).toBe(true);
+      expect(shownApp(walk, "todoist").accounts[0]?.on).toBe(true);
     },
     "make-it-your-task-home": async (walk) => {
       await todoistTaskHome(walk);

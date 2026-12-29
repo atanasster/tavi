@@ -39,6 +39,29 @@
   padding: var(--space-2-5) var(--space-4);
 }
 
+/* The row that an address names. */
+.setting-pointed {
+  border-radius: var(--radius);
+  outline: var(--outline-width-thin) solid hsl(var(--primary) / var(--alpha-half));
+  background: hsl(var(--primary) / var(--tint-subtle));
+}
+
+/* A group folded away: its title is what opens it. */
+.setting-fold > summary {
+  cursor: pointer;
+}
+
+.setting-fold > summary > h2 {
+  display: inline;
+  margin-inline-end: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.setting-fold[open] > :is(p, .setting-rows) {
+  margin-block: var(--space-2) 0;
+}
+
 .setting-rows > * + * {
   border-top: var(--border-width) solid var(--line-soft);
 }
@@ -161,6 +184,18 @@
   margin: 0 0 var(--space-1);
 }
 
+/* A field folded away in a form, and its button under it. */
+.form > .setting-details > div {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding-block-start: var(--space-3);
+}
+
+.form > .setting-details .field-block {
+  width: 100%;
+}
+
 /* Something to choose before the rest of the page does anything: it stands over the groups. */
 .setting-asks {
   margin-block-end: var(--space-7);
@@ -225,11 +260,28 @@
 
 /* What a thumb presses is at least a touch target high. */
 @media (hover: none) and (pointer: coarse) {
-  :is(.setting-control, .modal .form) :is(.select-trigger, input:not([type="checkbox"], [type="radio"], .visually-hidden)) {
+  :is(.setting-control, .modal-content)
+    :is(.select-trigger, summary.disclosure, input:not([type="checkbox"], [type="radio"], .visually-hidden)) {
     min-height: var(--size-touch);
   }
 
+  .modal-content .switch-field {
+    align-items: center;
+    min-height: var(--size-touch);
+  }
+
+  .connection-form-lead > a {
+    display: inline-block;
+    padding-block: var(--space-3);
+  }
+
   .setting-details > summary {
+    min-height: var(--size-touch);
+    padding-block: var(--space-3);
+  }
+
+  /* What is folded out keeps clear of the line that folds it. */
+  .setting-details > div {
     padding-block: var(--space-3);
   }
 

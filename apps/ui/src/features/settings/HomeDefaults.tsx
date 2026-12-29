@@ -4,13 +4,12 @@ import { isLocale, LOCALE_NAMES, SUPPORTED_LOCALES } from "@tavi/contracts/i18n"
 
 import { useSetting } from "../../hooks/use-setting.js";
 import { currentLocale, setLocale, useT } from "../../lib/i18n.js";
-import { Command } from "../../ui/Command.js";
 import { PageHead } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ChoiceRow } from "../../ui/SettingRow.js";
-import { withParts } from "../../ui/with-parts.js";
 import { useSaveSetting, useWorkspaceSettings, type HeldSettings } from "./use-workspace-settings.js";
 import { timeZoneOptions } from "./workspace-api.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /** The option of the time zones that follows the computer Tavi runs on. */
 const COMPUTER = "";
@@ -92,7 +91,8 @@ export function SoloAccount() {
     <section className="settings settings-column">
       <PageHead className="settings-head" title={t("settings.account.title")} description={t("settings.account.solo")} />
       <HomeDefaults />
-      <p className="setting-help">{withParts(t("settings.devices.hubOff"), { command: <Command>tavi hub on</Command> })}</p>
+      <p className="setting-help">{t("settings.devices.hubOff")}</p>
+      <CommandDetails of={t("settings.access.title")} command="tavi hub on" />
     </section>
   );
 }

@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AppSettingField } from "@tavi/contracts";
 
-import { SettingsForm } from "../../../src/features/apps/SettingsForm.js";
+import { SettingsDialog } from "../../../src/features/apps/SettingsForm.js";
 import { mount } from "../../support/dom.js";
 import { close, offeredWords, open, pick } from "../../pick.js";
 
@@ -46,9 +46,22 @@ async function change(element: HTMLInputElement, value: string): Promise<void> {
   });
 }
 
-describe("SettingsForm", () => {
+const dialog = (saved: Record<string, unknown>[] = [], refused?: string, done: () => void = () => undefined) => (
+  <SettingsDialog
+    title="Settings of Weather"
+    fields={FIELDS}
+    onSave={async (values) => {
+      saved.push({ ...values });
+      return refused === undefined ? { ok: true, value: undefined } : { ok: false, message: refused };
+    }}
+    onSaved={done}
+    onClose={() => undefined}
+  />
+);
+
+describe("an app's settings", () => {
   it("draws each field by its type, with an advanced one under More settings", async () => {
-    const view = await mount(<SettingsForm fields={FIELDS} busy={false} onSave={() => undefined} />);
+    const view = await mount(dialog());
     expect(control(view, "City")?.getAttribute("type")).toBe("text");
     expect(view.textContent).toContain("City (required)");
     expect(view.textContent).toContain("Where to forecast");
@@ -58,7 +71,7 @@ describe("SettingsForm", () => {
     await open(control(view, "Mode"));
     expect(offeredWords()).toEqual(["Choose…", "Poll", "Push"]);
     await close();
-    expect(control(view, "API key")?.getAttribute("placeholder")).toBe("Stored as a credential; leave empty to keep it");
+    expect(control(view, "API key")?.getAttribute("placeholder")).toBe("Kept under Stored keys; leave empty to keep it");
     expect(view.textContent).toContain("A list: set it in Settings → Advanced → Plugins.");
     expect(view.querySelector("details summary")?.textContent).toBe("More settings");
     expect(view.querySelector("details")?.contains(control(view, "Debug"))).toBe(true);
@@ -66,7 +79,7 @@ describe("SettingsForm", () => {
 
   it("saves only what was changed, each as its type", async () => {
     const saved: Record<string, unknown>[] = [];
-    const view = await mount(<SettingsForm fields={FIELDS} busy={false} onSave={(values) => saved.push({ ...values })} />);
+    const view = await mount(dialog(saved));
     const save = [...view.querySelectorAll("button")].find((button) => button.textContent === "Save") as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     await change(control(view, "City") as HTMLInputElement, "Sofia");
@@ -78,7 +91,7 @@ describe("SettingsForm", () => {
 
   it("leaves a field emptied again unsaved, and links each field to its help", async () => {
     const saved: Record<string, unknown>[] = [];
-    const view = await mount(<SettingsForm fields={FIELDS} busy={false} onSave={(values) => saved.push({ ...values })} />);
+    const view = await mount(dialog(saved));
     const days = control(view, "Days") as HTMLInputElement;
     await change(days, "5");
     await change(days, "");
@@ -90,5 +103,19 @@ describe("SettingsForm", () => {
     expect(view.ownerDocument.getElementById(city?.getAttribute("aria-describedby") ?? "")?.textContent).toBe("Where to forecast");
     // A list has no control: its name is not a label pointing at nothing.
     expect([...view.querySelectorAll("label")].some((label) => label.textContent?.startsWith("Hosts"))).toBe(false);
+  });
+
+  it("says why the owner refused them and stays open, and closes once they are saved", async () => {
+    let done = 0;
+    const save = async (view: HTMLElement) => {
+      await change(control(view, "City") as HTMLInputElement, "Sofia");
+      await act(async () => [...view.querySelectorAll("button")].find((button) => button.textContent === "Save")?.click());
+    };
+    const refused = await mount(dialog([], "No such city.", () => (done += 1)));
+    await save(refused);
+    expect(refused.querySelector('[role="alert"]')?.textContent).toBe("No such city.");
+    expect(done).toBe(0);
+    await save(await mount(dialog([], undefined, () => (done += 1))));
+    expect(done).toBe(1);
   });
 });

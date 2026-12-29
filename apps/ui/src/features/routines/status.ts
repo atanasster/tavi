@@ -129,7 +129,7 @@ export function routineStatusView(
     checkReadiness: !archived && (status === "credential-blocked" || status === "setup-needed" || status === "paused-failures"),
   };
 
-  // Its owner is no longer in People on channels: it no longer runs, and can only be looked at or archived.
+  // Its owner is no longer in Settings → People: it no longer runs, and can only be looked at or archived.
   if (detail.ownerRevoked === true) {
     return {
       pause: false,

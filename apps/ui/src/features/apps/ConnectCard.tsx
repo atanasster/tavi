@@ -339,7 +339,7 @@ function ConnectCardFor({ page, ask }: { readonly page: ConnectCardPage; readonl
               app={sheet}
               accountId={accountId}
               onClose={() => setSheet(undefined)}
-              onConnected={(signedIn) => {
+              onConnected={({ accountId: signedIn }) => {
                 void appActions.show(page.client, sheet.appId, page.workspaceId).then((shown) => {
                   const account = shown.ok ? shown.value.app.accounts.find((candidate) => candidate.accountId === signedIn) : undefined;
                   setConnected({ identity: account?.identity });

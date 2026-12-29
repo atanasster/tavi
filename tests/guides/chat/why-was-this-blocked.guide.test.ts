@@ -1,5 +1,6 @@
 import { expect } from "vitest";
 
+import { settingGroup, settingRow } from "../support/settings.js";
 import { allowOnce, chats, dismissChecklist } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
@@ -108,10 +109,10 @@ walkGuide("chat/why-was-this-blocked", {
     },
     "check-the-setting": async (walk) => {
       const page = await walk.open("/settings/permissions");
-      const section = page.locator('section[aria-label="untrusted content"]');
-      await expect(section.getByLabel("taint mode").textContent()).resolves.toContain("Ask (enforce)");
+      const protection = settingGroup(page, "Protection");
+      await expect(settingRow(page, "Orders hidden in pages, mail and files", protection).textContent()).resolves.toContain("Asks you");
       expect(walk.tavi("permissions", "taint")).toContain("enforce");
-      await walk.shot(section);
+      await walk.shot(protection);
     },
   },
 });

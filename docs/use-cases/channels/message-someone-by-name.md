@@ -7,9 +7,9 @@ Say who to message the way you'd say it to a person, `Send Ana a message…`, an
 
 ## 1. Allow them, with a name
 
-Open **Settings → People**, enter a **Person ID** for them (`ana`) and the **Display name** Tavi should know them by (`Ana`), and choose **Pair with a code**. They send the code to your bot, and you choose **Allow them** once Tavi shows it was them.
+Open **Settings → People** and choose **Pair with a code…** beside **Somebody else**. Under **Who is this?** pick **Someone new**, enter **Their name**, the one Tavi should know them by (`Ana`; their ID, `ana`, is made from it), and choose **Get a code**. They send the code to your bot, and you choose **Allow them** once Tavi shows it was them.
 
-![Allow a person: Person ID ana and Display name Ana filled in, above Pair with a code and Allow person](../../assets/use-cases/channels/message-someone-by-name/01-allow-them-with-a-name.webp)
+![Pair with a code: Who is this? Someone new, Their name Ana, and Get a code](../../assets/use-cases/channels/message-someone-by-name/01-allow-them-with-a-name.webp)
 
 ## 2. Let Tavi send to their chat
 

@@ -11,7 +11,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { parseArgs } from "../../src/cli/parse.js";
 import { composeTaviRuntime } from "../../src/runtime/composition.js";
 import { EXIT, main } from "../../src/main.js";
-import { mcpAddManifest, writeMcpPluginDirectory } from "../../src/features/mcp/add.js";
+import { writeMcpPluginDirectory } from "../../src/features/mcp/add.js";
+import { mcpAddManifest } from "../../src/features/mcp/manifest.js";
 import { resolveArgv, serverPolicy, stdioLaunch } from "../../src/features/mcp/launcher.js";
 import { ownerConfinement } from "../../src/features/sandbox/host.js";
 import {

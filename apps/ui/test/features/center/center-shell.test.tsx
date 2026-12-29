@@ -573,7 +573,7 @@ describe("Settings → Permissions", () => {
         <PermissionsSettings highlight="rule-2" />
       </InWorkspace>,
     );
-    const pointed = [...page.querySelectorAll(".rule-pointed")];
+    const pointed = [...page.querySelectorAll(".setting-pointed")];
     expect(pointed.map((row) => row.id)).toEqual(["rule-rule-2"]);
     expect(pointed[0]?.getAttribute("aria-current")).toBe("true");
     expect(scrolled).toEqual(["rule-rule-2"]);
@@ -619,14 +619,14 @@ describe("Settings → Permissions", () => {
         navigation={address.navigation}
       />,
     );
-    await click([...page.querySelectorAll("a")].find((link) => link.textContent === "Revoke in Permissions"));
+    await click([...page.querySelectorAll("a")].find((link) => link.textContent === "Take back in Permissions"));
     expect(address.path()).toBe("/settings/permissions");
-    expect([...page.querySelectorAll(".rule-pointed")].map((row) => row.id)).toEqual(["rule-rule-2"]);
+    expect([...page.querySelectorAll(".setting-pointed")].map((row) => row.id)).toEqual(["rule-rule-2"]);
     const subview = (label: string) => [...page.querySelectorAll(".settings-nav a")].find((button) => button.textContent === label);
     await click(subview("Abilities"));
     await click(subview("Permissions"));
     expect(page.querySelector('[id="rule-rule-2"]')).not.toBeNull();
-    expect(page.querySelector(".rule-pointed")).toBeNull();
+    expect(page.querySelector(".setting-pointed")).toBeNull();
   });
 
   it("reads the rule from a #rule- address, and says when that rule is gone", async () => {
@@ -637,7 +637,7 @@ describe("Settings → Permissions", () => {
           <PermissionsSettings />
         </InWorkspace>,
       );
-      expect(page.querySelector(".rule-pointed")).toBeNull();
+      expect(page.querySelector(".setting-pointed")).toBeNull();
       expect(page.textContent).toContain("The rule that approval saved is no longer listed: it was removed.");
     } finally {
       window.location.hash = "";

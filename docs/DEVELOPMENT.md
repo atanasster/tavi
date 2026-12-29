@@ -388,6 +388,18 @@ they write no files.
 scripts/mcp-homeassistant-live.sh            # a disposable Home Assistant, then its live test
 ```
 
+A page of Settings, or a dialog of one, is checked in a real browser by
+`tests/integration/settings.real.test.ts`: its words fit and are none of Tavi's
+inside ones, no command stands outside **Details**, a thumb can hit each
+control, axe finds nothing serious in the light or the dark theme, and the
+keyboard alone reaches every control and leaves again. Add a new page to its
+`SCREENS`. It needs a build, and leaves its pictures in `plans/qa/settings`:
+
+```bash
+pnpm run build
+TAVI_REAL_TESTS=1 pnpm exec vitest run tests/integration/settings.real.test.ts
+```
+
 ## Evals
 
 `evals/` holds the evaluations that put a model in the loop, plus fixture

@@ -252,7 +252,7 @@ const RULES: readonly Rule[] = [
         reason: "Wraps the shared mount to take the last page down and put the route announcer on the page first.",
       },
       {
-        paths: ["apps/ui/test/features/settings/channels-settings.test.tsx"],
+        paths: ["apps/ui/test/features/apps/channel-app.test.tsx"],
         reason: "Its mount builds the owner's answers and returns the writes; its click finds a control by label for the shared click.",
       },
       {
@@ -379,7 +379,7 @@ const RULES: readonly Rule[] = [
           "apps/ui/test/features/chat/store/store.test.ts",
           "apps/ui/test/features/routines/routines-dom.test.tsx",
           "apps/ui/test/features/routines/routines-page.test.tsx",
-          "apps/ui/test/features/settings/channels-settings.test.tsx",
+          "apps/ui/test/features/apps/channel-app.test.tsx",
           "apps/ui/test/features/settings/mcp-settings-dom.test.tsx",
           "apps/ui/test/features/takeover/takeover.test.tsx",
           "apps/ui/test/hooks/modal-focus.test.tsx",

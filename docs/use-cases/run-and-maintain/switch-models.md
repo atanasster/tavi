@@ -52,10 +52,10 @@ The background jobs have roles of their own: `fast` for heartbeat checks and rou
 
 ## 6. Check every role in the canvas
 
-Open **Settings → Models**. The roles come first: the default, then each role with its own model or **Uses default**; **Embedding** never uses the default, and stays **Not set** until you choose one. **Set** opens a picker for a role's model and its fallbacks, with a test before it saves, and **Reset** puts a role back on the default.
+Open **Settings → Models**. **Jobs**, which the terminal calls roles, come first: the default, then each job with its own model or **Uses default**; **Embedding** never uses the default, and stays **Not set** until you choose one. **Set** opens a picker for a job's model and its fallbacks, with a test before it saves, and **Use default** puts a job back on the default.
 
 <!-- cover -->
-![Settings, Models: the Default on Google: Gemini 3.8 Flash, Main, Extraction and Compaction using the default, Fast on Anthropic: Claude Haiku 5.5 with Reset, and Embedding not set](../../assets/use-cases/run-and-maintain/switch-models/06-check-every-role-in-the-canvas.webp)
+![Settings, Models: the Default on Google: Gemini 3.8 Flash, Main, Extraction and Compaction using the default, Fast on Anthropic: Claude Haiku 5.5 with Use default, and Embedding not set](../../assets/use-cases/run-and-maintain/switch-models/06-check-every-role-in-the-canvas.webp)
 
 ## 7. Pick a model for one chat
 

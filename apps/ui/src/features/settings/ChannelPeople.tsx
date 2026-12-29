@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
-  actorWords,
   MESSAGING_DISPLAY_NAME_MAX,
   type ChannelConnectionView,
   type ChannelDescriptor,
@@ -10,23 +9,22 @@ import {
   type ChannelsPeopleAnswer,
 } from "@tavi/contracts";
 
-import { useAction } from "../../hooks/use-action.js";
 import { usePoll } from "../../hooks/use-poll.js";
-import { mapOutcome } from "../../lib/ipc.js";
+import { translateNow, useT } from "../../lib/i18n.js";
 import { when } from "../../lib/time.js";
-import { Confirm } from "../../ui/Confirm.js";
-import { Empty } from "../../ui/Empty.js";
-import { ActionNote, BusyFieldset, Failure, Notice, PageNote } from "../../ui/Parts.js";
-import { PairingLinkBox, claimedSenderLabel, shownPairingCode } from "../../ui/QrCode.js";
-import { Select } from "../../ui/Select.js";
-import { request, type Loaded, labelOf } from "./channels-api.js";
-import { useProven } from "./household-api.js";
 import { Button } from "../../ui/Button.js";
-import { RowAction } from "../../ui/RowAction.js";
+import { Details } from "../../ui/Details.js";
+import { Field } from "../../ui/Field.js";
+import { Modal } from "../../ui/Modal.js";
+import { Failure } from "../../ui/Parts.js";
+import { claimedSenderLabel, PairingLinkBox, shownPairingCode } from "../../ui/QrCode.js";
+import { Select } from "../../ui/Select.js";
+import { SwitchField } from "../../ui/SwitchField.js";
+import { withParts } from "../../ui/with-parts.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { ChannelNotRunning, notRunningChannel } from "./ChannelNotRunning.js";
-import { translateNow, useT } from "../../lib/i18n.js";
-import { withParts } from "../../ui/with-parts.js";
+import { labelOf, request, type Loaded } from "./channels-api.js";
+import { useProven } from "./household-api.js";
 
 /** How long the pairing panel waits between asking whether the code has been sent. */
 const PAIRING_POLL_MS = 2000;
@@ -56,12 +54,6 @@ function PairingPanel({
   const [checkedAt, setCheckedAt] = useState<string>();
   const generation = useRef(0);
   const question = useRef<HTMLParagraphElement>(null);
-  const panel = useRef<HTMLElement>(null);
-  // The panel opens below the form, often past the dialog's fold: bring the code into view (Mac mini tests).
-  // In braces: a browser whose scrollIntoView returns a promise must not hand React that promise as the cleanup.
-  useEffect(() => {
-    panel.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
-  }, []);
   const who = pairing.name ?? pairing.principalId;
   const check = useCallback(async (): Promise<void> => {
     generation.current += 1;
@@ -176,14 +168,7 @@ function PairingPanel({
     );
   }
   return (
-    <section className="settings-panel" aria-label={t("settings.people.pairing")} ref={panel}>
-      <h2 className="settings-section-title">
-        {pairing.me
-          ? pairing.name === undefined
-            ? t("settings.people.pairYourself")
-            : t("settings.people.pairYourselfAs", { name: pairing.name })
-          : t("settings.people.pairWho", { who })}
-      </h2>
+    <section className="form" aria-label={t("settings.people.pairing")}>
       {body}
       <Failure message={failure} />
     </section>
@@ -194,13 +179,16 @@ type Household = ChannelsPeopleAnswer["household"];
 /** What allowing a person asks besides their sender. */
 interface PersonInput {
   readonly principal: string;
-  /** Chosen among those Tavi knows here, rather than given an id: they have a name already. */
+  /** Chosen among those Tavi knows here, rather than new: they have a name already. */
   readonly chosen?: boolean;
   readonly name: string;
+  /** The id was typed: it no longer follows the name. */
+  readonly ownId?: boolean;
   readonly trustUnverified: boolean;
   readonly me?: boolean;
 }
 export const NO_PERSON: PersonInput = { principal: "", name: "", trustUnverified: false };
+
 /** A person's part of an `allow` or a `pair`: trust in unverified messages only where the channel checks them one by one. */
 export function personPayload(
   person: PersonInput,
@@ -213,12 +201,33 @@ export function personPayload(
     ...(perMessage && person.trustUnverified ? { trustUnverified: true } : {}),
   };
 }
+
 /** What a person about to be allowed is called: by the name given, else as Tavi knows them, else by their id. */
 export function personNamed(person: PersonInput, household: Household): string {
   const principalId = person.principal.trim();
   return person.name.trim() || (household.find((known) => known.principalId === principalId)?.name ?? principalId);
 }
-/** The person fields of People on channels, also asked when a test's target is allowed from the Test dialog. */
+
+/** An id for somebody new, from their name, that nobody here has: two people of one id would share one memory. */
+export function newPersonId(name: string, household: Household): string {
+  const taken = new Set(household.map((known) => known.principalId));
+  const plain = name
+    .trim()
+    .toLocaleLowerCase()
+    .replaceAll(/[^\p{L}\p{N}]+/gu, "-")
+    .replaceAll(/^-+|-+$/gu, "")
+    .slice(0, 60);
+  if (plain === "") return "";
+  let id = plain;
+  for (let next = 2; taken.has(id); next += 1) id = `${plain}-${String(next)}`;
+  return id;
+}
+
+/** The choices of whom a sender is: the reader, somebody new, or one of those Tavi knows. */
+const ME = "\u0000me";
+const NEW = "";
+
+/** Whom a sender is to be, asked when one is paired and when a test's target is allowed from the Test dialog. */
 export function PersonFields({
   descriptor,
   value,
@@ -238,167 +247,160 @@ export function PersonFields({
   const me = self !== undefined && value.me === true;
   const others = household.filter((person) => person.principalId !== self);
   const chosen = value.chosen === true;
+  const choose = (next: string): void => {
+    const { trustUnverified } = value;
+    if (next === ME && self !== undefined) onChange({ principal: self, name: "", me: true, trustUnverified });
+    else onChange({ principal: next, name: "", chosen: next !== NEW, trustUnverified });
+  };
   return (
     <>
-      {self === undefined ? null : (
-        <label>
-          <input
-            type="checkbox"
-            aria-label={t("settings.people.thisIsMe")}
-            checked={me}
-            onChange={(event) =>
-              onChange({ ...value, chosen: false, me: event.target.checked, principal: event.target.checked ? self : "" })
-            }
-          />{" "}
-          {t("settings.people.thisIsMe")}
-          <span className="settings-description">{t("settings.people.thisIsMeHelp")}</span>
-        </label>
-      )}
-      {me || others.length === 0 ? null : (
-        <label>
-          {t("settings.people.who")}
-          <Select
-            aria-label={t("settings.people.who")}
-            value={chosen ? value.principal : ""}
-            onChange={(event) => onChange({ ...value, principal: event.target.value, chosen: event.target.value !== "", name: "" })}
-          >
-            <option value="">{t("settings.people.someoneNew")}</option>
-            {others.map((person) => (
-              <option key={person.principalId} value={person.principalId}>
-                {person.name}
-              </option>
-            ))}
-          </Select>
-          <span className="settings-description">{t("settings.people.whoHelp")}</span>
-        </label>
+      {self === undefined && others.length === 0 ? null : (
+        <Field
+          label={t("settings.people.who")}
+          hint={t(me ? "settings.people.meHelp" : chosen ? "settings.people.knownHelp" : "settings.people.newHelp")}
+        >
+          {(control) => (
+            <Select {...control} value={me ? ME : chosen ? value.principal : NEW} onChange={(event) => choose(event.target.value)}>
+              {self === undefined ? null : <option value={ME}>{t("settings.people.me")}</option>}
+              {others.map((person) => (
+                <option key={person.principalId} value={person.principalId}>
+                  {person.name}
+                </option>
+              ))}
+              <option value={NEW}>{t("settings.people.someoneNew")}</option>
+            </Select>
+          )}
+        </Field>
       )}
       {me || chosen ? null : (
-        <label>
-          {t("settings.people.personId")}
-          <input
-            aria-label={t("settings.people.personId")}
-            required
-            maxLength={128}
-            value={value.principal}
-            placeholder={t("settings.people.personIdPlaceholder")}
-            onChange={(event) => onChange({ ...value, principal: event.target.value })}
-          />
-          <span className="settings-description">{t("settings.people.personIdHelp")}</span>
-        </label>
-      )}
-      {chosen ? null : (
-        <label>
-          {t("settings.people.displayNameOptional")}
-          <input
-            aria-label={t("settings.people.displayName")}
-            maxLength={MESSAGING_DISPLAY_NAME_MAX}
-            value={value.name}
-            placeholder={t("settings.people.displayNamePlaceholder")}
-            onChange={(event) => onChange({ ...value, name: event.target.value })}
-          />
-          {/* Said under the field, as the fields above say theirs: a phone's field cut this short as a placeholder. */}
-          <span className="settings-description">{t("settings.people.displayNameHelp")}</span>
-        </label>
+        <>
+          <Field label={t("settings.household.theirName")}>
+            <input
+              required
+              autoComplete="off"
+              maxLength={MESSAGING_DISPLAY_NAME_MAX}
+              value={value.name}
+              onChange={({ target }) =>
+                onChange({
+                  ...value,
+                  name: target.value,
+                  ...(value.ownId === true ? {} : { principal: newPersonId(target.value, household) }),
+                })
+              }
+            />
+          </Field>
+          <Details of={t("settings.household.theirName")}>
+            <Field label={t("settings.people.personId")} hint={t("settings.people.personIdHelp")}>
+              <input
+                autoComplete="off"
+                spellCheck={false}
+                maxLength={128}
+                value={value.principal}
+                onChange={({ target }) => onChange({ ...value, principal: target.value, ownId: true })}
+              />
+            </Field>
+          </Details>
+        </>
       )}
       {descriptor?.sender.authentication === "per-message" ? (
-        <label>
-          <input
-            type="checkbox"
-            aria-label={t("settings.people.trust")}
-            checked={value.trustUnverified}
-            onChange={(event) => onChange({ ...value, trustUnverified: event.target.checked })}
-          />{" "}
-          {t("settings.people.trust")}
-          <span className="settings-description">{t("settings.people.trustHelp")}</span>
-        </label>
+        <SwitchField
+          label={t("settings.people.trust")}
+          hint={t("settings.people.trustHelp")}
+          on={value.trustUnverified}
+          onToggle={() => onChange({ ...value, trustUnverified: !value.trustUnverified })}
+        />
       ) : null}
     </>
   );
 }
-export function People({ data, reload }: { data: Loaded; reload: () => void }) {
-  const t = useT();
-  return (
-    <>
-      <Notice>{t("settings.people.intro")}</Notice>
-      <PeopleEditor data={data} reload={reload} />
-    </>
-  );
+
+/** What a connection is called: one named after its channel says it once. */
+export function connectionName(data: Pick<Loaded, "catalog" | "list">, connectionId: string): string {
+  const found = data.list.connections.find((candidate) => candidate.connectionId === connectionId);
+  if (found === undefined) return connectionId;
+  const channel = labelOf(data.catalog, found.providerId);
+  return found.label === channel ? channel : `${found.label} · ${channel}`;
 }
-/** Allowing, pairing and revoking people: across the workspace's connections, or on `only` one (its row's People on Channels). */
-export function PeopleEditor({
+
+/** Somebody Tavi knows already, for whom a channel is linked. */
+export interface KnownPerson {
+  readonly principalId: string;
+  readonly name: string;
+}
+
+/**
+ * Linking somebody who writes on a channel: they send a short code to Tavi there, and it is confirmed here that it was
+ * them. Whoever knows their id on the channel can allow them by it instead, folded away under the code.
+ */
+export function PairDialog({
   data,
-  reload,
-  only,
+  who,
+  onClose,
   onAllowed,
 }: {
-  data: Loaded;
-  reload: () => void;
-  only?: ChannelConnectionView;
-  /** A dialog's way out: called with the note once a person is allowed or paired, so it can close and leave the note on its page. */
-  onAllowed?: (note: string) => void;
+  readonly data: Loaded;
+  /** Whose account on the channel it is; absent, that is asked. */
+  readonly who?: KnownPerson | undefined;
+  readonly onClose: () => void;
+  readonly onAllowed: (note: string) => void;
 }) {
   const t = useT();
   const { client, workspaceId } = useWorkspace();
-  const connections = data.list.connections;
-  const [picked, setConnectionId] = useState(connections[0]?.connectionId ?? "");
-  const connectionId = only?.connectionId ?? picked;
-  const shown = only === undefined ? data.people : data.people.filter((person) => person.connectionId === only.connectionId);
+  const { connections } = data.list;
+  const [picked, setPicked] = useState<ChannelConnectionView | undefined>(connections[0]);
+  const connection = connections.find((candidate) => candidate.connectionId === picked?.connectionId);
+  const descriptor = data.catalog.find((candidate) => candidate.providerId === connection?.providerId);
+  const [person, setPerson] = useState<PersonInput>(() => {
+    if (who !== undefined) return { ...NO_PERSON, principal: who.principalId, chosen: true, me: who.principalId === data.me };
+    // Nobody writes yet: the first is the reader.
+    return data.me !== undefined && data.people.length === 0 ? { ...NO_PERSON, principal: data.me, me: true } : NO_PERSON;
+  });
   const [sender, setSender] = useState("");
-  const [person, setPerson] = useState(NO_PERSON);
-  const [remove, setRemove] = useState<Loaded["people"][number]>();
-  // Each action ends in its note and a fresh list.
-  const { busy, note, tone, run, say } = useAction(reload);
-  const connection = connections.find((candidate) => candidate.connectionId === connectionId);
-  const descriptor =
-    connection === undefined ? undefined : data.catalog.find((candidate) => candidate.providerId === connection.providerId);
-  const connectionLabel = (id: string): string => {
-    const found = connections.find((candidate) => candidate.connectionId === id);
-    if (found === undefined) return id;
-    // A connection named after its channel (Parrot on Parrot) says it once.
-    const channel = labelOf(data.catalog, found.providerId);
-    return found.label === channel ? channel : `${found.label} · ${channel}`;
-  };
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<ReactNode>();
   const [pairing, setPairing] = useState<
     ChannelsPairAnswer & { readonly connectionId: string; readonly principalId: string; readonly name?: string; readonly me: boolean }
   >();
-  const [pairingBusy, setPairingBusy] = useState(false);
-  /** The channel a code was refused for because it isn't running. */
-  const [notRunning, setNotRunning] = useState<string>();
   // A sender who speaks as somebody with an account reads their chats: an admin proves who they are for it.
   const { askProven, dialog } = useProven();
-  const pair = async (): Promise<void> => {
-    if (connection === undefined || pairingBusy) return;
-    setPairingBusy(true);
-    const answer = await askProven((password) =>
-      request<ChannelsPairAnswer>(client, {
-        action: "pair",
-        workspaceId,
-        connectionId: connection.connectionId,
-        ...personPayload(person, descriptor),
-        ...(password === undefined ? {} : { password }),
-      }),
-    );
-    setPairingBusy(false);
-    if (!answer.ok) {
-      const stopped = notRunningChannel(answer);
-      setNotRunning(stopped);
-      say(stopped === undefined ? answer.message : undefined);
-      return;
-    }
-    setNotRunning(undefined);
-    say(undefined);
-    const name = personNamed(person, person.chosen === true ? data.household : []);
-    setPairing({
-      ...answer.value,
-      connectionId: connection.connectionId,
-      principalId: person.principal.trim(),
-      ...(name === person.principal.trim() ? {} : { name }),
-      me: data.me !== undefined && person.me === true,
-    });
+  const named = who?.name ?? personNamed(person, data.household);
+  const ready = connection !== undefined && person.principal.trim() !== "" && !busy;
+  const send = async (work: () => Promise<ReactNode>): Promise<void> => {
+    setBusy(true);
+    setFailure(undefined);
+    const refused = await work();
+    setBusy(false);
+    setFailure(refused);
   };
-  const allow = async () => {
-    if (busy !== undefined || connection === undefined) return;
-    await run("allow", async () => {
+  const pair = (): Promise<void> =>
+    send(async () => {
+      if (connection === undefined) return undefined;
+      const answer = await askProven((password) =>
+        request<ChannelsPairAnswer>(client, {
+          action: "pair",
+          workspaceId,
+          connectionId: connection.connectionId,
+          ...personPayload(person, descriptor),
+          ...(password === undefined ? {} : { password }),
+        }),
+      );
+      if (!answer.ok) {
+        const stopped = notRunningChannel(answer);
+        return stopped === undefined ? answer.message : <ChannelNotRunning label={stopped} />;
+      }
+      const principalId = person.principal.trim();
+      setPairing({
+        ...answer.value,
+        connectionId: connection.connectionId,
+        principalId,
+        ...(named === principalId ? {} : { name: named }),
+        me: data.me !== undefined && person.me === true,
+      });
+      return undefined;
+    });
+  const allow = (): Promise<void> =>
+    send(async () => {
+      if (connection === undefined) return undefined;
       const answer = await askProven((password) =>
         request(client, {
           action: "allow",
@@ -409,186 +411,85 @@ export function PeopleEditor({
           ...(password === undefined ? {} : { password }),
         }),
       );
-      if (!answer.ok) return answer;
-      setSender("");
-      setPerson(NO_PERSON);
-      const allowed = t("settings.people.allowed");
-      onAllowed?.(allowed);
-      return { ok: true, value: allowed };
+      if (!answer.ok) return answer.message;
+      onAllowed(t("settings.people.allowed", { who: named }));
+      return undefined;
     });
-  };
+  const senderLabel = descriptor?.sender.label ?? t("settings.people.sender");
   return (
     <>
-      {/* Who is allowed comes first; the form to allow someone else follows it. */}
-      {/* On People on channels the page's own note, boxed and held in view; in a channel's People dialog a plain line. */}
-      {only === undefined ? (
-        <PageNote tone={tone} note={note || undefined} />
-      ) : (
-        <ActionNote tone={tone} note={note || undefined} className="" />
-      )}
-      {!shown.length ? (
-        <Empty>{only === undefined ? t("settings.people.empty") : t("settings.people.emptyOn", { label: only.label })}</Empty>
-      ) : (
-        <ul className="rows">
-          {shown.map((person) => (
-            <li className="row" key={`${person.connectionId}:${person.externalSenderId}`}>
-              <div>
-                <strong>{person.displayName ?? person.principalId}</strong>
-                {person.principalId === data.me ? (
-                  <>
-                    {" "}
-                    <span className="badge">{t("settings.people.you")}</span>
-                  </>
-                ) : null}
-                <p className="settings-description">
-                  {person.externalSenderId} · {connectionLabel(person.connectionId)}
-                  {person.trustUnverified === undefined
-                    ? ""
-                    : ` · ${t("settings.people.trusts", { setBy: actorWords(person.trustUnverified.setBy) })}`}
-                </p>
-              </div>
-              <div className="actions">
-                {person.trustUnverified === undefined ? null : (
-                  <RowAction
-                    onClick={() =>
-                      void run("untrust", async () => {
-                        const answer = await request(client, {
-                          action: "allow",
-                          workspaceId,
-                          connectionId: person.connectionId,
-                          sender: person.externalSenderId,
-                          principalId: person.principalId,
-                          trustUnverified: false,
-                        });
-                        return mapOutcome(answer, () => t("settings.people.untrusted"));
-                      })
-                    }
+      <Modal title={t("settings.people.pairTitle")} busy={busy} onClose={onClose}>
+        {pairing !== undefined ? (
+          <PairingPanel
+            key={pairing.pairingId}
+            pairing={pairing}
+            channel={connectionName(data, pairing.connectionId)}
+            linked={data.people.some((allowed) => allowed.connectionId === pairing.connectionId)}
+            onRetry={() => void pair()}
+            onDone={(done) => (done === undefined ? onClose() : onAllowed(done))}
+          />
+        ) : (
+          <form
+            className="form"
+            noValidate
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (ready) void pair();
+            }}
+          >
+            <p className="settings-description">{t("settings.people.pairAbout")}</p>
+            {connections.length < 2 ? null : (
+              <Field label={t("settings.people.where")}>
+                {(control) => (
+                  <Select
+                    {...control}
+                    value={connection?.connectionId ?? ""}
+                    onChange={({ target }) => {
+                      setPicked(connections.find((candidate) => candidate.connectionId === target.value));
+                      setSender("");
+                      setPerson({ ...person, trustUnverified: false });
+                    }}
                   >
-                    {t("settings.people.stopTrusting")}
-                  </RowAction>
+                    {connections.map((candidate) => (
+                      <option key={candidate.connectionId} value={candidate.connectionId}>
+                        {connectionName(data, candidate.connectionId)}
+                      </option>
+                    ))}
+                  </Select>
                 )}
-                <RowAction tone="danger" onClick={() => setRemove(person)}>
-                  {t("settings.people.revoke")}
-                </RowAction>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!connections.length ? (
-        <Empty>{t("settings.people.noConnections")}</Empty>
-      ) : (
-        <form
-          className="settings-panel"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void allow();
-          }}
-        >
-          <h2 className="settings-section-title">{t("settings.people.allowTitle")}</h2>
-          <BusyFieldset busy={busy !== undefined} className="settings-fields">
-            {only !== undefined ? null : (
-              <label>
-                {t("settings.people.connection")}
-                <Select
-                  aria-label={t("settings.people.connectionLabel")}
-                  value={connectionId}
-                  onChange={(event) => {
-                    setConnectionId(event.target.value);
-                    setSender("");
-                    setPerson({ ...person, trustUnverified: false });
-                  }}
-                >
-                  {connections.map((candidate) => (
-                    <option key={candidate.connectionId} value={candidate.connectionId}>
-                      {connectionLabel(candidate.connectionId)}
-                    </option>
-                  ))}
-                </Select>
-              </label>
+              </Field>
             )}
-            <label>
-              {descriptor?.sender.label ?? t("settings.people.sender")}
-              <input
-                aria-label={descriptor?.sender.label ?? t("settings.people.sender")}
-                required
-                maxLength={320}
-                value={sender}
-                onChange={(event) => setSender(event.target.value)}
-                placeholder={descriptor?.sender.placeholder}
-              />
-            </label>
-            <PersonFields descriptor={descriptor} value={person} onChange={setPerson} me={data.me} household={data.household} />
-            <div className="actions">
-              <Button
-                variant="ghost"
-                disabled={person.principal.trim() === "" || pairing !== undefined || pairingBusy}
-                onClick={() => void pair()}
-              >
-                {t("settings.people.pairWithCode")}
+            {who === undefined ? (
+              <PersonFields descriptor={descriptor} value={person} onChange={setPerson} me={data.me} household={data.household} />
+            ) : null}
+            <Failure>{failure}</Failure>
+            <Details of={t("settings.people.pairTitle")}>
+              <Field label={senderLabel} hint={t("settings.people.byIdHelp")}>
+                <input
+                  autoComplete="off"
+                  spellCheck={false}
+                  maxLength={320}
+                  value={sender}
+                  placeholder={descriptor?.sender.placeholder}
+                  onChange={({ target }) => setSender(target.value)}
+                />
+              </Field>
+              <Button size="sm" disabled={!ready || sender.trim() === ""} onClick={() => void allow()}>
+                {t("settings.people.byId")}
               </Button>
-              <Button variant="primary" type="submit">
-                {busy === "allow" ? t("ui.parts.saving") : t("settings.testSend.allow")}
+            </Details>
+            <div className="actions">
+              <Button variant="ghost" onClick={onClose}>
+                {t("ui.confirm.cancel")}
+              </Button>
+              <Button variant="primary" type="submit" disabled={!ready}>
+                {t("settings.people.getCode")}
               </Button>
             </div>
-            {notRunning === undefined ? null : (
-              <Failure>
-                <ChannelNotRunning label={notRunning} />
-              </Failure>
-            )}
-            <span className="settings-description">
-              {t("settings.people.pairHint", { sender: descriptor?.sender.label ?? t("settings.people.sender") })}
-              {/* The button waits on whom the code is for (Mac mini tests): say so rather than leave it grey. */}
-              {person.principal.trim() === "" ? ` ${t("settings.people.pairNeedsWho")}` : null}
-            </span>
-          </BusyFieldset>
-        </form>
-      )}
-      {pairing === undefined || connection === undefined ? null : (
-        <PairingPanel
-          key={pairing.pairingId}
-          pairing={pairing}
-          channel={connectionLabel(pairing.connectionId)}
-          linked={data.people.some((allowed) => allowed.connectionId === pairing.connectionId)}
-          onRetry={() => void pair()}
-          onDone={(done) => {
-            setPairing(undefined);
-            if (done !== undefined) {
-              setSender("");
-              setPerson(NO_PERSON);
-            }
-            say(done);
-            reload();
-            if (done !== undefined) onAllowed?.(done);
-          }}
-        />
-      )}
+          </form>
+        )}
+      </Modal>
       {dialog}
-      {remove ? (
-        <Confirm
-          title={t("settings.people.revokeTitle")}
-          message={t("settings.people.revokeMessage", {
-            name: remove.displayName ?? remove.principalId,
-            sender: remove.externalSenderId,
-            connection: connectionLabel(remove.connectionId),
-          })}
-          action={t("settings.people.revoke")}
-          onClose={() => setRemove(undefined)}
-          onConfirm={() =>
-            run("revoke", async () => {
-              const answer = await request(client, {
-                action: "revoke",
-                workspaceId,
-                connectionId: remove.connectionId,
-                sender: remove.externalSenderId,
-              });
-              if (!answer.ok) return answer;
-              setRemove(undefined);
-              return { ok: true, value: t("settings.people.revoked") };
-            })
-          }
-        />
-      ) : null}
     </>
   );
 }

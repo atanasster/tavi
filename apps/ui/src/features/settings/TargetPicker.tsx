@@ -21,6 +21,7 @@ import { Modal } from "../../ui/Modal.js";
 import { FormActions } from "./FormParts.js";
 import { Empty } from "../../ui/Empty.js";
 import { Button } from "../../ui/Button.js";
+import { SwitchField } from "../../ui/SwitchField.js";
 
 /** Rows a picker lists at once; a search narrows the rest. */
 const SHOWN = 100;
@@ -191,10 +192,7 @@ export function TargetPicker({
           ) : null}
           {/* An embedding model, or one that only describes a picture, needs no tools: the filter would only empty the list. */}
           {purpose === "chat" ? (
-            <label className="toggle">
-              <input type="checkbox" checked={toolsOnly} onChange={(event) => setToolsOnly(event.target.checked)} />{" "}
-              {t("settings.picker.toolsOnly")}
-            </label>
+            <SwitchField label={t("settings.picker.toolsOnly")} on={toolsOnly} onToggle={() => setToolsOnly((on) => !on)} />
           ) : null}
         </div>
 

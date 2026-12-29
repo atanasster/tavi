@@ -7,7 +7,6 @@ import { useLoaded } from "../../hooks/use-loaded.js";
 import { translateNow, useT } from "../../lib/i18n.js";
 import { mapOutcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
-import { Command } from "../../ui/Command.js";
 import { Confirm } from "../../ui/Confirm.js";
 import { Details } from "../../ui/Details.js";
 import { Empty } from "../../ui/Empty.js";
@@ -15,10 +14,10 @@ import type { MenuItem } from "../../ui/Menu.js";
 import { Failure, LoadState, Notice, PageHead, PageNote } from "../../ui/Parts.js";
 import { SettingGroup } from "../../ui/SettingGroup.js";
 import { ActionRow, type RowDeed } from "../../ui/SettingRow.js";
-import { withParts } from "../../ui/with-parts.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { saveWebSearchProvider, searchActions, serviceName, serviceNames, type SearchServices } from "./search-api.js";
 import { WebSearchFormModal } from "./WebSearchFormModal.js";
+import { CommandDetails } from "./CommandDetails.js";
 
 /**
  * Settings → Abilities → Web search: the services that a search asks, in the order it asks them; those that are on and
@@ -45,12 +44,16 @@ export function WebSearchSettings() {
       </LoadState>
       {data === undefined ? null : <Services services={data} busy={busy} run={run} onRemove={setRemoving} />}
       {data?.truncated === true ? (
-        <Notice>{withParts(t("settings.search.truncated"), { command: <Command>tavi search list</Command> })}</Notice>
+        <>
+          <Notice>{t("settings.search.truncated")}</Notice>
+          <CommandDetails of={t("settings.search.title")} command="tavi search list" />
+        </>
       ) : null}
       {unreadable.length > 0 ? (
-        <Failure alert={false}>
-          {withParts(t("settings.search.unreadable", { ids: unreadable.join(", ") }), { command: <Command>tavi search remove</Command> })}
-        </Failure>
+        <>
+          <Failure alert={false}>{t("settings.search.unreadable", { ids: unreadable.join(", ") })}</Failure>
+          <CommandDetails of={unreadable.join(", ")} command="tavi search remove" />
+        </>
       ) : null}
       {removing === undefined ? null : (
         <Confirm
@@ -137,7 +140,7 @@ function Services({
       ...(enabled
         ? [
             {
-              label: t("settings.search.turnOff"),
+              label: t("settings.action.turnOff"),
               onSelect: () => void run(`on:${id}`, () => searchActions.setEnabled(client, workspaceId, provider, false, services.order)),
             },
           ]

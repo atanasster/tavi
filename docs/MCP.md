@@ -34,9 +34,11 @@ app. From there you can:
 - add a preset, a registry entry, or a server by its address or npm package;
 - sign in, from this computer or another;
 - set its settings;
-- review every tool with its marks: a DOUBTFUL or FLAGGED tool keeps Approve
-  off until you choose its effect or leave it out;
-- approve it, enable it in this workspace, or open it to other people;
+- review every tool: what it does (only reads, changes things, or reaches others)
+  and how high its risk is at least. One marked **Doubtful** or **Look closely**
+  ([DOUBTFUL and FLAGGED](#the-review) in the terminal) keeps Approve off
+  until you choose what it does or leave it out;
+- approve it, turn it on, or open it to other people;
 - set each tool to Allow, Ask or Block;
 - read its log and its recent activity;
 - remove it, or turn MCP off.
@@ -158,8 +160,7 @@ anything in it:
 
 ## The MCP Registry
 
-`tavi mcp search [words]`, and **Discover** in Settings → Advanced → Plugins → MCP
-servers, search the [MCP Registry](https://registry.modelcontextprotocol.io)
+`tavi mcp search [words]`, and **Discover** in Settings → Apps → **Find an app**, search the [MCP Registry](https://registry.modelcontextprotocol.io)
 (its `v0.1` API; `tavi mcp registry <url>` names another, `--default` goes
 back, and only the CLI changes it). Each entry shows its publisher's name,
 title and description — cleaned of escapes and control characters, and never
@@ -374,7 +375,7 @@ never drift and approvals made before it still hold.
   name or `ignore` in a parameter's description is ordinary and never flags.
 - **SCHEMA**: an input schema that cannot register.
 
-Under `warnings:` (in Connected apps, *Before you approve*) the review names
+Under `warnings:` (on the canvas, *Before you approve*) the review names
 what approving may do to the model's choice of tools; they are warnings, and
 never refuse the approval:
 
@@ -601,7 +602,7 @@ listed now:
       inputSchema.properties.loud: (none) → {"type":"boolean"}
 ```
 
-The review in Connected apps (opened from the Center notice) shows the same
+The review on the server's page in Settings → Apps (opened from the Center notice too) shows the same
 under the tool, and `tavi mcp approve`'s answer keeps it on each tool it
 approved again after a change. `tavi mcp approve` asks only about those: a changed tool marked
 instruction-like needs `--effect` or `--disable` again, a disabled one stays
@@ -635,7 +636,7 @@ as `Tavi`, and its client is, in order: one you registered at the server
 (`tavi plugins config mcp.cal --set clientId=… --set clientSecret=<credential
 reference>`), its own client document (with a public https address, served at
 `/.well-known/tavi-mcp-client.json`), dynamic registration, or none — then the
-login asks you for a client id (in Connected apps, the connect sheet asks for it, with the redirect address to register at the server). The grant is a credential
+login asks you for a client id (on the canvas, the connect sheet asks for it, with the redirect address to register at the server). The grant is a credential
 (`plugins.mcp.<name>.oauth`); its token is refreshed a minute before it
 expires. When the server refuses it, the server needs a login: its tools fail
 with that reason, and a notice names the cause (for Google, an OAuth app in
@@ -715,8 +716,8 @@ tavi mcp approve mcp.gmaps 1.0.0
 tavi plugins enable mcp.gmaps
 ```
 
-In the canvas it is one sheet: **Add** on Google Maps in Connected apps →
-Discover opens its connect sheet; after **What it can do**, **Next** brings
+In the canvas it is one sheet: Google Maps in Settings → Apps → **Find an
+app** opens its connect sheet; after **What it can do**, **Next** brings
 **Your key**, with buttons for Google's pages: *Get a Demo Key* (Google's no-billing Maps Demo Key, for prototyping
 only, with daily caps), *Enable the API* and *Create a key* (restrict it to the
 Maps Grounding Lite API). Paste the key and choose **Save and test**: Tavi
@@ -764,11 +765,11 @@ tavi plugins enable mcp.todoist
 tavi config set tasks.home mcp:todoist
 ```
 
-Rather paste a token than sign in? The `todoist-token` preset (**Todoist (API
-token)** in Discover) reaches the same server with your own Todoist API token
+Rather paste a token than sign in? The `todoist-token` preset (**Use a token
+instead** in Todoist's connect sheet) reaches the same server with your own Todoist API token
 (Todoist → Settings → Integrations → Developer), sent as `Authorization: Bearer`.
-It keeps the same tools and floors, and is added as `mcp.todoist` too, so
-`tasks.home` stays `mcp:todoist`:
+It keeps the same tools and floors, and is the same app, `todoist`, added as
+`mcp.todoist` too, so `tasks.home` stays `mcp:todoist`:
 
 ```bash
 tavi mcp add todoist --preset todoist-token
@@ -781,17 +782,18 @@ The token reaches your whole Todoist account and does not expire: issue a new
 one in Todoist's settings to cut Tavi off. Doist's server accepted it on
 9 Nov 2026.
 
-Tavi keeps one way into Todoist: you use the sign-in or the token, not both. **Add** on
-the other one in Discover offers to switch `mcp.todoist` to it, and so does
-`tavi apps add todoist-token --switch` (or `todoist --switch`) while Tavi runs;
+Todoist is one app with two ways in: you use the sign-in or the token, not both.
+**Find an app** and `tavi apps catalog` list it once. On its page, **Other ways to
+connect** has the one you do not use, and **Use this way…** switches `mcp.todoist` to it,
+once you confirm; so does `tavi apps add todoist-token --switch` (or `todoist --switch`) while Tavi runs;
 `tavi mcp add` refuses the second and names that command, never adding an
 `mcp.todoist2`. A switch removes the server as **Remove** does (its sign-in
 revoked and forgotten, or its token deleted, with its page's choices and who
 may use it) and adds the other preset as `mcp.todoist`, whose tools you review
 again before it runs. `tasks.home` and your own rules are kept.
 
-In Discover, either way lists its tools as soon as it connects (the sign-in
-done, or the token pasted in its sheet), so **Review its tools** opens on
+In the connect sheet, either way lists its tools as soon as it connects (the sign-in
+done, or the token pasted), so **Review its tools** opens on
 them.
 
 Its tools (about fifty on 9 Nov 2026: `add-tasks`, `find-tasks`,
@@ -806,7 +808,7 @@ account and an API token on 9 Nov 2026 ([the guide](use-cases/connected-apps/con
 ## Linear, Notion, Sentry, Stripe and Figma
 
 Each vendor's own hosted server signs in with OAuth and registers Tavi's client
-itself, so connecting is one sign-in, from Discover or:
+itself, so connecting is one sign-in, from Settings → Apps → **Find an app** or:
 
 ```bash
 tavi mcp add linear --preset linear   # or notion, sentry, stripe, figma

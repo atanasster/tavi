@@ -1,12 +1,4 @@
-/* ---------- Connected apps ---------- */
-.apps-filters {
-  margin-block: var(--space-3);
-}
-.apps-row,
-.apps-account {
-  align-items: flex-start;
-  gap: var(--space-3);
-}
+/* ---------- Apps ---------- */
 .apps-connect-card {
   margin-block: var(--space-2);
   padding: var(--space-3);
@@ -16,50 +8,6 @@
   align-items: center;
   gap: var(--space-2);
   font-weight: var(--weight-semibold);
-}
-.apps-row-info,
-.apps-account-info,
-.apps-activity-info {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  /* Each line keeps its own width: a badge or a name is never stretched across the row. */
-  align-items: flex-start;
-  gap: var(--space-0-5);
-  min-width: 0;
-}
-/* An app's, account's or activity's name with its badge, on one line. */
-.apps-title-line > .badge {
-  margin: 0;
-}
-/* An app's recent activity is a log, up to 50 lines a page: hairline rows, not a card each. */
-.settings .apps-activity {
-  gap: 0;
-}
-.settings .apps-activity > .row {
-  padding: var(--space-2) 0;
-  border: 0;
-  border-bottom: var(--border-width) solid var(--line-soft);
-  border-radius: 0;
-  background: none;
-}
-/* The chat a line happened in, at most two lines: its badge and time stay in view below it. */
-.apps-activity .apps-title-line > a {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-.apps-activity-meta > .badge {
-  margin: 0;
-}
-/* A channel's setup notes: one per line, its link last. */
-.apps-account-setup {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-0-5);
-  overflow-wrap: anywhere;
 }
 .apps-icon {
   display: inline-grid;
@@ -71,71 +19,11 @@
   border-radius: var(--radius-sm);
   background: hsl(var(--muted));
   color: hsl(var(--muted-foreground));
-  font-size: var(--text-xs);
-  font-weight: var(--weight-semibold);
 }
 .apps-icon img {
   width: var(--icon-size);
   height: var(--icon-size);
   object-fit: contain;
-}
-.apps-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(var(--card-min-tile-md), 1fr));
-  gap: var(--space-3);
-}
-.apps-card {
-  height: 100%;
-  padding: var(--space-3);
-}
-.apps-card h3 {
-  margin: 0;
-  font-size: var(--text-md);
-}
-.apps-card .actions {
-  margin-top: auto;
-}
-/* Its description is spaced by the card's gap alone, as its name and icon are, not a paragraph's margins too. */
-.apps-card > p.muted {
-  margin: 0;
-}
-/* Its tags sit with its button at the card's foot, so the cards in a row line them up whatever their descriptions. */
-.apps-card > .apps-badges {
-  margin-top: auto;
-}
-.apps-card > .apps-badges + .actions {
-  margin-top: 0;
-}
-.apps-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
-}
-.apps-catalog-section {
-  margin-block: var(--space-4);
-}
-.apps-tool-group h4 {
-  margin: var(--space-3) 0 var(--space-1);
-  font-size: var(--text-base);
-}
-.apps-tool-choice {
-  flex: 1;
-  justify-content: space-between;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.apps-tool-name {
-  flex: 1 1 var(--basis-tool-name);
-  min-width: 0;
-}
-.apps-tool-targets {
-  display: flex;
-  gap: var(--space-3);
-}
-.apps-tool-choice > .meta-sm {
-  flex-basis: 100%;
 }
 .apps-sharing,
 .apps-options {
@@ -234,33 +122,44 @@
   flex-direction: column;
   gap: var(--space-1);
 }
-/* Centred like the dashed box's words: the featured apps in a row under them, then Discover. */
-.apps-empty {
+.apps-sharing > legend,
+.apps-options > legend {
+  margin-block-end: var(--space-2);
+  padding: 0;
+}
+
+/* One of two ways, each a box of its own with its dot at the start: all of it is pressed. */
+.apps-sharing > label {
+  display: flex;
   align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--line-soft);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
 }
-.apps-empty > ul {
-  justify-content: center;
+
+.apps-sharing > label:has(> :checked) {
+  border-color: hsl(var(--primary));
 }
-@media (--phone) {
-  /* What is wrong with an app keeps the row's width; the button that fixes it goes under it. */
-  .apps-row {
-    flex-wrap: wrap;
-  }
 
-  .apps-row > .apps-row-info {
-    flex-basis: calc(100% - var(--space-12));
-  }
+/* The catalog's kinds start a section's step under its search. */
+.apps-discover > .center-search {
+  margin-block-end: var(--space-6);
+}
 
-  .apps-row > .actions {
-    margin-inline-start: auto;
-  }
+/* An app's or a person's name, with its picture before it. */
+.apps-page-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
 
-  .apps-tool-targets {
-    flex-wrap: wrap;
-  }
-  .apps-grid {
-    grid-template-columns: 1fr;
-  }
+/* The catalog's rows are buttons, each opening what an app would be: drawn as the rows that open a page. */
+.apps-catalog .setting-link {
+  width: 100%;
+  text-align: start;
 }
 
 /* An MCP server's review (its page's Review its tools): the four columns fit the dialog. A long tool id or a link in a

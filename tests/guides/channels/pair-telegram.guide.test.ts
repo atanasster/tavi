@@ -1,7 +1,6 @@
 import { expect } from "vitest";
 
 import {
-  PLACEHOLDER_NAME,
   askToSend,
   lastSend,
   person,
@@ -12,6 +11,8 @@ import {
   tokenFile,
   shotTelegramChat,
 } from "../support/telegram.js";
+import { pairDialog } from "../support/rooms.js";
+import { settingGroup } from "../support/settings.js";
 import { walkGuide } from "../support/walk.js";
 
 const SLUG = "channels/pair-telegram";
@@ -35,11 +36,8 @@ walkGuide(SLUG, {
       expect(screen.join("\n")).toMatch(/telegram\s.*running/);
     },
     "pair-your-account": async (walk) => {
-      const page = await walk.open("/settings/people");
-      const form = page.locator("form", { has: page.getByRole("heading", { name: "Allow a person" }) });
-      await form.getByRole("checkbox", { name: "This is me" }).check();
-      await form.getByRole("textbox", { name: "Display name" }).fill(PLACEHOLDER_NAME);
-      await form.getByRole("button", { name: "Pair with a code" }).click();
+      const { page, dialog } = await pairDialog(walk, "Telegram");
+      await dialog.getByRole("button", { name: "Get a code" }).click();
       const pairing = page.getByRole("region", { name: "Pairing" });
       await pairing.getByRole("img", { name: /QR code/ }).waitFor();
       await walk.shot(pairing);
@@ -49,10 +47,10 @@ walkGuide(SLUG, {
       const page = await walk.page();
       // The question names the person's Telegram account: it is answered, never pictured.
       await page.getByRole("button", { name: "Yes, it's me" }).click();
-      await expect.poll(() => person(walk, "operator")?.displayName, { timeout: 15_000 }).toBe(PLACEHOLDER_NAME);
-      const row = page.locator("li.row", { hasText: PLACEHOLDER_NAME }).first();
-      await row.getByText("you", { exact: true }).waitFor();
-      await walk.shot(row);
+      await expect.poll(() => person(walk, "operator"), { timeout: 15_000 }).toBeDefined();
+      const writers = settingGroup(page, "Who writes to Tavi");
+      await writers.getByText("You, on ").waitFor();
+      await walk.shot(writers);
     },
     "say-hello": async (walk) => {
       const since = lastSend(walk);

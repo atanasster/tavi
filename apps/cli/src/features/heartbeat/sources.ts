@@ -747,7 +747,7 @@ export function appsSignalsSource(deps: AppsSignalsDependencies): HeartbeatSigna
                 hash: `${account.health}:${account.accountId}:${revision}`,
                 title: repair.title.slice(0, 120),
                 at: connection?.updatedAt ?? account.signedInAt ?? scope.now,
-                source: "Connected apps",
+                source: "Apps",
                 data: { appId: app.appId },
               },
             ];

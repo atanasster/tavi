@@ -53,9 +53,9 @@ Open **Center → Approvals**. **Waiting** lists every call still waiting on you
 
 ## 8. Remove an Always allow rule
 
-Open **Settings → Permissions**. Each **Always allow** you chose is an **allow** rule under **Rules**, matching exactly the call it was saved from. Choose **Remove**, and Tavi asks about that call again.
+Open **Settings → Permissions**. Each **Always allow** you chose is a line under **You always allow**, for exactly the call it was saved from. Choose **Ask again**, and Tavi asks about that call again.
 
-![The allow rule for fs.write saved from the terminal, as Settings → Permissions lists it, with its Remove button](../../assets/use-cases/chat/approve-tool-calls/08-remove-an-always-allow-rule.webp)
+![Write files in its folders, the rule saved from the terminal, as Settings → Permissions lists it, with its Ask again button](../../assets/use-cases/chat/approve-tool-calls/08-remove-an-always-allow-rule.webp)
 
 ## What Tavi will and won't do
 

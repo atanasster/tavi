@@ -13,6 +13,8 @@
   const controls = dialog === null ? document.querySelectorAll(`.setting-rows ${CONTROL}`) : dialog.querySelectorAll(CONTROL);
   for (const control of controls) {
     if (control.closest("[aria-hidden=true]") !== null || control.classList.contains("visually-hidden")) continue;
+    // Folded away with the details it stands in.
+    if (!control.checkVisibility()) continue;
     if (inSentence(control)) continue;
     control.scrollIntoView({ block: "center", behavior: "instant" });
     const box = control.getBoundingClientRect();

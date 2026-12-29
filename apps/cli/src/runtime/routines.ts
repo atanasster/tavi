@@ -296,7 +296,7 @@ export function composeRoutines(composed: WorkflowContext) {
       allowedHosts: options.httpAllowedHosts ?? [],
       renderer: renderer.capabilities(),
     });
-    // What the worker now holds: a change in People on channels is measured against it.
+    // What the worker now holds: a change in Settings → People is measured against it.
     for (const [workspaceId, sent] of Object.entries(people)) workerPeople.set(workspaceId, [...sent].sort().join("\u0000"));
   };
   /** A research tool that is not registered because its pack is not installed: said so, with how to install it. */

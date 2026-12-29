@@ -2,13 +2,13 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { createIpcClient } from "../../packages/runtime/src/index.js";
+import { createIpcClient, readDiscovery, readToken } from "../../packages/runtime/src/owner-attach.js";
 
 import { cli, env, openSession, type Session } from "../../scripts/docs/session.mjs";
 
 /**
  * A home to walk Settings in: a throwaway Tavi that people sign in to (Alex, its main admin; Maya, invited), with a
- * chat app whose token is made up, rules, and small devices that said what they are and what they measure. Nothing of
+ * chat app whose token is made up, on which Leo may write, rules, and small devices that said what they are and what they measure. Nothing of
  * it is reachable from the network: it listens, beside this computer, at an address that is no computer's.
  */
 
@@ -119,6 +119,26 @@ async function connect({ dataDir, tavi }: Session, { id, name, manifest, says }:
   return client;
 }
 
+/** Lets somebody write on the first channel, as People does: the commands that do it want a code sent on the channel. */
+async function allow(dataDir: string, sender: string, principalId: string, name: string): Promise<void> {
+  const { endpoint, sessionId, protocolVersion } = readDiscovery(dataDir) ?? {};
+  const token = readToken(dataDir);
+  if (endpoint === undefined || sessionId === undefined || protocolVersion === undefined || token === undefined)
+    throw new Error("no owner is published");
+  const client = await createIpcClient({ endpoint, sessionId, token, protocolVersion, maxAttempts: 1 });
+  const ask = async (payload: Record<string, unknown>): Promise<unknown> => {
+    const answer = await client.request("channels", { workspaceId: "default", ...payload }, `${principalId}-${String(payload["action"])}`);
+    if (!answer.ok) throw new Error(`${name}: ${JSON.stringify(answer.error)}`);
+    return answer.result;
+  };
+  try {
+    const { connections } = (await ask({ action: "list" })) as { readonly connections: readonly { readonly connectionId: string }[] };
+    await ask({ action: "allow", connectionId: connections[0]?.connectionId, sender, principalId, name });
+  } finally {
+    await client.close();
+  }
+}
+
 export async function openHome(seed: Parameters<typeof openSession>[0]["seed"] = []): Promise<Home> {
   const session = await openSession({ configured: true, ...(seed === undefined ? {} : { seed }) });
   const { dataDir, tavi } = session;
@@ -139,7 +159,10 @@ export async function openHome(seed: Parameters<typeof openSession>[0]["seed"] =
   tavi("people", "invite", "Maya", "--role", "member");
   tavi("permissions", "add", "--tool", "browser.*", "--decision", "ask", "--note", "Ask before the browser does anything");
   tavi("permissions", "add", "--tool", "sandbox.run", "--decision", "allow", "--match", "git status*");
+  // One word longer than a phone is wide: it takes as many lines as it needs.
+  tavi("permissions", "add", "--tool", "http.request", "--decision", "allow", "--match", `GET https://${"example".repeat(24)}.com/*`);
   tavi("channels", "add", "telegram", "--secret-file", `token=${secret("bot", "123456789:AAexampleexampleexampleexampleexample")}`);
+  await allow(dataDir, "5551234", "leo", "Leo");
   const devices: Awaited<ReturnType<typeof connect>>[] = [];
   const close = async (): Promise<void> => void (await Promise.allSettled(devices.map(async (device) => await device.close())));
   try {

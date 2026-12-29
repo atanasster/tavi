@@ -111,7 +111,7 @@ Nothing is moved aside or kept; take a \`tavi backup\` first to keep a copy. Onl
 files tavi writes are deleted; anything else in the directory is left and named.
 
 With \`tavi serve\` running, the owner stops, deletes, and starts again on the
-empty directory. Otherwise the directory is reset here. Settings → Advanced → Reset instance does the same from the web canvas.
+empty directory. Otherwise the directory is reset here. Settings → Advanced → Delete everything does the same from the web canvas.
 
 Options:
   --yes                      Confirm the deletion (required)

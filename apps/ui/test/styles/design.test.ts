@@ -38,19 +38,9 @@ describe("the canvas keeps ai-finance's design rules", () => {
   });
 
   it("turns a setting on and off with a switch, never a bare tick, but on the pages not yet made of rows", () => {
-    // Each page leaves this list as it is made of rows (ui/SettingRow); nothing joins it. A tick stays for picking several of a list.
-    const waiting = [
-      "ChannelConnectionForm",
-      "ChannelPeople",
-      "ConnectionSetup",
-      "HardwareReview",
-      "McpServers",
-      "PluginModals",
-      "TargetPicker",
-    ];
     const settings = join(root, "features/settings");
     const ticked = files(settings).filter((path) => read(path).includes('type="checkbox"'));
-    expect(ticked.map((path) => path.slice(settings.length + 1).replace(/\.tsx$/, "")).sort()).toEqual(waiting);
+    expect(ticked.map((path) => path.slice(settings.length + 1))).toEqual([]);
   });
 
   it("keeps the panel's button clear of the open chats' own on a phone, and the routes' names on one row", () => {

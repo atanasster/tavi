@@ -1,13 +1,22 @@
 import { coreEnglish } from "@tavi/contracts/locales/core";
 import { chmodSync } from "node:fs";
 
-import { SiteProfileSchema, TaviError } from "@tavi/contracts";
-import type { ChannelDescriptor, McpPayload, MessagingConnectionRecord, PluginManifest, PluginView, ToolRule } from "@tavi/contracts";
+import { ConnectableAppSchema, SiteProfileSchema, TaviError } from "@tavi/contracts";
+import type {
+  AppsPayload,
+  ChannelDescriptor,
+  McpPayload,
+  MessagingConnectionRecord,
+  PluginManifest,
+  PluginView,
+  ToolRule,
+} from "@tavi/contracts";
 import { GMAIL_CHANNEL_DESCRIPTOR } from "@tavi/plugin-gmail/connector";
 import { describe, expect, it, afterEach } from "vitest";
 import { temporaryDirectories } from "@tavi/test-support";
 
-import { appsCommand, nextSlug } from "../../src/features/apps/owner.js";
+import { appsCommand } from "../../src/features/apps/owner.js";
+import { nextSlug } from "../../src/features/apps/slugs.js";
 import {
   channelAccountHealth,
   mcpAccountHealth,
@@ -24,6 +33,7 @@ import { parseClientFile } from "../../src/features/apps/oauth-clients.js";
 import type { McpReview, McpServerRow } from "../../src/features/mcp/actions.js";
 import { TODOIST_PRESET, TODOIST_TOKEN_PRESET } from "../../src/features/mcp/presets/todoist.js";
 import { GOOGLE_MAPS_PRESET } from "../../src/features/mcp/presets/google-maps.js";
+import { AVAILABLE_PRESETS } from "../../src/features/mcp/presets/index.js";
 import { mcpDataClassOf } from "../../src/features/mcp/bridge.js";
 import { createLocalCredentialStore } from "../../src/features/credentials/store.js";
 import {
@@ -563,7 +573,7 @@ describe("projecting MCP servers", () => {
     } as unknown as PluginManifest;
     const view = proposedOnly(
       mcpView("mcp.todoist", {
-        name: "Todoist (API token)",
+        name: "Todoist",
         enabled: false,
         configFields: TODOIST_TOKEN_PRESET.config,
         config: { apiToken: "plugins.mcp.todoist.apiToken" },
@@ -591,7 +601,7 @@ describe("projecting MCP servers", () => {
               }
             : { ok: true, result: {} },
     };
-    const test = { action: "test", appId: "todoist-token", accountId: "mcp.todoist", workspaceId: "default" } as const;
+    const test = { action: "test", appId: "todoist", accountId: "mcp.todoist", workspaceId: "default" } as const;
     expect((await list(context))[0]?.health).toBe("needs-review");
     expect(await appsCommand(context, test)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
     const [refused] = await list(context);
@@ -600,8 +610,8 @@ describe("projecting MCP servers", () => {
     expect(refused?.repairs[0]).toEqual({
       kind: "finish-setup",
       accountId: "mcp.todoist",
-      title: "Finish setting up Todoist (API token)",
-      titleRef: { key: "app.repair.finishSetup", params: { app: "Todoist (API token)" } },
+      title: "Finish setting up Todoist",
+      titleRef: { key: "app.repair.finishSetup", params: { app: "Todoist" } },
       detail: "Its server refused your Todoist API token: check it and paste it again.",
       detailRef: { key: "app.repair.keyRefused", params: { key: "your Todoist API token" } },
       cli: "tavi credentials set plugins.mcp.todoist.apiToken --file … && tavi mcp probe mcp.todoist",
@@ -720,6 +730,30 @@ describe("channels and plugins", () => {
     expect(app?.auth).toMatchObject({ kind: "oauth", provider: "google", client: "shared-provider" });
     expect(channelAccountHealth({ enabled: true, authState: "needs-consent" }, true)).toBe("needs-access");
     expect(channelAccountHealth({ enabled: false, authState: "connected" }, true)).toBe("paused");
+  });
+
+  it("keeps a connection whose channel is no longer installed, so that it is seen and can be removed", async () => {
+    const { context } = fake({
+      connections: [
+        connection({ connectionId: "c-gone", providerId: "acme-chat", accountIdentity: "bot", label: "Acme bot" }),
+        connection({ connectionId: "c-off", providerId: "acme-chat", accountIdentity: "bot2", enabled: false }),
+      ],
+      descriptors: [],
+    });
+    const [app] = await list(context);
+    expect(app).toMatchObject({
+      appId: "acme-chat",
+      name: "Acme bot",
+      summary: "This channel is no longer installed, so nobody is answered on it. Install it again, or remove it here.",
+      health: "error",
+      source: { kind: "channel", pluginIds: [] },
+      tools: [],
+      repairs: [],
+    });
+    expect(app?.accounts.map(({ accountId, health }) => [accountId, health])).toEqual([
+      ["c-gone", "error"],
+      ["c-off", "paused"],
+    ]);
   });
 
   it("maps a failed channel's named repair to a sign-in or an access, with a key channel's fix as a command", async () => {
@@ -1226,7 +1260,7 @@ describe("adding and the catalog", () => {
       error: {
         code: "CONFLICT",
         details: {
-          switch: { appId: "todoist", name: "Todoist", pluginIds: ["mcp.todoist"], to: "todoist-token", toName: "Todoist (API token)" },
+          switch: { appId: "todoist", name: "Todoist", pluginIds: ["mcp.todoist"], to: "todoist-token", auth: "api-key" },
         },
       },
     });
@@ -1284,7 +1318,6 @@ describe("adding and the catalog", () => {
       "Home Assistant",
       "Google Maps",
       "Todoist",
-      "Todoist (API token)",
       "Linear",
       "Notion",
       "Sentry",
@@ -1292,10 +1325,12 @@ describe("adding and the catalog", () => {
       "Figma",
     ]);
     expect(presets.find((entry) => entry.name === "Google Maps")?.badges).toEqual(["tavi-preset", "remote"]);
-    expect(presets.find((entry) => entry.name === "Todoist")?.badges).toEqual(["tavi-preset", "remote"]);
-    expect(presets.find((entry) => entry.name === "Todoist (API token)")).toMatchObject({
-      auth: "api-key",
+    // One Todoist, its token another way into it.
+    expect(presets.find((entry) => entry.name === "Todoist")).toMatchObject({
+      ref: { kind: "preset", id: "todoist" },
+      auth: "oauth",
       badges: ["tavi-preset", "remote"],
+      otherWays: [{ preset: "todoist-token", auth: "api-key" }],
     });
     expect(catalog.sections.find((section) => section.section === "channels")?.entries[0]).toMatchObject({
       name: "Google",
@@ -1304,6 +1339,153 @@ describe("adding and the catalog", () => {
     expect(mcpCalls.some((call) => call.action === "search")).toBe(false);
     await appsCommand(context, { action: "catalog", query: "notion", workspaceId: "default" });
     expect(mcpCalls).toContainEqual({ action: "search", query: "notion" });
+  });
+});
+
+/** Todoist reached with the person's own token, as its preset adds it. */
+const tokenManifest = (id: string): PluginManifest =>
+  ({
+    ...calendarManifest(id),
+    config: TODOIST_TOKEN_PRESET.config,
+    mcp: { ...calendarManifest(id).mcp, auth: "headers", preset: "todoist-token" },
+  }) as unknown as PluginManifest;
+
+describe("one app, whichever way it is reached", () => {
+  it("lists a Todoist added with its token as Todoist, and offers the sign-in as its other way in", async () => {
+    const { context } = fake({
+      views: [mcpView("mcp.todoist", { config: { apiToken: "plugins.mcp.todoist.apiToken" } })],
+      rows: [row("mcp.todoist")],
+      manifests: { "mcp.todoist": tokenManifest("mcp.todoist") },
+    });
+    expect(await list(context)).toMatchObject([
+      { appId: "todoist", name: "Todoist", auth: { kind: "api-key" }, otherWays: [{ preset: "todoist", auth: "oauth" }] },
+    ]);
+    const answer = await appsCommand(context, { action: "catalog", query: "token", workspaceId: "default" });
+    if (!answer.ok) throw new Error(answer.error.message);
+    const { catalog } = answer.result as { readonly catalog: import("@tavi/contracts").AppsCatalogAnswer };
+    // Found by either way's words, and shown as the way in it was added by.
+    expect(catalog.sections.find((section) => section.section === "presets")?.entries).toMatchObject([
+      { ref: { kind: "preset", id: "todoist-token" }, name: "Todoist", auth: "api-key", installed: true, appId: "todoist" },
+    ]);
+  });
+});
+
+describe("an app added and not set up yet", () => {
+  it("is in the catalog once, among Tavi's own, and says it is not set up", async () => {
+    const { context } = fake({ views: [proposedOnly(mcpView("mcp.todoist"))], rows: [row("mcp.todoist")] });
+    const answer = await appsCommand(context, { action: "catalog", query: "", workspaceId: "default" });
+    if (!answer.ok) throw new Error(answer.error.message);
+    const { catalog } = answer.result as { readonly catalog: import("@tavi/contracts").AppsCatalogAnswer };
+    const listed = catalog.sections.flatMap(({ section, entries }) =>
+      entries.filter(({ appId }) => appId === "todoist").map((entry) => ({ section, notSetUp: entry.notSetUp })),
+    );
+    expect(listed).toEqual([{ section: "presets", notSetUp: true }]);
+  });
+});
+
+describe("looking at an app before it is added", () => {
+  const preview = async (context: AppsContext, entry: Extract<AppsPayload, { readonly action: "preview" }>["entry"]) => {
+    const answer = await appsCommand(context, { action: "preview", entry, workspaceId: "default" });
+    if (!answer.ok) throw new Error(answer.error.message);
+    // As the page reads it.
+    return ConnectableAppSchema.parse((answer.result as { readonly app: unknown }).app);
+  };
+
+  it("shows every preset as it would be listed, and adds nothing", async () => {
+    const { context, mcpCalls } = fake();
+    for (const id of AVAILABLE_PRESETS) {
+      const app = await preview(context, { kind: "preset", id });
+      expect(app).toMatchObject({ source: { kind: "mcp", preset: id, verified: "tavi-preset" }, health: "not-set-up" });
+      expect(app.accounts).toHaveLength(1);
+    }
+    expect(mcpCalls).toEqual([]);
+    expect(await preview(context, { kind: "preset", id: "todoist-token" })).toMatchObject({
+      appId: "todoist",
+      auth: { kind: "api-key", fields: [{ key: "apiToken" }] },
+      otherWays: [{ preset: "todoist", auth: "oauth" }],
+    });
+  });
+
+  it("shows a channel with what its account may turn on, and saves no connection", async () => {
+    const calls: unknown[] = [];
+    const { context } = fake({
+      channels: async (payload) => {
+        calls.push(payload);
+        return { ok: true, result: {} };
+      },
+    });
+    expect(await preview(context, { kind: "channel", providerId: "gmail" })).toMatchObject({
+      appId: "gmail",
+      name: "Google",
+      health: "not-set-up",
+      accounts: [{ mailbox: "off", calendar: false, receives: true }],
+      clientSetup: { ready: false },
+    });
+    expect(calls).toEqual([]);
+    expect(
+      await appsCommand(context, { action: "preview", entry: { kind: "channel", providerId: "none" }, workspaceId: "default" }),
+    ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+  });
+});
+
+describe("taking back an app whose sheet was closed", () => {
+  const discard = (context: AppsContext, appId: string, accountId: string) =>
+    appsCommand(context, { action: "discard", appId, accountId, workspaceId: "default" });
+  const recording = (context: AppsContext) => {
+    const removed: string[] = [];
+    return {
+      removed,
+      context: {
+        ...context,
+        plugins: async (payload) => {
+          if (payload.action === "remove") removed.push(payload.pluginId);
+          return { ok: true, result: {} };
+        },
+      } satisfies AppsContext,
+    };
+  };
+
+  it("removes a server that never signed in, and only that account of it", async () => {
+    const alone = recording(fake({ views: [proposedOnly(mcpView("mcp.todoist"))], rows: [row("mcp.todoist")] }).context);
+    expect(await discard(alone.context, "todoist", "mcp.todoist")).toEqual({ ok: true, result: { discarded: true } });
+    expect(alone.removed).toEqual(["mcp.todoist"]);
+    const beside = recording(
+      fake({
+        views: [mcpView("mcp.todoist"), proposedOnly(mcpView("mcp.todoist2"))],
+        rows: [row("mcp.todoist"), row("mcp.todoist2")],
+        refs: ["plugins.mcp.todoist.oauth"],
+      }).context,
+    );
+    expect(await discard(beside.context, "todoist", "mcp.todoist2")).toEqual({ ok: true, result: { discarded: true } });
+    expect(beside.removed).toEqual(["mcp.todoist2"]);
+  });
+
+  it("keeps a server whose tools were approved, though it is signed out now", async () => {
+    const { context, removed } = recording(fake({ views: [mcpView("mcp.todoist")], rows: [row("mcp.todoist")] }).context);
+    expect(await list(context)).toMatchObject([{ appId: "todoist", health: "not-set-up" }]);
+    expect(await discard(context, "todoist", "mcp.todoist")).toEqual({ ok: true, result: { discarded: false } });
+    expect(removed).toEqual([]);
+  });
+
+  it("keeps an account that was set up meanwhile, and says so; one that is gone already is no error", async () => {
+    const { context, removed } = recording(
+      fake({ views: [mcpView("mcp.todoist")], rows: [row("mcp.todoist")], refs: ["plugins.mcp.todoist.oauth"] }).context,
+    );
+    expect(await discard(context, "todoist", "mcp.todoist")).toEqual({ ok: true, result: { discarded: false } });
+    expect(await discard(context, "linear", "mcp.linear")).toEqual({ ok: true, result: { discarded: false } });
+    expect(removed).toEqual([]);
+  });
+
+  it("removes a channel's connection that never signed in, and no other", async () => {
+    const calls: unknown[] = [];
+    const channels: AppsContext["channels"] = async (payload) => {
+      calls.push(payload);
+      return { ok: true, result: {} };
+    };
+    const { context } = fake({ connections: [connection(), connection({ connectionId: "conn-2", authState: "none" })], channels });
+    expect(await discard(context, "gmail", "conn-1")).toEqual({ ok: true, result: { discarded: false } });
+    expect(await discard(context, "gmail", "conn-2")).toEqual({ ok: true, result: { discarded: true } });
+    expect(calls).toEqual([{ action: "delete", workspaceId: "default", connectionId: "conn-2" }]);
   });
 });
 
@@ -1569,7 +1751,7 @@ describe("another account, and disconnecting one", () => {
         origin: "http://127.0.0.1:8765",
         workspaceId: "default",
       }),
-    ).toMatchObject({ ok: false, error: { code: "UNSUPPORTED", message: expect.stringContaining("add it again from Discover") } });
+    ).toMatchObject({ ok: false, error: { code: "UNSUPPORTED", message: expect.stringContaining("add it again from Find an app") } });
     expect(mcpCalls.some((call) => call.action === "add" || call.action === "login")).toBe(false);
   });
 

@@ -128,12 +128,12 @@ describe("the system prompt editor", () => {
     await setText(field(container), "  custom base\n");
     await click(button(container, "Save"));
     // Said as every settings page's saved note is: boxed, held in view a moment.
-    expect(container.querySelector(".page-note")?.textContent).toBe("Saved. Changes apply from the next message in this workspace.");
+    expect(container.querySelector(".page-note")?.textContent).toBe("Saved. It applies from the next message.");
     expect(container.textContent).toContain("only stages the change");
     expect(sent.at(-1)).toEqual({ action: "set", workspaceId: "default", text: "  custom base\n", expectedRevision: 0 });
-    expect(container.textContent).toContain("Your prompt · revision");
-    expect(container.textContent).toContain("revision 1");
-    expect(container.textContent).toContain("Saved. Changes apply from the next message in this workspace.");
+    expect(container.textContent).toContain("Your prompt · version");
+    expect(container.textContent).toContain("version 1");
+    expect(container.textContent).toContain("Saved. It applies from the next message.");
     // The acknowledgement is the new baseline, so the form is clean.
     expect(button(container, "Save")?.disabled).toBe(true);
   });
@@ -185,7 +185,7 @@ describe("the system prompt editor", () => {
 
     await click(button(container, "Reload saved"));
     expect(field(container).value).toBe("theirs");
-    expect(container.textContent).toContain("revision 4");
+    expect(container.textContent).toContain("version 4");
   });
 
   it("does not reload after a failed write, so nothing can overwrite the draft", async () => {
@@ -212,7 +212,7 @@ describe("the system prompt editor", () => {
     });
     const container = await mount(editor(client));
     // The two states display the same string, and only the mode tells them apart.
-    expect(container.textContent).toContain("Your prompt · revision");
+    expect(container.textContent).toContain("Your prompt · version");
     expect(field(container).value).toBe(SHIPPED);
 
     await click(button(container, "Restore default"));
@@ -236,7 +236,7 @@ describe("the system prompt editor", () => {
 
     await click(button(container, "Discard changes"));
     expect(field(container).value).toBe("original");
-    expect(container.textContent).toContain("Your prompt · revision");
+    expect(container.textContent).toContain("Your prompt · version");
   });
 
   it("reports an unknown write outcome as unknown, not as a rollback", async () => {
@@ -260,7 +260,7 @@ describe("the system prompt editor", () => {
   it("says when an explicit adapter prompt outranks the workspace setting", async () => {
     const { client } = scripted(() => ok(answer({ explicitAdapterShadowing: true })));
     const container = await mount(editor(client));
-    expect(container.textContent).toContain("outranks this one");
+    expect(container.textContent).toContain("follows those, not what you save here");
   });
 
   it("keeps two workspaces apart, including their drafts", async () => {
@@ -294,7 +294,7 @@ describe("the system prompt editor", () => {
   it("restores the acknowledged baseline on Discard, not the pre-save load answer", async () => {
     // A successful save updates the acknowledged state but not what `useLoaded`
     // last returned, so Discard must restore the acknowledgement: restoring the
-    // load answer would show "Shipped default in use · revision 0" for a workspace that
+    // load answer would show "Shipped default in use · version 0" for a workspace that
     // holds a custom override, and the next save would conflict with itself.
     const { client, sent } = scripted((payload) =>
       payload["action"] === "get" ? ok(answer()) : ok(answer({ custom: customPrompt("saved once", 1) })),
@@ -303,13 +303,13 @@ describe("the system prompt editor", () => {
     await click(button(container, "Write a custom prompt"));
     await setText(field(container), "saved once");
     await click(button(container, "Save"));
-    expect(container.textContent).toContain("revision 1");
+    expect(container.textContent).toContain("version 1");
 
     await setText(field(container), "an edit I regret");
     await click(button(container, "Discard changes"));
     expect(field(container).value).toBe("saved once");
-    expect(container.textContent).toContain("Your prompt · revision");
-    expect(container.textContent).toContain("revision 1");
+    expect(container.textContent).toContain("Your prompt · version");
+    expect(container.textContent).toContain("version 1");
     // The success note described the save this draft was discarded *after*, so it
     // must not still be on screen contradicting the form.
     expect(container.textContent).not.toContain("Saved. New tasks");
@@ -374,7 +374,7 @@ describe("the system prompt editor", () => {
     // The retry's answer replaces the state, rather than clearing the error and
     // leaving a stale (or absent) form behind.
     expect(field(container).value).toBe("after the restart");
-    expect(container.textContent).toContain("revision 3");
+    expect(container.textContent).toContain("version 3");
     expect(container.textContent).not.toContain("owner restarted");
   });
 
@@ -443,10 +443,10 @@ describe("the system prompt editor", () => {
     const { client } = scripted(() => ok(answer()));
     const container = await mount(editor(client));
     // One story with the status line below it: a new chat, and an existing chat's next message, run under it.
-    expect(container.textContent).toContain("A new chat, and each existing chat's next message, run under it");
+    expect(container.textContent).toContain("A change applies from each chat's next message");
     expect(container.textContent).not.toContain("Existing chats keep the prompt");
-    // The workspace most people have is "this workspace"; another is named by its id.
-    expect(container.textContent).toContain("chats in this workspace");
+    // Most people have the one workspace, which need not be named.
+    expect(container.textContent).not.toMatch(/workspace/iu);
     expect(container.textContent).toContain("Changes apply from the next message");
   });
 });

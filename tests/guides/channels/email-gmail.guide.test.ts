@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 
 import { allowPerson, allowYourAddress, chatPage, connection, gmailSignedIn, messageAnswered } from "../support/rooms.js";
+import { pressRow, settingGroup } from "../support/settings.js";
 import { dismissChecklist } from "../support/steps.js";
 import { emailSender, plusAddress } from "../support/user.js";
 import { walkGuide } from "../support/walk.js";
@@ -15,9 +16,9 @@ walkGuide(GUIDE, {
     "label-the-mail-tavi-reads": async (walk) => {
       // Before you start: the person's Gmail signed in through their own Google client.
       connectionId = await gmailSignedIn(walk, GUIDE);
-      const page = await walk.open("/settings/apps/channels");
+      const page = await walk.open("/settings/apps/gmail");
       await dismissChecklist(page);
-      await page.getByRole("button", { name: "Edit Gmail" }).click();
+      await pressRow(page, "Name, account and keys", "Change");
       const dialog = page.getByRole("dialog");
       await dialog.getByText(/^Connected as /).waitFor();
       const label = dialog.getByRole("textbox", { name: /Label to read/ });
@@ -42,11 +43,11 @@ walkGuide(GUIDE, {
       await walk.shot(undefined, { mask: [page.locator("main .markdown")] });
     },
     "check-the-connection": async (walk) => {
-      const page = await walk.open("/settings/apps/channels");
-      const row = page.locator("li.row", { hasText: "Gmail" }).first();
-      await row.waitFor();
+      const page = await walk.open("/settings/apps/gmail");
+      const account = settingGroup(page, "Account");
+      await account.waitFor();
       expect(connection(walk, "gmail").status.lastSendAt).toBeDefined();
-      await walk.shot(row);
+      await walk.shot(account);
     },
   },
 });

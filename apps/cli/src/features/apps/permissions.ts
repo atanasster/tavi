@@ -135,6 +135,6 @@ function pageRule(
     createdBy: by.actor,
     createdVia: "bridge",
     createdAt: by.now,
-    note: decision === "deny" ? "Blocked on its app's page in Connected apps" : "Asked about on its app's page in Connected apps",
+    note: decision === "deny" ? "Blocked on its app's page in Settings → Apps" : "Asked about on its app's page in Settings → Apps",
   };
 }

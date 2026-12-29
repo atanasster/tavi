@@ -276,3 +276,18 @@ input.secret {
     display: none;
   }
 }
+
+/* A form's yes or no: its words, then its switch at the far end. */
+.switch-field {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+.switch-field > span {
+  min-width: 0;
+}
+.switch-field .field-hint {
+  display: block;
+  margin-top: var(--space-0-5);
+}

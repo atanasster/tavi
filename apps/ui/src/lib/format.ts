@@ -62,6 +62,9 @@ export function hostOf(url: string | undefined, fallback = url ?? ""): string {
   }
 }
 
+/** Whose a URL is, short of the server: "openai.com" for "https://api.openai.com/v1"; a port of this computer keeps its own. */
+export const siteOf = (url: string): string => hostOf(url).split(".").slice(-2).join(".");
+
 /** An archived artifact's metadata in one line: "text/plain, 120 bytes, pending". */
 export const artifactMeta = (row: { readonly contentType: string; readonly byteSize: number; readonly reviewState: string }): string =>
   translateNow("common.artifact.meta", {
