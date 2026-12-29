@@ -301,7 +301,7 @@ function toldOwn(handle: string, name: string, takes: object, end: MovedEnd, kno
       outcome === "done"
         ? verified === "measured"
           ? "It was done: the device measured that it was."
-          : "The device says that it was done; it did not measure it."
+          : "The device says that it was done. Nothing has checked that it was."
         : (ENDED[outcome] ?? "It did not end as it should."),
       ...(applied === undefined ? [] : ["It did not do it quite as asked: didInstead says what it did."]),
       ...(latched === true ? ["It takes no more until a person clears it at the device."] : []),
