@@ -1,16 +1,21 @@
 import { join } from "node:path";
 
 import {
+  DEFAULT_WORKSPACE_ID,
   DEVICE_SOCKET_FILE,
   deviceKey,
   freeDeviceHandle,
   freeDeviceName,
+  isHousehold,
+  keyedError,
   makersDeviceName,
+  personNameKey,
   type HardwareList,
   TaviError,
   type AskingUnit,
   type BoardCable,
   type DeviceRecord,
+  type DeviceTakers,
   type HardwarePayload,
   type HardwareServer,
   type HardwareUnit,
@@ -31,6 +36,7 @@ import { voicesSetUp } from "../door/speech-files.js";
 import type { UnitJoiner } from "../join/owner.js";
 import { soundingOf, type StateNow } from "../sensor/states.js";
 import { isPage, type Caller } from "../people/caller.js";
+import { giveDevice } from "./holder.js";
 import type { HomePart } from "./home-part.js";
 import type { HomeWatches } from "./home-watches.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
@@ -78,6 +84,14 @@ export interface HardwareDependencies {
   /** Joins units that are on the home network; undefined as `pair` is. */
   readonly joiner: UnitJoiner | undefined;
   readonly repositories: PermitRepositories;
+  /** Whom the devices answer as. */
+  readonly whose: {
+    readonly holderOf: (device: DeviceRecord) => string;
+    /** Whether people have accounts here (`tavi hub on`). */
+    readonly accountsOn: () => Promise<boolean>;
+    /** Whether a turn runs in the chat a device speaks in now. */
+    readonly answersNow: (id: string) => Promise<boolean>;
+  };
   /** The tools there are, by id; none with no owner. */
   readonly tools: () => readonly string[];
   /** What the devices set off by themselves; undefined as `pair` is. */
@@ -150,6 +164,26 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       // Only a board that is connected tells how it is.
       connected: device.parts.length === 0 ? deps.hasSidecar(device.id) : reports.some(({ health }) => health !== undefined),
     };
+  };
+  /** Who a device could be given to beside the household: with no accounts, the main admin alone. */
+  const takers = async (): Promise<DeviceTakers> => {
+    const accountsOn = await deps.whose.accountsOn();
+    const people = await deps.repositories.people.list(DEFAULT_WORKSPACE_ID);
+    return {
+      accountsOn,
+      people: people
+        .filter(({ primary, state }) => primary || (accountsOn && state === "active"))
+        .map(({ principalId: id, name }) => ({ id, name })),
+    };
+  };
+  /** Whom a person means: `household`, or one of those by their id or name. One nobody has is refused when it is given. */
+  const meant = async (who: string): Promise<string> => {
+    const { people } = await takers();
+    if (isHousehold(who) || people.some(({ id }) => id === who)) return who;
+    const key = personNameKey(who);
+    const named = people.find(({ name }) => personNameKey(name) === key);
+    if (named === undefined) throw keyedError("NOT_FOUND", "error.hardware.nobodyToGive");
+    return named.id;
   };
   const changed = async (device: Promise<DeviceRecord>): Promise<IpcAnswer<unknown>> => ({
     ok: true,
@@ -239,6 +273,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         ? undefined
         : await stillSounds({ id: into, board: replaces, sounding: asked.sounding })) ?? (await deps.unproven(asked.password));
     if (refused !== undefined) return refused;
+    const belongs = asked.belongs === undefined || into !== undefined ? undefined : await meant(asked.belongs);
     const place = { cameAt: unit.cameAt, board, replaces, approves: digest };
     if (into !== undefined) return { ok: true, result: { device: await shown(await registry.accept(unit.id, { ...place, into })), board } };
     const name =
@@ -251,7 +286,8 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       ...place,
       into: { id: idOf(asked.id, name), name, area: asked.area, about: asked.about, by: deps.by },
     });
-    return { ok: true, result: { device: await shown(device), board } };
+    const given = belongs === undefined ? device : await registry.belongs(device.id, belongs);
+    return { ok: true, result: { device: await shown(given), board } };
   };
   /** The devices a person approved the description for that a unit says it has. */
   const sameAs = ({ manifest }: JoinUnit): readonly string[] =>
@@ -299,7 +335,11 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
       case "list":
         return {
           ok: true,
-          result: { devices: await Promise.all(registry.list().map(shown)), ...definedOnly({ door: await deps.door() }) },
+          result: {
+            devices: await Promise.all(registry.list().map(shown)),
+            ...definedOnly({ door: await deps.door() }),
+            takers: await takers(),
+          },
         };
       case "show": {
         const device = registry.get(payload.id);
@@ -315,6 +355,7 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
               .filter((id) => VoiceCoreSchema.safeParse([id]).success)
               .sort(),
             permits: await permitsOf(deps.repositories, registry.list(), device.id),
+            whose: { ...(await takers()), answersAs: deps.whose.holderOf(device) },
           },
         };
       }
@@ -407,6 +448,13 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         return await changed(registry.place(payload.id, payload.area));
       case "about":
         return await changed(registry.tell(payload.id, payload.about));
+      case "belongs": {
+        const { id, to } = payload;
+        const { answersNow } = deps.whose;
+        // `meant` found them here, or it was refused.
+        const given = giveDevice({ registry, isHere: () => true, answersNow }, id, to === null ? null : await meant(to));
+        return await changed(given);
+      }
       case "speech": {
         const { id, language, voice, tools } = payload;
         // Those of a device with a sidecar of its own are in it: nobody here knows them.

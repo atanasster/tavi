@@ -4,6 +4,7 @@ import {
   CENTER_WATCH_DEFAULT_TIMEOUT_MS,
   CENTER_WATCH_INTERVAL_MS,
   DEFAULT_WORKSPACE_ID,
+  HOUSEHOLD_PRINCIPAL_ID,
   TaviError,
   hostTimeZone,
   localeOf,
@@ -31,6 +32,8 @@ export interface CenterDependencies {
   readonly ownOnly?: boolean;
   /** Whether what waits in the household's own chats is counted beside it, as it is for an admin. */
   readonly household?: boolean;
+  /** There while a device answers as the household; whether whoever asks is told what waits to be remembered there. */
+  readonly ofHousehold?: { readonly admin: boolean } | undefined;
   readonly now: () => Date;
   /**
    * Aborted when the request's connection closes or the owner starts to shut
@@ -65,6 +68,13 @@ const CENTER_WATCH_FALLBACK_MS = 15_000;
 
 export type CenterAnswer = IpcAnswer<CenterSummaryAnswer | CenterWatchAnswer>;
 
+const householdProposals = async (memory: CenterDependencies["memory"]): Promise<number> =>
+  (
+    await memory.counts({
+      actor: { principalId: HOUSEHOLD_PRINCIPAL_ID, workspaceId: DEFAULT_WORKSPACE_ID, caller: "center", authority: "operator" },
+    })
+  ).proposed;
+
 export async function centerCommand(deps: CenterDependencies, payload: CenterPayload): Promise<CenterAnswer> {
   try {
     const workspaceId = payload.workspaceId ?? DEFAULT_WORKSPACE_ID;
@@ -94,9 +104,14 @@ export async function centerCommand(deps: CenterDependencies, payload: CenterPay
         ...(deps.ownOnly === true ? { ownOnly: true } : {}),
         ...(deps.household === true ? { household: true } : {}),
       });
+      const { ofHousehold } = deps;
+      const theirs =
+        ofHousehold === undefined || workspaceId !== DEFAULT_WORKSPACE_ID
+          ? {}
+          : { household: { memoryProposals: ofHousehold.admin ? await householdProposals(deps.memory) : 0 } };
       if (deps.repairs === false) {
         const { reconnect: _reconnect, servers: _servers, ...own } = result;
-        return { ok: true, result: { ...own, locale: localeOf(settings) } };
+        return { ok: true, result: { ...own, ...theirs, locale: localeOf(settings) } };
       }
       const apps = await deps.appRepairs?.(workspaceId);
       const health = deps.healthWarnings?.() ?? [];
@@ -104,6 +119,7 @@ export async function centerCommand(deps: CenterDependencies, payload: CenterPay
         ok: true,
         result: {
           ...result,
+          ...theirs,
           locale: localeOf(settings),
           ...(apps === undefined ? {} : { apps: apps.slice(0, CENTER_APPS_LIMIT) }),
           ...(health.length === 0 ? {} : { health: [...health] }),

@@ -47,6 +47,11 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("rename"), id: said, name: said }),
   /** Where it stands; null when nobody says. */
   z.strictObject({ action: z.literal("area"), id: said, area: said.nullable() }),
+  /**
+   * Whose it is, and with that whose memory, reminders and accounts it answers from: `household`, or a person by their id or
+   * name; null for nobody's in particular.
+   */
+  z.strictObject({ action: z.literal("belongs"), id: said, to: said.nullable() }),
   /** What it is, in the household's own words, kept beside its maker's sentence; null for none. */
   z.strictObject({ action: z.literal("about"), id: said, about: z.string().max(1_024).nullable() }),
   /**
@@ -262,6 +267,8 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     name: said.optional(),
     area: said.optional(),
     about: z.string().max(1_024).optional(),
+    /** Whose it is from the start, as `belongs` takes it; nobody's in particular, else. Of a device of its own only. */
+    belongs: said.optional(),
     into: said.optional(),
     replaces: said.optional(),
     /** What the household calls the board; what it calls itself, else. */
@@ -402,10 +409,20 @@ export const ServedDeviceSchema = DeviceRecordSchema.extend({
 });
 export type ServedDeviceInfo = z.infer<typeof ServedDeviceSchema>;
 
+/** Who a device could be given to. */
+export const DeviceTakersSchema = z.strictObject({
+  /** People have accounts here. Without, a device that is not the household's is the main admin's, whoever it was given to. */
+  accountsOn: z.boolean(),
+  /** Everybody beside the household, the main admin first. */
+  people: z.array(z.strictObject({ id: z.string(), name: z.string() })).readonly(),
+});
+export type DeviceTakers = z.infer<typeof DeviceTakersSchema>;
+
 export const HardwareListSchema = z.strictObject({
   devices: z.array(ServedDeviceSchema).readonly(),
   /** Whether boards can dial in: `unheard` while the door is on with no `tavi door serve` running. Absent with no owner. */
   door: z.enum(["on", "off", "unheard"]).optional(),
+  takers: DeviceTakersSchema,
 });
 export type HardwareList = z.infer<typeof HardwareListSchema>;
 /** One whose chats could be told of a device, with what they may be. */
@@ -415,6 +432,13 @@ export const HardwarePermitSchema = z.strictObject({
   can: z.array(z.enum(PERMITS)).readonly(),
 });
 export type HardwarePermit = z.infer<typeof HardwarePermitSchema>;
+/** Whose a device is. */
+export const DeviceWhoseSchema = DeviceTakersSchema.extend({
+  /** Whom it answers as now: a person's id, or the household's. */
+  answersAs: z.string(),
+});
+export type DeviceWhose = z.infer<typeof DeviceWhoseSchema>;
+
 export const HardwareShownSchema = z.strictObject({
   device: ServedDeviceSchema,
   reviews: z.array(HardwareManifestReviewSchema).readonly(),
@@ -424,6 +448,7 @@ export const HardwareShownSchema = z.strictObject({
   tools: z.array(z.string()).readonly(),
   /** Everybody who could be given a permit for it: each admin, each other device, and itself. */
   permits: z.array(HardwarePermitSchema).readonly(),
+  whose: DeviceWhoseSchema,
 });
 export type HardwareShown = z.infer<typeof HardwareShownSchema>;
 /** What every action that changes a device answers: the device as it is now, or as it was when it was taken out. */

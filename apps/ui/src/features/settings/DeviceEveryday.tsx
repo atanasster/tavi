@@ -2,6 +2,7 @@ import {
   kindsMeasured,
   unitWords,
   type DeviceReading,
+  type DeviceWhose,
   type HardwareHome,
   type HomeReadingKind,
   type ServedDeviceInfo,
@@ -17,23 +18,29 @@ import { TextRow } from "../../ui/SettingRow.js";
 import { useReadingName } from "./DeviceCorrect.js";
 import { NAME_MAX } from "./DeviceFields.js";
 import { DeviceSettingRow, isEveryday, nameOf } from "./DeviceSettingRow.js";
+import { DeviceWhoseRow } from "./DeviceWhose.js";
 import { RoomRow } from "./RoomRow.js";
 import type { HomeChange } from "./use-device-home.js";
 import type { useDeviceSettings } from "./use-device-settings.js";
 
-/** What people change of a device from day to day: its name, its room, how loud and how bright it is. */
+/** What people change of a device from day to day: its name, whose it is, its room, how loud and how bright it is. */
 export function DeviceEveryday({
   device,
   home,
   settings,
+  whose,
   rename,
+  give,
   stand,
   changeHome,
 }: {
   readonly device: ServedDeviceInfo;
   readonly home: HardwareHome | undefined;
   readonly settings: ReturnType<typeof useDeviceSettings>;
+  /** Undefined until it is read. */
+  readonly whose: DeviceWhose | undefined;
   readonly rename: (name: string) => Promise<Outcome<unknown>>;
+  readonly give: (to: string) => Promise<Outcome<unknown>>;
   /** Says where the device stands. */
   readonly stand: (area: string | null) => Promise<Outcome<unknown>>;
   readonly changeHome: (asked: HomeChange) => Promise<Outcome<HardwareHome>>;
@@ -50,6 +57,7 @@ export function DeviceEveryday({
         autoComplete="off"
         maxLength={NAME_MAX}
       />
+      {whose === undefined ? null : <DeviceWhoseRow whose={whose} give={give} />}
       {home === undefined ? null : <Rooms device={device} home={home} stand={stand} changeHome={changeHome} />}
       {settings.data?.settings.filter(isEveryday).map((one) => (
         <DeviceSettingRow key={`${one.board ?? ""}/${one.id}`} setting={one} label={nameOf(t, one)} change={settings.change} />

@@ -55,6 +55,41 @@ export function WorkspaceProvider({
   );
 }
 
+const HouseholdContext = createContext(false);
+
+/** The commands that answer for the household when they are asked to. */
+const OF_HOUSEHOLD: ReadonlySet<string> = new Set(["memory", "reminders"]);
+
+/**
+ * What is under it is the household's: its memory and its reminders, which its devices in shared rooms answer from, in place
+ * of the reader's own. The same views show both.
+ */
+export function HouseholdWorkspace({ children }: { readonly children: ReactNode }) {
+  const { client, workspaceId } = useWorkspace();
+  const workspace = useMemo<Workspace>(
+    () => ({
+      client: {
+        request: async (command, payload, options) =>
+          await client.request(command, OF_HOUSEHOLD.has(command) ? { ...(payload as object), household: true } : payload, options),
+      },
+      workspaceId,
+    }),
+    [client, workspaceId],
+  );
+  return (
+    <WorkspaceContext.Provider value={workspace}>
+      <HouseholdContext.Provider value={true}>{children}</HouseholdContext.Provider>
+    </WorkspaceContext.Provider>
+  );
+}
+
+/** Whether a view shows the household's, and whether its reader may change it: everybody reads that, an admin changes it. */
+export function useHouseholds(): { readonly ofHousehold: boolean; readonly mayChange: boolean } {
+  const ofHousehold = useContext(HouseholdContext);
+  const admin = useContext(AdminContext);
+  return { ofHousehold, mayChange: !ofHousehold || admin };
+}
+
 /** The client and workspace the page acts in, for a view under `WorkspaceProvider`. */
 export function useWorkspace(): Workspace {
   const workspace = useContext(WorkspaceContext);

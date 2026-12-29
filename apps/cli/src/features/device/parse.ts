@@ -56,6 +56,7 @@ const DEVICE_ACTIONS = [
   "rename",
   "area",
   "about",
+  "belongs",
   "speech",
   "shows",
   "pages",
@@ -95,6 +96,7 @@ const NAMED_DEVICE_ARGUMENTS: Readonly<Record<string, readonly string[] | undefi
   approve: ["the device's id"],
   area: ["the device's id"],
   about: ["the device's id"],
+  belongs: ["the device's id"],
   speech: ["the device's id"],
   shows: ["the device's id"],
   pages: ["the device's id"],
@@ -117,6 +119,7 @@ const NAMED_DEVICE_OPTIONAL: Readonly<Record<string, readonly string[] | undefin
   approve: ["one of its boards"],
   area: ["the place"],
   about: ["what it is, in your words"],
+  belongs: ["household, or a person"],
   button: ["what it asks"],
   setting: ["the setting", "its value"],
 };
@@ -249,6 +252,11 @@ Actions:
                              stands nowhere in particular
   about <id> [<sentence>]    Say what a device is in your own words, kept beside
                              its maker's sentence; with none, it is taken away
+  belongs <id> [household|<person>]
+                             Whose a device is, and with that whose memory,
+                             reminders and accounts it answers from: household for
+                             a shared room, or a person by name. With neither,
+                             says whose it is
   speech <id> [--language en|bg|home] [--voice <name>|home] [--tools <a,b>|home]
                              The language a device says things in by itself and
                              has typed words answered in (what you say to it is
@@ -379,6 +387,8 @@ Options:
                              changed at the device, or do so no more
   --area <place>             (accept) Where the device stands
   --about <sentence>         (accept) What it is, in your words
+  --belongs household|<person>
+                             (accept) Whose it is: see belongs
   --cable <port>             (join, check-link) The serial port the unit or the
                              board is plugged into, such as
                              /dev/cu.usbmodem1101. macOS and Linux only
@@ -527,6 +537,8 @@ export interface DeviceCliOptions {
   readonly shows?: readonly HomeShow[];
   /** (shows) What it shows of them only when it is asked. */
   readonly showsAsked?: readonly HomeShow[];
+  /** (belongs, accept) Whose it is: `household`, or a person's id or name. */
+  readonly deviceBelongs?: string;
   /** (about, accept) What it is, in the household's words. */
   readonly deviceAbout?: string;
   /** (permit) Whose chats, and what they may be told; none with an empty list. */
@@ -787,6 +799,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     approve: ["--digest", "--format", "--data-dir"],
     area: ["--format", "--data-dir"],
     about: ["--format", "--data-dir"],
+    belongs: ["--format", "--data-dir"],
     speech: ["--language", "--voice", "--tools", "--format", "--data-dir"],
     shows: ["--kinds", "--asked", "--format", "--data-dir"],
     pages: ["--page", "--name", "--remove", "--format", "--data-dir"],
@@ -803,7 +816,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     ticket: ["--board", "--format", "--data-dir"],
     join: ["--cable", "--baud", "--network", "--format", "--data-dir"],
     waiting: ["--format", "--data-dir"],
-    accept: ["--name", "--area", "--about", "--into", "--board", "--replace", "--digest", "--format", "--data-dir"],
+    accept: ["--name", "--area", "--about", "--belongs", "--into", "--board", "--replace", "--digest", "--format", "--data-dir"],
     decline: ["--format", "--data-dir"],
     ui: ["--listen", "--port", "--data-dir"],
   };
@@ -886,8 +899,8 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
     );
   if (action === "accept" && flags.has("--into") && flags.has("--name"))
     throw new UsageError("--name is for a device of its own: --into makes the unit a board of one there is", DEVICE_USAGE);
-  if (action === "accept" && flags.has("--into") && (flags.has("--area") || flags.has("--about")))
-    throw new UsageError("--area and --about are for a device of its own: the one named by --into has its own", DEVICE_USAGE);
+  if (action === "accept" && flags.has("--into") && (flags.has("--area") || flags.has("--about") || flags.has("--belongs")))
+    throw new UsageError("--area, --about and --belongs are for a device of its own: the one named by --into has its own", DEVICE_USAGE);
   const reaches = action === "join" || action === "check-link";
   if (reaches && flags.has("--cable") && positionals.length > 0)
     throw new UsageError(`device ${action} takes an address or --cable, not both`, DEVICE_USAGE);
@@ -1067,6 +1080,7 @@ export function parseDevice(argv: readonly string[]): ParsedCommand {
         pageChange: action === "pages" ? pageChangeOf(flags) : undefined,
         setting: action === "setting" ? settingSaid(positionals.slice(1), flags, switches) : undefined,
         deviceAbout: action === "about" ? positionals[1] : flags.get("--about"),
+        deviceBelongs: action === "belongs" ? positionals[1] : flags.get("--belongs"),
         deviceButton: action === "button" ? positionals[1] : undefined,
         question: action === "button" ? positionals[2] : undefined,
         questionLang: questionLanguage(flags.get("--lang")),

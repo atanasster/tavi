@@ -104,6 +104,7 @@ export async function hardware({
   ports = [],
   voices = [],
   permits = [],
+  takers = { accountsOn: false, people: [{ id: "operator", name: "Maya" }] },
   named = [],
   rules = { rules: [], offers: { when: [], suggested: [], asks: false, devices: [], chats: [] } },
   settings = { settings: [], connected: true },
@@ -131,6 +132,8 @@ export async function hardware({
   ports?: string[];
   voices?: HardwareShown["voices"];
   permits?: HardwareShown["permits"];
+  /** Who a device could be given to. */
+  takers?: HardwareList["takers"];
   /** The chats of the reader's that have a short name. */
   named?: ChatsAnswer["chats"];
   /** What the devices set off by themselves, and can. */
@@ -150,6 +153,7 @@ export async function hardware({
   const reaches: object[] = [];
   const asked: HardwarePayload[] = [];
   const state: HardwareState = shares ?? { devices, waiting, asking, server, reads: { rules: 0, settings: 0 } };
+  const answersAs = ({ belongsTo }: ServedDeviceInfo): string => belongsTo ?? (takers.accountsOn ? "household" : "operator");
   const request = async (command: string, given?: unknown) => {
     if (command === "chats") {
       const { action, ...payload } = given as ChatsPayload;
@@ -159,10 +163,22 @@ export async function hardware({
     }
     expect(command).toBe("hardware");
     const payload = given as HardwarePayload;
-    if (payload.action === "list") return { ok: true, result: { devices: state.devices, door } };
+    if (payload.action === "list") return { ok: true, result: { devices: state.devices, door, takers } };
     const one = state.devices.find((each) => "id" in payload && each.id === payload.id) ?? HALL;
     if (payload.action === "show")
-      return { ok: true, result: { device: one, reviews: one.manifests.length === 0 ? [] : [review], voices, tools, permits } };
+      return {
+        ok: true,
+        result: {
+          device: one,
+          reviews: one.manifests.length === 0 ? [] : [review],
+          voices,
+          tools,
+          permits,
+          whose: { ...takers, answersAs: answersAs(one) },
+        },
+      };
+    if (payload.action === "belongs" && refuse.belongs === undefined)
+      state.devices = state.devices.map((each) => (each.id === payload.id ? { ...each, belongsTo: payload.to } : each));
     if (payload.action === "units") return { ok: true, result: { units: state.waiting } };
     if (payload.action === "rules" || payload.action === "settings") state.reads[payload.action] += 1;
     if (payload.action === "rules") return { ok: true, result: { device: one, ...rules } };

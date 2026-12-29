@@ -40,12 +40,18 @@ export const REMINDERS_IPC_RECENT_FIRES = 20;
 export const REMINDERS_IPC_LIST_DEFAULT = 50;
 export const REMINDERS_IPC_FIRES_DEFAULT = 50;
 
-const target = { workspaceId: IdSchema.optional(), reminderId: IdSchema } as const;
+/**
+ * The household's reminders and to-dos, which its devices in shared rooms say, in place of the asker's own. Everybody at home
+ * sees them and may say that one is done; an admin changes them.
+ */
+const ofHousehold = z.literal(true).optional();
+const target = { workspaceId: IdSchema.optional(), household: ofHousehold, reminderId: IdSchema } as const;
 
 export const RemindersPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("list"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     /** Absent: active and paused. */
     statuses: z.array(ReminderStatusSchema).min(1).max(REMINDER_STATUSES.length).optional(),
     /** One person's reminders; absent, everyone's. */
@@ -105,6 +111,7 @@ export const RemindersPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("fires"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     /** `unseen`: delivered in the app and not yet acknowledged (the rail). Absent: every recent fire. */
     status: z.literal("unseen").optional(),
     reminderId: IdSchema.optional(),
@@ -114,6 +121,7 @@ export const RemindersPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("todos"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     /** Absent: open ones. */
     statuses: z.array(TodoStatusSchema).min(1).max(TODO_STATUSES.length).optional(),
     list: TodoListNameSchema.optional(),
@@ -135,6 +143,7 @@ export const RemindersPayloadSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("todo-update"),
     workspaceId: IdSchema.optional(),
+    household: ofHousehold,
     todoId: IdSchema,
     expectedUpdatedAt: TimestampSchema.optional(),
     text: ReminderTextSchema.optional(),
@@ -143,7 +152,7 @@ export const RemindersPayloadSchema = z.discriminatedUnion("action", [
     due: TodoDueSchema.nullable().optional(),
     status: TodoStatusSchema.optional(),
   }),
-  z.strictObject({ action: z.literal("todo-remove"), workspaceId: IdSchema.optional(), todoId: IdSchema }),
+  z.strictObject({ action: z.literal("todo-remove"), workspaceId: IdSchema.optional(), household: ofHousehold, todoId: IdSchema }),
 ]);
 export type RemindersPayload = z.infer<typeof RemindersPayloadSchema>;
 

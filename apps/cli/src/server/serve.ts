@@ -38,6 +38,7 @@ import { runtimeLifecycleReport, startLifecycleSync, syncRuntimeModelLifecycle }
 import { previewReplace, replaceModel } from "../features/models/replace.js";
 import { forgetSessionPreferences, uiPreferencesCommand } from "../features/ui/preferences.js";
 import type { Door } from "../features/door/owner.js";
+import { accountsAreOn } from "../features/hub/mode.js";
 import type { UnitJoiner } from "../features/join/owner.js";
 import type { Accounts } from "../features/people/accounts.js";
 import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type Caller } from "../features/people/caller.js";
@@ -241,6 +242,7 @@ import {
   parseCommandPayload,
   RESERVED_OPERATION_KEY_MESSAGE,
   DEFAULT_WORKSPACE_ID,
+  HOUSEHOLD_PRINCIPAL_ID,
   DEVICES_READ_TOOL_ID,
   localeOf,
   APPROVAL_HISTORY_DEFAULT_LIMIT,
@@ -4711,6 +4713,12 @@ async function dispatchCommand(
   /** Whose things a list holds: all of the one chat it is narrowed to, which the gate just let by, else the caller's own. */
   const listedOf = (workspaceId: string, narrowedTo: string | undefined): string | undefined =>
     narrowedTo === undefined ? listedFor(viewer, workspaceId) : undefined;
+  /** Whether a request is about what is the household's, and whom it is answered for: `levels.ts` said who may ask it. */
+  const isOfHousehold = (value: object): boolean => "household" in value && value.household === true;
+  const whoseOf = (value: object): typeof principalOf =>
+    isOfHousehold(value)
+      ? (workspaceId) => (workspaceId === DEFAULT_WORKSPACE_ID && runtime.holders.anyHousehold() ? HOUSEHOLD_PRINCIPAL_ID : undefined)
+      : principalOf;
   const named = (parsed.value as { readonly workspaceId?: unknown } | null)?.workspaceId;
   const commandWorkspace = typeof named === "string" ? named : undefined;
   // One handler per command: the table is exhaustive over `IpcCommand`, so a
@@ -5520,6 +5528,7 @@ async function dispatchCommand(
             principalOf,
             ownOnly,
             household: withHousehold(viewer),
+            ofHousehold: runtime.holders.anyHousehold() ? { admin: caller.role === "admin" } : undefined,
             now: () => new Date(runtime.clock.now()),
             repairs: caller.role === "admin",
             appRepairs: async (workspaceId) => {
@@ -5559,7 +5568,7 @@ async function dispatchCommand(
         {
           memory: runtime.memory,
           repositories,
-          principalOf,
+          principalOf: whoseOf(value),
           fromBridge: isPage(caller),
           caller: actorOf(caller),
           now: () => new Date(runtime.clock.now()),
@@ -5583,8 +5592,8 @@ async function dispatchCommand(
       return await remindersCommand(
         {
           repositories,
-          principalOf,
-          ownOnly,
+          principalOf: whoseOf(value),
+          ownOnly: ownOnly || isOfHousehold(value),
           now: () => new Date(runtime.clock.now()),
           conversationAllowed: runtime.reminderConversationAllowed,
         },
@@ -5780,6 +5789,14 @@ async function dispatchCommand(
           ticket: async (client) => await (await doorOf(runtime, state)).ticket(client),
           joiner: await joinerOf(runtime, state),
           repositories,
+          whose: {
+            holderOf: ({ id }) => runtime.holders.of(id) ?? HOUSEHOLD_PRINCIPAL_ID,
+            accountsOn: async () => await accountsAreOn(runtime.store),
+            answersNow: async (id) => {
+              const chat = await chatOfDevice(runtime, DEFAULT_WORKSPACE_ID, id);
+              return chat !== undefined && (await repositories.executions.current(chat))?.state === "active";
+            },
+          },
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
           watches: homeWatches({ ...ofHome, states }),

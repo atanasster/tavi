@@ -4,9 +4,11 @@ import {
   canonicalJson,
   freeDeviceHandle,
   freeDeviceName,
+  HOUSEHOLD_PRINCIPAL_ID,
   makersDeviceName,
   MANIFEST_MAX_BYTES,
   UNIT_SHOWN,
+  type DeviceTakers,
   type HardwareUnit,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
@@ -20,13 +22,14 @@ import { Failure } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { useTimeZone } from "../shell/Workspace.js";
 import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceFields.js";
+import { DeviceWhoseField } from "./DeviceWhose.js";
 import { pluggedWords } from "./hardware-now.js";
 import { HardwareReview } from "./HardwareReview.js";
 import { unitFacts } from "./units.js";
 
 /** What a unit is to be: a device by itself, or a board of one there is, maybe in the place of another board. */
 type UnitPlacing =
-  | { readonly as: "device"; readonly words: DeviceWords }
+  | { readonly as: "device"; readonly words: DeviceWords /** Whose it is; not asked where one person lives. */; readonly whose?: string }
   | { readonly as: "board"; readonly into: string; readonly replaces: string }
   | { readonly as: "board"; readonly into: string; readonly board: string };
 
@@ -39,6 +42,8 @@ export interface LetIn {
 /** What a person can do about one that waits; each answers the reason when it could not be done. */
 export interface UnitActions {
   readonly devices: readonly ServedDeviceInfo[];
+  /** Who a new device can be given to; undefined until it is read. */
+  readonly takers: DeviceTakers | undefined;
   readonly accept: (unit: HardwareUnit, how: LetIn) => Promise<string | undefined>;
   readonly decline: (unit: HardwareUnit) => Promise<string | undefined>;
   /** Gives one that cannot send it its description. */
@@ -113,7 +118,7 @@ function GiveDescription({ give }: { readonly give: (text: string) => Promise<st
 const placeBefore = ({ was }: HardwareUnit, devices: readonly ServedDeviceInfo[]) => devices.find((device) => device.id === was?.device);
 
 /** What a unit says it is, and what it is to be: a device or a board of one, or turned away. */
-export function UnitLetIn({ unit, devices, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
+export function UnitLetIn({ unit, devices, takers, accept, decline, describe }: UnitActions & { readonly unit: HardwareUnit }) {
   const t = useT();
   const { review, manifest, cable, was } = unit;
   /** Its place before it was reset, where that is still there: the person sees it chosen. */
@@ -124,6 +129,8 @@ export function UnitLetIn({ unit, devices, accept, decline, describe }: UnitActi
   /** What the person called it, and else a name nobody has now: another of its model may have been let in meanwhile. */
   const [named, setNamed] = useState<string>();
   const [rest, setRest] = useState({ area: "", about: "" });
+  const [whose, setWhose] = useState(HOUSEHOLD_PRINCIPAL_ID);
+  const asksWhose = takers?.accountsOn === true;
   const [boardNamed, setBoardNamed] = useState<string>();
   const [read, setRead] = useState(false);
   const [turning, setTurning] = useState(false);
@@ -143,7 +150,7 @@ export function UnitLetIn({ unit, devices, accept, decline, describe }: UnitActi
   const board = boardNamed ?? (boards.includes(unit.client) ? freeDeviceHandle(unit.client, boards) : unit.client);
   const placing: UnitPlacing =
     home === undefined
-      ? { as: "device", words: trimmed(words) }
+      ? { as: "device", words: trimmed(words), ...(asksWhose ? { whose } : {}) }
       : { as: "board", into: home.id, ...(boards.includes(replaces) ? { replaces } : { board: board.trim() }) };
   const called = placing.as === "device" ? placing.words.name : "board" in placing ? placing.board : placing.replaces;
   const allowed = (!marked || read) && called !== "";
@@ -194,13 +201,16 @@ export function UnitLetIn({ unit, devices, accept, decline, describe }: UnitActi
           </Field>
         )}
         {home === undefined ? (
-          <DeviceFields
-            value={words}
-            onChange={({ name, ...next }) => {
-              if (name !== words.name) setNamed(name);
-              setRest(next);
-            }}
-          />
+          <>
+            <DeviceFields
+              value={words}
+              onChange={({ name, ...next }) => {
+                if (name !== words.name) setNamed(name);
+                setRest(next);
+              }}
+            />
+            {asksWhose ? <DeviceWhoseField takers={takers} value={whose} onChange={setWhose} /> : null}
+          </>
         ) : home.parts.length === 0 ? null : (
           <Field label={t("settings.hardware.unit.which")}>
             {(control) => (

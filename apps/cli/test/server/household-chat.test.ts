@@ -1,14 +1,18 @@
 import {
   canonicalJson,
   HOUSEHOLD_PRINCIPAL_ID,
+  type CenterSummaryAnswer,
   type ClientEvent,
+  type HardwareShown,
   type IpcCaller,
+  type MemoryListAnswer,
   type PeopleRepositoryPort,
   type SignInEnterResult,
+  type TodosListAnswer,
 } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { connectTo, SAM, withSam } from "../support/household.js";
@@ -201,5 +205,79 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
       now: now.toISOString(),
     });
     await waitFor(() => device.events.some((event) => event.kind === "device.notice" && event.text === "Take the bins out"));
+  });
+
+  it("is given to somebody by an admin, by name, and by no member", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { ana, sam } = await pagesOf(home);
+    // Devices are the whole home's: the request names no workspace.
+    const give = { action: "belongs", id: DEVICE, to: "sam", workspaceId: undefined };
+    const whose = async () => ((await home.ask("hardware", { action: "show", id: DEVICE })) as HardwareShown).whose;
+    expect(await whose()).toMatchObject({ accountsOn: true, answersAs: HOUSEHOLD_PRINCIPAL_ID });
+    expect((await whose()).people.map(({ id }) => id).sort()).toEqual([ADMIN, ANA, SAM].sort());
+    expect(await sam("hardware", give)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await ana("hardware", { ...give, to: "Nobody" })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    expect(await ana("hardware", give)).toMatchObject({ ok: true });
+    expect((await whose()).answersAs).toBe(SAM);
+    await home.ask("hardware", { ...give, to: null });
+    expect((await whose()).answersAs).toBe(HOUSEHOLD_PRINCIPAL_ID);
+  });
+
+  it("is not given away while it answers", async () => {
+    const home = await homeOf({ approvalRequiredFor: [] });
+    await home.letIn();
+    const { taskId } = await home.say("Hello there, how are things?");
+    const { executions } = home.repositories;
+    const current = vi
+      .spyOn(executions, "current")
+      .mockImplementation(async (id) => (id === taskId ? ({ state: "active" } as never) : undefined));
+    running.push(() => current.mockRestore());
+    await expect(home.ask("hardware", { action: "belongs", id: DEVICE, to: SAM })).rejects.toThrow("CONFLICT");
+  });
+
+  it("has what it is to remember agreed to by any admin, and read by everybody once it is", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { ana, sam } = await pagesOf(home);
+    await home.runtime.memory.remember({
+      actor: { principalId: HOUSEHOLD_PRINCIPAL_ID, workspaceId: "default", caller: "test", authority: "operator" },
+      scope: { kind: "personal", principalId: HOUSEHOLD_PRINCIPAL_ID },
+      kind: "fact",
+      body: "The bins go out on Tuesday",
+      reason: "said",
+    });
+    const ofHousehold = { household: true, action: "list" };
+    const approved = { ...ofHousehold, statuses: ["approved"] };
+    for (const page of [ana, sam]) {
+      expect(JSON.stringify((await page("memory", approved)).result)).toContain("bins go out");
+      expect(JSON.stringify((await page("memory", { action: "list" })).result)).not.toContain("bins go out");
+    }
+    expect(await sam("memory", { ...ofHousehold, statuses: ["proposed"] })).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await sam("memory", ofHousehold)).toMatchObject({ ok: false });
+    const [{ recordId } = { recordId: "" }] = ((await ana("memory", approved)).result as MemoryListAnswer).records;
+    const forget = { household: true, action: "forget", recordId };
+    expect(await sam("memory", { action: "forget", recordId })).toMatchObject({ ok: false });
+    expect(await sam("memory", forget)).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await ana("memory", forget)).toMatchObject({ ok: true });
+  });
+
+  it("has its to-dos seen and ticked off by everybody, and taken away by an admin", async () => {
+    const home = await homeOf();
+    await home.letIn();
+    const { ana, sam } = await pagesOf(home);
+    await home.say("Put milk on the list", MILK);
+    const todos = async (page: typeof sam, more = {}) =>
+      ((await page("reminders", { action: "todos", ...more })).result as TodosListAnswer).todos;
+    expect(await todos(sam)).toEqual([]);
+    const [milk] = await todos(sam, { household: true });
+    expect(milk?.text).toBe("milk");
+    const change = { household: true, action: "todo-update", todoId: milk?.todoId };
+    expect(await sam("reminders", { ...change, text: "beer" })).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
+    expect(await sam("reminders", { ...change, household: undefined, status: "done" })).toMatchObject({ ok: false });
+    expect(await sam("reminders", { ...change, status: "done" })).toMatchObject({ ok: true });
+    expect(await ana("reminders", { household: true, action: "todo-remove", todoId: milk?.todoId })).toMatchObject({ ok: true });
+    const seen = async (page: typeof sam) => ((await page("center", { action: "summary" })).result as CenterSummaryAnswer).household;
+    expect([await seen(ana), await seen(sam)]).toEqual([{ memoryProposals: 0 }, { memoryProposals: 0 }]);
   });
 });

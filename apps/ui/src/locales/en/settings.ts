@@ -695,6 +695,13 @@ export const settings = {
   "settings.hardware.pctCharging": "{value}%, charging",
   "settings.hardware.signalIs": "Wi-Fi signal",
   "settings.hardware.everyday": "Everyday",
+  "settings.hardware.whose": "Whose is it?",
+  "settings.hardware.whose.everyone": "Everyone at home",
+  "settings.hardware.whose.me": "Mine",
+  "settings.hardware.whose.everyoneHint":
+    "For a shared room. It answers from what the household knows and from no one's own memory, reminders or private accounts. Admins can read what is said to it.",
+  "settings.hardware.whose.meHint": "It answers from your memory, reminders and accounts, and everyone in the room hears it.",
+  "settings.hardware.whose.personHint": "It answers from what Tavi knows of {name}, and everyone in the room hears it.",
   "settings.hardware.nameHelp": "What your home calls it, in chats too",
   "settings.hardware.more": "More",
   "settings.hardware.part.screen": "Screen",
