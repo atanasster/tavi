@@ -67,7 +67,7 @@ export function useTimeZone(): string | undefined {
   return useContext(TimeZoneContext);
 }
 
-/** The workspace's people's names by principal, the main admin's left out; undefined until known. */
+/** The workspace's people's names by principal, the reader's own among them once they have a chat; undefined until known. */
 export function usePeople(): PeopleNames | undefined {
   return useContext(PeopleContext);
 }

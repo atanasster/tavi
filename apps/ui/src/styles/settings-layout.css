@@ -171,7 +171,7 @@
 /* A row's text takes the room its actions leave, so the actions stay at the
    far end whether the text is one line or ten; they drop under it only when
    the row is too narrow for both. */
-.settings .row > :is(.plugin-info, .connection-info, .rule-info):first-child {
+.settings .row > :is(.plugin-info, .connection-info):first-child {
   flex: 1 1 var(--width-row-text);
 }
 

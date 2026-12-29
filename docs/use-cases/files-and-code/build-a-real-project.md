@@ -38,7 +38,7 @@ Choose **Allow for this chat**. The tests run, and the next time you ask for the
 
 ## 5. See what you allowed
 
-Run `tavi permissions grants`. Each line is a grant for one chat: here `npm test` and `npm test *`, by you. They end with the chat; **Settings → Permissions** lists them too and can revoke one.
+Run `tavi permissions grants`. Each line is a grant for one chat: here `npm test` and `npm test *`, by you. They end with the chat; **Settings → Permissions** lists them too, and **Ask again** there takes one back.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/files-and-code/build-a-real-project/05-see-what-you-allowed-dark.svg">

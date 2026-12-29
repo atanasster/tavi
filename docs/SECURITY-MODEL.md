@@ -207,10 +207,11 @@ deletes lapsed grants at start and hourly.
 
 ### Settings → Permissions
 
-![Settings → Permissions: the untrusted-content check and the start of the rules](assets/screens/settings-permissions.png)
+![Settings → Permissions: what is always allowed, what is allowed for one chat, and what protects Tavi](assets/screens/settings-permissions.png)
 
-The canvas's **Settings → Permissions** lists rules and grants, revokes grants
-and removes your allow rules. It adds nothing and removes no deny or ask rule —
+The canvas's **Settings → Permissions** lists rules and grants, each as a
+sentence with its pattern under **Details**; **Ask again** revokes a grant or
+removes an allow rule of yours. It adds nothing and removes no deny or ask rule —
 either would widen what runs unasked; use `tavi permissions rm`. A standing
 rule from the canvas comes only from approving a call with *Always allow*,
 which stores an operator rule matching exactly what the round showed;
@@ -221,15 +222,15 @@ for this chat**, and in those chats **Allow until tomorrow**; the Command Center
 inbox says the same — **Allow until tomorrow** on a card from one of those
 chats (the owner marks those rounds `lastingChat` in
 `tavi approvals list`), **Allow for this chat** elsewhere.
-A rule made for every workspace is labelled *All workspaces*, here and in
-`tavi permissions`.
+A rule made for every workspace says *all workspaces* under its **Details**, and
+*All workspaces* in `tavi permissions`.
 
 ### In a household
 
 While the hub is on, each person decides for their own chats. A call waits in
 the chat, the Command Center and the notifications of the person whose chat it
 is, and nobody else is shown it. *Always allow* is a rule for that person's
-chats alone; Settings → Permissions marks it **Your chats only**, beside the
+chats alone; Settings → Permissions says **Your chats** on it, beside the
 rules that hold for everybody. A member can remove their own; one that holds for
 everybody is an admin's to remove. A terminal on Tavi's computer sees and
 removes them all.
@@ -1024,8 +1025,8 @@ tavi permissions taint enforce         # or observe, off; the same as tavi confi
 tavi serve --taint-policy enforce      # every workspace, for this owner's lifetime
 ```
 
-**Settings → Permissions** shows it under *Untrusted content* and can make it
-stricter (`observe` → `enforce`); lowering it is refused from a page, as
+**Settings → Permissions** shows it under **Protection**, as *Orders hidden in
+pages, mail and files*, and can make it stricter (`observe` → `enforce`); lowering it is refused from a page, as
 removing a deny rule is — use `tavi permissions taint`. `tavi serve
 --taint-policy <mode>` overrides every workspace's setting until the owner
 restarts without it (a workspace's own setting is kept, and
@@ -1091,7 +1092,8 @@ on 1 (0.2%).
 tavi config set security.injectionDetector model    # or patterns, off
 ```
 
-**Settings → Permissions** shows it under *Untrusted content*.
+**Settings → Permissions** shows it under **Protection**, as *Looks for tricks
+with*.
 
 ## The browser's guards
 

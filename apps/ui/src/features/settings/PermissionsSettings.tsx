@@ -1,57 +1,48 @@
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
-  DEFAULT_TAINT_MODE,
-  INJECTION_DETECTOR_MODES,
   displaySafe,
+  INJECTION_DETECTOR_MODES,
+  isApprovalRule,
+  isOwnerWideRule,
   ruleNoteIn,
   TAINT_MODES,
+  DEFAULT_TAINT_MODE,
   type InjectionDetectorMode,
   type ListedSessionGrant,
+  type NamedTools,
   type TaintMode,
   type ToolRule,
   type WorkspaceSettingsAnswer,
 } from "@tavi/contracts";
 
-import { translateCore, useT } from "../../lib/i18n.js";
-import type { UiKey } from "../../locales/en.js";
-import { workspaceSettingsActions } from "./workspace-api.js";
-import { useSaveSetting, type HeldSettings } from "./use-workspace-settings.js";
-import { permissionActions } from "./plugins-api.js";
-import { Notice, PageHead, PageNote, Pending } from "../../ui/Parts.js";
-import { Select } from "../../ui/Select.js";
-import { LoadError } from "./FormParts.js";
 import { useAction } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { useSetting } from "../../hooks/use-setting.js";
+import { translateCore, useT } from "../../lib/i18n.js";
+import { localDayWithYear, whenLocal } from "../../lib/time.js";
+import type { UiKey } from "../../locales/en.js";
+import { Command } from "../../ui/Command.js";
 import { Details } from "../../ui/Details.js";
-import { SettingGroup } from "../../ui/SettingGroup.js";
-import { SwitchRow } from "../../ui/SettingRow.js";
-import { Empty } from "../../ui/Empty.js";
-import { RowAction } from "../../ui/RowAction.js";
-import { useAdmin, usePeople, usePerson, useWorkspace } from "../shell/Workspace.js";
+import { LoadState, PageHead, PageNote } from "../../ui/Parts.js";
+import { SettingFold, SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow, ChoiceRow, SwitchRow, ValueRow } from "../../ui/SettingRow.js";
+import { withParts } from "../../ui/with-parts.js";
 import { AppLink } from "../shell/AppLink.js";
 import { taskPath } from "../shell/route.js";
-import { Command } from "../../ui/Command.js";
-import { withParts } from "../../ui/with-parts.js";
+import { useAdmin, usePeople, usePerson, useTimeZone, useWorkspace } from "../shell/Workspace.js";
+import { CommandDetails } from "./CommandDetails.js";
+import { permissionActions } from "./plugins-api.js";
+import { grantDeed, onlyCalls, ruleDeed } from "./rule-words.js";
+import { useSaveSetting, type HeldSettings } from "./use-workspace-settings.js";
+import { workspaceSettingsActions } from "./workspace-api.js";
 
 /**
- * Where a rule came from, as a tag beside it — only where its list does not
- * already say: the shipped ones sit under "Shipped with Tavi", and the rest
- * are yours unless the owner was started with `serve --allow`.
+ * Settings → Permissions: what Tavi may do without asking. Each rule and each grant is a sentence of what it lets
+ * Tavi do, with its pattern folded away. A page only narrows: it takes back what was always allowed, and says of the
+ * rest that it is changed on Tavi's computer. A rule comes from *Always allow* on a request, never from here.
  */
-const RULE_SOURCE_TAGS: Readonly<Partial<Record<ToolRule["source"], string>>> = {
-  flag: "serve --allow",
-};
 
-/** A note as a line of its own: its first letter raised (`approved always…` → `Approved always…`). */
-function sentence(note: string): string {
-  return note.charAt(0).toUpperCase() + note.slice(1);
-}
-
-/**
- * The tasks a rule scoped to an origin applies to. A rule scoped to `ipc`
- * also covers the canvas's `web` tasks: the canvas is an attached client too.
- */
+/** The tasks a rule scoped to an origin applies to: one scoped to `ipc` covers the canvas's `web` tasks too. */
 const RULE_ORIGINS: Readonly<Record<NonNullable<ToolRule["origin"]>, UiKey>> = {
   cli: "settings.permissions.origin.cli",
   ipc: "settings.permissions.origin.ipc",
@@ -64,13 +55,13 @@ const RULE_ORIGINS: Readonly<Record<NonNullable<ToolRule["origin"]>, UiKey>> = {
   ideas: "settings.permissions.origin.ideas",
 };
 
-/**
- * The rules that decide a tool call before any approval round, and the session
- * grants approvals made. This page lists, removes and revokes;
- * it never adds — a standing rule comes from approving a call with "Always
- * allow", which matches what was shown (for a browser call, the whole browser:
- * `browser.*`). One decision's grants are one row and are revoked together.
- */
+/** What a rule decides, said beside it. */
+const DECISIONS: Readonly<Record<ToolRule["decision"], UiKey>> = {
+  allow: "settings.permissions.decision.allow",
+  ask: "settings.permissions.decision.ask",
+  deny: "settings.permissions.decision.deny",
+};
+
 /** The rule a `#rule-<id>` address names (an approval's "Always" row opened in a new tab), if any. */
 function ruleFromHash(hash: string): string | undefined {
   const match = /^#rule-(.+)$/.exec(hash);
@@ -82,6 +73,34 @@ function ruleFromHash(hash: string): string | undefined {
   }
 }
 
+/** Something said of a rule in its line of help, `parts` standing for its `{name}`s. */
+interface Said {
+  readonly text: string;
+  readonly parts?: Readonly<Record<string, ReactNode>>;
+}
+
+/** What is said of a rule, in one line that starts as a sentence; nothing when there is nothing to say. */
+function line(said: readonly (Said | undefined)[]): ReactNode {
+  const there = said.filter((one) => one !== undefined);
+  if (there.length === 0) return undefined;
+  return there.map(({ text, parts = {} }, index) => (
+    <Fragment key={index}>
+      {index === 0 ? null : " · "}
+      {withParts(index === 0 ? text.charAt(0).toUpperCase() + text.slice(1) : text, parts)}
+    </Fragment>
+  ));
+}
+
+/** One approval's grants, which are taken back together: a browser decision grants every browser tool that asks. */
+function decisionsOf(grants: readonly ListedSessionGrant[]): ListedSessionGrant[][] {
+  return grants.reduce<ListedSessionGrant[][]>((rows, grant) => {
+    const row = rows.find((entry) => entry[0]?.approvalId === grant.approvalId && entry[0]?.taskId === grant.taskId);
+    if (row === undefined) rows.push([grant]);
+    else row.push(grant);
+    return rows;
+  }, []);
+}
+
 export function PermissionsSettings({
   highlight,
 }: {
@@ -91,244 +110,443 @@ export function PermissionsSettings({
   const t = useT();
   const { client, workspaceId } = useWorkspace();
   const admin = useAdmin();
-  const me = usePerson();
-  const people = usePeople();
-  /** Whose chats alone a rule holds in, where there is anyone else. */
-  const whose = (rule: ToolRule): string | undefined => {
-    if (rule.principalId === undefined || (admin && Object.keys(people ?? {}).length === 0)) return undefined;
-    return rule.principalId === me
-      ? t("settings.permissions.yourChats")
-      : t("settings.permissions.theirChats", { name: people?.[rule.principalId] ?? rule.principalId });
-  };
   const [pointed] = useState(() => highlight ?? (typeof window === "undefined" ? undefined : ruleFromHash(window.location.hash)));
   const rules = useLoaded(() => permissionActions.rules(client, workspaceId));
-  const ownRules = (rules.data?.rules ?? []).filter((rule) => rule.source !== "shipped");
-  const shippedRules = (rules.data?.rules ?? []).filter((rule) => rule.source === "shipped");
-  const pointedListed = pointed !== undefined && (rules.data?.rules ?? []).some((rule) => rule.ruleId === pointed);
-  // Once the rules are read, the pointed-out one is brought into view.
-  useEffect(() => {
-    if (!pointedListed || pointed === undefined) return;
-    document.getElementById(`rule-${pointed}`)?.scrollIntoView?.({ block: "center" });
-  }, [pointedListed, pointed]);
   const grants = useLoaded(() => permissionActions.grants(client, workspaceId));
   const settings = useLoaded<WorkspaceSettingsAnswer>(() => workspaceSettingsActions.load(client, workspaceId));
   const reload = () => {
     rules.reload();
     grants.reload();
-    settings.reload();
   };
   const { busy, note, tone, run } = useAction(reload);
-  // A matcher came from a call's subjects: what it would hide is marked.
-  const describe = (entry: { readonly argMatcher?: string | undefined }) =>
-    entry.argMatcher === undefined ? t("settings.permissions.anyCall") : <code className="file-name">{displaySafe(entry.argMatcher)}</code>;
-  const ruleRow = (rule: ToolRule) => (
-    <li
-      key={rule.ruleId}
-      id={`rule-${rule.ruleId}`}
-      className={rule.ruleId === pointed ? "row rule-pointed" : "row"}
-      aria-current={rule.ruleId === pointed ? "true" : undefined}
-    >
-      <span className="rule-info">
-        <span>
-          <span className={`badge ${RULE_TONES[rule.decision]}`}>{t(RULE_DECISIONS[rule.decision])}</span> <code>{rule.toolPattern}</code> —{" "}
-          {describe(rule)}
-          {/* A rule an app's page set holds in every workspace. */}
-          {/* Every shipped rule holds everywhere: its list says so once. */}
-          {rule.workspaceId === "*" && rule.source !== "shipped" ? (
-            <>
-              {" "}
-              <span className="badge badge-muted">{t("settings.permissions.allWorkspaces")}</span>
-            </>
-          ) : null}
-          {whose(rule) === undefined ? null : (
-            <>
-              {" "}
-              <span className="badge badge-muted">{whose(rule)}</span>
-            </>
-          )}
-          {RULE_SOURCE_TAGS[rule.source] === undefined ? null : (
-            <>
-              {" "}
-              <span className="badge">{RULE_SOURCE_TAGS[rule.source]}</span>
-            </>
-          )}
-        </span>
-        {rule.note === undefined && rule.origin === undefined ? null : (
-          <span className="muted">
-            {rule.note === undefined ? "" : sentence(ruleNoteIn(rule.note, translateCore))}
-            {rule.origin === undefined ? null : (
-              <span className="rule-origin">
-                {rule.note === undefined ? (
-                  t("settings.permissions.onlyFirst", { who: t(RULE_ORIGINS[rule.origin]) })
-                ) : (
-                  <>
-                    {" · "}
-                    {t("settings.permissions.only", { who: t(RULE_ORIGINS[rule.origin]) })}
-                  </>
-                )}
-              </span>
-            )}
-          </span>
-        )}
-      </span>
-      {/* The server removes only an allow rule from a page: dropping a deny or ask rule widens what runs unasked. One that
-          holds for everybody is an admin's to remove. */}
-      {rule.source === "operator" && rule.decision === "allow" && (admin || rule.principalId !== undefined) ? (
-        <span className="actions">
-          <RowAction
-            tone="danger"
-            disabled={busy !== undefined}
-            onClick={() => void run(`rule:${rule.ruleId}`, () => permissionActions.remove(client, workspaceId, rule.ruleId))}
-          >
-            {t("settings.action.remove")}
-          </RowAction>
-        </span>
-      ) : null}
-    </li>
-  );
-  // A browser decision grants every browser tool that asks: one row, one Revoke.
-  const decisions = (grants.data?.grants ?? []).reduce<ListedSessionGrant[][]>((rows, grant) => {
-    const row = rows.find((entry) => entry[0]?.approvalId === grant.approvalId && entry[0]?.taskId === grant.taskId);
-    if (row === undefined) rows.push([grant]);
-    else row.push(grant);
-    return rows;
-  }, []);
-  const grantRow = ([grant, ...rest]: ListedSessionGrant[]) =>
-    grant === undefined ? null : (
-      <li key={grant.grantId} className="row">
-        <span className="rule-info">
-          {/* What it reaches leads (a site, a path), then the tools: a browser decision's six names never push the site to a line of its own. */}
-          <span>
-            {grant.argMatcher === undefined ? null : <>{describe(grant)} — </>}
-            {[grant, ...rest].map((entry, index) => (
-              <Fragment key={entry.grantId}>
-                {index === 0 ? "" : ", "}
-                <code>{entry.toolId}</code>
-              </Fragment>
-            ))}
-            {grant.argMatcher === undefined ? ` — ${t("settings.permissions.anyCall")}` : null}
-          </span>
-          <span className="muted">
-            {/* The chat as the reader knows it: its title, a link to it, with its id beside it. */}
-            {withParts(
-              grant.expiresAt === undefined
-                ? t("settings.permissions.grantBy", {
-                    id: grant.taskTitle === undefined ? "" : ` (${grant.taskId})`,
-                    by: grant.createdBy,
-                  })
-                : t("settings.permissions.grantByUntil", {
-                    id: grant.taskTitle === undefined ? "" : ` (${grant.taskId})`,
-                    by: grant.createdBy,
-                    until: grant.expiresAt.slice(0, 16).replace("T", " "),
-                  }),
-              {
-                chat: (
-                  <AppLink href={taskPath(grant.taskId)} onFollow={undefined}>
-                    {grant.taskTitle ?? grant.taskId}
-                  </AppLink>
-                ),
-              },
-            )}
-          </span>
-        </span>
-        <span className="actions">
-          <RowAction
-            tone="danger"
-            disabled={busy !== undefined}
-            onClick={() => void run(`grant:${grant.grantId}`, () => permissionActions.revoke(client, workspaceId, grant.grantId))}
-          >
-            {t("settings.permissions.revoke")}
-          </RowAction>
-        </span>
-      </li>
-    );
-  const taint = settings.data?.effective?.securityTaint === undefined ? undefined : settings.data;
-  const detector = settings.data?.effective?.securityInjectionDetector === undefined ? undefined : settings.data;
+  const all = rules.data?.rules ?? [];
+  const own = all.filter((rule) => rule.source !== "shipped");
+  const allowed = own.filter((rule) => rule.decision === "allow");
+  const held = own.filter((rule) => rule.decision !== "allow");
+  const shipped = all.filter((rule) => rule.source === "shipped");
+  const pointedListed = pointed !== undefined && all.some((rule) => rule.ruleId === pointed);
+  // Once the rules are read, the pointed-out one is brought into view.
+  useEffect(() => {
+    if (!pointedListed || pointed === undefined) return;
+    document.getElementById(`rule-${pointed}`)?.scrollIntoView?.({ block: "center" });
+  }, [pointedListed, pointed]);
+  const row = { pointed, tools: rules.data?.tools, admin };
   return (
-    <section className="settings" aria-label={t("settings.permissions.region")}>
+    <section className="settings settings-column" aria-label={t("settings.permissions.region")}>
       <PageHead className="settings-head" title={t("settings.permissions.title")} description={t("settings.permissions.description")} />
-      <Notice>
-        {withParts(t(admin ? "settings.permissions.howToAdd" : "settings.permissions.howToAddOwn"), {
-          add: <Command>tavi permissions add</Command>,
-          always: <em>{t("settings.permissions.alwaysAllow")}</em>,
-          rm: <Command>tavi permissions rm</Command>,
-        })}
-      </Notice>
       <PageNote tone={tone} note={note} />
-      {!admin || (taint === undefined && detector === undefined) ? null : (
-        <section className="settings-panel" aria-label={t("settings.permissions.untrustedRegion")}>
-          <h2 className="settings-section-title">{t("settings.permissions.untrusted")}</h2>
-          <p className="settings-description">
-            {withParts(t("settings.permissions.untrustedBody"), {
-              record: <em>{t("settings.permissions.recordOnly")}</em>,
-              doctor: <Command>tavi doctor</Command>,
-              ask: <em>{t("settings.permissions.ask")}</em>,
-              command: <Command>{"tavi permissions taint <mode>"}</Command>,
-            })}
-          </p>
-          <div className="settings-fields">
-            {taint === undefined ? null : (
-              <TaintSetting
-                answer={taint}
-                busy={busy !== undefined}
-                onChange={(mode) => void run("taint", () => workspaceSettingsActions.setTaint(client, workspaceId, mode, taint.revision))}
-              />
-            )}
-            {detector === undefined ? null : (
-              <InjectionDetectorSetting
-                answer={detector}
-                busy={busy !== undefined}
-                onChange={(mode) =>
-                  void run("detector", () => workspaceSettingsActions.setInjectionDetector(client, workspaceId, mode, detector.revision))
-                }
-              />
-            )}
-            {taint?.taintPolicy === undefined ? null : (
-              <p>
-                {withParts(
-                  t("settings.permissions.taintPolicy", {
-                    mode: t(TAINT_MODE_LABELS[taint.effective.securityTaint ?? taint.settings.securityTaint ?? DEFAULT_TAINT_MODE]),
-                  }),
-                  { flag: <code>serve --taint-policy {taint.taintPolicy}</code> },
-                )}
-              </p>
-            )}
-          </div>
-        </section>
-      )}
-      {admin && settings.data?.effective.redactToolResults !== undefined ? (
-        <HideSecrets answer={settings.data} reload={settings.reload} replace={settings.replace} />
-      ) : null}
-      <h2 className="settings-section-title">{t("settings.permissions.rules")}</h2>
-      {rules.error === undefined ? null : <LoadError error={rules.error} reload={reload} />}
-      {rules.loading && rules.data === undefined ? (
-        <Pending label={t("settings.permissions.loadingRules")} className="notice" status />
-      ) : (
-        <>
-          {/* Your rules lead; the ones Tavi ships are folded under their count, opened when an approval points at one. */}
-          {ownRules.length === 0 ? <p className="muted">{t("settings.permissions.noneOwn")}</p> : null}
-          <ul className="rows">{ownRules.map(ruleRow)}</ul>
-          {shippedRules.length === 0 ? null : (
-            <details className="rules-shipped" open={shippedRules.some((rule) => rule.ruleId === pointed)}>
-              <summary className="disclosure">{t("settings.permissions.shipped", { count: shippedRules.length })}</summary>
-              <ul className="rows">{shippedRules.map(ruleRow)}</ul>
-            </details>
-          )}
-        </>
-      )}
       {pointed !== undefined && rules.data !== undefined && !pointedListed ? (
-        <p className="muted">{t("settings.permissions.pointedGone")}</p>
+        <p className="setting-help">{t("settings.permissions.pointedGone")}</p>
       ) : null}
-      <h2 className="settings-section-title">{t("settings.permissions.grants")}</h2>
-      {grants.error === undefined ? null : <LoadError error={grants.error} reload={reload} />}
-      {grants.loading && grants.data === undefined ? (
-        <Pending label={t("settings.permissions.loadingGrants")} className="notice" status />
-      ) : (grants.data?.grants.length ?? 0) === 0 ? (
-        <Empty>{t("settings.permissions.noGrants")}</Empty>
-      ) : (
-        <ul className="rows">{decisions.map(grantRow)}</ul>
+      <SettingGroup
+        title={t("settings.permissions.always")}
+        list
+        about={t(admin ? "settings.permissions.alwaysAbout" : "settings.permissions.alwaysAboutOwn")}
+      >
+        <LoadState error={rules.error} reload={rules.reload} loading={rules.loading && rules.data === undefined} />
+        {rules.data === undefined ? null : allowed.length === 0 ? (
+          <ValueRow label={t("settings.permissions.nothingYet")} />
+        ) : (
+          allowed.map((rule) => (
+            <AllowedRow
+              key={rule.ruleId}
+              {...row}
+              rule={rule}
+              busy={busy !== undefined}
+              onAskAgain={() => void run(`rule:${rule.ruleId}`, () => permissionActions.remove(client, workspaceId, rule.ruleId))}
+            />
+          ))
+        )}
+      </SettingGroup>
+      <SettingGroup title={t("settings.permissions.untilTomorrow")} list about={t("settings.permissions.untilTomorrowAbout")}>
+        <LoadState error={grants.error} reload={grants.reload} loading={grants.loading && grants.data === undefined} />
+        {grants.data === undefined ? null : grants.data.grants.length === 0 ? (
+          <ValueRow label={t("settings.permissions.nothingNow")} />
+        ) : (
+          decisionsOf(grants.data.grants).map((decision) => (
+            <GrantRow
+              key={decision[0]?.grantId}
+              decision={decision}
+              tools={grants.data?.tools}
+              busy={busy !== undefined}
+              onAskAgain={(grantId) => void run(`grant:${grantId}`, () => permissionActions.revoke(client, workspaceId, grantId))}
+            />
+          ))
+        )}
+      </SettingGroup>
+      {admin ? <Protection held={settings} /> : null}
+      {rules.data === undefined && !admin ? null : (
+        <SettingGroup title={t("settings.permissions.held")} list>
+          {held.map((rule) => (
+            <HeldRow key={rule.ruleId} {...row} rule={rule} />
+          ))}
+          {admin ? (
+            <ValueRow
+              label={t("settings.permissions.another")}
+              help={t("settings.permissions.anotherHelp")}
+              value={t("settings.action.onComputer")}
+              details={<CommandDetails of={t("settings.permissions.another")} command="tavi permissions add" />}
+            />
+          ) : held.length === 0 ? (
+            <ValueRow label={t("settings.permissions.nothingYet")} />
+          ) : null}
+        </SettingGroup>
+      )}
+      {shipped.length === 0 ? null : (
+        <SettingFold
+          title={t("settings.permissions.shipped")}
+          about={t("settings.permissions.shippedAbout")}
+          count={shipped.length}
+          open={shipped.some((rule) => rule.ruleId === pointed)}
+        >
+          {shipped.map((rule) => (
+            <ShippedRow key={rule.ruleId} {...row} rule={rule} />
+          ))}
+        </SettingFold>
       )}
     </section>
+  );
+}
+
+/** What every row of a rule is drawn from. */
+interface RuleProps {
+  readonly rule: ToolRule;
+  /** The rule to point out, by its id. */
+  readonly pointed: string | undefined;
+  readonly tools: NamedTools | undefined;
+  readonly admin: boolean;
+}
+
+const markOf = ({ rule, pointed }: RuleProps) => ({ id: `rule-${rule.ruleId}`, pointed: rule.ruleId === pointed });
+
+/** What narrows a rule, in its line of help: whose chats, which calls, which tasks, and what its writer noted. */
+function useNarrowed(): (rule: ToolRule) => ReactNode {
+  const t = useT();
+  const admin = useAdmin();
+  const me = usePerson();
+  const people = usePeople();
+  const timeZone = useTimeZone();
+  // Whose chats a rule holds in is said only where there is anyone else.
+  const others = !admin || Object.keys(people ?? {}).some((principal) => principal !== me);
+  const whose = (rule: ToolRule): string | undefined => {
+    if (!others) return undefined;
+    if (rule.principalId === undefined) return t("settings.permissions.everyChat");
+    return rule.principalId === me
+      ? t("settings.permissions.yourChats")
+      : t("settings.permissions.theirChats", { name: people?.[rule.principalId] ?? rule.principalId });
+  };
+  return (rule) => {
+    const whoseChats = whose(rule);
+    // A note of Tavi's own says why, under Details, as a flag's says which it is; a person's own is theirs to read here.
+    const note =
+      rule.note === undefined || rule.source === "flag" || isApprovalRule(rule) || isTavisNote(rule.note) ? undefined : rule.note;
+    return line([
+      whoseChats === undefined ? undefined : { text: whoseChats },
+      ...onlyWhat(t, [{ toolId: rule.toolPattern, argMatcher: rule.argMatcher }], isApprovalRule(rule)),
+      rule.origin === undefined ? undefined : { text: t("settings.permissions.only", { who: t(RULE_ORIGINS[rule.origin]) }) },
+      note === undefined ? undefined : { text: "{note}", parts: { note } },
+      isApprovalRule(rule) ? { text: t("settings.permissions.since", { day: localDayWithYear(rule.createdAt, timeZone) }) } : undefined,
+    ]);
+  };
+}
+
+/** Whether Tavi wrote a note itself: it reads otherwise in another language. */
+const isTavisNote = (note: string): boolean => ruleNoteIn(note, () => "") === "";
+
+/**
+ * Which calls a rule, or one approval's grants, are for: what a person can read of them, the whole of it being under
+ * Details. All of them are said, and nothing at all when one is for every call.
+ */
+function onlyWhat(
+  t: ReturnType<typeof useT>,
+  calls: readonly { readonly toolId: string; readonly argMatcher?: string | undefined }[],
+  approved: boolean,
+): readonly Said[] {
+  const said = new Map<string, Set<string>>();
+  for (const { toolId, argMatcher } of calls) {
+    if (argMatcher === undefined) return [];
+    const { text, what } = onlyCalls(t, toolId, argMatcher, approved);
+    const whats = said.get(text) ?? new Set<string>();
+    if (what !== undefined) whats.add(what);
+    said.set(text, whats);
+  }
+  return [...said].map(([text, whats]) => (whats.size === 0 ? { text } : { text, parts: { what: <Codes of={[...whats]} /> } }));
+}
+
+/** Ids and matchers as they are stored, with commas between. */
+function Codes({ of }: { readonly of: readonly string[] }) {
+  return of.map((code, index) => (
+    <Fragment key={code}>
+      {index === 0 ? null : ", "}
+      <code>{code}</code>
+    </Fragment>
+  ));
+}
+
+/** The rule as it is stored, for whoever works in the terminal. */
+function Pattern({ rule }: { readonly rule: ToolRule }) {
+  const t = useT();
+  return (
+    <>
+      <code>{rule.toolPattern}</code>
+      {rule.argMatcher === undefined ? null : (
+        <>
+          {" "}
+          <code>{displaySafe(rule.argMatcher)}</code>
+        </>
+      )}
+      {rule.workspaceId === "*" && rule.source !== "shipped" ? ` · ${t("settings.permissions.allWorkspaces")}` : null}
+    </>
+  );
+}
+
+/** Something Tavi does without asking: taken back here, unless it was allowed where Tavi was started or by an admin. */
+function AllowedRow({ busy, onAskAgain, ...of }: RuleProps & { readonly busy: boolean; readonly onAskAgain: () => void }) {
+  const t = useT();
+  const narrowed = useNarrowed();
+  const { rule, admin, tools } = of;
+  const label = ruleDeed(t, rule, tools);
+  const words = { label, help: narrowed(rule), mark: markOf(of) };
+  const why = rule.note === undefined || !isTavisNote(rule.note) ? undefined : <p>{ruleNoteIn(rule.note, translateCore)}</p>;
+  const details = (
+    <Details of={label}>
+      {why}
+      <p>
+        <Pattern rule={rule} />
+      </p>
+      {admin && rule.source === "flag" ? withParts(t("settings.permissions.fromFlag"), { flag: <code>serve --allow</code> }) : null}
+    </Details>
+  );
+  if (rule.source === "flag") return <ValueRow {...words} value={t("settings.action.onComputer")} details={details} />;
+  // One that holds for everybody is an admin's to take back.
+  if (!admin && rule.principalId === undefined) return <ValueRow {...words} value={t("settings.permissions.anAdmin")} details={details} />;
+  return (
+    <ActionRow
+      {...words}
+      busy={busy}
+      deeds={[{ label: t("settings.permissions.askAgain"), name: `${t("settings.permissions.askAgain")}: ${label}`, onPress: onAskAgain }]}
+      details={details}
+    />
+  );
+}
+
+/** Something always asked about, or never done: loosened only on Tavi's computer, or on the page of its app that set it. */
+function HeldRow(of: RuleProps) {
+  const t = useT();
+  const narrowed = useNarrowed();
+  const { rule, admin, tools } = of;
+  const label = ruleDeed(t, rule, tools);
+  const words = { label, help: narrowed(rule), value: t(DECISIONS[rule.decision]), mark: markOf(of) };
+  if (!admin || isOwnerWideRule(rule.ruleId))
+    return (
+      <ValueRow
+        {...words}
+        details={
+          <Details of={label}>
+            <p>
+              <Pattern rule={rule} />
+            </p>
+            {isOwnerWideRule(rule.ruleId) ? <p>{t("settings.permissions.onAppPage")}</p> : null}
+          </Details>
+        }
+      />
+    );
+  return (
+    <ValueRow
+      {...words}
+      details={
+        <CommandDetails of={label} command={`tavi permissions rm ${rule.ruleId}`}>
+          <Pattern rule={rule} /> · {t("settings.permissions.loosenOnComputer")}
+        </CommandDetails>
+      }
+    />
+  );
+}
+
+/** A rule Tavi comes with: why, or, for one of some tasks alone, which those are, with why under Details. */
+function ShippedRow(of: RuleProps) {
+  const t = useT();
+  const narrowed = useNarrowed();
+  const { rule, tools, admin } = of;
+  const label = ruleDeed(t, rule, tools);
+  const why = rule.note === undefined ? undefined : ruleNoteIn(rule.note, translateCore);
+  return (
+    <ValueRow
+      label={label}
+      help={rule.origin === undefined ? why : narrowed(rule)}
+      value={t(DECISIONS[rule.decision])}
+      mark={markOf(of)}
+      details={
+        <Details of={label}>
+          {/* It names the flag that lifts it: an admin's alone to use. */}
+          {rule.origin === undefined || why === undefined || !admin ? null : <p>{why}</p>}
+          <Pattern rule={rule} />
+        </Details>
+      }
+    />
+  );
+}
+
+/** What one approval allows until its time is up, in one chat. */
+function GrantRow({
+  decision,
+  tools,
+  busy,
+  onAskAgain,
+}: {
+  readonly decision: readonly ListedSessionGrant[];
+  readonly tools: NamedTools | undefined;
+  readonly busy: boolean;
+  readonly onAskAgain: (grantId: string) => void;
+}) {
+  const t = useT();
+  const timeZone = useTimeZone();
+  const [grant] = decision;
+  if (grant === undefined) return null;
+  const label = grantDeed(
+    t,
+    decision.map(({ toolId }) => toolId),
+    tools,
+  );
+  const matchers = [...new Set(decision.flatMap(({ argMatcher }) => (argMatcher === undefined ? [] : [displaySafe(argMatcher)])))];
+  return (
+    <ActionRow
+      label={label}
+      help={line([
+        ...onlyWhat(t, decision, true),
+        {
+          text: t("settings.permissions.inChat"),
+          parts: {
+            chat: (
+              <AppLink href={taskPath(grant.taskId)} onFollow={undefined}>
+                {displaySafe(grant.taskTitle ?? grant.taskId)}
+              </AppLink>
+            ),
+          },
+        },
+        grant.expiresAt === undefined
+          ? undefined
+          : { text: t("settings.permissions.until", { until: whenLocal(grant.expiresAt, timeZone) }) },
+      ])}
+      busy={busy}
+      deeds={[
+        {
+          label: t("settings.permissions.askAgain"),
+          name: `${t("settings.permissions.askAgain")}: ${label}`,
+          onPress: () => onAskAgain(grant.grantId),
+        },
+      ]}
+      details={
+        <Details of={label}>
+          <p>
+            <Codes of={[...new Set(decision.map(({ toolId }) => toolId))]} />
+            {matchers.length === 0 ? null : (
+              <>
+                {" · "}
+                <Codes of={matchers} />
+              </>
+            )}
+          </p>
+          {t("settings.permissions.grantedBy", { by: grant.createdBy, id: grant.taskId })}
+        </Details>
+      }
+    />
+  );
+}
+
+/** What guards Tavi against what it reads, and keeps keys out of what it is shown. */
+function Protection({ held: { data, error, reload, replace } }: { readonly held: ReturnType<typeof useLoaded<WorkspaceSettingsAnswer>> }) {
+  const t = useT();
+  const shown =
+    data !== undefined &&
+    (data.effective.securityTaint !== undefined ||
+      data.effective.securityInjectionDetector !== undefined ||
+      data.effective.redactToolResults !== undefined);
+  if (!shown && error === undefined) return null;
+  const setting = data === undefined ? undefined : { answer: data, reload, replace };
+  return (
+    <SettingGroup title={t("settings.permissions.protection")}>
+      {setting === undefined || data === undefined ? (
+        <LoadState error={error} reload={reload} loading={false} />
+      ) : (
+        <>
+          {data.effective.securityTaint === undefined ? null : <HiddenOrders {...setting} />}
+          {data.effective.securityInjectionDetector === undefined ? null : <Tricks {...setting} />}
+          {data.effective.redactToolResults === undefined ? null : <HideSecrets {...setting} />}
+        </>
+      )}
+    </SettingGroup>
+  );
+}
+
+const TAINT_WORDS: Readonly<Record<TaintMode, UiKey>> = {
+  enforce: "settings.permissions.taint.enforce",
+  observe: "settings.permissions.taint.observe",
+  off: "settings.permissions.taint.off",
+};
+
+const TAINT_RANK: Readonly<Record<TaintMode, number>> = { off: 0, observe: 1, enforce: 2 };
+
+/**
+ * `security.taint`: once a page, a mail or a file is in a chat, `enforce` asks before a call that could send data out,
+ * use a credential or save something (the default); `observe` decides as before and records what it would have asked.
+ * A page only makes it stricter, as the owner refuses a lower mode from one: at its strictest there is nothing to choose.
+ */
+function HiddenOrders(held: HeldSettings) {
+  const t = useT();
+  const save = useSaveSetting(held);
+  const stored = held.answer.settings.securityTaint ?? DEFAULT_TAINT_MODE;
+  const setting = useSetting<string>(stored, (mode) => save("securityTaint", mode));
+  const { taintPolicy } = held.answer;
+  const label = t("settings.permissions.orders");
+  const words = { label, help: t("settings.permissions.ordersHelp") };
+  const details = (
+    <CommandDetails of={label} command="tavi permissions taint observe">
+      {t("settings.permissions.ordersMore")}
+      {taintPolicy === undefined ? null : (
+        <> {withParts(t("settings.permissions.taintPolicy"), { flag: <code>serve --taint-policy {taintPolicy}</code> })}</>
+      )}
+    </CommandDetails>
+  );
+  const stricter = TAINT_MODES.filter((mode) => TAINT_RANK[mode] >= TAINT_RANK[stored]);
+  // What Tavi was started with holds until it is started without it, whatever is saved.
+  if (taintPolicy !== undefined || stricter.length < 2)
+    return <ValueRow {...words} value={t(TAINT_WORDS[taintPolicy ?? stored])} details={details} />;
+  return (
+    <ChoiceRow {...words} setting={setting} details={details}>
+      {stricter.map((mode) => (
+        <option key={mode} value={mode}>
+          {t(TAINT_WORDS[mode])}
+        </option>
+      ))}
+    </ChoiceRow>
+  );
+}
+
+const DETECTOR_WORDS: Readonly<Record<InjectionDetectorMode, UiKey>> = {
+  off: "settings.permissions.detector.off",
+  patterns: "settings.permissions.detector.patterns",
+  model: "settings.permissions.detector.model",
+};
+
+/**
+ * `security.injectionDetector`: reads what came from outside and flags a call made after a likely trick. A hit adds a
+ * warning and high risk to the call's approval, and never allows, refuses or lowers anything.
+ */
+function Tricks(held: HeldSettings) {
+  const t = useT();
+  const save = useSaveSetting(held);
+  const setting = useSetting<string>(held.answer.effective.securityInjectionDetector ?? "off", (mode) =>
+    save("securityInjectionDetector", mode),
+  );
+  return (
+    <ChoiceRow label={t("settings.permissions.detector")} help={t("settings.permissions.detectorHelp")} setting={setting}>
+      {INJECTION_DETECTOR_MODES.map((mode) => (
+        <option key={mode} value={mode}>
+          {t(DETECTOR_WORDS[mode])}
+        </option>
+      ))}
+    </ChoiceRow>
   );
 }
 
@@ -339,125 +557,18 @@ function HideSecrets(held: HeldSettings) {
   // On is the default, so turning it on clears the key.
   const setting = useSetting(held.answer.effective.redactToolResults !== false, (on) => save("redactToolResults", on ? undefined : "off"));
   return (
-    <SettingGroup title={t("settings.redact.group")}>
-      <SwitchRow
-        label={t("settings.redact.title")}
-        help={t("settings.redact.help")}
-        setting={setting}
-        details={
-          <Details of={t("settings.redact.title")}>
-            {withParts(t("settings.redact.more"), {
-              placeholder: <code>[redacted:&lt;kind&gt;]</code>,
-              command: <Command>tavi config set tools.redactResults off</Command>,
-            })}
-          </Details>
-        }
-      />
-    </SettingGroup>
-  );
-}
-
-/** A rule's decision as this page's paragraph names it. */
-const RULE_DECISIONS: Readonly<Record<ToolRule["decision"], UiKey>> = {
-  allow: "settings.permissions.decision.allow",
-  ask: "settings.permissions.decision.ask",
-  deny: "settings.permissions.decision.deny",
-};
-
-const RULE_TONES: Readonly<Record<ToolRule["decision"], string>> = {
-  allow: "badge-ok",
-  ask: "badge-warning",
-  deny: "badge-bad",
-};
-
-const TAINT_MODE_LABELS: Readonly<Record<TaintMode, UiKey>> = {
-  enforce: "settings.permissions.taint.enforce",
-  observe: "settings.permissions.taint.observe",
-  off: "settings.permissions.taint.off",
-};
-
-const TAINT_RANK: Readonly<Record<TaintMode, number>> = { off: 0, observe: 1, enforce: 2 };
-
-/**
- * `security.taint`: once untrusted content is in
- * a chat, `enforce` asks before a call that could send data out, use a
- * credential or save something (the default, `DEFAULT_TAINT_MODE`); `observe`
- * decides as before and records what it would have asked. A page may only raise it: the
- * owner refuses a lower mode from here (as it refuses removing a deny rule).
- */
-function TaintSetting({
-  answer,
-  busy,
-  onChange,
-}: {
-  readonly answer: WorkspaceSettingsAnswer;
-  readonly busy: boolean;
-  readonly onChange: (mode: TaintMode) => void;
-}) {
-  const t = useT();
-  const stored = answer.settings.securityTaint ?? DEFAULT_TAINT_MODE;
-  return (
-    <label>
-      {t("settings.permissions.mode")}
-      <Select
-        aria-label={t("settings.permissions.modeLabel")}
-        value={stored}
-        disabled={busy}
-        onChange={(event) => onChange(event.target.value as TaintMode)}
-      >
-        {TAINT_MODES.map((mode) => (
-          <option key={mode} value={mode} disabled={TAINT_RANK[mode] < TAINT_RANK[stored]}>
-            {t(TAINT_MODE_LABELS[mode])}
-          </option>
-        ))}
-      </Select>
-    </label>
-  );
-}
-
-const DETECTOR_MODE_LABELS: Readonly<Record<InjectionDetectorMode, UiKey>> = {
-  off: "settings.permissions.detector.off",
-  patterns: "settings.permissions.detector.patterns",
-  model: "settings.permissions.detector.model",
-};
-
-/**
- * `security.injectionDetector`: a detector reads
- * a chat's untrusted content and flags a call made after a likely injection.
- * Raise-only: a hit adds a warning line and high risk to the call's approval,
- * and never allows, refuses or lowers anything.
- */
-function InjectionDetectorSetting({
-  answer,
-  busy,
-  onChange,
-}: {
-  readonly answer: WorkspaceSettingsAnswer;
-  readonly busy: boolean;
-  readonly onChange: (mode: InjectionDetectorMode) => void;
-}) {
-  const t = useT();
-  const mode = answer.effective.securityInjectionDetector ?? "off";
-  return (
-    <label>
-      {t("settings.permissions.detector")}
-      <Select
-        aria-label={t("settings.permissions.detectorLabel")}
-        aria-describedby="injection-detector-hint"
-        value={mode}
-        disabled={busy}
-        onChange={(event) => onChange(event.target.value as InjectionDetectorMode)}
-      >
-        {INJECTION_DETECTOR_MODES.map((entry) => (
-          <option key={entry} value={entry}>
-            {t(DETECTOR_MODE_LABELS[entry])}
-          </option>
-        ))}
-      </Select>
-      {/* What it does, under its own field rather than across both. */}
-      <span id="injection-detector-hint" className="settings-description">
-        {t("settings.permissions.detectorHint")}
-      </span>
-    </label>
+    <SwitchRow
+      label={t("settings.redact.title")}
+      help={t("settings.redact.help")}
+      setting={setting}
+      details={
+        <Details of={t("settings.redact.title")}>
+          {withParts(t("settings.redact.more"), {
+            placeholder: <code>[redacted:&lt;kind&gt;]</code>,
+            command: <Command>tavi config set tools.redactResults off</Command>,
+          })}
+        </Details>
+      }
+    />
   );
 }

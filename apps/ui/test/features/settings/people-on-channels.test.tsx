@@ -81,7 +81,7 @@ const HOUSEHOLD = [
 ];
 
 /** The page, whose people are `people`; every request but its reads is kept. A `refusal` is answered until a password is given. */
-async function mount(people: Record<string, unknown> = {}, answers: Record<string, unknown> = {}, connections = list.connections) {
+async function peoplePage(people: Record<string, unknown> = {}, answers: Record<string, unknown> = {}, connections = list.connections) {
   const writes: Record<string, unknown>[] = [];
   const opened: string[] = [];
   const all: Record<string, unknown> = {
@@ -126,7 +126,7 @@ async function mount(people: Record<string, unknown> = {}, answers: Record<strin
 
 describe("People, where nobody signs in", () => {
   it("lists who writes and on which channel, you among them, with what a channel calls them folded away", async () => {
-    const { view } = await mount({
+    const { view } = await peoplePage({
       me: "operator",
       people: [
         writer("operator", { displayName: "Maya" }),
@@ -143,7 +143,7 @@ describe("People, where nobody signs in", () => {
   });
 
   it("unlinks somebody once that is sure, saying what it ends", async () => {
-    const { view, writes, press, dialog, inDialog } = await mount({ people: [writer("bo", { displayName: "Bo" })] });
+    const { view, writes, press, dialog, inDialog } = await peoplePage({ people: [writer("bo", { displayName: "Bo" })] });
     await press("Unlink…: Bo, Pager");
     expect(dialog().textContent).toContain("Stop answering Bo on Pager?");
     await inDialog("Cancel");
@@ -160,7 +160,7 @@ describe("People, where nobody signs in", () => {
       externalSenderId: "ana@example.com",
       trustUnverified: { setBy: "local settings operator", setAt: "2026-10-09T00:00:00.000Z" },
     });
-    const { view, writes } = await mount({ people: [trusted] });
+    const { view, writes } = await peoplePage({ people: [trusted] });
     expect(rowIn(view, "ana").textContent).toContain("Messages that fail the channel's checks are let through");
     await choose(view, "ana", "Stop trusting unverified");
     expect(writes).toEqual([
@@ -176,7 +176,7 @@ describe("People, where nobody signs in", () => {
   });
 
   it("leads to the catalog while no channel is connected", async () => {
-    const { view, opened } = await mount({}, {}, []);
+    const { view, opened } = await peoplePage({}, {}, []);
     await clickSettled(rowIn(view, "Somebody else"));
     expect(opened).toEqual(["apps/discover"]);
     expect(view.querySelector("dialog")).toBeNull();
@@ -185,7 +185,7 @@ describe("People, where nobody signs in", () => {
 
 describe("letting somebody write by a code", () => {
   it("shows the code to send, then who sent it, and allows them once that is confirmed", async () => {
-    const { view, writes, pair, type, dialog, inDialog, field } = await mount(
+    const { view, writes, pair, type, dialog, inDialog, field } = await peoplePage(
       {},
       { pairing: { state: "claimed", sender: "+15550123", connectionId: "pager-1", principalId: "bo" } },
     );
@@ -207,7 +207,7 @@ describe("letting somebody write by a code", () => {
   });
 
   it("takes the first to write for the reader, and asks whether it was them (QA 1832)", async () => {
-    const { view, writes, pair, dialog, inDialog, field } = await mount(
+    const { view, writes, pair, dialog, inDialog, field } = await peoplePage(
       { me: "operator", household: HOUSEHOLD },
       { pairing: { state: "claimed", sender: "+15550123", connectionId: "pager-1", principalId: "operator" } },
     );
@@ -225,7 +225,7 @@ describe("letting somebody write by a code", () => {
   });
 
   it("asks whose it is once somebody writes: you, one Tavi knows, or somebody new", async () => {
-    const { writes, pair, field, inDialog } = await mount({ me: "operator", household: HOUSEHOLD, people: [writer("operator")] });
+    const { writes, pair, field, inDialog } = await peoplePage({ me: "operator", household: HOUSEHOLD, people: [writer("operator")] });
     await pair();
     await open(field("Who is this?"));
     expect(offeredWords()).toEqual(["Me", "Sam", "Someone new"]);
@@ -240,7 +240,7 @@ describe("letting somebody write by a code", () => {
   });
 
   it("allows somebody by their id on the channel instead, and trusts unverified messages only where each is checked", async () => {
-    const { view, writes, pair, type, field, dialog, inDialog } = await mount();
+    const { view, writes, pair, type, field, dialog, inDialog } = await peoplePage();
     await pair();
     expect(dialog().querySelector('[role="switch"]')).toBeNull();
     await type("Their name", "  Alice Smith ");
@@ -270,7 +270,7 @@ describe("letting somebody write by a code", () => {
 
   it("asks for the admin's password when a sender would speak as somebody's account, and allows them with it", async () => {
     const refusal = { code: "PASSWORD_NEEDED", message: "type it again" };
-    const { writes, view, pair, type, field, dialog, inDialog } = await mount(
+    const { writes, view, pair, type, field, dialog, inDialog } = await peoplePage(
       { me: "operator", household: HOUSEHOLD, people: [writer("operator")] },
       { allow: { refusal } },
     );
@@ -294,7 +294,7 @@ describe("letting somebody write by a code", () => {
     const before = Element.prototype.scrollIntoView;
     Element.prototype.scrollIntoView = (() => Promise.resolve()) as unknown as typeof before;
     try {
-      const { view, writes, pair, type, inDialog } = await mount();
+      const { view, writes, pair, type, inDialog } = await peoplePage();
       await pair();
       await type("Their name", "Bo");
       await inDialog("Get a code");
@@ -310,7 +310,7 @@ describe("letting somebody write by a code", () => {
   it("says a code can't reach a connection that isn't running in the canvas's words, linking to Apps (QA 2033)", async () => {
     const message =
       "Pager isn't running: Pager getMe failed for connection pager-1: Unauthorized. Fix it in Settings → Apps (or `tavi channels list`) first: a code sent to it could not arrive.";
-    const { pair, type, inDialog, dialog } = await mount(
+    const { pair, type, inDialog, dialog } = await peoplePage(
       {},
       { pair: { refusal: { code: "NOT_CONFIGURED", message, details: { notListening: true, label: "Pager" } } } },
     );
@@ -327,7 +327,7 @@ describe("letting somebody write by a code", () => {
 
   it("warns of a linked account only when one is, and keeps the check time out of the live region", async () => {
     const start = async (people: Record<string, unknown>) => {
-      const page = await mount(people);
+      const page = await peoplePage(people);
       await page.pair();
       await page.type("Their name", "Bo");
       await page.inDialog("Get a code");
@@ -355,7 +355,7 @@ describe("letting somebody write by a code", () => {
       openLabel: "Open in Telegram",
     };
     const claimed = { state: "claimed", sender: "99887766", senderName: "Alice (@alice)", connectionId: "pager-1", principalId: "alice" };
-    const { pair, type, inDialog, dialog } = await mount({}, { pair: pairing, pairing: claimed });
+    const { pair, type, inDialog, dialog } = await peoplePage({}, { pair: pairing, pairing: claimed });
     await pair();
     await type("Their name", "Alice");
     await inDialog("Get a code");
@@ -366,7 +366,7 @@ describe("letting somebody write by a code", () => {
     await inDialog("Check now");
     expect(dialog().textContent).toContain("A message from Alice (@alice) (99887766)");
 
-    const late = await mount({}, { pairing: { state: "expired", connectionId: "pager-1", principalId: "alice" } });
+    const late = await peoplePage({}, { pairing: { state: "expired", connectionId: "pager-1", principalId: "alice" } });
     await late.pair();
     await late.type("Their name", "Alice");
     await late.inDialog("Get a code");
@@ -377,7 +377,7 @@ describe("letting somebody write by a code", () => {
   });
 
   it("keeps an id that was typed when the name changes after it", async () => {
-    const { pair, type, field } = await mount();
+    const { pair, type, field } = await peoplePage();
     await pair();
     await type("Their name", "Alice");
     expect(field("ID")?.value).toBe("alice");

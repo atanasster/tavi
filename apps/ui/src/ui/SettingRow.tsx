@@ -26,6 +26,11 @@ interface Pictured {
   readonly icon?: ReactNode;
 }
 
+/** A row that an address can name (`#<id>`), and whether it is the one named now. */
+interface Marked {
+  readonly mark?: { readonly id: string; readonly pointed: boolean };
+}
+
 /** The ids that a row's control is named and described by. */
 interface RowIds {
   readonly label: string;
@@ -44,9 +49,11 @@ function Row({
   error,
   details,
   field = false,
+  mark,
   children,
 }: Words &
-  Pictured & {
+  Pictured &
+  Marked & {
     /** Its control is a field to type in: a press on the name goes to it. */
     readonly field?: boolean;
     readonly saved?: boolean;
@@ -59,7 +66,11 @@ function Row({
   const id = useId();
   const described = [...(help === undefined ? [] : [`${id}-help`]), ...(error === undefined ? [] : [`${id}-error`])].join(" ");
   return (
-    <div className="setting-row">
+    <div
+      id={mark?.id}
+      className={mark?.pointed === true ? "setting-row setting-pointed" : "setting-row"}
+      aria-current={mark?.pointed === true ? true : undefined}
+    >
       {icon}
       <div className="setting-words">
         <span className="setting-name">
@@ -297,7 +308,11 @@ export function TextRow({
 }
 
 /** Something to read, not to set: how a thing is now, beside its name or, when it takes a sentence, as its help. */
-export function ValueRow({ value, details, ...words }: Words & Pictured & { readonly value?: ReactNode; readonly details?: ReactNode }) {
+export function ValueRow({
+  value,
+  details,
+  ...words
+}: Words & Pictured & Marked & { readonly value?: ReactNode; readonly details?: ReactNode }) {
   return (
     <Row {...words} details={details}>
       {() => (value === undefined ? null : <span className="setting-value">{value}</span>)}
@@ -328,7 +343,8 @@ export function ActionRow({
   details,
   ...words
 }: Words &
-  Pictured & {
+  Pictured &
+  Marked & {
     /** How it is now, before its buttons. */
     readonly state?: ReactNode;
     readonly deeds: readonly [] | readonly [RowDeed] | readonly [RowDeed, RowDeed];

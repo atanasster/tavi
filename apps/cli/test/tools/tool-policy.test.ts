@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
 import { createFixtureModel } from "@tavi/test-support/fakes";
 import { fixturePromptPolicy } from "../support/prompt-policy.js";
-import { DEFAULT_WORKSPACE_ID, type ToolRule } from "@tavi/contracts";
+import { DEFAULT_WORKSPACE_ID, SHIPPED_TOOL_RULES, type ToolRule } from "@tavi/contracts";
 import { capture, temporaryDirectories } from "@tavi/test-support";
 
 import { SqliteStore } from "../support/database-fixture.js";
@@ -220,6 +220,55 @@ describe("tool rules", () => {
       }),
     ).not.toBe(EXIT.ok);
     expect(wrong.stderr()).toMatch(/takes --decision allow/);
+  });
+
+  it("answers with what the apps call the tools that rules and grants name, once each, leaving out the rules Tavi ships", async () => {
+    const store = await openStore(directories.create());
+    try {
+      const repositories = store.asPort().repositories;
+      const own = (ruleId: string, toolPattern: string) => ({
+        ruleId,
+        workspaceId: "default",
+        toolPattern,
+        decision: "allow" as const,
+        source: "operator" as const,
+        createdBy: "operator",
+        createdVia: "cli" as const,
+        createdAt: "2026-09-27T00:00:00.000Z",
+      });
+      const asked: (readonly string[])[] = [];
+      const deps = {
+        repositories,
+        rulesInForce: () =>
+          Promise.resolve([...SHIPPED_TOOL_RULES, own("r1", "mcp.notes.add"), own("r2", "mcp.notes.add"), own("r3", "todos.*")]),
+        now: () => "2026-09-27T00:00:00.000Z",
+        chatGrants: createOwnerChatGrants(repositories, () => "2026-09-27T00:00:00.000Z"),
+        fromBridge: true,
+        via: "bridge" as const,
+      };
+      const appTools = (patterns: readonly string[]) => {
+        asked.push(patterns);
+        return Promise.resolve({ "mcp.notes.add": { app: "Notes", title: "Add a note" } });
+      };
+      const rules = { action: "rules", workspaceId: "default" } as const;
+      expect(await permissionsCommand({ ...deps, appTools }, rules)).toMatchObject({
+        ok: true,
+        result: { tools: { "mcp.notes.add": { app: "Notes", title: "Add a note" } } },
+      });
+      expect(asked).toEqual([["mcp.notes.add"]]);
+      // The rules every workspace starts with are about Tavi's own tools: no app is asked after.
+      const seeded = { ...deps, rulesInForce: () => Promise.resolve([own("r3", "todos.*"), own("r4", "web_search")]) };
+      expect(await permissionsCommand({ ...seeded, appTools }, rules)).not.toHaveProperty("result.tools");
+      // With no grant there is nothing to name, and with no owner nobody to ask.
+      expect(await permissionsCommand({ ...deps, appTools }, { action: "grants", workspaceId: "default" })).toEqual({
+        ok: true,
+        result: { grants: [] },
+      });
+      expect(asked).toHaveLength(1);
+      expect(await permissionsCommand(deps, rules)).not.toHaveProperty("result.tools");
+    } finally {
+      store.close();
+    }
   });
 
   it("refuses a page's rule, and lets it list and remove", async () => {

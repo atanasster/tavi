@@ -1,6 +1,8 @@
 import {
   type ToolRule,
   grantInForce,
+  MEMBER_HELD_TOOLS,
+  MESSAGING_HELD_TOOLS,
   type GrantScopeKind,
   type MessagingGrantRecord,
   type ChannelDescriptor,
@@ -17,37 +19,24 @@ import { coreEnglish } from "@tavi/contracts/locales/core";
  * reading the shell's output, and a message is easier to forge than a terminal.
  */
 export function messagingProfileRules(allowed: readonly string[], liftedInOwnChats: readonly string[] = []): readonly ToolRule[] {
-  const held = [
-    { toolPattern: "sandbox.run" },
-    { toolPattern: "fs.write" },
-    { toolPattern: "fs.edit" },
-    { toolPattern: "http.request", argMatcher: "credential:*" },
-    // It runs a plugin's register in a sandbox: code execution, held back as the shell is.
-    { toolPattern: "plugins.validate" },
-  ];
-  return held
-    .filter((entry) => !allowed.includes(entry.toolPattern))
-    .map((entry) => ({
-      ruleId: `profile-messaging-${entry.toolPattern}`,
-      workspaceId: "*",
-      ...entry,
-      decision: "deny" as const,
-      source: "shipped" as const,
-      createdBy: "tavi",
-      createdVia: "config" as const,
-      createdAt: "2026-09-27T00:00:00.000Z",
-      origin: "messaging" as const,
-      note: liftedInOwnChats.includes(entry.toolPattern)
-        ? coreEnglish("permissions.note.messagingLifted")
-        : coreEnglish("permissions.note.messagingAllow"),
-    }));
+  return MESSAGING_HELD_TOOLS.filter((entry) => !allowed.includes(entry.toolPattern)).map((entry) => ({
+    ruleId: `profile-messaging-${entry.toolPattern}`,
+    workspaceId: "*",
+    ...entry,
+    decision: "deny" as const,
+    source: "shipped" as const,
+    createdBy: "tavi",
+    createdVia: "config" as const,
+    createdAt: "2026-09-27T00:00:00.000Z",
+    origin: "messaging" as const,
+    note: liftedInOwnChats.includes(entry.toolPattern)
+      ? coreEnglish("permissions.note.messagingLifted")
+      : coreEnglish("permissions.note.messagingAllow"),
+  }));
 }
 
-/** The tools that act on the computer Tavi runs on or on a device beside it, or read the home's devices and say who is in. */
-const HOST_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"] as const;
-
 /** What a chat of someone who is not an admin is held back from: the host itself. No rule of theirs or anyone's lifts it. */
-export const MEMBER_PROFILE_RULES: readonly ToolRule[] = HOST_TOOLS.map((toolPattern) => ({
+export const MEMBER_PROFILE_RULES: readonly ToolRule[] = MEMBER_HELD_TOOLS.map((toolPattern) => ({
   ruleId: `profile-member-${toolPattern}`,
   workspaceId: "*",
   toolPattern,

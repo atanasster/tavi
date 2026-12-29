@@ -19,6 +19,7 @@ export function InWorkspace({
   workspaceId = "default",
   timeZone,
   admin,
+  people,
   children,
 }: {
   readonly client?: SettingsClient;
@@ -26,10 +27,12 @@ export function InWorkspace({
   readonly timeZone?: string | undefined;
   /** `false` for a page whose person is a member. */
   readonly admin?: boolean;
+  /** Who else lives here, by principal. */
+  readonly people?: Readonly<Record<string, string>> | undefined;
   readonly children: ReactNode;
 }) {
   return (
-    <WorkspaceProvider client={client} workspaceId={workspaceId} timeZone={timeZone} admin={admin}>
+    <WorkspaceProvider client={client} workspaceId={workspaceId} timeZone={timeZone} admin={admin} people={people}>
       {children}
     </WorkspaceProvider>
   );

@@ -874,7 +874,7 @@ describe("the history", () => {
     const rows = () =>
       [...page.querySelectorAll(".center-history tbody tr")].map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent));
     expect(rows()).toEqual([
-      ["Approved", "https://bahn.debrowser.navigate", "Book train tickets", "operator · web", "AlwaysRevoke in Permissions", "14:02"],
+      ["Approved", "https://bahn.debrowser.navigate", "Book train tickets", "operator · web", "AlwaysTake back in Permissions", "14:02"],
       ["Approved", "https://bahn.debrowser.navigate", "Book train tickets", "operator · web", "Always", "13:00"],
       ["Rejected", "Review of a resultapplication/pdf“Wrong figures”", "Draft report", "operator", "—", "Mon 16:09"],
       ["Answered", "Which day?→ Monday", "Plan trip", "—", "—", "1 Sep"],
@@ -882,7 +882,7 @@ describe("the history", () => {
     ]);
     expect(page.querySelector(".center-verdict-approved")).not.toBeNull();
     const revoke = [...page.querySelectorAll<HTMLAnchorElement>(".center-history a")].find(
-      (link) => link.textContent === "Revoke in Permissions",
+      (link) => link.textContent === "Take back in Permissions",
     );
     // The link names the rule, so Permissions can point it out.
     expect(revoke?.getAttribute("href")).toBe("/settings/permissions#rule-rule-1");

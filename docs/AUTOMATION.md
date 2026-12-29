@@ -778,9 +778,10 @@ The Command Center counts fired reminders nobody has acknowledged yet, and
 `tavi schedules agenda` and the Center's **Coming up** list upcoming ones.
 
 **Approval.** Reminders normally need no approval because every workspace gets an allow
-rule for the reminder tools, shown in Settings → Permissions and `tavi
-permissions list` as `seeded-reminders`; remove it to be asked each time, and it
-stays removed. In a chat that read untrusted content, a reminder asks first, since it
+rule for the reminder tools: **Set and change your reminders** under **You always
+allow** in Settings → Permissions, `seeded-reminders` in `tavi permissions list`.
+**Ask again** there, or `tavi permissions rm`, and you are asked each time; it stays
+removed. In a chat that read untrusted content, a reminder asks first, since it
 outlasts the chat, unless it is a plain one in the words you just
 [said to a named device](DEVICE.md#devices-by-name). A reminder that would start a task, or change or cancel one, is
 still asked about when the conversation holds content from the web or a
@@ -874,8 +875,9 @@ listed) and `todos.update` and `todos.remove` (found through `tools.search` in
 an attended chat). Each person sees only their own to-dos; a retried add, or an
 open to-do with the same text on the same list, is the to-do already there.
 Your own list never asks for approval: every workspace gets an allow rule for
-`todos.*`, shown in Settings → Permissions and `tavi permissions list` as
-`seeded-todos` (remove it to be asked each time, and it stays removed). While
+`todos.*`: **Keep your to-do list** under **You always allow** in Settings →
+Permissions, `seeded-todos` in `tavi permissions list` (**Ask again** there, or
+`tavi permissions rm`, and you are asked each time; it stays removed). While
 the chat holds content from the web or a document, adding, ticking off,
 changing or removing a to-do is still asked about, once, whatever the rule
 says (the taint step comes before allow rules), and a to-do made in such a

@@ -1717,12 +1717,16 @@ other page opens Account, and a search finds nothing of the others. The pages:
   acme.units**). **Hook activity** gives each decision's time in the
   workspace's zone and each hook's median and worst time over its last calls.
   See [PLUGINS.md](PLUGINS.md).
-- **Permissions**: the rules that decide a tool call before any approval round,
-  and the grants approvals made; it lists, removes and revokes, and never adds.
-  Your rules come first; the ones shipped with Tavi are folded under
-  **Shipped with Tavi · N**, opened when an approval points at one.
-  Each chat grant names its chat by title, as a link to it, with the task id
-  beside it. **Hide keys and passwords** masks keys and tokens a tool returns as
+- **Permissions**: what Tavi may do without asking you first, each rule a
+  sentence ("Set a reminder", "Calendar: Create an event") with its pattern
+  under **Details**. **You always allow** holds what *Always allow* on a request
+  added, and **For one chat, or until tomorrow** what an approval allowed for a
+  chat, which it names by title, as a link to it; **Ask again** takes either
+  back. **Protection** (for admins) says what guards Tavi against orders hidden
+  in what it reads. **Always asked, or never done** lists your ask and deny
+  rules, which are loosened only on Tavi's computer, and what comes with Tavi is
+  folded under **Rules Tavi comes with** and their count, opened when an
+  approval points at one. A page never adds a rule. **Hide keys and passwords** masks keys and tokens a tool returns as
   `[redacted:<kind>]` before the model, the archive or the page sees them, and a
   write that would put such a mark back into a file is refused
   (`tools.redactResults`). See [SECURITY-MODEL.md](SECURITY-MODEL.md).

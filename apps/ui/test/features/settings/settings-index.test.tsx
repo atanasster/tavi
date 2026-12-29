@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { IDEA_DEFAULT_SETTINGS } from "@tavi/contracts";
+import { IDEA_DEFAULT_SETTINGS, SHIPPED_TOOL_RULES } from "@tavi/contracts";
 import type { ReactNode } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -68,7 +68,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
       browserNoThumbnailHosts: [],
       redactToolResults: true,
       securityTaint: "enforce",
-      injectionDetector: "off",
+      securityInjectionDetector: "off",
     },
     hostTimezone: "UTC",
   },
@@ -127,7 +127,7 @@ const ANSWERS: Readonly<Record<string, unknown>> = {
   "hardware/asking": { units: [] },
   "hardware/server": { name: "Tavi 0123", given: false, door: "on", port: 9443, addresses: ["192.168.1.5"] },
   "hardware/home": { device: HALL, readings: [], rooms: [], comfortable: {}, otherwise: [], screens: [], reads: true },
-  "permissions/rules": { rules: [] },
+  "permissions/rules": { rules: SHIPPED_TOOL_RULES },
   "permissions/grants": { grants: [] },
 };
 const client: SettingsClient = {

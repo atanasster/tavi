@@ -159,6 +159,8 @@ export async function openHome(seed: Parameters<typeof openSession>[0]["seed"] =
   tavi("people", "invite", "Maya", "--role", "member");
   tavi("permissions", "add", "--tool", "browser.*", "--decision", "ask", "--note", "Ask before the browser does anything");
   tavi("permissions", "add", "--tool", "sandbox.run", "--decision", "allow", "--match", "git status*");
+  // One word longer than a phone is wide: it takes as many lines as it needs.
+  tavi("permissions", "add", "--tool", "http.request", "--decision", "allow", "--match", `GET https://${"example".repeat(24)}.com/*`);
   tavi("channels", "add", "telegram", "--secret-file", `token=${secret("bot", "123456789:AAexampleexampleexampleexampleexample")}`);
   await allow(dataDir, "5551234", "leo", "Leo");
   const devices: Awaited<ReturnType<typeof connect>>[] = [];

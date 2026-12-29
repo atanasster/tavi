@@ -59,6 +59,10 @@ change behaviour or stored data.
 - Settings → **People** has a page for each person: what they may do, the devices and channels they reach Tavi on, their
   password link and removal. Who writes on a channel is there too, and **Pair with a code** asks where they write and who they
   are; an ID is made from the name ([WEB-UI.md](docs/WEB-UI.md#people)).
+- Settings → **Permissions** says each rule as a sentence ("Set a reminder", "Calendar: Create an event"), with its pattern under
+  **Details**, and **Ask again** takes back what you always allowed or allowed for a chat. What Tavi does about orders hidden in
+  what it reads is under **Protection**, and the rules it comes with are folded under their count
+  ([WEB-UI.md](docs/WEB-UI.md#settings)).
 - Settings → **Instructions** has the personas and the layers a chat starts with beside your prompt. The Command Center's **Soul &
   memory** is now **Memory & skills**: what Tavi remembers, the chats' notes and its skills.
 

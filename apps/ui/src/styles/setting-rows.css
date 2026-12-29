@@ -39,6 +39,29 @@
   padding: var(--space-2-5) var(--space-4);
 }
 
+/* The row that an address names. */
+.setting-pointed {
+  border-radius: var(--radius);
+  outline: var(--outline-width-thin) solid hsl(var(--primary) / var(--alpha-half));
+  background: hsl(var(--primary) / var(--tint-subtle));
+}
+
+/* A group folded away: its title is what opens it. */
+.setting-fold > summary {
+  cursor: pointer;
+}
+
+.setting-fold > summary > h2 {
+  display: inline;
+  margin-inline-end: var(--space-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-semibold);
+}
+
+.setting-fold[open] > :is(p, .setting-rows) {
+  margin-block: var(--space-2) 0;
+}
+
 .setting-rows > * + * {
   border-top: var(--border-width) solid var(--line-soft);
 }

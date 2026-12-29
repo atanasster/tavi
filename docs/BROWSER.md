@@ -265,7 +265,7 @@ one call only (the next page asks again); the email's links allow it for the
 chat. The web inbox's plain **Allow once** (and approving a round that mixes
 browser and other calls on the chat's card) also allows that one call only.
 Settings → Permissions shows a task's browser grant as one row per site, and
-revoking it revokes the browser on that site. A worker inherits what you allowed the task that
+**Ask again** there revokes the browser on that site. A worker inherits what you allowed the task that
 spawned it, so the browser is not asked about again for each worker.
 
 Still asked about on their own, even when the browser is allowed:

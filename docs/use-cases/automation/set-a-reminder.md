@@ -35,7 +35,7 @@ Choose a reminder's name in Schedule to open its page: what it says, its next fi
 
 ## What Tavi will and won't do
 
-Reminders normally need no approval, because every workspace has an allow rule for them (`seeded-reminders` in **Settings → Permissions**; remove it to be asked each time). In a chat that has read the web or a past chat, one asks first, because it lasts beyond the chat. A reminder asked for in a chat is said in that chat; one made here or in the terminal shows in the app, or in Home with **Deliver to**. Each fire happens once, even across a restart, and one missed while Tavi was stopped is delivered late only within six hours. See [AUTOMATION.md](../../AUTOMATION.md#reminders).
+Reminders normally need no approval, because every workspace has an allow rule for them (under **You always allow** in **Settings → Permissions**; choose **Ask again** there to be asked each time). In a chat that has read the web or a past chat, one asks first, because it lasts beyond the chat. A reminder asked for in a chat is said in that chat; one made here or in the terminal shows in the app, or in Home with **Deliver to**. Each fire happens once, even across a restart, and one missed while Tavi was stopped is delivered late only within six hours. See [AUTOMATION.md](../../AUTOMATION.md#reminders).
 
 ## Related
 

@@ -120,10 +120,13 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   ...on("apps", undefined, [{ label: "apps.pause.title", help: "apps.pause.help", words: "settings.find.pauseApps" }]),
   ...on("apps", "incoming", [{ label: "apps.incoming.address", help: "apps.incoming.addressHelp" }, { label: "apps.incoming.port" }]),
   ...on("permissions", undefined, [
-    { label: "settings.permissions.untrusted", words: "settings.find.untrusted", admin: true },
+    { label: "settings.permissions.always", words: "settings.find.rules" },
+    { label: "settings.permissions.untilTomorrow", words: "settings.find.grants" },
+    { label: "settings.permissions.orders", help: "settings.permissions.ordersHelp", words: "settings.find.untrusted", admin: true },
+    { label: "settings.permissions.detector", help: "settings.permissions.detectorHelp", words: "settings.find.detector", admin: true },
     { label: "settings.redact.title", help: "settings.redact.help", words: "settings.find.redact", admin: true },
-    { label: "settings.permissions.rules", words: "settings.find.rules" },
-    { label: "settings.permissions.grants", words: "settings.find.grants" },
+    { label: "settings.permissions.held", words: "settings.find.held" },
+    { label: "settings.permissions.shipped", help: "settings.permissions.shippedAbout" },
   ]),
   ...on("advanced", "plugins", [{ label: "settings.plugins.installed" }]),
   ...on("advanced", undefined, [
@@ -236,12 +239,15 @@ export function findSettings(typed: string, offer: SettingsOffer): readonly Foun
     .map(({ entry }) => entry);
 }
 
-/** What on a page is a setting's name: a row's, a heading's, a step's. A row that leads to another page of Settings is that page's. */
+/**
+ * What on a page is a setting's name: a row's, a heading's, a step's, or the title of a group whose rows are a list of
+ * what is there. A row that leads to another page of Settings is that page's.
+ */
 const NAMES = [
-  '.setting-name:not(a[href^="/settings/"] *)',
+  '.setting-name:not(a[href^="/settings/"] *, .setting-list *)',
   ".role-name",
   ".access-step-head strong",
-  ".settings :is(h2, h3.eyebrow):not(.setting-group > h2, .visually-hidden)",
+  ".settings :is(h2, h3.eyebrow):not(.setting-group:not(.setting-list) > h2, .visually-hidden)",
 ].join(", ");
 
 /** The names of the settings that `page` shows now, with the element of each. */

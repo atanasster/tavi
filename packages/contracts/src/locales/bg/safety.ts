@@ -61,7 +61,7 @@ export const safety = {
   "provenance.why.tainted": "Този чат прочете съдържание, на което Tavi не вярва, и то може да насочва това извикване.",
   "permissions.note.sandboxReadOnly": "Команди, които само четат в работната папка и печатат (ls, cat, rg, git status, git diff, …)",
   "permissions.note.messagingSend": "Отговорите отиват само в разговора, от който е дошла задачата",
-  "permissions.note.askUser": "Въпрос към собственика не иска отделно одобрение",
+  "permissions.note.askUser": "Въпрос към теб не иска отделно одобрение",
   "permissions.note.browserVision": "Действие в браузъра по изображение се пита всеки път, дори когато браузърът е разрешен",
   "permissions.note.motionStop": "Спирането на моторите на устройството не изисква одобрение",
   "permissions.note.browserSubmit": "Изпращане на формуляр в браузъра се пита всеки път, дори когато браузърът е разрешен",

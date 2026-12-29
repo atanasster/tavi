@@ -40,7 +40,8 @@ import { run } from "./support/process.js";
  * 1126 KiB). On 2026-12-29 the first load's by 5 KiB and all JavaScript's by 10 KiB, for the words of Settings' overview and
  * of its search: one line on each page, and what else people call a setting, in both languages (then 552 KiB and 1136 KiB), and all
  * JavaScript's by 5 KiB the same day, for a page for each app and each person, and a sheet that adds an app only once it is
- * agreed to (then 1141 KiB).
+ * agreed to (then 1141 KiB), and by 5 KiB more, for a sentence for what each saved permission lets Tavi do, in both
+ * languages (then 1146 KiB).
  * To re-measure: `pnpm --filter @tavi/canvas analyze` prints every
  * chunk's size; raise a budget only for growth that is meant, and say what it
  * bought in the commit.
@@ -60,7 +61,7 @@ if (!built) {
 
 const KIB = 1024;
 const FIRST_LOAD_GZIP_BUDGET = 555 * KIB;
-const TOTAL_JS_GZIP_BUDGET = 1145 * KIB;
+const TOTAL_JS_GZIP_BUDGET = 1150 * KIB;
 
 interface BundleReport {
   readonly entry: string;

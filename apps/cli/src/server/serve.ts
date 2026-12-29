@@ -44,6 +44,7 @@ import { actingAs, actorOf, deciderOf, hostCaller, isPage, operatorActor, type C
 import { connectionOf, holderOf } from "../features/people/connection.js";
 import { refusedLevel } from "../features/people/levels.js";
 import { permissionsCommand } from "../features/permissions/owner.js";
+import { namedTools } from "../features/apps/named-tools.js";
 import { PRICE_TOOL_ID } from "../features/prices/tools.js";
 import { WEATHER_TOOL_ID } from "../features/weather/tools.js";
 import { browserLiveCommand } from "../features/browser/live-owner.js";
@@ -292,6 +293,7 @@ import {
   VOICE_LEARN_WINDOW_DAYS,
   type VoiceSector,
   type MemoryActor,
+  type NamedTools,
   inSensorQuietHours,
   sensorQuietHoursOf,
   type SensorQuietHours,
@@ -2573,8 +2575,13 @@ function channelsDependencies(runtime: TaviRuntime, caller: Caller): Parameters<
 }
 
 /** The workspace's Connected apps as the owner projects them, or undefined when it cannot now. */
-async function appsOfWorkspace(runtime: TaviRuntime, workspaceId: string): Promise<readonly ConnectableApp[] | undefined> {
-  const answer = await appsOwnerCommand(runtime, { action: "list", workspaceId }, operatorActor(false));
+async function appsOfWorkspace(
+  runtime: TaviRuntime,
+  workspaceId: string,
+  /** Who reads their words, and in which language; the workspace's own without it. */
+  reader?: Pick<NonNullable<Parameters<typeof appsOwnerCommand>[3]>, "readerOf" | "locale">,
+): Promise<readonly ConnectableApp[] | undefined> {
+  const answer = await appsOwnerCommand(runtime, { action: "list", workspaceId }, operatorActor(false), reader);
   return answer.ok ? (answer.result as { readonly apps: readonly ConnectableApp[] }).apps : undefined;
 }
 
@@ -5317,6 +5324,24 @@ async function dispatchCommand(
           rulesInForce: runtime.toolRulesInForce,
           now: () => runtime.clock.now(),
           chatGrants: runtime.chatGrants,
+          // A rule for an app's tool is shown by the app's name and the tool's, in the reader's language; by its
+          // pattern when the apps cannot be read, as a rule can be taken back without its name.
+          appTools: async (patterns) => {
+            const unread = (error: string): NamedTools => {
+              runtime.logger.warn("connected apps could not be read to name their tools in the rules", { error });
+              return {};
+            };
+            try {
+              const locale = await pluginLocaleOf(value.workspaceId);
+              const apps = await appsOfWorkspace(runtime, value.workspaceId, {
+                readerOf: principalOf,
+                ...(locale === undefined ? {} : { locale }),
+              });
+              return apps === undefined ? unread("the listing was refused") : namedTools(apps, patterns);
+            } catch (error) {
+              return unread(errorMessage(error));
+            }
+          },
           principalId: listedFor(viewer, value.workspaceId),
           removesOwnOnly: caller.via === "sign-in" && caller.role !== "admin",
           fromBridge: isPage(caller),

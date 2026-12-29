@@ -166,7 +166,7 @@ export const center = {
   "center.inboxHistory.reviewOfResult": "Review of a result",
   "center.inboxHistory.signInAgain": "Sign in to {app} again",
   "center.inboxHistory.quoted": "“{text}”",
-  "center.inboxHistory.revoke": "Revoke in Permissions",
+  "center.inboxHistory.revoke": "Take back in Permissions",
   "center.inbox.aToolCall": "A tool call",
   "center.inbox.count.questions": { one: "{count} question", other: "{count} questions" },
   "center.inbox.count.approvals": { one: "{count} approval", other: "{count} approvals" },

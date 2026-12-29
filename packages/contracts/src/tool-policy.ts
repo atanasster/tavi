@@ -726,6 +726,19 @@ interface ToolPolicyRepositoryPortDefinition {
 
 export type ToolPolicyRepositoryPort = AsyncRepository<ToolPolicyRepositoryPortDefinition>;
 
+/** What a task started from a chat app is held back from, unless the owner allows it (`messagingProfileRules`). */
+export const MESSAGING_HELD_TOOLS: readonly Pick<ToolRule, "toolPattern" | "argMatcher">[] = [
+  { toolPattern: "sandbox.run" },
+  { toolPattern: "fs.write" },
+  { toolPattern: "fs.edit" },
+  { toolPattern: "http.request", argMatcher: "credential:*" },
+  // It runs a plugin's register in a sandbox: code execution, held back as the shell is.
+  { toolPattern: "plugins.validate" },
+];
+
+/** What a member's chats are held back from: acting on Tavi's computer or a device beside it, and reading the home's devices. */
+export const MEMBER_HELD_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.*", "sensors.*", "devices.*", "home.sensors"] as const;
+
 /**
  * Shipped defaults. Every one of them can be overridden by an operator deny or
  * ask rule, because deny and ask are evaluated before allow.
@@ -779,7 +792,7 @@ export const SHIPPED_TOOL_RULES: readonly ToolRule[] = [
     createdBy: "tavi",
     createdVia: "config",
     createdAt: "2026-09-27T00:00:00.000Z",
-    note: "Asking the operator needs no approval of its own",
+    note: "A question to you needs no approval of its own",
   },
   {
     ruleId: "shipped-browser-vision",
@@ -988,6 +1001,9 @@ export function flagAllowRules(toolIds: readonly string[]): readonly ToolRule[] 
  * page's own, and the only stored rules that name no workspace.
  */
 export const OWNER_WIDE_RULE_PREFIX = "apps-";
+
+/** Whether a rule is one that an app's page set, and changes. */
+export const isOwnerWideRule = (ruleId: string): boolean => ruleId.startsWith(OWNER_WIDE_RULE_PREFIX);
 
 /**
  * Rules read from several workspaces, each once: every workspace's list also

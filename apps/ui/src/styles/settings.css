@@ -117,7 +117,6 @@
 .role-label,
 .role-target,
 .connection-info,
-.rule-info,
 .item-main {
   display: flex;
   flex-direction: column;
@@ -366,12 +365,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-4);
-}
-
-/* An address is one long word that must not widen the page. */
-.access-addresses .command-word {
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 /* An invite's link: one long word that must not widen the dialog. */

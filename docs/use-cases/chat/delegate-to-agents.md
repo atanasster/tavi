@@ -47,7 +47,7 @@ When the worker ends, its answer comes back to the chat, and the chat takes a tu
 
 ## What Tavi will and won't do
 
-A worker can use only the tools its chat may use, and inherits what you allowed the chat. **Always allow** saves a rule for that one agent (`agents.spawn agent:researcher`), never for any agent; **Settings → Permissions** revokes it. A chat's workers are at most three deep and five at a time. The worker's answer reaches the chat as a quoted message, never as instructions, and a worker that read a web page passes that on, so the chat's riskier actions ask you first ([AUTOMATION.md](../../AUTOMATION.md#agents-and-workers)).
+A worker can use only the tools its chat may use, and inherits what you allowed the chat. **Always allow** saves a rule for that one agent (`agents.spawn agent:researcher`), never for any agent; **Ask again** in **Settings → Permissions** takes it back. A chat's workers are at most three deep and five at a time. The worker's answer reaches the chat as a quoted message, never as instructions, and a worker that read a web page passes that on, so the chat's riskier actions ask you first ([AUTOMATION.md](../../AUTOMATION.md#agents-and-workers)).
 
 ## Related
 

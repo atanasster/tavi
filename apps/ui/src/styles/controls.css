@@ -616,8 +616,7 @@ summary.disclosure {
 }
 
 .plugins-core > summary,
-.plugins-builtin > summary,
-.rules-shipped > summary {
+.plugins-builtin > summary {
   margin-block: var(--space-4) var(--space-2);
   font-weight: var(--weight-semibold);
 }

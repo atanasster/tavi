@@ -491,10 +491,16 @@ export type PermissionsPayload = z.infer<typeof PermissionsPayloadSchema>;
 /** `permissions rules`: every rule in force, shipped and flag rules included, marked by source. */
 export interface PermissionsRulesResult {
   readonly rules: readonly ToolRule[];
+  /** What the connected apps' tools among them are called; absent offline. */
+  readonly tools?: NamedTools;
 }
+/** Connected apps' tools by the pattern that a rule names them with: whose each is, and its own title when it is one tool. */
+export type NamedTools = Readonly<Record<string, { readonly app: string; readonly title?: string }>>;
 /** A session grant as `permissions grants` lists it: with its chat's title, when the chat has one. */
 export type ListedSessionGrant = SessionGrant & { readonly taskTitle?: string };
 /** `permissions grants`: the workspace's (or one task's) session grants. */
 export interface PermissionsGrantsResult {
   readonly grants: readonly ListedSessionGrant[];
+  /** As a rule's. */
+  readonly tools?: NamedTools;
 }

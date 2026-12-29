@@ -43,6 +43,7 @@ const SCREENS: readonly { readonly at: string; readonly open?: (page: Page) => P
   { at: "account", open: async (page) => await page.locator('[aria-haspopup="dialog"]').first().click() },
   { at: "memory" },
   { at: "permissions" },
+  { at: "permissions", open: unfold },
   { at: "people" },
   {
     at: "people",
