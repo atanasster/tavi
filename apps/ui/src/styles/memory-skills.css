@@ -1,22 +1,10 @@
-/* Soul & memory: two panes side by side when the column has room for both, stacked otherwise
-   (beside the sidebar and the rail a wide window's column is narrow); nothing in either scrolls the page sideways. */
-.center-main > .soul {
-  max-width: var(--width-page-xwide);
-}
-
-.soul-split {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min-pane)), 1fr));
-  gap: var(--space-4);
-  align-items: start;
-}
-
-.soul-pane {
+/* Memory & skills: what is remembered and what waits, on one card, then the chats' own notes and the skills. */
+.memory-pane {
   min-width: 0;
   overflow: hidden;
 }
 
-.soul-pane-head {
+.memory-pane-head {
   display: flex;
   align-items: center;
   gap: var(--space-2-5);
@@ -24,53 +12,46 @@
   border-bottom: var(--border-width) solid var(--line-fainter);
 }
 
-.soul-pane-head > div {
+.memory-pane-head > div {
   flex: 1;
   min-width: 0;
 }
 
-.soul-glyph {
+.memory-glyph {
   display: grid;
   place-items: center;
   flex: none;
   width: var(--size-avatar-md);
   height: var(--size-avatar-md);
   border-radius: var(--radius);
-  background: hsl(var(--primary) / var(--tint-strong));
-  color: hsl(var(--primary));
-}
-
-.soul-glyph-memory {
   background: hsl(var(--info) / var(--tint-strong));
   color: hsl(var(--info));
 }
 
-.soul-figure,
-.soul-layer-len,
-.editor-count {
+.memory-figure {
   font-variant-numeric: tabular-nums;
 }
 
-/* Chat notes and Skills start on the cards' edge above them, as the page's title does. */
-.soul-chat-notes {
+/* Chat notes and Skills start on the card's edge above them, as the page's title does. */
+.chat-notes {
   margin: var(--space-6) 0 0;
 }
 
-.soul-chat-notes h2 {
+.chat-notes h2 {
   font-size: var(--text-lg);
   margin: 0 0 var(--space-1);
 }
 
-.soul-chat-notes-list {
+.chat-notes-list {
   margin: var(--space-2) 0 0;
 }
 
-.soul-chat-notes-list li {
+.chat-notes-list li {
   flex-wrap: wrap;
   font-size: var(--text-base);
 }
 
-.soul-chat-note {
+.chat-note {
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -109,192 +90,28 @@
   }
 }
 
-.soul-layers-status {
-  margin: var(--space-3) var(--space-4);
-}
-
-.soul-preview-for {
-  margin: var(--space-3) var(--space-4) 0;
-  font-size: var(--text-sm);
-  color: hsl(var(--muted-foreground));
-}
-
-.soul-layers {
-  display: grid;
-  padding: var(--space-2) var(--space-4);
-}
-
-.soul-layer {
-  display: grid;
-  grid-template-columns: var(--icon-size) minmax(0, 1fr) auto;
-  gap: var(--space-2-5);
-  align-items: start;
-  padding: var(--space-2) 0;
-  font-size: var(--text-base);
-}
-
-.soul-layer-bullet {
-  justify-self: center;
-  width: var(--icon-size-2xs);
-  height: var(--icon-size-2xs);
-  margin-top: var(--space-1);
-  border: var(--border-width-mid) solid hsl(var(--primary));
-  border-radius: var(--radius-2xs);
-  background: hsl(var(--primary));
-}
-
-.soul-layer.off {
-  color: hsl(var(--muted-foreground));
-}
-
-.soul-layer.off .soul-layer-bullet {
-  border-color: hsl(var(--border));
-  background: none;
-}
-
-.soul-layer.off .soul-layer-label {
-  text-decoration: line-through;
-  text-decoration-color: hsl(var(--muted-foreground) / var(--alpha-strong));
-}
-
-.soul-layer-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.soul-layer-name small {
-  display: block;
-  font-size: var(--text-sm);
-  color: hsl(var(--muted-foreground));
-}
-
-.soul-layer-len {
-  white-space: nowrap;
-}
-
-.soul-layer-detail summary {
-  font-size: var(--text-sm);
-  cursor: pointer;
-  color: hsl(var(--primary));
-}
-
-/* Opened, a layer's text runs its full length: the page scrolls it, not a box of its own inside the page. */
-.soul-layer-detail pre,
-.soul-layer-detail p,
-.soul-shipped {
-  margin: var(--space-1-5) 0 0;
-  font-size: var(--text-sm);
-}
-
-.soul-editor {
-  border-top: var(--border-width) solid var(--line-fainter);
-}
-
-.soul-tabs {
-  padding: var(--space-2) var(--space-3) 0;
-}
-
-.soul-panel {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  min-width: 0;
-}
-
-.soul-pane-sub,
-.soul-note,
-.soul-status,
+.memory-pane-sub,
 .memory-hint {
   margin: 0;
 }
 
-.soul-form,
-.soul-form form,
 .memory-form {
   display: grid;
   gap: var(--space-1-5);
   min-width: 0;
 }
 
-.soul-form textarea,
 .memory-form textarea,
 .memory-form input:not([type="checkbox"]),
-.memory-form select,
-.soul-form select {
+.memory-form select {
   width: 100%;
   box-sizing: border-box;
 }
 
-.soul-form textarea {
-  font-family: var(--font-mono);
-  font-size: var(--text-meta);
-  line-height: var(--leading-relaxed);
-}
-
-.soul-form p,
-.editor-count {
-  margin: 0;
-  font-size: var(--text-sm);
-}
-
-.soul-form .failure:empty {
-  display: none;
-}
-
 .memory-status,
 .memory-search,
-.memory-others,
-.memory-settings {
+.memory-others {
   margin: var(--space-3) var(--space-4) 0;
-}
-
-/* The settings are a form: its words are a control's size, as its fields are. */
-.memory-settings {
-  font-size: var(--text-control);
-}
-
-/* The memory Settings card: two switches, and the limits under More. */
-.memory-settings-list li,
-.memory-settings-limits p {
-  margin: var(--space-2) 0 0;
-}
-
-/* Keep without asking: a borderless group of three ticks. */
-.memory-settings-keep {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  min-width: 0;
-}
-
-.memory-settings-keep legend {
-  padding: 0;
-}
-
-.memory-settings-keep-help {
-  display: block;
-}
-
-/* A tick and its words 8px apart, as in every other form, not one typed space. The label stays inline: as a flex
-   box its baseline was the tick's, and the "On" after it dropped below its words. */
-.memory-settings label > input[type="checkbox"] {
-  margin-inline-end: var(--space-1);
-}
-
-.memory-settings-more summary {
-  margin-top: var(--space-2);
-  cursor: pointer;
-  font-size: var(--text-sm);
-}
-
-/* Save limits stands off the last field, as a form's actions do. */
-.memory-settings-limits > button {
-  margin-top: var(--space-3);
-}
-
-/* Wide enough for 20,000 and its stepper: at 8ch, 8000 showed as "800(". */
-.memory-settings-limits input[type="number"] {
-  width: var(--width-field-ch);
 }
 
 .memory-proposals-more {
@@ -456,45 +273,45 @@
   }
 }
 
-.soul-skills {
+.skills {
   margin: var(--space-6) 0 0;
 }
 
-.soul-skills h2 {
+.skills h2 {
   font-size: var(--text-lg);
   margin: 0 0 var(--space-1);
 }
 
-.soul-skills-list > li,
-.soul-skill {
+.skills-list > li,
+.skill {
   margin: var(--space-2) 0 0;
 }
 
-.soul-skill {
+.skill {
   padding: var(--space-3) var(--space-4);
 }
 
-.soul-skill-viewer {
+.skill-viewer {
   margin: var(--space-3) 0 0;
   padding: var(--space-3) var(--space-4);
 }
 
 /* A sha256 is one 64-character word: it wraps inside the card at phone width rather than running off it. */
-.soul-skill-hash {
+.skill-hash {
   overflow-wrap: anywhere;
 }
 
-.soul-skill-body {
+.skill-body {
   white-space: pre-wrap;
   word-break: break-word;
   font-size: var(--text-sm);
 }
 
-.soul-skill-diff .diff-added {
+.skill-diff .diff-added {
   background: hsl(var(--positive) / var(--tint-strong));
 }
 
-.soul-skill-diff .diff-removed {
+.skill-diff .diff-removed {
   background: hsl(var(--warning) / var(--tint-strong));
   text-decoration: line-through;
 }
@@ -507,30 +324,30 @@
   background: hsl(var(--warning) / var(--tint-strong));
 }
 
-.soul-skill-edit,
-.soul-skill-feedback {
+.skill-edit,
+.skill-feedback {
   display: grid;
   gap: var(--space-2);
   margin: var(--space-2) 0;
 }
 
-.soul-skill-edit textarea,
-.soul-skill-feedback textarea {
+.skill-edit textarea,
+.skill-feedback textarea {
   width: 100%;
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
 
-.soul-skill-trace {
+.skill-trace {
   margin: var(--space-2) 0;
 }
 
-.soul-skill-trace-calls {
+.skill-trace-calls {
   margin: var(--space-1) 0 0;
   font-size: var(--text-sm);
   word-break: break-word;
 }
 
-.soul-skill-trace-calls [data-status="failed"] {
+.skill-trace-calls [data-status="failed"] {
   color: hsl(var(--warning));
 }

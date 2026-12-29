@@ -78,8 +78,8 @@ export function SkillsPane({ revision }: { readonly revision: number }) {
   };
 
   return (
-    <section className="soul-skills" aria-labelledby="soul-skills-title">
-      <h2 id="soul-skills-title">{t("center.skills.title")}</h2>
+    <section className="skills" aria-labelledby="skills-title">
+      <h2 id="skills-title">{t("center.skills.title")}</h2>
       <p className="settings-description">{t("center.skills.description")}</p>
       {listed.error === undefined ? null : (
         <LoadError error={t("center.skills.listFailed", { error: listed.error })} reload={listed.reload} />
@@ -91,8 +91,8 @@ export function SkillsPane({ revision }: { readonly revision: number }) {
       ) : (
         <>
           {proposed.length === 0 ? null : (
-            <section aria-labelledby="soul-skills-proposed">
-              <h3 id="soul-skills-proposed">{t("center.skills.waiting")}</h3>
+            <section aria-labelledby="skills-proposed">
+              <h3 id="skills-proposed">{t("center.skills.waiting")}</h3>
               <ul className="list-reset">
                 {proposed.map((version) => (
                   <li key={`${version.skillId}@${version.version}`}>
@@ -106,7 +106,7 @@ export function SkillsPane({ revision }: { readonly revision: number }) {
               </ul>
             </section>
           )}
-          <ul className="list-reset soul-skills-list">
+          <ul className="list-reset skills-list">
             {/* A skill that is only a proposal so far waits above, and has no row of its own yet. */}
             {entries
               .filter((entry) => entry.versions.some((version) => version.reviewState !== "proposed"))
@@ -161,7 +161,7 @@ function VersionLine({
   const t = useT();
   const id = `${version.skillId}@${version.version}`;
   return (
-    <span className="soul-skill-version">
+    <span className="skill-version">
       {review ? (
         <>
           <strong>{version.manifest.name}</strong>{" "}
@@ -205,7 +205,7 @@ function SkillRow({
   // A proposal is listed once, under *Waiting for review*, not again here.
   const decided = entry.versions.filter((version) => version.reviewState !== "proposed");
   return (
-    <article className="soul-skill card-flat" aria-label={entry.name}>
+    <article className="skill card-flat" aria-label={entry.name}>
       <header>
         <strong>{entry.name}</strong> {entry.skillId === entry.name ? null : <span className="muted">{entry.skillId}</span>}{" "}
         {entry.active === undefined ? (
@@ -305,7 +305,7 @@ function SkillVersionViewer({
     [answer?.text, parentText, diffed],
   );
   return (
-    <section className="soul-skill-viewer card-flat" aria-label={`${skillId}@${version}`} ref={viewer}>
+    <section className="skill-viewer card-flat" aria-label={`${skillId}@${version}`} ref={viewer}>
       <header>
         <h3>
           {skillId}@{version}
@@ -323,7 +323,7 @@ function SkillVersionViewer({
               t(foreignProvenance(stored.provenance) ? "center.skills.metaForeign" : "center.skills.meta", { source: stored.provenance }),
               {
                 state: statusLabel(stored.reviewState),
-                hash: <span className="soul-skill-hash">{stored.contentHash}</span>,
+                hash: <span className="skill-hash">{stored.contentHash}</span>,
               },
             )}
           </p>
@@ -369,7 +369,7 @@ function SkillVersionViewer({
               {withParts(t("center.skills.escalation", { since: since ?? "" }), { escalation: <strong>{escalation}</strong> })}
             </p>
           )}
-          <div className="soul-skill-actions">
+          <div className="skill-actions">
             {admin && stored.reviewState === "proposed" ? (
               <>
                 <Button
@@ -421,7 +421,7 @@ function SkillVersionViewer({
           )}
           {editing === undefined ? null : (
             <form
-              className="soul-skill-edit"
+              className="skill-edit"
               onSubmit={(event) => {
                 event.preventDefault();
                 setBusy(true);
@@ -439,7 +439,7 @@ function SkillVersionViewer({
               <FieldParts id={`${formId}-edit`} label={t("center.skills.editLabel")}>
                 <textarea rows={16} value={editing} onChange={(event) => setEditing(event.target.value)} />
               </FieldParts>
-              <div className="soul-skill-actions">
+              <div className="skill-actions">
                 <Button type="submit" disabled={busy || editing.trim() === "" || editing === answer.text}>
                   {t("center.skills.saveVersion")}
                 </Button>
@@ -451,7 +451,7 @@ function SkillVersionViewer({
           )}
           {feedback === undefined || stored === undefined ? null : (
             <form
-              className="soul-skill-feedback"
+              className="skill-feedback"
               onSubmit={(event) => {
                 event.preventDefault();
                 setBusy(true);
@@ -477,7 +477,7 @@ function SkillVersionViewer({
                   onChange={(event) => setFeedback(event.target.value)}
                 />
               </FieldParts>
-              <div className="soul-skill-actions">
+              <div className="skill-actions">
                 <Button type="submit" disabled={busy || feedback.trim() === ""}>
                   {t("center.skills.sendFeedback")}
                 </Button>
@@ -493,7 +493,7 @@ function SkillVersionViewer({
           ) : diff === undefined ? (
             <SkillText text={answer.text} />
           ) : (
-            <pre className="soul-skill-body soul-skill-diff" {...textPanel(t("center.skills.changesPanel"))}>
+            <pre className="skill-body skill-diff" {...textPanel(t("center.skills.changesPanel"))}>
               {diff.map((line, index) => (
                 <span key={index} className={`diff-${line.kind}`}>
                   {line.kind === "added" ? "+ " : line.kind === "removed" ? "- " : "  "}
@@ -539,7 +539,7 @@ function SkillVersionViewer({
 function SkillTrace({ trace, error }: { readonly trace: SkillsTraceAnswer | undefined; readonly error: string | undefined }) {
   const t = useT();
   return (
-    <details className="soul-skill-trace" open>
+    <details className="skill-trace" open>
       <summary className="disclosure">
         {trace === undefined ? t("center.skills.trace") : t("center.skills.traceCount", { count: trace.calls.length + trace.more })}
       </summary>
@@ -549,7 +549,7 @@ function SkillTrace({ trace, error }: { readonly trace: SkillsTraceAnswer | unde
         <p className="muted">{t("center.skills.traceNone")}</p>
       ) : (
         <>
-          <ol className="soul-skill-trace-calls">
+          <ol className="skill-trace-calls">
             {trace.calls.map((call, index) => (
               <li key={index} data-status={call.status}>
                 <code>{skillTraceLine(call, translateCore)}</code>
@@ -573,7 +573,7 @@ function SkillText({ text }: { readonly text: string }) {
   const files = skillPackageFiles(text);
   if (files === undefined || (files.length === 1 && files[0]?.path === "SKILL.md"))
     return (
-      <pre className="soul-skill-body" {...textPanel(t("center.skills.textPanel"))}>
+      <pre className="skill-body" {...textPanel(t("center.skills.textPanel"))}>
         {files?.[0]?.text ?? text}
       </pre>
     );
@@ -588,7 +588,7 @@ function SkillText({ text }: { readonly text: string }) {
               {t("center.skills.notText", { count: skillBundleFileBytes(file), size: String(skillBundleFileBytes(file)) })}
             </p>
           ) : (
-            <pre className="soul-skill-body" {...textPanel(t("center.skills.filePanel", { path: file.path }))}>
+            <pre className="skill-body" {...textPanel(t("center.skills.filePanel", { path: file.path }))}>
               {file.text}
             </pre>
           )}

@@ -15,6 +15,6 @@
 <text x="20" y="222.0" xml:space="preserve"><tspan fill="#132620">limits.evidence = 10 (default)</tspan></text>
 <text x="20" y="241.0" xml:space="preserve"><tspan fill="#132620">limits.proposalDays = 30 (default)</tspan></text>
 <text x="20" y="260.0" xml:space="preserve"><tspan fill="#132620">limits.maxRecords = 5000 (default)</tspan></text>
-<text x="20" y="279.0" xml:space="preserve"><tspan fill="#132620">revision 3</tspan></text>
+<text x="20" y="279.0" xml:space="preserve"><tspan fill="#132620">revision 4</tspan></text>
 </g>
 </svg>

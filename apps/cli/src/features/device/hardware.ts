@@ -19,6 +19,7 @@ import {
   type ServedDeviceInfo,
   UNIT_SHOWN,
   UNITS_WAITING_MAX,
+  VoiceCoreSchema,
   gatewayOf,
 } from "@tavi/contracts";
 import { definedOnly } from "@tavi/contracts/util";
@@ -77,6 +78,8 @@ export interface HardwareDependencies {
   /** Joins units that are on the home network; undefined as `pair` is. */
   readonly joiner: UnitJoiner | undefined;
   readonly repositories: PermitRepositories;
+  /** The tools there are, by id; none with no owner. */
+  readonly tools: () => readonly string[];
   /** What the devices set off by themselves; undefined as `pair` is. */
   readonly rules: Pick<DeviceRules, "shown" | "offers" | "add" | "remove"> | undefined;
   /** What the devices are set to; undefined as `pair` is. */
@@ -136,13 +139,18 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
     // By this a page tells it from any other refusal, and asks once more with their names.
     return { ok: false, error: { ...error, details: { sounding: sensors } } };
   };
-  const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => ({
-    ...device,
-    manifests: await manifestsOf(registry, device),
-    reports: await deps.reports(device),
-    folder: namedDeviceFolder(deps.dataDirectory, device.id),
-    answers: await deps.answers(device.id),
-  });
+  const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => {
+    const reports = await deps.reports(device);
+    return {
+      ...device,
+      manifests: await manifestsOf(registry, device),
+      reports,
+      folder: namedDeviceFolder(deps.dataDirectory, device.id),
+      answers: await deps.answers(device.id),
+      // Only a board that is connected tells how it is.
+      connected: device.parts.length === 0 ? deps.hasSidecar(device.id) : reports.some(({ health }) => health !== undefined),
+    };
+  };
   const changed = async (device: Promise<DeviceRecord>): Promise<IpcAnswer<unknown>> => ({
     ok: true,
     result: { device: await shown(await device) },
@@ -302,6 +310,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
             device: await shown(device),
             reviews: await manifestReviews(registry, device),
             voices: voicesSetUp(deps.dataDirectory),
+            tools: deps
+              .tools()
+              .filter((id) => VoiceCoreSchema.safeParse([id]).success)
+              .sort(),
             permits: await permitsOf(deps.repositories, registry.list(), device.id),
           },
         };

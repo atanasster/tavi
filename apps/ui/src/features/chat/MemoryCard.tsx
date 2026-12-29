@@ -56,7 +56,7 @@ export function MemoryCard({
   /** Read again when it changes: the notice was posted again with more on it, or memory changed elsewhere. */
   readonly version?: string | undefined;
   readonly connected?: boolean;
-  /** Center → Soul & memory, where everything that waits is listed; absent where the Center has no such page. */
+  /** Center → Memory & skills, where everything that waits is listed; absent where the Center has no such page. */
   readonly onReview?: (() => void) | undefined;
 }) {
   const t = useT();

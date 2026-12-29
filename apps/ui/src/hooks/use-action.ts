@@ -43,6 +43,8 @@ export function useAction(reload: () => void): {
   readonly tone: ActionTone;
   readonly run: (key: string, work: () => Promise<Outcome<string | undefined>>, options?: ActionOptions) => Promise<void>;
   readonly say: (note: string | undefined) => void;
+  /** Takes the note away, for a page that shows something else now. */
+  readonly clear: () => void;
 } {
   const [busy, setBusy] = useState<string | undefined>();
   const [outcome, setOutcome] = useState<{ readonly note: string | undefined; readonly tone: ActionTone }>({
@@ -67,7 +69,11 @@ export function useAction(reload: () => void): {
     },
     [reload],
   );
-  return said === undefined ? { busy, ...outcome, run, say } : { busy, note: said, tone: "note", run, say };
+  const clear = useCallback((): void => {
+    say(undefined);
+    setOutcome({ note: undefined, tone: "note" });
+  }, []);
+  return said === undefined ? { busy, ...outcome, run, say, clear } : { busy, note: said, tone: "note", run, say, clear };
 }
 
 /**

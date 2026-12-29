@@ -296,7 +296,7 @@ describe("a turn's memory card on a channel with buttons", () => {
 
     expect(await press("conn-tg", "op-1", dataOf(sent, "Keep"))).toBe("That memory doesn't exist, or isn't yours.");
     expect(await statusOf(recordId)).toBe("proposed");
-    expect(await press("conn-tg", "bob-1", dataOf(sent, "Open"))).toBe("Open Tavi to review: Center → Soul & memory.");
+    expect(await press("conn-tg", "bob-1", dataOf(sent, "Open"))).toBe("Open Tavi to review: Center → Memory & skills.");
     expect(await press("conn-tg", "bob-1", dataOf(sent, "Keep"))).toBe("Kept.");
     expect(await statusOf(recordId)).toBe("approved");
     // Kept by its own person, with an operator review in their name (a non-operator deciding their own, invariant 21).

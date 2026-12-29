@@ -60,13 +60,13 @@ walkGuide("web-and-browser/set-up-web-search", {
     "check-them-in-the-canvas": async (walk) => {
       const page = await walk.open("/settings/abilities/web-search");
       await page.getByRole("heading", { name: "Web search" }).first().waitFor();
-      await page.getByRole("button", { name: "Disable brave" }).waitFor();
-      await page.getByRole("button", { name: "Enable tavily" }).waitFor();
+      await page.getByRole("button", { name: "Test: Brave Search" }).waitFor();
+      await page.getByRole("button", { name: "Turn on: Tavily" }).waitFor();
       await walk.shot(page.locator("section.settings"));
     },
     "or-add-one-in-the-canvas": async (walk) => {
       const page = await walk.page();
-      await page.getByRole("button", { name: "Add provider" }).click();
+      await page.getByRole("button", { name: "Add service" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByText("Serper", { exact: true }).click();
       await expect(dialog.getByLabel("Name").inputValue()).resolves.toBe("serper");

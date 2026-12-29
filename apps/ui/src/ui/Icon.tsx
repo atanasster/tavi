@@ -41,7 +41,7 @@ export type IconName =
   | "center-activity"
   | "center-approvals"
   | "center-schedule"
-  | "center-soul"
+  | "center-memory"
   | "center-browser"
   | "center-heartbeat"
   | "question"
@@ -424,7 +424,7 @@ const shapes: Record<IconName, ReactNode> = {
       <path d="M12 8v4l2.5 2" />
     </>
   ),
-  "center-soul": (
+  "center-memory": (
     <>
       <path d="M6 3h12v18l-6-4-6 4z" />
       <path d="m12 6.5 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" />
@@ -471,7 +471,7 @@ const shapes: Record<IconName, ReactNode> = {
       <path d="m2 2 20 20" />
     </>
   ),
-  // A chat's memory: the Soul & memory bookmark, crossed out while off; a ghost for a private chat.
+  // A chat's memory: the Memory & skills bookmark, crossed out while off; a ghost for a private chat.
   memory: (
     <>
       <path d="M6 3h12v18l-6-4-6 4z" />

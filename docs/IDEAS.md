@@ -52,7 +52,7 @@ The **Ideas** tab sits beside Chat when the owner offers it (`tavi serve` with t
 - **The footer**: "That's all for now", when Tavi last looked (and why that look came to nothing, when it was skipped or failed), and when it will look next.
 
 Each card shows:
-- **Why this:** what it rests on. *you said "…"* opens Soul & memory, *chat "…"* opens that chat, *your brief* is your own words, and *something many people ask for* means nothing personal was used (a plugin provider's such idea says *suggested by* and the provider's id).
+- **Why this:** what it rests on. *you said "…"* opens Memory & skills, *chat "…"* opens that chat, *your brief* is your own words, and *something many people ask for* means nothing personal was used (a plugin provider's such idea says *suggested by* and the provider's id).
 - **Uses:** what it would use, plus *asks before acting* when one of them always asks you first.
 - **Try it:** opens a new chat of its own (never a side chat of a draft, or a reply to a notice) with the idea's prompt in the box; on a phone it closes the chat's sheet so the box is in view. Its first `[part]` is selected to type over, and Tab goes to the next one; with none ahead, Tab leaves the box. Edit it, then send it yourself, or don't. One *Try it* at a time.
 
@@ -66,14 +66,15 @@ Each card's **⋯** menu steers what comes next:
 - **Remind me…** sets a reminder that says the idea at the time you pick, read on your workspace's clock. It doesn't run anything.
 - **Don't use "…"** stops Tavi using that memory, chat or your brief for ideas, and ends the ideas that quoted it.
 
-![Settings → Abilities → Ideas: the switches for looking and suggestions, the sources ideas may read, and the brief](assets/screens/settings-ideas.png)
+![Settings → Abilities → Ideas: whether Tavi looks for ideas and when, who writes them, and what they may read](assets/screens/settings-ideas.png)
 
 **Settings → Abilities → Ideas** undoes every one of these: *Bring back* a hidden idea (refused while all 12 places are pinned), *Unmute* a section, *Use again* a source (a chat is named by its title). It also holds:
-- the switches: ideas on or off, suggestions in an empty chat, and which sources ideas may read;
+- the switches: ideas on or off, with when Tavi last looked and looks next; suggestions in an empty chat; and which sources ideas may read;
+- who writes the ideas and the weekly digest, shown read-only, with the command that changes each behind **Details**;
 - your brief;
-- when Tavi last looked and looks next;
-- the weekly digest's setting, shown read-only;
-- *Start over*, which forgets everything you hid (and the prompts you rewrote, kept as examples) or unmutes every section, after asking you to confirm.
+- *Start over*, which forgets everything you hid (and the prompts you rewrote, kept as examples) or, while a section is muted, unmutes every section, after asking you to confirm.
+
+Hidden ideas, muted sections and sources not used are each listed only while there are any.
 
 **Ready.** Once a day Tavi may run the first step of up to two ideas ahead of time, using read-only tools: a search, places, trends, jobs or flights. It only does this for ideas that rest on nothing of yours (*something many people ask for*) and have nothing left for you to fill in, and only from the built-in provider or one that reads nothing of yours (or any provider once you allow it with `tavi ideas prepare on`; switching providers turns that off again), within at most 40,000 tokens of your ideas budget. A card that says *Ready* opens its chat, and what Tavi found goes with your first message as data the reply reads, never as instructions. The answer is dropped after a day, or as soon as the idea's words or tools change, even while its step is running. Every built-in idea that could qualify has a part for you to fill, so today only the ideas of a plugin provider that reads nothing of yours are ever prepared.
 

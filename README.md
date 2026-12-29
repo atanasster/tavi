@@ -401,6 +401,7 @@ load in force, the mute switch and what the controller reported); `tavi device s
 | `tavi memory` / `skills` | What Tavi remembers and the procedures it knows |
 | `tavi models replace <connection>/<model> --with <model>` | Move every use of a model (defaults, roles, routines, heartbeats, chats) to another, after listing them and asking (chats that ran on a local connection stay put when the new model is remote); Settings → Models has a Replace button for models that retire |
 | `tavi models sync` | With a free [Rhumb](https://rhumbdata.com) key (`RHUMB_KEY`), say which models in use retire or change, and what could replace them; `serve` checks daily, and `tavi doctor`, Settings → Models, the chat's model picker and `/models` show it |
+| `tavi search` | The web search services: add, test, turn off, and `order` which is asked first (Settings → Abilities → Web search does the same) |
 | `tavi doctor` / `logs` / `backup` | Health, logs and backups |
 | `tavi inspect` | Watch what the running owner does, as ids and numbers: each run, what a model call was given and cost, the memory a turn used and proposed, heartbeat ticks, routine runs and a device's decisions and load; never a prompt, reply or memory's words ([INSPECT.md](docs/INSPECT.md)) |
 

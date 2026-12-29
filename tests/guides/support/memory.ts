@@ -85,8 +85,8 @@ export async function slash(page: Page, text: string): Promise<Locator> {
   return answer;
 }
 
-/** Center → Soul & memory's Memory pane: its header with **Remember**, its settings, proposals and records. */
-export const memoryPane = (page: Page): Locator => page.locator('section.soul-pane[aria-labelledby="memory-title"]');
+/** Center → Memory & skills' Memory pane: its header with **Remember**, its proposals and records. */
+export const memoryPane = (page: Page): Locator => page.locator('section.memory-pane[aria-labelledby="memory-title"]');
 
 /**
  * Sends `text`, which asks Tavi to remember something, and waits for the memory card its `memory.propose` leads to.

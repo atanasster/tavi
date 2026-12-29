@@ -183,7 +183,7 @@ export async function bindMeaningSearch(
   );
   if (!bound.ok) return { ok: false, stop: "role", message: bound.message };
   const current = await loadMemorySettings(client, workspaceId);
-  const saved = current.ok ? await saveMemorySettings(client, workspaceId, current.value, [["retrieval", "hybrid"]]) : current;
+  const saved = current.ok ? await saveMemorySettings(client, workspaceId, current.value, ["retrieval", "hybrid"]) : current;
   return saved.ok ? { ok: true } : { ok: false, stop: "retrieval", message: saved.message };
 }
 

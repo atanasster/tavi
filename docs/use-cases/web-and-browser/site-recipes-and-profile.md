@@ -23,7 +23,7 @@ Run `tavi browser recipes`. Each site lists the steps that last led to results, 
 
 ## 3. Read the steps in Settings
 
-Open **Settings → Abilities → Web browser** and scroll to **Site recipes**. Each site shows how many steps it has and when they last worked, with **Save as a site note** and **Forget**; open **Steps** to read them.
+Open **Settings → Abilities → Web browser** and scroll to **Site recipes**. Each site shows how many steps it has and when they last worked, with **Save as a site note**, and **Forget** in its menu; open **Details** to read the steps.
 
 ![Settings → Abilities → Web browser: Browser profile with Clear…, then Site recipes with the site's three steps open](../../assets/use-cases/web-and-browser/site-recipes-and-profile/03-read-the-steps-in-settings.webp)
 
@@ -38,7 +38,7 @@ Run `tavi browser history`. It lists the browser sessions of the last 30 days, n
 
 ## 5. Forget a recipe
 
-When a site has changed and its steps no longer fit, run `tavi browser recipes --forget <host>`, or choose **Forget** beside it in Settings. `tavi browser recipes --forget-all` forgets every site's.
+When a site has changed and its steps no longer fit, run `tavi browser recipes --forget <host>`, or choose **Forget** in its menu in Settings. `tavi browser recipes --forget-all` forgets every site's.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/web-and-browser/site-recipes-and-profile/05-forget-a-recipe-dark.svg">

@@ -43,7 +43,7 @@ Run `tavi search test brave --query "Royal Observatory Greenwich"`. Tavi runs on
 
 ## 5. Keep one provider on
 
-With one provider enabled, Tavi uses it without asking which. Turn the keyless one off with `tavi search disable tavily`, and check with `tavi search list`. To use several in a fixed order instead, name them in `web-providers.json` in the data directory.
+With one provider enabled, Tavi uses it without asking which. Turn the keyless one off with `tavi search disable tavily`, and check with `tavi search list`. To use several instead, say in which order they are asked: `tavi search order brave tavily` asks Tavily only when Brave Search does not answer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/web-and-browser/set-up-web-search/05-keep-one-provider-on-dark.svg">
@@ -52,16 +52,16 @@ With one provider enabled, Tavi uses it without asking which. Turn the keyless o
 
 ## 6. Check them in the canvas
 
-Open **Settings → Abilities → Web search**. It lists the same providers, each with the key it uses by name, and **Test**, **Enable** or **Disable**, and **Remove**.
+Open **Settings → Abilities → Web search**. The provider in use stands first, with **Test**; those that are off are under it, with **Turn on**. Each one's menu has **Turn off** and **Remove…**, and **Details** says which key it uses, by name. With several on, **Move up** changes which is asked first.
 
-![Settings, Web search: tavily keyless and disabled, and brave with the key search.brave, each with Test, Enable or Disable, and Remove](../../assets/use-cases/web-and-browser/set-up-web-search/06-check-them-in-the-canvas.webp)
+![Settings, Web search: Brave Search in use, with Test and a menu, and Tavily under Off, with Turn on](../../assets/use-cases/web-and-browser/set-up-web-search/06-check-them-in-the-canvas.webp)
 
 ## 7. Or add one in the canvas
 
-Choose **Add provider**, pick the provider, give it a **Name**, paste its key and choose **Save**. The canvas stores the key in the same credentials file, as `search.<name>`.
+Choose **Add service**, pick the service, give it a **Name**, paste its key and choose **Save**. The canvas stores the key in the same credentials file, as `search.<name>`.
 
 <!-- cover -->
-![Add a web search provider: Serper chosen, its name serper, and the Serper API key field with Paste the key, above Cancel and Save](../../assets/use-cases/web-and-browser/set-up-web-search/07-or-add-one-in-the-canvas.webp)
+![Add a web search service: Serper chosen, its name serper, and the Serper API key field with Paste the key, above Cancel and Save](../../assets/use-cases/web-and-browser/set-up-web-search/07-or-add-one-in-the-canvas.webp)
 
 ## What Tavi will and won't do
 

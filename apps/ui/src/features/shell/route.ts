@@ -92,6 +92,9 @@ export const SETTINGS_SUBS = {
   abilities: [
     saidCoreEntry("web-search", "nav.abilities.search"),
     saidCoreEntry("browser", "nav.abilities.browser"),
+    saidCoreEntry("flights", "nav.abilities.flights"),
+    saidCoreEntry("prices", "nav.abilities.prices"),
+    saidCoreEntry("video", "nav.abilities.video"),
     // Offered only by an owner that advertises `ideas`.
     saidCoreEntry("ideas", "nav.abilities.ideas"),
   ],
@@ -102,6 +105,23 @@ export const SETTINGS_SUBS = {
 
 /** The pages that have one for each thing on them, named by its id. */
 const SETTINGS_BY_ID: ReadonlySet<SettingsView> = new Set(["hardware", "people", "models"]);
+
+/** The pages under a device's own. */
+const DEVICE_PARTS = ["screen", "voice", "who", "rules", "settings", "about"] as const;
+export type DevicePart = (typeof DEVICE_PARTS)[number];
+const isDevicePart = (name: string): name is DevicePart => (DEVICE_PARTS as readonly string[]).includes(name);
+
+/** Which device a page under Home devices is of, and which part of it: `kitchen`, `kitchen/screen`. */
+export function deviceOfSub(sub: string | undefined): { readonly id: string; readonly part: DevicePart | undefined } | undefined {
+  const [id = "", part = ""] = sub?.split("/") ?? [];
+  return id === "" ? undefined : { id, part: isDevicePart(part) ? part : undefined };
+}
+
+/** The address of a page under `view`: a part of a device's is a step further, and any other is one step whatever is in it. */
+function pathOfSub(view: SettingsView, sub: string): string {
+  const { id, part } = (view === "hardware" ? deviceOfSub(sub) : undefined) ?? { id: sub, part: undefined };
+  return part === undefined ? encodeURIComponent(sub) : `${encodeURIComponent(id)}/${part}`;
+}
 
 /** What a page under `view` is called, where this build has a name for it. */
 export const settingsSubLabel = (view: SettingsView, sub: string | undefined): string | undefined =>
@@ -293,6 +313,9 @@ export function parseRoute(pathname: string, search = ""): PageRoute {
     if (parts.length === 3) return { route: "settings", view: "apps", taskId: undefined, appId: third };
     if (parts[3] === "connect") return { route: "settings", view: "apps", taskId: undefined, appId: third, appConnect: true };
   }
+  // A part of a device's page.
+  if (first === "settings" && second === "hardware" && parts.length === 4 && isDevicePart(parts[3] as string))
+    return { route: "settings", view: "hardware", settingsSub: `${parts[2] as string}/${parts[3] as string}`, taskId: undefined };
   if (first === "settings" && parts.length <= 3) {
     const [, , third] = parts;
     const former = parts.length === 2 && second !== undefined ? FORMER_SETTINGS.get(second) : undefined;
@@ -348,7 +371,7 @@ export function routePath(page: PageRoute): string {
   }
   if (page.route === "settings") {
     if (page.view === DEFAULT_SETTINGS_VIEW) return "/settings";
-    return `/settings/${page.view}${page.settingsSub === undefined ? "" : `/${encodeURIComponent(page.settingsSub)}`}`;
+    return `/settings/${page.view}${page.settingsSub === undefined ? "" : `/${pathOfSub(page.view, page.settingsSub)}`}`;
   }
   if (page.taskId === undefined) return "/";
   const task = `/tasks/${encodeURIComponent(page.taskId)}`;

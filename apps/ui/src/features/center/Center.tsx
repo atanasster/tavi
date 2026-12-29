@@ -17,7 +17,7 @@ import type { CenterFeed } from "./feed.js";
 import { ApprovalsInbox } from "./Inbox.js";
 import { UnseenReminderCards } from "./ReminderNotifications.js";
 import { Schedule } from "./Schedule.js";
-import { SoulAndMemory } from "./Soul.js";
+import { MemoryAndSkills } from "./MemoryAndSkills.js";
 import { useWorkspace } from "../shell/Workspace.js";
 import { type AppRepairItem, CenterRail } from "./CenterRail.js";
 import { translateNow, useT } from "../../lib/i18n.js";
@@ -51,7 +51,7 @@ export function CenterPage({
   skills = false,
   onOpenBrowserSession,
   onPermissions,
-  onModels,
+  onMemorySettings,
   onDoHeartbeatItem,
   onChatAboutHeartbeatItem,
   homeChat = false,
@@ -85,16 +85,16 @@ export function CenterPage({
   readonly onOpenTaskWithPanel?: ((taskId: string, tab: "activity" | "memory") => Promise<void>) | undefined;
   /** A delegated worker's view-only transcript, beside its root chat. */
   readonly onOpenWorker?: ((rootTaskId: string, worker: { readonly taskId: string; readonly label: string }) => Promise<void>) | undefined;
-  /** Whether the owner keeps chat notes (`chat-context`): Soul & memory then lists them across chats. */
+  /** Whether the owner keeps chat notes (`chat-context`): Memory & skills then lists them across chats. */
   readonly chatNotes?: boolean | undefined;
-  /** Whether the owner offers the `skills` command: Soul & memory then lists the workspace's skills. */
+  /** Whether the owner offers the `skills` command: Memory & skills then lists the workspace's skills. */
   readonly skills?: boolean | undefined;
   /** A browser card: its task, at the tool call that opened the session (`openedByCallId`) when there is one. */
   readonly onOpenBrowserSession?: ((taskId: string, callId: string | undefined) => Promise<void>) | undefined;
   /** Settings → Permissions, where an "Always allow" rule is revoked; with a rule, that rule. */
   readonly onPermissions: (ruleId?: string) => void;
-  /** Settings → Models: the memory settings link there for the capture model. */
-  readonly onModels?: (() => void) | undefined;
+  /** Settings → Memory, which Memory & skills links to. */
+  readonly onMemorySettings?: (() => void) | undefined;
   /** Whether Home is on: the heartbeat's first-run offer is shown there, else in the rail. */
   readonly homeChat?: boolean | undefined;
   /** A heartbeat item's *Do it* and *Chat about this*. */
@@ -105,7 +105,7 @@ export function CenterPage({
   const { client, workspaceId } = useWorkspace();
   const decisions = (feed.revisions.approval ?? 0) + (feed.revisions.review ?? 0) + (feed.revisions.question ?? 0);
   /**
-   * The rail's memory proposals were followed: Soul & memory focuses its
+   * The rail's memory proposals were followed: Memory & skills focuses its
    * proposals once, then reports it served the request. Leaving the section
    * first drops it, so a later visit through the nav lands on the section only.
    */
@@ -169,7 +169,7 @@ export function CenterPage({
         ) : section === "heartbeat" ? (
           <Heartbeat key={workspaceId} onChanged={heartbeatChanged} onDoIt={onDoHeartbeatItem} onChat={onChatAboutHeartbeatItem} />
         ) : section === "identity" ? (
-          <SoulAndMemory
+          <MemoryAndSkills
             key={workspaceId}
             summary={feed.summary}
             revision={feed.revisions.memory ?? 0}
@@ -179,8 +179,7 @@ export function CenterPage({
             }
             focusProposals={proposalsFocus}
             onProposalsFocused={proposalsFocused}
-            onModels={onModels}
-            onOpenRoutine={sections === undefined || sections.includes("schedule") ? (routineId) => onOpenRoutine(routineId) : undefined}
+            onSettings={onMemorySettings}
           />
         ) : (
           <Browser

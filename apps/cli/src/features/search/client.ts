@@ -1,11 +1,20 @@
 import { emitError, jsonText } from "../../cli/output.js";
 import { EXIT, reportCommandFailure } from "../../cli/exit.js";
 import { terminalText } from "../../shared/terminal-text.js";
-import { TaviError, type SearchProviderConfig, type SearchWriteResult, type WebSearchResult, type WebSearchKind } from "@tavi/contracts";
+import {
+  DEFAULT_WORKSPACE_ID,
+  TaviError,
+  type SearchOrder,
+  type SearchProviderConfig,
+  type SearchWriteResult,
+  type WebSearchResult,
+  type WebSearchKind,
+} from "@tavi/contracts";
 import { definedOnly, nowTimestamp, plural } from "@tavi/contracts/util";
 import { createLocalCredentialStore } from "../credentials/store.js";
 import { createWebSearchAdapter, searchKeyProblem } from "./web-search.js";
 import type { SearchCommandOptions } from "./parse.js";
+import { saveSearchOrder, searchOrder, webProviderChoices } from "./provider-config.js";
 import { type CliIo, printUnreadableWarning } from "../../cli/io.js";
 import { configOnOwner } from "../../cli/owner.js";
 import { type ResolvedDataDirectory, withStorePreservingOwnership } from "../../cli/store.js";
@@ -28,7 +37,26 @@ export async function searchCommand(options: ResolvedDataDirectory<SearchCommand
           answer.sources.map((entry) => `  ${entry.title ?? new URL(entry.url).hostname}\n    ${entry.url}\n`).join(""),
       ),
     );
-  const printList = (listed: { readonly providers: readonly SearchProviderConfig[]; readonly unreadable?: readonly string[] }): void => {
+  // `order` with nothing to save says what it is, as `list` answers it.
+  const saysOrder = options.action === "order" && options.providers === undefined && options.reset !== true;
+  const action = saysOrder ? "list" : options.action;
+  const orderText = ({ asked, missing = [] }: SearchOrder): string =>
+    missing.length > 0
+      ? `nothing is searched: the order names ${missing.join(", ")}, turned off or gone; turn it on, or save another order with \`tavi search order <id>\`\n`
+      : asked.length > 0
+        ? `asked in this order: ${asked.join(", ")}\n`
+        : "nothing is searched: turn a provider on, or with several say which is asked first with `tavi search order <id> <id>`\n";
+  /** Says beside an answer that no search is made with the providers as they are; an older owner does not know. */
+  const noteOrder = (order: SearchOrder | undefined, providers: readonly SearchProviderConfig[]): void => {
+    if (order === undefined || !providers.some((provider) => provider.enabled)) return;
+    if (order.asked.length === 0 || order.missing !== undefined) io.stderr(`note: ${orderText(order)}`);
+  };
+  const printOrder = (order: SearchOrder): void => print(order, orderText(order));
+  const printList = (listed: {
+    readonly providers: readonly SearchProviderConfig[];
+    readonly unreadable?: readonly string[];
+    readonly order?: SearchOrder;
+  }): void => {
     const unreadable = listed.unreadable ?? [];
     print(
       listed,
@@ -36,14 +64,18 @@ export async function searchCommand(options: ResolvedDataDirectory<SearchCommand
         ? "no search provider is configured; add one with `tavi search add`\n"
         : listed.providers.map(describe).join(""),
     );
+    // One line a provider is what a script reads: that nothing is searched yet is said beside it.
+    noteOrder(listed.order, listed.providers);
     printUnreadableWarning(io, "search provider(s)", unreadable, "Remove them with `tavi search remove <id>`, or restore a backup.");
   };
   const onOwner = await configOnOwner(options.dataDirectory, "search", io, {
     label: `tavi search ${options.action}`,
-    mutates: options.action !== "list" && options.action !== "test",
+    mutates: action !== "list" && action !== "test",
     build: () => ({
-      action: options.action,
+      action,
       ...definedOnly({
+        providers: options.providers === undefined ? undefined : [...options.providers],
+        workspaceId: options.workspaceId,
         providerId: options.providerId,
         // An unknown kind is the owner's to refuse, as the offline command does.
         kind: options.kind as WebSearchKind | undefined,
@@ -53,8 +85,22 @@ export async function searchCommand(options: ResolvedDataDirectory<SearchCommand
       }),
     }),
     render: (result) => {
+      if (saysOrder) {
+        const { order } = result as { order?: SearchOrder };
+        if (order === undefined) {
+          io.stderr("the running `tavi serve` is an older one that does not know the order; restart it\n");
+          return EXIT.unavailable;
+        }
+        printOrder(order);
+        return EXIT.ok;
+      }
       if (options.action === "list") {
-        const listed = result as { providers: readonly SearchProviderConfig[]; unreadable?: readonly string[]; truncated?: boolean };
+        const listed = result as {
+          providers: readonly SearchProviderConfig[];
+          unreadable?: readonly string[];
+          truncated?: boolean;
+          order?: SearchOrder;
+        };
         printList(listed);
         if (listed.truncated === true) io.stderr("note: the owner listed only the first providers\n");
         return EXIT.ok;
@@ -65,7 +111,8 @@ export async function searchCommand(options: ResolvedDataDirectory<SearchCommand
       }
       // As offline: the provider (or what was removed), not the owner's envelope.
       const { result: written, restartRequired } = result as SearchWriteResult;
-      if (options.action === "remove") print(written, `removed ${options.providerId}\n`);
+      if (options.action === "order") printOrder(written as SearchOrder);
+      else if (options.action === "remove") print(written, `removed ${options.providerId}\n`);
       else print(written, describe(written as SearchProviderConfig));
       if (restartRequired) {
         io.stderr("note: provider instances activate at startup; restart `tavi serve` to use this configuration\n");
@@ -86,7 +133,20 @@ export async function searchCommand(options: ResolvedDataDirectory<SearchCommand
         }
       : {}),
   });
-  if (onOwner !== undefined) return onOwner;
+  if (onOwner !== undefined) {
+    if (onOwner === EXIT.ok && (action === "add" || action === "enable"))
+      await configOnOwner(options.dataDirectory, "search", io, {
+        label: "tavi search list",
+        mutates: false,
+        build: () => ({ action: "list" }),
+        render: (result) => {
+          const { order, providers } = result as { providers: readonly SearchProviderConfig[]; order?: SearchOrder };
+          noteOrder(order, providers);
+          return EXIT.ok;
+        },
+      });
+    return onOwner;
+  }
   const notFound = (providerId: string): number => {
     io.stderr(`no search provider ${JSON.stringify(providerId)} is configured (\`tavi search list\`)\n`);
     return EXIT.unavailable;
@@ -96,14 +156,32 @@ export async function searchCommand(options: ResolvedDataDirectory<SearchCommand
     const code = await withStorePreservingOwnership(options.dataDirectory, async (store) => {
       const providers = store.asPort().repositories.searchProviders;
       const now = nowTimestamp();
-      if (options.action === "list") {
+      const choices = webProviderChoices(options.dataDirectory);
+      if (options.action === "list" || options.action === "order") {
         const { providers: all, unreadable } = await providers.list();
-        printList({ providers: all, ...(unreadable.length === 0 ? {} : { unreadable }) });
+        const workspaceId = options.workspaceId ?? DEFAULT_WORKSPACE_ID;
+        const enabled = all.filter((provider) => provider.enabled).map((provider) => provider.providerId);
+        if (options.action === "order" && !saysOrder) {
+          // An owner refuses to start with a choice for a workspace it does not have.
+          if (workspaceId !== DEFAULT_WORKSPACE_ID && !choices.workspaces().includes(workspaceId))
+            throw new TaviError("INVALID_INPUT", `whether there is a workspace ${workspaceId} is known only while \`tavi serve\` runs`);
+          printOrder(saveSearchOrder(choices, workspaceId, options.providers, enabled));
+          return EXIT.ok;
+        }
+        const order = searchOrder(choices, workspaceId, enabled);
+        if (saysOrder) printOrder(order);
+        else printList({ providers: all, order, ...(unreadable.length === 0 ? {} : { unreadable }) });
         return EXIT.ok;
       }
       const providerId = options.providerId;
       // Every action but list names one: the parser asks for it.
       if (providerId === undefined) throw new TaviError("INVALID_INPUT", `tavi search ${options.action} needs a provider id`);
+      if (options.action !== "test") choices.check();
+      const noteNow = async (): Promise<void> => {
+        const { providers: all } = await providers.list();
+        const enabled = all.filter((provider) => provider.enabled).map((provider) => provider.providerId);
+        noteOrder(searchOrder(choices, DEFAULT_WORKSPACE_ID, enabled), all);
+      };
       switch (options.action) {
         case "add": {
           // The owner's rule, offline too: a search key under a search reference that no model connection holds.
@@ -131,19 +209,25 @@ export async function searchCommand(options: ResolvedDataDirectory<SearchCommand
             enabled: true,
             now,
           });
+          choices.offered(providerId);
           print(added, describe(added));
+          await noteNow();
           return EXIT.ok;
         }
         case "remove":
           if (!(await providers.remove(providerId))) return notFound(providerId);
+          choices.withdrawn(providerId);
           print({ removed: providerId }, `removed ${providerId}\n`);
           return EXIT.ok;
         case "enable":
         case "disable": {
           if (!(await providers.setEnabled(providerId, options.action === "enable", now))) return notFound(providerId);
+          if (options.action === "enable") choices.offered(providerId);
+          else choices.withdrawn(providerId);
           const updated = await providers.get(providerId);
           if (updated === undefined) return notFound(providerId);
           print(updated, describe(updated));
+          if (options.action === "enable") await noteNow();
           return EXIT.ok;
         }
         case "test": {

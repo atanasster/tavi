@@ -164,41 +164,22 @@
 
 /* The brief's hint sits under its box, closer than the paragraphs around it, the same space in Settings as in
    the tab's Tune (whose grid gap is that space already). */
-:is(.ideas-settings, .ideas-tune) textarea {
+:is(.ideas-brief, .ideas-tune) textarea {
   display: block;
 }
 
-.ideas-settings textarea + p {
-  margin-top: var(--space-2);
-}
-
-.ideas-tune textarea + p {
-  margin-top: 0;
-}
-
-/* A switch whose words wrap keeps them beside its box, the box on their first line. */
-.ideas-settings p > label:has(> input[type="checkbox"]) {
+.ideas-brief {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-2);
-  align-items: start;
-}
-
-.ideas-settings p > label > input[type="checkbox"] {
-  margin-block-start: calc((1lh - var(--size-check)) / 2);
-}
-
-.ideas-settings .item-row {
-  display: flex;
-  align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1-5) 0;
+  padding: var(--space-4);
 }
 
-.ideas-settings .item-row > span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
+.ideas-brief > .button {
+  justify-self: start;
+}
+
+:is(.ideas-brief, .ideas-tune) textarea + p {
+  margin: 0;
 }
 
 /* The empty chat's suggestions: a row of chips that wraps, and the way to the tab. */

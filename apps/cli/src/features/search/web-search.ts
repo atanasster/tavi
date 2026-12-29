@@ -487,8 +487,8 @@ function withinBound(output: WebSearchResult & { provider: string }): typeof out
  * provider activates it on demand, and the owner calls this again after each
  * search write, so the first provider is offered from the next turn with no
  * restart; disabling or removing excludes it
- * from new calls. One enabled provider is used automatically; several need a
- * selection or fallback chain in web-providers.json. Provider failures may use
+ * from new calls. One enabled provider is used automatically; several need the
+ * order a person saved (`tavi search order`). Provider failures may use
  * the next provider in that chain, while authorization failures, invalid
  * configuration, revocation and cancellation halt dispatch. The tool is an
  * external effect gated by policy and is offered once an available provider
@@ -516,6 +516,7 @@ export async function registerWebSearchTool(
   const cooldowns = rateLimitCooldowns(execution.now ?? Date.now);
   const dispatcher = providerDispatcher({
     execution,
+    choose: "under Settings → Abilities → Web search, with `tavi search order`, or in web-providers.json",
     ...(execution.selection === undefined ? {} : { selection: execution.selection }),
     candidates: async (context) => {
       const candidates = await Promise.all(

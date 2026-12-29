@@ -128,7 +128,7 @@ export function Memory({
         <p className="chat-panel-note meta-sm">{t("chatPanel.memory.proposalsWait", { count: proposals })}</p>
       ) : (
         <CenterLink
-          what={waiting ? t("chatPanel.memory.reviewProposals", { count: proposals }) : t("chatPanel.memory.soul")}
+          what={waiting ? t("chatPanel.memory.reviewProposals", { count: proposals }) : t("chatPanel.memory.center")}
           onCenter={onCenter}
         />
       )}

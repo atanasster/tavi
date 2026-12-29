@@ -369,7 +369,7 @@ async function canvasScene(browser, session) {
   await settled(page, "canvas: schedule");
   await rec.hold(3_000);
   rec.caption("Everything it knows stays in one folder on your machine");
-  await open(page, /^Soul (&|and) memory$/, "/center/identity");
+  await open(page, /^Memory (&|and) skills$/, "/center/identity");
   await settled(page, "canvas: memory");
   await rec.hold(3_000);
   await rec.stop();

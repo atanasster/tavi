@@ -8,27 +8,30 @@ import { withParts } from "../../ui/with-parts.js";
 import { ConnectedApps, type AppsWhere } from "../apps/ConnectedApps.js";
 import { IdeasSettings } from "../ideas/IdeasSettings.js";
 import type { AccountActions } from "../shell/account.js";
-import { AppLink } from "../shell/AppLink.js";
-import { SETTINGS_VIEWS, settingsPath, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
+import { SETTINGS_VIEWS, settingsSubLabel, settingsViewFor, type SettingsView } from "../shell/route.js";
 import { useAdmin, useWorkspace } from "../shell/Workspace.js";
-import { Abilities, WebBrowserSettings } from "./Abilities.js";
+import { Abilities } from "./Abilities.js";
 import { Access } from "./Access.js";
 import { Advanced } from "./Advanced.js";
+import { WebBrowserSettings } from "./BrowserSettings.js";
 import { ChannelsSettings } from "./ChannelsSettings.js";
 import { CredentialsSettings } from "./CredentialsSettings.js";
+import { FlightsSettings } from "./FlightsSettings.js";
 import { Hardware } from "./Hardware.js";
 import { SoloAccount } from "./HomeDefaults.js";
+import { InstructionsSettings } from "./InstructionsSettings.js";
 import { MemorySettings } from "./MemorySettings.js";
 import { ModelBrowser } from "./ModelBrowser.js";
 import { MyAccount } from "./MyAccount.js";
 import { People } from "./People.js";
 import { PermissionsSettings } from "./PermissionsSettings.js";
 import { PluginsSettings } from "./PluginsSettings.js";
-import type { OpenSettings } from "./SettingsLink.js";
+import { PricesSettings } from "./PricesSettings.js";
+import { SettingsUp, type OpenSettings } from "./SettingsLink.js";
 import type { SettingsWaiting } from "./SettingsList.js";
 import { SettingsOverview } from "./SettingsOverview.js";
-import { SystemPromptSettings } from "./SystemPromptSettings.js";
 import { usePointedSetting } from "./use-pointed-setting.js";
+import { VideoSettings } from "./VideoSettings.js";
 import { WebSearchSettings } from "./WebSearchSettings.js";
 
 /** The pages of Settings, under the one route they belong to; the list of them is in the left column (`SettingsNav`). */
@@ -42,6 +45,7 @@ export function Settings({
   onOpen = () => undefined,
   onOpenTask,
   onMemory = () => undefined,
+  onOpenRoutine,
   onModelsChanged,
   onReset,
   onRunSetup,
@@ -72,6 +76,8 @@ export function Settings({
   readonly onOpenTask?: ((taskId: string) => void) | undefined;
   /** Opens what Tavi remembers, in the Center. */
   readonly onMemory?: () => void;
+  /** Opens a routine's page in Schedule. */
+  readonly onOpenRoutine?: (routineId: string) => void;
   /**
    * Leaving Models may have moved the workspace's default, which the footer
    * strip names: it is re-read rather than left to disagree with this view
@@ -151,7 +157,7 @@ export function Settings({
           <People key={sub ?? ""} account={account} personId={sub} onOpen={onOpen} />
         );
       case "hardware":
-        return <Hardware key={sub ?? ""} deviceId={sub} />;
+        return <Hardware key={workspaceId} sub={sub} onOpen={onOpen} />;
       case "access":
         return accounts ? (
           <Access />
@@ -166,12 +172,18 @@ export function Settings({
       case "instructions":
         // Keyed by workspace: the editor's draft belongs to one workspace's prompt,
         // and a switch must remount rather than carry it across.
-        return <SystemPromptSettings key={workspaceId} />;
+        return <InstructionsSettings key={workspaceId} onOpenRoutine={onOpenRoutine} />;
       case "abilities":
         return sub === "web-search" ? (
-          <WebSearchSettings />
+          <WebSearchSettings key={workspaceId} />
         ) : sub === "browser" ? (
           <WebBrowserSettings key={workspaceId} household={accounts} />
+        ) : sub === "flights" ? (
+          <FlightsSettings key={workspaceId} />
+        ) : sub === "prices" ? (
+          <PricesSettings />
+        ) : sub === "video" ? (
+          <VideoSettings key={workspaceId} />
         ) : sub === "ideas" ? (
           ideas ? (
             <IdeasSettings key={workspaceId} />
@@ -206,17 +218,17 @@ export function Settings({
         );
     }
   };
-  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page has its own.
-  const up = under !== undefined ? view : phone && view !== "overview" && apps.appId === undefined ? "overview" : undefined;
+  // Up a page; on a phone, which has no list beside the page, from the others to the list too. An app's page and a device's have their own.
+  const hasOwnUp = apps.appId !== undefined || (view === "hardware" && sub !== undefined);
+  const up = under !== undefined ? view : phone && view !== "overview" && !hasOwnUp ? "overview" : undefined;
   return (
     <>
       {up === undefined ? null : (
-        <nav className="settings-up" aria-label={t("settings.page.up")}>
-          <AppLink className="back-link" href={settingsPath(up)} onFollow={() => onOpen(up)}>
-            <span aria-hidden="true">←</span>{" "}
-            {up === "overview" ? t("settings.overview.title") : SETTINGS_VIEWS.find(({ value }) => value === up)?.label}
-          </AppLink>
-        </nav>
+        <SettingsUp
+          to={[up]}
+          label={up === "overview" ? t("settings.overview.title") : SETTINGS_VIEWS.find(({ value }) => value === up)?.label}
+          onOpen={onOpen}
+        />
       )}
       {page()}
     </>

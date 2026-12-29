@@ -2,7 +2,7 @@
 
 When something about you changes, tell Tavi in a chat: its suggestion says which memory it updates, and you choose **Replace** or **Keep both**. You can also correct a memory in your own words, or have Tavi forget one when you ask. About five minutes.
 
-> **Uses:** memory proposals that update a kept one (`memory.propose`) · the memory card's **Replace** and **Keep both** · Command Center → **Soul & memory** → **Correct** · `memory.forget`
+> **Uses:** memory proposals that update a kept one (`memory.propose`) · the memory card's **Replace** and **Keep both** · Command Center → **Memory & skills** → **Correct** · `memory.forget`
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · facts kept in memory ([Teach Tavi a fact, and make it forget one](remember-and-forget.md))
 
 ## 1. Tell Tavi what changed
@@ -14,7 +14,7 @@ With **Home city: Lives in Lisbon** kept, say in a chat `Remember that I've move
 
 ## 2. Replace the old fact
 
-Choose **Replace**. The card now reads **Replaced**, and the kept memory itself now says the new thing: under **Facts** in **Center → Soul & memory**, **Home city** reads **Lives in Porto**, and its earlier wording stays in its history, so you never keep two answers to one question.
+Choose **Replace**. The card now reads **Replaced**, and the kept memory itself now says the new thing: under **Facts** in **Center → Memory & skills**, **Home city** reads **Lives in Porto**, and its earlier wording stays in its history, so you never keep two answers to one question.
 
 ![The Facts list in the Memory pane: Home city, Lives in Porto, beside Work, Works at Acme as a designer](../../assets/use-cases/memory-and-skills/update-a-memory/02-replace-the-old-fact.webp)
 
@@ -26,7 +26,7 @@ Say something that adds to a kept memory, such as `Remember that I've also start
 
 ## 4. Correct one in your own words
 
-Open **Center → Soul & memory**, find the memory under **Facts** and choose **Correct**. Change its words and save: Tavi writes a new revision and keeps the old one in its history. From the terminal, `tavi memory correct <id> --body "…"` does the same.
+Open **Center → Memory & skills**, find the memory under **Facts** and choose **Correct**. Change its words and save: Tavi writes a new revision and keeps the old one in its history. From the terminal, `tavi memory correct <id> --body "…"` does the same.
 
 ![The Facts list in the Memory pane with Home city open for correcting: its title and text in boxes, with Save correction and Cancel](../../assets/use-cases/memory-and-skills/update-a-memory/04-correct-one-in-your-own-words.webp)
 

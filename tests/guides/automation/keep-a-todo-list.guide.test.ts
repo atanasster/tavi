@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { inDays, SEED_ZONE, spanning } from "../support/automation.js";
+import { inDays, SEED_ZONE } from "../support/automation.js";
 import { dismissChecklist, homeId, lastAnswer, send } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
@@ -62,14 +62,10 @@ walkGuide("automation/keep-a-todo-list", {
     },
     "choose-where-your-to-dos-live": async (walk) => {
       const page = await walk.open("/settings/abilities");
-      const heading = page.getByRole("heading", { name: "Your to-do list" });
-      const choice = page.getByRole("combobox", { name: "to-do list" });
-      await heading.scrollIntoViewIfNeeded();
+      const choice = page.getByRole("combobox", { name: "Your to-do list" });
       await expect(choice.textContent()).resolves.toContain("Tavi");
       expect(walk.tavi("config", "get", "tasks.home")).toMatch(/tasks\.home = tavi/);
-      const span = await spanning(page, heading, choice);
-      await walk.shot(span.box);
-      await span.remove();
+      await walk.shot(page.locator(".setting-row", { has: choice }));
     },
     "take-your-list-with-you": async (walk) => {
       const screen = await walk.terminal({ title: "tavi todos export", args: ["todos", "export"] });

@@ -265,3 +265,16 @@ it.each(["wrapped hook", "upstream refusal", "cross-origin"])("does not reserve 
   expect(attempts).toEqual(["denied"]);
   expect(fallback).not.toHaveBeenCalled();
 });
+
+it("says where the fetch providers are chosen while there are several and none is", async () => {
+  const candidate = (id: string) => ({ id, resolved: {} as never });
+  const options: DispatchedFetchOptions = {
+    execution: { actsIn: () => true } as never,
+    networkMode: "open_web",
+    provider: async () => [candidate("one"), candidate("two")],
+  };
+  await expect(resolveFetchBinding(options, { url }, context)).rejects.toMatchObject({
+    code: "NOT_CONFIGURED",
+    message: expect.stringMatching(/under `fetch` in web-providers\.json, then restart `tavi serve`$/),
+  });
+});

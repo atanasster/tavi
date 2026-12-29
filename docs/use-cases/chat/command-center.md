@@ -30,11 +30,11 @@ Choose **Heartbeat**. When it is on, Tavi checks, inside the hours you allow, wh
 
 ![Center, Heartbeat: On, Check now and Pause, What should I keep an eye on with its suggestions, and When and how](../../assets/use-cases/chat/command-center/04-look-at-the-heartbeat.webp)
 
-## 5. Read Tavi's soul and memory
+## 5. Read what Tavi remembers
 
-Choose **Soul & memory**. **Soul** is the system prompt, in the order the model receives it, which you can replace with **Write a custom prompt**. **Memory** lists what Tavi remembers about you, each with **Correct** and **Forget**, and **Skills** the procedures it can load.
+Choose **Memory & skills**. **Memory** lists what Tavi remembers about you, each with **Correct** and **Forget**, and **Skills** the procedures it can load. **Memory settings** goes to how it remembers, in Settings.
 
-![Center, Soul and memory: Soul with the shipped system prompt in use, beside Memory with one record and its settings](../../assets/use-cases/chat/command-center/05-read-tavi-s-soul-and-memory.webp)
+![Center, Memory and skills: one kept record with Correct and Forget, and Skills below](../../assets/use-cases/chat/command-center/05-read-what-tavi-remembers.webp)
 
 ## 6. See what the browser visited
 

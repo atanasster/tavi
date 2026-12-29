@@ -2,7 +2,7 @@
 
 Tell Tavi something about you once and every later chat can use it; forget it just as easily, and it's erased for good. About five minutes.
 
-> **Uses:** memory (`memory.propose`, the memory card) · `/remember` and `/forget` in a chat · Command Center → **Soul & memory**
+> **Uses:** memory (`memory.propose`, the memory card) · `/remember` and `/forget` in a chat · Command Center → **Memory & skills**
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Ask Tavi to remember something
@@ -38,7 +38,7 @@ Type `/forget 1`. The memory is erased; only a receipt without its words is kept
 
 ## 6. Forget from the Command Center
 
-Open **Center → Soul & memory**: every kept memory is listed under **Facts**, **Preferences** and **Lessons**. Choose **Forget** on one, then **Forget it**. From the terminal, `tavi memory forget <id> --reason "…"` does the same.
+Open **Center → Memory & skills**: every kept memory is listed under **Facts**, **Preferences** and **Lessons**. Choose **Forget** on one, then **Forget it**. From the terminal, `tavi memory forget <id> --reason "…"` does the same.
 
 ![The Memory pane: the vegetarian fact with the confirmation Forget this? It is erased for good, and Forget it](../../assets/use-cases/memory-and-skills/remember-and-forget/06-forget-from-the-command-center.webp)
 

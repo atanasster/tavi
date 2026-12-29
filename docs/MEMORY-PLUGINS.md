@@ -797,7 +797,7 @@ npx vitest run test/conformance.test.ts
 
 An embedder's whole-service override runs the port suite instead: `describeMemoryServiceConformance(name, factory)` (section 1, option 3).
 
-**Install, approve, enable, select.** `set-provider` and each `egress … on` say what they send and need `--yes` (the Center asks the same under *Soul & memory → Settings → More → Provider*); both need a running owner, which knows what is installed:
+**Install, approve, enable, select.** `set-provider` and each `egress … on` say what they send and need `--yes` (Settings → Memory asks the same under *Who keeps it*); both need a running owner, which knows what is installed:
 
 ```bash
 tavi plugins install ./acme-memory-cloud

@@ -371,7 +371,7 @@ function ChatMarks({ row }: { readonly row: TaskListRow }) {
           aria-label={t("sessions.mark.notes", { count: row.chatNotes })}
           title={t("sessions.mark.notes", { count: row.chatNotes })}
         >
-          <Icon name="center-soul" size="sm" />
+          <Icon name="center-memory" size="sm" />
           {row.chatNotes}
         </span>
       )}

@@ -15,7 +15,7 @@ import {
   WIRE_APIS,
 } from "./models-config.js";
 import { ProjectSchema } from "./projects.js";
-import { SEARCH_PROVIDER_ID_PATTERN, WEB_SEARCH_KINDS } from "./web-search.js";
+import { ProviderSelectionSchema, SEARCH_PROVIDER_ID_PATTERN, WEB_SEARCH_KINDS } from "./web-search.js";
 import {
   MAX_SCHEDULE_TOOLS,
   SCHEDULE_DELIVERY_TARGETS,
@@ -195,7 +195,7 @@ export const CredentialsPayloadSchema = z.object({
 });
 export type CredentialsPayload = z.infer<typeof CredentialsPayloadSchema>;
 
-export const SEARCH_ACTIONS = ["list", "add", "remove", "enable", "disable", "test"] as const;
+export const SEARCH_ACTIONS = ["list", "add", "remove", "enable", "disable", "test", "order"] as const;
 
 /**
  * `search`: the web search providers `web_search` tries, as `tavi
@@ -204,6 +204,7 @@ export const SEARCH_ACTIONS = ["list", "add", "remove", "enable", "disable", "te
  * `SearchProviderConfigSchema` (a keyed kind needs its `credentialRef`, SearXNG
  * its `baseUrl`); the others name it by `providerId`. `test` runs one search
  * through the adapter `web_search` uses, with the owner's credential chain.
+ * `order` saves which are asked and in what order, in one workspace.
  */
 export const SearchPayloadSchema = z.object({
   action: z.enum(SEARCH_ACTIONS),
@@ -213,8 +214,22 @@ export const SearchPayloadSchema = z.object({
   baseUrl: z.string().min(1).max(500).optional(),
   /** `test`: what to search for; `tavi` otherwise. */
   query: z.string().min(1).max(500).optional(),
+  /** `order`: the providers asked, the first first; none to forget what was chosen. */
+  providers: ProviderSelectionSchema.shape.providers.optional(),
+  /** `list` and `order`: whose order; the default workspace otherwise. */
+  workspaceId: IdSchema.optional(),
 });
 export type SearchPayload = z.infer<typeof SearchPayloadSchema>;
+
+/** Which providers a search asks, the first first: the next is asked when one does not answer. */
+export interface SearchOrder {
+  /** Empty while none is enabled, and while several are and nobody has chosen: a search is refused then. */
+  readonly asked: readonly string[];
+  /** Somebody chose it; otherwise it is the only enabled one. */
+  readonly chosen: boolean;
+  /** Those chosen that are turned off or gone: while there are any, every search is refused. */
+  readonly missing?: readonly string[];
+}
 
 /**
  * What a `search` write answers beside the provider. `restartRequired` is

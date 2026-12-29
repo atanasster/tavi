@@ -217,7 +217,7 @@ export function PageRoute({
               setRuleFocus(ruleId);
               navigate((current) => ({ ...current, ...settingsPage("permissions") }));
             }}
-            onModels={() => navigate((current) => ({ ...current, ...settingsPage("models") }))}
+            onMemorySettings={() => navigate((current) => ({ ...current, ...settingsPage("memory") }))}
           />
         ) : scheduleOnly ? (
           <div className="center center-alone">
@@ -256,6 +256,7 @@ export function PageRoute({
           account={account}
           onOpen={onOpenSettings}
           onMemory={() => openSection("identity")}
+          onOpenRoutine={openRoutine}
           onAccountChanged={onAccountChanged}
           pluginRevision={feed.revisions.plugin ?? 0}
           apps={{ tab: page.appsTab ?? "connected", appId: page.appId, connect: page.appConnect, query: page.appsQuery }}

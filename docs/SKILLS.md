@@ -19,7 +19,7 @@ action works on the data directory. Each command acts in one workspace
 workspace's operator, whatever `--principal` says. The canvas lists, reviews
 and activates skills but never imports one: `tavi skills import` does.
 
-**In the canvas.** Command Center → Soul & memory lists the workspace's skills:
+**In the canvas.** Command Center → Memory & skills lists the workspace's skills:
 versions waiting for review first, then each skill with its versions and the
 active one. A version opens its text, its hash and provenance, and the changes
 from the version it follows; from there it is approved or rejected, activated,
@@ -114,12 +114,12 @@ for review more than 30 days is shown as expired (`tavi skills list`, `show
 --body` and the Skills panel): nothing rejects it for you, and it stays yours
 to approve or reject, but it no longer counts toward the five. A proposal
 is instructions only: no scripts, no `allowed-tools`, at most 500 lines. The
-review (Soul & memory, or `tavi skills show --body` and `approve --yes`) shows
+review (Memory & skills, or `tavi skills show --body` and `approve --yes`) shows
 its evidence.
 
 **Reviewing a proposal.** One the agent offered on its own ends its turn in the
 canvas with a card, *Save how I did this as a skill?*: **Review** opens it in
-Soul & memory → Skills, **Not now** leaves it waiting there (the card folds to
+Memory & skills → Skills, **Not now** leaves it waiting there (the card folds to
 *Waiting for your review*, in this browser), and **Don't suggest this** rejects
 it, so its topic is not offered again for 30 days. The terminal chat (`tavi
 chat`) prints one line under the call instead — *A skill waits for your review:

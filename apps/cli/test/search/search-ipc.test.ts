@@ -5,6 +5,7 @@ import { SqliteStore } from "../support/database-fixture.js";
 import { afterEach, describe, expect, it } from "vitest";
 import { temporaryDirectories } from "@tavi/test-support";
 
+import { webProviderChoices } from "../../src/features/search/provider-config.js";
 import { searchCommand, type ConfigDependencies } from "../../src/server/config-commands.js";
 
 /**
@@ -32,6 +33,8 @@ async function deps(
     repositories: store.asPort().repositories,
     modelConfig: new ModelConfigService(store.asPort()),
     dataDirectory: directory,
+    webProviders: webProviderChoices(directory),
+    externalSearchIds: () => [],
     target: { source: "default", connectionId: "c", model: "m", workspaceId: "default" },
     videoStatus: () => Promise.resolve({}),
     ...launched,
@@ -106,6 +109,60 @@ describe("the search handler", () => {
       ok: true,
       result: { result: { removed: "free" }, restartRequired: false },
     });
+  });
+
+  it("saves which are asked and in what order, and keeps it in step with what is added, turned off and removed", async () => {
+    const owner = { ...(await deps()), externalSearchIds: () => ["acme.search.account"], knownWorkspace: (id: string) => id === "default" };
+    const order = async (): Promise<unknown> => {
+      const listed = await searchCommand(owner, { action: "list" });
+      return listed.ok ? (listed.result as { order: unknown }).order : listed.error;
+    };
+    const instance = { kind: "searxng", baseUrl: "http://127.0.0.1:8888" } as const;
+    expect(await order()).toEqual({ asked: ["acme.search.account"], chosen: false });
+    await searchCommand(owner, { action: "add", providerId: "one", ...instance });
+    // Several, and nobody has said which: nothing is asked.
+    expect(await order()).toEqual({ asked: [], chosen: false });
+
+    expect(await searchCommand(owner, { action: "order", providers: ["one", "acme.search.account"] })).toEqual({
+      ok: true,
+      result: { result: { asked: ["one", "acme.search.account"], chosen: true }, restartRequired: false },
+    });
+    // It holds from the next search, and the file has it for the next start.
+    expect(owner.webProviders.search("default")?.providers).toEqual(["one", "acme.search.account"]);
+    expect(webProviderChoices(owner.dataDirectory).search("default")?.providers).toEqual(["one", "acme.search.account"]);
+
+    await searchCommand(owner, { action: "add", providerId: "two", ...instance });
+    expect(await order()).toEqual({ asked: ["one", "acme.search.account", "two"], chosen: true });
+    await searchCommand(owner, { action: "disable", providerId: "one" });
+    expect(await order()).toEqual({ asked: ["acme.search.account", "two"], chosen: true });
+    await searchCommand(owner, { action: "enable", providerId: "one" });
+    await searchCommand(owner, { action: "remove", providerId: "two" });
+    expect(await order()).toEqual({ asked: ["acme.search.account", "one"], chosen: true });
+
+    // The only one asked is turned off: it stays chosen, and is said to be missing.
+    await searchCommand(owner, { action: "order", providers: ["one"] });
+    await searchCommand(owner, { action: "disable", providerId: "one" });
+    expect(await order()).toEqual({ asked: [], chosen: true, missing: ["one"] });
+
+    await searchCommand(owner, { action: "order" });
+    expect(await order()).toEqual({ asked: ["acme.search.account"], chosen: false });
+  });
+
+  it("puts no provider in an order that a search would stop at, and none in a workspace it does not have", async () => {
+    const owner = { ...(await deps()), knownWorkspace: (id: string) => id === "default" };
+    await searchCommand(owner, { action: "add", providerId: "one", kind: "tavily" });
+    await searchCommand(owner, { action: "add", providerId: "off", kind: "tavily" });
+    await searchCommand(owner, { action: "disable", providerId: "off" });
+    for (const id of ["off", "nobody"])
+      expect(await searchCommand(owner, { action: "order", providers: ["one", id] })).toMatchObject({
+        ok: false,
+        error: { code: "INVALID_INPUT", message: expect.stringContaining(id) },
+      });
+    expect(await searchCommand(owner, { action: "order", providers: ["one"], workspaceId: "elsewhere" })).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    });
+    expect(owner.webProviders.search("default")).toBeUndefined();
   });
 
   it("refuses what cannot work, names what does not exist, and tests with the owner's credential chain", async () => {

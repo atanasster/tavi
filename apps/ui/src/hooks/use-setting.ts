@@ -6,6 +6,12 @@ import type { Outcome } from "../lib/ipc.js";
 /** How long a row says that its change was saved. */
 export const SAVED_SAID_MS = 4_000;
 
+/**
+ * What a save answers when the owner wants a yes first and the page is asking for it: the value from before is put back,
+ * and nothing went wrong.
+ */
+export const ASKED: Outcome<never> = { ok: false, message: "" };
+
 /** A setting on its row: what it shows now, and how its last change went. */
 export interface Setting<T> {
   readonly value: T;
@@ -22,7 +28,8 @@ export interface Setting<T> {
 /**
  * One setting that saves as it is changed. The new value shows at once; `save` sends it, and answers as soon as the
  * owner has it. It may start reading `value` again but must not wait for that: a `value` that comes before `save` has
- * answered is not shown. Refused, the value from before is put back and `error` says why.
+ * answered is not shown. Refused, the value from before is put back and `error` says why, unless the page is asking the
+ * reader first (`ASKED`).
  * A change made while one is on its way is sent after it, and of several only the last: a slider dragged across its
  * track does not send every step. `justSaved` is for a page drawn anew by the very change (another language), which
  * still says that it was saved.
@@ -76,7 +83,7 @@ export function useSetting<T>(
     if (outcome.ok) setSaved(true);
     else {
       setChosen(undefined);
-      setError(outcome.message);
+      if (outcome !== ASKED) setError(outcome.message);
     }
   };
   const set = (next: T): void => {

@@ -1,21 +1,21 @@
-# Give Tavi a name and a voice (Soul, base instructions)
+# Give Tavi a name and a voice (base instructions)
 
 Change the base instructions every chat runs under, so Tavi answers to a name you choose and writes the way you like, then give one chat a voice of its own. About five minutes.
 
-> **Uses:** the base system prompt (**Center → Soul & memory → Soul**, Settings → Instructions, `tavi system-prompt show`) · a chat's own instructions (the chat panel's **Setup** tab, under **Instructions**)
+> **Uses:** the base system prompt (**Settings → Instructions**, `tavi system-prompt show`) · a chat's own instructions (the chat panel's **Setup** tab, under **Instructions**)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
-## 1. Open Soul
+## 1. Open the instructions
 
-Open **Center → Soul & memory**. **Soul** lists the layers a new chat's instructions are built from, in the order the model receives them, each with its length: the shipped default, then the runtime facts and the memory and skills context Tavi writes for every call.
+Open **Settings → Instructions**. **What you write** holds your own prompt, and says the shipped default is in use. **What a chat starts with** lists the layers a new chat's instructions are built from, in the order the model receives them, each with its length: the shipped default, then the runtime facts and the memory and skills context Tavi writes for every call.
 
-![Soul: the layers Shipped default, Runtime facts and Memory and skills context, and below them the Your prompt tab with the shipped default in use](../../assets/use-cases/memory-and-skills/soul-and-identity/01-open-soul.webp)
+![Settings, Instructions: the Your prompt tab with the shipped default in use, and under it the layers Shipped default, Runtime facts and Memory and skills context](../../assets/use-cases/memory-and-skills/soul-and-identity/01-open-the-instructions.webp)
 
 ## 2. Write your own prompt
 
 On **Your prompt**, choose **Write a custom prompt**: the shipped text becomes yours to edit. Change its first line to the name you want, such as `You are Wren, a local-first assistant.`, add a line on how to write, such as `Your voice: warm, plain and brief. Use British spelling.`, and choose **Save**. Keep the rest: it holds the rules on untrusted content and approvals.
 
-![Your prompt as a draft: You are Wren, a local-first assistant at the top of the box, its count of 20,000 characters, then Save, Discard changes and Use shipped default](../../assets/use-cases/memory-and-skills/soul-and-identity/02-write-your-own-prompt.webp)
+![Your prompt as a draft: You are Wren, a local-first assistant at the top of the box, its count of 20,000 characters, then Save, Discard changes and Restore default](../../assets/use-cases/memory-and-skills/soul-and-identity/02-write-your-own-prompt.webp)
 
 ## 3. Check the layers
 
@@ -47,7 +47,7 @@ Run `tavi system-prompt preview`: the same layers with their lengths, from the s
 
 ## 7. Go back to the shipped default
 
-Run `tavi system-prompt reset`, or choose **Use shipped default** under **Your prompt** and then **Save**. From the next message, chats follow the shipped default again, and Tavi is Tavi.
+Run `tavi system-prompt reset`, or choose **Restore default** under **Your prompt** and then **Save**. From the next message, chats follow the shipped default again, and Tavi is Tavi.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../../assets/use-cases/memory-and-skills/soul-and-identity/07-go-back-to-the-shipped-default-dark.svg">
@@ -63,4 +63,4 @@ Your prompt replaces the shipped default whole, so leave its rules in: without t
 - [Teach Tavi a fact, and make it forget one](remember-and-forget.md)
 - [See what Tavi always knows about you (your profile)](what-tavi-always-knows.md)
 - [Add a skill from a SKILL.md folder](install-a-skill.md)
-- Reference: [CONFIGURATION.md](../../CONFIGURATION.md#system-prompt), [CLI.md](../../CLI.md#tavi-system-prompt), [WEB-UI.md](../../WEB-UI.md#soul--memory)
+- Reference: [CONFIGURATION.md](../../CONFIGURATION.md#system-prompt), [CLI.md](../../CLI.md#tavi-system-prompt), [WEB-UI.md](../../WEB-UI.md#memory--skills)

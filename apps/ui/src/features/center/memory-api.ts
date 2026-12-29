@@ -22,6 +22,7 @@ import {
   type MemoryKind,
   type MemoryListAnswer,
   type MemoryScopeTarget,
+  type MemorySettings,
   type MemoryUsageAnswer,
   type SystemPromptPreview,
 } from "@tavi/contracts";
@@ -36,16 +37,16 @@ export function loadMemorySettings(client: SettingsClient, workspaceId: string):
 }
 
 /**
- * Memory settings changed (each `[key, value]` as `tavi memory config` takes
- * it): the whole section is written once, against the revision the page read,
- * so a change made meanwhile is a conflict the card reports rather than
+ * A memory setting changed (`[key, value]` as `tavi memory config` takes
+ * it): the whole section is written, against the revision the page read,
+ * so a change made meanwhile is a conflict the page reports rather than
  * replaces. Only the workspace operator's write is taken.
  */
 export async function saveMemorySettings(
   client: SettingsClient,
   workspaceId: string,
   current: Pick<WorkspaceSettingsAnswer, "settings" | "revision">,
-  changes: readonly (readonly [MemoryConfigKey, string])[],
+  [key, value]: readonly [MemoryConfigKey, string],
   /**
    * The disclosure hybrid recall on a remote embedding connection needs, accepted for the connection it named
    * (its refusal's `details.connectionId`): the owner refuses without it, and refuses again with the new
@@ -55,9 +56,9 @@ export async function saveMemorySettings(
   /** Personal memory embedded through the remote connection too, or not: on only after its own disclosure is `confirmed`. Absent: unchanged. */
   retrievalPersonal?: boolean,
 ): Promise<Outcome<WorkspaceSettingsAnswer>> {
-  let section = current.settings.memory;
+  let section: MemorySettings;
   try {
-    for (const [key, value] of changes) section = withMemoryConfig(section, key, value);
+    section = withMemoryConfig(current.settings.memory, key, value);
   } catch (error) {
     return { ok: false, message: errorMessage(error) };
   }
@@ -68,7 +69,7 @@ export async function saveMemorySettings(
       action: "set",
       workspaceId,
       key: "memory",
-      value: JSON.stringify(section ?? {}),
+      value: JSON.stringify(section),
       expectedRevision: current.revision,
       ...(confirmedConnection === undefined ? {} : { confirmed: true, confirmedConnection }),
       ...(retrievalPersonal === undefined ? {} : { retrievalPersonal }),

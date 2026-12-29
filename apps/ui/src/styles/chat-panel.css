@@ -545,7 +545,7 @@ button.chat-panel-item:hover {
   color: hsl(var(--warning));
 }
 
-.chat-panel-body .soul-layers {
+.chat-panel-body .prompt-layers {
   padding: var(--space-1) 0;
 }
 

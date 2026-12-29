@@ -75,6 +75,14 @@ const DEVICES = [
   },
 ] as const;
 
+/** Which reading is what, and in which room. */
+const PLACED = [
+  ["mini-tavi/air.temp", "temperature", "Living room"],
+  ["mini-tavi/air.hum", "humidity", "Living room"],
+  ["mini-tavi/air.co2", "co2", "Living room"],
+  ["kitchen/air.temp", "temperature", "Kitchen"],
+] as const;
+
 export interface Home extends Session {
   /** Lets go of the devices; the session itself is cleaned up as any other (`cleanUp`). */
   readonly close: () => Promise<void>;
@@ -136,6 +144,11 @@ export async function openHome(seed: Parameters<typeof openSession>[0]["seed"] =
   const close = async (): Promise<void> => void (await Promise.allSettled(devices.map(async (device) => await device.close())));
   try {
     for (const device of DEVICES) devices.push(await connect(session, device));
+    // Rooms, so that the pages about readings and screens have something to say.
+    for (const [sensor, is, room] of PLACED) tavi("sensor", "place", sensor, "--is", is, "--room", room);
+    tavi("sensor", "history", "--kinds", "temperature,co2");
+    tavi("device", "shows", "mini-tavi", "--kinds", "temperature,co2", "--asked", "humidity");
+    tavi("device", "rule", "mini-tavi", "--when", "button:stop", "--stop", "kitchen");
   } catch (error) {
     await close();
     throw error;

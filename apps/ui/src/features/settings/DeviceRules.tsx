@@ -1,15 +1,18 @@
-import type { DeviceRuleAsked, DeviceRuleOffers, HardwarePayload, HardwareRules, ServedDeviceInfo, ShownDeviceRule } from "@tavi/contracts";
+import type { DeviceRuleAsked, DeviceRuleOffers, HardwarePayload, HardwareRules, ShownDeviceRule } from "@tavi/contracts";
 import { useState } from "react";
 
-import { useAction } from "../../hooks/use-action.js";
+import { useAction, useFormSubmit } from "../../hooks/use-action.js";
 import { useLoaded } from "../../hooks/use-loaded.js";
 import { LIVE_POLL_MS, usePoll } from "../../hooks/use-poll.js";
 import { useT } from "../../lib/i18n.js";
-import { ask, mapOutcome } from "../../lib/ipc.js";
+import { ask, mapOutcome, type Outcome } from "../../lib/ipc.js";
 import { Button } from "../../ui/Button.js";
 import { Field } from "../../ui/Field.js";
-import { LoadState, PageNote } from "../../ui/Parts.js";
+import { Modal } from "../../ui/Modal.js";
+import { Failure, LoadState, PageNote } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { ActionRow } from "../../ui/SettingRow.js";
 import { useWorkspace } from "../shell/Workspace.js";
 
 type Translate = ReturnType<typeof useT>;
@@ -137,8 +140,8 @@ const testChoices = (t: Translate, { devices }: DeviceRuleOffers): readonly Choi
     ]),
   ]);
 
-/** What a device sets off by itself: the rules there are, and one more. */
-export function DeviceRules({ device: { id, name } }: { readonly device: Pick<ServedDeviceInfo, "id" | "name"> }) {
+/** What a device sets off by itself, each while it is there to: the rules, what its maker suggests, and one more. */
+export function DeviceRules({ id }: { readonly id: string }) {
   const t = useT();
   const { client } = useWorkspace();
   const { data, error, loading, reload, replace } = useLoaded(
@@ -146,80 +149,125 @@ export function DeviceRules({ device: { id, name } }: { readonly device: Pick<Se
     [id],
     { serial: true },
   );
-  // What waits is taken, and what is set off happens, while somebody looks.
+  // What a rule did last is another once it is set off, while somebody looks.
   usePoll(reload, LIVE_POLL_MS);
-  const { busy, note, tone, run } = useAction(() => undefined);
-  const change = async (payload: HardwarePayload, done: string): Promise<boolean> => {
-    let saved = false;
-    await run("rule", async () => {
-      const answer = await ask<HardwareRules>(client, "hardware", payload);
-      if (answer.ok) replace(answer.value);
-      saved = answer.ok;
-      return mapOutcome(answer, () => done);
-    });
-    return saved;
+  const { busy, note, tone, run, say } = useAction(() => undefined);
+  /** The new rule's window, with what it begins from. */
+  const [making, setMaking] = useState<Picked>();
+  const change = async (payload: HardwarePayload): Promise<Outcome<HardwareRules>> => {
+    const answer = await ask<HardwareRules>(client, "hardware", payload);
+    if (answer.ok) replace(answer.value);
+    return answer;
   };
-  // One that can report nothing, and has no rule from before, sets nothing off.
-  if (data !== undefined && data.rules.length === 0 && data.offers.when.length === 0) return null;
+  const rules = data?.rules ?? [];
+  const suggested = (data?.offers.suggested ?? []).flatMap((one) => {
+    const choice = suggestedChoice(one);
+    const at = (data?.offers.when ?? []).findIndex((when) => whenWords(t, when) === whenWords(t, one.when));
+    return choice === undefined || at < 0 ? [] : [{ words: suggestedWords(t, one), picked: { when: String(at), does: choice, test: "" } }];
+  });
+  const canMake = (data?.offers.when.length ?? 0) > 0;
   return (
-    <section aria-label={t("settings.rules.of", { name })}>
-      <h4>{t("settings.rules.title")}</h4>
-      <p className="settings-description">{t("settings.rules.hint")}</p>
+    <>
       <LoadState error={error} reload={reload} loading={loading && data === undefined}>
         <PageNote tone={tone} note={note} />
       </LoadState>
-      {data === undefined || data.rules.length === 0 ? null : (
-        <ul className="rows">
-          {data.rules.map((rule) => {
+      {data === undefined ? null : (
+        <SettingGroup title={t("settings.rules.title")} about={t("settings.rules.hint")}>
+          {rules.map((rule) => {
             const called = (one: string, otherwise = one): string => rule.names[one] ?? otherwise;
             const sentence = t(rule.while === undefined ? "settings.rules.sentence" : "settings.rules.sentenceWhile", {
               when: whenWords(t, rule.when),
               does: doesWords(t, rule.does, called),
               ...(rule.while === undefined ? {} : { while: testWords(t, rule.while, called) }),
             });
+            const how = [
+              ...(rule.inForce ? [] : [t("settings.rules.notInForce")]),
+              ...(rule.last === undefined ? [] : [t(`settings.rules.last.${rule.last.end}`)]),
+            ];
             return (
-              <li key={rule.id} className="row">
-                <span className="credential-name">
-                  <span>{sentence}</span>
-                  {rule.inForce ? null : <span className="meta-sm">{t("settings.rules.notInForce")}</span>}
-                  {rule.last === undefined ? null : <span className="meta-sm">{t(`settings.rules.last.${rule.last.end}`)}</span>}
-                </span>
-                <span className="actions">
-                  <Button
-                    disabled={busy !== undefined}
-                    aria-label={t("settings.rules.removeLabel", { rule: sentence })}
-                    onClick={() => void change({ action: "remove-rule", id, rule: rule.id }, t("settings.rules.removed"))}
-                  >
-                    {t("settings.rules.remove")}
-                  </Button>
-                </span>
-              </li>
+              <ActionRow
+                key={rule.id}
+                label={sentence}
+                {...(how.length === 0 ? {} : { help: how.join(" ") })}
+                busy={busy !== undefined}
+                deeds={[
+                  {
+                    label: t("settings.rules.remove"),
+                    name: t("settings.rules.removeLabel", { rule: sentence }),
+                    onPress: () =>
+                      void run("rule", async () =>
+                        mapOutcome(await change({ action: "remove-rule", id, rule: rule.id }), () => t("settings.rules.removed")),
+                      ),
+                  },
+                ]}
+              />
             );
           })}
-        </ul>
+          <ActionRow
+            label={t("settings.rules.new")}
+            help={t(canMake ? "settings.rules.newHint" : "settings.rules.none")}
+            deeds={
+              canMake ? [{ label: t("settings.rules.make"), asks: true, onPress: () => setMaking({ when: "", does: "", test: "" }) }] : []
+            }
+          />
+        </SettingGroup>
       )}
-      {data === undefined || data.offers.when.length === 0 ? null : (
+      {suggested.length === 0 ? null : (
+        <SettingGroup title={t("settings.rules.suggested")}>
+          {suggested.map(({ words, picked }) => (
+            <ActionRow
+              key={words}
+              label={words}
+              deeds={[
+                {
+                  label: t("settings.rules.use"),
+                  name: t("settings.rules.useLabel", { rule: words }),
+                  asks: true,
+                  onPress: () => setMaking(picked),
+                },
+              ]}
+            />
+          ))}
+        </SettingGroup>
+      )}
+      {making === undefined || data === undefined ? null : (
         <NewRule
           offers={data.offers}
-          busy={busy !== undefined}
-          add={async (rule) => await change({ action: "add-rule", id, rule }, t("settings.rules.added"))}
+          from={making}
+          onClose={() => setMaking(undefined)}
+          add={async (rule) => {
+            const made = await change({ action: "add-rule", id, rule });
+            if (!made.ok) return made.message;
+            say(t("settings.rules.added"));
+            return undefined;
+          }}
         />
       )}
-    </section>
+    </>
   );
+}
+
+/** What is chosen of a new rule: which of what sets it off, by its place, and what it does and tests by their keys. */
+interface Picked {
+  readonly when: string;
+  readonly does: string;
+  readonly test: string;
 }
 
 function NewRule({
   offers,
-  busy,
+  from,
   add,
+  onClose,
 }: {
   readonly offers: DeviceRuleOffers;
-  readonly busy: boolean;
-  readonly add: (rule: DeviceRuleAsked) => Promise<boolean>;
+  readonly from: Picked;
+  /** Why it was refused, or nothing. */
+  readonly add: (rule: DeviceRuleAsked) => Promise<string | undefined>;
+  readonly onClose: () => void;
 }) {
   const t = useT();
-  const [picked, setPicked] = useState({ when: "", does: "", test: "" });
+  const [picked, setPicked] = useState(from);
   const [typed, setTyped] = useState({ words: "", figure: "" });
   const when = offers.when[Number(picked.when || Number.NaN)];
   const does = doesChoices(t, offers, when?.kind === "button.pressed");
@@ -234,88 +282,41 @@ function NewRule({
     act !== undefined &&
     (!act.takes || typed.words.trim() !== "") &&
     (test?.takes !== true || (figure !== "" && Number.isFinite(Number(figure))));
-  const suggested = offers.suggested.flatMap((one) => {
-    const choice = suggestedChoice(one);
-    const at = offers.when.findIndex((when) => whenWords(t, when) === whenWords(t, one.when));
-    return choice === undefined || at < 0 ? [] : [{ words: suggestedWords(t, one), choice, at: String(at) }];
-  });
+  const { saving, failure, submit } = useFormSubmit(
+    whole,
+    async () =>
+      when === undefined || act === undefined
+        ? undefined
+        : await add({ when, does: act.make(typed.words.trim()), ...(test === undefined ? {} : { while: test.make(figure) }) }),
+    onClose,
+  );
   return (
-    <form
-      className="form"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!whole || busy) return;
-        void add({ when, does: act.make(typed.words.trim()), ...(test === undefined ? {} : { while: test.make(figure) }) }).then(
-          (saved) => {
-            if (!saved) return;
-            setPicked({ when: "", does: "", test: "" });
-            setTyped({ words: "", figure: "" });
-          },
-        );
-      }}
-    >
-      {suggested.length === 0 ? null : (
-        <>
-          <p className="meta-sm">{t("settings.rules.suggested")}</p>
-          <ul className="rows">
-            {suggested.map(({ words, choice, at }) => (
-              <li key={words} className="row">
-                <span>{words}</span>
-                <span className="actions">
-                  <Button
-                    aria-label={t("settings.rules.useLabel", { rule: words })}
-                    onClick={() => setPicked({ when: at, does: choice, test: "" })}
-                  >
-                    {t("settings.rules.use")}
-                  </Button>
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      <Field label={t("settings.rules.when")}>
-        {(control) => (
-          <Select {...control} value={picked.when} onChange={({ target }) => setPicked({ ...picked, when: target.value })}>
-            <option value="">{t("settings.rules.choose")}</option>
-            {offers.when.map((one, at) => (
-              <option key={whenWords(t, one)} value={String(at)}>
-                {whenWords(t, one)}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      <Field label={t("settings.rules.then")}>
-        {(control) => (
-          <Select {...control} value={act?.key ?? ""} onChange={({ target }) => setPicked({ ...picked, does: target.value })}>
-            <option value="">{t("settings.rules.choose")}</option>
-            {does.map(({ key, label }) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
-      {act?.takes === true ? (
-        <Field label={t("settings.rules.words")}>
-          <input
-            name="words"
-            value={typed.words}
-            maxLength={500}
-            autoComplete="off"
-            onChange={({ target }) => setTyped({ ...typed, words: target.value })}
-          />
-        </Field>
-      ) : null}
-      {stops || tests.length === 0 ? null : (
-        <Field label={t("settings.rules.onlyWhile")}>
+    <Modal title={t("settings.rules.new")} busy={saving} onClose={onClose}>
+      <form
+        className="form"
+        noValidate
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <Field label={t("settings.rules.when")}>
           {(control) => (
-            <Select {...control} value={test?.key ?? ""} onChange={({ target }) => setPicked({ ...picked, test: target.value })}>
-              <option value="">{t("settings.rules.always")}</option>
-              {tests.map(({ key, label }) => (
+            <Select {...control} value={picked.when} onChange={({ target }) => setPicked({ ...picked, when: target.value })}>
+              <option value="">{t("settings.rules.choose")}</option>
+              {offers.when.map((one, at) => (
+                <option key={whenWords(t, one)} value={String(at)}>
+                  {whenWords(t, one)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+        <Field label={t("settings.rules.then")}>
+          {(control) => (
+            <Select {...control} value={act?.key ?? ""} onChange={({ target }) => setPicked({ ...picked, does: target.value })}>
+              <option value="">{t("settings.rules.choose")}</option>
+              {does.map(({ key, label }) => (
                 <option key={key} value={key}>
                   {label}
                 </option>
@@ -323,23 +324,49 @@ function NewRule({
             </Select>
           )}
         </Field>
-      )}
-      {test?.takes === true ? (
-        <Field label={t("settings.rules.figure")}>
-          <input
-            name="figure"
-            inputMode="decimal"
-            value={typed.figure}
-            autoComplete="off"
-            onChange={({ target }) => setTyped({ ...typed, figure: target.value })}
-          />
-        </Field>
-      ) : null}
-      <div className="actions">
-        <Button type="submit" disabled={busy || !whole}>
-          {t("settings.rules.add")}
-        </Button>
-      </div>
-    </form>
+        {act?.takes === true ? (
+          <Field label={t("settings.rules.words")}>
+            <input
+              name="words"
+              value={typed.words}
+              maxLength={500}
+              autoComplete="off"
+              onChange={({ target }) => setTyped({ ...typed, words: target.value })}
+            />
+          </Field>
+        ) : null}
+        {stops || tests.length === 0 ? null : (
+          <Field label={t("settings.rules.onlyWhile")}>
+            {(control) => (
+              <Select {...control} value={test?.key ?? ""} onChange={({ target }) => setPicked({ ...picked, test: target.value })}>
+                <option value="">{t("settings.rules.always")}</option>
+                {tests.map(({ key, label }) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        )}
+        {test?.takes === true ? (
+          <Field label={t("settings.rules.figure")}>
+            <input
+              name="figure"
+              inputMode="decimal"
+              value={typed.figure}
+              autoComplete="off"
+              onChange={({ target }) => setTyped({ ...typed, figure: target.value })}
+            />
+          </Field>
+        ) : null}
+        <Failure message={failure} />
+        <div className="actions">
+          <Button variant="primary" type="submit" disabled={saving || !whole}>
+            {t("settings.rules.add")}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

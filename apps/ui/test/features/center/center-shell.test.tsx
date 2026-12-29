@@ -210,7 +210,7 @@ describe("the sections an owner offers", () => {
         navigation={address.navigation}
       />,
     );
-    expect(navItems(page)).toEqual(["Activity", "Approvals", "Soul & memory"]);
+    expect(navItems(page)).toEqual(["Activity", "Approvals", "Memory & skills"]);
     expect(address.path()).toBe("/center/identity");
     expect([...page.querySelectorAll(".center-need")].map((need) => need.getAttribute("href"))).toEqual([
       "/center/approvals",

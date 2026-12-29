@@ -31,12 +31,10 @@ describe("the canvas keeps ai-finance's design rules", () => {
     expect(/\.settings-fields \.failure \{[^}]*\}/.exec(canvasCss())?.[0]).toContain("color: hsl(var(--destructive))");
   });
 
-  it("gives every choice of a named group a line of its own, so its words never run into the next one's box", () => {
-    expect(/\n\.choices \{[^}]*\}/.exec(canvasCss())?.[0]).toContain("display: grid");
-    const bare = ["features/settings/DevicePermits.tsx", "features/settings/DeviceSetting.tsx", "features/chat/ChatPermits.tsx"].filter(
-      (path) => [...read(join(root, path)).matchAll(/<fieldset\b[^>]*>/g)].some(([tag]) => !tag.includes('className="choices"')),
-    );
-    expect(bare).toEqual([]);
+  it("says beside each tick what it is for, where a table has no room for its columns", () => {
+    const narrow = /@container \(max-width: 560px\) \{([\s\S]*?)\n\}/.exec(read(join(root, "styles/setting-rows.css")))?.[1];
+    expect(/\.tick-table thead \{([^}]*)\}/.exec(narrow ?? "")?.[1]).toContain("display: none");
+    expect(/\.tick-words \{([^}]*)\}/.exec(narrow ?? "")?.[1]).toContain("display: inline");
   });
 
   it("turns a setting on and off with a switch, never a bare tick, but on the pages not yet made of rows", () => {
@@ -45,10 +43,6 @@ describe("the canvas keeps ai-finance's design rules", () => {
       "ChannelConnectionForm",
       "ChannelPeople",
       "ConnectionSetup",
-      "DeviceHome",
-      "DevicePermits",
-      "DeviceSetting",
-      "GeneralToolSettings",
       "HardwareReview",
       "McpServers",
       "PluginModals",

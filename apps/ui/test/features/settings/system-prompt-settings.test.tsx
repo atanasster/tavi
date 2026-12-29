@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { ClientResponse } from "@tavi/client/browser";
 import type { SystemPromptAnswer } from "@tavi/contracts";
 
-import { SystemPromptSettings } from "../../../src/features/settings/SystemPromptSettings.js";
+import { InstructionsSettings } from "../../../src/features/settings/InstructionsSettings.js";
 import type { SettingsClient } from "../../../src/lib/ipc.js";
 import { InWorkspace } from "../../support/workspace.js";
 import { button, click, mount, rerender, unmountAll } from "../../support/dom.js";
@@ -30,7 +30,6 @@ async function setText(area: HTMLTextAreaElement, value: string): Promise<void> 
   });
 }
 
-const containerText = (container: HTMLElement): string => container.textContent ?? "";
 const field = (container: HTMLElement): HTMLTextAreaElement => {
   const area = container.querySelector("textarea");
   if (area === null) throw new Error("no textarea");
@@ -74,7 +73,7 @@ function customPrompt(text: string, revision: number): NonNullable<SystemPromptA
   };
 }
 
-/** A client whose answers the test scripts, recording every request. */
+/** A client whose answers about the prompt the test scripts, recording each; it has no agents, and its layers never come. */
 function scripted(handler: (payload: Record<string, unknown>, count: number) => ClientResponse): {
   readonly client: SettingsClient;
   readonly sent: Record<string, unknown>[];
@@ -83,7 +82,9 @@ function scripted(handler: (payload: Record<string, unknown>, count: number) => 
   return {
     sent,
     client: {
-      request: (_command: string, payload: unknown) => {
+      request: (command: string, payload: unknown) => {
+        if (command !== "system-prompt") return Promise.resolve(ok({ agents: [], truncated: false }));
+        if ((payload as { action?: string }).action === "preview") return new Promise<never>(() => undefined);
         sent.push(payload as Record<string, unknown>);
         return Promise.resolve(handler(payload as Record<string, unknown>, sent.length));
       },
@@ -96,7 +97,7 @@ const ok = (result: unknown): ClientResponse => ({ ok: true, result });
 /** The editor in `workspaceId`, reading from `client`; `key` as the shell keys it. */
 const editor = (client: SettingsClient, workspaceId = "default", key?: string) => (
   <InWorkspace client={client} workspaceId={workspaceId}>
-    <SystemPromptSettings key={key} />
+    <InstructionsSettings key={key} />
   </InWorkspace>
 );
 
@@ -107,7 +108,7 @@ describe("the system prompt editor", () => {
     expect(container.querySelector("h1")?.textContent).toBe("Instructions");
     expect(field(container).value).toBe(SHIPPED);
     expect(field(container).readOnly).toBe(true);
-    expect(container.textContent).toContain("Built-in default");
+    expect(container.textContent).toContain("Shipped default in use");
     // Nothing to save: an untouched built-in prompt is not a change, and the button says no more than Save.
     expect(button(container, "Save")?.disabled).toBe(true);
     expect(button(container, "Save (use the shipped default)")).toBeUndefined();
@@ -130,7 +131,7 @@ describe("the system prompt editor", () => {
     expect(container.querySelector(".page-note")?.textContent).toBe("Saved. Changes apply from the next message in this workspace.");
     expect(container.textContent).toContain("only stages the change");
     expect(sent.at(-1)).toEqual({ action: "set", workspaceId: "default", text: "  custom base\n", expectedRevision: 0 });
-    expect(container.textContent).toContain("Custom");
+    expect(container.textContent).toContain("Your prompt · revision");
     expect(container.textContent).toContain("revision 1");
     expect(container.textContent).toContain("Saved. Changes apply from the next message in this workspace.");
     // The acknowledgement is the new baseline, so the form is clean.
@@ -211,7 +212,7 @@ describe("the system prompt editor", () => {
     });
     const container = await mount(editor(client));
     // The two states display the same string, and only the mode tells them apart.
-    expect(container.textContent).toContain("Custom");
+    expect(container.textContent).toContain("Your prompt · revision");
     expect(field(container).value).toBe(SHIPPED);
 
     await click(button(container, "Restore default"));
@@ -219,7 +220,7 @@ describe("the system prompt editor", () => {
     await click(button(container, "Save (use the shipped default)"));
     expect(sent.at(-1)).toEqual({ action: "reset", workspaceId: "default", expectedRevision: 2 });
     expect(container.textContent).toContain("Cleared.");
-    expect(container.textContent).toContain("Built-in default");
+    expect(container.textContent).toContain("Shipped default in use");
   });
 
   it("stages a reset without writing until Save is pressed", async () => {
@@ -235,7 +236,7 @@ describe("the system prompt editor", () => {
 
     await click(button(container, "Discard changes"));
     expect(field(container).value).toBe("original");
-    expect(container.textContent).toContain("Custom");
+    expect(container.textContent).toContain("Your prompt · revision");
   });
 
   it("reports an unknown write outcome as unknown, not as a rollback", async () => {
@@ -293,7 +294,7 @@ describe("the system prompt editor", () => {
   it("restores the acknowledged baseline on Discard, not the pre-save load answer", async () => {
     // A successful save updates the acknowledged state but not what `useLoaded`
     // last returned, so Discard must restore the acknowledgement: restoring the
-    // load answer would show "Built-in default · revision 0" for a workspace that
+    // load answer would show "Shipped default in use · revision 0" for a workspace that
     // holds a custom override, and the next save would conflict with itself.
     const { client, sent } = scripted((payload) =>
       payload["action"] === "get" ? ok(answer()) : ok(answer({ custom: customPrompt("saved once", 1) })),
@@ -307,7 +308,7 @@ describe("the system prompt editor", () => {
     await setText(field(container), "an edit I regret");
     await click(button(container, "Discard changes"));
     expect(field(container).value).toBe("saved once");
-    expect(container.textContent).toContain("Custom");
+    expect(container.textContent).toContain("Your prompt · revision");
     expect(container.textContent).toContain("revision 1");
     // The success note described the save this draft was discarded *after*, so it
     // must not still be on screen contradicting the form.
@@ -432,14 +433,13 @@ describe("the system prompt editor", () => {
     await setText(field(host), "draft for two");
     await rerender(editor(client, "one"));
     expect(field(host).value).toBe("prompt for one");
-    expect(containerText(host)).toContain("applies from the next message in one");
 
     await setText(field(host), "saved to one");
     await click(button(host, "Save"));
     expect(sent.at(-1)).toEqual({ action: "set", workspaceId: "one", text: "saved to one", expectedRevision: 1 });
   });
 
-  it("states that every chat runs under the setting from its next message, and shows what is added on top", async () => {
+  it("states that every chat runs under the setting from its next message", async () => {
     const { client } = scripted(() => ok(answer()));
     const container = await mount(editor(client));
     // One story with the status line below it: a new chat, and an existing chat's next message, run under it.
@@ -447,10 +447,6 @@ describe("the system prompt editor", () => {
     expect(container.textContent).not.toContain("Existing chats keep the prompt");
     // The workspace most people have is "this workspace"; another is named by its id.
     expect(container.textContent).toContain("chats in this workspace");
-    expect(container.textContent).toContain("applies from the next message");
-    expect(container.textContent).toContain(`The shipped default (${shipped.templateVersion})`);
-    expect(container.textContent).toContain("compaction summary call uses its own dedicated prompt");
-    // The shipped text is text, not markup the browser would execute.
-    expect(container.querySelector("pre")?.textContent).toBe(SHIPPED);
+    expect(container.textContent).toContain("Changes apply from the next message");
   });
 });

@@ -156,7 +156,7 @@ const NEVER_ONE: ReadonlySet<string> = new Set([
   "center.reminders.noticesMax",
   "center.reminderRows.doneCount",
   "center.heartbeatTargets.full",
-  "center.soul.count",
+  "settings.instructions.count",
 ]);
 
 /**

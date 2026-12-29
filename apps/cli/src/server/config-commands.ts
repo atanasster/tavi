@@ -38,6 +38,7 @@ import {
   type ChatModel,
   type TaskRoutingPort,
   type SearchPayload,
+  type SearchProviderConfig,
   type SearchWriteResult,
   type SystemPromptAnswer,
   type AgentDefinition,
@@ -123,6 +124,7 @@ import {
 } from "../features/schedules/actions.js";
 import { setScheduleWebhook } from "../features/schedules/webhook.js";
 import { setScheduleEmailTrigger } from "../features/schedules/email-trigger.js";
+import { saveSearchOrder, searchOrder, type WebProviderChoices } from "../features/search/provider-config.js";
 import { createWebSearchAdapter, searchKeyProblem } from "../features/search/web-search.js";
 import type { VoiceSetup } from "../features/video/voice-setup.js";
 
@@ -198,6 +200,10 @@ export interface ConfigDependencies {
   readonly launcherBindings?: readonly string[];
   /** `search test`'s transport; `fetch` otherwise (a test's stub). */
   readonly searchFetch?: typeof globalThis.fetch;
+  /** Which search providers each workspace asks, and in what order. */
+  readonly webProviders: WebProviderChoices;
+  /** The search providers a workspace has from plugins. */
+  readonly externalSearchIds: (workspaceId: string) => readonly string[];
   readonly dataDirectory: string;
   /** `serve --video-ffmpeg` / `--video-ffprobe`: the FFmpeg the owner's video tools use, which a video probe uses too. */
   readonly videoBinaries?: { readonly ffmpeg?: string; readonly ffprobe?: string };
@@ -999,10 +1005,29 @@ export function searchCommand(deps: ConfigDependencies, input: SearchPayload): P
   return answering(async () => {
     const providers = deps.repositories.searchProviders;
     const now = deps.now().toISOString();
+    const workspaceId = workspaceOf(input);
+    /** Those a search may ask. */
+    const enabled = (all: readonly SearchProviderConfig[]): readonly string[] => [
+      ...all.filter((provider) => provider.enabled).map((provider) => provider.providerId),
+      ...deps.externalSearchIds(workspaceId),
+    ];
     if (input.action === "list") {
       const { providers: all, unreadable } = await providers.list();
       const { rows, truncated } = bounded(all, CONFIG_LIST_LIMITS.searchProviders);
-      return { providers: rows, truncated, ...(unreadable.length === 0 ? {} : { unreadable }) };
+      const fromPlugins = deps.externalSearchIds(workspaceId);
+      return {
+        providers: rows,
+        truncated,
+        order: searchOrder(deps.webProviders, workspaceId, enabled(all)),
+        ...(fromPlugins.length === 0 ? {} : { fromPlugins }),
+        ...(unreadable.length === 0 ? {} : { unreadable }),
+      };
+    }
+    if (input.action === "order") {
+      if (deps.knownWorkspace?.(workspaceId) === false)
+        throw new TaviError("NOT_FOUND", `workspace ${workspaceId} is not configured on this owner`);
+      const saved = saveSearchOrder(deps.webProviders, workspaceId, input.providers, enabled((await providers.list()).providers));
+      return { result: saved, restartRequired: false } satisfies SearchWriteResult;
     }
     const providerId = required(input.providerId, "a providerId", `search ${input.action}`);
     const existing = async (): Promise<NonNullable<Awaited<ReturnType<typeof providers.get>>>> => {
@@ -1010,6 +1035,7 @@ export function searchCommand(deps: ConfigDependencies, input: SearchPayload): P
       if (found === undefined) throw new TaviError("NOT_FOUND", `no search provider ${JSON.stringify(providerId)} is configured`);
       return found;
     };
+    if (input.action !== "test") deps.webProviders.check();
     switch (input.action) {
       case "add": {
         if (input.kind === undefined) throw new TaviError("INVALID_INPUT", "search add needs a kind");
@@ -1022,15 +1048,19 @@ export function searchCommand(deps: ConfigDependencies, input: SearchPayload): P
           enabled: true,
           now,
         });
+        deps.webProviders.offered(providerId);
         const written: SearchWriteResult = { result: added, restartRequired: false };
         return written;
       }
       case "remove":
         if (!(await providers.remove(providerId))) await existing();
+        deps.webProviders.withdrawn(providerId);
         return { result: { removed: providerId }, restartRequired: false } satisfies SearchWriteResult;
       case "enable":
       case "disable": {
         if (!(await providers.setEnabled(providerId, input.action === "enable", now))) await existing();
+        if (input.action === "enable") deps.webProviders.offered(providerId);
+        else deps.webProviders.withdrawn(providerId);
         // Read back after the write: the row as it now stands.
         const updated = await existing();
         const written: SearchWriteResult = { result: updated, restartRequired: false };

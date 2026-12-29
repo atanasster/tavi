@@ -281,9 +281,9 @@
 /* Long text or JSON shown as is: a tinted block that wraps and scrolls. */
 .routines pre,
 .settings-panel pre,
-.soul-layer-detail pre,
-.soul-layer-detail p,
-.soul-shipped {
+.prompt-layer-detail pre,
+.prompt-layer-detail p,
+.instructions-shipped {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   overflow: auto;

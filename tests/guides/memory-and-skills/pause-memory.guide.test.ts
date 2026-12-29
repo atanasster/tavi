@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 
-import { memoryPane, newChat, slash } from "../support/memory.js";
+import { newChat, slash } from "../support/memory.js";
 import { chats, openSetup, send } from "../support/steps.js";
 import { walkGuide } from "../support/walk.js";
 
@@ -33,23 +33,20 @@ walkGuide("memory-and-skills/pause-memory", {
       await walk.shot(undefined, { mask: [page.locator(".run .markdown")] });
     },
     "stop-tavi-suggesting-memories": async (walk) => {
-      const page = await walk.open("/center/identity");
-      const card = page.locator("section.memory-settings");
-      await card.getByRole("switch", { name: "Learn from chats" }).click();
-      await card.getByText("Off: only what you write yourself.").waitFor();
-      expect(config(walk).capture).toBe("off");
-      // The Memory pane, its settings whole: taller than the space a 800-pixel window leaves it.
-      await page.setViewportSize({ width: 1280, height: 1100 });
-      await walk.shot(memoryPane(page));
+      const page = await walk.open("/settings/memory");
+      const rows = page.getByRole("region", { name: "Remembering", exact: true });
+      await rows.getByRole("switch", { name: "Learn from chats" }).click();
+      await rows.getByText("Tavi remembers only what you write down yourself.").waitFor();
+      await expect.poll(() => config(walk).capture).toBe("off");
+      await walk.shot();
     },
     "pause-memory-everywhere": async (walk) => {
       const page = await walk.page();
-      const card = page.locator("section.memory-settings");
-      await card.getByRole("switch", { name: "Memory", exact: true }).click();
-      await card.getByText(/^Paused: nothing is recalled/).waitFor();
-      expect(config(walk).enabled).toBe(false);
-      await walk.shot(memoryPane(page));
-      await page.setViewportSize({ width: 1280, height: 800 });
+      const rows = page.getByRole("region", { name: "Remembering", exact: true });
+      await rows.getByRole("switch", { name: "Use memory" }).click();
+      await rows.getByText(/^Paused: Tavi recalls and learns nothing/).waitFor();
+      await expect.poll(() => config(walk).enabled).toBe(false);
+      await walk.shot();
     },
     "turn-it-back-on-from-the-terminal": async (walk) => {
       walk.tavi("memory", "config", "enabled", "on");

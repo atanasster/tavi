@@ -130,9 +130,9 @@ export const apps = {
   "apps.disconnect.removeToo": "Also remove this account and its tools",
   "apps.disconnect.revoked": "Its sign-in is revoked where the provider allows it",
   "apps.disconnect.message":
-    "The agent can no longer use this {app} account. {revoke}. What Tavi already remembered stays; delete it in Soul & memory.",
+    "The agent can no longer use this {app} account. {revoke}. What Tavi already remembered stays; delete it in Memory & skills.",
   "apps.disconnect.messageRemoved":
-    "The agent can no longer use this {app} account. {revoke}, and this account is removed. What Tavi already remembered stays; delete it in Soul & memory.",
+    "The agent can no longer use this {app} account. {revoke}, and this account is removed. What Tavi already remembered stays; delete it in Memory & skills.",
   "apps.lend.title": "Let people use {account}?",
   /** `{identity}` is " (the account)" or nothing; `{with}` is `withKey`, `withSignIn` or nothing. */
   "apps.lend.messageRead": "The people you allowed in this workspace will be able to ask Tavi to read your {app}{identity}{with}.",

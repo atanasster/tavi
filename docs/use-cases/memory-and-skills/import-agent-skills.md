@@ -2,7 +2,7 @@
 
 Bring in a skill someone else wrote, in the Agent Skills format other agents use: read every file it carries, approve it, and see the limits Tavi holds it to. About five minutes.
 
-> **Uses:** skills (`tavi skills import ./meeting-minutes`, **Center → Soul & memory → Skills**) · loading a skill in a chat (`skills.read`) · approvals (the approval card)
+> **Uses:** skills (`tavi skills import ./meeting-minutes`, **Center → Memory & skills → Skills**) · loading a skill in a chat (`skills.read`) · approvals (the approval card)
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md)) · a package, as a folder with a `SKILL.md` or as a `.zip`
 
 ## 1. Import the package
@@ -16,7 +16,7 @@ Run `tavi skills import ./meeting-minutes`, naming the package's folder, its `SK
 
 ## 2. Read every file
 
-Open **Center → Soul & memory**, scroll to **Skills** and choose **meeting-minutes@0.3.0** under **Waiting for review**. It says another author wrote it, shows what it says it is compatible with and the tools it declares, then every file, `SKILL.md` first. A script is shown as text: Tavi never runs it.
+Open **Center → Memory & skills**, scroll to **Skills** and choose **meeting-minutes@0.3.0** under **Waiting for review**. It says another author wrote it, shows what it says it is compatible with and the tools it declares, then every file, `SKILL.md` first. A script is shown as text: Tavi never runs it.
 
 <!-- cover -->
 ![meeting-minutes@0.3.0: proposed, its sha256, from archive:meeting-minutes, written by another author: read it before approving, its compatibility, the declared tools Read and Grep as a ceiling, never a grant, Approve and Reject, then SKILL.md, references/template.md and scripts/count_actions.py in full](../../assets/use-cases/memory-and-skills/import-agent-skills/02-read-every-file.webp)

@@ -7,9 +7,13 @@
   const findings = [];
   const dialog = document.querySelector("dialog[open]");
   const CONTROL = ":is(a, button, input, textarea, summary)";
+  // A link among a sentence's words is as high as its line (WCAG 2.5.8 excepts it), and may break over two.
+  const inSentence = (control) =>
+    control.tagName === "A" && [...control.parentElement.childNodes].some((node) => node.nodeType === 3 && node.data.trim().length > 1);
   const controls = dialog === null ? document.querySelectorAll(`.setting-rows ${CONTROL}`) : dialog.querySelectorAll(CONTROL);
   for (const control of controls) {
     if (control.closest("[aria-hidden=true]") !== null || control.classList.contains("visually-hidden")) continue;
+    if (inSentence(control)) continue;
     control.scrollIntoView({ block: "center", behavior: "instant" });
     const box = control.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) continue;
@@ -21,7 +25,8 @@
       [REACH, 0],
     ].filter(([x, y]) => {
       const hit = document.elementFromPoint(middle.x + x, middle.y + y);
-      return hit === null || !control.contains(hit);
+      // A tick is pressed by its words too.
+      return hit === null || !(control.closest("label") ?? control).contains(hit);
     });
     if (missed.length === 0) continue;
     findings.push({

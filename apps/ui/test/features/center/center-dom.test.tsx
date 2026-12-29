@@ -240,7 +240,7 @@ describe("the section nav", () => {
     expect(item("Activity")?.querySelector(".visually-hidden")?.textContent).toBe("4 today");
     expect(item("Approvals")?.querySelector(".visually-hidden")?.textContent).toBe("2 waiting");
     expect(item("Schedule")?.querySelector(".visually-hidden")?.textContent).toBe("4 scheduled");
-    expect(item("Soul & memory")?.querySelector(".visually-hidden")?.textContent).toBe("2 to review");
+    expect(item("Memory & skills")?.querySelector(".visually-hidden")?.textContent).toBe("2 to review");
     expect(item("Browser")?.querySelector(".center-count")).toBeNull();
     expect(item("Approvals")?.getAttribute("aria-current")).toBe("page");
     expect(item("Activity")?.getAttribute("aria-current")).toBeNull();

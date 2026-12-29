@@ -56,10 +56,9 @@ walkGuide("web-and-browser/search-flights", {
       await walk.shot(undefined, { mask: [page.locator("main .markdown")], frame: "answer" });
     },
     "turn-flight-search-off-or-on": async (walk) => {
-      const page = await walk.open("/settings/abilities");
-      await page.getByRole("heading", { name: "Flight search" }).evaluate((heading) => heading.scrollIntoView({ block: "start" }));
+      const page = await walk.open("/settings/abilities/flights");
       // The switch follows the owner: it turns off once the owner has stored the change.
-      await page.getByRole("checkbox", { name: "Search flights with Kiwi.com" }).click();
+      await page.getByRole("switch", { name: "Search for flights" }).click();
       await expect.poll(() => walk.tavi("config", "get", "travel.flightSearch"), { timeout: 15_000 }).toMatch(/travel\.flightSearch = off/);
       await walk.shot();
     },

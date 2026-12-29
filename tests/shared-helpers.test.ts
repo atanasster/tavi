@@ -270,7 +270,7 @@ const RULES: readonly Rule[] = [
       {
         paths: [
           "apps/ui/test/features/center/center-dom.test.tsx",
-          "apps/ui/test/features/center/center-soul.test.tsx",
+          "apps/ui/test/features/center/center-memory.test.tsx",
           "apps/ui/test/features/center/schedules-dom.test.tsx",
           "apps/ui/test/features/chat/store/store.test.ts",
           "apps/ui/test/features/shell/route-module.test.tsx",
@@ -369,7 +369,7 @@ const RULES: readonly Rule[] = [
         paths: [
           "apps/ui/test/features/center/center-dom.test.tsx",
           "apps/ui/test/features/center/center-shell.test.tsx",
-          "apps/ui/test/features/center/center-soul.test.tsx",
+          "apps/ui/test/features/center/center-memory.test.tsx",
           "apps/ui/test/features/center/heartbeat-dom.test.tsx",
           "apps/ui/test/features/center/schedules-dom.test.tsx",
           "apps/ui/test/features/chat-panel/chat-folder.test.tsx",
@@ -380,7 +380,6 @@ const RULES: readonly Rule[] = [
           "apps/ui/test/features/routines/routines-dom.test.tsx",
           "apps/ui/test/features/routines/routines-page.test.tsx",
           "apps/ui/test/features/settings/channels-settings.test.tsx",
-          "apps/ui/test/features/settings/general-settings.test.tsx",
           "apps/ui/test/features/settings/mcp-settings-dom.test.tsx",
           "apps/ui/test/features/takeover/takeover.test.tsx",
           "apps/ui/test/hooks/modal-focus.test.tsx",

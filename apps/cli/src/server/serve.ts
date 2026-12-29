@@ -2641,6 +2641,8 @@ function configDependencies(runtime: TaviRuntime, state: DispatchState, target: 
       confirmed ? replaceModel(runtime, from, to, workspaceId) : previewReplace(runtime, from, to, workspaceId),
     target,
     startupProviders: state.startupProviders,
+    webProviders: runtime.webProviders,
+    externalSearchIds: runtime.externalSearchIds,
     readSecret: runtime.readSecret,
     modelCredential: runtime.modelCredential,
     explicitSystemPrompt: runtime.systemPromptExplicit,
@@ -5656,6 +5658,7 @@ async function dispatchCommand(
             return { ok: true, result: { ...said.result, ...definedOnly({ hidden: await hiddenFromNetwork() }) } };
           },
           doorRuns: async () => (await doorOf(runtime, state)).running(),
+          tools: () => runtime.tools.list().map(({ id }) => id),
           ports: {
             free: async (taken) => await (await import("../features/device/ports.js")).freePorts(taken),
             same: async (port, ports) => await (await import("../features/device/ports.js")).samePort(port, ports),

@@ -4,18 +4,17 @@ import {
   type HardwarePayload,
   type HardwarePermit,
   type HardwarePermitted,
-  type HardwareShown,
   type Permit,
   type ServedDeviceInfo,
 } from "@tavi/contracts";
 import { useState } from "react";
 
 import { useAction } from "../../hooks/use-action.js";
-import { useLoaded } from "../../hooks/use-loaded.js";
 import { translateNow, useT } from "../../lib/i18n.js";
-import { ask, mapOutcome, type Outcome } from "../../lib/ipc.js";
-import { LoadState, PageNote } from "../../ui/Parts.js";
-import { useWorkspace } from "../shell/Workspace.js";
+import { mapOutcome, type Outcome } from "../../lib/ipc.js";
+import { PageNote } from "../../ui/Parts.js";
+import { SettingGroup } from "../../ui/SettingGroup.js";
+import { TickTable } from "../../ui/TickTable.js";
 
 const WORDS = {
   see: "settings.hardware.permitSee",
@@ -25,12 +24,16 @@ const WORDS = {
   look: "settings.hardware.permitLook",
   presence: "settings.hardware.permitPresence",
 } as const satisfies Record<Permit, string>;
+const keyOf = ({ holder }: HardwarePermit): string => `${holder.kind}:${holder.id}`;
+
 /** Whose chats may be told of a device, and what of it: each admin of the household, each other device, and its own. */
 export function DevicePermits({
   device: { id, name, manifests },
+  permits: read,
   save,
 }: {
   readonly device: ServedDeviceInfo;
+  readonly permits: readonly HardwarePermit[];
   readonly save: (permit: Extract<HardwarePayload, { readonly action: "permit" }>) => Promise<Outcome<HardwarePermitted>>;
 }) {
   const t = useT();
@@ -41,53 +44,46 @@ export function DevicePermits({
   /** Whether there is anything to let: its own chat looks through its own camera anyway. */
   const applies = (permit: Permit, itself: boolean): boolean =>
     permit === "operate" ? !itself || runsItsOwn : permit === "configure" ? isSet : permit === "look" ? !itself && sees : true;
-  const { client } = useWorkspace();
-  const { data, error, loading, reload } = useLoaded(() => ask<HardwareShown>(client, "hardware", { action: "show", id }), [id]);
-  /** What the last change left, until the device is another. */
-  const [now, setNow] = useState<{ readonly id: string; readonly permits: readonly HardwarePermit[] }>();
+  /** What the last change left. */
+  const [now, setNow] = useState<readonly HardwarePermit[]>();
   const { busy, note, tone, run } = useAction(() => undefined);
-  const permits = now?.id === id ? now.permits : (data?.permits ?? []);
-  const set = async ({ holder, name: who, can }: HardwarePermit, permit: Permit, on: boolean): Promise<void> => {
+  const permits = now ?? read;
+  const isItself = ({ holder }: HardwarePermit): boolean => holder.kind === "device" && holder.id === id;
+  const may = (one: HardwarePermit, permit: Permit): boolean => applies(permit, isItself(one)) || one.can.includes(permit);
+  const set = async (who: string, permit: Permit, on: boolean): Promise<void> => {
+    const one = permits.find((each) => keyOf(each) === who);
+    if (one === undefined) return;
     // Nothing is read, nor sensed, of what one is not told is there.
-    const next = on ? permitsWhole([...can, permit]) : permit === "see" ? [] : can.filter((one) => one !== permit);
+    const next = on ? permitsWhole([...one.can, permit]) : permit === "see" ? [] : one.can.filter((had) => had !== permit);
     await run("permit", async () => {
-      const saved = await save({ action: "permit", id, who: `${holder.kind}:${holder.id}`, can: [...next] });
-      if (saved.ok) setNow({ id, permits: saved.value.permits });
-      return mapOutcome(saved, () => translateNow("settings.hardware.permitted", { who }));
+      const saved = await save({ action: "permit", id, who, can: [...next] });
+      if (saved.ok) setNow(saved.value.permits);
+      return mapOutcome(saved, () => translateNow("settings.hardware.permitted", { who: one.name }));
     });
   };
   return (
-    <section aria-label={t("settings.hardware.permitsOf", { name })}>
-      <h4>{t("settings.hardware.permits")}</h4>
-      <p className="settings-description">{t("settings.hardware.permitsHint")}</p>
-      <LoadState error={error} reload={reload} loading={loading && data === undefined}>
-        <PageNote tone={tone} note={note} />
-      </LoadState>
-      {permits.map((one) => {
-        const { holder, name: who, can } = one;
-        const itself = holder.kind === "device" && holder.id === id;
-        return (
-          <fieldset className="choices" key={`${holder.kind}:${holder.id}`}>
-            <legend>
-              {itself
-                ? t("settings.hardware.permitItself")
-                : t(holder.kind === "person" ? "settings.hardware.permitPerson" : "settings.hardware.permitDevice", { who })}
-            </legend>
-            {PERMITS.filter((permit) => applies(permit, itself) || can.includes(permit)).map((permit) => (
-              <label key={permit}>
-                <input
-                  type="checkbox"
-                  checked={can.includes(permit)}
-                  // It is always told of itself.
-                  disabled={busy !== undefined || (itself && (permit === "see" || permit === "read"))}
-                  onChange={({ target }) => void set(one, permit, target.checked)}
-                />
-                {t(WORDS[permit])}
-              </label>
-            ))}
-          </fieldset>
-        );
-      })}
-    </section>
+    <SettingGroup title={t("settings.hardware.permits")} about={t("settings.hardware.permitsHint")}>
+      <PageNote tone={tone} note={note} />
+      <TickTable
+        label={t("settings.hardware.permitsOf", { name })}
+        who={t("settings.hardware.permitWho")}
+        columns={PERMITS.filter((permit) => permits.some((one) => may(one, permit))).map((key) => ({ key, label: t(WORDS[key]) }))}
+        rows={permits.map((one) => ({
+          key: keyOf(one),
+          name: isItself(one)
+            ? t("settings.hardware.permitItself")
+            : t(one.holder.kind === "person" ? "settings.hardware.permitPerson" : "settings.hardware.permitDevice", { who: one.name }),
+          ticks: Object.fromEntries(
+            PERMITS.filter((permit) => may(one, permit)).map((permit) => [
+              permit,
+              // It is always told of itself.
+              { on: one.can.includes(permit), fixed: isItself(one) && (permit === "see" || permit === "read") },
+            ]),
+          ),
+        }))}
+        busy={busy !== undefined}
+        onTick={(who, permit, on) => void set(who, permit, on)}
+      />
+    </SettingGroup>
   );
 }

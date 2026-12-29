@@ -15,7 +15,7 @@ import type { UiKey } from "../../locales/en.js";
 import { saidLabels } from "./model.js";
 
 /**
- * Soul & memory's pure reads: what a layer says
+ * Memory & skills's pure reads: what a layer says
  * about where it came from, what a scope is called, how records group, and the
  * usage line. Kept free of React so each is asserted on its own.
  */

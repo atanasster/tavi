@@ -209,7 +209,7 @@ export function CenterRail({
   readonly onSection: (section: CenterSection) => void;
   /** A plain schedule's page: its entry opens there rather than at the section's lists. Absent, the section. */
   readonly onOpenSchedule?: ((scheduleId: string) => void) | undefined;
-  /** The memory proposals were followed: Soul & memory, at its proposals. Absent, the section alone. */
+  /** The memory proposals were followed: Memory & skills, at its proposals. Absent, the section alone. */
   readonly onProposals?: (() => void) | undefined;
   /** Runs an app's repair that needs no page (`repairsInPlace`); absent, every repair is a link. */
   readonly onFixApp?: ((item: AppRepairItem) => Promise<Outcome<unknown>>) | undefined;

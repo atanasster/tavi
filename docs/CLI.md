@@ -2621,7 +2621,7 @@ Keys:
   PDF upload.
 - `video.enabled`: `on` or `off` — whether the video tools (`video.info`,
   `video.frames`, `video.view`, `video.transcribe`, `video.pose`) run. Unset:
-  on. Settings → Abilities has the same switch; see [VIDEO.md](VIDEO.md).
+  on. Settings → Abilities → Video has the same switch; see [VIDEO.md](VIDEO.md).
 - `browser.sessionIdleMinutes`: `0`–`1440` — how many minutes a browser session
   nobody is using stays open before it closes as `idle`; its profile keeps the
   sign-ins. `0` keeps it until it is closed. Unset: 30.
@@ -2914,7 +2914,8 @@ tavi search <action> [options]
 
 #### Actions
 - `add <id> --kind <kind>`: Add a provider. `tavily` runs keyless with no `--credential` (Tavily's keyless mode), else with its API key; `brave` and `serper` need `--credential <ref>` (a key stored with `tavi credentials set`, under `search.<name>` or the kind's own `brave.<name>`/`serper.<name>` — a key stored for anything else, or one a model connection holds, is refused); `searxng` needs `--base-url <url>` — the operator's instance, with `json` in its `search.formats` — and takes no key. A configuration that cannot work is refused (exit `2`), saying why.
-- `list`: The configured providers in insertion order: id, kind, key or instance, enabled. Select dispatch order in `web-providers.json`.
+- `list`: The configured providers in insertion order: id, kind, key or instance, enabled. It says beside them when several are enabled and none is asked; `--format json` has the order (`order.asked`).
+- `order [<id>...]`: Which providers a workspace's searches ask, the first first, at most four: the next is asked only when the one before does not answer. Without ids it prints the order as it is now; `--reset` forgets it. It holds from the next search on, with no restart. A provider added or enabled later is asked last, and one that is removed or disabled leaves the order.
 - `test <id> [--query <text>]`: One search through the same adapter `web_search` uses — on an owner with the owner's own credential chain, offline with the credentials directory's keys (a key an owner resolves another way, a launcher's binding, is not seen there): prints what it answered (exit `0`), or the refusal (exit `1`); a provider that does not exist exits `4`, and a key that breaks the key rule below is refused before any search (exit `2`), offline as on an owner. Offline, it holds the data directory only to read the provider, not while it waits on the network.
 - `remove <id>` (alias `rm`, `delete`), `enable <id>`, `disable <id>`.
 
@@ -2923,10 +2924,12 @@ tavi search <action> [options]
 - `--credential <ref>`: The provider's API key, by credential reference (`tavi credentials set`); `tavily` without one runs keyless; `brave` and `serper` need one.
 - `--base-url <url>`: A `searxng` instance, e.g. `http://127.0.0.1:8888` — `searxng` only, which takes no key (enable `json` in its `search.formats`).
 - `--query <text>`: What `test` searches for (default: `"tavi"`).
+- `--reset`: With `order`, forgets the saved order.
+- `--workspace <id>`: Whose order `order` and `list` are about (default: `default`).
 - `--format <text|json>`: Output format (default: `text`).
 - `--data-dir <path>`: Data directory (default: `$TAVI_DATA_DIR`, else your user data directory).
 
-`web_search` uses a single available provider automatically. If several are available, select one or an explicit fallback chain in [web-providers.json](PLUGINS.md#web-provider-selection-and-receipts). Provider failures may use the next provider; authorization failure, revocation and cancellation stop dispatch.
+`web_search` uses a single available provider automatically. With several, it searches with none until `tavi search order` or Settings → Abilities → Web search says which are asked ([how it is kept](PLUGINS.md#web-provider-selection-and-receipts)). Provider failures may use the next provider; authorization failure, revocation and cancellation stop dispatch.
 
 A provider that answers `429` is left alone for as long as its `Retry-After` says (a minute when it names no time, fifteen minutes at most), in that `tavi serve`: a search is not sent to it meanwhile, and the next provider in the chain is asked. While every provider of the chain waits, `web_search` is refused before the approval gate asks anyone, and the model reads the time it may search again (*Web search is rate limited until 2026-11-17T10:01:30Z: do not call web_search again before then; …*).
 

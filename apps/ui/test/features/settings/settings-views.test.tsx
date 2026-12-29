@@ -7,7 +7,7 @@ import { SettingsNav } from "../../../src/features/settings/SettingsNav.js";
 import { CredentialsSettings } from "../../../src/features/settings/CredentialsSettings.js";
 import { ModelBrowser } from "../../../src/features/settings/ModelBrowser.js";
 import { PasswordInput } from "../../../src/features/settings/PasswordInput.js";
-import { SystemPromptSettings } from "../../../src/features/settings/SystemPromptSettings.js";
+import { InstructionsSettings } from "../../../src/features/settings/InstructionsSettings.js";
 import { WebSearchFormModal } from "../../../src/features/settings/WebSearchFormModal.js";
 import { WebSearchSettings } from "../../../src/features/settings/WebSearchSettings.js";
 import { SETTINGS_SUBS } from "../../../src/features/shell/route.js";
@@ -102,7 +102,7 @@ describe("the settings views", () => {
     // that.)
     const systemPrompt = renderToStaticMarkup(
       <InWorkspace client={client} workspaceId="default">
-        <SystemPromptSettings />
+        <InstructionsSettings />
       </InWorkspace>,
     );
     expect(systemPrompt).toContain("<h1>Instructions</h1>");

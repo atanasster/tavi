@@ -33,7 +33,7 @@
 
 .section-card-head h2,
 .section-card-head h3,
-.soul-pane-head h2 {
+.memory-pane-head h2 {
   margin: 0;
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);

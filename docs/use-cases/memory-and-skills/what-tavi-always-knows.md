@@ -2,7 +2,7 @@
 
 Most memories reach a chat when its words match them, or when you ask what Tavi knows. A few are given to every chat: your lessons (how you want help) and the core facts about you, such as where you live. Together they are your profile. Here's how to fill it and see what's in it. About five minutes.
 
-> **Uses:** memory (`memory.propose`, the memory card) · Command Center → **Soul & memory** → **Remember** · the profile every chat is given ("About the person")
+> **Uses:** memory (`memory.propose`, the memory card) · Command Center → **Memory & skills** → **Remember** · the profile every chat is given ("About the person")
 > **Before you start:** a model connected ([Connect your first model](../get-started/first-model.md)) · Tavi running in the background with `tavi serve` ([Keep Tavi running in the background](../get-started/keep-tavi-running.md)) · the canvas open ([Open the web canvas and walk through Welcome](../get-started/web-canvas-tour.md))
 
 ## 1. Tell Tavi where you live
@@ -13,7 +13,7 @@ In a chat, say `Remember that I live in Lisbon.` and choose **Keep** on the card
 
 ## 2. Teach it a lesson
 
-Open **Center → Soul & memory** and choose **Remember**. Set **Kind** to **Lesson**, write the rule in **What to remember**, for example `When I ask for a recipe, give quantities in grams.`, and choose **Remember**. Every lesson you keep is in your profile.
+Open **Center → Memory & skills** and choose **Remember**. Set **Kind** to **Lesson**, write the rule in **What to remember**, for example `When I ask for a recipe, give quantities in grams.`, and choose **Remember**. Every lesson you keep is in your profile.
 
 ![The Remember form: Kind Lesson, Where Personal, and the recipe rule in What to remember, above the Remember button](../../assets/use-cases/memory-and-skills/what-tavi-always-knows/02-teach-it-a-lesson.webp)
 
@@ -26,7 +26,7 @@ Start a new chat and ask `Plan a relaxed Saturday morning for me, in two lines.`
 
 ## 4. See what's in it
 
-Back in **Center → Soul & memory**, your profile is the **Lessons** list and the facts about you under **Facts**. It holds up to 12 of them, the lessons used most first. To leave something out, **Forget** it; a memory marked sensitive is never in the profile.
+Back in **Center → Memory & skills**, your profile is the **Lessons** list and the facts about you under **Facts**. It holds up to 12 of them, the lessons used most first. To leave something out, **Forget** it; a memory marked sensitive is never in the profile.
 
 ![The Memory pane's records: Facts with Lives in Lisbon, and Lessons with the recipe rule](../../assets/use-cases/memory-and-skills/what-tavi-always-knows/04-see-what-s-in-it.webp)
 

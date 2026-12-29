@@ -450,6 +450,7 @@ async function changeHardware(
           unproven: async () => undefined,
           door: async () => undefined,
           doorRuns: async () => false,
+          tools: () => [],
           pair: undefined,
           ports: { free: async (taken) => await freePorts(taken, host.platform), same: samePort, own: [] },
           listening: undefined,

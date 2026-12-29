@@ -127,7 +127,7 @@ signs in, on how many devices, and the invites nobody answered yet.
   password link, an invite of another admin and a channel sender allowed as
   somebody else's account ask for your password again. So does turning Tailscale on or
   off, and the home network off, in [Access](#access), and letting a board in,
-  approving one, or taking one out in [Hardware](#hardware).
+  approving one, or taking one out in [Home devices](#hardware).
 - A speaker or a screen beside Tavi is the main admin's, whoever talks to it
   ([DEVICE.md](DEVICE.md#in-a-household)); the page says so under the list.
 - With one admin only, the page suggests naming a second, who can help when the
@@ -167,7 +167,9 @@ needs a link from `tavi ui`.
 **Show QR code** opens an address on a phone. An invite, a password link and a
 pairing code carry the address that reaches furthest, and let you choose another.
 
-### Hardware
+<a id="hardware"></a>
+
+### Home devices
 
 **Settings → Home devices**, for an admin, is the home's own small devices and the
 boards they are made of ([DEVICE.md](DEVICE.md#devices-by-name)). Those that wait
@@ -205,53 +207,58 @@ for you come first.
   board's place if you like, name it, and **Let it in**; or **Turn it away**.
 - **Add a device** asks what the home calls it. Once you approve what it is, its chat is among yours, a
   sensor's too, unless it has nothing to be asked, as a box of buttons.
-- **Let a board in** gives a six-digit code for one board, says where the board
-  connects and until when the code is good, and tells you when the board has joined.
-  The page says so when boards cannot join yet: the door is turned on at Tavi's
-  computer, with `tavi door on` and `tavi door serve`
-  ([CLI.md](CLI.md#tavi-door)).
-- **Look at it** opens a device that waits: what it says it is, what it has and can
+- **For the whole home** has what holds for every room and every screen at once: which readings are
+  remembered and for how long, and from where to where a room is comfortable, until you say otherwise for one
+  room, or that a room is outside. It asks before anything remembered is deleted.
+
+Each device is one line of the list, with what it last measured and whether it is online, away or waits for
+you. The line opens the device's own page, which has an address of its own (`/settings/hardware/kitchen`):
+
+- **What waits for you** is at the top: what the device or a new board of it says it is, what it has and can
   do, every text its maker wrote, and what is different from the one you approved.
   **Approve** puts in force what you see, and nothing that came since. A text that
   reads like an instruction, or hid characters, is marked, and you say that you have
   read it first.
-- An opened device also shows what each of its boards measured last and when, or that it
-  is too old to go by, its last button press, its battery, its signal while it is connected,
-  and what its buttons ask. That is set at Tavi's
-  computer, with `tavi device button`. A board on a cable says which port it is on.
-- **Manage** also changes its name, where it stands and what it is in your own words,
-  kept beside its maker's sentence, the language and the voice it speaks with and the only
-  tools its chat may use ([DEVICE.md](DEVICE.md#how-it-speaks)), gives a new board the place
-  of an old one (**Replace**), takes a board out, or removes the device. Its chat
-  stays. While an alarm of it sounds, the page names that sensor and asks once more before it takes the
-  device or the board out. **What it watches** lists its doors and windows and its leak, smoke and carbon
-  monoxide sensors, each as it was last heard, with its room and a name of your own ("Under the sink").
-  A sensor of whether somebody is there is listed too, with its room; what it says is not shown. One that
-  is not heard is never called closed or quiet ([DEVICE.md](DEVICE.md#doors-and-alarms-of-your-own-devices)). **What it measures**, for a device that does, puts its readings in a room, one there is
-  or a new one (each reading in its own, where the device has two of one kind), and says which
-  kinds of reading your home remembers and for how long, which screens show them, and from where to
-  where a room is comfortable. What is remembered and shown is for every room. What is comfortable is
-  too, until you say otherwise for one room, or that a room is outside. The page asks before anything
-  remembered is deleted. **Correct a reading** takes what an instrument
-  you trust shows beside it, has the device measure once more if it can, and sets its correction to
-  the difference; one that cannot is corrected by its last report, and not twice by the same. What
-  was remembered before is not changed, and **Back to uncorrected** takes the correction away
-  ([DEVICE-MANIFEST.md](DEVICE-MANIFEST.md)). **How it is set** shows each setting the device has, such as its volume: the value it
-  says is in force, what was wanted where that is another, and a control to change it, also
-  while the device is away. You can pin a value, so that it comes back when it is changed at the
-  device, and say who may change it. What keeps somebody safe or unseen is only shown
-  ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)). Under **Whose chats are told of it** you say, for each admin and each other
-  device, whether their chats know the device is there, read what it measures, have it
-  say, show and do things without asking you first, look through its camera without asking
-  you first (where it has one), change its preferences without asking you first (where it has
-  settings), and learn whether it senses somebody there; each tick is saved as you make it
-  ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Under **What its own chat may write
-  to** you say which other devices, and which chats with a short name, it may tell or ask something
-  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)). **What it sets off** has a button of it, somebody
-  arriving, or a fall do one thing with no agent asked, such as stopping another device
-  ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)); what its maker suggests is listed to fill the form in.
-  A board that was reset says since when it is gone, and is offered its old
-  place when it joins again.
+- **Now**: how each door, window and alarm of it is, what each of its boards measured last and when, or that it
+  is too old to go by, its last button press, its battery, and its signal while it is connected. A sensor that is
+  not heard is never called closed or quiet
+  ([DEVICE.md](DEVICE.md#doors-and-alarms-of-your-own-devices)), and what a sensor of whether somebody is there
+  says is not shown.
+- **Everyday**: its name, its **Room** (one there is or a new one, and each reading in its own where the device has
+  two of one kind), its volume and its brightness. Each is saved as you change it. A place that is no room, as "By the window", stays
+  when you choose a room, and has a line of its own.
+- **Each door, window, leak, smoke or carbon monoxide sensor** has a group of its own, with its room and a name you
+  give it ("Under the sink"). A sensor of whether somebody is there has a room.
+- **Screen**, for a device that has one: for each kind of reading in your home, whether its screen shows it always,
+  when somebody asks, or never.
+- **Voice**: the language and the voice it speaks with ([DEVICE.md](DEVICE.md#how-it-speaks)).
+- **Who can use it**: a table with a line for each admin and each other device, where you tick whether their chats
+  know the device is there, read what it measures, have it say, show and do things without asking you first, look
+  through its camera without asking you first (where it has one), change its preferences without asking you first
+  (where it has settings), and learn whether it senses somebody there
+  ([DEVICE.md](DEVICE.md#which-chats-may-read-a-device)). Below it are the only tools its own chat may use, and which
+  other devices, and which chats with a short name, that chat may tell or ask something
+  ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
+- **Rules** has a button of it, somebody arriving, or a fall do one thing with no agent asked, such as stopping
+  another device ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)); what its maker suggests is listed to
+  fill the form in.
+- **All its settings** has every setting of the device: the value it says is in force, what was wanted where that is
+  another, and a control to change it, also while the device is away. You can pin a value, so that it comes back when
+  it is changed at the device, and say who may change it. What keeps somebody safe or unseen is only shown
+  ([DEVICE.md](DEVICE.md#what-a-device-is-set-to)).
+- **About this device** has what it is in your own words, kept beside its maker's sentence, its program, what its
+  buttons ask (set at Tavi's computer, with `tavi device button`), its boards and what its maker says.
+  **Correct…** beside a reading takes what an instrument you trust shows, has the device measure once more if it
+  can, and sets its correction to the difference; one that cannot is corrected by its last report, and not twice by
+  the same. What was remembered before is not changed, and **Back to uncorrected** takes the correction away
+  ([DEVICE-MANIFEST.md](DEVICE-MANIFEST.md)).
+  **Let a board in** gives a six-digit code for one board, says where the board connects and until when the code is
+  good, and tells you when the board has joined. The page says so when boards cannot join yet: the door is turned on
+  at Tavi's computer, with `tavi door on` and `tavi door serve` ([CLI.md](CLI.md#tavi-door)). **Replace** gives a new
+  board the place of an old one, and taking a board out is behind **⋯**. A board on a cable says which port it is on.
+  One that was reset says since when it is gone, and is offered its old place when it joins again. **Remove…** is last:
+  its chat stays. While an alarm of the device sounds, the page names that sensor and asks once more before it takes
+  the device or the board out.
 
 Which devices may approve something on their own screen is not here: that is said at
 Tavi's computer, with `tavi device approvals`. `tavi device` does the rest too
@@ -551,8 +558,8 @@ offered where the owner offers Schedule.
 **Details**. One section is open at a time; choosing another's heading opens it
 and folds the one that was open, and choosing the open one's heading folds it.
 Setup opens on **Instructions**, unless a link named another section: a link to
-"this chat's memory", such as a chat's notes in the Command Center's Soul &
-memory, opens it on **Memory**.
+"this chat's memory", such as a chat's notes in the Command Center's Memory &
+skills, opens it on **Memory**.
 
 Setup's **Memory** section starts with the chat's memory switch, a button that
 says **Memory on** or **Memory off**: off, nothing is recalled into the chat
@@ -585,7 +592,7 @@ which carries them. Below, the section shows the prompt the chat's next turn get
 (the workspace's base as it is now, then its instructions) with about how many
 tokens of the context budget it takes before memory and skills (warned when
 close to it or over, when calls are refused), and sends you to Settings →
-Instructions or Soul & memory for the inherited layers. A chat's instructions
+Instructions for the inherited layers. A chat's instructions
 apply wherever the owner runs it: the web canvas, the terminal, Telegram or
 email alike. `tavi tasks instructions <task-id> [show|history|set
 "<text>"|reset]` reads and saves the same instructions from a terminal.
@@ -1057,8 +1064,8 @@ count, and a screen reader hears it too, along with each reminder as it fires
 ![The Command Center's Schedule: reminders and a schedule in the order they run, with the rail of what is waiting and coming up](assets/screens/center-schedule.png)
 
 **Center** is offered when the owner supports it. The chats column becomes its
-section nav: **Activity**, **Approvals**, **Schedule**, **Heartbeat**, **Soul &
-memory** and **Browser**, each with a live count. A section appears only when
+section nav: **Activity**, **Approvals**, **Schedule**, **Heartbeat**, **Memory &
+skills** and **Browser**, each with a live count. A section appears only when
 the owner offers what it reads, and the address of one it does not offer opens
 Activity.
 
@@ -1443,36 +1450,22 @@ when, with **Load more** for older ones. Both lists refresh as decisions arrive
 from anywhere. Calls a rule allowed without asking are not listed; they are in
 the task's transcript.
 
-### Soul & memory
+### Memory & skills
 
-![Soul & memory: the system prompt's parts on the left, memory settings and records on the right](assets/screens/center-memory.png)
+![Memory & skills: what Tavi remembers with its count, proposals and records, and the skills below](assets/screens/center-memory.png)
 
-Soul & memory shows who the agent is told to be and what it knows about you, in
-two panes side by side (stacked on a narrower window), and below them **Chat
-notes**: every chat's notes in one list, each under its chat's name, which opens
-that chat with its panel on Memory.
-
-**Soul** lists the layers a new task's instructions are built from, in the order
-the model receives them, each with its length: the shipped default (struck
-through when your prompt replaces it), your prompt, an agent's persona, and the runtime facts and memory context, which are written per response (open
-**Sample facts** to see an example). **Layers for** shows them for a plain task
-(**None (plain tasks)**, the default) or for one agent. Below it, **Your
-prompt** is the same editor as Settings → Instructions (Save checks the
-revision you started from; if someone saved meanwhile your draft is kept, with
-**Reload saved** and **Copy draft**; **Use shipped default** stages a reset),
-**Persona** picks an agent and edits its persona the same way (for an agent a
-routine runs, it says the routine keeps its own pinned instructions), and
-**Shipped default** shows the built-in prompt read-only. Changes apply from the
-next message.
+Memory & skills shows what the agent knows about you and the skills it follows,
+and between them **Chat notes**: every chat's notes in one list, each under its
+chat's name, which opens that chat with its panel on Memory. How memory works is
+set in Settings → **Memory** (**Memory settings** goes there), and who the agent
+is told to be in Settings → **Instructions**.
 
 **Memory** shows your records and the space they use against your quota, then
-its settings (on or paused, learning from chats, kinds kept without asking,
-sensitive topics, search quality, digest, tidy-up suggestions, limits and the
-memory provider), then what the agent proposes to remember (**Keep** or
-**Discard** each, **Keep all** / **Discard all**), then your memory grouped into
-Facts, Preferences, Lessons and Summaries, with **Past**, search, **Reveal**,
-**Correct**, **Forget** and **Remember**. Other people's memory is never listed,
-only counted per person. Every control is described in [MEMORY.md](MEMORY.md).
+what the agent proposes to remember (**Keep** or **Discard** each, **Keep all** /
+**Discard all**), then your memory grouped into Facts, Preferences, Lessons and
+Summaries, with **Past**, search, **Reveal**, **Correct**, **Forget** and
+**Remember**. Other people's memory is never listed, only counted per person.
+Every control is described in [MEMORY.md](MEMORY.md).
 
 **Skills** (when the owner offers them) lists what waits for review first, then
 every skill with its versions, use count and last use. A version opens its text,
@@ -1544,7 +1537,10 @@ other page opens Account, and a search finds nothing of the others. The pages:
   ([LANGUAGES.md](LANGUAGES.md)), and the time zone the agent states the local
   time in, whose first entry is the zone of Tavi's own computer.
 - **Memory**: whether Tavi remembers and learns from chats, and the way to what
-  it remembers, in Center → Soul & memory ([MEMORY.md](MEMORY.md)).
+  it remembers, in Center → Memory & skills. For whoever may change the
+  workspace's settings, also what is kept without asking, how memories are
+  found, the digest and tidy-ups, the limits, and who keeps them
+  ([MEMORY.md](MEMORY.md#b3-the-memory-settings-section)).
 - **People**: [who signs in](#people), what everyone starts with (the language
   and time zone of whoever chose none), and **People on channels**. Where nobody
   signs in, the page is the people on channels.
@@ -1586,33 +1582,52 @@ other page opens Account, and a search finds nothing of the others. The pages:
   credential `rhumb`), after which the owner checks daily which models in use
   retire, are redirected or change price; with one stored, **Check now** runs
   `tavi models sync` and says what it found.
-- **Instructions**: the built-in base prompt, or a workspace's own, with the
-  shipped text shown and an override saved as a revision.
+- **Instructions**: who the agent is told to be. **What you write** has three
+  tabs: **Your prompt** (the base prompt of every chat, saved as a revision; if
+  someone saved meanwhile your draft is kept, with **Reload saved** and **Copy
+  draft**, and **Restore default** stages a reset), **Persona** (picks an agent
+  and edits its persona the same way; for an agent a routine runs, it says the
+  routine keeps its own pinned instructions, with the way to it) and **Shipped
+  default**, read-only. **What a chat starts with** lists the layers in the order
+  the model receives them, each with its length: the shipped default (struck
+  through when your prompt replaces it), your prompt, an agent's persona, and the
+  runtime facts and memory context, which are written per response (open **Sample
+  facts** to see an example). **Layers for** shows them for a plain task or for
+  one agent. Changes apply from the next message.
 
-  ![Settings → Instructions: the built-in default in an editor with its character count, Save, Discard and Write a custom prompt, and the shipped default folded below](assets/screens/settings-system-prompt.png)
+  ![Settings → Instructions: Your prompt with the shipped default in use, Persona and Shipped default beside it, and under them the layers a chat starts with](assets/screens/settings-system-prompt.png)
 
-- **Abilities**: what Tavi can do besides talking. **Task summaries** (the switch
-  that turns generated task titles and summaries off, and the model that writes
-  them: by default the **Fast** role's model when one is bound, else the model the
-  task itself used, and never a remote model for a task that ran on a local one);
-  **Skill suggestions** (whether the agent may offer, unasked, to save a
-  procedure that worked as a skill for your review: `skills.suggestions`);
-  **Your to-do list** (Tavi's own list, or a task app connected as an MCP server
-  that this workspace allows and has enabled: `tasks.home`); **Flight search**;
-  **Share prices**; **Video** (**Let the agent read videos**, `video.enabled`, and
-  how many days videos from chats and uploads are kept; [VIDEO.md](VIDEO.md)). It
-  leads to three pages of its own:
-  - **Web search**: add, test, enable, disable and remove providers, each named
-    once by its kind (its own id beside it only when that differs).
-  - **Web browser**: **Browser thumbnails** (the hosts whose pages never get one,
-    comma-separated, `*.example.com` for a domain and its subdomains, `none` to
-    block no host by name, with **Reset to defaults**); **Browser profile**,
-    cleared here where nobody signs in and under Account otherwise; and the site
-    recipes, each with **Save as a site note** (a proposed note in the data
-    directory's `site-notes/`, shown off with the `tavi browser site-notes --on
-    <id>` that turns it on) and **Forget** (see [BROWSER.md](BROWSER.md)).
-  - **Ideas** (when the owner offers it): what Ideas hides, mutes and excludes,
-    and turning them off. See [IDEAS.md](IDEAS.md).
+- **Abilities**: what Tavi can do besides talking. Each row that leads to a page
+  says how it is now. On the page itself are **Titles and summaries** (whether a
+  finished task gets a title and a line about it) with **Who writes them** (by
+  default the **Fast** role's model when one is bound, else the model the task
+  itself used, and never a remote model for a task that ran on a local one);
+  **Skill suggestions** (whether Tavi may offer, unasked, to save how it did
+  something as a skill for your review: `skills.suggestions`); and **Your to-do
+  list** (Tavi's own list, or a task app connected as an MCP server that this
+  workspace allows and has enabled: `tasks.home`). The pages are:
+  - **Web search**: the services a search asks, in the order it asks them, with
+    **Move up**, **Test**, **Turn off** and **Remove…**; those that are on and not
+    asked; and those that are off. A second service added beside the only one is
+    asked last. Where several are on and nobody chose, Tavi searches with none, and
+    the page says so and takes the choice. A service's own name, its address and
+    the name of its key are behind **Details**. The order holds from the next
+    search on.
+  - **Web browser**: **Sites that leave no picture** (the hosts whose pages never
+    get a thumbnail, comma-separated, `*.example.com` for a domain and its
+    subdomains, `none` for no host), with the way back to the usual ones once you
+    changed it; **Browser profile**, cleared here where nobody signs in and under
+    Account otherwise; and the site recipes, each with **Save as a site note** (a
+    proposed note in the data directory's `site-notes/`, shown off with the `tavi
+    browser site-notes --on <id>` that turns it on), its steps behind **Details**,
+    and **Forget** in its menu (see [BROWSER.md](BROWSER.md)).
+  - **Flights**: whether Tavi searches for flights with Kiwi.com, whether it looks
+    at Google Flights too, and the SerpApi key that prices return trips there.
+  - **Share prices**: the Finnhub key they come from.
+  - **Video**: whether Tavi reads videos, and how many days those from chats and
+    uploads are kept ([VIDEO.md](VIDEO.md)).
+  - **Ideas** (when the owner offers it): whether Tavi looks for ideas, what they
+    may read, and all that you hid, to bring back. See [IDEAS.md](IDEAS.md).
 - **Apps**: the apps Tavi can use, their accounts, sites and tool decisions, with
   a **Discover** catalog (`/settings/apps`, `/settings/apps/discover`,
   `/settings/apps/<app>`), and the way to **Channels**. See [APPS.md](APPS.md)
@@ -1729,7 +1744,7 @@ the main column until the chat or page is ready:
 | `/tasks/<taskId>` | The chat, reading that session |
 | `/tasks/<taskId>/<tab>` | The same, with the chat panel open on `activity`, `files` or `setup`. An address from before still opens: `schedule` opens Activity, and `memory`, `instructions` and `details` open Setup with that section open; the address bar is corrected to `activity` or `setup` |
 | `/tasks/<taskId>/plugin:<plugin-id>/<contribution-id>` | The same, on a plugin's tab |
-| `/center`, `/center/<section>` | The Command Center at `activity` (the default), `approvals`, `schedule`, `heartbeat`, `identity` (Soul & memory) or `browser` |
+| `/center`, `/center/<section>` | The Command Center at `activity` (the default), `approvals`, `schedule`, `heartbeat`, `identity` (Memory & skills) or `browser` |
 | `/center/schedule/routines/<routineId>` | A routine's page; `/runs/<runId>` beneath it is one of its runs |
 | `/center/schedule/reminders/<reminderId>` | A reminder's page |
 | `/center/schedule/schedules/<scheduleId>` | A plain schedule's page |
@@ -1825,7 +1840,7 @@ focus and selected states 3:1 in both themes, checked from the tokens by
 
 The layout has five breakpoints, named once in `apps/ui/src/styles/breakpoints.css`
 as `@custom-media` and read by every stylesheet as `@media (--phone)`: `--phone`
-(up to 720px), `--wide` (from 960px: Soul & memory's two panes, Welcome's step
+(up to 720px), `--wide` (from 960px: Welcome's step
 rail), `--overlay` (721–1279px: the chat panel over the transcript),
 `--undocked` (below 1280px: the Command Center's rail under its section) and
 `--short` (up to 500px tall, a phone on its side: the transcript keeps the

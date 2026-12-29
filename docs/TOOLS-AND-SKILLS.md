@@ -312,7 +312,7 @@ Permissions and `tavi permissions list`, and never put back once removed
 | `seeded-todos` | `todos.*` | every to-do change, an add included, in a tainted chat, once (the taint step comes before allow rules) |
 | `seeded-web-search` | `web_search` | a query shaped like a secret, in any chat; under taint, a query shaped like data leaving, or any search once the chat also holds private data |
 | `seeded-memory-propose` | `memory.propose` | nothing: the proposal waits for review on its card |
-| `seeded-skills-propose` | `skills.propose` | nothing: the proposal waits for review in Soul & memory, and an unasked offer is still refused after untrusted content |
+| `seeded-skills-propose` | `skills.propose` | nothing: the proposal waits for review in Memory & skills, and an unasked offer is still refused after untrusted content |
 
 See [AUTOMATION.md](AUTOMATION.md#reminders) and
 [SECURITY-MODEL.md](SECURITY-MODEL.md#a-web-searchs-query).
@@ -607,7 +607,7 @@ run: a package is opaque text. See [SKILLS.md](SKILLS.md).
   past 30 days shows as expired and stops counting toward the five. A
   proposal cannot set `allowed-tools`.
 - **Review** happens in `tavi skills show --body` and `approve` (which print
-  the text and hash), `reject`, `disable`, or Command Center → Soul & memory,
+  the text and hash), `reject`, `disable`, or Command Center → Memory & skills,
   which shows a version's diff from the one it follows.
 
 ### The context listing

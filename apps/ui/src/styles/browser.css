@@ -168,13 +168,6 @@
   font-size: var(--text-sm);
 }
 
-/* Settings → Abilities → Web browser: the no-thumbnail host list, wide enough to read. */
-.thumbnail-hosts {
-  flex: 1 1 var(--basis-list);
-  min-width: 0;
-  max-width: var(--width-sheet);
-}
-
 /* Last, so it outranks every rule that animates the sheet. */
 @media (prefers-reduced-motion: reduce) {
   .chat-panel.sheet-half,

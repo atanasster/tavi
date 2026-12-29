@@ -39,7 +39,7 @@ function fixture() {
       call,
     ),
   }));
-  const dispatcher = providerDispatcher({ execution, candidates: async () => candidates, selection: () => selection });
+  const dispatcher = providerDispatcher({ execution, candidates: async () => candidates, choose: "in a test", selection: () => selection });
   const dispatch = async (reserve?: () => Promise<void>) => {
     const binding = await dispatcher.resolve(context);
     return dispatcher.dispatch({

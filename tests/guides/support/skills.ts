@@ -11,7 +11,7 @@ import { ownerStopped } from "./walk.js";
 /**
  * What the skills guides' walks share: the workspace's skill versions read back
  * as `tavi skills list` gives them, a fixture package's path, the canvas's
- * Skills section in Soul & memory and one version opened in it, and stopping
+ * Skills section in Memory & skills and one version opened in it, and stopping
  * the walk's owner for the commands that work on the data directory alone.
  */
 
@@ -45,10 +45,10 @@ export const fixture = (slug: string, ...path: string[]): string => join("tests/
 /** The same fixture, absolute. */
 export const fixturePath = (slug: string, ...path: string[]): string => join(root, fixture(slug, ...path));
 
-/** Soul & memory's Skills section, scrolled to the top of the window. */
+/** Memory & skills' Skills section, scrolled to the top of the window. */
 export async function skillsSection(open: (route: string) => Promise<Page>): Promise<{ page: Page; section: Locator }> {
   const page = await open("/center/identity");
-  const section = page.locator("section.soul-skills");
+  const section = page.locator("section.skills");
   // Its name is the version, the skill's id before it in words only a screen reader reads (spaced or not).
   await section.getByRole("heading", { name: "Skills", exact: true }).waitFor();
   await section.evaluate((element) => element.scrollIntoView({ block: "start" }));
@@ -57,7 +57,7 @@ export async function skillsSection(open: (route: string) => Promise<Page>): Pro
 
 /** Opens `skillId@version` from the Skills section's list, and waits for its text, hash and provenance. */
 export async function openVersion(page: Page, skillId: string, version: string): Promise<Locator> {
-  const section = page.locator("section.soul-skills");
+  const section = page.locator("section.skills");
   // Its name is the version, the skill's id before it in words only a screen reader reads (spaced or not).
   await section
     .getByRole("button", { name: new RegExp(`(^|[\\s·])${skillId}@\\s?${version.replace(/[.]/g, "\\.")}$`) })
@@ -68,7 +68,7 @@ export async function openVersion(page: Page, skillId: string, version: string):
       const offered = await section.getByRole("button").evaluateAll((buttons) => buttons.map((button) => button.textContent));
       throw new Error(`no ${skillId}@${version} in Skills: ${JSON.stringify(offered)}`, { cause: error });
     });
-  const viewer = page.locator(`section.soul-skill-viewer[aria-label="${skillId}@${version}"]`);
+  const viewer = page.locator(`section.skill-viewer[aria-label="${skillId}@${version}"]`);
   await viewer.getByText(/sha256 /).waitFor();
   return viewer;
 }
@@ -99,7 +99,7 @@ export async function approveAndActivate(
   await reviewed(walk.taviJson, skillId, version, "approved");
   const activate = viewer.getByRole("button", { name: "Activate", exact: true });
   await activate.waitFor();
-  const span = await spanning(page, viewer.locator("header"), viewer.locator(".soul-skill-actions"));
+  const span = await spanning(page, viewer.locator("header"), viewer.locator(".skill-actions"));
   await walk.shot(span.box);
   await span.remove();
   await activate.click();

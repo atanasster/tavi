@@ -16,7 +16,7 @@ In a new chat, ask for something a site lists, and name the site: "Open books.ex
 Open **Settings → Abilities → Web browser**, find the site under **Site recipes** and choose **Save as a site note**. Tavi writes the note to `site-notes/` in its data directory, off, and says so with the command that turns it on. `tavi browser site-notes --propose <host>` does the same from the terminal; neither writes over a note that is already there.
 
 <!-- cover -->
-![Site recipes: the site's row with Save as a site note and Forget, and the message Saved as the site note recipe-127-0-0-1, off, with how to turn it on](../../assets/use-cases/web-and-browser/save-a-site-note/02-save-the-recipe-as-a-site-note.webp)
+![Site recipes: the site's row with its menu, and on it the message Saved as the site note recipe-127-0-0-1, off, with how to turn it on](../../assets/use-cases/web-and-browser/save-a-site-note/02-save-the-recipe-as-a-site-note.webp)
 
 ## 3. Stop Tavi and list your notes
 
