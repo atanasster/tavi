@@ -3,7 +3,7 @@ import { ToolRegistry } from "@tavi/runtime";
 import { describe, expect, it } from "vitest";
 
 import { registerPageTool } from "../../src/features/device/page-tool.js";
-import { OWN_DEVICE } from "../../src/features/device/pages.js";
+import { OWN_DEVICE } from "../../src/features/device/holder.js";
 
 /** What a model does with a device's pages, when somebody asks in words of their own. */
 

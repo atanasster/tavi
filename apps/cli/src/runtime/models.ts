@@ -1,4 +1,5 @@
 import { createSpokenBriefs } from "../features/device/brief.js";
+import { OWN_DEVICE } from "../features/device/holder.js";
 import { recordingVoicePrefix, speculativePrefill, type SpokenReplyHolder } from "./voice-warm-up.js";
 import { workspaceZoneOf } from "../features/memory/owner.js";
 import { cameraFrameOf } from "../features/device/camera.js";
@@ -73,6 +74,7 @@ export async function composeModels(composed: PluginsContext) {
   const fittedImages = new Map<string, ModelImage | undefined>();
   const {
     access,
+    holders,
     clock,
     fetchSelection,
     hybridRef,
@@ -839,6 +841,10 @@ export async function composeModels(composed: PluginsContext) {
   // A device's spoken turns open with the prefix its next start's warm-up sends (`voice-warm-up.ts`),
   // and its last spoken reply's call is what a partial transcript's prefill repeats.
   const spokenReplyCalls: SpokenReplyHolder = { last: undefined };
+  // One that speaks for somebody else from now on repeats nothing of the call that answered whoever it was before.
+  holders.onChange((deviceId) => {
+    if (deviceId === OWN_DEVICE) spokenReplyCalls.last = undefined;
+  });
   // A spoken reply's short form for a device's screen (`device brief`) goes on from the call that wrote it.
   const spokenBriefs = createSpokenBriefs({
     now: () => clock.now(),
@@ -853,7 +859,10 @@ export async function composeModels(composed: PluginsContext) {
         spokenModels,
         options.dataDirectory,
         // Home's turns are the spoken ones, typed into Home or not: both run under the voice tools.
-        async (context) => (await persistencePort.repositories.tasks.homeOf(context.workspaceId, context.principalId)) === context.runId,
+        // Only that of whoever the device speaks for: the room's words are no part of anybody else's.
+        async (context) =>
+          holders.of(OWN_DEVICE) === context.principalId &&
+          (await persistencePort.repositories.tasks.homeOf(context.workspaceId, context.principalId)) === context.runId,
         (message, fields) => logger.warn(message, fields),
         spokenReplyCalls,
         // A device held to tools of its own opens its turns with another list than Home's.

@@ -1,7 +1,7 @@
 import type { DeviceRecord } from "@tavi/contracts";
 import { describe, expect, it, vi } from "vitest";
 
-import { deviceHolders, giveDevice, holderOfDevice } from "../../../src/features/device/holder.js";
+import { deviceHolders, giveDevice, holderOfDevice, OWN_DEVICE } from "../../../src/features/device/holder.js";
 
 /** Whom a device answers as (plans/SHARED-DEVICE-PLAN.md, 4.2). */
 
@@ -62,6 +62,23 @@ describe("the holders of a home's devices", () => {
     registry.held.set("desk", "household");
     holders.settle();
     expect(changed).toEqual(["kitchen"]);
+  });
+});
+
+describe("the holder of the device that Tavi itself runs on", () => {
+  it.each([
+    [true, "household"],
+    [false, "operator"],
+  ])("changes once people have accounts, only where there is such a device: %s, %s", (hasOwn, then) => {
+    let accountsOn = false;
+    const holders = deviceHolders(registryOf({}), () => home(accountsOn), vi.fn(), hasOwn);
+    const changed: string[] = [];
+    holders.onChange((id) => changed.push(id));
+    expect(holders.of(OWN_DEVICE)).toBe("operator");
+    accountsOn = true;
+    holders.settle();
+    expect(holders.of(OWN_DEVICE)).toBe(then);
+    expect([holders.anyHousehold(), changed]).toEqual(hasOwn ? [true, [OWN_DEVICE]] : [false, []]);
   });
 });
 

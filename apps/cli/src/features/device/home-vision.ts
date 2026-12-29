@@ -2,11 +2,12 @@ import { cameraGlanceBudgetMsOf, type ModelTarget, type PersistencePort } from "
 
 import type { TaviRuntime } from "../../runtime/types.js";
 import { visionBenchOf } from "../models/vision-bench.js";
+import { OWN_DEVICE } from "./holder.js";
 import { glanceEdgeOf, predictedGlanceMs, type VisionBench } from "./glance.js";
 
 /**
- * What a workspace's camera glance is sized from: Home's model now (its own when Home has one, else the default),
- * whether it runs here, what `tavi models bench --vision` measured of it, and `camera.glanceBudgetMs`. One reading,
+ * What a workspace's camera glance is sized from: the model now of the Home that Tavi's own device talks in (its own
+ * when that Home has one, else the default), whether it runs here, what `tavi models bench --vision` measured of it, and `camera.glanceBudgetMs`. One reading,
  * so the owner's glance and `tavi doctor`'s Vision line say the same.
  */
 export interface HomeVision {
@@ -29,11 +30,11 @@ export async function glanceBudgetMsOf(
 }
 
 export async function homeVisionOf(
-  runtime: Pick<TaviRuntime, "store" | "access" | "localChats" | "dataDirectory">,
+  runtime: Pick<TaviRuntime, "store" | "holders" | "localChats" | "dataDirectory">,
   workspace: string,
 ): Promise<HomeVision> {
   const repositories = runtime.store.asPort().repositories;
-  const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
+  const principal = runtime.holders.of(OWN_DEVICE);
   const home = principal === undefined ? undefined : await repositories.tasks.homeOf(workspace, principal);
   const target = await runtime.localChats.chatModelOf(workspace, home);
   const fallback = home === undefined ? undefined : await runtime.localChats.chatModelOf(workspace, undefined);

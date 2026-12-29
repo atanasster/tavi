@@ -97,6 +97,9 @@ describe("the chat of a device in a shared room", { timeout: 60_000 }, () => {
     }
     expect(await ana("tasks", { action: "transcript", taskId })).toMatchObject({ ok: true });
     expect(await sam("tasks", { action: "transcript", taskId })).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
+    // A page that asks for its reader's own alone, as for their Home, is not answered with the household's.
+    const own = await ana("tasks", { action: "list", principalId: ANA });
+    expect(JSON.stringify(own.result)).not.toContain(taskId);
     // It is everybody's already, and one admin does not take it from the others.
     expect(await ana("tasks", { action: "share", taskId, with: [SAM] })).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });
     expect(await ana("tasks", { action: "delete", taskId })).toMatchObject({ ok: false, error: { code: "NOT_AUTHORIZED" } });

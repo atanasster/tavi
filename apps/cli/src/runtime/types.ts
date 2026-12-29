@@ -1,4 +1,5 @@
 import type { SpokenBriefs } from "../features/device/brief.js";
+import type { OWN_DEVICE } from "../features/device/holder.js";
 import type { LiveNumbers } from "../features/device/live.js";
 import type { PagesOwner } from "../features/device/pages.js";
 import type { DeviceCalls } from "../features/device/calls.js";
@@ -713,7 +714,11 @@ export interface TaviRuntime {
    * evaluates, for `tavi permissions` to show. With `principalId`, what holds in
    * that person's chats; without, everybody's rules.
    */
-  readonly toolRulesInForce: (workspaceId: string, principalId?: string) => Promise<readonly ToolRule[]>;
+  readonly toolRulesInForce: (
+    workspaceId: string,
+    principalId?: string,
+    at?: Pick<InvocationContext, "chatTaskId" | "runId"> | typeof OWN_DEVICE,
+  ) => Promise<readonly ToolRule[]>;
   /** Rounds and questions in the conversations tasks came from. */
   readonly channelApprovals: ChannelApprovals;
   /**

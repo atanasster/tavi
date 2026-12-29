@@ -345,7 +345,13 @@ describe("shared chats in the sidebar", () => {
   it("show who else is in them, and Home that it is only the reader's", async () => {
     const { on } = pageOf(MAYA);
     const store = { loadSessions: async () => undefined } as unknown as CanvasStore;
-    const state = { ...stateOf([], chat()), homeOn: true, directory: { rows, needs: [], loading: false, observedNeeds: 0 } };
+    // Where the speaker of Tavi's own computer talks, which every admin reads.
+    const everyones = taskRow("everyones", "Home", { principalId: "household", chatKind: "home", titleSource: "home" });
+    const state = {
+      ...stateOf([], chat()),
+      homeOn: true,
+      directory: { rows: [...rows, everyones], needs: [], loading: false, observedNeeds: 0 },
+    };
     const host = await mountSettled(
       on(
         <SessionDirectory
@@ -363,6 +369,7 @@ describe("shared chats in the sidebar", () => {
     await act(async () => undefined);
     const rowOf = (title: string) =>
       [...host.querySelectorAll<HTMLElement>(".session")].find((row) => row.querySelector(".session-title")?.textContent?.includes(title));
+    expect(rowOf("Home for everyone")?.textContent).not.toContain("Only you");
     expect(rowOf("Home")?.textContent).toContain("Only you");
     expect(rowOf("Mine")?.querySelector(".people-initials")).toBeNull();
     expect(rowOf("With Sam")?.querySelector(".people-initials")?.getAttribute("aria-label")).toBe("Sam");

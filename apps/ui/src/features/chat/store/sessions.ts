@@ -2,7 +2,14 @@ import { translateNow } from "../../../lib/i18n.js";
 import { errorWords } from "../../../lib/ipc.js";
 import { isOwnChat, listedChat } from "../shared-chat.js";
 import { conversationOfRecorded, turnEnded } from "@tavi/client/browser";
-import { TASK_LIST_DEFAULT_LIMIT, TASK_NEEDS, type TaskListFilters, TaskListResultSchema, type TaskListRow } from "@tavi/contracts";
+import {
+  isHousehold,
+  TASK_LIST_DEFAULT_LIMIT,
+  TASK_NEEDS,
+  type TaskListFilters,
+  TaskListResultSchema,
+  type TaskListRow,
+} from "@tavi/contracts";
 
 import { refusedAs, said, SaidError, saidOf } from "./said.js";
 import { mergeBy } from "../../../lib/paging.js";
@@ -126,7 +133,9 @@ export function installSessions(ctx: StoreContext): void {
       loadedPages = more ? loadedPages + 1 : pages;
       const homeList = homeAnswer?.ok === true ? TaskListResultSchema.safeParse(homeAnswer.result) : undefined;
       const homeRows =
-        homeList?.success === true ? homeList.data.rows.filter((row) => inWorkspace(row) && row.chatKind === "home").map(seen) : [];
+        homeList?.success === true
+          ? homeList.data.rows.filter((row) => inWorkspace(row) && row.chatKind === "home" && !isHousehold(row.principalId)).map(seen)
+          : [];
       listedRows = mergeBy([homeRows, more ? listedRows : [], pageRows], taskKey);
       const inboxRows = new Map(needsRows.map((row) => [row.taskId, row]));
       const rows = mergeBy(
@@ -237,7 +246,9 @@ export function installSessions(ctx: StoreContext): void {
     ctx.fresh = false;
     ctx.homeDraft = false;
     ctx.settled = undefined;
-    if (record.task?.chatKind === "home" && ctx.state.home !== taskId) ctx.publish({ ...ctx.state, home: taskId });
+    // The household's, which an admin may read, is not the page's own.
+    if (record.task?.chatKind === "home" && !isHousehold(record.task.principalId) && ctx.state.home !== taskId)
+      ctx.publish({ ...ctx.state, home: taskId });
     if (record.task?.chatKind === "worker") workers.add(taskId);
     const cancelled = cancelReasonOf(record);
     ctx.restore(

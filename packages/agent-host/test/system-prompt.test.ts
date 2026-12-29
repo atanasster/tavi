@@ -17,6 +17,7 @@ import {
   SYSTEM_PROMPT_FACTS_HEADING,
   CHAT_INSTRUCTIONS_HEADING,
   composeSystemPromptLayers,
+  SHARED_HOME_LINE,
   formatLocalTime,
   MEMORY_NOT_AUTHORITATIVE_GUIDANCE,
   MEMORY_PROPOSE_GUIDANCE,
@@ -1011,5 +1012,20 @@ describe("the layers' English words", () => {
     const disabled = composeSystemPromptLayers({ base: { text: "Base.", source: "shipped" }, persona: { ...persona, enabled: false } });
     expect(disabled.layers[0]?.label).toBe(coreEnglish("prompt.layer.shipped"));
     expect(disabled.layers[1]?.detail).toBe(coreEnglish("prompt.layer.personaDisabled"));
+  });
+});
+
+describe("a chat of the household's", () => {
+  const base = { text: "You are Tavi.", source: "shipped", templateVersion: "t-1", revision: null } as const;
+
+  it("is told that nobody in particular speaks in it, before its own instructions, unless a device says so", () => {
+    const { text, layers } = composeSystemPromptLayers({ base, household: true, chat: { text: "Be brief.", revision: 1 } });
+    expect(text).toMatch(new RegExp(`^You are Tavi\\.\\n\\n${SHARED_HOME_LINE.slice(0, 41)}`, "u"));
+    expect(text.indexOf(SHARED_HOME_LINE)).toBeLessThan(text.indexOf("Be brief."));
+    expect(layers.find(({ kind }) => kind === "device")).toMatchObject({ label: "Everybody's at home", detail: SHARED_HOME_LINE });
+    expect(composeSystemPromptLayers({ base }).text).toBe("You are Tavi.");
+    const onDevice = composeSystemPromptLayers({ base, household: true, device: { name: "Kitchen", shared: true } as never });
+    expect(onDevice.text).not.toContain(SHARED_HOME_LINE);
+    expect(onDevice.text).toContain("It is shared by everybody at home.");
   });
 });

@@ -11,7 +11,7 @@ export interface Reader {
 }
 
 /**
- * The language and the time zone of what is the workspace's own principal's: their ideas, and Tavi's own speaker.
+ * The language and the time zone of what is the workspace's own principal's: their ideas, say.
  * Their own choice while people sign in here, else the workspace's.
  */
 export const mainReader = (

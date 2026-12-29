@@ -1,3 +1,4 @@
+import { rowTitle } from "../center/model.js";
 import type { TaskListRow } from "@tavi/contracts";
 import type { ToolCard } from "@tavi/client/browser";
 import { firstLine } from "../../lib/format.js";
@@ -381,7 +382,7 @@ function ownerTitle(state: CanvasState, taskId: string | undefined): string | un
   if (taskId === undefined) return undefined;
   const row = listedChat(state, taskId);
   // Home's own title is stored in English: said in the page's language, as a rename is not.
-  if (row?.titleSource === "home") return translateNow("shell.session.home");
+  if (row?.titleSource === "home") return rowTitle(row);
   const listed = row?.title;
   if (listed !== undefined && listed.trim() !== "") return listed;
   return taskId === state.home ? translateNow("shell.session.home") : undefined;

@@ -44,11 +44,14 @@ export function composeAgentPrompt(
   definition: AgentDefinition | undefined,
   chat: ChatInstructionsRevision | undefined,
   device?: TurnDevice,
+  /** The chat is the household's: nobody in particular reads or hears it. */
+  household = false,
 ): string {
   return composeSystemPromptLayers({
     base: snapshotBase(snapshot),
     ...(definition === undefined ? {} : { persona: definition }),
     ...(device === undefined ? {} : { device }),
+    ...(household ? { household } : {}),
     ...(chat === undefined ? {} : { chat: { text: chat.text, revision: chat.revision } }),
   }).text;
 }

@@ -16,6 +16,7 @@ import { snapshotSiteNotes, snapshotSites } from "../features/apps/registry.js";
 import { routineScheduleAction } from "../features/routines/actions.js";
 import type { RoutineService } from "@tavi/runtime";
 import {
+  isHousehold,
   MCP_ENABLED_SETTING,
   mcpEnabledOf,
   DEFAULT_WORKSPACE_ID,
@@ -1436,6 +1437,7 @@ export async function systemPromptPreviewFor(
   /** The base the chat's latest turn ran under: a chat on a shipped template keeps it when a newer one ships. */
   let pinned: Awaited<ReturnType<typeof repositories.tasks.getPromptSnapshot>>;
   let chat: ChatInstructionsRevision | undefined;
+  let chatOf: string | undefined;
   let deviceId: string | undefined;
   let device: TurnDevice | undefined;
   let shippedPrompt = ownersPrompt;
@@ -1447,6 +1449,7 @@ export async function systemPromptPreviewFor(
     pinned = latest === undefined ? snapshot : await repositories.tasks.getPromptSnapshot(taskId, latest.admissionId);
     chat = await repositories.chatInstructions.current(taskId);
     deviceId = deviceOfChat(task);
+    chatOf = task.principalId;
     if (deviceId !== undefined) {
       device = await turnDevice?.(deviceId, task.principalId);
       shippedPrompt = deviceSystemPrompt(device);
@@ -1485,6 +1488,7 @@ export async function systemPromptPreviewFor(
             : { text: custom.text, source: "workspace", revision: custom.revision },
     shipped: { text: shippedPrompt.text, templateVersion: shippedPrompt.version },
     ...definedOnly({ persona, device }),
+    ...(isHousehold(chatOf) ? { household: true } : {}),
     ...(chat === undefined ? {} : { chat: { text: chat.text, revision: chat.revision } }),
     factsSample,
     // Only an approved version can be activated, so every activation counts.

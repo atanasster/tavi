@@ -572,6 +572,34 @@ describe("the canvas store", () => {
     expect(fake.runs).toEqual([]);
   });
 
+  it("never takes the household's Home, which an admin may read, for the page's own", async () => {
+    let key = 0;
+    const own = { ...options, mintKey: () => `household-${(key += 1)}` };
+    const { client } = fakeClient((command, payload) =>
+      command === "tasks" && (payload as { taskId?: string }).taskId === "everyones"
+        ? {
+            ok: true,
+            result: {
+              found: true,
+              task: { workspaceId: "default", origin: "web", chatKind: "home", principalId: "household", status: "completed" },
+              admissions: [],
+            },
+          }
+        : { ok: true, result: {} },
+    );
+    const store = createCanvasStore(client, own);
+    store.setHome(true);
+    await store.openTask("everyones");
+    expect(store.getSnapshot().home).toBeUndefined();
+    store.dispose();
+    const restored = createCanvasStore(fakeClient().client, {
+      ...own,
+      memory: { load: () => ({ taskId: "everyones", conversationId: "home:household" }), save: () => undefined, clear: () => undefined },
+    });
+    expect(restored.getSnapshot().home).toBeUndefined();
+    restored.dispose();
+  });
+
   it("keeps a message for the chat just opened while its turns are read, and does not take it to Home", async () => {
     sequence = 0;
     let opened = 0;
@@ -3855,12 +3883,17 @@ it("keeps the reader's Home in the sidebar whatever the search or however many n
     title: taskId,
     ...extra,
   });
+  let principalId = "operator";
   const { client } = fakeClient((_command, payload) => {
     const asked = payload as { chatKinds?: string[]; needs?: string[] };
     if (asked.chatKinds?.includes("home"))
       return {
         ok: true,
-        result: { action: "list", rows: [row("home-1", { chatKind: "home", status: "idle", title: "Home" })], truncated: false },
+        result: {
+          action: "list",
+          rows: [row("home-1", { chatKind: "home", status: "idle", title: "Home", principalId })],
+          truncated: false,
+        },
       };
     if (asked.needs !== undefined) return { ok: true, result: { action: "list", rows: [], truncated: false } };
     return { ok: true, result: { action: "list", rows: [row("chat-1")], truncated: false } };
@@ -3868,6 +3901,10 @@ it("keeps the reader's Home in the sidebar whatever the search or however many n
   const store = createCanvasStore(client, { workspaceId: "default", principal: "operator", mintKey: () => "home" });
   await store.loadSessions({ query: "chat" });
   expect(store.getSnapshot().directory?.rows.map((listed) => listed.taskId)).toEqual(["home-1", "chat-1"]);
+  // Nor is the household's pinned in its place, should an older owner answer with that.
+  principalId = "household";
+  await store.loadSessions({ query: "chat" });
+  expect(store.getSnapshot().directory?.rows.map((listed) => listed.taskId)).toEqual(["chat-1"]);
   store.dispose();
 });
 

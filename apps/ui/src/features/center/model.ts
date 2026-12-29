@@ -1,3 +1,4 @@
+import { isHousehold } from "@tavi/contracts";
 import type { CenterSummaryAnswer, TaskChannelKind, TaskListRow, TaskOrigin } from "@tavi/contracts";
 
 import { translateNow } from "../../lib/i18n.js";
@@ -158,8 +159,9 @@ export function previewText(text: string): string {
 }
 
 /** What a row is called: its title, else the start of its prompt, else its id. Home's own title, stored in English, in the page's language. */
-export function rowTitle(row: Pick<TaskListRow, "title" | "titleSource" | "promptPreview" | "taskId">): string {
-  if (row.titleSource === "home") return translateNow("shell.session.home");
+export function rowTitle(row: Pick<TaskListRow, "title" | "titleSource" | "promptPreview" | "taskId" | "principalId">): string {
+  // The household's own is where the speaker of the computer that Tavi runs on talks.
+  if (row.titleSource === "home") return translateNow(isHousehold(row.principalId) ? "shell.session.householdHome" : "shell.session.home");
   // A chat with no title and no prompt to name it by: never its task id, which says nothing to a person.
   return row.title || row.promptPreview || translateNow("shell.session.untitled");
 }

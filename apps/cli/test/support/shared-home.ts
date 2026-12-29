@@ -7,11 +7,13 @@ import {
   type ModelOutcome,
   type ModelPort,
 } from "@tavi/contracts";
+import type { Locale } from "@tavi/contracts/i18n";
 import { waitFor } from "@tavi/test-support";
 import { expect } from "vitest";
 
 import { createFixtureBrowser } from "../../../../packages/builtin/browser/test/support/fixture.js";
 import { connectToDevice } from "../../src/features/device/endpoint-client.js";
+import { deviceDirectoryOf } from "../../src/features/device/folder.js";
 import { namedDeviceFolder } from "../../src/features/device/named.js";
 import type { TaviRuntimeOptions } from "../../src/runtime/types.js";
 import { connectTo, ownerOf, type OwnerOptions, withSam } from "./household.js";
@@ -41,9 +43,10 @@ export const SCREEN = {
 type Call = readonly [tool: string, input: Record<string, unknown>];
 
 /** Makes the call that the words of a turn stand for, once, and then says that it is done. */
-const callsWhatIsAsked = (told: string[], calls: ReadonlyMap<string, Call>): ModelPort => ({
+const callsWhatIsAsked = (told: string[], calls: ReadonlyMap<string, Call>, answers: { held?: Promise<void> }): ModelPort => ({
   stream: async (request): Promise<ModelOutcome> => {
     told.push(JSON.stringify(request));
+    await answers.held;
     const { attemptId } = request;
     const asked = request.messages.findLastIndex((message) => message.role === "user" && message.id.startsWith("input-"));
     const answered = request.messages.slice(asked + 1).some((message) => message.role === "tool");
@@ -61,23 +64,34 @@ export async function sharedHomeOf(
   accounts: boolean,
   options: Partial<TaviRuntimeOptions> = {},
   prepare: OwnerOptions["prepare"] = withSam,
+  /** Through the speaker of the computer that Tavi runs on, not the device served by name. */
+  own = false,
 ) {
   await addDevices(directory, [[DEVICE, "Kitchen"]]);
   const told: string[] = [];
   const calls = new Map<string, Call>();
+  const answers: { held?: Promise<void> } = {};
+  /** The languages that places were looked up in. */
+  const placesIn: Locale[] = [];
   const owner = await ownerOf(directory, running, {
     ...(accounts && prepare !== undefined ? { prepare } : {}),
-    runtime: { scheduleSweepEnabled: false, ...options },
+    // A board's own speaker is offered few tools: the probes need them all.
+    runtime: { scheduleSweepEnabled: false, ...(own ? { deviceProfile: true, toolProfile: "full" } : {}), ...options },
     overrides: {
-      modelOverride: callsWhatIsAsked(told, calls),
+      modelOverride: callsWhatIsAsked(told, calls, answers),
       pricesOverride: quotedPrices().reader,
       browserOverride: createFixtureBrowser(),
+      weatherOverride: {
+        find: async (_name, locale) => void placesIn.push(locale),
+        forecast: async () => await Promise.reject(new Error("no place is known")),
+        names: () => [],
+      },
     },
   });
   const host = await connectTo(owner, running);
   const { runtime } = owner.handle;
   const { repositories } = runtime.store.asPort();
-  const folder = namedDeviceFolder(directory, DEVICE);
+  const folder = own ? deviceDirectoryOf({ dataDirectory: directory }) : namedDeviceFolder(directory, DEVICE);
   const ask = async (command: string, payload: Record<string, unknown>): Promise<unknown> => {
     const answer = await host.ask(command, payload);
     if (!answer.ok) throw new Error(JSON.stringify(answer.error));
@@ -116,13 +130,20 @@ export async function sharedHomeOf(
     connect,
     device,
     told,
+    placesIn,
+    /** Has the model answer nothing until it is let go. */
+    holdAnswers: (): (() => void) => {
+      const held = Promise.withResolvers<void>();
+      answers.held = held.promise;
+      return held.resolve;
+    },
     /** Whoever is in the room says something: the chat it is said in, and how its turn ended. */
     say: async (text: string, call?: Call) => {
       if (call !== undefined) calls.set(text, call);
       const utteranceId = `u${String((said += 1))}`;
       const result = (await device.request({ action: "utterance", text, utteranceId })) as DeviceUtteranceResult;
       if (result.kind !== "turn") throw new Error(`not a turn: ${JSON.stringify(result)}`);
-      return { taskId: result.taskId, status: await over(result.taskId, deviceOperationKey(utteranceId, DEVICE)) };
+      return { taskId: result.taskId, status: await over(result.taskId, deviceOperationKey(utteranceId, own ? undefined : DEVICE)) };
     },
     /** The main admin says something in a chat of their own. */
     typed: async (prompt: string): Promise<void> => {
@@ -138,6 +159,13 @@ export async function sharedHomeOf(
       expect(await over(started?.taskId ?? "", operationKey)).toBe("completed");
       // What was asked of a model for the main admin is no leak.
       told.length = 0;
+    },
+    /** The main admin says something in their own Home. */
+    typedAtHome: async (prompt: string): Promise<void> => {
+      const operationKey = `home-${prompt}`;
+      const payload = { target: "home", approval: "client", prompt, principal: ADMIN, operationKey, workspaceId: "default" };
+      const { taskId } = (await ask("run", payload)) as { taskId: string };
+      expect(await over(taskId, operationKey)).toBe("completed");
     },
     /** Lets the others in, in a home that has them. */
     letIn: async (): Promise<void> => {

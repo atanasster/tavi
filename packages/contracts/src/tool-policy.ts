@@ -745,6 +745,11 @@ export const MEMBER_HELD_TOOLS = ["desktop.*", "camera.*", "display.*", "motion.
 export const DEVICE_CHAT_TOOLS: readonly (typeof MEMBER_HELD_TOOLS)[number][] = ["camera.*", "display.*", "devices.*"];
 /** And of the home's sensors, what an admin has it show: for one that is everybody's, as no member's chat reads them. */
 export const SHARED_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = [...DEVICE_CHAT_TOOLS, "home.sensors"];
+/**
+ * What Tavi's own device has, for the household it answers as: the cameras, screens, motors and sensors of the room it is
+ * in and of the home. The computer's desktop is no part of it, nor are the devices served by name, whose permits it has none of.
+ */
+export const OWN_DEVICE_CHAT_TOOLS: typeof DEVICE_CHAT_TOOLS = ["camera.*", "display.*", "motion.*", "sensors.*", "home.sensors"];
 
 /**
  * Shipped defaults. Every one of them can be overridden by an operator deny or

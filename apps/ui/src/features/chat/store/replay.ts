@@ -1,5 +1,5 @@
 import { initialRunState, resumeFrom, turnEnded, type Subscription } from "@tavi/client/browser";
-import { HOME_CONVERSATION_PREFIX } from "@tavi/contracts";
+import { HOME_CONVERSATION_PREFIX, homeConversationId, HOUSEHOLD_PRINCIPAL_ID } from "@tavi/contracts";
 import { errorMessage } from "@tavi/contracts/util";
 
 import { loadTaskRecord } from "../tasks-api.js";
@@ -22,9 +22,10 @@ export function installReplay(ctx: StoreContext): void {
    * holds is read from its record.
    */
   const restore = (remembered: RestoredTask, prompts?: readonly string[], resume?: CanvasRun, onLost?: (error: Said) => void): void => {
-    const { taskId } = remembered;
-    if (remembered.conversationId.startsWith(HOME_CONVERSATION_PREFIX) && ctx.state.home !== taskId)
-      ctx.publish({ ...ctx.state, home: taskId });
+    const { taskId, conversationId } = remembered;
+    // The household's, which an admin may read, is not the page's own.
+    const isOwnHome = conversationId.startsWith(HOME_CONVERSATION_PREFIX) && conversationId !== homeConversationId(HOUSEHOLD_PRINCIPAL_ID);
+    if (isOwnHome && ctx.state.home !== taskId) ctx.publish({ ...ctx.state, home: taskId });
     if (remembered.conversationId) conversations.set(taskId, remembered.conversationId);
     else conversations.delete(taskId);
     let current = resume?.id ?? options.mintKey();

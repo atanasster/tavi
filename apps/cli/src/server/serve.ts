@@ -78,7 +78,7 @@ import {
 import { deviceDirectoryOf } from "../features/device/folder.js";
 import { MANIFESTS_SINCE, standingOf, takeManifest, watchName, watchTold } from "../features/device/manifests.js";
 import { PAGES_TOOL_ID } from "../features/device/page-tool.js";
-import { OWN_DEVICE } from "../features/device/pages.js";
+import { OWN_DEVICE } from "../features/device/holder.js";
 import { peersOf } from "../features/device/peers.js";
 import { createHomeLive, type HomeLive } from "../features/device/home-live.js";
 import { createReads } from "../features/device/reads.js";
@@ -364,7 +364,7 @@ import {
 
 import { composeTaviRuntime } from "../runtime/composition.js";
 import { lastingChat } from "../runtime/chat-scope.js";
-import { mainReader, readerFor } from "../runtime/main-reader.js";
+import { readerFor } from "../runtime/main-reader.js";
 import type { TaviRuntime, TaviRuntimeOptions, TaviRuntimeOverrides } from "../runtime/types.js";
 import { decideRound, type DecideRoundDependencies } from "../features/approvals/owner.js";
 import { approvalListRowOf, listNeeds, withChannels } from "../features/approvals/inbox.js";
@@ -2427,8 +2427,17 @@ function openSubscription(
   let spokenTask: string | undefined;
   /** The last chunk of words the turn sent the device: what it has said all of once it reports that chunk done. */
   let lastChunk: number | undefined;
+  /** The device answers as somebody else since: this turn is not theirs, and only that it is over is told. */
+  let takenBack = false;
+  const takeBack = (): void => {
+    takenBack = true;
+    if (spokenTask !== undefined) endTurnOf(runtime, spokenTask);
+  };
+  const spokenTurns = spokenTurnsOf.get(body) ?? new Set<() => void>();
+  if (transform !== undefined) spokenTurnsOf.set(body, spokenTurns);
   // False once the connection refuses one, or the device turn is over: either way the bus side is released.
-  const sendSpoken = (spoken: SpokenEvents): boolean => {
+  const sendSpoken = (all: SpokenEvents): boolean => {
+    const spoken = takenBack ? endAlone(all) : all;
     const sent = spoken.events.every((out) => connection.sendEvent(subscriptionId, out));
     // However it was settled, here or in the app, a named device's card is over.
     if (device !== undefined && (spoken.done || spoken.events.some((out) => out.kind === "approval.settled")))
@@ -2465,6 +2474,7 @@ function openSubscription(
   let released = false;
   const release = (): void => {
     released = true;
+    spokenTurns.delete(takeBack);
     bus?.unsubscribe();
     registry.delete(subscriptionId);
     state.followers.end(subscriptionId);
@@ -2472,6 +2482,7 @@ function openSubscription(
   // A transport drop (backlog, or a failed creating response) releases the bus
   // side too. Throws for a connection that holds no more subscriptions.
   connection.createSubscription({ subscriptionId, requestId, onDropped: release });
+  if (transform !== undefined) spokenTurns.add(takeBack);
   // What the turn says between events (a filler while a tool runs), on the same subscription, until it is released.
   transform?.later?.((spoken) => {
     if (!released && !sendSpoken(spoken)) release();
@@ -2524,6 +2535,16 @@ function openSubscription(
     },
   };
 }
+
+/** Of what a turn sends a device, that it is over, and nothing of what it came to. */
+const endAlone = ({ events, done }: SpokenEvents): SpokenEvents => ({
+  done,
+  events: events.flatMap((event): ClientEvent[] => {
+    if (event.kind !== "task.completed" && event.kind !== "task.failed" && event.kind !== "task.stopped") return [];
+    const { protocolVersion, epoch, sequence, runId, attemptId, at } = event;
+    return [{ protocolVersion, epoch, sequence, runId, attemptId, at, kind: "task.stopped", message: "" }];
+  }),
+});
 
 /** Each owner's mailbox and calendar tools, by channel, registered again when an opt-in or a connection changes. */
 const ACCOUNT_TOOLS = new WeakMap<TaviRuntime, readonly { readonly refresh: () => Promise<void> }[]>();
@@ -2782,7 +2803,7 @@ export function homeIdleFoldDependencies(runtime: TaviRuntime, workspaceId: stri
   return {
     idleMs: async () => voiceSessionIdleMsOf((await repositories.workspaceSettings.get(workspaceId)).settings),
     home: async () => {
-      const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+      const principalId = ownSpeaksFor(runtime);
       const taskId = principalId === undefined ? undefined : await repositories.tasks.homeOf(workspaceId, principalId);
       const task = taskId === undefined ? undefined : await repositories.tasks.get(taskId);
       return task === undefined ? undefined : { taskId: task.taskId, threadId: task.threadId };
@@ -2795,6 +2816,9 @@ export function homeIdleFoldDependencies(runtime: TaviRuntime, workspaceId: stri
     onDiagnostic: (message, fields) => runtime.logger.warn(message, fields),
   };
 }
+
+/** Whom Tavi's own device speaks for: the household once people have accounts (`holder.ts`). Its Home is theirs. */
+const ownSpeaksFor = (runtime: Pick<TaviRuntime, "holders">): string | undefined => runtime.holders.of(OWN_DEVICE);
 
 /** The device workspace's Home, folded in the background while idle (`voice.sessionIdleMs`), until shutdown. */
 function startDeviceIdleFold(runtime: TaviRuntime, state: DispatchState): void {
@@ -3052,6 +3076,7 @@ const PICKUP_AFTER_GOAL_MS = 1_000;
 async function deviceQuietHoursOf(runtime: TaviRuntime, workspace: string): Promise<SensorQuietHours | undefined> {
   const { repositories } = runtime.store.asPort();
   const { settings } = await repositories.workspaceSettings.get(workspace);
+  // The main admin's: when the home is quiet is no secret of theirs, and the household has no heartbeat.
   const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
   const heartbeat =
     settings.sensorQuietHours === undefined && principal !== undefined
@@ -3455,6 +3480,9 @@ function releaseSaid(runtime: object): void {
   embodimentOf(runtime).dispatch(held.event);
 }
 
+/** The turns that a body says now, each by how to take the rest of it back. */
+const spokenTurnsOf = new WeakMap<Body, Set<() => void>>();
+
 /** Tells the arbiter of the owner, or of one of its devices, what happened there. */
 const embodyOn =
   (runtime: TaviRuntime, body: Body = runtime) =>
@@ -3489,8 +3517,8 @@ export async function recheckQuietHours(runtime: object): Promise<void> {
 const quietWatchStops = new WeakMap<object, () => void>();
 
 /** Whose language and time zone the device speaks in. */
-const deviceReader = (runtime: Pick<TaviRuntime, "store" | "access">) =>
-  mainReader(runtime.store.asPort().repositories.workspaceSettings, runtime.access);
+const deviceReader = (runtime: Pick<TaviRuntime, "store" | "holders">) =>
+  readerFor(runtime.store.asPort().repositories.workspaceSettings, () => runtime.holders.of(OWN_DEVICE));
 
 /** And those of a device served by name: of whom it answers as (`holder.ts`). */
 const heldReader = (runtime: Pick<TaviRuntime, "store" | "holders">, deviceId: string) =>
@@ -3580,7 +3608,7 @@ async function motionTelemetry(runtime: TaviRuntime, workspace: string, link: Mo
   // Lifted: the head holds still until the next turn, whatever was moving it.
   if (telemetry.event === "pickup") embodimentOf(runtime).dispatch({ kind: "pickup" });
   if (telemetry.event !== "pickup" || !link.movedWithin(PICKUP_AFTER_GOAL_MS)) return;
-  const principal = runtime.access.resolveWorkspace(workspace)?.principalId;
+  const principal = ownSpeaksFor(runtime);
   const home = principal === undefined ? undefined : await runtime.store.asPort().repositories.tasks.homeOf(workspace, principal);
   link.stop();
   if (home !== undefined && runtime.abortRegistry.has(home)) endTurnOf(runtime, home);
@@ -3885,13 +3913,28 @@ function namedScreensOf(runtime: TaviRuntime, device: ServedDevice): DisplayScre
 /** A device that answers as somebody else from now on says no more of what it was saying, and its screens show none of it. */
 function clearHeldAnew(runtime: TaviRuntime): () => void {
   return runtime.holders.onChange((deviceId) => {
-    const device = servedDevices.get(runtime)?.get(deviceId);
-    if (device === undefined) return;
-    namedHushOf.get(device)?.forEach((hush) => hush());
+    const own = deviceId === OWN_DEVICE;
+    const device = own ? undefined : servedDevices.get(runtime)?.get(deviceId);
+    if (!own && device === undefined) return;
+    if (device !== undefined) namedHushOf.get(device)?.forEach((hush) => hush());
+    else devicePushes.get(runtime)?.({ kind: "effect", text: "", lang: DEFAULT_LOCALE, effects: [{ kind: "interrupt" }] });
+    // The turn that it says is cut as a "stop" cuts it, before the screens are cleared: nothing of it is put there again.
+    embodyOn(runtime, device)({ kind: "stop" });
+    for (const takeBack of [...(spokenTurnsOf.get(device ?? runtime) ?? [])]) takeBack();
     const hub = screensOf(runtime, device);
     hub.dispatch({ kind: "clearCaption", atMs: hub.now() });
     for (const { shown } of hub.state.cards) hub.dispatch({ kind: "clearCard", atMs: hub.now(), cardId: shown.cardId });
+    if (own) readOwnAnew(runtime);
   });
+}
+
+/** What Tavi's own device goes by of whoever it speaks for is read again: the words it listens for, and what it learned. */
+function readOwnAnew(runtime: TaviRuntime): void {
+  const learned = learnedSectorCache.get(runtime);
+  if (learned !== undefined) learned.sectors = undefined;
+  displayPreferenceReads.get(runtime)?.();
+  const hints = deviceHintsStates.get(runtime);
+  if (hints !== undefined) tellDeviceHints(runtime, hints);
 }
 
 /**
@@ -4074,6 +4117,15 @@ interface DeviceHintsState {
 const deviceHintsStates = new WeakMap<object, DeviceHintsState>();
 /** How long after a write the hints are compiled again: a burst of writes is one. */
 const DEVICE_HINTS_SETTLE_MS = 200;
+/** Compiles them again, and tells whoever watches if they are others. */
+function tellDeviceHints(runtime: TaviRuntime, state: DeviceHintsState): void {
+  void (async () => {
+    if (!(await state.hints.refresh())) return;
+    // The counts are for `tavi device status`; the event carries the list alone (its schema is strict).
+    const { cut: _cut, refused: _refused, ...hints } = await state.hints.current();
+    for (const watcher of state.watchers) watcher(hints);
+  })().catch((error: unknown) => runtime.logger.warn("the device's hints could not be compiled", { error: errorMessage(error) }));
+}
 const HINTS_WRITES = /(?:^|\.)memory\.|workspaceSettings\./u;
 
 function deviceHintsStateOf(runtime: TaviRuntime, workspaceId: string): DeviceHintsState {
@@ -4085,7 +4137,7 @@ function deviceHintsStateOf(runtime: TaviRuntime, workspaceId: string): DeviceHi
       own: async () => (await settings.get(workspaceId)).settings.voiceHints ?? [],
       memory: runtime.memory,
       actor: () => {
-        const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+        const principalId = ownSpeaksFor(runtime);
         return principalId === undefined ? undefined : { workspaceId, principalId, caller: "device-hints", authority: "operator" };
       },
       nowMs: () => Date.parse(runtime.clock.now()),
@@ -4117,13 +4169,14 @@ async function learnedSectorsOf(runtime: TaviRuntime, workspaceId: string): Prom
   if (cache.sectors !== undefined) return cache.sectors;
   const actor = learningActor(runtime, workspaceId);
   const sectors = actor === undefined ? [] : learnedVoiceSectors((await runtime.memory.resolvePreferences({ actor })).preferences);
-  cache.sectors = sectors;
+  // Read for somebody the device spoke for until just now, it is not kept.
+  if (ownSpeaksFor(runtime) === actor?.principalId) cache.sectors = sectors;
   return sectors;
 }
 
-/** The operator, as the device's learning acts for them; undefined when the workspace has no principal. */
+/** Whoever the device speaks for, as its learning acts for them. */
 function learningActor(runtime: TaviRuntime, workspaceId: string): MemoryActor | undefined {
-  const principalId = runtime.access.resolveWorkspace(workspaceId)?.principalId;
+  const principalId = ownSpeaksFor(runtime);
   return principalId === undefined ? undefined : { workspaceId, principalId, caller: "device-learning", authority: "operator" };
 }
 
@@ -4136,7 +4189,7 @@ const DISPLAY_CHANGE_WORDS = {
 } as const satisfies Record<DisplayPreferenceChange, string>;
 
 /** Each owner whose screens are kept told what approved display preferences ask. */
-const displayPreferenceWatches = new WeakSet<object>();
+const displayPreferenceReads = new WeakMap<object, () => void>();
 
 /**
  * Keeps the owner's screens told what approved display preferences ask (`learnedDisplayPreferences`): read as the
@@ -4144,8 +4197,7 @@ const displayPreferenceWatches = new WeakSet<object>();
  * changed, so a person approving, rejecting or revoking one reaches every screen that takes them.
  */
 function keepDisplayPreferences(runtime: TaviRuntime, workspaceId: string): void {
-  if (displayPreferenceWatches.has(runtime)) return;
-  displayPreferenceWatches.add(runtime);
+  if (displayPreferenceReads.has(runtime)) return;
   let reading: Promise<void> = Promise.resolve();
   const refresh = () => {
     reading = reading
@@ -4158,6 +4210,7 @@ function keepDisplayPreferences(runtime: TaviRuntime, workspaceId: string): void
       })
       .catch((error: unknown) => runtime.logger.warn("the display preferences could not be read", { error: errorMessage(error) }));
   };
+  displayPreferenceReads.set(runtime, refresh);
   runtime.store.onWrite((operation) => {
     if (/(?:^|\.)memory\./u.test(operation)) refresh();
   });
@@ -4245,14 +4298,7 @@ function watchDeviceHints(runtime: TaviRuntime, workspaceId: string, send: (hint
   state.stopListening ??= runtime.store.onWrite((operation) => {
     if (!HINTS_WRITES.test(operation)) return;
     clearTimeout(state.timer);
-    state.timer = setTimeout(() => {
-      void (async () => {
-        if (!(await state.hints.refresh())) return;
-        // The counts are for `tavi device status`; the event carries the list alone (its schema is strict).
-        const { cut: _cut, refused: _refused, ...hints } = await state.hints.current();
-        for (const watcher of state.watchers) watcher(hints);
-      })().catch((error: unknown) => runtime.logger.warn("the device's hints could not be compiled", { error: errorMessage(error) }));
-    }, DEVICE_HINTS_SETTLE_MS);
+    state.timer = setTimeout(() => tellDeviceHints(runtime, state), DEVICE_HINTS_SETTLE_MS);
     state.timer.unref?.();
   });
   return () => {
@@ -4914,7 +4960,9 @@ async function dispatchCommand(
         // A chat's notes are counted as the operator keeps them, as its panel lists them: by the memory
         // service, after the page query, never by the list's own SQL.
         // A list without a workspace spans every one: each workspace's rows are counted as its operator keeps them.
-        const page = await runtime.store.listTaskSessions(filters, reader, withHousehold(viewer));
+        // Asked for their own alone, as a page asks for their Home: the household's is no admin's own.
+        const alsoHousehold = withHousehold(viewer) && !(reader !== undefined && asked.principalId === reader);
+        const page = await runtime.store.listTaskSessions(filters, reader, alsoHousehold);
         const byWorkspace = new Map<string, string[]>();
         for (const row of page.rows) byWorkspace.set(row.workspaceId, [...(byWorkspace.get(row.workspaceId) ?? []), row.taskId]);
         const counted = await Promise.all(
@@ -5900,7 +5948,7 @@ async function dispatchCommand(
       // A spoken device's utterance: a fast intent answered at once, else a turn in Home whose
       // subscription on this connection says the reply. Admitted through `run`, as any turn is.
       const workspaceId = state.target.workspaceId;
-      // It speaks to the workspace's own principal, whose device it is.
+      // It speaks to whoever it answers as.
       const reader = deviceReader(runtime);
       const action = (value as { readonly action?: string }).action;
       const named = namedConnections.get(connection);
@@ -5956,7 +6004,7 @@ async function dispatchCommand(
         workspaceId,
         protocolVersion,
         hintsOf: async () => await deviceHintsStateOf(runtime, workspaceId).hints.current(),
-        principalId: runtime.access.resolveWorkspace(workspaceId)?.principalId,
+        principalId: ownSpeaksFor(runtime),
         localeOf: reader.localeOf,
         turnTakingOf: async (workspace) => voiceTurnTakingOf((await repositories.workspaceSettings.get(workspace)).settings),
         replyWithinMsOf: async (workspace) => await localReplyWithinMs(runtime, state.startupConnections, workspace),
@@ -6212,13 +6260,7 @@ async function dispatchCommand(
         motionCommand: async (workspace, motion, locale) => {
           const link = motionLinks.get(runtime);
           if (link === undefined) return false;
-          if (
-            !motionAllowedBy(
-              await runtime.toolRulesInForce(workspace, runtime.access.resolveWorkspace(workspace)?.principalId),
-              motion.toolId,
-            )
-          )
-            return false;
+          if (!motionAllowedBy(await runtime.toolRulesInForce(workspace, ownSpeaksFor(runtime), OWN_DEVICE), motion.toolId)) return false;
           // Said as it starts. It stops with a spoken stop, talking over it, or shutdown; how else it ends is said
           // once the controller says so, since no turn is waiting to hear it.
           const signal = AbortSignal.any([state.shutdown.signal, spokenMoveStop(runtime).signal]);

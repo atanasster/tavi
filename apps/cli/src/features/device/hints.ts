@@ -100,7 +100,10 @@ export function createDeviceHints(sources: DeviceHintSources): DeviceHints {
   const compile = async (): Promise<boolean> => {
     const actor = sources.actor();
     const resolved = actor === undefined ? [] : (await sources.memory.resolvePreferences({ actor })).preferences;
-    const { phrases, cut, refused } = compileHints(await sources.own(), resolved);
+    const own = await sources.own();
+    // The device speaks for somebody else since this was read: theirs are read instead.
+    if (sources.actor()?.principalId !== actor?.principalId) return await compile();
+    const { phrases, cut, refused } = compileHints(own, resolved);
     const key = JSON.stringify(phrases);
     if (last !== undefined && last.key === key) {
       if (last.cut !== cut || last.refused !== refused) last = { ...last, cut, refused };

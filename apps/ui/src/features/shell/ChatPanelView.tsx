@@ -10,7 +10,7 @@ import { isPluginPanelTab, pluginPanelTab, setupSectionOf } from "../chat-panel/
 import { MemoryModeToggle } from "../chat/MemoryMode.js";
 import { useT } from "../../lib/i18n.js";
 import type { CanvasStore } from "../chat/store/types.js";
-import type { ChatReach } from "../chat/shared-chat.js";
+import { listedChat, type ChatReach } from "../chat/shared-chat.js";
 import type { useChatModel } from "../chat/use-chat-model.js";
 import { ChatPanelTop } from "../plugin-host/ChatPanelTop.js";
 import { PluginPanelTab } from "../plugin-host/PluginPanelTab.js";
@@ -185,7 +185,7 @@ export function ChatPanelView({
             ? TASK_STATUS_LABELS["input-required"]
             : headerStatusLabel(
                 current.status,
-                current.taskId !== undefined && current.taskId === state.home,
+                current.taskId !== undefined && (current.taskId === state.home || listedChat(state, current.taskId)?.chatKind === "home"),
                 nameAtHome(home, current.waitsFor),
               )
       }

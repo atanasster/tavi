@@ -1,3 +1,4 @@
+import { isHousehold } from "@tavi/contracts";
 import { rowTitle } from "../center/model.js";
 import { IconButton } from "../../ui/IconButton.js";
 import { Icon } from "../../ui/Icon.js";
@@ -189,7 +190,7 @@ export function SessionDirectory({
                   : TASK_STATUS_LABELS[row.status]}
             </span>
             {home === undefined || !isShared(row) ? null : <PeopleInitials row={row} home={home} />}
-            {row.chatKind === "home" ? <OnlyYou /> : null}
+            {row.chatKind === "home" && !isHousehold(row.principalId) ? <OnlyYou /> : null}
             <ChatMarks row={row} />
             {preferences.seen[row.taskId] !== row.updatedAt ? (
               <span className="unread-dot" role="img" aria-label={t("sessions.unread")} />

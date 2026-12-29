@@ -24,6 +24,7 @@ export async function composeAccess(composed: BrowserContext) {
     }),
     (deviceId, error) =>
       logger.warn("not all that follows a device took up whom it answers as", { device: deviceId, error: errorMessage(error) }),
+    memoryProfile.deviceProfile,
   );
   /** The workspaces whose memory the vectors serve: each one's principal and its people. */
   const vectorWorkspaces = () =>

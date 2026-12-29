@@ -1,3 +1,4 @@
+import { isHousehold } from "@tavi/contracts";
 import type { AgentDefinition } from "@tavi/contracts";
 import { composeAgentPrompt } from "../../prompt.js";
 import { executionLeaseOf } from "../../run-config.js";
@@ -51,7 +52,13 @@ export async function resolveInstructions(step: ModelStep) {
   // definition adds to the runtime's operating instructions rather than
   // replacing them, so a persona cannot accidentally drop the tool discipline
   // every task needs, and a chat's instructions refine both.
-  const instructionPrefix = composeAgentPrompt(promptSnapshot, agentDefinition, chatInstructions, current.invocation.turnDevice);
+  const instructionPrefix = composeAgentPrompt(
+    promptSnapshot,
+    agentDefinition,
+    chatInstructions,
+    current.invocation.turnDevice,
+    isHousehold(current.invocation.principalId),
+  );
   return { promptSnapshot, executionPolicy, instructionPrefix };
 }
 

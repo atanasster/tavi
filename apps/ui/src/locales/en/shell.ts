@@ -78,6 +78,7 @@ export const shell = {
   "shell.session.earlier": "Earlier chat",
   "shell.session.untitled": "Untitled chat",
   "shell.session.home": "Home",
+  "shell.session.householdHome": "Home for everyone",
   "shell.status.submitted": "submitted",
   "shell.status.working": "working",
   "shell.status.inputRequired": "needs you",

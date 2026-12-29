@@ -1257,6 +1257,8 @@ export interface ComposeSystemPromptLayersInput {
   readonly chat?: { readonly text: string; readonly revision: number };
   /** In a device's own chat, what the device is: joined after the persona, before the person's own instructions, which outrank it. */
   readonly device?: TurnDevice;
+  /** The chat is the household's, and of no device served by name. */
+  readonly household?: boolean;
   /** A sample rendering for the facts layer's `detail` (marked `sample`); the workflow omits it. */
   readonly factsSample?: string;
   /** The workspace's active skills, counted on the context layer; the workflow omits it. */
@@ -1304,11 +1306,15 @@ function screenLine({ channel, screen }: TurnDevice): string {
 const listed = (parts: readonly string[]): string =>
   parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1) ?? ""}`;
 
-/** What the chat of a device that is everybody's is told of who it speaks with. */
-export const SHARED_DEVICE_LINE =
-  "It is shared by everybody at home. You do not know who is speaking: never guess, and call nobody by name. " +
+const NOBODY_IN_PARTICULAR =
+  "You do not know who is speaking: never guess, and call nobody by name. " +
   "What is one person's (their mail, calendar, reminders, notes or what they told you elsewhere) is not here. " +
   "Asked for it, say so once, and that they can ask in their own Tavi.";
+/** What the chat of a device that is everybody's is told of who it speaks with. */
+export const SHARED_DEVICE_LINE = `It is shared by everybody at home. ${NOBODY_IN_PARTICULAR}`;
+
+/** What any other chat of the household's is told: the Home of a computer's own speaker, or what a reminder there began. */
+export const SHARED_HOME_LINE = `This chat is shared by everybody at home. ${NOBODY_IN_PARTICULAR}`;
 
 /**
  * What a device's own chat is told of it. It says what the device has, and what it is by the household's sentence, or else
@@ -1361,7 +1367,7 @@ export function snapshotBase(
 }
 
 export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput): ComposedSystemPrompt {
-  const { base, shipped, persona, device, chat } = input;
+  const { base, shipped, persona, device, household, chat } = input;
   const layers: SystemPromptLayer[] = [];
   const baseLabel = (source: SystemPromptLayerSource, templateVersion?: string | null, revision?: number | null): string =>
     source === "shipped"
@@ -1424,6 +1430,17 @@ export function composeSystemPromptLayers(input: ComposeSystemPromptLayersInput)
       generated: false,
       active: true,
       name: device.name,
+      detail: deviceText,
+    });
+    text = text === "" ? deviceText : `${text}\n\n${deviceText}`;
+  } else if (household === true) {
+    deviceText = SHARED_HOME_LINE;
+    layers.push({
+      kind: "device",
+      label: "Everybody's at home",
+      length: deviceText.length,
+      generated: false,
+      active: true,
       detail: deviceText,
     });
     text = text === "" ? deviceText : `${text}\n\n${deviceText}`;

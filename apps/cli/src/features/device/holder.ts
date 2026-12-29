@@ -3,10 +3,13 @@ import { HOUSEHOLD_PRINCIPAL_ID, isHousehold, keyedError, type DeviceRecord } fr
 import type { DeviceRegistry } from "./registry.js";
 
 /**
- * Whom a device served by name answers as: whose chat it speaks in, and with it whose memory, reminders, folders and
+ * Whom a device answers as, one served by name or Tavi's own: whose chat it speaks in, and with it whose memory, reminders, folders and
  * accounts it has. Every lookup of that is made here, and none goes to the main admin past it: whoever stands in front
  * of a device in a shared room would be answered as the main admin.
  */
+
+/** The owner's own device: the speaker, screens and motors of the computer that Tavi runs on. No named device has such an id. */
+export const OWN_DEVICE = ":own";
 
 /** Who is at home, as far as it decides whom a device answers as. */
 export interface HomeNow {
@@ -28,9 +31,15 @@ export function holderOfDevice({ belongsTo }: Pick<DeviceRecord, "belongsTo">, {
   return belongsTo !== null && isHere(belongsTo) ? belongsTo : HOUSEHOLD_PRINCIPAL_ID;
 }
 
+/**
+ * Whom Tavi's own device answers as: the household once people have accounts, for it stands in a room as any other does.
+ * It is in no list of devices, so nobody can say that it is one person's.
+ */
+export const holderOfOwn = ({ mainPerson, accountsOn }: HomeNow): string => (accountsOn ? HOUSEHOLD_PRINCIPAL_ID : mainPerson);
+
 /** Whom each device answers as, as it is at each call. */
 export interface DeviceHolders {
-  /** Nobody for one that is not a device of this home. */
+  /** Nobody for one that is not a device of this home. `OWN_DEVICE` is Tavi's own; where it has none, whoever set Tavi up. */
   readonly of: (deviceId: string) => string | undefined;
   /** Whether any device answers as the household: only then is there anything of the household's to look after. */
   readonly anyHousehold: () => boolean;
@@ -44,15 +53,19 @@ export function deviceHolders(
   registry: Pick<DeviceRegistry, "get" | "list">,
   home: () => HomeNow,
   failed: (deviceId: string, error: unknown) => void,
+  /** Whether Tavi runs on a device of its own (`--profile device`). */
+  hasOwn = false,
 ): DeviceHolders {
   const listeners = new Set<(deviceId: string) => void>();
   const read = (): Map<string, string> => {
     const now = home();
-    return new Map(registry.list().map((device) => [device.id, holderOfDevice(device, now)]));
+    const named = registry.list().map((device) => [device.id, holderOfDevice(device, now)] as const);
+    return new Map(hasOwn ? [...named, [OWN_DEVICE, holderOfOwn(now)]] : named);
   };
   let known = read();
   return {
     of: (deviceId) => {
+      if (deviceId === OWN_DEVICE) return hasOwn ? holderOfOwn(home()) : home().mainPerson;
       const device = registry.get(deviceId);
       return device === undefined ? undefined : holderOfDevice(device, home());
     },

@@ -471,7 +471,11 @@ export function Canvas({
             <span className="status-word">
               {workersWait(workers)
                 ? TASK_STATUS_LABELS["input-required"]
-                : headerStatusLabel(session.status, session.taskId === state.home, nameAtHome(home, session.waitsFor))}
+                : headerStatusLabel(
+                    session.status,
+                    session.taskId === state.home || row?.chatKind === "home",
+                    nameAtHome(home, session.waitsFor),
+                  )}
             </span>
           </span>
           {workersGoing > 0 ? (

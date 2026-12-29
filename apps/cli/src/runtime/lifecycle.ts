@@ -452,11 +452,11 @@ export async function composeLifecycle(composed: ExternalPluginsContext): Promis
     },
     channelPurging,
     personPurging,
-    toolRulesInForce: async (workspaceId, principalId) => [
+    toolRulesInForce: async (workspaceId, principalId, at) => [
       ...SHIPPED_TOOL_RULES,
       // What a group or another person's chat is held to; a flag's tools say where they are lifted.
       ...messagingProfileRules([], options.messagingAllowTools ?? []),
-      ...(principalId === undefined ? [] : await memberProfileFor(workspaceId, principalId)),
+      ...(principalId === undefined ? [] : await memberProfileFor(workspaceId, principalId, at)),
       ...flagAllowRules(options.approvalExemptTools ?? []),
       ...(await persistencePort.repositories.toolPolicy.listRules(workspaceId, principalId)),
     ],

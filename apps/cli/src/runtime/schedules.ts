@@ -19,7 +19,7 @@ import { type ScheduleSchedulerDependencies, sendAlert } from "@tavi/agent-host/
 import { type createReminderDelivery, operatorTargetsOf } from "../features/reminders/delivery.js";
 import { createLiveNumbers } from "../features/device/live.js";
 import { registerPageTool } from "../features/device/page-tool.js";
-import { createDevicePages, OWN_DEVICE, type PagePerson } from "../features/device/pages.js";
+import { createDevicePages, type PagePerson } from "../features/device/pages.js";
 import { createReads } from "../features/device/reads.js";
 import { STOPPED_LATE, createDeviceCalls } from "../features/device/calls.js";
 import { createDeviceCatalogs } from "../features/device/catalogs.js";
@@ -342,21 +342,18 @@ export function composeSchedules(composed: RoutinesContext) {
   });
   // The weather, from a service that needs no key.
   const weather = overrides.weatherOverride ?? openMeteoReader({ now: () => clock.now() });
-  const personOf = async (workspaceId: string, deviceId: string | undefined): Promise<PagePerson> => {
-    const locale = await (deviceId === undefined ? reader.localeOf(workspaceId) : deviceLocaleOf(workspaceId, deviceId));
-    const { zoneOf } = deviceId === undefined ? reader : readerOf(deviceId);
-    return { locale, fahrenheit: saysFahrenheit(locale, await zoneOf(workspaceId)) };
+  const personOf = async (workspaceId: string, deviceId: string): Promise<PagePerson> => {
+    const locale = await deviceLocaleOf(workspaceId, deviceId);
+    return { locale, fahrenheit: saysFahrenheit(locale, await readerOf(deviceId).zoneOf(workspaceId)) };
   };
   const devicePages = createDevicePages({
     dataDirectory: options.dataDirectory,
     tasks: persistencePort.repositories.tasks,
     kinds: { price: pricePages(prices), weather: weatherPages(weather) },
-    personOf: async (workspaceId, deviceId) => await personOf(workspaceId, deviceId === OWN_DEVICE ? undefined : deviceId),
+    personOf,
     reads,
     now: () => clock.now(),
-    // Tavi's own speaker talks in Home, whose person `pages.ts` looks up.
-    ownerAllowed: (workspaceId, principalId, deviceId) =>
-      access.actsIn(workspaceId, principalId) && (deviceId === OWN_DEVICE || isFor(deviceId, principalId)),
+    ownerAllowed: (workspaceId, principalId, deviceId) => access.actsIn(workspaceId, principalId) && isFor(deviceId, principalId),
     warn: (message, fields) => logger.warn(message, fields),
   });
   registerPriceTools(tools, { prices, live: deviceLive, pages: devicePages });
@@ -367,7 +364,15 @@ export function composeSchedules(composed: RoutinesContext) {
   registerWeatherTools(tools, {
     weather,
     pages: devicePages,
-    personOf: async (context) => await personOf(context.workspaceId, await deviceAsking(context)),
+    personOf: async (context) => {
+      const { workspaceId, principalId } = context;
+      const deviceId = await deviceAsking(context);
+      if (deviceId !== undefined) return await personOf(workspaceId, deviceId);
+      // Whoever's chat it is: Tavi's own device talks in one of the household's, which chose nothing for itself.
+      const { localeOf, zoneOf } = readerFor(persistencePort.repositories.workspaceSettings, () => principalId);
+      const locale = await localeOf(workspaceId);
+      return { locale, fahrenheit: saysFahrenheit(locale, await zoneOf(workspaceId)) };
+    },
   });
   registerPageTool(tools, { pages: devicePages });
   devices.onChange(({ kind, device }) => {

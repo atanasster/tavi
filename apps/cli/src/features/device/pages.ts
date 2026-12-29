@@ -25,6 +25,7 @@ import { z } from "zod";
 
 import { cutToLength } from "./display-fit.js";
 import { keptFiles } from "./kept-file.js";
+import { OWN_DEVICE } from "./holder.js";
 import { namedDeviceStateFolder } from "./named.js";
 import {
   askedFor,
@@ -71,9 +72,6 @@ const CAME_UP_MS = 10_000;
 const NAME_MOST = 24;
 /** What somebody calls a page, as a screen can be told it. A model may write anything, and a line break is no letter of a name. */
 const nameOf = (said: string): string => cutToLength(said.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), NAME_MOST).trim();
-
-/** The device that the owner itself is (`tavi serve --profile device`), whose chat is Home: no name can be this one. */
-export const OWN_DEVICE = ":own";
 /** An utterance's id has no colon: this is of what was said to the owner's own device, and of no other. */
 const SAID_TO_OWN = /^device:[^:]+$/u;
 

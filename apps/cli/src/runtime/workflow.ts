@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { removeTreeSync } from "@tavi/runtime";
 import { deleteChatFolders } from "../features/folders/delete.js";
 import { shippedSystemPrompt } from "@tavi/agent-host/system-prompt";
+import { OWN_DEVICE } from "../features/device/holder.js";
 import { effectiveVoiceCore } from "../features/device/voice-tools.js";
 import { chatCaptureProviderOf } from "../features/memory/providers.js";
 import { BROWSER_ENGINE_PLUGIN_ID } from "../features/plugins/catalog.js";
@@ -114,6 +115,7 @@ export function composeWorkflow(composed: AskingContext) {
     modelConnectionLocality,
     options,
     devices,
+    holders,
     ownerSession,
     pendingBrowserActions,
     persistencePort,
@@ -404,7 +406,7 @@ export function composeWorkflow(composed: AskingContext) {
         // `tasks.home`, read per call as the zone is: a task app of the person's own takes their to-dos.
         tasksHomeServer: async (workspaceId) => tasksHomeServer(tasksHomeOf((await readMemos.workspaceSettings.get(workspaceId)).settings)),
         reachableChannels,
-        // What the computer's own sensors say now, in the step note of its person's Home alone; what each chat may be told
+        // What the computer's own sensors say now, in the step note of the Home it talks in alone; what each chat may be told
         // of the devices served by name; and which of the person's other chats it can write to.
         worldDigest: async (invocation, taskId) => {
           const { workspaceId, principalId } = invocation;
@@ -414,10 +416,10 @@ export function composeWorkflow(composed: AskingContext) {
           const world = late.world;
           if (world === undefined || !world.senses(workspaceId)) return told.length === 0 ? undefined : chats;
           const isHome = (await persistencePort.repositories.tasks.homeOf(workspaceId, principalId)) === taskId;
-          const isMain = access.resolveWorkspace(workspaceId)?.principalId === principalId;
+          const isWhose = holders.of(OWN_DEVICE) === principalId;
           const said = {
             ...chats,
-            ...definedOnly({ sensors: isHome && isMain ? world.digest(workspaceId) : undefined }),
+            ...definedOnly({ sensors: isHome && isWhose ? world.digest(workspaceId) : undefined }),
             ...(await world.told(invocation, isHome)),
           };
           return Object.keys(said).length === 0 ? undefined : said;

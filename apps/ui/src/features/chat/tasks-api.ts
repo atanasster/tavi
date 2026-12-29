@@ -5,6 +5,7 @@ import {
   TaskLabelAnswerSchema,
   TaskListResultSchema,
   TranscriptPageSchema,
+  isHousehold,
   type ApprovalScope,
   type TaskLabelAnswer,
   type ApprovePayload,
@@ -133,7 +134,7 @@ export async function findHome(client: SettingsClient, workspaceId: string, prin
     TaskListResultSchema,
     { timeoutMs: null },
   );
-  return answer.ok ? answer.value.rows.find((row) => row.workspaceId === workspaceId)?.taskId : undefined;
+  return answer.ok ? answer.value.rows.find((row) => row.workspaceId === workspaceId && !isHousehold(row.principalId))?.taskId : undefined;
 }
 
 /** The prompt an admission carried, when it carried one. */

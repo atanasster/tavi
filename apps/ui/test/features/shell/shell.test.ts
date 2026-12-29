@@ -421,6 +421,9 @@ describe("Home's stored title", () => {
     const home = { taskId: "home-1", title: "Home", titleSource: "home", counts: {}, needs: [] } as never;
     const directory = { rows: [home], needs: [], loading: false, needsTruncated: false };
     expect(shellState({ connection: "ready", runs, home: "home-1", directory }, undefined).current?.title).toBe("Home");
+    // The household's is another, which an admin may open too.
+    const everyones = { ...directory, rows: [{ ...(home as object), principalId: "household" } as never] };
+    expect(shellState({ connection: "ready", runs, directory: everyones }, "home-1").current?.title).toBe("Home for everyone");
     expect(rowTitle(home)).toBe("Home");
     await setLocale("bg");
     expect(shellState({ connection: "ready", runs, home: "home-1", directory }, undefined).current?.title).toBe("Начало");

@@ -27,16 +27,20 @@ afterEach(async () => {
 /** In everything of the main admin's that a probe looks for, and in nothing that is said to the device. */
 const SECRET = "quillfeather";
 
-const homeOf = async (accounts: boolean, options?: Partial<TaviRuntimeOptions>) =>
-  await sharedHomeOf(directories.create(), running, accounts, options);
+type HomeOf = (accounts: boolean, options?: Partial<TaviRuntimeOptions>) => ReturnType<typeof sharedHomeOf>;
+const homeOf: HomeOf = async (accounts, options) => await sharedHomeOf(directories.create(), running, accounts, options);
+/** The same home, spoken to through the speaker of the computer that Tavi runs on. */
+const ownOf: HomeOf = async (accounts, options) => await sharedHomeOf(directories.create(), running, accounts, options, undefined, true);
 
 interface Probe {
   /** What of the main admin's it is about. */
   readonly what: string;
+  /** The speaker of the computer that Tavi runs on is told of no such thing: it says no reminder, and keeps no price. */
+  readonly namedOnly?: true;
   readonly reaches: (accounts: boolean) => Promise<boolean>;
 }
 
-const PROBES: readonly Probe[] = [
+const probesOf = (homeOf: HomeOf): readonly Probe[] => [
   {
     what: "what Tavi remembers of them",
     reaches: async (accounts) => {
@@ -195,6 +199,7 @@ const PROBES: readonly Probe[] = [
   },
   {
     what: "a reminder they set there before the others came",
+    namedOnly: true,
     reaches: async (accounts) => {
       const { device, letIn, repositories, say } = await homeOf(accounts, {
         reminderSweepEnabled: true,
@@ -225,6 +230,7 @@ const PROBES: readonly Probe[] = [
   },
   {
     what: "a price they keep on its screen",
+    namedOnly: true,
     reaches: async (accounts) => {
       const { connect, device, letIn, say } = await homeOf(accounts);
       await device.request({ action: "watch", camera: false });
@@ -267,16 +273,21 @@ const PROBES: readonly Probe[] = [
   },
 ];
 
-describe("what of the main admin's reaches a device", { timeout: 60_000 }, () => {
-  it.each(PROBES)("in a home of one person: $what", async ({ reaches }) => {
+describe.each([
+  { at: "a device served by name", probes: probesOf(homeOf) },
+  { at: "the speaker of the computer that Tavi runs on", probes: probesOf(ownOf).filter(({ namedOnly }) => namedOnly !== true) },
+])("what of the main admin's reaches $at", { timeout: 60_000 }, ({ probes }) => {
+  it.each(probes)("in a home of one person: $what", async ({ reaches }) => {
     expect(await reaches(false)).toBe(true);
   });
 
-  it.each(PROBES)("where others have accounts: $what", async ({ reaches }) => {
+  it.each(probes)("where others have accounts: $what", async ({ reaches }) => {
     expect(await reaches(true)).toBe(false);
   });
+});
 
-  it("is never the names that Tavi's own speaker listens for", async () => {
+describe("the names that a device listens for", { timeout: 60_000 }, () => {
+  it("are none of the main admin's, on a device served by name", async () => {
     for (const accounts of [false, true]) {
       const { device, letIn, runtime } = await homeOf(accounts);
       const remember = async (key: string, phrase: string) =>

@@ -3,7 +3,8 @@ import type { ToolRegistry } from "@tavi/runtime";
 import { z } from "zod";
 
 import { type PageCommand, thingIn } from "./page-words.js";
-import { OWN_DEVICE, type PagesOwner } from "./pages.js";
+import { OWN_DEVICE } from "./holder.js";
+import type { PagesOwner } from "./pages.js";
 
 /** The tool that changes the pages on a device's screen, for what a person says in words of their own. */
 export const PAGES_TOOL_ID = "screen.pages";

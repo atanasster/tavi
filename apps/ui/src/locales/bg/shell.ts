@@ -83,6 +83,7 @@ export const shell = {
   "shell.session.earlier": "По-ранен чат",
   "shell.session.untitled": "Чат без име",
   "shell.session.home": "Начало",
+  "shell.session.householdHome": "Общо начало",
   "shell.status.submitted": "изпратен",
   "shell.status.working": "работи",
   "shell.status.inputRequired": "чака теб",

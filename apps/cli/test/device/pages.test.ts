@@ -14,8 +14,9 @@ import {
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { OWN_DEVICE } from "../../src/features/device/holder.js";
 import { namedDeviceStateFolder } from "../../src/features/device/named.js";
-import { createDevicePages, OWN_DEVICE, type PageKind, type PagePerson } from "../../src/features/device/pages.js";
+import { createDevicePages, type PageKind, type PagePerson } from "../../src/features/device/pages.js";
 import { matchPageCommand, type PageCommand } from "../../src/features/device/page-words.js";
 import { createReads } from "../../src/features/device/reads.js";
 import { nextDue } from "../support/due-timer.js";

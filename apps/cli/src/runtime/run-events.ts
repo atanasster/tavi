@@ -1,3 +1,4 @@
+import { OWN_DEVICE } from "../features/device/holder.js";
 import { createSpokenReplies } from "../features/device/heard.js";
 import { createRunEventBus, createLiveHub } from "@tavi/runtime";
 import { readAgentTree } from "../features/agents/tree.js";
@@ -5,6 +6,7 @@ import {
   DEVICE_CHAT_TOOLS,
   deviceOfChat,
   isHousehold,
+  OWN_DEVICE_CHAT_TOOLS,
   SHARED_DEVICE_CHAT_TOOLS,
   type ToolRule,
   type GrantScopeKind,
@@ -33,6 +35,7 @@ export function composeRunEvents(composed: ResearchToolsContext) {
     liveSource,
     logger,
     mayUseHost,
+    memoryProfile,
     messaging,
     options,
     ownerSession,
@@ -133,18 +136,29 @@ export function composeRunEvents(composed: ResearchToolsContext) {
           delegated: true,
         });
   };
+  /** The device whose own chat a turn is of: Tavi's own talks in the Home of whoever it answers as, and in side chats of it. */
+  const deviceOf = async ({ chatTaskId, runId }: Pick<InvocationContext, "chatTaskId" | "runId">): Promise<string | undefined> => {
+    const { tasks } = persistencePort.repositories;
+    const chat = await tasks.get(chatTaskId ?? runId);
+    if (chat === undefined) return undefined;
+    const named = deviceOfChat(chat);
+    if (named !== undefined || !memoryProfile.deviceProfile) return named;
+    const root = chat.parentChatId === undefined ? chat : await tasks.get(chat.parentChatId);
+    return root?.chatKind === "home" ? OWN_DEVICE : undefined;
+  };
   // The member profile: whose chat it is decides, whichever way the turn came in; and in a device's own chat, or a worker
   // of it, that device's permits do, of what they are asked of.
   const memberProfileFor = async (
     workspaceId: string,
     principalId: string,
-    turn?: Pick<InvocationContext, "chatTaskId" | "runId">,
+    /** The turn that asks, or what a device does at once, with no turn. */
+    turn?: Pick<InvocationContext, "chatTaskId" | "runId"> | typeof OWN_DEVICE,
   ): Promise<readonly ToolRule[]> => {
     if (await mayUseHost(workspaceId, principalId)) return [];
-    const chat = turn === undefined ? undefined : await persistencePort.repositories.tasks.get(turn.chatTaskId ?? turn.runId);
-    const deviceId = chat === undefined ? undefined : deviceOfChat(chat);
+    const deviceId = turn === undefined || turn === OWN_DEVICE ? turn : await deviceOf(turn);
     if (deviceId === undefined || holders.of(deviceId) !== principalId) return MEMBER_PROFILE_RULES;
-    const theirs: readonly string[] = isHousehold(principalId) ? SHARED_DEVICE_CHAT_TOOLS : DEVICE_CHAT_TOOLS;
+    const theirs: readonly string[] =
+      deviceId === OWN_DEVICE ? OWN_DEVICE_CHAT_TOOLS : isHousehold(principalId) ? SHARED_DEVICE_CHAT_TOOLS : DEVICE_CHAT_TOOLS;
     return MEMBER_PROFILE_RULES.filter(({ toolPattern }) => !theirs.includes(toolPattern));
   };
   return { abortRegistry, admissions, liveHub, memberProfileFor, messagingProfileFor, runEventBus, scheduleFires, spokenReplies };
