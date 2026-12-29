@@ -42,6 +42,7 @@ import { DeviceFields, NAME_MAX, trimmed, type DeviceWords } from "./DeviceField
 import { DeviceChats } from "./DeviceChats.js";
 import { DeviceRules } from "./DeviceRules.js";
 import { DeviceHome } from "./DeviceHome.js";
+import { DeviceWatches } from "./DeviceWatches.js";
 import { DeviceSettings } from "./DeviceSettings.js";
 import { DevicePermits } from "./DevicePermits.js";
 import { DeviceSpeech } from "./DeviceSpeech.js";
@@ -59,8 +60,16 @@ type Open =
   | { readonly what: "bring"; readonly unit: NearbyUnit; readonly asked: boolean }
   /** A code for a board of `device`, as it was when the code was made. */
   | { readonly what: "code"; readonly device: ServedDeviceInfo; readonly code: HardwarePairing; readonly replaces?: string }
-  | { readonly what: "remove"; readonly device: ServedDeviceInfo }
-  | { readonly what: "forget"; readonly device: ServedDeviceInfo; readonly board: string; readonly cable: boolean; readonly unit: boolean };
+  | { readonly what: "remove"; readonly device: ServedDeviceInfo; readonly sounding?: string }
+  | {
+      readonly what: "forget";
+      readonly device: ServedDeviceInfo;
+      readonly board: string;
+      readonly cable: boolean;
+      readonly unit: boolean;
+      /** Which of its alarms sound, once that was the answer. */
+      readonly sounding?: string;
+    };
 
 const DEVICE_WORDS = ["name", "area", "about"] as const;
 const wordsOf = ({ name, area, about }: ServedDeviceInfo): DeviceWords => ({ name, area: area ?? "", about: about ?? "" });
@@ -94,6 +103,29 @@ export function Hardware() {
   /** Does `payload`, and says `done` of the device it changed. */
   const change = async (payload: HardwarePayload, done: (device: ServedDeviceInfo) => string): Promise<void> =>
     await run(payload.action, async () => mapOutcome(await askHardware<HardwareChange>(payload), ({ device }) => done(device)));
+  /** Takes out what the window is about. False while an alarm of that sounds: the window then says so, and asks once more. */
+  const takeOut = async (what: Extract<Open, { readonly what: "remove" | "forget" }>): Promise<boolean> => {
+    const { id } = what.device;
+    let sounding: string | undefined;
+    await run(what.what, async () => {
+      const answer = await askHardware<HardwareChange>({
+        ...(what.what === "forget" ? { action: "forget", id, board: what.board } : { action: "remove", id }),
+        ...(what.sounding === undefined ? {} : { sounding: true }),
+      });
+      const said = answer.ok ? undefined : answer.details?.["sounding"];
+      if (typeof said !== "string")
+        return mapOutcome(answer, ({ device: { name } }) =>
+          what.what === "forget"
+            ? translateNow("settings.hardware.forgotten", { board: what.board })
+            : translateNow("settings.hardware.removed", { name }),
+        );
+      sounding = said;
+      return { ok: true, value: undefined };
+    });
+    if (sounding === undefined) return true;
+    setOpen({ ...what, sounding });
+    return false;
+  };
   const letIn = async (device: ServedDeviceInfo, replaces?: string): Promise<void> =>
     await run("pair", async () => {
       const made = await askHardware<HardwarePairing>({ action: "pair", id: device.id, ...(replaces === undefined ? {} : { replaces }) });
@@ -287,7 +319,7 @@ export function Hardware() {
                       return undefined;
                     }}
                   />
-                  <DeviceHome device={device} suggested={justIn?.id === device.id ? justIn.room : undefined} />
+                  <DeviceInHome device={device} suggested={justIn?.id === device.id ? justIn.room : undefined} />
                   <DeviceSettings device={device} />
                   <DevicePermits device={device} save={async (permit) => await askHardware<HardwarePermitted>(permit)} />
                   <DeviceChats device={device} />
@@ -426,33 +458,54 @@ export function Hardware() {
       {open?.what === "forget" ? (
         <Confirm
           title={t("settings.hardware.forgetTitle", { board: open.board, name: open.device.name })}
-          message={t(
-            open.cable ? "settings.hardware.forgetCable" : open.unit ? "settings.hardware.forgetUnit" : "settings.hardware.forgetAbout",
-          )}
-          action={t("settings.hardware.forgetYes")}
-          onClose={close}
-          onConfirm={async () =>
-            await change({ action: "forget", id: open.device.id, board: open.board }, () =>
-              translateNow("settings.hardware.forgotten", { board: open.board }),
-            )
+          message={
+            open.sounding === undefined
+              ? t(
+                  open.cable
+                    ? "settings.hardware.forgetCable"
+                    : open.unit
+                      ? "settings.hardware.forgetUnit"
+                      : "settings.hardware.forgetAbout",
+                )
+              : t("settings.hardware.alarmSounds", { sensors: open.sounding })
           }
+          action={t(open.sounding === undefined ? "settings.hardware.forgetYes" : "settings.hardware.alarmSoundsYes")}
+          onClose={close}
+          onConfirm={async () => await takeOut(open)}
         />
       ) : null}
       {open?.what === "remove" ? (
         <Confirm
           title={t("settings.hardware.removeTitle", { name: open.device.name })}
-          message={t(
-            open.device.parts.some(({ unitId }) => unitId !== null) ? "settings.hardware.removeUnits" : "settings.hardware.removeAbout",
-          )}
-          action={t("settings.hardware.remove", { name: open.device.name })}
-          onClose={close}
-          onConfirm={async () =>
-            await change({ action: "remove", id: open.device.id }, ({ name }) => translateNow("settings.hardware.removed", { name }))
+          message={
+            open.sounding === undefined
+              ? t(
+                  open.device.parts.some(({ unitId }) => unitId !== null)
+                    ? "settings.hardware.removeUnits"
+                    : "settings.hardware.removeAbout",
+                )
+              : t("settings.hardware.alarmSounds", { sensors: open.sounding })
           }
+          action={
+            open.sounding === undefined ? t("settings.hardware.remove", { name: open.device.name }) : t("settings.hardware.alarmSoundsYes")
+          }
+          onClose={close}
+          onConfirm={async () => await takeOut(open)}
         />
       ) : null}
       {dialog}
     </section>
+  );
+}
+
+/** What a device watches and what it measures: a room that one of the two made is there for the other. */
+function DeviceInHome(its: Pick<Parameters<typeof DeviceHome>[0], "device" | "suggested">) {
+  const [changed, setChanged] = useState(0);
+  return (
+    <>
+      <DeviceWatches {...its} onChange={() => setChanged((before) => before + 1)} />
+      <DeviceHome {...its} changed={changed} />
+    </>
   );
 }
 

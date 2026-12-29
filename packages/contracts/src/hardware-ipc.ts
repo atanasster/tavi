@@ -5,6 +5,7 @@ import { ManifestDeviceSchema } from "./device-manifest.js";
 import { DEVICE_THING_KINDS, DevicePageIdSchema, isPageName } from "./device-pages.js";
 import { DeviceRuleAskedSchema, DeviceRuleOffersSchema, ShownDeviceRuleSchema } from "./device-rules.js";
 import { SETTING_LEVELS, SettingValueSchema, ShownDeviceSettingSchema } from "./device-settings.js";
+import { HOME_STATE_KINDS } from "./device-states.js";
 import { DeviceVoiceSchema } from "./device-voice.js";
 import { JOIN_REFUSALS, JoinTicketSchema, JoinUnitSchema } from "./device-messages.js";
 import { BoardCableSchema, DeviceRecordSchema } from "./device-registry.js";
@@ -106,6 +107,21 @@ export const HardwarePayloadSchema = z.discriminatedUnion("action", [
     board: said.optional(),
     reading: said.optional(),
     room: said.nullable(),
+  }),
+  /** Its doors, alarms and presence sensors, which only an owner that runs can say. Of its own: whoever is older asks for none. */
+  z.strictObject({ action: z.literal("watches"), id: said }),
+  /**
+   * Puts one of those in this room, which is made where it is none yet (null: in none), calls it `name` (null: nothing of its
+   * own), or says of a door that it is a window. What is not asked stays as it is; with no room and no name it is in no home.
+   */
+  z.strictObject({
+    action: z.literal("place"),
+    id: said,
+    board: said.optional(),
+    sensor: said,
+    room: said.nullable().optional(),
+    name: z.string().max(200).nullable().optional(),
+    is: z.enum(["door", "window"]).optional(),
   }),
   /**
    * What the whole home remembers from now on beside what it does, and no more, and for how long. What changes is said, and not
@@ -456,6 +472,40 @@ export const HardwareHomeSchema = HardwareChangeSchema.extend({
   reads: z.boolean(),
 });
 export type HardwareHome = z.infer<typeof HardwareHomeSchema>;
+/** A door, an alarm or a presence sensor that a device's manifest declares, where it is in the home, and how it was last. */
+export const DeviceWatchSchema = z.strictObject({
+  board: LinkNameSchema.nullable(),
+  id: z.string(),
+  is: z.enum(HOME_STATE_KINDS),
+  /** What a person calls it. */
+  name: HomeNameSchema.optional(),
+  room: HomeNameSchema.optional(),
+  /**
+   * What it said last: absent while it has said nothing, and of a presence sensor, as who is there has a permit of its own.
+   * `on`: open, or sounding, since then. `lost`: it is not heard any more, so how it is now is not known.
+   */
+  said: z.strictObject({ on: z.boolean(), since: z.iso.datetime(), heard: z.iso.datetime(), lost: z.boolean() }).optional(),
+});
+export type DeviceWatch = z.infer<typeof DeviceWatchSchema>;
+/**
+ * What may be told of one now: `on` is open or sounding, `off` closed or quiet, `lost` that it is not heard and so not known,
+ * `alarm-lost` that it sounded and is not heard any more, which stays an alarm. `isAway`: whoever says it is not reached just
+ * now, so that nobody knows whether any of them is heard.
+ */
+export function watchedAs({ is, said }: DeviceWatch, isAway = false): "never" | "lost" | "off" | "on" | "alarm-lost" {
+  if (said === undefined) return "never";
+  if (!said.lost && !isAway) return said.on ? "on" : "off";
+  return said.on && is !== "door" && is !== "window" ? "alarm-lost" : "lost";
+}
+/** What `watches` and `place` answer. */
+export const HardwareWatchesSchema = HardwareChangeSchema.extend({
+  watches: z.array(DeviceWatchSchema).readonly(),
+  /** The home's rooms, in the order they are shown. */
+  rooms: z.array(HomeNameSchema).readonly(),
+  /** The home reads sensors now: `tavi.sensors` is on. */
+  reads: z.boolean(),
+});
+export type HardwareWatches = z.infer<typeof HardwareWatchesSchema>;
 /** What `measure` answers: what the reading is now. */
 export const HardwareMeasuredSchema = HardwareChangeSchema.extend({ value: z.number() });
 export type HardwareMeasured = z.infer<typeof HardwareMeasuredSchema>;

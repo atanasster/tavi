@@ -1,4 +1,4 @@
-import { canonicalJson, type DeviceHome, HOME_SHOWS, type HomeSensors } from "@tavi/contracts";
+import { canonicalJson, type DeviceHome, HardwareWatchesSchema, HOME_SHOWS, type HomeSensors } from "@tavi/contracts";
 import { sha256Hex } from "@tavi/node-kit";
 import { capture, waitFor } from "@tavi/test-support";
 import { describe, expect, it, vi } from "vitest";
@@ -113,6 +113,36 @@ describe("a door, an alarm and presence of a device's own, in a home", () => {
     expect(await taken("--sounding")).toEqual({ isDone: true, err: "" });
     await waitFor(() => line() === undefined);
     expect(world()?.unheard).toEqual([]);
+  });
+
+  it("has a room and a name from a page, by which it is told, and never tells there who is in", async () => {
+    const { says, terminal, line } = await home();
+    const ask = async (payload: object) => {
+      const { ok, result } = await terminal.ask("hardware", { id: "cellar", ...payload });
+      expect(ok).toBe(true);
+      return HardwareWatchesSchema.parse(result);
+    };
+    await says("floor", false);
+    await says("who", true);
+    const looked = await ask({ action: "watches" });
+    expect(looked).toMatchObject({ rooms: [], reads: true });
+    expect(looked.watches).toEqual([
+      { board: null, id: "floor", is: "water", said: { on: false, lost: false, since: expect.any(String), heard: expect.any(String) } },
+      { board: null, id: "hatch", is: "door" },
+      { board: null, id: "who", is: "presence" },
+    ]);
+    await ask({ action: "place", sensor: "floor", room: "Kitchen", name: "Under the sink" });
+    const { watches, rooms } = await ask({ action: "place", sensor: "hatch", room: "Kitchen", is: "window" });
+    expect(rooms).toEqual(["Kitchen"]);
+    expect(watches).toMatchObject([
+      { is: "water", room: "Kitchen", name: "Under the sink", said: { on: false } },
+      { is: "window", room: "Kitchen" },
+      { is: "presence" },
+    ]);
+    await says("floor", true);
+    await waitFor(() => line()?.includes("a water leak alarm") === true);
+    const refused = await terminal.ask("hardware", { action: "remove", id: "cellar" });
+    expect(refused).toMatchObject({ ok: false, error: { code: "CONFLICT", details: { sounding: "Under the sink, Kitchen" } } });
   });
 
   it("ends with what its device was before it was made of boards", async () => {

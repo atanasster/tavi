@@ -249,6 +249,15 @@ describe("a device with two readings of one kind", () => {
     expect(home()).toEqual({ rooms: [], sensors: [] });
   });
 
+  it("leaves its doors and alarms where they are as its readings go out of their room", async () => {
+    const leak = { sensor: "device:pool/sink", is: "water", room: "Shed" } as const;
+    const { asks, home } = pool({
+      home: { rooms: [{ name: "Shed" }], sensors: [{ sensor: "device:pool/deep", is: "temperature", room: "Shed" }, leak] },
+    });
+    await asks({ action: "room", room: null });
+    expect(home()).toEqual({ rooms: [{ name: "Shed" }], sensors: [leak] });
+  });
+
   it("has the first of them in the room it is given, and a room as it is written where there are two alike", async () => {
     const { asks, home } = pool({
       manifest: two,

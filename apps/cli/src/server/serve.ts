@@ -175,6 +175,7 @@ import { learnedWeights } from "../features/device/learned.js";
 import { osProbesOf, startOsProbes } from "../features/sensor/os.js";
 import { createHomeHistory, type HomeHistory } from "../features/sensor/history.js";
 import { boardSensors, renewed, type BoardSensors } from "../features/sensor/boards.js";
+import type { HomePartDependencies } from "../features/device/home-part.js";
 import { statesNow, type StateNow } from "../features/sensor/states.js";
 import { SENSORS_PLUGIN_ID, startSensorSources, stopSensorSources } from "../features/sensor/sources.js";
 import type { SensorWeights } from "@tavi/sensors";
@@ -5588,9 +5589,10 @@ async function dispatchCommand(
     hub: async (value) => await (await accountsOf(state)).people.reach(value, caller),
     door: async (value) => await (await doorOf(runtime, state)).command(value, { caller, connection, requestId }),
     hardware: async (value) => {
-      const [{ hardwareCommand }, { homePart }] = await Promise.all([
+      const [{ hardwareCommand }, { homePart }, { homeWatches }] = await Promise.all([
         import("../features/device/hardware.js"),
         import("../features/device/home-part.js"),
+        import("../features/device/home-watches.js"),
       ]);
       const reports = async (device: DeviceRecord): Promise<ServedDeviceInfo["reports"]> => {
         const { deviceReports } = await import("../features/device/reports.js");
@@ -5601,6 +5603,22 @@ async function dispatchCommand(
           runtime.clock.now(),
         );
       };
+      const states = async (id: string): Promise<readonly StateNow[]> => {
+        const device = runtime.devices.get(id);
+        return device === undefined ? [] : statesOn(runtime, id, await approvedOf(runtime.devices, device));
+      };
+      const ofHome: Pick<HomePartDependencies, "registry" | "now" | "home" | "changeHome"> = {
+        registry: runtime.devices,
+        now: () => runtime.clock.now(),
+        home: async () => ({
+          home: (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.sensorHome,
+          reads: await sensorsOn(runtime),
+        }),
+        changeHome: async (edit) => {
+          await changeSensorHome(runtime, state.target.workspaceId, edit, actorOf(caller));
+          await refreshSensorSources(runtime, state);
+        },
+      };
       const answer = await hardwareCommand(
         {
           registry: runtime.devices,
@@ -5608,10 +5626,7 @@ async function dispatchCommand(
           platform: process.platform,
           answers: async (id) => (await state.namedEndpoints)?.has(id) === true,
           hasSidecar: (id) => runtime.deviceCards.watched(id),
-          states: async (id) => {
-            const device = runtime.devices.get(id);
-            return device === undefined ? [] : statesOn(runtime, id, await approvedOf(runtime.devices, device));
-          },
+          states,
           unproven: async (password) =>
             caller.via === "sign-in" ? await (await accountsOf(state)).people.refusedUntilProven(caller, password) : undefined,
           reports,
@@ -5635,19 +5650,11 @@ async function dispatchCommand(
           repositories,
           rules: rulesOf(runtime, state),
           settings: settingsOf(runtime),
+          watches: homeWatches({ ...ofHome, states }),
           home: homePart({
-            registry: runtime.devices,
+            ...ofHome,
             settings: settingsOf(runtime),
             reports,
-            now: () => runtime.clock.now(),
-            home: async () => ({
-              home: (await repositories.workspaceSettings.get(state.target.workspaceId)).settings.sensorHome,
-              reads: await sensorsOn(runtime),
-            }),
-            changeHome: async (edit) => {
-              await changeSensorHome(runtime, state.target.workspaceId, edit, actorOf(caller));
-              await refreshSensorSources(runtime, state);
-            },
             // In turn with what is measured for a page: a board does one thing at a time.
             call: async (deviceId, board, tool, maxMs) => await homeLiveOf(runtime).call({ deviceId, board, tool, maxMs }),
           }),

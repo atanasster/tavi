@@ -158,8 +158,21 @@ export function errorTextIn(error: unknown, t: CanvasCoreT = canvasCoreEnglish):
 }
 
 /** A refusal's data (an IPC answer's `error`) thrown again as a `TaviError`, its key kept so a reader still says it in their language. */
-export function taviErrorOf(error: { readonly code: string; readonly message: string; readonly i18n?: TextRef | undefined }): TaviError {
-  return new TaviError(error.code as TaviErrorCode, error.message, error.i18n === undefined ? {} : { i18n: error.i18n });
+export function taviErrorOf({
+  code,
+  message,
+  i18n,
+  details,
+}: {
+  readonly code: string;
+  readonly message: string;
+  readonly i18n?: TextRef | undefined;
+  readonly details?: Record<string, unknown> | undefined;
+}): TaviError {
+  return new TaviError(code as TaviErrorCode, message, {
+    ...(i18n === undefined ? {} : { i18n }),
+    ...(details === undefined ? {} : { details }),
+  });
 }
 
 /** The errors `refusedEarly` made: kept here, so no field a caller can set or copy marks an error as Tavi's own words. */

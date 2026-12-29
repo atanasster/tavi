@@ -31,6 +31,7 @@ import type { UnitJoiner } from "../join/owner.js";
 import { soundingOf, type StateNow } from "../sensor/states.js";
 import { isPage, type Caller } from "../people/caller.js";
 import type { HomePart } from "./home-part.js";
+import type { HomeWatches } from "./home-watches.js";
 import { manifestReviews, manifestsOf, takeHandedManifest, takeHandedUnitManifest, unitReview } from "./manifests.js";
 import { namedDeviceFolder } from "./named.js";
 import type { PagesOwner } from "./pages.js";
@@ -82,6 +83,8 @@ export interface HardwareDependencies {
   readonly settings: Pick<DeviceSettings, "shown" | "change"> | undefined;
   /** The devices among the home's sensors; undefined as `pair` is. */
   readonly home: HomePart | undefined;
+  /** Its doors, alarms and presence sensors among them; undefined as `pair` is. */
+  readonly watches: HomeWatches | undefined;
   /** The pages of what somebody asked a device for; undefined as `pair` is. */
   readonly pages: Pick<PagesOwner, "shown" | "change"> | undefined;
   readonly now: () => string;
@@ -125,7 +128,10 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
         [name ?? (isOfSeveral && on !== null ? `${on}/${sensor}` : sensor), ...(room === undefined ? [] : [room])].join(", "),
       )
       .join("; ");
-    return sounds.length === 0 ? undefined : refuseKeyed("CONFLICT", "error.hardware.alarmSounds", { id, sensors });
+    if (sounds.length === 0) return undefined;
+    const { error } = refuseKeyed("CONFLICT", "error.hardware.alarmSounds", { id, sensors });
+    // By this a page tells it from any other refusal, and asks once more with their names.
+    return { ok: false, error: { ...error, details: { sounding: sensors } } };
   };
   const shown = async (device: DeviceRecord): Promise<ServedDeviceInfo> => ({
     ...device,
@@ -330,6 +336,14 @@ export async function hardwareCommand(deps: HardwareDependencies, payload: Hardw
           return { ok: true, result: { device: await shown(device), ...(await deps.settings.shown(device)), ...corrected } };
         }
         return { ok: true, result: { device: await shown(device), ...(await deps.home.home(device, payload)) } };
+      }
+      case "watches":
+      case "place": {
+        const { id } = payload;
+        const device = registry.get(id);
+        if (device === undefined) return refuseKeyed("NOT_FOUND", "error.hardware.unknown", { id });
+        if (deps.watches === undefined) return refuseKeyed("UNAVAILABLE", "error.home.needOwner");
+        return { ok: true, result: { device: await shown(device), ...(await deps.watches(device, payload)) } };
       }
       case "pages":
       case "page":

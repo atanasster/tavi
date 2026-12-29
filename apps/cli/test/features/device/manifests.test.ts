@@ -55,6 +55,7 @@ async function served(
             rules: undefined,
             settings: undefined,
             home: undefined,
+            watches: undefined,
             pages: undefined,
           },
           payload,

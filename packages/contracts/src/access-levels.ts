@@ -431,6 +431,8 @@ export const PAGE_ACCESS_LEVELS: { readonly [C in UiBridgeCommand]: LevelRow<C> 
     settings: "admin",
     set: "admin",
     home: "admin",
+    watches: "admin",
+    place: "admin",
     room: "admin",
     remember: "admin",
     screen: "admin",

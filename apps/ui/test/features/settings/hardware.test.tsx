@@ -4,6 +4,7 @@ import {
   type ChatsAnswer,
   type ChatsPayload,
   type DeviceReading,
+  type DeviceWatch,
   type HardwareHome,
   type HardwareJoin,
   type HardwareList,
@@ -114,6 +115,7 @@ async function hardware({
   rules = { rules: [], offers: { when: [], suggested: [], asks: false, devices: [], chats: [] } },
   settings = { settings: [], connected: true },
   home,
+  watches = [],
 }: {
   devices?: ServedDeviceInfo[];
   review?: HardwareManifestReview;
@@ -142,6 +144,8 @@ async function hardware({
   settings?: Pick<HardwareSettings, "settings" | "connected">;
   /** What a device measures, and what that is in the home. */
   home?: Omit<HardwareHome, "device">;
+  /** Its doors, alarms and presence sensors. */
+  watches?: DeviceWatch[];
 } = {}) {
   /** What was said of whom a device may write to. */
   const reaches: object[] = [];
@@ -171,12 +175,19 @@ async function hardware({
         ? { ok: true, result: { device: one, ...(home ?? nothing) } }
         : { ok: false, error: refuse[payload.action] };
     }
+    if (payload.action === "watches" || payload.action === "place") {
+      if (payload.action === "place") {
+        asked.push(payload);
+      }
+      if (refuse[payload.action] !== undefined) return { ok: false, error: refuse[payload.action] };
+      return { ok: true, result: { device: one, watches, rooms: ["Kitchen"], reads: true } };
+    }
     if (payload.action === "ports") return { ok: true, result: { ports } };
     if (payload.action === "asking") return { ok: true, result: { units: state.asking } };
     if (payload.action === "server" && payload.name === undefined) return { ok: true, result: state.server };
     asked.push(payload);
     const error = refuse[payload.action];
-    if (error !== undefined && !("password" in payload)) return { ok: false, error };
+    if (error !== undefined && !("password" in payload) && !("sounding" in payload)) return { ok: false, error };
     if (payload.action === "nearby") return { ok: true, result: { units: near } };
     if (payload.action === "server") {
       state.server = { ...state.server, given: payload.name !== null, name: payload.name ?? "Tavi 0123" };
@@ -814,6 +825,124 @@ describe("Settings → Hardware", () => {
     });
   });
 
+  describe("what a device watches", () => {
+    const said = { since: "2026-12-28T08:00:00.000Z", heard: "2026-12-28T09:30:00.000Z", on: false, lost: false };
+    const SINK: DeviceWatch = { board: null, id: "sink", is: "water", said };
+    const watching = async (watches: DeviceWatch[], refuse = {}) => {
+      const page = await hardware({ watches, refuse });
+      await page.press("Manage Hall");
+      const section = page.view.querySelector<HTMLElement>('section[aria-label="What Hall watches"]') as HTMLElement;
+      const field = (words: string): HTMLElement => {
+        const label = [...section.querySelectorAll("label")].find((one) => one.textContent?.startsWith(words) === true);
+        return document.getElementById(label?.htmlFor ?? "") as HTMLElement;
+      };
+      return { ...page, section, field };
+    };
+
+    it("is said as each sensor said last, and never as well of one that is not heard", async () => {
+      const lost = { ...said, lost: true };
+      const { section } = await watching([
+        SINK,
+        { board: null, id: "tub", is: "water", said: lost },
+        { board: null, id: "boiler", is: "co", name: "Boiler", said: { ...lost, on: true } },
+        { board: null, id: "way", is: "door", said: { ...lost, on: true } },
+        { board: null, id: "pane", is: "window" },
+        { board: null, id: "radar", is: "presence" },
+      ]);
+      const says = [...section.querySelectorAll("fieldset")].map((one) => [
+        one.querySelector("legend")?.textContent,
+        one.querySelector("p")?.textContent,
+      ]);
+      expect(says).toEqual([
+        ["Leak sensor (sink)", "No leak."],
+        ["Leak sensor (tub)", expect.stringMatching(/^Not heard since .+ How it is now is not known\.$/u)],
+        ["Boiler", expect.stringMatching(/^Carbon monoxide, since .+ Not heard since .+: it counts as an alarm until/u)],
+        ["Door", expect.stringMatching(/^Not heard since /u)],
+        ["Window", "Not heard yet. How it is now is not known."],
+        ["Presence sensor", "It senses whether somebody is there, which is not shown here."],
+      ]);
+      expect(section.textContent).toContain("This is no certified alarm.");
+    });
+
+    it("is not known while Tavi is not reached, and an alarm that sounded stays one", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval"] });
+      try {
+        const refuse: Record<string, { code: string; message: string }> = {};
+        const sounds = { ...said, on: true };
+        const { section } = await watching([SINK, { board: null, id: "boiler", is: "co", said: sounds }], refuse);
+        const says = () => [...section.querySelectorAll("fieldset")].map((one) => one.querySelector("p")?.textContent);
+        expect(says()).toEqual(["No leak.", expect.stringMatching(/^Carbon monoxide, since [^N]+$/u)]);
+        refuse["watches"] = { code: "UNAVAILABLE", message: "Tavi is not there" };
+        await act(async () => await vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+        await settle();
+        expect(says()).toEqual([expect.stringMatching(/^Not heard since /u), expect.stringMatching(/^Carbon .+ it counts as an alarm/u)]);
+        delete refuse["watches"];
+        await act(async () => await vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+        await settle();
+        expect(says()[0]).toBe("No leak.");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("is no part of the page of a device that watches nothing, also where Tavi is not reached", async () => {
+      vi.useFakeTimers({ toFake: ["setInterval"] });
+      try {
+        const refuse: Record<string, { code: string; message: string }> = {};
+        const { view, press } = await hardware({ refuse });
+        await press("Manage Hall");
+        refuse["watches"] = { code: "UNAVAILABLE", message: "Tavi is not there" };
+        await act(async () => await vi.advanceTimersByTimeAsync(LIVE_POLL_MS));
+        await settle();
+        expect(view.textContent).not.toContain("What it watches");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("has a room and a name, and a door may be a window", async () => {
+      const { section, asked, field, press } = await watching([
+        { ...SINK, board: "near" },
+        { board: null, id: "way", is: "door", room: "Kitchen" },
+      ]);
+      expect(section.textContent).not.toContain("certified");
+      await pick(field("Room of Leak sensor"), "Kitchen");
+      const name = section.querySelector<HTMLInputElement>('input[maxlength="32"]') as HTMLInputElement;
+      await fill(name, "Under the sink");
+      await press("Save the name of Leak sensor");
+      await pick(field("It is a"), "window");
+      expect(asked).toEqual([
+        { action: "place", id: "hall", sensor: "sink", board: "near", room: "Kitchen" },
+        { action: "place", id: "hall", sensor: "sink", board: "near", name: "Under the sink" },
+        { action: "place", id: "hall", sensor: "way", is: "window" },
+      ]);
+      expect(section.textContent).toContain("Hall is saved.");
+    });
+
+    it("keeps a name that was refused, and says why", async () => {
+      const { section, press } = await watching([SINK], { place: { code: "CONFLICT", message: "The home is full" } });
+      const name = section.querySelector<HTMLInputElement>('input[maxlength="32"]') as HTMLInputElement;
+      await fill(name, "Under the sink");
+      await press("Save the name of Leak sensor");
+      expect(section.textContent).toContain("The home is full");
+      expect(name.value).toBe("Under the sink");
+    });
+  });
+
+  it("asks once more before it takes out a device whose alarm sounds, and says which", async () => {
+    const sounds = { code: "CONFLICT", message: "An alarm of hall is sounding", details: { sounding: "Under the sink, Kitchen" } };
+    const { asked, press, dialog, inDialog } = await hardware({ refuse: { remove: sounds } });
+    await press("Manage Hall");
+    await press("Remove Hall");
+    await inDialog("Remove Hall");
+    expect(dialog().textContent).toContain("An alarm of it is sounding now: Under the sink, Kitchen.");
+    await inDialog("Take it out all the same");
+    expect(asked).toEqual([
+      { action: "remove", id: "hall" },
+      { action: "remove", id: "hall", sounding: true },
+    ]);
+  });
+
   it("has a button stop another device, and somebody who arrives be told something there", async () => {
     const hall = { id: "hall", name: "Hall", does: ["say", "wave"], readings: ["temperature"], senses: true, answers: true };
     const { view, asked, press } = await hardware({
@@ -1052,6 +1181,18 @@ describe("Settings → Hardware", () => {
     await inDialog("Take it out");
     expect(asked).toEqual([{ action: "forget", id: "greenhouse", board: "ear" }]);
     expect(view.textContent).toContain("ear is taken out.");
+  });
+
+  it("asks once more before it takes out a board whose alarm sounds", async () => {
+    const sounds = { code: "CONFLICT", message: "An alarm is sounding", details: { sounding: "ear/sink" } };
+    const { asked, press, dialog, inDialog } = await hardware({ refuse: { forget: sounds } });
+    await press("Look at it: Greenhouse");
+    await press("Take out ear");
+    await inDialog("Take it out");
+    expect(dialog().textContent).toContain("An alarm of it is sounding now: ear/sink.");
+    await inDialog("Take it out all the same");
+    const forget = { action: "forget", id: "greenhouse", board: "ear" };
+    expect(asked).toEqual([forget, { ...forget, sounding: true }]);
   });
 
   it("offers no approval of what it cannot read, and names the devices that have the same", async () => {

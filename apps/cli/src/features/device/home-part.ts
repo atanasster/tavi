@@ -1,13 +1,11 @@
 import {
-  BOARD_SENSOR_SOURCE,
   boardSensorId,
-  deviceKey,
   deviceOfSensor,
   HOME_ROOMS_MAX,
-  HomeNameSchema,
   isSetFromAfar,
   HomeSensorsSchema,
   isOtherKind,
+  isReadingKind,
   HOME_OTHERS_MAX,
   HOME_OTHERS_SHOWN,
   homeShowOf,
@@ -33,7 +31,7 @@ import { definedOnly } from "@tavi/contracts/util";
 import { serialLock, type SerialLock } from "@tavi/node-kit";
 
 import { kindOfReading, measureOf } from "../sensor/boards.js";
-import { comfortableIn, withoutEmpty } from "../sensor/home-rooms.js";
+import { comfortableIn, roomIn, withoutEmpty } from "../sensor/home-rooms.js";
 import type { DeviceCallEnd } from "./calls.js";
 import { approvedOf, changedReadingsOf, changedToolsOf, offersOf } from "./declared.js";
 import { nearestOf } from "./declared-settings.js";
@@ -150,16 +148,13 @@ function putIn(
   const reasons: TaviError[] = [];
   if (room === null) {
     const out = new Set(all.map(({ sensor }) => sensor));
-    // With all of it goes also what it measured by firmware that is gone.
-    const isOut = (sensor: string): boolean => out.has(sensor) || (!one && sensor.startsWith(`${BOARD_SENSOR_SOURCE}:${device.id}/`));
-    return withoutEmpty({ ...home, sensors: home.sensors.filter(({ sensor }) => !isOut(sensor)) });
+    // With all of it goes also what it measured by firmware that is gone. Its doors and alarms have a place of their own.
+    const isOut = ({ sensor, is }: HomeSensors["sensors"][number]): boolean =>
+      isReadingKind(is) && (out.has(sensor) || (!one && deviceOfSensor(sensor) === device.id));
+    return withoutEmpty({ ...home, sensors: home.sensors.filter((its) => !isOut(its)) });
   }
-  const said = room.trim();
-  if (!HomeNameSchema.safeParse(said).success) throw keyedError("INVALID_INPUT", "error.home.badRoom");
+  const { name, rooms } = roomIn(home, room);
   if (all.length === 0) throw keyedError("CONFLICT", "error.home.nothingToPlace", { id: device.id });
-  // "balcony" is the "Balcony" there is, unless there are both.
-  const there = home.rooms.find(({ name }) => name === said) ?? home.rooms.find(({ name }) => deviceKey(name) === deviceKey(said));
-  const name = there?.name ?? said;
   // A room has one of each kind: of several, the one that is meant is the first that is in no room yet.
   const meant = one
     ? all
@@ -207,7 +202,7 @@ function putIn(
   const moved = new Map(mine.map((placed) => [placed.sensor, placed]));
   const next = withoutEmpty({
     ...home,
-    rooms: there === undefined ? [...home.rooms, { name }] : home.rooms,
+    rooms,
     // In its place in the list, and with what else a person said of it.
     sensors: [
       ...home.sensors.flatMap((other) => {

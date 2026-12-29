@@ -24,6 +24,8 @@ const HOME_KIND = {
   "presence.room": "presence",
 } as const satisfies Record<DeviceStateKind, HomeSensorKind>;
 export type HomeStateKind = (typeof HOME_KIND)[DeviceStateKind];
+/** What a sensor that says a state may be in a home. */
+export const HOME_STATE_KINDS: readonly HomeStateKind[] = Object.values(HOME_KIND);
 export const homeKindOfState = (kind: DeviceStateKind): HomeStateKind => HOME_KIND[kind];
 /** Which alarm a sensor of that kind raises; undefined for one that raises none. */
 export function alarmOfState(kind: DeviceStateKind): HomeAlarmKind | undefined {

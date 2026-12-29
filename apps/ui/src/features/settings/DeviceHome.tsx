@@ -9,7 +9,6 @@ import {
   HOME_HISTORY_KEEPS,
   HOME_OTHERS_SHOWN,
   HomeComfortableSchema,
-  HomeNameSchema,
   isOtherKind,
   kindsMeasured,
   kindsToShow,
@@ -42,6 +41,7 @@ import { Field } from "../../ui/Field.js";
 import { LoadState, PageNote } from "../../ui/Parts.js";
 import { Select } from "../../ui/Select.js";
 import { useWorkspace } from "../shell/Workspace.js";
+import { DeviceRoom } from "./DeviceRoom.js";
 
 type Translate = ReturnType<typeof useT>;
 type Device = Pick<ServedDeviceInfo, "id" | "name">;
@@ -63,91 +63,6 @@ const withUnit = (name: string, unit: string): string => {
   const said = unitWords(unit);
   return said === undefined ? name : `${name} (${said})`;
 };
-
-const ANOTHER = "\u0000another";
-
-/** Which room it measures, or one of its readings does: one there is, or a new one. */
-function Room({
-  of,
-  now,
-  suggested,
-  rooms,
-  deletes,
-  save,
-}: {
-  /** The reading, where those of the device are in several rooms. */
-  readonly of?: string;
-  readonly now: string | undefined;
-  /** What a room for it may be called, of a device that was only just let in. */
-  readonly suggested?: string | undefined;
-  readonly rooms: readonly string[];
-  /** What is remembered of it goes as it is in no room any more. */
-  readonly deletes: boolean;
-  readonly save: (room: string | null) => Promise<boolean>;
-}) {
-  const t = useT();
-  const [another, setAnother] = useState(now === undefined ? HomeNameSchema.safeParse(suggested).data : undefined);
-  const [leaves, setLeaves] = useState(false);
-  return (
-    <>
-      <Field
-        label={of === undefined ? t("settings.device.room") : t("settings.device.roomOf", { reading: of })}
-        hint={t("settings.device.roomHint")}
-      >
-        {(control) => (
-          <Select
-            {...control}
-            value={another === undefined ? (now ?? "") : ANOTHER}
-            onChange={({ target: { value } }) => {
-              if (value === ANOTHER) return setAnother("");
-              setAnother(undefined);
-              if (value === "" && deletes) return setLeaves(true);
-              void save(value === "" ? null : value);
-            }}
-          >
-            <option value="">{t("settings.device.noRoom")}</option>
-            {rooms.map((room) => (
-              <option key={room} value={room}>
-                {room}
-              </option>
-            ))}
-            <option value={ANOTHER}>{t("settings.device.anotherRoom")}</option>
-          </Select>
-        )}
-      </Field>
-      {another === undefined ? null : (
-        <form
-          className="form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (another.trim() !== "") void save(another).then((done) => done && setAnother(undefined));
-          }}
-        >
-          <Field label={t("settings.device.roomName")}>
-            <input value={another} maxLength={32} onChange={({ target }) => setAnother(target.value)} />
-          </Field>
-          <div className="actions">
-            <Button type="submit" disabled={another.trim() === ""}>
-              {t("settings.device.addRoom")}
-            </Button>
-          </div>
-        </form>
-      )}
-      {leaves ? (
-        <Confirm
-          title={t("settings.device.noRoomSure")}
-          message={t("settings.device.noRoomDeletes")}
-          action={t("settings.device.delete")}
-          onConfirm={async () => {
-            await save(null);
-            setLeaves(false);
-          }}
-          onClose={() => setLeaves(false)}
-        />
-      ) : null}
-    </>
-  );
-}
 
 /** Which of what it measures the home remembers, and for how long: that is one choice for every room. */
 function Remembered({
@@ -489,17 +404,20 @@ function ScreenShows({
 export function DeviceHome({
   device: { id, name },
   suggested,
+  changed,
 }: {
   readonly device: Device;
   /** What its room may be called, of one that was only just let in. */
   readonly suggested?: string | undefined;
+  /** Another each time something else of the home was changed beside it. */
+  readonly changed: number;
 }) {
   const t = useT();
   const locale = useLocale();
   const { client } = useWorkspace();
   const { data, error, loading, reload, replace } = useLoaded(
     () => ask<HardwareHome>(client, "hardware", { action: "home", id } satisfies HardwarePayload),
-    [id],
+    [id, changed],
   );
   const { busy, note, tone, run } = useAction(() => undefined);
   /** Beside which of the two what came of it is said. */
@@ -579,10 +497,11 @@ export function DeviceHome({
   const remembers = (is: HomeReadingKind | undefined): boolean => is !== undefined && data?.history?.kinds.includes(is) === true;
   const roomChoices = (rooms: readonly string[]): ReactNode =>
     isOne ? (
-      <Room
+      <DeviceRoom
         now={placed[0]}
         suggested={suggested}
         rooms={rooms}
+        hint={t("settings.device.roomHint")}
         deletes={placeable.some(({ is }) => remembers(is))}
         save={async (room) => await change({ action: "room", id, room })}
       />
@@ -590,11 +509,12 @@ export function DeviceHome({
       placeable.map((one) => {
         const { board, id: reading, is, room: now } = one;
         return (
-          <Room
+          <DeviceRoom
             key={`${board ?? ""}/${reading}`}
             of={called(t, locale, one, readings)}
             now={now}
             rooms={rooms}
+            hint={t("settings.device.roomHint")}
             deletes={remembers(is)}
             save={async (room) => await change({ action: "room", id, reading, room, ...(board === null ? {} : { board }) })}
           />

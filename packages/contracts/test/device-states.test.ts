@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  type DeviceWatch,
+  watchedAs,
   alarmOfState,
   DEVICE_ALARM_AGAIN_MS,
   DEVICE_STATE_AGAIN_MS,
@@ -81,6 +83,26 @@ describe("when such a sensor is not heard any more", () => {
     expect(stateSilence(undefined).silentMs).toBeGreaterThan(2 * DEVICE_STATE_AGAIN_MS);
     expect(stateSilence({ mode: "sleeps", wakes: { everyS: 60 } }).silentMs).toBeGreaterThan(DEVICE_STATE_AGAIN_MS);
     expect(DEVICE_ALARM_AGAIN_MS).toBeLessThan(DEVICE_STATE_AGAIN_MS);
+  });
+
+  it("are never well once nobody hears them, and an alarm that sounded stays one", () => {
+    const of = (is: DeviceWatch["is"], on: boolean, lost: boolean, isAway?: boolean) =>
+      watchedAs(
+        { board: null, id: "x", is, said: { on, lost, since: "2026-12-28T08:00:00.000Z", heard: "2026-12-28T09:00:00.000Z" } },
+        isAway,
+      );
+    expect([of("water", false, false), of("water", true, false), of("door", true, false)]).toEqual(["off", "on", "on"]);
+    for (const [lost, isAway] of [
+      [true, false],
+      [false, true],
+    ] as const)
+      expect([
+        of("water", false, lost, isAway),
+        of("co", true, lost, isAway),
+        of("door", true, lost, isAway),
+        of("window", false, lost, isAway),
+      ]).toEqual(["lost", "alarm-lost", "lost", "lost"]);
+    expect(watchedAs({ board: null, id: "x", is: "water" })).toBe("never");
   });
 
   it("are the home's with whoever comes and goes, which is one sensor by the event of who came", () => {
