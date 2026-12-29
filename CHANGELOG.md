@@ -19,6 +19,8 @@ change behaviour or stored data.
 
 ### Fixed
 
+- A copy of a reminder that was set in a chat on a local model runs on a local model only, as the first does: it ran on
+  the default model, which may be a remote one.
 - A sensor that rests for some seconds after it warmed itself can be measured and corrected: what it says again is taken.
 - A chat that is asked about a device it may not read says where a person allows that.
 - Asked for the same device again, a chat reads it again and opens its page again: a small model said its last answer over.

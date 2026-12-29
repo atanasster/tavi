@@ -7,6 +7,7 @@ import {
   type MemoryServicePort,
   type ModelPort,
   type ModelRequest,
+  type ReminderFireView,
 } from "@tavi/contracts";
 import { MemoryService, ModelAccounting, ModelConfigService } from "@tavi/runtime";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -254,7 +255,20 @@ describe("a chat on a local connection", () => {
 });
 
 describe("work a local chat started", () => {
-  it("a reminder set in a local chat fires on that chat's local model, not the remote default", async () => {
+  const itsModel = { connectionId: "local", model: "m" };
+  it.each([
+    { name: "fires on that chat's local model", runs: true },
+    { name: "fires on it once that chat is deleted", runs: true, deletedWith: itsModel },
+    { name: "is as local when it is copied", runs: true, copied: "before" as const },
+    { name: "is as local when it is copied and that chat is deleted", runs: true, deletedWith: itsModel, copied: "before" as const },
+    { name: "is as local when it is copied once that chat is deleted", runs: true, deletedWith: itsModel, copied: "after" as const },
+    { name: "starts nothing once that chat is deleted and had no local model left", runs: false, deletedWith: null },
+    {
+      name: "starts nothing once the model kept of that chat is gone",
+      runs: false,
+      deletedWith: { connectionId: "unplugged", model: "m" },
+    },
+  ])("a reminder set in a local chat $name, and never the remote default", async ({ runs, deletedWith, copied }) => {
     const requests: ModelRequest[] = [];
     const runtime = await compose(
       { dataDirectory: directory(), defaultConnectionId: "cloud", reminderSweepEnabled: true, reminderSweepIntervalMs: 25 },
@@ -270,27 +284,41 @@ describe("work a local chat started", () => {
     const chat = (await admit(runtime, "local-chat"))?.taskId ?? "missing";
     await runtime.taskRouting.choose?.(scope, chat, { connectionId: "local", model: "m" });
     const repositories = runtime.store.asPort().repositories;
-    await repositories.reminders.create({
-      reminderId: "rem-local",
-      workspaceId: "default",
-      principalId: "operator",
-      text: "Check",
-      prompt: "Check the garden plan",
-      originTaskId: chat,
-      when: { kind: "once", at: new Date(Date.now() + 500).toISOString() },
-      timezone: "UTC",
-      deliverTo: { kind: "app" },
-      createdBy: "user",
-      operationKey: "rem-local",
-      now: new Date().toISOString(),
-    });
+    const remind = async (reminderId: string, from: { readonly originTaskId: string } | { readonly copyOf: string }, inMs: number) =>
+      await repositories.reminders.create({
+        reminderId,
+        workspaceId: "default",
+        principalId: "operator",
+        text: `Check ${reminderId}`,
+        prompt: "Check the garden plan",
+        ...from,
+        when: { kind: "once", at: new Date(Date.now() + inMs).toISOString() },
+        timezone: "UTC",
+        deliverTo: { kind: "app" },
+        createdBy: "user",
+        operationKey: reminderId,
+        now: new Date().toISOString(),
+      });
+    // The one that is copied is not due yet.
+    await remind(copied === undefined ? "rem-local" : "rem-first", { originTaskId: chat }, copied === undefined ? 500 : 3_600_000);
+    const copy = async () => await remind("rem-local", { copyOf: "rem-first" }, 500);
+    if (copied === "before") await copy();
+    if (deletedWith !== undefined) expect((await runtime.store.deleteChat(chat, deletedWith)).outcome).toBe("deleted");
+    if (copied === "after") await copy();
     const deadline = Date.now() + 20_000;
-    let fired: string | undefined;
-    while (fired === undefined && Date.now() < deadline) {
-      fired = (await repositories.reminders.fires({ workspaceId: "default", reminderId: "rem-local", limit: 5 })).find(
-        (entry) => entry.taskId !== undefined && entry.outcome !== "pending",
-      )?.taskId;
+    let fire: ReminderFireView | undefined;
+    while (fire === undefined && Date.now() < deadline) {
+      fire = (await repositories.reminders.fires({ workspaceId: "default", reminderId: "rem-local", limit: 5 })).find(
+        ({ outcome }) => outcome !== "pending",
+      );
       await delay(25);
+    }
+    expect(fire).toBeDefined();
+    const fired = fire?.taskId;
+    if (!runs) {
+      expect(fired).toBeUndefined();
+      expect(requests.filter((request) => JSON.stringify(request.messages).includes("Check the garden plan"))).toEqual([]);
+      return;
     }
     expect(fired).toBeDefined();
     while (!requests.some((request) => request.runId === fired) && Date.now() < deadline) await delay(25);

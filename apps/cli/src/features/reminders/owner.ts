@@ -31,6 +31,7 @@ import {
 import { definedOnly } from "@tavi/contracts/util";
 
 import { refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
+import type { ReminderOwner } from "./delivery.js";
 
 /**
  * `reminders`: a person's reminders and to-dos in a workspace, and their
@@ -42,6 +43,7 @@ import { refusalFrom, type IpcAnswer } from "../../shared/ipc-decisions.js";
  * are the store's, and its refusals are worded for a person, so they are
  * passed on as they are.
  */
+
 export interface RemindersCommandDependencies {
   readonly repositories: Pick<PersistencePort["repositories"], "reminders" | "workspaceSettings" | "tasks" | "agentDelegations">;
   /** Whom the request acts for in a workspace, or undefined for one they are not in, or this owner does not serve. */
@@ -50,11 +52,7 @@ export interface RemindersCommandDependencies {
   readonly ownOnly?: boolean;
   readonly now: () => Date;
   /** Whether a person's reminder may be said in a conversation; absent, only the app is accepted. */
-  readonly conversationAllowed?: (
-    owner: { readonly workspaceId: string; readonly principalId: string; readonly originTaskId?: string | undefined },
-    connectionId: string,
-    conversationId: string,
-  ) => Promise<boolean>;
+  readonly conversationAllowed?: (owner: ReminderOwner, connectionId: string, conversationId: string) => Promise<boolean>;
   /** A fresh id; a test pins it. */
   readonly newId?: () => string;
 }
@@ -85,7 +83,8 @@ function reminderView(reminder: Reminder, now: Date): ReminderView {
           ...(fire.noticeOffset === undefined ? {} : { noticeOffset: fire.noticeOffset }),
         }))
       : [];
-  return { ...reminder, upcoming };
+  const { originKept: _kept, ...shown } = reminder;
+  return { ...shown, upcoming };
 }
 
 /** A fire without the reminder fields a cross-reminder list adds. */
@@ -135,13 +134,10 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
       return todo;
     };
     /** A conversation is refused unless it is one this person's reminders may go to. */
-    const checkDeliverTo = async (
-      deliverTo: ReminderDeliverTo | undefined,
-      owner: { readonly principalId: string; readonly originTaskId?: string | undefined },
-    ): Promise<void> => {
+    const checkDeliverTo = async (deliverTo: ReminderDeliverTo | undefined, owner: Omit<ReminderOwner, "workspaceId">): Promise<void> => {
       if (deliverTo?.kind !== "conversation") return;
       const allowed =
-        (await deps.conversationAllowed?.({ workspaceId, ...owner }, deliverTo.connectionId, deliverTo.conversationId)) === true;
+        (await deps.conversationAllowed?.({ ...owner, workspaceId }, deliverTo.connectionId, deliverTo.conversationId)) === true;
       if (!allowed) {
         throw keyedError("INVALID_INPUT", "error.reminder.deliveryNotAllowed");
       }
@@ -193,6 +189,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
         await checkDeliverTo(payload.deliverTo, {
           principalId,
           ...(originTaskId === undefined ? {} : { originTaskId }),
+          ...(source === undefined ? {} : definedOnly({ originTaskId: source.originTaskId, originKept: source.originKept })),
         });
         const created = await reminders.create({
           reminderId: `rem-${newId()}`,
@@ -206,6 +203,7 @@ export async function remindersCommand(deps: RemindersCommandDependencies, paylo
           createdBy: "user",
           ...(originTaskId === undefined ? {} : { originTaskId }),
           operationKey: payload.operationKey ?? `operator:${newId()}`,
+          ...(source === undefined ? {} : { copyOf: source.reminderId }),
           ...(source?.label === undefined ? {} : { label: source.label }),
           now: stamp,
         });

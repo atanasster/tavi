@@ -2662,7 +2662,7 @@
       "type": "table",
       "name": "tavi_reminders",
       "tbl_name": "tavi_reminders",
-      "sql": "CREATE TABLE tavi_reminders (\n reminder_id TEXT PRIMARY KEY,\n workspace_id TEXT NOT NULL,\n principal_id TEXT NOT NULL,\n text TEXT NOT NULL,\n prompt TEXT,\n when_json TEXT NOT NULL,\n timezone TEXT NOT NULL,\n deliver_to_json TEXT NOT NULL,\n status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'done', 'cancelled')),\n next_fire_at TEXT,\n last_fired_at TEXT,\n schedule_cursor_at TEXT NOT NULL,\n created_by TEXT NOT NULL CHECK (created_by IN ('agent', 'user')),\n origin_task_id TEXT,\n operation_key TEXT NOT NULL,\n created_at TEXT NOT NULL,\n updated_at TEXT NOT NULL, label_json TEXT, kind TEXT NOT NULL DEFAULT 'reminder' CHECK (kind IN ('reminder', 'todo')), todo_status TEXT CHECK (todo_status IN ('open', 'done')), list TEXT, notes TEXT, due TEXT, completed_at TEXT,\n UNIQUE (workspace_id, principal_id, operation_key)\n)"
+      "sql": "CREATE TABLE tavi_reminders (\n reminder_id TEXT PRIMARY KEY,\n workspace_id TEXT NOT NULL,\n principal_id TEXT NOT NULL,\n text TEXT NOT NULL,\n prompt TEXT,\n when_json TEXT NOT NULL,\n timezone TEXT NOT NULL,\n deliver_to_json TEXT NOT NULL,\n status TEXT NOT NULL CHECK (status IN ('active', 'paused', 'done', 'cancelled')),\n next_fire_at TEXT,\n last_fired_at TEXT,\n schedule_cursor_at TEXT NOT NULL,\n created_by TEXT NOT NULL CHECK (created_by IN ('agent', 'user')),\n origin_task_id TEXT,\n operation_key TEXT NOT NULL,\n created_at TEXT NOT NULL,\n updated_at TEXT NOT NULL, label_json TEXT, kind TEXT NOT NULL DEFAULT 'reminder' CHECK (kind IN ('reminder', 'todo')), todo_status TEXT CHECK (todo_status IN ('open', 'done')), list TEXT, notes TEXT, due TEXT, completed_at TEXT, origin_kept_json TEXT,\n UNIQUE (workspace_id, principal_id, operation_key)\n)"
     },
     {
       "type": "table",
@@ -3667,6 +3667,10 @@
       },
       {
         "migration_id": "0059_device_shows_asked",
+        "applied_at": "<timestamp>"
+      },
+      {
+        "migration_id": "0060_reminder_origin_kept",
         "applied_at": "<timestamp>"
       }
     ]

@@ -50,6 +50,7 @@ describe("MessagingService.send", () => {
     const db = await DatabaseClient.open({ databasePath: ":memory:", inMemory: true });
     clients.push(db);
     const sent: string[] = [];
+    const kept: unknown[] = [];
     const capabilities: MessagingCapabilities = {
       receiveMode: "none",
       send: true,
@@ -78,6 +79,8 @@ describe("MessagingService.send", () => {
         send: async (message) => {
           const text = (message.parts[0] as { content: string }).content;
           sent.push(text);
+          for (const row of await db.repositories.messagingOutbox.listPending(10))
+            if (row.effectId === message.effectId) kept.push(row.message.parts);
           return { status: "accepted", retryable: false, parts: [{ index: 0, status: "accepted", providerMessageId: `m${sent.length}` }] };
         },
       }),
@@ -107,6 +110,8 @@ describe("MessagingService.send", () => {
     expect(sent).toHaveLength(3);
     // The message's own effect holds the pieces' combined outcome, as a reader of the outbox by its id sees it.
     expect((await db.repositories.messagingOutbox.get("fx"))?.outcome).toEqual(outcome);
+    // The words are kept in that row alone, which is emptied with its chat: a piece may be recorded after it.
+    expect(kept).toEqual([[], [], []]);
   });
 
   it("stops at a refused or failing piece: a later one makes the whole uncertain, never a throw that would resend the first", async () => {

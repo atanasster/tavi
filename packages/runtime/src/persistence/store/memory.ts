@@ -2038,6 +2038,40 @@ export function reconcileMemoryDeletions(
   return { forgotten, failed };
 }
 
+/** A memory record a chat is to take with it, and whom it is forgotten as. */
+export interface ChatMemoryRecord {
+  readonly recordId: string;
+  /** Who wrote it, who alone can have it forgotten: not always the chat's own person. */
+  readonly principalId: string;
+  readonly agentId: string | null;
+  readonly runId: string | null;
+  /** It was proposed, and waits to be decided. */
+  readonly waits: boolean;
+}
+
+const chatMemory = (db: Database, taskIds: readonly string[], where: string): readonly ChatMemoryRecord[] =>
+  (
+    db
+      .prepare(
+        `SELECT record_id AS recordId, principal_id AS principalId, agent_id AS agentId, run_id AS runId, status = 'proposed' AS waits FROM tavi_memory_records
+          WHERE status <> 'deleted' AND ${where} ORDER BY recorded_at, record_id`,
+      )
+      .all({ ids: JSON.stringify(taskIds) }) as (Omit<ChatMemoryRecord, "waits"> & { readonly waits: number })[]
+  ).map((record) => ({ ...record, waits: record.waits === 1 }));
+
+/** The notes only a chat and its workers (`taskIds`, the chat first) could read. */
+export const chatNotesMemory = (db: Database, taskIds: readonly string[]): readonly ChatMemoryRecord[] =>
+  chatMemory(db, taskIds, "scope_kind = 'run_local' AND run_id IN (SELECT value FROM json_each(@ids))");
+
+/** What a chat's person had it remember beyond it. Nobody decides that of another person: theirs in a shared chat stays. */
+export const chatTaughtMemory = (db: Database, taskIds: readonly string[]): readonly ChatMemoryRecord[] =>
+  chatMemory(
+    db,
+    taskIds,
+    `scope_kind <> 'run_local' AND origin_task_id IN (SELECT value FROM json_each(@ids)) AND status IN ('proposed', 'approved')
+         AND principal_id = (SELECT principal_id FROM tavi_tasks WHERE task_id = json_extract(@ids, '$[0]'))`,
+  );
+
 /** What somebody told the household to remember is the household's; the rest is theirs alone. Bound as `PERSON_ROWS` is. */
 const REMEMBERED =
   "principal_id = @principalId AND coalesce(workspace_id, @workspaceId) = @workspaceId AND scope_kind <> 'shared_workspace'";

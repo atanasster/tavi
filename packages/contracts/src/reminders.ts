@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ContentLabelSchema } from "./content-label.js";
 import { TaviError } from "./errors.js";
 import { IdSchema, TimestampSchema } from "./ids.js";
+import { ModelTargetSchema } from "./models-config.js";
 import {
   MISSED_RUN_GRACE_MS,
   ON_TIME_TOLERANCE_MS,
@@ -246,6 +247,27 @@ export const ReminderPromptSchema = z
   .max(REMINDER_PROMPT_MAX, `A reminder's task prompt is at most ${REMINDER_PROMPT_MAX} characters`);
 export const ReminderOperationKeySchema = z.string().min(1).max(200);
 
+/**
+ * What a reminder goes by of the chat it was set in, kept when that chat is deleted (`tavi_reminders.origin_kept_json`):
+ * it is still said on the device, or in the conversation, it was asked on, and its task still runs on a local model only.
+ */
+export const ReminderOriginKeptSchema = z.strictObject({
+  /** The named device whose chat it was. */
+  deviceId: IdSchema.optional(),
+  /** The conversation it was, and whom there to answer. */
+  conversation: z
+    .strictObject({
+      connectionId: IdSchema,
+      conversationId: z.string().min(1),
+      externalSenderId: z.string().min(1),
+      externalThreadId: z.string().min(1).optional(),
+    })
+    .optional(),
+  /** The chat was a local one: the model it ran on, or null when it had none. */
+  localModel: ModelTargetSchema.nullable().optional(),
+});
+export type ReminderOriginKept = z.infer<typeof ReminderOriginKeptSchema>;
+
 export const ReminderSchema = z.strictObject({
   reminderId: IdSchema,
   workspaceId: IdSchema,
@@ -265,6 +287,8 @@ export const ReminderSchema = z.strictObject({
   lastFiredAt: TimestampSchema.nullable(),
   createdBy: z.enum(REMINDER_CREATORS),
   originTaskId: IdSchema.optional(),
+  /** In place of `originTaskId`, once that chat is deleted. */
+  originKept: ReminderOriginKeptSchema.optional(),
   operationKey: ReminderOperationKeySchema,
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
@@ -623,6 +647,8 @@ export const CreateReminderInputSchema = z.strictObject({
   createdBy: z.enum(REMINDER_CREATORS),
   originTaskId: IdSchema.optional(),
   operationKey: ReminderOperationKeySchema,
+  /** The person's own reminder this one copies: it goes by that one's chat, or by what is kept of it, before `originTaskId`. */
+  copyOf: IdSchema.optional(),
   /** The creating call's context label; stored when untrusted or not public. */
   label: ContentLabelSchema.optional(),
   now: TimestampSchema,

@@ -100,7 +100,7 @@ export function createDeviceNotices(deps: DeviceNoticesDependencies): DeviceNoti
   /** The device whose chat a reminder was set in. */
   const deviceOf = async (reminder: Reminder): Promise<string | undefined> => {
     const chat = reminder.originTaskId === undefined ? undefined : await tasks.get(reminder.originTaskId);
-    return chat === undefined ? undefined : deviceOfChat(chat);
+    return chat === undefined ? reminder.originKept?.deviceId : deviceOfChat(chat);
   };
 
   const noticeOf = async (deviceId: string, reminder: Reminder, fire: ReminderFire, noticeId: string): Promise<DeviceNotice> => {

@@ -837,7 +837,9 @@ export function createMessagingService(persistence: PersistencePort, options: Me
     for (const [index, piece] of pieces.entries()) {
       let sent: SendOutcome;
       try {
-        sent = await sendOne(piece);
+        // Its words are in the message's row alone, which is what goes when its chat is deleted between two pieces.
+        const { subject: _subject, buttons: _buttons, ...wordless } = piece;
+        sent = await sendOne(piece, { ...wordless, parts: [] });
       } catch (error) {
         // The first piece refused before dispatch sent nothing; the message's
         // row stays as the piece's did. After a piece went out, what was sent
@@ -895,13 +897,14 @@ export function createMessagingService(persistence: PersistencePort, options: Me
     return entry;
   }
 
-  async function sendOne(message: OutboundMessage): Promise<SendOutcome> {
+  /** Sends `message`, and keeps `recorded` of it in the outbox. */
+  async function sendOne(message: OutboundMessage, recorded: OutboundMessage = message): Promise<SendOutcome> {
     const entry = admissible(message);
     const outbox = persistence.repositories.messagingOutbox;
     const { created } = await outbox.begin({
       effectId: message.effectId,
       connectionId: message.connectionId,
-      message,
+      message: recorded,
       now: { fixed: now() },
     });
     if (!created) {

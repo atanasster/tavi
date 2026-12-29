@@ -155,7 +155,7 @@ export const ReminderUpcomingSchema = z.strictObject({
 export type ReminderUpcoming = z.infer<typeof ReminderUpcomingSchema>;
 
 /** A reminder as the page shows it: the record, and its next fires. */
-export const ReminderViewSchema = ReminderSchema.extend({
+export const ReminderViewSchema = ReminderSchema.omit({ originKept: true }).extend({
   upcoming: z.array(ReminderUpcomingSchema).max(REMINDERS_IPC_UPCOMING),
 });
 export type ReminderView = z.infer<typeof ReminderViewSchema>;

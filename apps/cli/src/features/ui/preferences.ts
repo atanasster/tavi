@@ -9,7 +9,7 @@ import {
   type UiPreferencesPayload,
   type UiPreferencesResult,
 } from "@tavi/contracts";
-import { sha256Hex, writeJsonAtomic } from "@tavi/node-kit";
+import { serialLock, sha256Hex, writeJsonAtomic } from "@tavi/node-kit";
 
 /**
  * The sessions panel's pins, archive and seen marks, kept per workspace under
@@ -38,8 +38,22 @@ export function readSessionPreferences(directory: string, workspaceId: string, p
 export const removeSessionPreferences = (directory: string, workspaceId: string, principalId: string): void =>
   rmSync(preferencesPath(directory, workspaceId, principalId), { force: true });
 
-/** Takes chats that are gone out of everybody's pins, archive and seen marks. */
-export function forgetSessionPreferences(directory: string, workspaceId: string, taskIds: readonly string[]): void {
+const without = ({ pins, archived, seen }: SessionPreferences, gone: ReadonlySet<string>): SessionPreferences => ({
+  pins: pins.filter((id) => !gone.has(id)),
+  archived: archived.filter((id) => !gone.has(id)),
+  seen: Object.fromEntries(Object.entries(seen).filter(([id]) => !gone.has(id))),
+});
+
+const chatsOf = ({ pins, archived, seen }: SessionPreferences): readonly string[] => [...pins, ...archived, ...Object.keys(seen)];
+
+/** Saves in the order they were asked for: one waits to learn which chats exist, and the next would overtake it. */
+const inOrder = serialLock();
+
+/** Takes chats that are gone out of everybody's pins, archive and seen marks, after the saves asked for before. */
+export const forgetSessionPreferences = async (directory: string, workspaceId: string, taskIds: readonly string[]): Promise<void> =>
+  await inOrder(async () => dropMarks(directory, workspaceId, taskIds));
+
+function dropMarks(directory: string, workspaceId: string, taskIds: readonly string[]): void {
   const gone = new Set(taskIds);
   const own = preferencesPath(directory, workspaceId, undefined);
   const others = own.slice(0, -".json".length);
@@ -51,11 +65,7 @@ export function forgetSessionPreferences(directory: string, workspaceId: string,
       // Nothing saved, or nothing that can be read: it names no chat to anybody.
       continue;
     }
-    const left: SessionPreferences = {
-      pins: saved.pins.filter((id) => !gone.has(id)),
-      archived: saved.archived.filter((id) => !gone.has(id)),
-      seen: Object.fromEntries(Object.entries(saved.seen).filter(([id]) => !gone.has(id))),
-    };
+    const left = without(saved, gone);
     if (JSON.stringify(left) !== JSON.stringify(saved)) writeJsonAtomic(path, left);
   }
 }
@@ -71,15 +81,36 @@ const filesIn = (directory: string): readonly string[] => {
   }
 };
 
-export function uiPreferencesCommand(
+/**
+ * Reads or saves them. A page that was open while a chat was deleted still has its marks, and sends them: a chat that
+ * was not saved before is only when it `exists`.
+ */
+export async function uiPreferencesCommand(
   directory: string,
   input: UiPreferencesPayload,
+  exists: (taskId: string) => Promise<boolean>,
   principalId?: string,
-): { ok: true; result: UiPreferencesResult } {
+): Promise<{ ok: true; result: UiPreferencesResult }> {
   if (input.action === "get")
     return { ok: true, result: { preferences: readSessionPreferences(directory, input.workspaceId, principalId) } };
-  const path = preferencesPath(directory, input.workspaceId, principalId);
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  writeJsonAtomic(path, input.preferences);
-  return { ok: true, result: { preferences: input.preferences } };
+  const { preferences: asked } = input;
+  return await inOrder(async () => {
+    const known = new Set(savedChats(directory, input.workspaceId, principalId));
+    const added = [...new Set(chatsOf(asked))].filter((id) => !known.has(id));
+    const there = await Promise.all(added.map(exists));
+    const preferences = without(asked, new Set(added.filter((_, index) => there[index] !== true)));
+    const path = preferencesPath(directory, input.workspaceId, principalId);
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    writeJsonAtomic(path, preferences);
+    return { ok: true, result: { preferences } };
+  });
+}
+
+/** The chats saved now; none where what is saved cannot be read, which a save replaces. */
+function savedChats(directory: string, workspaceId: string, principalId: string | undefined): readonly string[] {
+  try {
+    return chatsOf(readSessionPreferences(directory, workspaceId, principalId));
+  } catch {
+    return [];
+  }
 }

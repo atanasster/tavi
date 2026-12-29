@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import type { MemoryItem } from "@tavi/contracts";
 import { temporaryDirectories, waitFor } from "@tavi/test-support";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { deleteChatCommand, type ChatDeleteDependencies } from "../../src/features/tasks/delete-owner.js";
 import { SAM } from "../support/household.js";
@@ -21,9 +21,9 @@ afterEach(async () => {
 type Household = Awaited<ReturnType<typeof twoPeople>>;
 type Asker = Household["sam"];
 
-async function household() {
+async function household(fsRoots: readonly string[] = []) {
   const directory = directories.create();
-  const home = await twoPeople(directory, running);
+  const home = await twoPeople(directory, running, { fsRoots });
   const { repositories, runtime } = home;
   const folderOf = (taskId: string): string => runtime.chatFolders.managedPath("default", taskId);
   /** Lets a chat's first turn go on to its end. */
@@ -52,7 +52,7 @@ const refusal = async (asked: ReturnType<Asker["ask"]>) => (await asked).error?.
 
 describe("deleting a chat", () => {
   it("erases it with its folder, its trash, its browser pages and everybody's marks, and nothing of another", async () => {
-    const { admin, runtime, repositories, theirs, mine, folderOf, remove, there, directory } = await household();
+    const { admin, sam, runtime, repositories, theirs, mine, folderOf, remove, there, directory } = await household();
     const { approving, reviewing, artifactId } = theirs;
     const trashed = join(directory, "chats", ".trash");
     for (const folder of [folderOf(approving), folderOf(reviewing), join(trashed, `${approving}-20260501T100000Z`)]) {
@@ -64,20 +64,64 @@ describe("deleting a chat", () => {
       archived: [approving],
       seen: { [approving]: "2026-05-01T10:00:00.000Z", [reviewing]: "2026-05-01T10:00:00.000Z" },
     };
-    expect(await admin.ask("ui-preferences", { action: "set", preferences })).toMatchObject({ ok: true });
+    for (const asker of [admin, sam]) expect(await asker.ask("ui-preferences", { action: "set", preferences })).toMatchObject({ ok: true });
 
     expect(await remove(admin, approving)).toEqual(expect.objectContaining({ ok: true, result: { taskId: approving, memories: 0 } }));
     expect(await there(approving)).toBe(false);
     expect(await repositories.browserHistory.sessions({ workspaceId: "default", taskIds: [approving], limit: 10 })).toEqual([]);
     expect(existsSync(folderOf(approving))).toBe(false);
     expect(readFileSync(join(folderOf(reviewing), "notes.txt"), "utf8")).toBe("quillfeather");
-    expect((await admin.ask("ui-preferences", { action: "get" })).result).toEqual({
-      preferences: { pins: [reviewing], archived: [], seen: { [reviewing]: "2026-05-01T10:00:00.000Z" } },
-    });
+    const left = { pins: [reviewing], archived: [], seen: { [reviewing]: "2026-05-01T10:00:00.000Z" } };
+    for (const asker of [admin, sam]) {
+      expect((await asker.ask("ui-preferences", { action: "get" })).result).toEqual({ preferences: left });
+      // Nor does a page that still has them put them back.
+      expect((await asker.ask("ui-preferences", { action: "set", preferences })).result).toEqual({ preferences: left });
+    }
     // The other chat, its files, and Sam's are as they were.
     expect(await runtime.store.getArtifact(artifactId)).toBeDefined();
     for (const taskId of [reviewing, mine.approving, mine.reviewing]) expect(await there(taskId)).toBe(true);
     expect(await refusal(remove(admin, approving))).toBe("error.task.notFound");
+  });
+
+  it("leaves a folder of the computer it worked in as it was", async () => {
+    const work = directories.create();
+    writeFileSync(join(work, "report.txt"), "mine");
+    const { admin, runtime, theirs, remove, there } = await household([work]);
+    const scope = { workspaceId: "default", principalId: "operator" };
+    await runtime.chatFolders.set(scope, theirs.approving, { kind: "primary", path: work }, { frontEnd: "local" });
+    expect(await remove(admin, theirs.approving)).toMatchObject({ ok: true });
+    expect(await there(theirs.approving)).toBe(false);
+    expect(readFileSync(join(work, "report.txt"), "utf8")).toBe("mine");
+  });
+
+  it("holds its reminders to the model of a local chat, and leaves its conversation free for a new one", async () => {
+    const { admin, runtime, repositories, theirs, remove } = await household();
+    const { approving } = theirs;
+    const at = "2026-05-01T10:00:00.000Z";
+    const { connectionId, externalConversationId } = (await repositories.messagingConversations.getByTask(approving)) ?? {};
+    if (connectionId === undefined || externalConversationId === undefined) throw new Error("the chat has no conversation");
+    await repositories.reminders.create({
+      reminderId: "rem-pills",
+      workspaceId: "default",
+      principalId: "operator",
+      text: "Pills",
+      when: { kind: "once", at: "2027-05-01T08:00:00.000Z" },
+      timezone: "UTC",
+      deliverTo: { kind: "app" },
+      createdBy: "agent",
+      originTaskId: approving,
+      operationKey: "pills",
+      now: at,
+    });
+    const model = { connectionId: "ollama", model: "small" };
+    vi.spyOn(runtime.localChats, "isLocal").mockResolvedValue(true);
+    vi.spyOn(runtime.localChats, "localTargetOf").mockResolvedValue(model);
+    expect(await remove(admin, approving)).toMatchObject({ ok: true });
+    expect(await repositories.messagingConversations.get(connectionId, externalConversationId)).toBeUndefined();
+    expect((await repositories.reminders.get("rem-pills"))?.originKept).toEqual({ localModel: model });
+    const { result } = await admin.ask("reminders", { action: "get", reminderId: "rem-pills" });
+    expect(result).toMatchObject({ reminder: { text: "Pills" } });
+    expect(JSON.stringify(result)).not.toContain("ollama");
   });
 
   it("leaves none of its words anywhere in the data directory", async () => {
@@ -213,6 +257,7 @@ describe("deleting a chat", () => {
       memory: { forget: async () => ({}) },
       dropRetainedEvents: () => undefined,
       stop: async (taskId: string) => void done.push(`stop ${taskId}`),
+      localModelOf: async () => undefined,
       closePages: async () => void done.push("pages"),
       deleteFiles: () => {
         done.push("files");

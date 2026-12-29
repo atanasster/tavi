@@ -975,7 +975,9 @@ chat for good. It asks first, by the chat's name, and this cannot be undone.
   waits, the files its tools saved, the folder Tavi made for it (its copy in the trash too), the rules that let devices
   write to it, and the tasks of its agents. **Also forget the N memories this chat taught** is ticked: clear it to keep them.
 - **What stays:** reports published from it, its schedules and reminders, a folder of your computer that you attached, and
-  backups made before. So does what others in a shared chat had Tavi remember. Its side chats become chats of their own; one of a private chat stays private.
+  backups made before. So does what others in a shared chat had Tavi remember. A reminder is still said where it was asked
+  for, and one from a chat on a local model still runs on a local model only. Its side chats become chats of their own;
+  one of a private chat stays private.
 - A turn that is running is stopped first. When something of the chat is still finishing after ten seconds, nothing is
   deleted, but the chat has ended: it takes no more messages, and you can delete it again.
 - **Home** has no such button: [forget its history](#saved-history-rewind-and-forget) instead. Nor has an agent's task,

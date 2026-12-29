@@ -44,6 +44,7 @@ import { clip, isRecord, nowTimestamp } from "@tavi/contracts/util";
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 
+import { conversationSpans, eraseSentWords } from "./store/conversation-words.js";
 import type { Database } from "./sqlite-loader.js";
 import { stmt } from "./statement-cache.js";
 import { noteErasure } from "./erasure.js";
@@ -534,18 +535,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
         // those after the epoch before it ended (from the start, for the first — the message that opened an epoch was
         // received before its mapping was written) and before its own end. A topic's mapping key names its group and
         // thread; a group's own mapping leaves out a thread that is a topic's.
-        const conversations = stmt(
-          db,
-          `SELECT m.connection_id, m.external_conversation_id, m.reset_at,
-          (SELECT max(p.reset_at) FROM tavi_messaging_conversation_tasks p WHERE p.connection_id = m.connection_id
-            AND p.external_conversation_id = m.external_conversation_id AND p.epoch < m.epoch) AS previous_reset_at
-        FROM tavi_messaging_conversation_tasks m WHERE m.task_id = ?`,
-        ).all(taskId) as {
-          readonly connection_id: string;
-          readonly external_conversation_id: string;
-          readonly reset_at: string | null;
-          readonly previous_reset_at: string | null;
-        }[];
+        const conversations = conversationSpans(db, taskId, before);
         const erasedMessages = `connection_id = @connection AND state = 'processed' AND received_at >= @from AND received_at < @until AND json_valid(payload_json)
           AND json_extract(payload_json, '$.externalConversationId') = @group
           AND (CASE WHEN @thread IS NULL
@@ -564,26 +554,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
         );
         const artifact = stmt(db, "SELECT relative_path FROM tavi_artifacts WHERE artifact_id = ? AND untrusted = 1");
         const dropArtifact = stmt(db, "DELETE FROM tavi_artifacts WHERE artifact_id = ? AND untrusted = 1");
-        const outbox = stmt(
-          db,
-          `UPDATE tavi_messaging_outbox SET message_json = json_remove(json_set(message_json, '$.parts', json('[]')), '$.subject', '$.buttons')
-        WHERE connection_id = @connection AND state = 'resolved' AND created_at >= @from AND created_at < @until AND json_valid(message_json)
-          AND coalesce(json_extract(message_json, '$.destination.conversationId'), json_extract(message_json, '$.destination.chatId')) = @group
-          AND (CASE WHEN @thread IS NULL
-                 THEN json_type(message_json, '$.destination.threadId') IS NULL OR NOT EXISTS (SELECT 1 FROM tavi_messaging_conversation_tasks t
-                   WHERE t.connection_id = @connection AND t.external_conversation_id = @group || '${TOPIC_CONVERSATION_SEPARATOR}' || json_extract(message_json, '$.destination.threadId'))
-                 ELSE json_extract(message_json, '$.destination.threadId') = @thread END)`,
-        );
-        for (const conversation of conversations) {
-          const until = conversation.reset_at !== null && conversation.reset_at < before ? conversation.reset_at : before;
-          const at = conversation.external_conversation_id.indexOf(TOPIC_CONVERSATION_SEPARATOR);
-          const scope = {
-            connection: conversation.connection_id,
-            from: conversation.previous_reset_at ?? "",
-            until,
-            group: at < 0 ? conversation.external_conversation_id : conversation.external_conversation_id.slice(0, at),
-            thread: at < 0 ? null : conversation.external_conversation_id.slice(at + TOPIC_CONVERSATION_SEPARATOR.length),
-          };
+        for (const scope of conversations) {
           for (const row of attached.all(scope) as { readonly artifact_id: unknown }[]) {
             const artifactId = row.artifact_id;
             if (typeof artifactId !== "string") continue;
@@ -595,7 +566,7 @@ export class SqliteTranscriptRepository implements TranscriptRepositoryPort {
             bodies.push(stored.relative_path);
           }
           inbox.run(scope);
-          outbox.run(scope);
+          eraseSentWords(db, scope, "resolved");
         }
         // The whole history: no turn left, and none admitted since then (a task that never saved a turn is not emptied by a time before it).
         const whole =

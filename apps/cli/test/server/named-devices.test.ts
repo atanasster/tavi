@@ -1060,14 +1060,14 @@ describe("devices served by name", () => {
     const answer = async (device: Attached, noticeId: string, said: string) =>
       (await device.request("device", { action: "notice", noticeId, answer: said } as never, `${said}-${noticeId}`)).result;
     const notices = (device: Attached) => device.events.flatMap((event) => (event.kind === "device.notice" ? [event] : []));
-    const remind = async (handle: ServeHandle, originTaskId: string, text: string, key: string) => {
+    const remind = async (handle: ServeHandle, originTaskId: string, text: string, key: string, inMs = 150) => {
       const now = new Date();
       await handle.runtime.store.asPort().repositories.reminders.create({
         reminderId: `rem-${key}`,
         workspaceId: "default",
         principalId: "operator",
         text,
-        when: { kind: "once", at: new Date(now.getTime() + 150).toISOString() },
+        when: { kind: "once", at: new Date(now.getTime() + inMs).toISOString() },
         timezone: "Europe/Sofia",
         deliverTo: { kind: "app" },
         createdBy: "agent",
@@ -1078,6 +1078,21 @@ describe("devices served by name", () => {
     };
     const fires = async (handle: ServeHandle, unseen: boolean) =>
       await handle.runtime.store.asPort().repositories.reminders.fires({ workspaceId: "default", unseen, limit: 10 });
+
+    it("is said there though its chat was deleted since", async () => {
+      const directory = directories.create();
+      await addDevices(directory, ["mini-tavi"]);
+      const handle = await start(directory, undefined, false, reminding);
+      const mini = await named(directory, "mini-tavi");
+      const taskId = turnOf(await mini.say("Remind me", "ask"));
+      await settled(handle, taskId);
+      await watch(mini, "mini");
+      await remind(handle, taskId, "Call Ana", "ana", 1_500);
+      await waitFor(async () => (await handle.runtime.store.deleteChat(taskId)).outcome === "deleted");
+      expect(notices(mini)).toEqual([]);
+      await waitFor(() => notices(mini).length === 1);
+      expect(notices(mini)[0]).toMatchObject({ notice: "reminder", text: "Call Ana" });
+    });
 
     it("is said there and nowhere else, is in the app too, and leaves the app once it is done", async () => {
       const directory = directories.create();

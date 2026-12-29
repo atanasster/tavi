@@ -137,7 +137,7 @@ describe("the operator's copy of a reminder", () => {
     const now = nowTimestamp();
     const page = untrustedLabel("web", { principal: "host:sale.example", ref: { ref: "call-1", host: "sale.example", at: now } });
     const at = new Date(Date.now() + 86_400_000).toISOString();
-    const make = (reminderId: string, workspaceId: string, principalId: string) =>
+    const make = (reminderId: string, workspaceId: string, principalId: string, originTaskId?: string) =>
       repositories.reminders.create({
         reminderId,
         workspaceId,
@@ -149,6 +149,7 @@ describe("the operator's copy of a reminder", () => {
         deliverTo: { kind: "app" },
         createdBy: "agent",
         operationKey: reminderId,
+        ...(originTaskId === undefined ? {} : { originTaskId }),
         label: page,
         now,
       });
@@ -159,7 +160,7 @@ describe("the operator's copy of a reminder", () => {
     const copy = (copyOf: string, principalId?: string) =>
       remindersCommand(deps, {
         action: "create",
-        text: "Check again",
+        text: `Check ${copyOf} again`,
         prompt: "Look again",
         when: { kind: "once", at },
         copyOf,
@@ -168,6 +169,9 @@ describe("the operator's copy of a reminder", () => {
 
     const copied = await copy("rem-tainted");
     expect(copied).toMatchObject({ ok: true, result: { reminder: { createdBy: "user", label: { integrity: "untrusted" } } } });
+    // Asked by the page: it goes by what its source goes by, which the page is not told.
+    await make("rem-chat", "default", "alice", "chat-1");
+    expect(await copy("rem-chat")).toMatchObject({ ok: true, result: { reminder: { originTaskId: "chat-1" } } });
     expect(await copy("rem-elsewhere")).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect(await copy("rem-missing")).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } });
     expect(await copy("rem-bob")).toMatchObject({ ok: false, error: { code: "INVALID_INPUT" } });

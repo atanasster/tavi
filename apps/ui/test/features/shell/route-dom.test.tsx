@@ -533,6 +533,54 @@ describe("the page's address in the shell", () => {
     expect(page.querySelector(".task-header")?.textContent).toContain("the newest");
   });
 
+  it("deletes the open chat from the list, and goes to Home", async () => {
+    const address = fakeNavigation("/tasks/task-1");
+    const directory = listed(["task-1", "the old one"], ["home", "Home"]);
+    const fake = fakeStore({
+      connection: "ready",
+      home: "home",
+      runs: [
+        run("ui-1", "the old one", { taskId: "task-1", status: "completed" }),
+        run("ui-0", "good morning", { taskId: "home", status: "completed" }),
+      ],
+      directory: { ...directory, rows: directory.rows.map((row) => (row.taskId === "home" ? { ...row, chatKind: "home" as const } : row)) },
+    });
+    const forgotten: string[] = [];
+    const store: CanvasStore = { ...fake.store, forget: (taskId) => void forgotten.push(taskId) };
+    const deleted: unknown[] = [];
+    const owner = {
+      features: ["tasks.delete"],
+      request: (command: string, payload: unknown) => {
+        const { action, taskId } = payload as Record<string, unknown>;
+        if (command === "workspace-settings")
+          return Promise.resolve({
+            ok: true,
+            result: {
+              workspaceId: "default",
+              revision: 1,
+              settings: {},
+              effective: { timezone: "UTC", homeChat: true },
+              hostTimezone: "UTC",
+            },
+          } as never);
+        if (command !== "tasks" || action !== "delete") return new Promise<never>(() => undefined);
+        deleted.push(taskId);
+        return Promise.resolve({ ok: true, result: { taskId, memories: 0 } } as never);
+      },
+    };
+    const page = await mount(<App store={store} client={owner} workspaceId="default" navigation={address.navigation} />);
+    expect(page.querySelector("main")?.textContent).toContain("the old one");
+    await click(page.querySelector('[aria-label="Delete the old one"]'));
+    const dialog = document.querySelector('[role="dialog"], dialog') as HTMLElement;
+    await click([...dialog.querySelectorAll("button")].find((one) => one.textContent === "Delete chat"));
+    await act(async () => await flush(3, 0));
+    expect(deleted).toEqual(["task-1"]);
+    expect(forgotten).toEqual(["task-1"]);
+    expect(address.path()).toBe("/tasks/home");
+    expect(page.querySelector("main")?.textContent).toContain("good morning");
+    expect(page.querySelector("main")?.textContent).not.toContain("the old one");
+  });
+
   it("opens the session the address names, on mount and on Back or Forward", async () => {
     const deep = fakeNavigation("/tasks/task-7");
     const fake = fakeStore({ connection: "ready", runs: [] }, async (taskId) => {

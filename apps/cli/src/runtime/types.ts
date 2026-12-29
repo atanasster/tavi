@@ -646,7 +646,7 @@ export interface TaviRuntime {
    * for them. The operator's `reminders` command checks it too.
    */
   readonly reminderConversationAllowed: (
-    owner: { readonly workspaceId: string; readonly principalId: string; readonly originTaskId?: string | undefined },
+    owner: import("../features/reminders/delivery.js").ReminderOwner,
     connectionId: string,
     conversationId: string,
   ) => Promise<boolean>;

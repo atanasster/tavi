@@ -1182,6 +1182,13 @@ BEGIN DELETE FROM tavi_chat_permits
       db.exec("ALTER TABLE tavi_devices ADD COLUMN shows_asked TEXT NOT NULL DEFAULT '[]'");
     },
   },
+  {
+    // What a reminder still goes by of the chat it was set in, once that chat is deleted (`ReminderOriginKeptSchema`).
+    id: "0060_reminder_origin_kept",
+    up: (db) => {
+      db.exec("ALTER TABLE tavi_reminders ADD COLUMN origin_kept_json TEXT");
+    },
+  },
 ];
 
 /** The principal the terminal acts as, in the one workspace every install has. */

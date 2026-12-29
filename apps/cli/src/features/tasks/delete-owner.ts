@@ -3,6 +3,7 @@ import {
   TaviError,
   type ChatDeleteAnswer,
   type MemoryServicePort,
+  type ModelTarget,
   type PersistencePort,
   type TaskRecord,
   type TasksPayload,
@@ -26,11 +27,13 @@ export interface ChatDeleteDependencies {
   readonly dropRetainedEvents: NonNullable<ChatHistoryForgetDependencies["dropRetainedEvents"]>;
   /** Cancels a task for good, and stops the turn it has now. */
   readonly stop: (taskId: string) => Promise<void>;
+  /** The model a local chat goes on with, or null when there is none; undefined for a chat that is not local. */
+  readonly localModelOf: (workspaceId: string, taskId: string) => Promise<ModelTarget | null | undefined>;
   /** Closes the browser pages these tasks have open. */
   readonly closePages: (taskIds: readonly string[]) => Promise<void>;
-  /** Deletes what is kept of these tasks beside the database: their folders, and their marks in everybody's list. */
+  /** Deletes the folders kept of these tasks. */
   readonly deleteFiles: (taskIds: readonly string[]) => void;
-  /** The tasks are gone: nobody follows them any more. */
+  /** The tasks are gone: nobody follows them any more, or has them marked in a list. */
   readonly onDeleted: (taskIds: readonly string[]) => Promise<void>;
   /** Who asked, for the memory's record of what was forgotten. */
   readonly author: string;
@@ -64,6 +67,8 @@ export async function deleteChatCommand(
   // The host's terminal reaches every chat, and still ends none that others are in for its person.
   if (task.members !== undefined && task.principalId !== asking) return refuseKeyed("NOT_AUTHORIZED", "error.task.onlyItsPerson");
 
+  // Read while the chat can still say it: its reminders stay, and hold to it.
+  const localModel = await deps.localModelOf(workspaceId, taskId);
   if (!(await stopped(deps, taskId))) return refuseKeyed("CONFLICT", "error.task.stillStopping");
   const { taskIds } = await store.chatBelongings(taskId);
   await deps.closePages(taskIds);
@@ -71,7 +76,7 @@ export async function deleteChatCommand(
   for (const id of taskIds) await forgetChatHistory({ repositories, dropRetainedEvents: deps.dropRetainedEvents }, id, now);
   const memory = await forgetMemory(deps, task, asking, payload.keepMemory === true);
   deps.deleteFiles(taskIds);
-  const deleted = await store.deleteChat(taskId);
+  const deleted = await store.deleteChat(taskId, localModel);
   // It is cancelled, so only a run that was on its way in can be here; its history and files are gone by now.
   if (deleted.outcome === "busy") return refuseKeyed("CONFLICT", "error.task.partlyDeleted");
   await deps.onDeleted(taskIds);

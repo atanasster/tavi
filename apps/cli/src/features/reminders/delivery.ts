@@ -50,7 +50,7 @@ export interface ReminderReplyTarget {
 }
 
 export interface ReminderTargetDependencies {
-  readonly repositories: Pick<PersistencePort["repositories"], "messagingConversations" | "tasks">;
+  readonly repositories: Pick<PersistencePort["repositories"], "messagingConversations" | "messagingIdentityBindings" | "tasks">;
   /** The delivery targets the operator added for a person (routine targets) that are enabled and authorized. */
   readonly operatorTargets: (
     workspaceId: string,
@@ -60,6 +60,12 @@ export interface ReminderTargetDependencies {
   readonly isLocalConnection: (connectionId: string) => boolean;
 }
 
+/** Whose a reminder is, and the chat it was set in, or what is kept of one that is deleted. */
+export type ReminderOwner = Pick<Reminder, "workspaceId" | "principalId"> & {
+  readonly originTaskId?: string | undefined;
+  readonly originKept?: Reminder["originKept"];
+};
+
 /**
  * The reply target a person's reminder may be delivered to in this
  * conversation, or undefined when it may not: the conversation the reminder
@@ -68,12 +74,14 @@ export interface ReminderTargetDependencies {
  */
 export async function reminderReplyTarget(
   deps: ReminderTargetDependencies,
-  owner: { readonly workspaceId: string; readonly principalId: string; readonly originTaskId?: string | undefined },
+  owner: ReminderOwner,
   connectionId: string,
   conversationId: string,
 ): Promise<ReminderReplyTarget | undefined> {
   if (deps.isLocalConnection(connectionId)) return undefined;
-  const target = (replyTo: { readonly externalSenderId: string; readonly externalThreadId?: string } | undefined): ReminderReplyTarget => ({
+  const target = (
+    replyTo: { readonly externalSenderId: string; readonly externalThreadId?: string | undefined } | undefined,
+  ): ReminderReplyTarget => ({
     connectionId,
     externalConversationId: conversationId,
     externalSenderId: replyTo?.externalSenderId ?? conversationId,
@@ -86,6 +94,14 @@ export async function reminderReplyTarget(
     if (origin !== undefined && origin.connectionId === connectionId && conversationOfKey(origin.externalConversationId) === conversationId)
       return target(origin.replyTo);
   }
+  // Its chat was deleted since, which takes the conversation's place with it: said there still, while its sender may write.
+  const kept = owner.originKept?.conversation;
+  if (
+    kept?.connectionId === connectionId &&
+    kept.conversationId === conversationId &&
+    (await deps.repositories.messagingIdentityBindings.get(connectionId, kept.externalSenderId)) !== undefined
+  )
+    return target(kept);
   const conversation = await deps.repositories.messagingConversations.get(connectionId, conversationId);
   if (conversation !== undefined) {
     const task = await deps.repositories.tasks.get(conversation.taskId);
@@ -133,7 +149,10 @@ function reminderButtons(token: string, t: CoreT): readonly (readonly OutboundBu
 }
 
 export interface ReminderDeliveryDependencies extends ReminderTargetDependencies {
-  readonly repositories: Pick<PersistencePort["repositories"], "messagingConversations" | "tasks" | "messagingOutbox">;
+  readonly repositories: Pick<
+    PersistencePort["repositories"],
+    "messagingConversations" | "messagingIdentityBindings" | "tasks" | "messagingOutbox"
+  >;
   readonly messaging: Pick<MessagingServicePort, "send" | "buildReplyDestination" | "capabilitiesOf">;
   /** Connections that are email: a subject, and no buttons. */
   readonly isEmailConnection?: (connectionId: string) => boolean;

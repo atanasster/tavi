@@ -1,4 +1,14 @@
-import { artifactLabel, CONTENT_LABEL_LIMITS, TaviError, type ChatFolderAttachment } from "@tavi/contracts";
+import {
+  artifactLabel,
+  CONTENT_LABEL_LIMITS,
+  conversationOfKey,
+  deviceOfChat,
+  ReminderDeliverToSchema,
+  TaviError,
+  type ChatFolderAttachment,
+  type ModelTarget,
+  type ReminderOriginKept,
+} from "@tavi/contracts";
 import { nowTimestamp } from "@tavi/contracts/util";
 
 import { labelOf, uniqueLabel } from "../../chat-folder-labels.js";
@@ -8,7 +18,11 @@ import { deleteHookEventsForTasks } from "../plugin-repository.js";
 import type { Database } from "../sqlite-loader.js";
 import { eraseArtifacts, getArtifact } from "./artifacts.js";
 import type { StoreContext } from "./context.js";
+import { conversationSpans, eraseSentWords } from "./conversation-words.js";
+import { chatNotesMemory, chatTaughtMemory, type ChatMemoryRecord } from "./memory.js";
+import { SqliteMessagingConversationRepository } from "./messaging.js";
 import { keepMemoryMode } from "./shared-chats.js";
+import { getTask } from "./tasks.js";
 
 /**
  * Deleting a chat: the task, the workers it set to work, and every row and file of theirs. Most tables go with the
@@ -65,17 +79,6 @@ function chatTree(db: Database, taskId: string): readonly string[] {
     .all({ taskId }) as string[];
 }
 
-/** A memory record a chat is to take with it, and whom it is forgotten as. */
-interface ChatMemoryRecord {
-  readonly recordId: string;
-  /** Who wrote it, who alone can have it forgotten: not always the chat's own person. */
-  readonly principalId: string;
-  readonly agentId: string | null;
-  readonly runId: string | null;
-  /** It was proposed, and waits to be decided. */
-  readonly waits: boolean;
-}
-
 export interface ChatBelongings {
   /** The chat, then its workers; empty when it does not exist. */
   readonly taskIds: readonly string[];
@@ -85,34 +88,11 @@ export interface ChatBelongings {
   readonly taught: readonly ChatMemoryRecord[];
 }
 
-const memoryOfTree = (db: Database, ids: string, where: string): readonly ChatMemoryRecord[] =>
-  (
-    db
-      .prepare(
-        `SELECT record_id AS recordId, principal_id AS principalId, agent_id AS agentId, run_id AS runId, status = 'proposed' AS waits FROM tavi_memory_records
-          WHERE status <> 'deleted' AND ${where} ORDER BY recorded_at, record_id`,
-      )
-      .all({ ids }) as (Omit<ChatMemoryRecord, "waits"> & { readonly waits: number })[]
-  ).map((record) => ({ ...record, waits: record.waits === 1 }));
-
-const NOTES = `scope_kind = 'run_local' AND run_id IN ${TREE}`;
-
 /** What a delete takes away through its own services first: the tasks to stop, and the memory not forgotten yet. */
 export function chatBelongings(store: StoreContext, taskId: string): ChatBelongings {
   const db = store.handle;
   const taskIds = chatTree(db, taskId);
-  const ids = JSON.stringify(taskIds);
-  return {
-    taskIds,
-    notes: memoryOfTree(db, ids, NOTES),
-    // Nobody decides what another person has remembered: somebody else's in a shared chat stays theirs.
-    taught: memoryOfTree(
-      db,
-      ids,
-      `scope_kind <> 'run_local' AND origin_task_id IN ${TREE} AND status IN ('proposed', 'approved')
-         AND principal_id = (SELECT principal_id FROM tavi_tasks WHERE task_id = json_extract(@ids, '$[0]'))`,
-    ),
-  };
+  return { taskIds, notes: chatNotesMemory(db, taskIds), taught: chatTaughtMemory(db, taskIds) };
 }
 
 /** Whether a turn of the chat, or of a worker of it, or a routine's run it is of, is still going. */
@@ -143,15 +123,16 @@ export type DeletedChat =
 /**
  * Erase a chat for good, all of it or nothing. Its memory is forgotten through its service first: refused while a note
  * only it could read is left. Published reports, and whatever a routine, a skill or another agent holds, stay.
+ * `localModel`: it was a local chat, and the model it ran on, or null for none; the reminders set in it go on by that.
  */
-export function deleteChat(store: StoreContext, taskId: string): DeletedChat {
+export function deleteChat(store: StoreContext, taskId: string, localModel?: ModelTarget | null): DeletedChat {
   const db = store.handle;
   return store.transactionImmediate((): DeletedChat => {
     const taskIds = chatTree(db, taskId);
     if (taskIds.length === 0) return { outcome: "missing" };
     const ids = JSON.stringify(taskIds);
     if (goesOn(db, ids)) return { outcome: "busy" };
-    if (memoryOfTree(db, ids, NOTES).length > 0)
+    if (chatNotesMemory(db, taskIds).length > 0)
       throw new TaviError("CONFLICT", `Chat ${taskId} still has notes: they are forgotten through the memory service first`);
     noteErasure(db);
     const sideChats = releaseSideChats(db, ids);
@@ -163,6 +144,12 @@ export function deleteChat(store: StoreContext, taskId: string): DeletedChat {
     db.prepare(`UPDATE tavi_chat_notices SET source_task_id = NULL WHERE source_task_id IN ${TREE} AND task_id NOT IN ${TREE}`).run({
       ids,
     });
+    for (const id of taskIds) {
+      unlistEarlier(db, id);
+      keepReminderOrigins(store, id, localModel);
+      // What was still on its way out when it was stopped too.
+      for (const span of conversationSpans(db, id, "~")) eraseSentWords(db, span, "any");
+    }
     for (const [table, column] of CHAT_REFERENCES)
       db.prepare(`UPDATE ${table} SET ${column} = NULL WHERE ${column} IN ${TREE}`).run({ ids });
 
@@ -194,6 +181,67 @@ export function deleteChat(store: StoreContext, taskId: string): DeletedChat {
       .all(JSON.stringify(files)) as string[];
     return { outcome: "deleted", files: erased + eraseArtifacts(store, orphans).artifacts, sideChats };
   });
+}
+
+/** Takes the chat out of the "Earlier chats" a new Home was told of, each on a line that ends with its id. */
+function unlistEarlier(db: Database, taskId: string): void {
+  const ending = `(${taskId})`;
+  const told = db
+    .prepare("SELECT notice_id AS id, summary FROM tavi_chat_notices WHERE kind = 'earlier-chats' AND instr(summary, ?) > 0")
+    .all(ending) as { readonly id: string; readonly summary: string }[];
+  for (const { id, summary } of told) {
+    const left = summary.split("\n").filter((line) => !line.endsWith(ending));
+    if (left.length === 0) db.prepare("DELETE FROM tavi_chat_notices WHERE notice_id = ?").run(id);
+    else db.prepare("UPDATE tavi_chat_notices SET summary = ? WHERE notice_id = ?").run(left.join("\n"), id);
+  }
+}
+
+/** A reminder stays when its chat goes, and goes on as it was set: said where it was asked, by a local model if it was. */
+function keepReminderOrigins(store: StoreContext, taskId: string, localModel: ModelTarget | null | undefined): void {
+  const db = store.handle;
+  const reminders = db
+    .prepare("SELECT reminder_id AS id, deliver_to_json AS deliverTo FROM tavi_reminders WHERE origin_task_id = ?")
+    .all(taskId) as {
+    readonly id: string;
+    readonly deliverTo: string;
+  }[];
+  if (reminders.length === 0) return;
+  const task = getTask(store, taskId);
+  const deviceId = task === undefined ? undefined : deviceOfChat(task);
+  const held = new SqliteMessagingConversationRepository(store).getByTask(taskId);
+  for (const { id, deliverTo } of reminders) {
+    const to = ReminderDeliverToSchema.safeParse(parsed(deliverTo)).data;
+    const saidThere =
+      held !== undefined &&
+      to?.kind === "conversation" &&
+      to.connectionId === held.connectionId &&
+      to.conversationId === conversationOfKey(held.externalConversationId);
+    const kept: ReminderOriginKept = {
+      ...(deviceId === undefined ? {} : { deviceId }),
+      ...(saidThere
+        ? {
+            conversation: {
+              connectionId: to.connectionId,
+              conversationId: to.conversationId,
+              externalSenderId: held.replyTo?.externalSenderId ?? to.conversationId,
+              ...(held.replyTo?.externalThreadId === undefined ? {} : { externalThreadId: held.replyTo.externalThreadId }),
+            },
+          }
+        : {}),
+      ...(localModel === undefined ? {} : { localModel }),
+    };
+    if (Object.keys(kept).length > 0)
+      db.prepare("UPDATE tavi_reminders SET origin_kept_json = ? WHERE reminder_id = ?").run(JSON.stringify(kept), id);
+  }
+}
+
+/** Stored JSON, or undefined when it does not read. */
+function parsed(json: string): unknown {
+  try {
+    return JSON.parse(json) as unknown;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The chats opened beside it become chats of their own, each as private as it was beside it, with the folders it had. */
@@ -255,12 +303,8 @@ function keepFolders(db: Database, taskId: string): void {
 
 /** A record that does not read gives nothing. */
 function attachmentsOf(json: string | null | undefined): readonly ChatFolderAttachment[] {
-  try {
-    const read: unknown = JSON.parse(json ?? "[]");
-    return Array.isArray(read) ? (read as ChatFolderAttachment[]) : [];
-  } catch {
-    return [];
-  }
+  const read = parsed(json ?? "[]");
+  return Array.isArray(read) ? (read as ChatFolderAttachment[]) : [];
 }
 
 /**

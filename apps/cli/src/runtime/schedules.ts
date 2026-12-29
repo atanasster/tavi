@@ -257,8 +257,11 @@ export function composeSchedules(composed: RoutinesContext) {
     if (!(await liveModelReady(reminder.workspaceId))) return undefined;
     // A reminder set in a local chat carries its words: its task runs on that chat's local model, or not at all.
     const origin = reminder.originTaskId;
-    const originLocal = origin !== undefined && (await localChatModels.isLocal(reminder.workspaceId, origin));
-    const localTarget = originLocal ? await localChatModels.localTargetOf(reminder.workspaceId, origin) : undefined;
+    const kept = reminder.originKept?.localModel;
+    const originLocal = origin === undefined ? kept !== undefined : await localChatModels.isLocal(reminder.workspaceId, origin);
+    // That chat may be deleted since: the model it ran on, while it is still a local one.
+    const keptLocal = kept != null && (await localChatModels.locality(kept.connectionId)) === "local" ? kept : undefined;
+    const localTarget = originLocal ? (keptLocal ?? (await localChatModels.localTargetOf(reminder.workspaceId, origin ?? ""))) : undefined;
     if (originLocal && localTarget === undefined) throw new TaviError("NOT_CONFIGURED", LOCAL_CHAIN_UNAVAILABLE);
     let admitted: (taskId: string) => void = () => {};
     const taskId = new Promise<string>((resolve) => {

@@ -330,6 +330,30 @@ describe("delivering to the conversation", () => {
     }
   });
 
+  it("still says it there once that chat is deleted, while the person who asked may write there", async () => {
+    const { create, fire, sent, store, repositories } = await fixture({ group: true });
+    try {
+      const sender = { connectionId: "conn-a", externalSenderId: "user-alice" };
+      await repositories.messagingIdentityBindings.bind({
+        ...sender,
+        workspaceId: "default",
+        principalId: "alice",
+        approvedBy: "operator",
+        createdAt: T,
+      });
+      await create();
+      await create({ when: { kind: "once", at: at(10) } });
+      expect((await store.deleteChat("t-alice")).outcome).toBe("deleted");
+      expect(await fire(at(5))).toEqual([{ outcome: "delivered" }]);
+      expect(sent.map(({ destination }) => destination)).toEqual([{ chat: "chat-1", to: "user-alice" }]);
+      await repositories.messagingIdentityBindings.unbind(sender.connectionId, sender.externalSenderId);
+      await fire(at(15));
+      expect(sent).toHaveLength(1);
+    } finally {
+      await store.close();
+    }
+  });
+
   it("disarms the words of a reminder made under taint, in the chat and in Home, and leaves a clean one's links", async () => {
     const { create, fire, sent, homePosts, store } = await fixture();
     try {

@@ -106,7 +106,7 @@ const put = (store: SqliteStore, artifactId: string, runId: string, more: { read
   });
 
 /** A column that says in which chat, or by which run, a row was made. */
-const NAMES_A_CHAT = /(^|_)task_id$|^(run_id|parent_chat_id|to_chat)$/;
+const NAMES_A_CHAT = /(^|_)(task|chat)_id$|^(run_id|to_chat|from_id|to_id)$/;
 /** Columns that go on naming a chat that is gone, or never named one, and why. */
 const LEFT: Readonly<Record<string, string>> = {
   "tavi_agent_delegation_admissions.parent_task_id": "a worker goes with its chat, and this with the worker",
@@ -123,6 +123,8 @@ const LEFT: Readonly<Record<string, string>> = {
   "tavi_tasks.task_id": "the chat itself",
   "tavi_tasks.parent_chat_id": "its side chats are released",
   "tavi_artifacts.run_id": "erased with their bodies, or kept for their person",
+  "tavi_chat_permits.from_id": "a trigger takes a permit away with either of its chats",
+  "tavi_chat_permits.to_id": "a trigger takes a permit away with either of its chats",
   "tavi_chat_notices.source_task_id": "deleted or emptied, by what they say",
   "tavi_plugin_hook_events.task_id": "deleted by the plugins' own helper",
   "tavi_memory_prompts.task_id": "goes with its card's notice",
@@ -192,14 +194,21 @@ describe("deleting a chat", () => {
     expect(store.deleteChat("chat")).toEqual({ outcome: "missing" });
   });
 
-  it("empties what only points at it", async () => {
+  it("empties what only points at it, and ends what it was let do with other chats", async () => {
     const store = open();
     await start(store, "chat");
+    for (const [from_id, to_id] of [
+      ["chat", "other"],
+      ["other", "chat"],
+      ["other", "third"],
+    ] as const)
+      insert(store, "tavi_chat_permits", { from_kind: "chat", from_id, to_kind: "chat", to_id });
     for (const [table, column] of CHAT_REFERENCES)
       insert(store, table, { [column]: "chat", ...(table === "tavi_routine_runs" ? { ended_at: at(2) } : {}) });
     expect(store.deleteChat("chat").outcome).toBe("deleted");
     for (const [table, column] of CHAT_REFERENCES)
       expect(store.handle.prepare(`SELECT ${column} FROM ${table}`).pluck().all(), table).toEqual([null]);
+    expect(store.handle.prepare("SELECT to_id FROM tavi_chat_permits").pluck().all()).toEqual(["third"]);
   });
 
   it("erases nothing while a turn of it, of a worker of it, or its routine's run is going", async () => {
@@ -318,6 +327,104 @@ describe("deleting a chat", () => {
     expect(store.handle.prepare("SELECT kind, source_task_id FROM tavi_chat_notices").all()).toEqual([
       { kind: "run-result", source_task_id: null },
     ]);
+  });
+
+  it("takes it out of the earlier chats that Home lists, and the list with its last one", async () => {
+    const store = open();
+    await start(store, "chat");
+    await start(store, "home", { chatKind: "home" });
+    await start(store, "other");
+    insert(store, "tavi_chat_notices", {
+      notice_id: "earlier",
+      task_id: "home",
+      kind: "earlier-chats",
+      source_task_id: null,
+      summary: "Trip (chat)\nAbout (chat) (other)",
+    });
+    const listed = () => store.handle.prepare("SELECT summary FROM tavi_chat_notices").pluck().all();
+    store.deleteChat("chat");
+    expect(listed()).toEqual(["About (chat) (other)"]);
+    store.deleteChat("other");
+    expect(listed()).toEqual([]);
+  });
+
+  it("takes its words out of what was sent to its conversation, or still is to be, and out of nothing else's", async () => {
+    const store = open();
+    const { messagingConversations } = store.asPort().repositories;
+    for (const [taskId, conversation] of [
+      ["chat", "42"],
+      ["other", "43"],
+    ] as const) {
+      await start(store, taskId);
+      await messagingConversations.record({ connectionId: "tg", externalConversationId: conversation, taskId, createdAt: at(1) });
+      for (const state of ["pending", "resolved"])
+        insert(store, "tavi_messaging_outbox", {
+          effect_id: `${taskId}-${state}`,
+          connection_id: "tg",
+          state,
+          created_at: at(2),
+          message_json: JSON.stringify({ parts: [{ content: "the plan" }], destination: { conversationId: conversation } }),
+        });
+    }
+    store.deleteChat("chat");
+    const kept = store.handle
+      .prepare("SELECT effect_id FROM tavi_messaging_outbox WHERE message_json LIKE '%the plan%' ORDER BY effect_id")
+      .pluck()
+      .all();
+    expect(kept).toEqual(["other-pending", "other-resolved"]);
+    expect(store.handle.prepare("SELECT count(*) FROM tavi_messaging_outbox").pluck().get()).toBe(4);
+  });
+
+  it("leaves its reminders what they go by: where they are said, and the model of a local chat", async () => {
+    const store = open();
+    const { messagingConversations, reminders } = store.asPort().repositories;
+    const remind = async (reminderId: string, originTaskId: string, conversationId?: string) =>
+      await reminders.create({
+        reminderId,
+        workspaceId: "default",
+        principalId: "operator",
+        text: `Pills ${reminderId}`,
+        when: { kind: "once", at: "2027-05-01T08:00:00.000Z" },
+        timezone: "UTC",
+        deliverTo: conversationId === undefined ? { kind: "app" } : { kind: "conversation", connectionId: "tg", conversationId },
+        createdBy: "agent",
+        originTaskId,
+        operationKey: reminderId,
+        now: at(1),
+      });
+    for (const id of ["chat", "spoken", "plain"]) await start(store, id);
+    await messagingConversations.record({
+      connectionId: "tg",
+      externalConversationId: "42",
+      taskId: "chat",
+      createdAt: at(1),
+      replyTo: { connectionId: "tg", externalConversationId: "42", externalSenderId: "sam" },
+    });
+    store.handle.prepare("UPDATE tavi_tasks SET operation_key = 'device:kitchen:1' WHERE task_id = 'spoken'").run();
+    await remind("there", "chat", "42");
+    await remind("elsewhere", "chat", "43");
+    await remind("aloud", "spoken");
+    await remind("plain", "plain");
+    const kept = async (id: string) => {
+      const reminder = await reminders.get(id);
+      expect(reminder).toMatchObject({ reminderId: id });
+      expect(reminder?.originTaskId).toBeUndefined();
+      return reminder?.originKept;
+    };
+    const model = { connectionId: "ollama", model: "small" };
+    store.deleteChat("chat", model);
+    expect(await kept("there")).toEqual({
+      conversation: { connectionId: "tg", conversationId: "42", externalSenderId: "sam" },
+      localModel: model,
+    });
+    expect(await kept("elsewhere")).toEqual({ localModel: model });
+    store.deleteChat("spoken", null);
+    expect(await kept("aloud")).toEqual({ deviceId: "kitchen", localModel: null });
+    store.deleteChat("plain");
+    expect(await kept("plain")).toBeUndefined();
+    // One that no longer reads is held to a local model.
+    store.handle.prepare("UPDATE tavi_reminders SET origin_kept_json = '{' WHERE reminder_id = 'aloud'").run();
+    expect(await kept("aloud")).toEqual({ localModel: null });
   });
 
   it("names the memory to forget first, and only its own person's, and refuses while a note is left", async () => {

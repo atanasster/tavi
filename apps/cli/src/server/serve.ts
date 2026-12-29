@@ -4857,12 +4857,17 @@ async function dispatchCommand(
                 // A scheduled run that will not go on now frees its schedule at once, not at its wait's deadline.
                 if (runtime.scheduleDependencies !== undefined) await releaseEndedHolds(runtime.scheduleDependencies, runtime.clock.now());
               },
+              localModelOf: async (id, taskId) =>
+                (await runtime.localChats.isLocal(id, taskId))
+                  ? ((await runtime.localChats.localTargetOf(id, taskId).catch(() => undefined)) ?? null)
+                  : undefined,
               closePages: async (taskIds) => await closePages(taskIds, BROWSER_CLOSE_REASON_DELETED),
               deleteFiles: (taskIds) => {
                 deleteChatFolders(runtime.chatFolders, runtime.dataDirectory, workspaceId, taskIds);
-                forgetSessionPreferences(runtime.dataDirectory, workspaceId, taskIds);
               },
               onDeleted: async (taskIds) => {
+                // Last: a page that saves its marks from now on finds that the chat is no more.
+                await forgetSessionPreferences(runtime.dataDirectory, workspaceId, taskIds);
                 for (const taskId of taskIds) runtime.runEventBus.forget(taskId);
                 await state.followers.recheck();
               },
@@ -5215,10 +5220,12 @@ async function dispatchCommand(
       }
     },
     "ui-preferences": async (value) => {
-      if (caller.primary) return uiPreferencesCommand(runtime.dataDirectory, value);
+      const exists = async (taskId: string): Promise<boolean> =>
+        (await runtime.store.asPort().repositories.tasks.get(taskId)) !== undefined;
+      if (caller.primary) return await uiPreferencesCommand(runtime.dataDirectory, value, exists);
       const principalId = principalOf(value.workspaceId);
       if (principalId === undefined) return refuseKeyed("NOT_FOUND", "error.workspace.notConfigured", { workspaceId: value.workspaceId });
-      return uiPreferencesCommand(runtime.dataDirectory, value, principalId);
+      return await uiPreferencesCommand(runtime.dataDirectory, value, exists, principalId);
     },
     credentials: async (input) => {
       const answer = await credentialsCommand(configDependencies(runtime, state, state.target, caller), input);

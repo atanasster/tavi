@@ -18,7 +18,9 @@ import {
   REMINDER_MAX_MISSED_RECORDED,
   REMINDER_RETRY_WINDOW_MS,
   RecordReminderOutcomeInputSchema,
+  ReminderOriginKeptSchema,
   ReminderSchema,
+  type ReminderOriginKept,
   CreateTodoInputSchema,
   DEFAULT_TODO_LIST,
   ListTodosInputSchema,
@@ -89,6 +91,7 @@ interface ReminderRow {
   readonly created_at: string;
   readonly updated_at: string;
   readonly label_json: string | null;
+  readonly origin_kept_json: string | null;
   readonly kind: string;
   readonly todo_status: string | null;
   readonly list: string | null;
@@ -152,6 +155,12 @@ function labelColumn(label: ContentLabel | undefined): string | null {
   return label === undefined || isTrustedPublic(label) ? null : JSON.stringify(normalizeLabel(label));
 }
 
+/** What is kept of a deleted chat: one that no longer reads is taken for a local chat's, whose words no remote model reads. */
+function storedOrigin(text: string): ReminderOriginKept {
+  const result = ReminderOriginKeptSchema.safeParse(json(text));
+  return result.success ? result.data : { localModel: null };
+}
+
 /** A stored row as the contract's record, or undefined when it cannot be read. */
 function tryReminder(row: ReminderRow): Reminder | undefined {
   const result = ReminderSchema.safeParse({
@@ -171,6 +180,7 @@ function tryReminder(row: ReminderRow): Reminder | undefined {
     operationKey: row.operation_key,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    ...(row.origin_kept_json === null ? {} : { originKept: storedOrigin(row.origin_kept_json) }),
     ...(row.kind === "todo" ? { kind: "todo" } : {}),
     ...(row.label_json === null ? {} : { label: storedLabel(row.label_json) }),
   });
@@ -322,12 +332,26 @@ export class SqliteReminderRepository implements ReminderRepositoryPort {
         }
       }
       this.#assertRoomFor(request.workspaceId);
+      // Read here, where no deletion of its chat comes between: the copy is held to a local model as its source is.
+      const source =
+        request.copyOf === undefined
+          ? undefined
+          : (this.#db
+              .prepare(
+                "SELECT origin_task_id, origin_kept_json FROM tavi_reminders WHERE reminder_id = ? AND workspace_id = ? AND principal_id = ?",
+              )
+              .get(request.copyOf, request.workspaceId, request.principalId) as
+              | Pick<ReminderRow, "origin_task_id" | "origin_kept_json">
+              | undefined);
+      if (request.copyOf !== undefined && source === undefined)
+        throw new TaviError("NOT_FOUND", `Reminder ${request.copyOf} does not exist`);
+      const originKept = source?.origin_kept_json ?? null;
       this.#db
         .prepare(
           `INSERT INTO tavi_reminders (reminder_id, workspace_id, principal_id, text, prompt, when_json, timezone, deliver_to_json,
-             status, next_fire_at, last_fired_at, schedule_cursor_at, created_by, origin_task_id, operation_key, created_at, updated_at, label_json)
+             status, next_fire_at, last_fired_at, schedule_cursor_at, created_by, origin_task_id, origin_kept_json, operation_key, created_at, updated_at, label_json)
            VALUES (@reminderId, @workspaceId, @principalId, @text, @prompt, @when, @timezone, @deliverTo,
-             'active', @first, NULL, @now, @createdBy, @originTaskId, @operationKey, @now, @now, @label)`,
+             'active', @first, NULL, @now, @createdBy, @originTaskId, @originKept, @operationKey, @now, @now, @label)`,
         )
         .run({
           reminderId: request.reminderId,
@@ -340,7 +364,8 @@ export class SqliteReminderRepository implements ReminderRepositoryPort {
           deliverTo: JSON.stringify(request.deliverTo),
           first,
           createdBy: request.createdBy,
-          originTaskId: request.originTaskId ?? null,
+          originTaskId: source?.origin_task_id ?? (originKept === null ? (request.originTaskId ?? null) : null),
+          originKept,
           operationKey: request.operationKey,
           now,
           label: labelColumn(request.label),

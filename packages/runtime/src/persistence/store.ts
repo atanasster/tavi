@@ -434,8 +434,8 @@ export class SqliteStore {
     return chatGoesOn(this, taskId);
   }
 
-  deleteChat(taskId: string): ReturnType<typeof deleteChat> {
-    return deleteChat(this, taskId);
+  deleteChat(taskId: string, localModel?: Parameters<typeof deleteChat>[2]): ReturnType<typeof deleteChat> {
+    return deleteChat(this, taskId, localModel);
   }
 
   listPendingReview(workspaceId: string, limit: number): readonly ArtifactRecord[] {
