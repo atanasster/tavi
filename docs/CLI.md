@@ -3568,6 +3568,10 @@ tavi hub tailscale on|off [--format text|json]
 - `--format <text|json>`: Output format.
 - `--data-dir <path>`: Data directory.
 
+Where there are devices, `on` first says, on stderr, what each answers as once people have accounts: the household,
+or the person you gave it to ([DEVICE.md](DEVICE.md#in-a-household)). `status --format json` has them as `devices` while the hub is off. With no `tavi serve`
+running, the speaker of Tavi's own computer is not among them.
+
 The pages at the home network's addresses are plain HTTP: anyone who can watch
 your network's traffic can read them, passwords and cookies included. Turn the hub on only on a network you
 trust. A terminal turns it on or off, on this computer or attached with

@@ -94,7 +94,9 @@ the sign-ins and cookies the agent's browser keeps for you; nobody else's agent
 uses them.
 
 Everyone decides for their own chats: what waits for a yes is in your Command
-Center and notifications if it is in your chat, and in nobody else's. **Always
+Center and notifications if it is in your chat, and in nobody else's. What waits
+in the chat of a [device of the household's](DEVICE.md#in-a-household) is in every
+admin's, and the first answer counts. **Always
 allow** makes a rule for your chats only, which you can remove in Settings →
 **Permissions**. A member's agent cannot use the computer's screen, camera and
 folders, or the device beside it ([SECURITY-MODEL.md](SECURITY-MODEL.md#in-a-household)).
@@ -137,7 +139,7 @@ messaging channel and have no account. Each person's row opens a page of their o
   somebody else's account ask for your password again. So does turning Tailscale on or
   off, and the home network off, in [Access](#access), and letting a board in,
   approving one, or taking one out in [Home devices](#hardware).
-- A speaker or a screen beside Tavi is the main admin's, whoever talks to it
+- A speaker or a screen beside Tavi answers as the household, whoever talks to it
   ([DEVICE.md](DEVICE.md#in-a-household)); the page says so under the list.
 - With one admin only, the page suggests naming a second, who can help when the
   first is away or has lost their phone.
@@ -253,12 +255,16 @@ you. The line opens the device's own page, which has an address of its own (`/se
   **Approve** puts in force what you see, and nothing that came since. A text that
   reads like an instruction, or hid characters, is marked, and you say that you have
   read it first.
+- **Whose it became**: a device nobody chose for answers as the household once people have accounts. The main admin is asked to
+  **Make it mine** or **Keep it for everyone**. Reminders of yours that were set at it are listed, all ticked: untick
+  what stays yours, and give the rest to the household, where everyone sees them.
 - **Now**: how each door, window and alarm of it is, what each of its boards measured last and when, or that it
   is too old to go by, its last button press, its battery, and its signal while it is connected. A sensor that is
   not heard is never called closed or quiet
   ([DEVICE.md](DEVICE.md#doors-and-alarms-of-your-own-devices)), and what a sensor of whether somebody is there
   says is not shown.
-- **Everyday**: its name, its **Room** (one there is or a new one, and each reading in its own where the device has
+- **Everyday**: its name, **Whose is it?** while people have accounts, or it is the household's (everyone at home, or one person;
+  [DEVICE.md](DEVICE.md#in-a-household)), its **Room** (one there is or a new one, and each reading in its own where the device has
   two of one kind), its volume and its brightness. Each is saved as you change it. A place that is no room, as "By the window", stays
   when you choose a room, and has a line of its own.
 - **Each door, window, leak, smoke or carbon monoxide sensor** has a group of its own, with its room and a name you
@@ -1493,6 +1499,10 @@ and between them **Chat notes**: every chat's notes in one list, each under its
 chat's name, which opens that chat with its panel on Memory. How memory works is
 set in Settings → **Memory** (**Memory settings** goes there), and who the agent
 is told to be in Settings → **Instructions**.
+
+Where a device answers as [the household](DEVICE.md#in-a-household), **Mine** and **The household's** choose whose memory is
+shown. Everybody at home reads what the household knows; admins agree to what waits there, change it and remove it. The Command
+Center lists the household's reminders and to-dos too, and anybody at home ticks a to-do off.
 
 **Memory** shows your records and the space they use against your quota, then
 what the agent proposes to remember (**Keep** or **Discard** each, **Keep all** /

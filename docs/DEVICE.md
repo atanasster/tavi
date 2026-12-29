@@ -246,7 +246,7 @@ tavi config set tools.voiceCore reminders.spoken,reminders.list,reminders.cancel
 
 Every device's chat is then held to that list, with no `tools.search`, except one you gave [tools of its own](#how-it-speaks). One that is read aloud has the other limits of a [voice chat](TOOLS-AND-SKILLS.md#toolsprofile-compact-and-voice) too: two model steps a turn and 512 output tokens a step. `tavi config unset tools.voiceCore` lifts it. On an owner under `tools.profile voice`, every attended chat has all of those limits, and so has a device's that is read aloud.
 
-The list limits tools, not memory: your preferences and the memories that match what was said are still given to the model each turn. To keep your memory out of the room, turn memory off in the device's chat, with the memory icon in its header ([MEMORY.md](MEMORY.md)). It stays off there, also when the chat begins afresh. If you erase the chat, the next one begins with memory on.
+The list limits tools, not memory: your preferences and the memories that match what was said are still given to the model each turn. A [device of the household's](#in-a-household) is given what the household knows and nothing of yours. With no accounts, or on a device of your own, turn memory off in the device's chat to keep yours out of the room, with the memory icon in its header ([MEMORY.md](MEMORY.md)). It stays off there, also when the chat begins afresh. If you erase the chat, the next one begins with memory on.
 
 **What it may send.** It may send `settings`, `watch`, `utterance`, `interrupt`, `spoken`, `timing`, `brief`, `notice`, `card`, `chart`, `seen`, `arrange`, `manifest`, its mute switch (`sensor` with `mute.on` or `mute.off`), a `frame` it was asked for and [what it senses](#what-a-named-device-senses), once you approved it to; the rest is refused.
 
@@ -267,7 +267,7 @@ tavi device approve kitchen --digest 5e5e5e5e5e5e    # as show printed it
 
 Settings → **Home devices** shows the same and approves it with a button. `show` prints the command that approves what it showed; the digest in it keeps a description that came since from being approved unseen. Home tells you once when one waits, by the name you gave the device and with none of its own words. Nothing in a manifest is told to a model, and nothing it declares is used while it waits. How its doors and alarms are is known as soon as you approve it, if its board is connected then. Of what you approved, its [readings, presence, buttons and battery](#what-a-named-device-senses) and its [cameras](#what-a-named-device-sees) are used, and what it has, how it answers and its maker's sentence [shape its chat](#its-name-its-place-and-what-it-is). When new firmware declares something else, the manifest you approved stays in force and the changed one waits, with the changed fields listed. A text in it that reads like an instruction, or hides characters, is marked, and then `approve` needs `--marked`; its maker's sentence is told to no model while it is marked, approved or not. A manifest is approved for each device: `show` says which of your others already has the same one approved.
 
-<a id="its-name-its-place-and-what-it-is"></a>**Its name, its place and what it is** are yours to say: `tavi device rename kitchen "The kitchen"`, `tavi device area kitchen "Ground floor"`, and `tavi device about kitchen "Tells how the air is."`, one sentence, which `tavi device show` prints beside what its maker says. `tavi device about kitchen` takes it away. Once you approved [what the device says it is](#what-a-device-says-it-is), its chat is told all three from your next message, with whether it hears, speaks, shows and sees, and, of a screen that shows its replies, how much that holds. Without a sentence of yours it is told its maker's, quoted, and marked as a description and not an instruction, unless that sentence reads like an order: then it is told none. `tavi system-prompt preview --chat <id>` and **Layers** in the chat's own panel show what it is told. A connected device that sent a manifest is told its name and place at once.
+<a id="its-name-its-place-and-what-it-is"></a>**Its name, its place and what it is** are yours to say: `tavi device rename kitchen "The kitchen"`, `tavi device area kitchen "Ground floor"`, and `tavi device about kitchen "Tells how the air is."`, one sentence, which `tavi device show` prints beside what its maker says. `tavi device about kitchen` takes it away. Whose it is, one person's or the household's, is said with [`tavi device belongs`](#in-a-household). Once you approved [what the device says it is](#what-a-device-says-it-is), its chat is told all three from your next message, with whether it hears, speaks, shows and sees, and, of a screen that shows its replies, how much that holds. Without a sentence of yours it is told its maker's, quoted, and marked as a description and not an instruction, unless that sentence reads like an order: then it is told none. `tavi system-prompt preview --chat <id>` and **Layers** in the chat's own panel show what it is told. A connected device that sent a manifest is told its name and place at once.
 
 <a id="how-it-speaks"></a>**How it speaks, and with which tools.** Each device can have a language, a voice and a list of tools of its own, whether or not you approved what it says it is:
 
@@ -444,9 +444,9 @@ The agent does it with the tool `devices.set`, up to eight settings together: al
 
 A device that has [a chat](#devices-by-name) can be [written to like a named chat](CONCEPTS.md#chats-that-write-to-each-other), by its handle: "ask the kitchen whether the beans are on", "tell the hall that we leave in ten minutes, and to remind them of the keys". Its agent takes a turn there, with what that chat knows, which is what sets it apart from [having the device say your words](#having-a-device-say-show-look-or-do-something).
 
-- **From your chats.** The Home of the main admin and any chat they opened can write to a device they may [`see`](#which-chats-may-read-a-device). A device answers with the main admin's memory, so the chats of nobody else reach it. You are asked each time, with the words on the card, unless you let that chat; **Always allow** on the card does. A chat that has read something from outside asks even then, where the device says or shows its answer.
+- **From your chats.** A Home and any chat of an admin's can write to a [device of the household's](#in-a-household) that it may [`see`](#which-chats-may-read-a-device). A device of one person's answers with that person's memory, so only their chats reach it. A member's chats reach no device. You are asked each time, with the words on the card, unless you let that chat; **Always allow** on the card does. A chat that has read something from outside asks even then, where the device says or shows its answer.
 - **What it answers is said there.** Once the room is quiet, for at most half a minute's wait; a device with a screen and no voice shows the start of it, and one with neither answers in its chat alone. It is said to whoever is there, and comes back to the chat that asked. A message begins a turn at once too, as a device may not be spoken to for days, and [begins the chat afresh](#devices-by-name) if it was quiet for a while, as when somebody speaks to it. A device that is away takes the turn all the same, and nothing is said.
-- **From its own chat.** A device writes only to what you let it, on its page in Settings → **Home devices** or with `tavi chats permit`: another device, or a chat of the main admin's that has a short name. Of any other it is told nothing. What [a rule](#what-a-device-sets-off-by-itself) has it tell is your word, not its agent's, and needs no such permit. A question it asks waits 20 seconds for its answer, since somebody stands there; a later one comes as a message, and is said then.
+- **From its own chat.** A device writes only to what you let it, on its page in Settings → **Home devices** or with `tavi chats permit`: another device that belongs to the same person or to the household as it does, or, from one person's device, a chat of theirs with a short name. Of any other it is told nothing. What [a rule](#what-a-device-sets-off-by-itself) has it tell is your word, not its agent's, and needs no such permit. A question it asks waits 20 seconds for its answer, since somebody stands there; a later one comes as a message, and is said then.
 - **What it says counts as from outside.** Anybody in the room, or a television, may have had a part in it, so it [taints](SECURITY-MODEL.md#what-makes-a-chat-tainted) the chat that reads it. A device goes on writing to a device you let it, all the same: nobody stands there to be asked again.
 - **Nothing goes round.** Two devices let write to each other each take one turn: what began at one is never sent back to it.
 
@@ -477,10 +477,10 @@ tavi device rule box --remove rule-1a2b3c
 - **What it does.** One thing: `--ask` its own chat, which says or shows its answer there (a device that does neither cannot be had ask); `--say` or `--show` some words at a device; `--call` something a device [declares it can do](#having-a-device-say-show-look-or-do-something), but not drive about or move an arm (a movement in place is [said there first](#having-a-device-move) where nobody is known to be); `--tell` a chat of yours with a short name, which reads it at its next turn, or another device that speaks or shows, whose chat answers there; or `--stop` a device.
 - **One thing looked at first.** With `--while`, only while a reading of a device is above or below a figure, or somebody, or nobody, is there. It goes by what that device last said, and does nothing where that is too old to go by.
 - **Not while it is quiet.** While the device is muted, a rule of it does nothing but a stop; while its sensors are paused, only its buttons do more.
-- **You said yes when you made it.** Nobody is asked as it runs. It does that one thing and no other, and gives no chat a permit. Only the main admin has a device tell something, since it speaks for them.
+- **You said yes when you made it.** Nobody is asked as it runs. It does that one thing and no other, and gives no chat a permit. Only the main admin has a device tell something, since it may be told to a chat of theirs.
 - **It comes to rest.** A rule runs at most 30 times in ten minutes, not again while it is still at it, and not for something that comes more than ten seconds late, so two devices that set each other off do not go on for ever.
 - **A stop always goes out**, however late and whatever else is so, and takes no `--while`. Only the door sets a limit: of one board it passes on ten presses at once, and five a second. It cuts what the device says and the turn of its chat, takes back what a chat or a rule had it do, and calls the `stop` its manifest declares, if it has one. It goes over your network and through this server, so it is a convenience: what can hurt somebody needs an [emergency stop](#writing-a-controllers-firmware) that cuts its power in hardware.
-- **It ends with what it names.** A rule goes when a device or the chat in it is removed, and when that chat is shared: a device speaks for one person. Other admins see that a rule tells a chat of the main admin's, not which, nor what it says there. One that a new manifest leaves nothing to do stays, and is shown as unable to act.
+- **It ends with what it names.** A rule goes when a device or the chat in it is removed, and when that chat is shared. Other admins see that a rule tells a chat of the main admin's, not which, nor what it says there. One that a new manifest leaves nothing to do stays, and is shown as unable to act.
 
 #### Which devices a device may reach
 
@@ -498,6 +498,7 @@ tavi device join 192.168.1.40                       # or at an address
 tavi device join --cable /dev/cu.usbmodem1101       # or plugged into this computer, with no network yet
 tavi device waiting                                 # what came, and what each says it is
 tavi device accept 0a0a0a0a --digest 5e5e5e5e5e5e   # as waiting printed it: a device of its own
+tavi device accept 0a0a0a0a --digest 5e5e5e5e5e5e --belongs Maya   # and hers alone, not the household's
 tavi device accept 0b0b0b0b --digest 6f6f6f6f6f6f --into greenhouse --board eye    # or a board of one you have
 tavi device decline 0c0c0c0c
 ```
@@ -687,13 +688,48 @@ A device whose sidecar says it has a screen for cards (device protocol 13) then 
 
 ## In a household
 
-With the hub on ([FAMILY-HUB.md](FAMILY-HUB.md)), a device, a named one and its
-screen included, has no person of its own: it is the main admin's. Whoever speaks
-to it speaks as them: it answers from what Tavi remembers of them, their files and
-their connected apps, sets reminders and to-dos of theirs, and says aloud, or shows on its screen, what it answers,
-what comes due there and what it asks, to everybody in the room. Put one in a
-shared room only if that is all right; turning memory off in its chat keeps their
-memory out of it, and `tools.voiceCore` limits the rest. Nobody else's chats, memory or reminders reach it.
+With the hub on ([FAMILY-HUB.md](FAMILY-HUB.md)), a device answers as the **household** unless you say whose it is. Anybody can
+speak to a device in a shared room, and Tavi does not know who does, so it uses nothing that is one person's.
+
+| | A device of the household's | A device of one person's |
+| :--- | :--- | :--- |
+| **Memory** | What the household knows, which an admin agreed to keep | That person's |
+| **Reminders and to-dos** | The household's, which everybody at home sees | That person's |
+| **Calendars** | Those set to **Everyone at home**, to read | As in that person's own chats |
+| **Mail** | None | As in that person's own chats |
+| **Your home's sensors, other devices** | What you let the device read and do | The same for an admin's; a member's reaches only itself |
+| **Folders of the computer, a signed-in browser** | None | As in that person's own chats |
+
+Whoever speaks to one person's device speaks as them, and everybody in the room hears it.
+
+```bash
+tavi device belongs kitchen              # whose it is, and what that means
+tavi device belongs kitchen household    # everybody's at home
+tavi device belongs desk Maya            # Maya's
+```
+
+**Whose is it?** on the device's page in Settings → **Home devices** does the same, and so does letting a board in
+(`tavi device accept --belongs`). It is refused while the device answers somebody.
+
+- **Its chat** can be read by admins and by no member, and the page says so. An approval it asks for goes to every admin, and
+  the first answer counts. When a device changes hands it starts a new chat, and nothing of the old one is copied.
+- **What the household knows** is in the Command Center under **Memory & skills**, on the tab **The household's**. Everybody at
+  home can read it. What is said in a room is kept only once an admin agrees, and admins change and remove what is there.
+- **Reminders.** One that you set there is said there only while the device is yours. One of the household's is said there whoever
+  the device belongs to. Those you set before it became the household's still come to you, and the device's page names them: untick
+  what stays yours and give the rest to the household. The device says those again, everyone at home sees them, and they no
+  longer come to you.
+- **A person who is taken out** leaves their devices to the household. With the hub off, every device is the main admin's again,
+  except those you gave to the household or added while the hub was on.
+- **A chat of yours that you let a device write to** hears no more from it once it is the household's. What a
+  [rule](#what-a-device-sets-off-by-itself) of yours has it tell goes on.
+
+**When you turn the hub on**, Welcome and `tavi hub on` say what each device becomes. Afterwards Home tells the main admin once of
+each device that became the household's though nobody chose that. The speaker of Tavi's own computer is in the list of `tavi hub on` only while Tavi runs. The device's page asks too: **Make it mine** or
+**Keep it for everyone**. What a device was saying at that moment is cut.
+
+**The speaker, screens, motors and sensors of the computer that Tavi runs on** (`tavi serve --profile device`) go by the same rule,
+and talk in a Home of the household's while the hub is on. They are in no list of devices, so you cannot choose whose they are.
 
 ## A spoken turn
 

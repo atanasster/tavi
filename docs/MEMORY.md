@@ -402,6 +402,7 @@ An external heartbeat provider gets this memory only with `tavi heartbeat egress
 | A messaging DM's conversation Home | Yes, the bound person's | Its own | Tool only |
 | A **group** conversation Home, its topics and their workers | **No** (`reach: "chat-only"`) | Its own; a topic also reads the group's | Tool, `scope: "chat"` only |
 | A chat **shared** with others at home, and its workers | **No** (`reach: "chat-only"`), its own person's included | Its own | Tool, `scope: "chat"` only; no flush or idle review |
+| A device's chat, and the speaker of Tavi's own computer | Those of whoever [the device belongs to](DEVICE.md#in-a-household): a person's, or the household's own, kept as any person's is, under the principal `household` | Its own | Tool, flush and idle review, as an ordinary chat. What the household is to know always waits for an admin |
 | Email conversation | Yes, the bound person's | Its own | Tool only |
 | Delegated worker | No personal scopes; only the record ids its spawner passed (`sharedMemoryRecordIds`, ≤ 32) | The root chat's notes, read-only | Tool, `everywhere` only (no chat notes); no flush or idle review; no *Used here* or `memoryUsed` of its own |
 | Heartbeat check | Only the host's block of the operator's accepted records (A.5); no ordinary manifest | No | No |

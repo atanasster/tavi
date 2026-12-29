@@ -41,6 +41,8 @@ Your own chats may read a device you added: ask Home "How warm is it in the kitc
   <img src="../../assets/use-cases/run-and-maintain/put-small-devices-around-your-home/04-say-who-may-use-it.svg" alt="tavi device permit kitchen: the admin's chats may read it and have it do things, its own chat reads it, and the desk is told nothing of it">
 </picture>
 
+If others at home have accounts too, the kitchen answers as the household: it knows what the household knows and uses nobody's own memory, reminders or private accounts. For the board on your own desk, run `tavi device belongs desk` with your name after it, or choose yourself under **Whose is it?** on its page. It then answers from what is yours, and everyone in the room hears it ([In a household](../../DEVICE.md#in-a-household)).
+
 ## 5. Have its button quiet the desk
 
 Some things should not wait for a model. `tavi device rule kitchen --when button:stop --stop desk` has the kitchen's button end whatever the desk says or does, at once. The volume is set as directly: `tavi device setting kitchen volume 40`, or say "quieter" to a board that hears. The value shown is the one the board says is in force.

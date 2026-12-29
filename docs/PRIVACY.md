@@ -144,6 +144,11 @@ connection is encrypted between your devices; Tailscale's own service knows whic
 devices are in your network and helps them find each other, and the certificate
 puts the computer's Tailscale name in public certificate logs.
 
+A device in a shared room answers as the household, and uses nothing of one
+person's memory, reminders or private accounts. Admins can read what is said to
+it. A device you give to one person answers from what is theirs, aloud, to
+everybody in the room ([DEVICE.md](DEVICE.md#in-a-household)).
+
 A chat you share with others at home is read whole by everyone in it, what it
 held before included. Its answers draw on nobody's memory, Personal accounts or
 signed-in browser, yours included: the chat's open browser pages are closed as

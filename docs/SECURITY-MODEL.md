@@ -229,7 +229,9 @@ A rule made for every workspace says *all workspaces* under its **Details**, and
 
 While the hub is on, each person decides for their own chats. A call waits in
 the chat, the Command Center and the notifications of the person whose chat it
-is, and nobody else is shown it. *Always allow* is a rule for that person's
+is, and nobody else is shown it, but for a [device of the
+household's](DEVICE.md#in-a-household): what waits in its chat goes to every
+admin, and the first answer counts. *Always allow* is a rule for that person's
 chats alone; Settings → Permissions says **Your chats** on it, beside the
 rules that hold for everybody. A member can remove their own; one that holds for
 everybody is an admin's to remove. A terminal on Tavi's computer sees and
@@ -1312,7 +1314,7 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   approved manifests of both declare. Whoever stands at the button sets it off, so
   put behind one only what anybody in the room may do. Any admin may write what a
   device's own chat is asked so, as they may give a button its question: it is
-  asked with the main admin's memory, and answered aloud. A stop so sent goes
+  asked with the memory of whoever the device belongs to, and answered aloud. A stop so sent goes
   through the network and this server, and is no emergency stop
   ([DEVICE.md](DEVICE.md#what-a-device-sets-off-by-itself)).
 - **What moves is not moved on somebody who does not know.**
@@ -1344,10 +1346,24 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   about on a card unless you let it. While the chat is tainted it is always asked
   about where the device says or shows its answer, since whoever is there gets
   it; one that does neither is written to as any chat of yours. A device you let write to another is not held up so:
-  whatever it was answered, nobody is there to say yes. Only the main admin's
-  chats write to a device, whose own chat has the main admin's memory
+  whatever it was answered, nobody is there to say yes. A device of one person's
+  has their memory, so only their chats write to it, and only an admin's; to one
+  of the household's any admin's may. A member's write to no device
   ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
-- **A device served by name speaks as you too.** Its endpoint opens its own
+- **A device answers as the household, or as the person it was given to.** With
+  accounts, one nobody chose for is the household's, an account of its own that
+  nobody can sign in to. It reads what the household knows, and what is said to it
+  is only proposed: a guest teaches it nothing until an admin agrees. It has the
+  household's reminders and to-dos, reads the
+  calendars set to **Everyone at home**, no mail, no folder of the computer and no
+  signed-in browser, and has only the **always allow** rules made for everybody or
+  for the household. The speaker and screens of the computer that Tavi runs on go
+  by the same rule. A reply under way as people get accounts, or as its person is
+  taken out, is cut, and nothing more of it is said or shown; a device that answers
+  is not given away by hand. What is said to it can be read by every admin
+  ([DEVICE.md](DEVICE.md#in-a-household)). With no accounts, and for one that is
+  yours, it speaks as you, to everybody in the room.
+- **A device served by name opens its own chat alone.** Its endpoint opens that
   chat and no other, and approves nothing by voice. By button it approves only
   where you turned that on for it (`tavi device approvals`, off by default), on
   a card its owner sent to its screen, and only a built-in marked
@@ -1356,8 +1372,9 @@ The gate (`packages/builtin/desktop/src/gates.ts`), on every action:
   to-dos. The card carries the whole of what it approves, and is answered once,
   by that device, within its minute; the approval is recorded as
   `device:<id>`. A press is whoever is in the room, not you. In that chat,
-  whoever is in the room can use whatever a typed chat uses without asking:
-  your memory, files and connected apps, and your **always allow** rules; only
+  whoever is in the room can use whatever a typed chat uses without asking: on a
+  device of one person's their memory, files, connected apps and **always allow**
+  rules, and on one of the household's only what is said of it above; only
   what would end a reminder or a to-do is asked about each time on a device that
   may approve. It is
   never offered the motion, device display or sensor tools, nor a home camera, and

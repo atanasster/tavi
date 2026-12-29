@@ -123,9 +123,12 @@ alone: start another chat to share.
   that computer.
 - What a chat sends to a model provider is the same as on one person's Tavi
   ([PRIVACY.md](PRIVACY.md)).
-- **A spoken device or a screen in a shared room is the main admin's.** Whoever
-  talks to it talks as them: it answers from their memory, files and connected
-  apps, and says the reminders set on it aloud to everybody in the room ([DEVICE.md](DEVICE.md#in-a-household)).
+- **A spoken device or a screen answers as the household.** Tavi does not know who
+  is speaking in a room, so a device there uses what the household knows, its
+  reminders and the calendars set to **Everyone at home**, and nothing of one
+  person's memory, reminders or private accounts. Admins can read what is said to
+  it. You can make a device one person's; then everybody in the room hears what is
+  theirs ([DEVICE.md](DEVICE.md#in-a-household)).
 
 ## When something goes wrong
 

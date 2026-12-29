@@ -96,6 +96,9 @@ The page is rows, and a choice is saved as it is made. From the top:
     *More settings*.
 
   Mail and calendar accounts start Personal, every other account Shared.
+  A device in a shared room, which answers as the household, uses the shared ones
+  only: a calendar to read, and no mail, shared or not
+  ([DEVICE.md](DEVICE.md#in-a-household)).
   Reconnecting keeps the choice. An app that signs in to nothing and asks for no
   keys (a local MCP server) offers no **Reconnect**. A key field says "Stored
   encrypted" only once `tavi credentials encrypt` has run. Until then it says the

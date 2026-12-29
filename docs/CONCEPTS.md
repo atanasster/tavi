@@ -277,8 +277,12 @@ the answer in this chat.
   and they see the short name of the chat that wrote, and never its title.
 
 **A device among them.** A [device served by name](DEVICE.md#devices-by-name)
-that speaks, shows, measures or does something has a chat of its own, which the main admin's
+that speaks, shows, measures or does something has a chat of its own, which your
 chats reach by the device's handle: "ask the kitchen whether the beans are on".
+With the hub on it is [the household's](DEVICE.md#in-a-household) unless you give
+it to one person. Any admin's chats reach a device of the household's; a
+person's own is reached only by that person's chats, and only if they are an
+admin.
 It says or shows its answer where it stands, if it can, and gives it back too
 ([DEVICE.md](DEVICE.md#a-devices-chat-and-the-others)).
 

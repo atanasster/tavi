@@ -33,8 +33,23 @@ change behaviour or stored data.
   always, for five minutes once somebody asks, or never. Until now only `tavi device shows` could say all three
   ([DEVICE.md](docs/DEVICE.md#the-homes-sensors-on-its-screen)).
 
+- `tavi device belongs`, and **Whose is it?** on a device's page and as you let one in, say whether a device is one person's or
+  everybody's at home. What the household knows has a tab of its own under **Memory & skills**, and its reminders and to-dos are
+  listed for everybody ([DEVICE.md](docs/DEVICE.md#in-a-household)).
+- As you turn accounts on, Welcome and `tavi hub on` say what each device becomes. Home then says so once of each device you did
+  not choose for, and its page offers to give the household the reminders you had set there.
+
 ### Changed
 
+- **With accounts, a device in a shared room answers as the household, and no longer as the main admin.** That holds for each device
+  you did not choose for, and for the speaker and screens of the computer that Tavi runs on. It uses nothing of your memory,
+  reminders, mail, private calendars, folders or signed-in browser, and begins a new chat; the old one stays yours. Make a device
+  yours on its page to have it as before. With no accounts nothing changes. **An older Tavi opened on a database that this one used
+  treats every device as the main admin's again**, so restore a backup from before the upgrade if you go back
+  ([DEVICE.md](docs/DEVICE.md#in-a-household)).
+- Any admin's chats can ask or tell a device of the household's something, not only the main admin's. A device given to one person
+  hears only that person's chats, if they are an admin. A device of the household's no longer writes to a chat of yours that you let
+  it write to; what a rule of yours has it tell goes on.
 - Settings opens on an overview: what needs you, then one line each on models, apps, home devices, people and access. Its
   pages stand in four groups, **You**, **Home**, **Tavi** and **Control**, and a search over them finds a page or a single
   setting by its name or by what else it is called. On a phone, Settings is that list, and each page has a way back.
