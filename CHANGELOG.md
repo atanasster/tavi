@@ -80,6 +80,8 @@ change behaviour or stored data.
 - An alarm of a home system has the heartbeat look at once within its active hours, not at its next check.
 - How the doors and alarms of a device of your own are is known as soon as you approve it. A closed door was shown as not
   heard yet for up to half a minute more.
+- What a device says its settings stand at before you approve it is no longer lost now and then. Until it connected again, Tavi
+  refused to correct its readings, as if it were not connected.
 - A door of a home system that is unavailable is no longer called closed in an answer.
 - A copy of a reminder that was set in a chat on a local model runs on a local model only, as the first does: it ran on
   the default model, which may be a remote one.

@@ -57,11 +57,12 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
   const log: string[] = [];
   /** What was asked with more patience than the rest. */
   const waits: (readonly [action: string, timeoutMs: number])[] = [];
-  /** `refuses` is asked of each payload; `held` keeps a connection from being made until it is let go. */
+  /** `refuses` is asked of each payload; `held` keeps a connection from being made, and `watches` a watch from beginning, until it is let go. */
   const owner = {
     away: false,
     refuses: (_payload: DevicePayload) => false,
     held: undefined as Promise<void> | undefined,
+    watches: undefined as Promise<void> | undefined,
     knows: false,
     buttons: [] as DeviceButton[],
     confirms: undefined as DeviceNamed["confirms"],
@@ -99,7 +100,10 @@ function door(options: Pick<RoomsOptions, "heldMs" | "retryMs" | "clockCheckMs" 
         if (payload.action === "utterance") return { ok: true, result: owner.answers ?? { kind: "muted" } };
         if (payload.action === "brief") return { ok: true, result: await owner.brief(payload.taskId) };
         if (payload.action === "timing") return { ok: true, result: { recorded: false } };
-        if (payload.action === "watch") return { ok: true, result: { subscriptionId: "sub-1" } };
+        if (payload.action === "watch") {
+          await owner.watches;
+          return { ok: true, result: { subscriptionId: "sub-1" } };
+        }
         const manifests = (payload.action === "settings" ? (payload.capabilities?.manifests ?? []) : []).map(({ part, digest }) => ({
           part,
           digest,
@@ -449,6 +453,22 @@ describe("a device made of boards", () => {
     session?.drop();
     await waitFor(() => sessions.length > before && sessions.at(-1)?.asked.some(({ action }) => action === "applied") === true);
     expect(sessions.at(-1)?.asked.find(({ action }) => action === "applied")).toMatchObject({ value: 40, status: "local", n: 3 });
+  });
+
+  it("tells an owner what is in force once it watches, which keeps nothing of a board that nobody approved before then", async () => {
+    const { sessions, join, owner } = door();
+    let begins = (): void => {};
+    owner.watches = new Promise((resolve) => (begins = resolve));
+    const board = join([{ type: "cap", cap: "manifest", digest: "5e".repeat(32), bytes: 40 }]);
+    board.welcomed();
+    const asked = () => sessions[0]?.asked.map(({ action }) => action) ?? [];
+    await waitFor(() => asked().includes("watch"));
+    // A board says it once, as it is let in.
+    board.reader.message({ type: "applied", id: "volume", value: 60, status: "applied" });
+    const before = asked().length;
+    begins();
+    await waitFor(() => asked().slice(before).includes("applied"));
+    expect(sessions[0]?.asked.slice(before)).toContainEqual({ action: "applied", part: "ear", id: "volume", value: 60, status: "applied" });
   });
 
   it("hands a board nothing that is wanted no more, nor firmware that nobody approved what was wanted before", async () => {
