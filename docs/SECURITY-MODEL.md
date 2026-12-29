@@ -256,6 +256,12 @@ out, what they asked and is not finished is stopped.
 - **Off by default.** Until the hub is turned on, the web UI listens on this
   computer only, unless you start it with `tavi device ui --listen <address>`, and
   opens from a terminal's link.
+- **It says where it is, not whose it is.** While the hub is on, the web UI announces a
+  random id, a port and its addresses on the home network (`_tavi._tcp`), and no name of this
+  computer, of yours or of your home. The phone app asks there what the home is called, which
+  the sign-in page tells anybody on that network too. Anybody there can announce another: the
+  app shows what it finds as a suggestion, sends it nothing of yours until you choose it, and
+  points out a home it knows that is found at a new address.
 - **A person signs in** with a name and a password of at least 8 characters, none
   of the commonest. Only an Argon2id hash is stored, and only a SHA-256 of a
   sign-in's token. Ten wrong passwords, links or codes from one network address make

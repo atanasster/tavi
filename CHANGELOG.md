@@ -8,6 +8,9 @@ change behaviour or stored data.
 
 ### Added
 
+- With the hub on, `tavi ui` announces on the home network where it is, so the phone app finds your home and nobody types an
+  address. It announces a random id, a port and an address, and no name
+  ([SECURITY-MODEL.md](docs/SECURITY-MODEL.md#who-may-open-it)).
 - A chat can be deleted for good, not only archived: **Delete chat** beside **Archive** in the web chat's list, and under
   **Memory** in its panel. It says what goes and what stays, and forgets what the chat taught unless you clear the box
   ([WEB-UI.md](docs/WEB-UI.md#deleting-a-chat)). `tavi tasks delete <task-id>` does the same from the terminal.

@@ -300,7 +300,7 @@ match.
 - With the hub off, the canvas binds `127.0.0.1` only, unless `tavi device ui --listen` names
   one address of a device ([On a device](#on-a-device)). With the hub on it also answers at this
   computer's addresses on the home network, over plain `http`, and there asks for a name and a
-  password ([Signing in](#signing-in)). To use an owner on another computer,
+  password ([Signing in](#signing-in)). It announces those addresses there, for the phone app to find. To use an owner on another computer,
   run `tavi remote connect` and `tavi ui --data-dir ~/.tavi-remote/<host>` on
   this one ([OPERATIONS.md](OPERATIONS.md#using-the-owner-from-another-computer)).
 - The link's token, in the URL's fragment, works once, within a minute, and is
