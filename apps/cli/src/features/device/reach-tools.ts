@@ -28,7 +28,11 @@ const ReadSchema = z.strictObject({
   device: DeviceSchema.optional().describe(
     'The device, by its handle, or by its name: "greenhouse". Left out in a device\'s own chat: itself',
   ),
-  reading: said.optional().describe('One thing alone, as "temperatureC", "battery" or "presence". Left out: all it measures'),
+  reading: said
+    .optional()
+    .describe(
+      'What to read: "all", or, where one thing alone was asked for, that one, as "temperatureC", "battery" or "presence". Left out: all',
+    ),
 });
 const DescribeSchema = z.strictObject({ device: DeviceSchema });
 const OFFERS = ["reads", "hears", "speaks", "shows", "sees"] as const;
@@ -67,6 +71,12 @@ const settingForModel = (one: StandingSetting, approved: ReachedDevice["approved
     ...(held ? { waits: "Its new firmware makes something else of it: a person has to approve that first." } : {}),
   };
 };
+
+/** What a reading that was asked for alone leaves unsaid: a small model otherwise makes up figures for the others. */
+const notRead = (names: readonly string[]) => ({
+  readings: names,
+  note: "Not in this answer, so not known: give no figure of them. To tell them too, call devices.read again with the reading 'all'.",
+});
 
 /** Said of a name that no device here has, which does not say whether one that this chat may not read has it. */
 const UNREAD = ". If there is one of that name, a person has to let this chat read it, in Settings, Hardware: tell them so";
@@ -117,7 +127,7 @@ export function registerReachTools(
     inputSchema: ReadSchema,
     offered: offered((one) => readable(one).length > 0 || readableSettings(one).length > 0),
     handler: async ({ input, context }) => {
-      const { device, reading } = parse(DEVICES_READ_TOOL_ID, ReadSchema, input);
+      const { device, reading: wanted } = parse(DEVICES_READ_TOOL_ID, ReadSchema, input);
       const { devices, itself } = await reached(context);
       const which = device ?? devices.find((one) => one.device.id === itself)?.device.handle;
       if (which === undefined)
@@ -127,6 +137,8 @@ export function registerReachTools(
         );
       const found = reachedAs(devices, which, UNREAD);
       const names = [...readable(found), ...new Set(readableSettings(found))];
+      // A word of its own for everything: a small model that may only leave it out names the first example instead.
+      const reading = wanted?.toLowerCase() === "all" ? undefined : wanted;
       if (names.length === 0)
         throw new TaviError(
           "NOT_FOUND",
@@ -144,7 +156,9 @@ export function registerReachTools(
                 name: found.device.name,
                 ...(reading === undefined ? {} : { quantity: first.quantity }),
               });
-        return { ...read, ...definedOnly({ onScreenNow }) };
+        const told = new Set(measured.map(({ quantity }) => quantity));
+        const others = reading === undefined ? [] : readable(found).filter((name) => !told.has(name) && name !== reading.toLowerCase());
+        return { ...read, ...(others.length === 0 ? {} : { notRead: notRead(others) }), ...definedOnly({ onScreenNow }) };
       }
       throw new TaviError(
         "NOT_FOUND",

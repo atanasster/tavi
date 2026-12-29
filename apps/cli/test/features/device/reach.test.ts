@@ -425,6 +425,29 @@ describe("the tools that read devices", () => {
     await expect(call(DEVICES_READ_TOOL_ID, {})).rejects.toThrow("device says which: greenhouse");
   });
 
+  it("read all of a device at the word for it, and say what a reading asked for alone leaves out, of any device", async () => {
+    const given: DevicePermit[] = [{ holder: { kind: "person", id: "operator" }, device: "greenhouse", can: ["see", "read"] }];
+    const { call } = home(given);
+    const whole = await call(DEVICES_READ_TOOL_ID, { device: "greenhouse" });
+    for (const reading of ["all", "All"]) expect(await call(DEVICES_READ_TOOL_ID, { device: "greenhouse", reading })).toEqual(whole);
+    expect(whole).not.toHaveProperty("notRead");
+    const others = async (reading: string) =>
+      ((await call(DEVICES_READ_TOOL_ID, { device: "greenhouse", reading })) as { notRead?: { readings: string[] } }).notRead?.readings;
+    expect(await others("temperatureC")).toEqual(["co2Ppm", "soilMoisture", "battery"]);
+    // By the maker's own name for it, and in any case of letters.
+    expect(await others("SOIL")).toEqual(["temperatureC", "co2Ppm", "battery"]);
+    expect(await others("Battery")).toEqual(["temperatureC", "co2Ppm", "soilMoisture"]);
+    // One that has a single reading left nothing out.
+    const single = {
+      ...COACH,
+      capabilities: {},
+      events: [],
+      readings: [{ id: "load", quantity: "weightKg", unit: "kg" }],
+    } as unknown as DeviceManifest;
+    const scales = home(given, [], { approved: new Map([[null, single]]) });
+    expect(await scales.call(DEVICES_READ_TOOL_ID, { device: "greenhouse", reading: "weightKg" })).not.toHaveProperty("notRead");
+  });
+
   it("tell whoever names one that is not to be read here where a person lets it be, whether or not there is one", async () => {
     const { call } = home();
     for (const device of ["hall", "cellar"])
