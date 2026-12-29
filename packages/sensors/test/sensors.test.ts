@@ -60,6 +60,9 @@ describe("the sensor ingress", () => {
     expect(taken).toBe(SENSOR_FLOOD_BURST);
     expect(ingress.accept(observation("mute.on"), AT).ok).toBe(true);
     expect(ingress.accept(observation("safety.smoke"), AT).ok).toBe(true);
+    // A sensor of a device's own that says that it is so may be an alarm, which its kind does not say.
+    const state = (on: boolean) => ingress.accept(observation("device.state", { data: { state: "sink", on } }), AT).ok;
+    expect([state(true), state(false)]).toEqual([true, false]);
     // Another source has an allowance of its own.
     expect(accepted("attention.facing", "device:array")).toBe(true);
     time.advance(1_000);
@@ -67,7 +70,7 @@ describe("the sensor ingress", () => {
     for (let index = 0; index < SENSOR_FLOOD_PER_SECOND + 5; index += 1) if (accepted("attention.facing")) taken += 1;
     expect(taken).toBe(SENSOR_FLOOD_PER_SECOND);
     ingress.count("device:cam0", "started");
-    expect(ingress.sources()[0]).toMatchObject({ flooded: 15, started: 1 });
+    expect(ingress.sources()[0]).toMatchObject({ flooded: 16, started: 1 });
   });
 
   it("counts a bounded number of sources apart", () => {
@@ -218,6 +221,21 @@ describe("the world state", () => {
     expect(world.snapshot().sources).toEqual({ live: ["door"], stale: [] });
     world.observe(stamped(time, "contact.closed", { source: "ear" }));
     expect(world.presence().state).toBe("unknown");
+  });
+
+  it("keeps each sensor of a device's own that says a state apart, as last said", () => {
+    const time = clock();
+    const world = createWorldState(time);
+    const says = (state: string, on: boolean) => world.observe(stamped(time, "device.state", { source: "ear", data: { state, on } }));
+    says("sink", false);
+    says("hatch", true);
+    says("sink", true);
+    expect(world.last().map(({ data, holds }) => [data["state"], data["on"], holds])).toEqual([
+      ["hatch", true, true],
+      ["sink", true, true],
+    ]);
+    time.advance(31 * 60_000);
+    expect(world.last().map(({ holds }) => holds)).toEqual([false, false]);
   });
 
   it("forgets the reports that are picked, and nothing else of their source", () => {

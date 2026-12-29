@@ -221,6 +221,8 @@ const DEFAULT_TTL_MS: Readonly<Record<string, number>> = {
   "audio.direction": 5_000,
   "env.reading": 30 * 60_000,
   "device.reading": 60_000,
+  // Its device says it again well before; how long one of a device that sleeps holds is its manifest's to say.
+  "device.state": 30 * 60_000,
   "os.idle": 120_000,
   "os.mic": 120_000,
   "os.power": 10 * 60_000,
@@ -254,6 +256,7 @@ function keyOf(observation: StampedObservation): string {
   if (kind === "mute.on" || kind === "mute.off") return "mute";
   if (kind === "env.reading") return `env.${String(data?.["quantity"] ?? "")}`;
   if (kind === "device.reading") return `${kind}.${String(data?.["reading"] ?? "")}`;
+  if (kind === "device.state") return `${kind}.${String(data?.["state"] ?? "")}`;
   return kind;
 }
 

@@ -10,7 +10,9 @@ import {
   type LinkOpening,
   type LinkServerMessage,
   type LinkTransport,
+  DeviceStateDataSchema,
   manifestBodies,
+  stateSensorsOf,
   HOME_CHART_STEPS,
   linkChartPieces,
   linkHomePieces,
@@ -277,6 +279,41 @@ export async function checkClient(
       if (!declared.some((one) => one.id === id)) checks.push(judged(`reading ${id}`, false, "its manifest declares none of that id"));
   };
 
+  /**
+   * Each sensor of its manifest's own that says a state is said once it was let in: until then nobody knows whether there
+   * is a leak. And a server from before there were such sensors reads none of it: the client goes on all the same.
+   */
+  const judgeStates = async (manifest: DeviceManifest): Promise<void> => {
+    const sensors = stateSensorsOf(manifest);
+    const until = performance.now() + WAIT_MS;
+    const saysHow = (id: string) =>
+      saidOf("event", (message) => message.id === id && DeviceStateDataSchema.safeParse(message.data).success);
+    for (const { id } of sensors) {
+      // What it said before its manifest was here counts.
+      const came = await next(saysHow(id), Math.max(0, until - performance.now()), 0);
+      checks.push(
+        judged(
+          `sensor ${id}`,
+          came !== undefined,
+          came === undefined ? `it did not say how it is in ${seconds(WAIT_MS)}, as one that it cannot read does not` : "it says how it is",
+        ),
+      );
+    }
+    const known = new Set(manifestBodies(manifest).flatMap(({ events = [] }) => events.map(({ id }) => id)));
+    const sent = new Set(heard.flatMap((one) => ("message" in one && one.message.type === "event" ? [one.message.id] : [])));
+    for (const id of sent) if (!known.has(id)) checks.push(judged(`event ${id}`, false, "its manifest declares none of that id"));
+    if (sensors.length === 0) return;
+    const answered = trips.length;
+    send({ type: "error", error: "malformed", fatal: false });
+    const since = performance.now();
+    // The first of the next two may have been on its way.
+    while (trips.length < answered + 2 && performance.now() - since < WAIT_MS && !gone()) await next(() => undefined, 100);
+    const goesOn = trips.length >= answered + 2;
+    checks.push(
+      judged("sensors, not taken", goesOn, `it ${goesOn ? "goes" : "does not go"} on with a server that cannot read what it says of them`),
+    );
+  };
+
   /** One whose manifest declares tools answers a call at once: here, of one that no manifest has. None of its own is run. */
   const judgeCalls = async (): Promise<void> => {
     const id = "check";
@@ -514,7 +551,8 @@ export async function checkClient(
         if (manifestBodies(report.manifest).some(({ tools = [] }) => tools.length > 0)) await judgeCalls();
         const settings = settingsIn(report.manifest).map(({ setting }) => setting.id);
         if (settings.length > 0) await judgeSettings([...new Set(settings)]);
-        return await judgeDeclared(report.manifest);
+        await judgeDeclared(report.manifest);
+        return await judgeStates(report.manifest);
       }
       case "text": {
         if (person === undefined) return void checks.push(skipped("text", "a person types on it, and nobody is asked"));

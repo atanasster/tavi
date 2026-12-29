@@ -890,6 +890,9 @@ export function openRooms({
               case "reading":
                 if (!senses.declared(message, halfTripMs())) refuse("unknown");
                 return;
+              case "event":
+                if (!senses.event(message, halfTripMs())) refuse("unknown");
+                return;
               case "accept":
               case "progress":
               case "result":

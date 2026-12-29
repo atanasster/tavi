@@ -33,7 +33,7 @@ export interface SensorIngress {
   /**
    * An observation arrives: counted as received for its source; refused `flooded` when its source has sent more
    * than the owner takes (`SENSOR_FLOOD_PER_SECOND` sustained, bursts of `SENSOR_FLOOD_BURST`), unless it is the
-   * mute switch or an alarm, which are always taken and spend nothing; refused `unknown-kind` when its kind is not
+   * mute switch or an alarm (`neverFlooded`), which are always taken and spend nothing; refused `unknown-kind` when its kind is not
    * in the registry, and `bad-data` when its data is not its kind's (SER8 DEV-11). `at` is the wall-clock time it arrived, for `lastSeen`.
    */
   accept(input: SensorObservation, at: string): IngressResult;
@@ -50,8 +50,12 @@ export const OTHER_SOURCES = "other";
 
 type Counts = { -readonly [Key in keyof SensorSourceCounts]: SensorSourceCounts[Key] };
 
-/** Whether the flood limit lets `kind` through regardless: the mute switch and the alarms. */
-const neverFlooded = (kind: string): boolean => kind === "mute.on" || kind === "mute.off" || isSafetyKind(kind);
+/**
+ * Whether the flood limit lets it through regardless: the mute switch and the alarms. Which sensor of a device's own is
+ * an alarm is said by its manifest and not here, so any that says that it is so passes.
+ */
+const neverFlooded = ({ kind, data }: Pick<SensorObservation, "kind" | "data">): boolean =>
+  kind === "mute.on" || kind === "mute.off" || isSafetyKind(kind) || (kind === "device.state" && data?.["on"] === true);
 
 export function createSensorIngress(options: { readonly monotonicMs: () => number }): SensorIngress {
   const counts = new Map<string, Counts>();
@@ -92,7 +96,7 @@ export function createSensorIngress(options: { readonly monotonicMs: () => numbe
       const counted = countsOf(input.source);
       counted.received += 1;
       counted.lastSeen = at;
-      if (!neverFlooded(input.kind) && !withinRate(counted.source, nowMs)) {
+      if (!neverFlooded(input) && !withinRate(counted.source, nowMs)) {
         counted.flooded += 1;
         return { ok: false, reason: "flooded" };
       }

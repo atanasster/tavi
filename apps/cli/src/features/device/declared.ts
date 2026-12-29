@@ -7,6 +7,7 @@ import {
   manifestBodies,
   readDeviceManifest,
   SENSOR_EVENT_KINDS,
+  stateSensorsOf,
   type DeviceManifest,
   type DeviceManifestTexts,
   type DeviceNamed,
@@ -82,6 +83,10 @@ const REPORTED: Partial<Record<SensorKind, Reported>> = {
       ),
     what: ({ reading = "reading" }) => String(reading),
   },
+  "device.state": {
+    declares: (manifest, { state }) => stateSensorsOf(manifest).some(({ id }) => id === state),
+    what: ({ state = "sensor" }) => String(state),
+  },
   "power.battery": {
     declares: (manifest) => manifestBodies(manifest).some(({ capabilities }) => capabilities?.power?.source === "battery"),
     what: () => "battery",
@@ -96,6 +101,8 @@ interface ReadManifests {
   readonly approved: ReadonlyMap<string | null, DeviceManifest>;
   /** Of each board whose next manifest waits, the readings that are another thing in it, or none: what it sends by those ids is that now. */
   readonly changed: ReadonlyMap<string | null, ReadonlySet<string>>;
+  /** The same of its sensors that say a state: what they watch. */
+  readonly changedStates: ReadonlyMap<string | null, ReadonlySet<string>>;
   /** The same of its tools: what it does when it is called by those names. */
   readonly changedTools: ReadonlyMap<string | null, ReadonlySet<string>>;
   /** The same of its settings. */
@@ -116,6 +123,7 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
   });
   const approved = new Map<string | null, DeviceManifest>();
   const changed = new Map<string | null, ReadonlySet<string>>();
+  const changedStates = new Map<string | null, ReadonlySet<string>>();
   const changedTools = new Map<string | null, ReadonlySet<string>>();
   const changedSettings = new Map<string | null, ReadonlySet<string>>();
   const settingsBy = (manifest: DeviceManifest, moves: boolean) =>
@@ -135,6 +143,9 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
       return then?.quantity !== quantity || then.unit !== unit;
     });
     if (others.length > 0) changed.set(part, new Set(others.map(({ id }) => id)));
+    const watchedAfter = new Map(stateSensorsOf(next).map(({ id, kind }) => [id, kind]));
+    const elsewise = stateSensorsOf(now).filter(({ id, kind }) => watchedAfter.get(id) !== kind);
+    if (elsewise.length > 0) changedStates.set(part, new Set(elsewise.map(({ id }) => id)));
     const toolsAfter = new Map(toolsIn(next).map((tool) => [tool.name, runs(next, tool)]));
     const otherwise = toolsIn(now).filter((tool) => !isDeepStrictEqual(toolsAfter.get(tool.name), runs(now, tool)));
     if (otherwise.length > 0) changedTools.set(part, new Set(otherwise.map(({ name }) => name)));
@@ -142,7 +153,7 @@ function readManifests(texts: readonly DeviceManifestTexts[]): ReadManifests {
     const set = [...settingsBy(now, moves)].filter(([id, one]) => !isDeepStrictEqual(settingsAfter.get(id), one));
     if (set.length > 0) changedSettings.set(part, new Set(set.map(([id]) => id)));
   }
-  return { approved, changed, changedTools, changedSettings };
+  return { approved, changed, changedStates, changedTools, changedSettings };
 }
 
 /** What is in force of each board, read once for each state of its device's record. */
@@ -166,6 +177,12 @@ export const changedReadingsOf = async (
   registry: Pick<DeviceRegistry, "manifests">,
   device: DeviceRecord,
 ): Promise<ReadManifests["changed"]> => (await manifestsOf(registry, device)).changed;
+
+/** The same of its sensors that say a state. */
+export const changedStatesOf = async (
+  registry: Pick<DeviceRegistry, "manifests">,
+  device: DeviceRecord,
+): Promise<ReadManifests["changedStates"]> => (await manifestsOf(registry, device)).changedStates;
 
 /** The same of its tools. */
 export const changedToolsOf = async (
@@ -463,15 +480,18 @@ export async function reportRefusal(
   if (board !== null && !device.parts.some(({ part }) => part === board))
     return refused("NOT_AUTHORIZED", `${device.id} has no board ${board}`);
   const which = board === null ? device.id : `${device.id} ${board}`;
-  const { approved, changed } = await manifestsOf(registry, device);
+  const { approved, changed, changedStates } = await manifestsOf(registry, device);
   const manifest = approved.get(board);
   if (manifest === undefined)
     return refused(
       "NOT_AUTHORIZED",
       `nothing ${which} reports is taken until what it says it is is approved: tavi device show ${device.id}`,
     );
-  // Its value is of what the new firmware says it is, which would be told in the old one's unit.
-  if (reported === "device.reading" && changed.get(board)?.has(String(data["reading"])) === true)
+  // Its value is of what the new firmware says it is, which would be told in the old one's unit, or a leak as a door.
+  if (
+    (reported === "device.reading" && changed.get(board)?.has(String(data["reading"])) === true) ||
+    (reported === "device.state" && changedStates.get(board)?.has(String(data["state"])) === true)
+  )
     return refused(
       "NOT_AUTHORIZED",
       `${which} says its ${known.what(data)} is something else now: it is taken once that is approved: tavi device show ${device.id}`,

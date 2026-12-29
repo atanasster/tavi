@@ -92,3 +92,149 @@ describe("a board's own readings", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("a board's sensors that say a state", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function board({ manifest = true } = {}) {
+    const told: { readonly id: string; readonly on: unknown; readonly ageMs: number; readonly atMs: number }[] = [];
+    const readings: unknown[] = [];
+    const owner = { takes: true };
+    const began = Date.now();
+    const senses = boardSenses({
+      slots: manifest ? [{ slot: 0, capability: { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability }] : [],
+      tell: async ({ kind, data = {}, ageMs }) => {
+        if (kind === "device.reading") readings.push(data);
+        else told.push({ id: String(data["state"]), on: data["on"], ageMs, atMs: Date.now() - began });
+        return await Promise.resolve(owner.takes);
+      },
+      mute: () => undefined,
+      questionOf: () => undefined,
+      pressed: () => false,
+      talk: { down: () => undefined, up: () => undefined },
+      ask: () => () => Promise.resolve(),
+      nowMs: () => Date.now(),
+    });
+    const says = (id: string, on: boolean, ageMs = 0) => senses.event({ type: "event", id, ageMs, data: { on } }, 0);
+    return { told, readings, owner, senses, says };
+  }
+
+  it("are told as they are when the board came, at once as one begins, and each time it is said again", async () => {
+    const { told, says } = board();
+    says("sink", false);
+    says("hatch", true);
+    await vi.advanceTimersByTimeAsync(100);
+    says("sink", true);
+    expect(told.map(({ id, on, atMs }) => [id, on, atMs])).toEqual([
+      ["sink", false, 0],
+      ["hatch", true, 0],
+      ["sink", true, 100],
+    ]);
+    // A minute later the same is a word of its own: that is what says that the sensor is heard.
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    says("sink", true);
+    expect(told).toHaveLength(4);
+    says("sink", true);
+    expect(told).toHaveLength(4);
+  });
+
+  it("end as they were last read, however fast one goes to and fro", async () => {
+    const { told, says } = board();
+    for (let n = 0; n < 40; n += 1) {
+      says("hatch", n % 2 === 0);
+      await vi.advanceTimersByTimeAsync(20);
+    }
+    await vi.advanceTimersByTimeAsync(10 * SECOND);
+    expect(told.at(-1)).toMatchObject({ id: "hatch", on: false });
+    expect(told.length).toBeLessThan(10);
+  });
+
+  it("are tried again soon where one says that it is so and the owner did not take it, later where it is not so", async () => {
+    const { told, owner, says } = board();
+    owner.takes = false;
+    says("hatch", false);
+    says("sink", true);
+    await vi.advanceTimersByTimeAsync(11 * SECOND);
+    expect(told.map(({ id, atMs }) => [id, atMs])).toEqual([
+      ["hatch", 0],
+      ["sink", 0],
+      ["sink", 5 * SECOND],
+      ["sink", 10 * SECOND],
+    ]);
+    // One that begins does not wait for the end of what was refused before.
+    says("hatch", true);
+    expect(told.at(-1)).toMatchObject({ id: "hatch", on: true, atMs: 11 * SECOND });
+    owner.takes = true;
+    await vi.advanceTimersByTimeAsync(5 * SECOND);
+    const taken = told.length;
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    expect(told).toHaveLength(taken);
+  });
+
+  it("wait for none of its readings, however many of those there are", () => {
+    const { told, readings, senses, says } = board();
+    for (let n = 0; n < 200; n += 1) senses.declared({ type: "reading", id: `r${String(n)}`, value: n, ageMs: 0 }, 0);
+    expect(readings).toHaveLength(32);
+    says("sink", true);
+    expect(told).toHaveLength(1);
+  });
+
+  it("are told anew to an owner that begins anew, as old as they are", async () => {
+    const { told, senses, says } = board();
+    says("sink", true, 40);
+    says("hatch", false);
+    await vi.advanceTimersByTimeAsync(4 * SECOND);
+    senses.again();
+    expect(told.slice(2)).toEqual([
+      { id: "sink", on: true, ageMs: 4_040, atMs: 4 * SECOND },
+      { id: "hatch", on: false, ageMs: 4 * SECOND, atMs: 4 * SECOND },
+    ]);
+  });
+
+  it("are not taken of a board with no manifest, and what says no state is passed over", () => {
+    expect(board({ manifest: false }).says("sink", true)).toBe(false);
+    const { told, senses } = board();
+    expect(senses.event({ type: "event", id: "b1", ageMs: 0 }, 0)).toBe(true);
+    expect(senses.event({ type: "event", id: "b1", ageMs: 0, data: { held_ms: 420 } }, 0)).toBe(true);
+    expect(told).toEqual([]);
+  });
+
+  it("begin at once also where the owner has just refused that it is not so", async () => {
+    const { told, owner, says } = board();
+    owner.takes = false;
+    says("sink", false);
+    await vi.advanceTimersByTimeAsync(100);
+    owner.takes = true;
+    says("sink", true);
+    expect(told.at(-1)).toMatchObject({ id: "sink", on: true, atMs: 100 });
+  });
+
+  it("are told as they were last read before the board went away, be it ever so soon", async () => {
+    const { told, says, senses } = board();
+    says("hatch", false);
+    says("hatch", true);
+    says("hatch", false);
+    await vi.advanceTimersByTimeAsync(300);
+    expect(told.map(({ on }) => on)).toEqual([false, true]);
+    senses.declared({ type: "reading", id: "warmth", value: 20, ageMs: 0 }, 0);
+    senses.close();
+    expect(told.at(-1)).toEqual({ id: "hatch", on: false, ageMs: 300, atMs: 300 });
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    expect(told).toHaveLength(3);
+  });
+
+  it("are not tried again once the board is gone", async () => {
+    const { told, owner, says, senses } = board();
+    owner.takes = false;
+    says("sink", true);
+    await vi.advanceTimersByTimeAsync(SECOND);
+    senses.close();
+    await vi.advanceTimersByTimeAsync(60 * SECOND);
+    expect(told).toHaveLength(1);
+  });
+});

@@ -11,6 +11,10 @@ const MANIFEST = canonicalJson({
     { id: "soil", quantity: "soilMoisture", unit: "%", everyS: { min: 1, max: 1 } },
     { id: "rain", quantity: "rainfallMm", unit: "mm", everyS: { min: 1, max: 3_600 } },
   ],
+  events: [
+    { id: "sink", kind: "safety.water" },
+    { id: "b1", kind: "button.pressed" },
+  ],
   settings: [{ id: "volume", level: "preference", type: "integer", min: 0, max: 100, default: 60, unit: "%" }],
   tools: [{ name: "tare", description: "Sets it to zero.", inputSchema: { type: "object", properties: {} }, exec: { class: "write" } }],
 });
@@ -46,6 +50,8 @@ export interface Faults {
   readonly level?: boolean;
   /** It sends its reading under an id its manifest does not have. */
   readonly misnames?: boolean;
+  /** Of its sensor that says a state it says nothing, says it under an id its manifest does not have, or is gone once that is not taken. */
+  readonly states?: "silent" | "misnamed" | "offended";
   /** What it answers a call of a tool it does not have: nothing at all, or that it takes it. */
   readonly calls?: "silent" | "takes";
   /** It never says what its setting has, or takes one it does not have. */
@@ -82,6 +88,8 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
     every(40, () => now.send({ type: "health", uptime: 1, ...(faults.level === false ? {} : { batteryPct: 80 }) }));
     if (caps.some((one) => "cap" in one && one.cap === "manifest"))
       every(50, () => now.send({ type: "reading", id: faults.misnames === true ? "sol" : "soil", value: 31.5, ageMs: 0 }));
+    if (caps.some((one) => "cap" in one && one.cap === "manifest") && faults.states !== "silent")
+      now.send({ type: "event", id: faults.states === "misnamed" ? "sin" : "sink", ageMs: 0, data: { on: false } });
     if (faults.touched === true) now.send(TOUCH);
     if (caps.some((one) => "cap" in one && one.cap === "manifest") && faults.settings !== "silent")
       now.send({ type: "applied", id: "volume", value: 60, status: "applied" });
@@ -117,6 +125,7 @@ export function benchBoard(port: number, root: string, proof: object, caps: read
           ...{ id: message["id"], value: message["value"], n: message["n"] },
           ...(faults.settings === "takes" ? { status: "applied" } : { status: "refused", reason: "unknown" }),
         });
+      if (message.type === "error" && faults.states === "offended") now.socket.terminate();
       if (message.type === "want") now.send({ type: "manifest", n: 0, text: MANIFEST, last: true });
     });
   };

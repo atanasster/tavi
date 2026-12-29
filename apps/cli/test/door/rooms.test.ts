@@ -1135,7 +1135,7 @@ describe("what a device's boards sense", () => {
   it("passes on a reading its manifest declares by its id, as it changes and before it is forgotten", async () => {
     const claim = { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability;
     const { sessions, says, told, ear, clock } = await board([claim]);
-    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["device.reading"] } });
+    expect(sessions[0]?.asked[0]).toMatchObject({ capabilities: { kinds: ["device.reading", "device.state"] } });
     const soil = (value: number, id = "soil"): LinkClientMessage => ({ type: "reading", id, value, ageMs: 40 });
     says(soil(31.5), soil(31.5), soil(31.6), soil(12, "pot"));
     const said = [
@@ -1154,10 +1154,23 @@ describe("what a device's boards sense", () => {
     expect(new Set(told().map((one) => (one as { reading?: string }).reading)).size).toBe(32);
   });
 
+  it("passes on how a sensor is that its manifest declares, once more where it is said once more", async () => {
+    const claim = { cap: "manifest", digest: "0a".repeat(32), bytes: 900 } as LinkCapability;
+    const { says, told, ear, clock } = await board([claim]);
+    const sink = (on: boolean): LinkClientMessage => ({ type: "event", id: "sink", ageMs: 40, data: { on } });
+    says(sink(false), sink(true), { type: "event", id: "b1", ageMs: 0 });
+    const said = [false, true].map((on) => ({ kind: "device.state", state: "sink", on }));
+    expect(told()).toEqual(said);
+    clock.ms += 60_000;
+    says(sink(true));
+    expect(told()).toEqual([...said, said[1]]);
+    expect(ear.got.filter(({ type }) => type === "error")).toEqual([]);
+  });
+
   it("refuses one from a board that has no manifest", async () => {
     const { says, told, ear } = await board([sensor("air", "air")]);
-    says({ type: "reading", id: "soil", value: 31.5, ageMs: 40 });
-    expect(ear.got).toEqual([{ type: "error", error: "unknown", fatal: false }]);
+    says({ type: "reading", id: "soil", value: 31.5, ageMs: 40 }, { type: "event", id: "sink", ageMs: 0, data: { on: true } });
+    expect(ear.got).toEqual(Array(2).fill({ type: "error", error: "unknown", fatal: false }));
     expect(told()).toEqual([]);
   });
 

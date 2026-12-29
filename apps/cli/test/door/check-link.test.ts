@@ -51,7 +51,7 @@ describe("the check of a client on the network", () => {
     expect(Object.keys(rows)).toEqual([
       ...["certificate", "pair", "round trip", "still eye", "stream eye", "sound mic", "speaker mouth", "sensor air", "input top", "cue"],
       ...["gateway", "motion wheels", "text", "clock", "brief", "remind", "live", "live, taken off", "card", "manifest"],
-      ...["calls", "settings", "reading soil", "reading rain"],
+      ...["calls", "settings", "reading soil", "reading rain", "sensor sink", "sensors, not taken"],
       ...["health", "battery", "messages", "reconnection", "token refused"],
     ]);
     // A tone as the door says anything: frames of 20 ms, and silence for the last.
@@ -77,6 +77,13 @@ describe("the check of a client on the network", () => {
     );
     expect(rows.get("reading soil")).toMatch(/^fail: none in /u);
     expect(rows.get("reading sol")).toBe("fail: its manifest declares none of that id");
+  });
+
+  it("says which sensor that says a state is not said, and fails one that ends when a server cannot read it", async () => {
+    const caps = EVERYTHING.filter(({ cap }) => cap === "manifest");
+    expect((await checked(caps, { states: "silent" })).get("sensor sink")).toMatch(/^fail: it did not say how it is in /u);
+    expect((await checked(caps, { states: "misnamed" })).get("event sin")).toBe("fail: its manifest declares none of that id");
+    expect((await checked(caps, { states: "offended" })).get("sensors, not taken")).toMatch(/^fail: it does not go on /u);
   });
 
   it("fails one that answers a call of a tool it does not have as one it has, or not at all", async () => {
